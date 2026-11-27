@@ -38,10 +38,39 @@ _WIN_ROOT_RE = re.compile(r"^[A-Za-z]:")
 _DRIVE_HEAD_RE = re.compile(r"^[A-Za-z]$")
 
 
+# Per-agent ceiling on mounted folders. A soft constant, not a hard limit baked into
+# call sites: the UI reads ``capacity()`` and the ceiling can be raised through
+# ``PLOBI_MAX_MOUNTED_FOLDERS`` without touching the on-disk format (``folders`` is a
+# list and the payload carries ``version``), so capacity stays an operational choice.
+DEFAULT_MAX_MOUNTS = 16
+MAX_MOUNTS_ENV = "PLOBI_MAX_MOUNTED_FOLDERS"
+
+
 class UnknownMountError(LookupError):
     """An explicit ``folder_id://`` prefix names a mount that is not registered."""
 
     code = "UNKNOWN_MOUNT"
+
+
+class TooManyMountsError(ValueError):
+    """Adding this folder would exceed the per-agent mount capacity."""
+
+    code = "TOO_MANY_MOUNTS"
+
+
+def max_mounts_from_env() -> int:
+    """Resolve the mount ceiling: a positive env override wins, else the default."""
+    raw = (os.environ.get(MAX_MOUNTS_ENV) or "").strip()
+    if raw:
+        try:
+            value = int(raw)
+        except ValueError:
+            logger.warning("ignoring non-integer %s=%r", MAX_MOUNTS_ENV, raw)
+        else:
+            if value > 0:
+                return value
+            logger.warning("ignoring non-positive %s=%r", MAX_MOUNTS_ENV, raw)
+    return DEFAULT_MAX_MOUNTS
 
 
 def default_registry_path() -> Path:
@@ -123,8 +152,18 @@ class MountedFolder:
 class MountedFolderRegistry:
     """Loads mounts from disk, resolves paths, owns their environments."""
 
-    def __init__(self, config_path: Path | None = None):
+    def __init__(
+        self,
+        config_path: Path | None = None,
+        *,
+        max_mounts: int | None = None,
+    ):
         self.config_path = Path(config_path) if config_path else default_registry_path()
+        self.max_mounts = (
+            max_mounts if max_mounts is not None else max_mounts_from_env()
+        )
+        if self.max_mounts <= 0:
+            raise ValueError(f"max_mounts must be positive, got {self.max_mounts!r}")
         self._folders: list[MountedFolder] = []
         self._envs: dict[str, object] = {}
         self.load()
@@ -159,6 +198,16 @@ class MountedFolderRegistry:
             seen.add(folder.id)
             self._folders.append(folder)
 
+        if len(self._folders) > self.max_mounts:
+            # Hand-edited files may exceed the ceiling; load must still succeed so the
+            # user can see and prune them, otherwise the app cannot start.
+            logger.warning(
+                "mount registry %s holds %d folders, above the %d ceiling",
+                self.config_path,
+                len(self._folders),
+                self.max_mounts,
+            )
+
     def save(self) -> None:
         self.config_path.parent.mkdir(parents=True, exist_ok=True)
         payload = {"version": 1, "folders": [f.to_dict() for f in self._folders]}
@@ -182,9 +231,19 @@ class MountedFolderRegistry:
                 return f
         raise UnknownMountError(f"no mounted folder with id {folder_id!r}")
 
+    def capacity(self) -> tuple[int, int]:
+        """``(used, max)`` — the UI renders "3 / 16" from this and never hardcodes 16."""
+        return len(self._folders), self.max_mounts
+
     def add(self, folder: MountedFolder, *, persist: bool = True) -> MountedFolder:
         if any(f.id == folder.id for f in self._folders):
             raise ValueError(f"duplicate mount id {folder.id!r}")
+        if len(self._folders) >= self.max_mounts:
+            raise TooManyMountsError(
+                f"cannot add mount {folder.id!r}: already at capacity "
+                f"({len(self._folders)}/{self.max_mounts}); raise {MAX_MOUNTS_ENV} "
+                "or remove a mount first"
+            )
         self._folders.append(folder)
         if persist:
             self.save()

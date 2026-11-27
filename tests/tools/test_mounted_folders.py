@@ -14,6 +14,7 @@ import pytest
 from tools.mounted_folders import (
     MountedFolder,
     MountedFolderRegistry,
+    TooManyMountsError,
     UnknownMountError,
 )
 
@@ -217,3 +218,70 @@ def test_remove_cleans_up_environment(registry):
     registry.remove("win01", persist=False)
     assert FakeEnv.cleaned is True
     assert "win01" not in registry._envs
+
+
+# ----------------------------------------------------------------------
+# Capacity (16 by default, soft ceiling)
+# ----------------------------------------------------------------------
+
+
+def test_capacity_defaults_to_16(tmp_path):
+    reg = MountedFolderRegistry(tmp_path / "r.json")
+    assert reg.capacity() == (0, 16)
+
+
+def test_add_rejects_beyond_capacity(tmp_path):
+    reg = MountedFolderRegistry(tmp_path / "r.json")
+    for i in range(16):
+        reg.add(make_folder(id=f"m{i:02d}", remote_root=f"D:/x{i:02d}"), persist=False)
+    assert reg.capacity() == (16, 16)
+    with pytest.raises(TooManyMountsError) as exc:
+        reg.add(make_folder(id="m99", remote_root="D:/x99"), persist=False)
+    assert exc.value.code == "TOO_MANY_MOUNTS"
+    # rejection must not mutate the registry
+    assert reg.capacity() == (16, 16)
+    assert "m99" not in [f.id for f in reg.folders]
+
+
+def test_capacity_is_raisable_without_changing_format(tmp_path):
+    reg = MountedFolderRegistry(tmp_path / "r.json", max_mounts=32)
+    assert reg.capacity() == (0, 32)
+    reg.add(make_folder(), persist=False)
+    assert reg.capacity() == (1, 32)
+
+
+def test_env_override_raises_capacity(tmp_path, monkeypatch):
+    monkeypatch.setenv("PLOBI_MAX_MOUNTED_FOLDERS", "24")
+    assert MountedFolderRegistry(tmp_path / "r.json").max_mounts == 24
+
+
+@pytest.mark.parametrize("bad", ["", "0", "-3", "lots"])
+def test_env_override_falls_back_when_invalid(tmp_path, monkeypatch, bad):
+    monkeypatch.setenv("PLOBI_MAX_MOUNTED_FOLDERS", bad)
+    assert MountedFolderRegistry(tmp_path / "r.json").max_mounts == 16
+
+
+def test_overfull_file_still_loads(tmp_path):
+    """A hand-edited file above the ceiling must load (so it can be pruned), not crash."""
+    cfg = tmp_path / "mounted_folders.json"
+    cfg.write_text(
+        json.dumps(
+            {
+                "version": 1,
+                "folders": [
+                    {
+                        "id": f"m{i:02d}",
+                        "label": f"m{i:02d}",
+                        "host": "192.168.1.50",
+                        "user": "xgbc",
+                        "remote_root": f"D:/x{i:02d}",
+                    }
+                    for i in range(20)
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    reg = MountedFolderRegistry(cfg)
+    assert reg.capacity() == (20, 16)
+    assert len(reg.folders) == 20
