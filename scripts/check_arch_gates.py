@@ -11,9 +11,11 @@ from __future__ import annotations
 
 import os
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -104,6 +106,67 @@ def _instruction_budget_findings(root: Path) -> list[str]:
     return findings
 
 
+_BASETEMP_PREFIX = "plobi-arch-gate"
+
+
+def _drop_tree(path: Path) -> None:
+    """best-effort 拆掉 scratch 树：联接只拆链接本身，绝不追进目标，拆不动就留着。
+
+    pytest 给每个用例挂的 `xxxcurrent` 是目录联接，`shutil.rmtree` 撞上它只会报
+    WinError 145 —— 删不掉，就留一颗全是死链的桩，下一次 gate 再撞一次。⇒ 先把顶层
+    联接当文件拆掉，剩下的才交给 rmtree。这道门不该被自己的临时档挡死。
+    """
+    if not (path.exists() or path.is_symlink()):
+        return
+    try:
+        entries = list(os.scandir(path))
+    except OSError:
+        entries = []
+    for entry in entries:
+        try:
+            is_link = entry.is_symlink() or bool(
+                entry.stat(follow_symlinks=False).st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT
+            )
+        except OSError:
+            continue
+        if not is_link:
+            continue
+        try:
+            if entry.is_dir(follow_symlinks=False):
+                os.rmdir(entry.path)
+            else:
+                os.unlink(entry.path)
+        except OSError:
+            pass
+    shutil.rmtree(path, ignore_errors=True)
+    if path.exists() or path.is_symlink():
+        try:
+            os.rmdir(path)
+        except OSError:
+            pass
+
+
+def _reset_basetemp() -> Path:
+    """给这次 gate 一个独有 basetemp，顺手收掉半小时前的旧档。
+
+    pytest 在 basetemp 下为每个用例造 `xxx0` 目录，再挂一条 `xxxcurrent` 的目录联接指过去。
+    这条联接留给下一次 `rm_rf` 的是 WinError 5/145 —— 清不掉，于是下一次 mkdir 撞
+    FileExistsError：前八条 setup 直接 error，pytest 还要在 rmtree 上耗到 10 分钟才吐
+    一整屏红。固定一个目录还让并发跑门的两方互相污染。⇒ 每次独有，跑完自己收。
+    """
+    root = Path(tempfile.gettempdir())
+    cutoff = time.time() - 30 * 60
+    for stale in root.glob(f"{_BASETEMP_PREFIX}-*"):
+        try:
+            if stale.stat().st_mtime < cutoff:
+                _drop_tree(stale)
+        except OSError:
+            continue
+    fresh = root / f"{_BASETEMP_PREFIX}-{os.getpid()}"
+    _drop_tree(fresh)
+    return fresh
+
+
 def main() -> int:
     if os.environ.get("SKIP_ARCH_GATES", "").strip() in {"1", "true", "yes"}:
         print("SKIP_ARCH_GATES set — architecture gates skipped (do not use this as an Agent).")
@@ -118,6 +181,7 @@ def main() -> int:
             print("  -", line)
         return 1
 
+    basetemp = _reset_basetemp()
     be = _run(
         [
             py,
@@ -139,10 +203,11 @@ def main() -> int:
             # `tempfile.gettempdir()`（裁定 48.1：不许写死盘符；TMPDIR/TEMP/TMP 谁在算就用谁）。
             # 仓根那一档的残留（`.pytest-*/` 在 `.gitignore` 第 175 行）**没有管理员权限清不掉**，
             # 它不进仓、不碍事 —— 别再拿 `rm --` 去清它（11-13 那次正是那样把 ACL 改坏的）。
-            f"--basetemp={os.path.join(tempfile.gettempdir(), 'plobi-arch-gate')}",
+            f"--basetemp={basetemp}",
         ],
         ROOT,
     )
+    _drop_tree(basetemp)
     if be != 0:
         print("\nArchitecture gate FAILED (backend). Restore plobi/console to __init__.py + router.py only.")
         return be
