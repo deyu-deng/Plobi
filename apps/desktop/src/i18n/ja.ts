@@ -305,6 +305,37 @@ export const ja = defineLocale({
       timedOut: 'タイムアウトしました。もう一度お試しください。',
       connectionFailed: '接続に失敗しました。'
     },
+    plugins: {
+      title: 'プラグイン',
+      description: '入れたプラグインが求める権限を、ひとつずつ許可・取り消しできます',
+      required: '必須',
+      optional: '任意',
+      unbounded: '範囲が指定されていないため許可できません',
+      empty: 'まだプラグインを入れていません',
+      emptyTitle: 'プラグイン',
+      failed: 'プラグインの権限一覧を読み取れませんでした',
+      loading: 'プラグインの権限一覧を読み取り中…',
+      capabilityNames: {
+        'fs.read': 'ファイルを読む',
+        'fs.write': 'ファイルを書く',
+        'net.fetch': 'ネットワークを使う',
+        'config.read': '設定を読む',
+        'config.write': '設定を書く',
+        'model.invoke': 'モデルを使う',
+        'tools.register': 'ツールを登録する',
+        'ui.render': '独自の画面を出す'
+      },
+      capabilityDescriptions: {
+        'fs.read': '許可された範囲のファイルを読む',
+        'fs.write': '許可された範囲のファイルを書く',
+        'net.fetch': '許可されたホストだけにアクセスする',
+        'config.read': '自分の設定を読む',
+        'config.write': '自分の設定を書く',
+        'model.invoke': 'あなたのモデルで一度動かす',
+        'tools.register': '自分のツールを道具表に加える',
+        'ui.render': '自分の画面の中に描く'
+      }
+    },
     offload: {
       title: '外部委託',
       note: '仕事を外の AI アプリに渡し、そのアプリ自身の画面で仕上げてもらう。サブスク/API をモデルとして借りるのは Providers 側で、両者は同じ一覧を共有しない。',
@@ -384,7 +415,8 @@ export const ja = defineLocale({
       offload: '外部委託',
       about: '情報',
       notifications: '通知',
-      network: 'プロキシ'
+      network: 'プロキシ',
+      plugins: 'プラグイン'
     },
     sources: {
       categories: {

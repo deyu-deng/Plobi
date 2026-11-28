@@ -1119,6 +1119,14 @@ class ConfigUpdate(BaseModel):
     profile: Optional[str] = None
 
 
+class PluginCapabilityGrant(BaseModel):
+    """用户对**一项**插件能力的同意（放行／撤销）。"""
+
+    plugin: str
+    capability: str
+    granted: bool = True
+
+
 class EnvVarUpdate(BaseModel):
     key: str
     value: str
@@ -5870,6 +5878,26 @@ async def get_plugin_capabilities_endpoint():
         plugins = []
 
     return {"plugins": plugins}
+
+
+@app.post("/api/plugin-capabilities/grant")
+async def grant_plugin_capability(body: PluginCapabilityGrant):
+    """用户**点头**（或撤销）一项插件能力 ⇒ 落盘（``plugins.entries.<key>.*``）。
+
+    这条端点就是「**用户点了一下**」的那一下 ⇒ **运行期追加能力必须走它**（不能由
+    插件自己触发——插件要新能力，得**用户先点**）。
+
+    只认**那个插件自己声明过**的能力（闭集）⇒ 放行一个没声明的能力 ⇒ 400。
+    """
+    from plobi_cli.plugins import set_plugin_capability_grant
+
+    try:
+        return set_plugin_capability_grant(body.plugin, body.capability, body.granted)
+    except KeyError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except Exception:
+        _log.exception("POST /api/plugin-capabilities/grant failed")
+        raise HTTPException(status_code=500, detail="Internal server error")
 
 
 @app.get("/api/config/schema")

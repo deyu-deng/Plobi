@@ -347,7 +347,7 @@ class PluginCapabilities:
         )
 
 
-def build_plugin_capabilities(manifest: Any) -> PluginCapabilities:
+def build_plugin_capabilities(manifest: Any, grants: Optional[Mapping[str, bool]] = None) -> PluginCapabilities:
     """按 manifest 的**声明**与**边界**造出那个窄接口（规格 §2.1／§2.2）。
 
     **放行＝「声明了」且「有边界」**：
@@ -355,16 +355,29 @@ def build_plugin_capabilities(manifest: Any) -> PluginCapabilities:
     - 没声明的能力 ⇒ 不放行（插件压根拿不到句柄）；
     - 声明了但**缺边界**（``net.fetch`` 没有 ``net.hosts``／``fs.*`` 没有 ``fs.paths``）
       ⇒ **不放行**（默认拒绝，不是不设限）；
-    - 用户逐项放行／撤销那一层是**刀 4**（同意界面）——那时「放行」还要再过用户那一关。
+    - **可选**的那几项（``optional_permissions``）⇒ **默认不放行**，要用户点头
+      （``grants`` 说了算——那是用户的那一票，规格 §2.4）；
+    - 用户**撤销过**的 ⇒ **立刻不放行**（撤销优先于一切）。
     """
     declared = [str(name) for name in (getattr(manifest, "permissions", None) or [])]
+    optional = [str(name) for name in (getattr(manifest, "optional_permissions", None) or [])]
     limits = dict(getattr(manifest, "limits", None) or {})
 
-    granted = [
-        name
-        for name in declared
-        if name.startswith(("fs.", "net."))
-        and capability_grantable(name, limits)
-    ]
+    names = declared + optional
+    allowed: List[str] = []
+    for name in names:
+        if not name.startswith(("fs.", "net.")):
+            # 别的能力族（config／model／tools／ui）这一刀还没接线 ⇒ 不放行
+            # （**不放行＝拿不到句柄**，比「给了却半通不通」干净）。
+            continue
+        if not capability_grantable(name, limits):
+            continue
+        if grants is not None:
+            if not grants.get(name):
+                continue
+        elif name in optional:
+            # 没给用户那一票 ⇒ 可选能力**不放行**。
+            continue
+        allowed.append(name)
 
-    return PluginCapabilities(granted, limits)
+    return PluginCapabilities(allowed, limits)

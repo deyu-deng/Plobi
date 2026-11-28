@@ -377,6 +377,37 @@ export const en: Translations = {
       timedOut: 'Timed out — try again.',
       connectionFailed: 'Connection failed.'
     },
+    plugins: {
+      title: 'Plugins',
+      description: 'What installed plugins ask for — you allow or withdraw each one',
+      required: 'required',
+      optional: 'optional',
+      unbounded: 'No boundary given — cannot be allowed',
+      empty: 'No plugins installed',
+      emptyTitle: 'Plugins',
+      failed: 'Could not read the plugin capability list',
+      loading: 'Reading plugin capabilities…',
+      capabilityNames: {
+        'fs.read': 'Read files',
+        'fs.write': 'Write files',
+        'net.fetch': 'Use the network',
+        'config.read': 'Read config',
+        'config.write': 'Write config',
+        'model.invoke': 'Call the model',
+        'tools.register': 'Register tools',
+        'ui.render': 'Show its own interface'
+      },
+      capabilityDescriptions: {
+        'fs.read': 'Read files inside the allowed paths',
+        'fs.write': 'Write files inside the allowed paths',
+        'net.fetch': 'Reach only the allowed hosts',
+        'config.read': 'Read its own settings',
+        'config.write': 'Write its own settings',
+        'model.invoke': 'Run once on your model',
+        'tools.register': 'Add its own tools to the tool table',
+        'ui.render': 'Draw inside its own interface'
+      }
+    },
     offload: {
       title: 'Offload',
       note: 'Hand a piece of work to an outside AI app and let it finish in its own window. Borrowing its subscription/API as a model lives under Providers — the two do not share a list.',
@@ -457,7 +488,8 @@ export const en: Translations = {
       about: 'About',
       notifications: 'Notifications',
       network: 'Proxy',
-      capabilities: 'Capabilities'
+      capabilities: 'Capabilities',
+      plugins: 'Plugins'
     },
     sources: {
       categories: {

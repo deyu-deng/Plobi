@@ -12,6 +12,7 @@ export type SettingsView =
   | 'network'
   | 'notifications'
   | 'offload'
+  | 'plugins'
   | 'providers'
   | 'sessions'
   | 'sources'

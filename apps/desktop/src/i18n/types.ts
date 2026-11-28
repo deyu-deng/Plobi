@@ -325,6 +325,23 @@ export interface Translations {
       sources: string
       offload: string
       capabilities: string
+      plugins: string
+    }
+    /** 设置屏里**「插件」那一段**（深档机制第四刀）：已装插件要什么能力。 */
+    plugins: {
+      title: string
+      description: string
+      required: string
+      optional: string
+      unbounded: string
+      empty: string
+      emptyTitle: string
+      failed: string
+      loading: string
+      /** 每项能力**屏上叫什么**（键＝能力名）。 */
+      capabilityNames: Record<string, string>
+      /** 每项能力**一句话说明**（键＝能力名）。 */
+      capabilityDescriptions: Record<string, string>
     }
     offload: {
       title: string

@@ -358,6 +358,37 @@ export const zh: Translations = {
       timedOut: '已超时——请重试。',
       connectionFailed: '连接失败。'
     },
+    plugins: {
+      title: '插件',
+      description: '已装插件要什么能力，你逐项放行或收回',
+      required: '必需',
+      optional: '可选',
+      unbounded: '没给边界，不能放行',
+      empty: '还没有装插件',
+      emptyTitle: '插件',
+      failed: '没能读到插件的能力清单',
+      loading: '正在读插件的能力清单…',
+      capabilityNames: {
+        'fs.read': '读文件',
+        'fs.write': '写文件',
+        'net.fetch': '联网',
+        'config.read': '读配置',
+        'config.write': '写配置',
+        'model.invoke': '调模型',
+        'tools.register': '注册工具',
+        'ui.render': '自带界面'
+      },
+      capabilityDescriptions: {
+        'fs.read': '读放行范围内的文件',
+        'fs.write': '写放行范围内的文件',
+        'net.fetch': '只访问放行的域名',
+        'config.read': '读自己的配置',
+        'config.write': '写自己的配置',
+        'model.invoke': '用你的模型跑一次',
+        'tools.register': '往工具表里加自己的工具',
+        'ui.render': '在自己的界面上显示'
+      }
+    },
     offload: {
       title: '外包',
       note: '将任务交给外部 AI 应用，由它在自己的界面中完成。该应用的订阅或 API 在 Providers 页面中配置为模型，与本页设置相互独立。',
@@ -438,7 +469,8 @@ export const zh: Translations = {
       about: '关于',
       notifications: '通知',
       network: '代理',
-      capabilities: '能力总入口'
+      capabilities: '能力总入口',
+      plugins: '插件'
     },
     sources: {
       categories: {

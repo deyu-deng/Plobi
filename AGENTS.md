@@ -22,8 +22,8 @@ releases) does not apply here and is not repeated in this file.
 1. **Per-conversation prompt caching is sacred.** A long-lived conversation reuses a
    cached prefix every turn; anything that mutates past context, swaps toolsets, or
    rebuilds the system prompt invalidates it and multiplies the user's cost. The only
-   exception is context compression. Commands that mutate system-prompt state (skills,
-   tools, memory) default to deferred invalidation (next session), `--now` opts in.
+   exception is context compression. Commands that mutate system-prompt state default
+   to deferred invalidation (next session), `--now` opts in.
 2. **The core is a narrow waist; capability lives at the edges.** Every model
    tool ships on every API call, so the bar for a new *core* tool is high.
 3. **Behavior contracts, not change-detector tests.** Assert how two pieces of
@@ -51,14 +51,10 @@ releases) does not apply here and is not repeated in this file.
 
 ### Footprint ladder (new capability decision)
 
-Highest acceptable rung first:
-
-1. Extend existing code — zero new surface.
-2. CLI command + skill — no model-tool footprint.
-3. Service-gated tool (`check_fn`) — appears only when a prerequisite exists.
-4. Plugin — own directory, discovered at runtime.
-5. MCP server in the catalog — for structured capability that needs a tool.
-6. New core tool — last resort; tool schemas ship on every call.
+Highest acceptable rung first: **extend existing code** (zero new surface) → **CLI command +
+skill** (no model-tool footprint) → **service-gated tool** (`check_fn`) → **plugin** (own
+directory, discovered at runtime) → **MCP server** in the catalog → **new core tool** (last
+resort; tool schemas ship on every call).
 
 ---
 
@@ -67,9 +63,7 @@ Highest acceptable rung first:
 **Windows (this machine).** Python lives in the repo venv: `.venv\Scripts\python.exe`
 (`source .venv/bin/activate` does not exist here). npm goes through the mirror:
 `npm_config_registry=https://registry.npmmirror.com` (direct npmjs is blocked
-by the local TLS proxy).
-
-**POSIX.** `source .venv/bin/activate`.
+by the local TLS proxy). **POSIX.** `source .venv/bin/activate`.
 
 **Never write literal POSIX paths in code or tests.** Python resolves `/tmp` against
 the current drive, `c:\...` is not absolute in Git Bash; use `tempfile`/`pathlib`/env vars.
@@ -92,9 +86,8 @@ only count newly red files. Never write into the real `~/.plobi/` from a test.
 ## 2. Project structure
 
 The tree moves; the filesystem is the truth. `scripts/repo_map.md` is the
-generated map of modules and their fan-in/fan-out (recomputed by
-`scripts/build_repo_map.py`; a stale map is a red gate). Entry points worth
-knowing:
+generated map (recomputed by `scripts/build_repo_map.py`; a stale map is a red
+gate). Entry points worth knowing:
 
 | Path | What lives there |
 |---|---|
@@ -122,6 +115,14 @@ knowing:
   (`React.ComponentProps<'button'>`).
 - Table-driven beats condition ladders when mapping ids/routes/views.
 - Async UI handlers make intent explicit: `onClick={() => void save()}`.
+
+---
+
+## 3.5 界面气质（用户 2026-11-28 令）
+
+**气质统一 ＋ 少用文字多用矢量图标 ＋ 同形态的东西共用一个组件**——细则、落到代码上的
+做法与判据在 `../Docs/specs/ui-tone.md`（根上 `AGENTS.md` 那一节有完整措辞）。**改界面
+先读它**：新增一个可点的元素前先找同一族的现成组件。
 
 ---
 
@@ -165,13 +166,11 @@ dashboard embeds the real TUI over a PTY. Do not re-implement the transcript,
 composer, or terminal in React.
 
 **Desktop** (`apps/desktop/`) — its own renderer; it talks JSON-RPC to the
-`plobi serve` backend. Two load-bearing rules:
-- Slash-command curation lives in `src/lib/desktop-slash-commands.ts`:
-  `isDesktopSlashCommand` gates execution, `isDesktopSlashSuggestion` gates
-  discovery. Non-built-ins (skills, quick commands) must keep flowing through
-  both — they are user-activated extensions.
-- The desktop never grows a second chat surface, and never re-implements the
-  TUI.
+`plobi serve` backend. Two load-bearing rules: slash-command curation lives in
+`src/lib/desktop-slash-commands.ts` (`isDesktopSlashCommand` gates execution,
+`isDesktopSlashSuggestion` gates discovery — non-built-ins must keep flowing
+through both, they are user-activated extensions); and the desktop never grows a
+second chat surface nor re-implements the TUI.
 
 ---
 
@@ -180,24 +179,19 @@ composer, or terminal in React.
 Adding a core tool (last resort per the footprint ladder):
 
 ```python
-# tools/your_tool.py
 from tools.registry import registry
 
-def your_tool(param: str, task_id: str = None) -> str:
-    return json.dumps({"success": True, "data": param})
-
 registry.register(
-    name="your_tool",
-    toolset="your_toolset",
+    name="your_tool", toolset="your_toolset",
     schema={"name": "your_tool", "description": "...", "parameters": {...}},
-    handler=lambda args, **kw: your_tool(param=args.get("param", ""), task_id=kw.get("task_id")),
+    handler=lambda args, **kw: json.dumps({"success": True, "data": args.get("param", "")}),
     check_fn=lambda: True,
 )
 ```
 
-Then add the name to a toolset in `toolsets.py` — auto-discovery registers the schema, but the
-tool only reaches an agent if a toolset lists it. Handlers must return a JSON string, and a
-schema description must not name tools from other toolsets (they may be unavailable).
+Then list the name in a toolset in `toolsets.py` — auto-discovery registers the
+schema, but the tool only reaches an agent if a toolset lists it. Handlers return
+a JSON string; a schema description must not name tools from other toolsets.
 
 **State files** go under `get_plobi_home()` (profile-aware), never
 `~/.plobi` literals. `agent/memory_provider.py` / `agent/memory_manager.py`
@@ -217,9 +211,9 @@ adds a process-wide ceiling, a lease TTL, and a quota breaker, gating on
 
 - `config.yaml` — all behavior. `.env` — **secrets only** (API keys, tokens,
   passwords). Never introduce a new `PLOBI_*` env var for non-secret config.
-- Three loaders: `load_cli_config()` (CLI), `load_config()`
-  (`plobi_cli/config.py`, most subcommands), raw YAML (gateway runtime). New
-  keys belong in `DEFAULT_CONFIG`; bump `_config_version` only for migrations.
+- Three loaders: `load_cli_config()` (CLI), `load_config()` (most subcommands),
+  raw YAML (gateway runtime). New keys belong in `DEFAULT_CONFIG`; bump
+  `_config_version` only for migrations.
 - cwd: CLI uses the process cwd; messaging uses `terminal.cwd` from
   `config.yaml` (bridged to `TERMINAL_CWD` for children).
 - Skins (`plobi_cli/skin_engine.py`) are pure data — customize via
@@ -250,10 +244,9 @@ installed explicitly. A skill needs `name` + `description` in frontmatter;
 tools by name (`terminal`, `read_file`, `patch`, `search_files`,
 `delegate_task`), not shell utilities. Scripts live in `scripts/`, references in
 `references/`, templates in `templates/`. Tests live at
-`tests/skills/test_<skill>_skill.py` (stdlib + pytest + mocks only).
-
-The curator (`agent/curator.py`) archives stale agent-created skills; it never
-deletes and never touches bundled skills.
+`tests/skills/test_<skill>_skill.py` (stdlib + pytest + mocks only). The curator
+(`agent/curator.py`) archives stale agent-created skills; it never deletes and
+never touches bundled skills.
 
 ---
 
@@ -265,12 +258,9 @@ agent is a *row* in the roster (`$PLOBI_HOME/plobi/projects.yaml` → roster,
 identity fragment, a model, a secret, a mind subtree, and its own few files
 (SOUL under `souls/`, memory under `memory/agents/<slug>/`).
 
-Profile-safe code rules:
-- Use `get_plobi_home()` for all state paths, `display_plobi_home()` in
-  user-facing messages.
-- Module-level constants are fine (they resolve after the profile override is
-  applied).
-- Tests that mock `Path.home()` must also set `PLOBI_HOME`.
+Profile-safe code rules: use `get_plobi_home()` for state paths and
+`display_plobi_home()` in user-facing messages; module-level constants are fine;
+tests that mock `Path.home()` must also set `PLOBI_HOME`.
 
 ---
 
@@ -291,13 +281,10 @@ Profile-safe code rules:
 ## 12. Testing
 
 ```bash
-scripts/run_tests.sh                      # full suite, CI parity
-scripts/run_tests.sh tests/agent/         # one directory
-scripts/run_tests.sh tests/agent/test_x.py::test_y
-scripts/run_tests.sh -v --tb=long         # extra pytest flags
+scripts/run_tests.sh [tests/agent/ | tests/agent/test_x.py::test_y] [-v --tb=long]
 ```
 
-Each test file runs in a fresh subprocess (`run_tests_parallel.py`), so module
+Each test file runs in a fresh subprocess (`run_tests_parallel.py`) — module
 state cannot leak between files. Write behavior tests: a test that fails
 whenever today's data changes (catalog snapshots, config versions, counts) is a
 change-detector test — delete it or convert it into an invariant.
@@ -307,9 +294,5 @@ change-detector test — delete it or convert it into an invariant.
 ## 13. Documentation discipline
 
 - **Project-level truth is outside this repo**: `../Docs/` holds requirements,
-  specs, rulings, runbooks, progress. The index is `../Docs/README.md`.
-  Do not create a second doc tree inside `Code/docs/`.
-- New documents start from `../Docs/templates/*.md` and get an index row.
-- Outdated documents are absorbed, then deleted — no "keep it just in case"
-  copies.
-- One-off task briefs live in `../Docs/tasks/` and are deleted on acceptance.
+  specs, rulings, runbooks, progress (index: `../Docs/README.md`). Never create a
+  second doc tree inside `Code/docs/`.

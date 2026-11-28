@@ -18,7 +18,6 @@ import type {
   CronJobCreatePayload,
   CronJobUpdates,
   CuratorStatusResponse,
-  SlotContributionsResponse,
   DebugShareResponse,
   ElevenLabsVoicesResponse,
   EnvProbeResponse,
@@ -59,6 +58,7 @@ import type {
   SkillHubSearchResponse,
   SkillHubSourcesResponse,
   SkillInfo,
+  SlotContributionsResponse,
   StarmapGraph,
   StatusResponse,
   ToolsetConfig,
@@ -113,7 +113,6 @@ export type {
   CronJobSchedule,
   CronJobUpdates,
   CuratorStatusResponse,
-  SlotContributionsResponse,
   DebugShareResponse,
   ElevenLabsVoice,
   ElevenLabsVoicesResponse,
@@ -169,6 +168,7 @@ export type {
   SkillHubSource,
   SkillHubSourcesResponse,
   SkillInfo,
+  SlotContributionsResponse,
   StaleAuxAssignment,
   StarmapGraph,
   StatusResponse,
@@ -480,6 +480,56 @@ export function getPlobiSlots(): Promise<SlotContributionsResponse> {
   return window.plobiDesktop.api<SlotContributionsResponse>({
     ...profileScoped(),
     path: '/api/slots'
+  })
+}
+
+/** 每个已装插件**要什么能力**（深档机制 · 规格 ``specs/plugin-sandbox.md`` §2.4）。 */
+export interface PluginCapabilityRow {
+  key: string
+  name: string
+  version: string
+  /** 必需的那几项（装上即同意）。 */
+  permissions: string[]
+  /** 可选的那几项（**要用户点头**才放行）。 */
+  optional_permissions: string[]
+  /** 它的边界（`net.hosts`／`fs.paths` 那种）。 */
+  limits: Record<string, unknown>
+  /** 有效放行（用户那一票算过之后）。 */
+  granted: Record<string, boolean>
+  /** 用户撤销过的那几项。 */
+  revoked: string[]
+  /** 缺边界 ⇒ 那几项**不可放行**。 */
+  ungrantable: string[]
+}
+
+export interface PluginCapabilitiesResponse {
+  plugins: PluginCapabilityRow[]
+}
+
+/** 宿主读得出的那一份能力清单。 */
+export function getPlobiPluginCapabilities(): Promise<PluginCapabilitiesResponse> {
+  return window.plobiDesktop.api<PluginCapabilitiesResponse>({
+    ...profileScoped(),
+    path: '/api/plugin-capabilities'
+  })
+}
+
+/**
+ * 用户**点头**（或撤销）一项能力 ⇒ 落盘。
+ *
+ * 这条调用就是「**用户点了一下**」的那一下 ⇒ 运行期追加能力**必须走它**（插件自己
+ * 不能触发）。
+ */
+export function grantPlobiPluginCapability(
+  plugin: string,
+  capability: string,
+  granted: boolean
+): Promise<{ plugin: string; capability: string; granted: boolean }> {
+  return window.plobiDesktop.api<{ plugin: string; capability: string; granted: boolean }>({
+    ...profileScoped(),
+    path: '/api/plugin-capabilities/grant',
+    method: 'POST',
+    body: { plugin, capability, granted }
   })
 }
 

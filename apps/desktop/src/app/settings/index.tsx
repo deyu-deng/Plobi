@@ -9,6 +9,7 @@ import { triggerHaptic } from '@/lib/haptics'
 import {
   Archive,
   Bell,
+  Box,
   Download,
   Gauge,
   Globe,
@@ -45,6 +46,7 @@ import { KEYS_VIEWS, KeysSettings, type KeysView } from './keys-settings'
 import { NetworkSettings } from './network-settings'
 import { NotificationsSettings } from './notifications-settings'
 import { OffloadSettings } from './offload-settings'
+import { PluginsSettings } from './plugins-settings'
 import { PROVIDER_VIEWS, ProvidersSettings, type ProviderView } from './providers-settings'
 import { SessionsSettings } from './sessions-settings'
 import { SourcesSettings } from './sources-settings'
@@ -67,6 +69,7 @@ const HOST_SETTINGS_VIEWS: readonly SettingsViewId[] = [
   'offload',
   'sources',
   'capabilities',
+  'plugins',
   'about'
 ]
 
@@ -304,6 +307,14 @@ export function SettingsView({ onClose, onConfigSaved, onMainModelChanged }: Set
       onSelect: () => setActiveView('sources')
     },
     {
+      // 插件那一格（深档机制第四刀）：已装插件**要什么能力**、用户逐项放行／撤销。
+      active: activeView === 'plugins',
+      icon: Box,
+      id: 'plugins',
+      label: t.settings.nav.plugins,
+      onSelect: () => setActiveView('plugins')
+    },
+    {
       active: activeView === 'gateway',
       icon: Send,
       id: 'gateway',
@@ -438,6 +449,8 @@ export function SettingsView({ onClose, onConfigSaved, onMainModelChanged }: Set
             <SourcesSettings />
           ) : activeView === 'offload' ? (
             <OffloadSettings />
+          ) : activeView === 'plugins' ? (
+            <PluginsSettings />
           ) : activeView === 'capabilities' ? (
             <SkillsView embedded mode={capabilitiesView} onCountsChange={setCapabilityCounts} />
           ) : (

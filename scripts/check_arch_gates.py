@@ -147,15 +147,19 @@ def main() -> int:
         print("\nArchitecture gate FAILED (backend). Restore plobi/console to __init__.py + router.py only.")
         return be
 
-    # 本仓是 npm workspace 提升布局：依赖装在仓库根的 node_modules/，不在
-    # apps/desktop/node_modules/ 下。旧判据查的正是后者里的 .package-lock.json，
-    # 正常安装下永远不成立 —— 前端闸门被静默跳过，末尾却照样打印
+    # 依赖装在哪取决于**安装器怎么提升**（npm workspace 提升布局通常落在仓库根的
+    # node_modules/，但 apps/desktop 自己那份也可能带着 vitest）。旧判据只查仓根，
+    # 安装布局一变就永远不成立 —— 前端闸门被静默跳过，末尾却照样打印
     # "frontend + backend passed"。缺依赖是 RED 不是黄灯：没跑过的闸门
-    # 不能声称自己跑过了（R-053）。
-    if not (ROOT / "node_modules" / "vitest").is_dir():
+    # 不能声称自己跑过了（R-053）。⇒ 两处都认。
+    vitest_locations = (
+        ROOT / "node_modules" / "vitest",
+        ROOT / "apps" / "desktop" / "node_modules" / "vitest",
+    )
+    if not any(location.is_dir() for location in vitest_locations):
         print(
-            "ERROR: 前端架构闸门无法执行 —— 仓库根 node_modules/vitest 缺失。"
-            "在仓库根跑 `npm ci`（workspace 依赖提升到根目录，不在 apps/desktop 下）。",
+            "ERROR: 前端架构闸门无法执行 —— node_modules/vitest 缺失"
+            "（仓库根与 apps/desktop 两处都没有）。在仓库根跑 `npm ci` 装依赖。",
             file=sys.stderr,
         )
         return 1

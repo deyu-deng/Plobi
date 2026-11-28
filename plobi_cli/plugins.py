@@ -347,6 +347,9 @@ class PluginManifest:
     # （`limits:`：`net.hosts`／`fs.paths` 那种）。**没有这两节 ⇒ 浅档插件**
     # （今天全部）⇒ 不进这套机制（浅档零代码执行，本来就没有权限面）。
     permissions: List[str] = field(default_factory=list)
+    # **可选**的那几项能力（Chrome MV3 的 `optional_permissions` 那一档）：**默认不放行**，
+    # 要用户点一下头才放行（安装时那一次，或运行期手势那一次——规格 §2.4）。
+    optional_permissions: List[str] = field(default_factory=list)
     limits: Dict[str, Any] = field(default_factory=dict)
     source: str = ""        # "user", "project", or "entrypoint"
     path: Optional[str] = None
@@ -406,9 +409,19 @@ class PluginContext:
         self._llm: Any = None
         # **宿主注入的窄接口**（深档机制第二步 · 规格 specs/plugin-sandbox.md §2.2）：
         # 插件拿到的是**窄对象**，不是环境 —— 没被放行的能力**连属性都没有**。
+        # 放行与否**按用户的同意**算（必需的那几项装上即同意；可选的要点头；撤销过的不给）。
         # ⚠️ 这是**形状**不是牢笼：进程内的 Python 插件仍能自己 import os ⇒
         # 「只能碰它声明的」要等**进程隔离**那一步才真正成立（照实说，见规格 §2.2）。
-        self.capabilities = build_plugin_capabilities(manifest)
+        plugin_key = manifest.key or manifest.name
+        self.capabilities = build_plugin_capabilities(
+            manifest,
+            grants=plugin_capability_grants(
+                plugin_key,
+                list(getattr(manifest, "permissions", []) or []),
+                list(getattr(manifest, "optional_permissions", []) or []),
+                dict(getattr(manifest, "limits", {}) or {}),
+            ),
+        )
 
     # -- host-owned LLM access ----------------------------------------------
 
@@ -1719,22 +1732,39 @@ class PluginManager:
             # **装不上**，且日志说清是哪个名字（失败可见，不静默忽略）。
             raw_permissions = data.get("permissions")
             declared_permissions: List[str] = []
-            if isinstance(raw_permissions, list):
-                for entry in raw_permissions:
-                    name = str(entry or "").strip()
-                    if not name:
-                        continue
-                    if name not in PLUGIN_CAPABILITIES:
-                        logger.warning(
-                            "Plugin %s: unknown capability %r (host knows: %s) — "
-                            "not loading this plugin",
-                            key,
-                            name,
-                            ", ".join(sorted(PLUGIN_CAPABILITIES)),
-                        )
-                        return None
-                    if name not in declared_permissions:
-                        declared_permissions.append(name)
+            for entry in list(raw_permissions or []) if isinstance(raw_permissions, list) else []:
+                name = str(entry or "").strip()
+                if not name:
+                    continue
+                if name not in PLUGIN_CAPABILITIES:
+                    logger.warning(
+                        "Plugin %s: unknown capability %r (host knows: %s) — "
+                        "not loading this plugin",
+                        key,
+                        name,
+                        ", ".join(sorted(PLUGIN_CAPABILITIES)),
+                    )
+                    return None
+                if name not in declared_permissions:
+                    declared_permissions.append(name)
+            # 可选的那几项：**同一张闭集**（规格 §2.4：可选 ≠ 可以自己发明能力名）。
+            raw_optional = data.get("optional_permissions")
+            optional_permissions: List[str] = []
+            for entry in list(raw_optional or []) if isinstance(raw_optional, list) else []:
+                name = str(entry or "").strip()
+                if not name:
+                    continue
+                if name not in PLUGIN_CAPABILITIES:
+                    logger.warning(
+                        "Plugin %s: unknown optional capability %r (host knows: %s) — "
+                        "not loading this plugin",
+                        key,
+                        name,
+                        ", ".join(sorted(PLUGIN_CAPABILITIES)),
+                    )
+                    return None
+                if name not in optional_permissions:
+                    optional_permissions.append(name)
             raw_limits = data.get("limits")
             declared_limits: Dict[str, Any] = {}
             if isinstance(raw_limits, dict):
@@ -1751,6 +1781,7 @@ class PluginManager:
                 toolsets=declared_toolsets,
                 config=declared_config,
                 permissions=declared_permissions,
+                optional_permissions=optional_permissions,
                 limits=declared_limits,
                 source=source,
                 path=str(plugin_dir),
@@ -2533,6 +2564,119 @@ def get_plugin_auxiliary_tasks() -> List[Dict[str, Any]]:
     return [manager._aux_tasks[k] for k in sorted(manager._aux_tasks)]
 
 
+def _plugin_entry_config(plugin_key: str) -> Dict[str, Any]:
+    """那个插件在配置里的那一格（``plugins.entries.<key>``）。读不到就当空的（fail-closed）。"""
+    try:
+        from plobi_cli.config import load_config
+
+        cfg = load_config() or {}
+    except Exception:
+        return {}
+
+    entries = (cfg.get("plugins") or {}).get("entries") or {}
+    entry = entries.get(plugin_key) or {}
+
+    return entry if isinstance(entry, dict) else {}
+
+
+def plugin_capability_grants(
+    plugin_key: str,
+    declared: Sequence[str],
+    optional: Sequence[str],
+    limits: Mapping[str, Any],
+) -> Dict[str, bool]:
+    """这个插件每项能力**放不放行**（规格 §2.4 的同意口径）。
+
+    规矩四条（**撤销优先，用户的同意也造不出边界**）：
+
+    1. **没边界 ⇒ 不放行**（``capability_grantable``：缺 ``net.hosts``／``fs.paths`` 就没给）——
+       用户点头也不能造出一条边界来；
+    2. **用户撤销过 ⇒ 不放行**（``revoked_capabilities``）；
+    3. **可选的那几项 ⇒ 默认不放行**，要用户点一下头（``granted_capabilities``）；
+    4. **必需的那几项 ⇒ 装上即放行**（那就是「安装时给最小必需集」）。
+
+    ⇒ 可选能力**必须也是声明过的**（闭集）⇒ 用户放行一个**没声明**的能力是不可能的
+    （那要改 manifest ⇒ 装新版 ⇒ 重新走一次同意）。
+    """
+    entry = _plugin_entry_config(plugin_key)
+    granted = {
+        str(item) for item in (entry.get("granted_capabilities") or []) if isinstance(item, str)
+    }
+    revoked = {
+        str(item) for item in (entry.get("revoked_capabilities") or []) if isinstance(item, str)
+    }
+    optional_set = {str(item) for item in optional}
+
+    out: Dict[str, bool] = {}
+    for name in list(declared) + list(optional):
+        if not capability_grantable(name, limits):
+            out[name] = False
+        elif name in revoked:
+            out[name] = False
+        elif name in optional_set:
+            out[name] = name in granted
+        else:
+            out[name] = True
+
+    return out
+
+
+def set_plugin_capability_grant(
+    plugin_key: str,
+    capability: str,
+    granted: bool,
+) -> Dict[str, Any]:
+    """用户点头（或撤销）一项能力 ⇒ **落盘**（``plugins.entries.<key>.*``）。
+
+    规矩：只认**那个插件自己声明过**的能力（闭集）⇒ 放行一个没声明的能力**不认**
+    （那要改 manifest ⇒ 装新版 ⇒ 重新走一次同意）。
+    """
+    from plobi_cli.config import read_raw_config, save_config
+
+    manager = get_plugin_manager()
+    manifest = None
+
+    for loaded in getattr(manager, "_plugins", {}).values():
+        candidate = getattr(loaded, "manifest", None)
+        if candidate is not None and (getattr(candidate, "key", "") or getattr(candidate, "name", "")) == plugin_key:
+            manifest = candidate
+            break
+
+    if manifest is None:
+        raise KeyError(f"插件 {plugin_key!r} 没装")
+
+    declared = list(getattr(manifest, "permissions", []) or []) + list(
+        getattr(manifest, "optional_permissions", []) or []
+    )
+    if capability not in declared:
+        raise KeyError(f"插件 {plugin_key!r} 没有声明能力 {capability!r}")
+
+    entry = _plugin_entry_config(plugin_key)
+    granted_set = {str(item) for item in (entry.get("granted_capabilities") or []) if isinstance(item, str)}
+    revoked_set = {str(item) for item in (entry.get("revoked_capabilities") or []) if isinstance(item, str)}
+
+    if granted:
+        granted_set.add(capability)
+        revoked_set.discard(capability)
+    else:
+        granted_set.discard(capability)
+        revoked_set.add(capability)
+
+    # 写**用户那份原始配置**（不是合并后的默认值——写默认值会污染 config.yaml）。
+    raw = read_raw_config()
+    entries = raw.setdefault("plugins", {}).setdefault("entries", {})
+    plugin_entry = entries.setdefault(plugin_key, {})
+    plugin_entry["granted_capabilities"] = sorted(granted_set)
+    plugin_entry["revoked_capabilities"] = sorted(revoked_set)
+    save_config(raw)
+
+    return {
+        "plugin": plugin_key,
+        "capability": capability,
+        "granted": granted,
+    }
+
+
 def get_plugin_capabilities() -> List[Dict[str, Any]]:
     """每个已装插件**要什么**（规格 ``specs/plugin-sandbox.md`` §2.1）。
 
@@ -2551,17 +2695,34 @@ def get_plugin_capabilities() -> List[Dict[str, Any]]:
 
     for loaded in getattr(manager, "_plugins", {}).values():
         manifest = getattr(loaded, "manifest", None)
-        permissions = list(getattr(manifest, "permissions", []) or [])
+        key = getattr(manifest, "key", "") or getattr(manifest, "name", "")
+        declared = list(getattr(manifest, "permissions", []) or [])
+        optional = list(getattr(manifest, "optional_permissions", []) or [])
         limits = dict(getattr(manifest, "limits", {}) or {})
+        grants = plugin_capability_grants(key, declared, optional, limits)
+        entry = _plugin_entry_config(key)
+
         out.append(
             {
-                "key": getattr(manifest, "key", "") or getattr(manifest, "name", ""),
+                "key": key,
                 "name": getattr(manifest, "name", ""),
                 "version": getattr(manifest, "version", ""),
-                "permissions": permissions,
+                "permissions": declared,
+                "optional_permissions": optional,
                 "limits": limits,
+                # 有效放行（规格 §2.4）：必需的那几项装上即放行；可选的**要用户点头**；
+                # 用户撤销过的那几项**立刻不放行**。
+                "granted": {name: bool(grants.get(name)) for name in declared + optional},
+                "revoked": sorted(
+                    str(item)
+                    for item in (entry.get("revoked_capabilities") or [])
+                    if isinstance(item, str)
+                ),
+                # 缺边界 ⇒ 那几项**不可放行**（默认拒绝，不是不设限）。
                 "ungrantable": [
-                    name for name in permissions if not capability_grantable(name, limits)
+                    name
+                    for name in declared + optional
+                    if not capability_grantable(name, limits)
                 ],
             }
         )

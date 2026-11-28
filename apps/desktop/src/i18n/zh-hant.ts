@@ -291,6 +291,37 @@ export const zhHant = defineLocale({
       timedOut: '已逾時——請重試。',
       connectionFailed: '連線失敗。'
     },
+    plugins: {
+      title: '外掛',
+      description: '已裝外掛要什麼能力，你逐項放行或收回',
+      required: '必需',
+      optional: '可選',
+      unbounded: '沒給邊界，不能放行',
+      empty: '還沒裝外掛',
+      emptyTitle: '外掛',
+      failed: '沒能讀到外掛的能力清單',
+      loading: '正在讀外掛的能力清單…',
+      capabilityNames: {
+        'fs.read': '讀檔案',
+        'fs.write': '寫檔案',
+        'net.fetch': '連網',
+        'config.read': '讀設定',
+        'config.write': '寫設定',
+        'model.invoke': '呼叫模型',
+        'tools.register': '註冊工具',
+        'ui.render': '自帶介面'
+      },
+      capabilityDescriptions: {
+        'fs.read': '讀放行範圍內的檔案',
+        'fs.write': '寫放行範圍內的檔案',
+        'net.fetch': '只連放行的網域',
+        'config.read': '讀它自己的設定',
+        'config.write': '寫它自己的設定',
+        'model.invoke': '用你的模型跑一次',
+        'tools.register': '往工具表裡加自己的工具',
+        'ui.render': '在它自己的介面上顯示'
+      }
+    },
     offload: {
       title: '外包',
       note: '把一段活交給外面的 AI 軟體，讓它在自己的視窗裡做。把它的訂閱/API 借來當模型，是 Providers 那一屏的事——兩邊不共用一張表。',
@@ -370,7 +401,8 @@ export const zhHant = defineLocale({
       offload: '外包',
       about: '關於',
       notifications: '通知',
-      network: '代理'
+      network: '代理',
+      plugins: '外掛'
     },
     sources: {
       categories: {
