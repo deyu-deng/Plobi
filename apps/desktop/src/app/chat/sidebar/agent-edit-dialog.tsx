@@ -8,12 +8,12 @@ import { agentRoute, agentRouteId } from '@/app/routes'
 import { Button } from '@/components/ui/button'
 import { Codicon } from '@/components/ui/codicon'
 import { useI18n } from '@/i18n'
-import { cn } from '@/lib/utils'
 import { notify, notifyError } from '@/store/notifications'
 import { pickProjectFolder } from '@/store/projects'
 
 import { AgentFormDialog } from './agent-form'
 import { agentIdFromEnglish, isValidEnglishName } from './create-agent'
+import { DeviceFolderAdder } from './device-folder-adder'
 
 /**
  * 「三个点 → 编辑这个 Agent」（用户 10-21：「可以编辑更多信息，比如修改添加
@@ -83,6 +83,7 @@ export function AgentEditDialog({
       setTranslating(false)
     }
   }
+
   const nextId = agentIdFromEnglish(englishName)
 
   // 每次打开都从名册现状回填：攒着上一次关窗时的半截输入再来一次很吓人。
@@ -196,10 +197,16 @@ export function AgentEditDialog({
       appearanceLabels={{ clear: c.agentEditAppearanceClear, label: c.agentEditAppearanceLabel }}
       busy={busy}
       busyLabel={c.agentEditSaving}
-      canSubmit={Boolean(displayName.trim())}
       cancelLabel={c.agentEditCancel}
+      canSubmit={Boolean(displayName.trim())}
       color={color}
       description={c.agentEditBody.replace('{name}', agent.id)}
+      deviceAdder={
+        <DeviceFolderAdder
+          disabled={busy}
+          onAdd={folderPath => setPaths(prev => (prev.includes(folderPath) ? prev : [...prev, folderPath]))}
+        />
+      }
       displayName={displayName}
       englishHelp={c.newAgentEnglishHelp}
       englishLabel={c.newAgentEnglishLabel}
@@ -288,19 +295,17 @@ export function AgentEditDialog({
       preview={
         <div className="flex items-center gap-1.5 text-[0.6875rem] text-(--ui-text-tertiary)">
           <span>{c.agentEditPreviewLabel}</span>
-          {icon
-            ? (
-                <span className="flex items-center gap-1" style={color ? { color } : undefined}>
-                  <Codicon name={icon} size="0.875rem" />
-                  {displayName.trim() || agent.id}
-                </span>
-              )
-            : (
-                <span className="flex items-center gap-1">
-                  <span className="size-2 rounded-full" style={{ backgroundColor: color || 'var(--ui-text-quaternary)' }} />
-                  {displayName.trim() || agent.id}
-                </span>
-              )}
+          {icon ? (
+            <span className="flex items-center gap-1" style={color ? { color } : undefined}>
+              <Codicon name={icon} size="0.875rem" />
+              {displayName.trim() || agent.id}
+            </span>
+          ) : (
+            <span className="flex items-center gap-1">
+              <span className="size-2 rounded-full" style={{ backgroundColor: color || 'var(--ui-text-quaternary)' }} />
+              {displayName.trim() || agent.id}
+            </span>
+          )}
         </div>
       }
       retranslateLabel={c.retranslateLabel}

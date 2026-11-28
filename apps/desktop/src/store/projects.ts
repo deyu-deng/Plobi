@@ -7,6 +7,7 @@ import { desktopDefaultCwd, selectDesktopPaths, writeDesktopFileText } from '@/l
 import { desktopGit } from '@/lib/desktop-git'
 import { isMissingRpcMethod } from '@/lib/gateway-rpc'
 import { persistentAtom } from '@/lib/persisted'
+import { isDeviceFolderPath } from '@/lib/project-device-paths'
 import { activeGateway, ensureActiveGatewayOpen } from '@/store/gateway'
 import { setSidebarAgentsGrouped } from '@/store/layout'
 import { notify } from '@/store/notifications'
@@ -369,7 +370,11 @@ async function writeProjectIdea(folder: null | string | undefined, idea: string)
   const dir = (folder || '').trim()
   const body = idea.trim()
 
-  if (!dir || !body) {
+  // A primary folder on a mounted device has no local path: `win01://D:/Courses`
+  // is not something the local writer can open, and pretending the file landed
+  // would be a lie. The project is created; the idea just stays local to the
+  // dialog until a local folder exists.
+  if (!dir || !body || isDeviceFolderPath(dir)) {
     return
   }
 

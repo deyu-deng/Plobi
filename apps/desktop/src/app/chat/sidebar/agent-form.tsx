@@ -32,6 +32,7 @@ export function AgentFormDialog({
   cancelLabel,
   color,
   description,
+  deviceAdder,
   displayName,
   englishHelp,
   englishLabel,
@@ -69,6 +70,8 @@ export function AgentFormDialog({
   cancelLabel: string
   color: string
   description?: string
+  /** 「从其他设备添加」那一块：挂载文件夹不限于本机，由调用方喂进来。 */
+  deviceAdder?: ReactNode
   displayName: string
   englishHelp: string
   englishLabel: string
@@ -148,6 +151,7 @@ export function AgentFormDialog({
           {showFolders && (
             <AgentFolderFields
               addLabel={folderLabels.add}
+              deviceAdder={deviceAdder}
               emptyText={folderLabels.empty}
               hint={folderLabels.hint}
               label={folderLabels.label}

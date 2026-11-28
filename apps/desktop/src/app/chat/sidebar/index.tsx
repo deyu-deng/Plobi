@@ -8,15 +8,8 @@ import { viewRenderer } from '@/app/views'
 import { BrandMark } from '@/components/brand-mark'
 import { Button } from '@/components/ui/button'
 import { Codicon } from '@/components/ui/codicon'
-import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import {
-  Sidebar,
-  SidebarContent,
-  SidebarMenu,
-  SidebarMenuButton,
-  SidebarMenuItem
-} from '@/components/ui/sidebar'
+import { Sidebar, SidebarContent, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from '@/components/ui/sidebar'
 import { useI18n } from '@/i18n'
 import { cn } from '@/lib/utils'
 import { $panesFlipped, $sidebarOpen, pinSession } from '@/store/layout'
@@ -24,25 +17,29 @@ import { pickProjectFolder } from '@/store/projects'
 import { $selectedStoredSessionId, $sessions, $workingSessionIds, sessionPinId } from '@/store/session'
 
 import { createAgent, suggestAgentName } from '../../console/api'
-import { $consoleAgents, $consoleAgentsError, $consoleAgentsLoading, $consoleL1Agent, refreshConsoleAgents } from '../../console/store/agents'
+import {
+  $consoleAgents,
+  $consoleAgentsError,
+  $consoleAgentsLoading,
+  $consoleL1Agent,
+  refreshConsoleAgents
+} from '../../console/store/agents'
 import type { Agent } from '../../console/types'
 import {
   agentRoute,
   type AppView,
   ARTIFACTS_ROUTE,
-  DIARY_ROUTE,
   HOME_ROUTE,
-  KNOWLEDGE_ROUTE,
-  MESSAGING_ROUTE,
   type ShellLevel,
   SKILLS_ROUTE
 } from '../../routes'
-import { createSlotRegistry, sidebarMiddleItems, type SlotRegistry } from '../../shell/slot-registry'
 import { resolveSlotLabel } from '../../shell/slot-labels'
+import { createSlotRegistry, sidebarMiddleItems, type SlotRegistry } from '../../shell/slot-registry'
 import { useSlotRegistry } from '../../shell/slot-registry-context'
 import type { SidebarNavItem } from '../../types'
 
 import { AgentCategoryGroup } from './agent-category-group'
+import { AgentFormDialog } from './agent-form'
 import {
   AGENT_CATEGORY_PREFERENCE,
   type AgentCategoryGroup as AgentCategoryGroupData,
@@ -53,8 +50,6 @@ import {
 import { AgentOffloadPanel } from './agent-offload-panel'
 import { categoryIcon } from './category-icons'
 import {
-  AGENT_COLOR_CHOICES,
-  AGENT_ICON_CHOICES,
   type AgentCategory,
   buildCreateAgentBody,
   categoryNeedsProjectPath,
@@ -64,7 +59,7 @@ import {
   isCreateAgentSubmitDisabled,
   isValidEnglishName
 } from './create-agent'
-import { AgentFormDialog } from './agent-form'
+import { DeviceFolderAdder } from './device-folder-adder'
 import { sidebarNavForLevel } from './nav-level'
 import { ProjectDialog } from './project-dialog'
 import { SidebarSegment, type SidebarSegmentItem } from './sidebar-segment'
@@ -82,9 +77,11 @@ export function sidebarNavItems(registry: SlotRegistry): SidebarNavItem[] {
     .filter(slot => slot.kind === 'entry-row')
     .flatMap(slot => {
       const content = registry.contentFor('sidebar', 'top', slot.id)
+
       if (!content) {
         return []
       }
+
       return [
         {
           id: content.id,
@@ -110,9 +107,11 @@ export function sidebarBottomNavItems(registry: SlotRegistry): SidebarNavItem[] 
     .filter(slot => slot.kind === 'entry-row')
     .flatMap(slot => {
       const content = registry.contentFor('sidebar', 'bottom-nav', slot.id)
+
       if (!content) {
         return []
       }
+
       return [
         {
           id: content.id,
@@ -395,7 +394,10 @@ export function ChatSidebar({
     }
 
     const needsPath = categoryNeedsProjectPath(createAgentCategory)
-    const paths = needsPath ? createAgentPaths.map(path => path.trim()).filter(Boolean) : []
+    // 文件夹一栏现在对所有品类都开着（用户 11-28：events / butler 的首席也能挂载
+    // 文件夹），所以有就送；只有 courses / projects / research 这三个「工作区型的
+    // 首席」才**必须**有，否则不许建。
+    const paths = createAgentPaths.map(path => path.trim()).filter(Boolean)
 
     // A workspace agent without a folder is not submittable — never POST a
     // half-built agent (the backend would mkdir an empty workspace).
@@ -460,6 +462,7 @@ export function ChatSidebar({
   // **清单来自 slot 声明表**（裁定 239 路线第 6 刀；与左栏上面那排、工作区那几页签、
   // 对话卡那几枚同一套口径）：出厂那两格 ＋ 插件带来的那些。
   const middleItems = useMemo(() => sidebarMiddleItems(slotRegistry, t), [slotRegistry, t])
+
   const middleTabs = useMemo<SidebarSegmentItem<MiddleView>[]>(
     () => middleItems.map(item => ({ icon: item.icon, id: item.id, label: item.label })),
     [middleItems]
@@ -477,6 +480,7 @@ export function ChatSidebar({
   // 这里曾经还有第三枚「外包」（send）——11-01 把外包做进中段那枚分段控件之后
   // 它就只剩一个重复的入口，用户点名去掉（「这下面这个外包图标可以去掉了」）。
   const bottomNavItems = useMemo(() => sidebarBottomNavItems(slotRegistry), [slotRegistry])
+
   const agentActions = useMemo(
     () =>
       bottomNavItems.map(item => ({
@@ -523,7 +527,6 @@ export function ChatSidebar({
             </Button>
 
             <SidebarMenu className="gap-px pt-2">
-
               {l2Id && (
                 <SidebarMenuItem>
                   <SidebarMenuButton
@@ -569,7 +572,9 @@ export function ChatSidebar({
           <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
             {!middleIsHostPanel ? (
               // 插件带来的那一格：按它声明的 view 把应用里那一页真的渲染出来。
-              MiddlePanel ? <MiddlePanel /> : null
+              MiddlePanel ? (
+                <MiddlePanel />
+              ) : null
             ) : middleView === 'outsourced' && l2Id ? (
               <AgentOffloadPanel agentId={l2Id} />
             ) : (
@@ -679,17 +684,20 @@ export function ChatSidebar({
         }}
         busy={createAgentBusy}
         busyLabel={c.newAgentLabel}
-        canSubmit={
-          !isCreateAgentSubmitDisabled(
-            createAgentName,
-            createAgentEnglish,
-            createAgentCategory,
-            createAgentPaths
-          )
-        }
         cancelLabel={t.common.cancel}
+        canSubmit={
+          !isCreateAgentSubmitDisabled(createAgentName, createAgentEnglish, createAgentCategory, createAgentPaths)
+        }
         color={createAgentColor}
         description={c.newAgentDesc}
+        deviceAdder={
+          <DeviceFolderAdder
+            disabled={createAgentBusy}
+            onAdd={folderPath => {
+              setCreateAgentPaths(prev => (prev.includes(folderPath) ? prev : [...prev, folderPath]))
+            }}
+          />
+        }
         displayName={createAgentName}
         englishHelp={c.newAgentEnglishHelp}
         englishLabel={c.newAgentEnglishLabel}
@@ -705,10 +713,16 @@ export function ChatSidebar({
                 <SelectValue placeholder={c.newAgentCategoryLabel} />
               </SelectTrigger>
               <SelectContent>
-                {createAgentCategoryOptions.map(cat => <SelectItem key={cat} value={cat}>{c.agentCategories[cat] ?? cat}</SelectItem>)}
+                {createAgentCategoryOptions.map(cat => (
+                  <SelectItem key={cat} value={cat}>
+                    {c.agentCategories[cat] ?? cat}
+                  </SelectItem>
+                ))}
               </SelectContent>
             </Select>
-            <p className="text-[0.6875rem] text-(--ui-text-tertiary)">{c.newAgentCategoryHelp?.[createAgentCategory] ?? ''}</p>
+            <p className="text-[0.6875rem] text-(--ui-text-tertiary)">
+              {c.newAgentCategoryHelp?.[createAgentCategory] ?? ''}
+            </p>
           </div>
         }
         folderLabels={{
@@ -748,7 +762,7 @@ export function ChatSidebar({
         open={createAgentOpen}
         paths={createAgentPaths}
         retranslateLabel={c.retranslateLabel}
-        showFolders={categoryNeedsProjectPath(createAgentCategory)}
+        showFolders
         submitLabel={c.newAgentLabel}
         title={c.newAgentLabel}
         translating={createAgentTranslating}

@@ -2307,6 +2307,9 @@ export interface Translations {
       devicePathLabel: string
       devicePathHint: string
       noMountedDevices: string
+      addFromDevice: string
+      loadingDevices: string
+      pickDevice: string
       primaryBadge: string
       removeFolder: string
       create: string

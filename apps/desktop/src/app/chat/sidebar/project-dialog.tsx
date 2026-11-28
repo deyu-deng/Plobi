@@ -16,7 +16,7 @@ import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { useI18n } from '@/i18n'
-import { deviceTargetLabel, LOCAL_DEVICE, remotePathUnder } from '@/lib/project-device-paths'
+import { devicePathPart, deviceTargetLabel, LOCAL_DEVICE, remotePathUnder } from '@/lib/project-device-paths'
 import { type ProjectIdeaTemplate, randomIdeaTemplates } from '@/lib/project-idea-templates'
 import { cn } from '@/lib/utils'
 import { notifyError } from '@/store/notifications'
@@ -31,6 +31,8 @@ import {
   renameProject
 } from '@/store/projects'
 import type { MountedDevice } from '@/types/plobi'
+
+import { DeviceFolderAdder } from './device-folder-adder'
 
 // Single dialog mounted once in the sidebar; it renders create / rename /
 // add-folder flows driven by the $projectDialog atom. Folders are chosen via
@@ -52,6 +54,9 @@ export function ProjectDialog() {
   // "Other device" branch state: the devices the gateway has mounted, which one
   // is selected (LOCAL_DEVICE = this machine), and the directory under its root.
   const [mounts, setMounts] = useState<MountedDevice[]>([])
+  // 新建流程里「这个文件夹在哪台机器上」：create 模式自己也要能挂远端目录，
+  // 列表里就别甩 `win01://D:/Courses` 给人看，标出设备名。
+  const [folderDevices, setFolderDevices] = useState<Record<string, string>>({})
   const [deviceId, setDeviceId] = useState<string>(LOCAL_DEVICE)
   const [devicePath, setDevicePath] = useState('')
   const nameRef = useRef<HTMLInputElement>(null)
@@ -66,6 +71,7 @@ export function ProjectDialog() {
       setSubmitting(false)
       setDeviceId(LOCAL_DEVICE)
       setDevicePath('')
+      setFolderDevices({})
 
       if (mode !== 'add-folder') {
         window.setTimeout(() => nameRef.current?.select(), 0)
@@ -149,6 +155,13 @@ export function ProjectDialog() {
     } catch (err) {
       notifyError(err, p.createFailed)
     }
+  }
+
+  // 新建项目时也能挂远端目录：只记一个 `<device>://<path>` 进 folders 清单，
+  // 与 add-folder 流程写进库里的形状完全一致（后端 projects.create 会校验设备）。
+  const addCreatedFolderFromDevice = (folderPath: string, device: MountedDevice) => {
+    setFolders(prev => (prev.includes(folderPath) ? prev : [...prev, folderPath]))
+    setFolderDevices(prev => ({ ...prev, [folderPath]: device.label }))
   }
 
   // Add a folder that lives on another device. Nothing is copied: the backend
@@ -252,7 +265,7 @@ export function ProjectDialog() {
                   >
                     <Codicon className="shrink-0 text-(--ui-text-tertiary)" name="folder" size="0.75rem" />
                     <span className="min-w-0 flex-1 truncate" title={folder}>
-                      {folder}
+                      {folderDevices[folder] ? `${folderDevices[folder]} · ${devicePathPart(folder)}` : folder}
                     </span>
                     {index === 0 && (
                       <span className="shrink-0 text-[0.625rem] uppercase text-(--ui-text-quaternary)">
@@ -262,7 +275,15 @@ export function ProjectDialog() {
                     <Button
                       aria-label={p.removeFolder}
                       className="size-5 shrink-0 text-(--ui-text-quaternary) hover:text-foreground"
-                      onClick={() => setFolders(prev => prev.filter(f => f !== folder))}
+                      onClick={() => {
+                        setFolders(prev => prev.filter(f => f !== folder))
+                        setFolderDevices(prev => {
+                          const next = { ...prev }
+                          delete next[folder]
+
+                          return next
+                        })
+                      }}
                       size="icon-xs"
                       type="button"
                       variant="ghost"
@@ -273,17 +294,20 @@ export function ProjectDialog() {
                 ))}
               </ul>
             )}
-            <Button
-              className="self-start"
-              disabled={submitting}
-              onClick={() => void pickFolder()}
-              size="sm"
-              type="button"
-              variant="ghost"
-            >
-              <Codicon name="add" size="0.75rem" />
-              {p.addFolder}
-            </Button>
+            <div className="flex flex-wrap items-start gap-1">
+              <Button
+                className="self-start"
+                disabled={submitting}
+                onClick={() => void pickFolder()}
+                size="sm"
+                type="button"
+                variant="ghost"
+              >
+                <Codicon name="add" size="0.75rem" />
+                {p.addFolder}
+              </Button>
+              <DeviceFolderAdder disabled={submitting} onAdd={addCreatedFolderFromDevice} />
+            </div>
           </div>
         )}
 

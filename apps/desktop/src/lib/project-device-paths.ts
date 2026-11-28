@@ -40,6 +40,19 @@ export function remotePathUnder(root: string, typed: string): string {
   return base ? `${base}/${sub.replace(/^[\\/]+/, '')}` : sub
 }
 
+// `<device>://` prefix: is this folder on another machine? Anything keyed on the
+// local filesystem (the native picker, `fs` writes, existence checks) has to ask.
+const DEVICE_PREFIX = /^[A-Za-z0-9_.-]+:\/\//
+
+export function isDeviceFolderPath(path: string): boolean {
+  return DEVICE_PREFIX.test(path.trim())
+}
+
+// The part after `//` — what the user recognises as "the path on that machine".
+export function devicePathPart(path: string): string {
+  return path.trim().replace(DEVICE_PREFIX, '')
+}
+
 // `<device>://<path>` — what project_folders.path holds for a remote folder.
 export function deviceFolderPath(deviceId: string, remotePath: string): string {
   return `${deviceId}://${remotePath.trim()}`

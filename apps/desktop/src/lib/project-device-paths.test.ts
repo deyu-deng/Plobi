@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest'
 
-import { deviceFolderPath, deviceTargetLabel, remotePathUnder } from './project-device-paths'
+import {
+  deviceFolderPath,
+  devicePathPart,
+  deviceTargetLabel,
+  isDeviceFolderPath,
+  remotePathUnder
+} from './project-device-paths'
 
 describe('remotePathUnder', () => {
   it('falls back to the mount root when nothing is typed', () => {
@@ -40,5 +46,21 @@ describe('deviceFolderPath', () => {
 describe('deviceTargetLabel', () => {
   it('names where the bytes actually live', () => {
     expect(deviceTargetLabel({ host: 'turtlelet', remote_root: 'D:/', user: 'xgbc' })).toBe('xgbc@turtlelet:D:/')
+  })
+})
+
+describe('isDeviceFolderPath', () => {
+  it('recognises the `<device>://` encoding and nothing else', () => {
+    expect(isDeviceFolderPath('win01://D:/Courses')).toBe(true)
+    expect(isDeviceFolderPath('/Users/ciel/Projects/Plobi')).toBe(false)
+    expect(isDeviceFolderPath('D:/Courses')).toBe(false)
+    expect(isDeviceFolderPath('')).toBe(false)
+  })
+})
+
+describe('devicePathPart', () => {
+  it('drops the scheme so the list can show the path the user knows', () => {
+    expect(devicePathPart('win01://D:/Courses')).toBe('D:/Courses')
+    expect(devicePathPart('/Users/ciel/Projects/Plobi')).toBe('/Users/ciel/Projects/Plobi')
   })
 })
