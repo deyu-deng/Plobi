@@ -1,4 +1,4 @@
-﻿import type { ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 
 import { Button } from '@/components/ui/button'
@@ -7,8 +7,7 @@ import { SearchField } from '@/components/ui/search-field'
 import { ResponsiveTabs } from '@/components/ui/tab-dropdown'
 import { useI18n } from '@/i18n'
 import { cn } from '@/lib/utils'
-
-import { HOME_ROUTE } from './routes'
+import { chatSurfaceReturnPath } from '@/store/chat-surface'
 
 // Tabs are data, not nodes: the shell owns their presentation so every page
 // gets the same behavior — a centered TextTab row on wide viewports that
@@ -114,7 +113,7 @@ export function PageSearchShell({
               <Button
                 aria-label={t.common.back}
                 className="shrink-0 text-(--ui-text-tertiary)"
-                onClick={() => navigate(HOME_ROUTE)}
+                onClick={() => navigate(chatSurfaceReturnPath())}
                 size="icon-xs"
                 title={t.common.back}
                 variant="ghost"

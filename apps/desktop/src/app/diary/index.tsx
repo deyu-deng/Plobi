@@ -8,8 +8,8 @@ import { Codicon } from '@/components/ui/codicon'
 import { EmptyState } from '@/components/ui/empty-state'
 import { useI18n } from '@/i18n'
 import { cn } from '@/lib/utils'
+import { chatSurfaceReturnPath } from '@/store/chat-surface'
 
-import { HOME_ROUTE } from '../routes'
 import { fetchDiaryEntry, fetchDiaryIndex, todayISO } from './api'
 import { DiaryEditor } from './editor'
 
@@ -55,11 +55,12 @@ export function DiaryView() {
   return (
     <div className="flex h-full min-h-0 flex-col bg-(--ui-editor-surface-background)">
       <header className="flex shrink-0 items-center gap-2 border-b border-(--ui-stroke-tertiary) px-3 py-2 pt-[calc(var(--titlebar-height)+0.5rem)]">
-        {/* 回对话那条路（用户 11-03）：日记这一页没有分页壳，返回键自备一枚。 */}
+        {/* 回对话那条路（用户 11-03）：日记这一页没有分页壳，返回键自备一枚。
+            去**刚刚打开的那个聊天界面**，不是一律回指挥（用户 11-28 23:0x）。 */}
         <Button
           aria-label={t.common.back}
           className="shrink-0 text-(--ui-text-tertiary)"
-          onClick={() => navigate(HOME_ROUTE)}
+          onClick={() => navigate(chatSurfaceReturnPath())}
           size="icon-xs"
           title={t.common.back}
           variant="ghost"
