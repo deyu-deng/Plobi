@@ -294,6 +294,24 @@ jobs:
           PYTHONPATH="$PWD/apps/desktop/build/backend" \
             "$PY" -c "import plobi_cli, dotenv, openai, rich, prompt_toolkit, sys; print('offline install OK:', sys.version.split()[0])"
 
+      # 装机版最致命的一类故障不是「少个依赖」，而是「装出来的那个进程看不见用户
+      # 已经配好的东西」。0.3.4 就是这样：主进程读了根 .env，侧车（计划任务拉起、
+      # 提权、没有登录 shell 的环境继承）没读，单测全绿，用户一点引擎就
+      # 「password_env names '...' but that variable is not set」。
+      #
+      # 这一步把侧车当黑盒，在它自己的进程里（干净到只剩系统变量的环境）走一遍
+      # 启动前置：读根 .env → 建表 → 解凭据 → 编译引擎配置。顺手反向再跑一次
+      # 「抽走凭据」（必须 FAIL），免得这道闸将来变成恒绿。
+      - name: Sidecar self-check (the shipped sidecar must be able to start)
+        shell: bash
+        run: |
+          set -euo pipefail
+          VENV="$RUNNER_TEMP/venv-offline-verify"
+          PY="$VENV/bin/python"
+          [ -x "$PY" ] || PY="$VENV/Scripts/python.exe"
+          PLOBI_SELFCHECK_BACKEND="$PWD/apps/desktop/build/backend" \
+            "$PY" scripts/plobi/selfcheck_sidecar.py
+
       # The toolchain travels in the package too (Windows only): PortableGit
       # (git + bash) and ripgrep.  Without it the FIRST LAUNCH had to download
       # them -- which is why our install felt nothing like everyone else's.
