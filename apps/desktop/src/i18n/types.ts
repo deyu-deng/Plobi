@@ -2302,6 +2302,11 @@ export interface Translations {
       ideaShuffle: string
       noFolders: string
       addFolder: string
+      locationLabel: string
+      thisDevice: string
+      devicePathLabel: string
+      devicePathHint: string
+      noMountedDevices: string
       primaryBadge: string
       removeFolder: string
       create: string

@@ -13,8 +13,10 @@ import {
 } from '@/components/ui/dialog'
 import { GenerateButton } from '@/components/ui/generate-button'
 import { Input } from '@/components/ui/input'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { useI18n } from '@/i18n'
+import { deviceTargetLabel, LOCAL_DEVICE, remotePathUnder } from '@/lib/project-device-paths'
 import { type ProjectIdeaTemplate, randomIdeaTemplates } from '@/lib/project-idea-templates'
 import { cn } from '@/lib/utils'
 import { notifyError } from '@/store/notifications'
@@ -24,13 +26,16 @@ import {
   closeProjectDialog,
   createProject,
   generateProjectIdea,
+  loadProjectMounts,
   pickProjectFolder,
   renameProject
 } from '@/store/projects'
+import type { MountedDevice } from '@/types/plobi'
 
 // Single dialog mounted once in the sidebar; it renders create / rename /
 // add-folder flows driven by the $projectDialog atom. Folders are chosen via
-// the native directory picker (reused from the default-project-dir setting).
+// the native directory picker (reused from the default-project-dir setting),
+// or — when a device is mounted — from that device's filesystem over SSH.
 export function ProjectDialog() {
   const { t } = useI18n()
   const p = t.sidebar.projects
@@ -44,6 +49,11 @@ export function ProjectDialog() {
   const [templates, setTemplates] = useState<ProjectIdeaTemplate[]>([])
   const [generatingIdea, setGeneratingIdea] = useState(false)
   const [submitting, setSubmitting] = useState(false)
+  // "Other device" branch state: the devices the gateway has mounted, which one
+  // is selected (LOCAL_DEVICE = this machine), and the directory under its root.
+  const [mounts, setMounts] = useState<MountedDevice[]>([])
+  const [deviceId, setDeviceId] = useState<string>(LOCAL_DEVICE)
+  const [devicePath, setDevicePath] = useState('')
   const nameRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
@@ -54,12 +64,45 @@ export function ProjectDialog() {
       setTemplates(randomIdeaTemplates())
       setGeneratingIdea(false)
       setSubmitting(false)
+      setDeviceId(LOCAL_DEVICE)
+      setDevicePath('')
 
       if (mode !== 'add-folder') {
         window.setTimeout(() => nameRef.current?.select(), 0)
       }
     }
   }, [open, mode, state?.name])
+
+  // Devices are only needed by the add-folder flow; ask the gateway once per
+  // open so a device mounted mid-session shows up without a restart. An empty
+  // list is a valid answer (nothing mounted, or an older gateway).
+  useEffect(() => {
+    if (!open || mode !== 'add-folder') {
+      return
+    }
+
+    let live = true
+
+    void loadProjectMounts().then(res => {
+      if (live) {
+        setMounts(res.mounts)
+      }
+    })
+
+    return () => {
+      live = false
+    }
+  }, [open, mode])
+
+  const selectedMount = mounts.find(mount => mount.id === deviceId) ?? null
+  const selectedMountId = selectedMount?.id ?? ''
+  const selectedMountRoot = selectedMount?.remote_root ?? ''
+
+  // Selecting a device seeds the path field with its mount root, so the common
+  // case ("the whole folder I mounted") needs no typing at all.
+  useEffect(() => {
+    setDevicePath(selectedMountRoot)
+  }, [selectedMountId, selectedMountRoot])
 
   const onOpenChange = (next: boolean) => {
     if (!next) {
@@ -106,6 +149,25 @@ export function ProjectDialog() {
     } catch (err) {
       notifyError(err, p.createFailed)
     }
+  }
+
+  // Add a folder that lives on another device. Nothing is copied: the backend
+  // records `<device>://<path>` and every read/write goes over SSH in place, so
+  // an unreachable device fails loudly instead of serving a stale local copy.
+  const addFolderFromDevice = async () => {
+    const projectId = state?.projectId
+
+    if (!projectId || !selectedMount) {
+      return
+    }
+
+    const remotePath = remotePathUnder(selectedMount.remote_root, devicePath)
+
+    if (!remotePath) {
+      return
+    }
+
+    await runSubmit(() => addProjectFolder(projectId, remotePath, { deviceId: selectedMount.id }))
   }
 
   const submit = async () => {
@@ -274,10 +336,72 @@ export function ProjectDialog() {
         )}
 
         {mode === 'add-folder' && (
-          <Button disabled={submitting} onClick={() => void pickFolder()} type="button">
-            <Codicon name="folder-opened" size="0.875rem" />
-            {p.addFolder}
-          </Button>
+          <div className="flex flex-col gap-2">
+            <span className="text-[0.6875rem] font-medium text-(--ui-text-tertiary)">{p.locationLabel}</span>
+            <Select onValueChange={setDeviceId} value={deviceId}>
+              <SelectTrigger className="w-full" disabled={submitting}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={LOCAL_DEVICE}>{p.thisDevice}</SelectItem>
+                {mounts.map(mount => (
+                  <SelectItem key={mount.id} value={mount.id}>
+                    {mount.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+
+            {selectedMount ? (
+              <div className="flex flex-col gap-1.5">
+                <span className="text-[0.6875rem] font-medium text-(--ui-text-tertiary)">{p.devicePathLabel}</span>
+                <Input
+                  disabled={submitting}
+                  onChange={event => setDevicePath(event.target.value)}
+                  onKeyDown={event => {
+                    if (event.key === 'Enter') {
+                      event.preventDefault()
+                      void addFolderFromDevice()
+                    }
+                  }}
+                  placeholder={selectedMount.remote_root}
+                  value={devicePath}
+                />
+                <span className="text-[0.6875rem] text-(--ui-text-quaternary)">{p.devicePathHint}</span>
+                <span
+                  className="truncate text-[0.6875rem] text-(--ui-text-quaternary)"
+                  title={deviceTargetLabel(selectedMount)}
+                >
+                  {deviceTargetLabel(selectedMount)}
+                </span>
+              </div>
+            ) : (
+              mounts.length === 0 && (
+                <span className="text-[0.75rem] text-(--ui-text-quaternary)">{p.noMountedDevices}</span>
+              )
+            )}
+
+            <DialogFooter>
+              <Button disabled={submitting} onClick={() => onOpenChange(false)} type="button" variant="ghost">
+                {t.common.cancel}
+              </Button>
+              {selectedMount ? (
+                <Button
+                  disabled={submitting || !devicePath.trim()}
+                  onClick={() => void addFolderFromDevice()}
+                  type="button"
+                >
+                  <Codicon name="folder-opened" size="0.875rem" />
+                  {p.addFolder}
+                </Button>
+              ) : (
+                <Button disabled={submitting} onClick={() => void pickFolder()} type="button">
+                  <Codicon name="folder-opened" size="0.875rem" />
+                  {p.addFolder}
+                </Button>
+              )}
+            </DialogFooter>
+          </div>
         )}
 
         {mode !== 'add-folder' && (

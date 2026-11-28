@@ -926,6 +926,23 @@ export interface ProjectFolder {
   label: null | string
   is_primary: boolean
   added_at: number
+  // The mounted device the directory lives on; null/absent means this machine.
+  // A remote folder's `path` carries the same device as a prefix
+  // (`win01://D:/Courses`), so `path` alone is always unambiguous.
+  device_id?: null | string
+}
+
+// A device a project folder can be mounted from (`tools/mounted_folders.py`).
+// Directories under `remote_root` are read/written in place over SSH — nothing
+// is copied locally, so the project sees the far side's real files.
+export interface MountedDevice {
+  id: string
+  label: string
+  host: string
+  user: string
+  remote_root: string
+  port: number
+  key_path: string
 }
 
 export interface ProjectInfo {
