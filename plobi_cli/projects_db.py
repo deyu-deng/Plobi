@@ -68,12 +68,18 @@ CREATE TABLE IF NOT EXISTS projects (
     archived      INTEGER NOT NULL DEFAULT 0
 );
 
+-- ``path`` is either a local absolute path (``device_id`` NULL) or a mounted
+-- remote root addressed as ``<device_id>://<remote absolute path>``. Keeping the
+-- device in the path string is what makes the row unique: the same literal
+-- directory (``D:/work``) can exist on two machines, and the primary key has to
+-- stay ``(project_id, path)`` for the additive-only migration below to work.
 CREATE TABLE IF NOT EXISTS project_folders (
     project_id  TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
     path        TEXT NOT NULL,
     label       TEXT,
     is_primary  INTEGER NOT NULL DEFAULT 0,
     added_at    INTEGER NOT NULL,
+    device_id   TEXT,
     PRIMARY KEY (project_id, path)
 );
 
@@ -105,6 +111,13 @@ CREATE TABLE IF NOT EXISTS discovered_repos (
 # for kebab-case names like ``plobi-agent``. Display formatting (spaces,
 # emoji, capitalisation) lives in ``name``; the slug is just a stable handle.
 _SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9\-_]{0,63}$")
+
+# Mounted-folder addressing: ``<device_id>://<remote absolute path>``. A single
+# letter before ``//`` is a Windows drive (``C://x``), not a device, so the id is
+# required to be at least two characters — the same rule ``tools/mounted_folders``
+# applies when it parses a path namespace.
+SCHEME_SEP = "://"
+_DEVICE_PATH_RE = re.compile(r"^([A-Za-z0-9][A-Za-z0-9_.\-]{1,63})://(.*)$")
 
 
 def _slugify(name: str) -> str:
@@ -139,9 +152,29 @@ def _now() -> int:
     return int(time.time())
 
 
+def _device_of_path(path: str) -> Optional[str]:
+    """The device prefix of ``<device_id>://...``, or ``None`` for a local path."""
+    match = _DEVICE_PATH_RE.match(str(path or "").strip())
+    return match.group(1) if match else None
+
+
 def _normalize_path(path: str) -> str:
-    """Absolute, user-expanded, separator-normalized path (no trailing sep)."""
-    p = os.path.abspath(os.path.expanduser(str(path).strip()))
+    """Absolute, user-expanded, separator-normalized path (no trailing sep).
+
+    Remote folder rows carry their device as an explicit ``<device_id>://``
+    prefix. That prefix must survive untouched: the path to its right belongs to
+    another OS (``win01://D:/Courses`` is not a relative path on this machine), so
+    only the separator/trailing-slash tidy-up is applied, never ``abspath``.
+    """
+    raw = str(path).strip()
+    match = _DEVICE_PATH_RE.match(raw)
+    if match:
+        device_id, remote = match.group(1), match.group(2)
+        remote_n = remote.replace("\\", "/")
+        if not remote_n:
+            raise ValueError(f"folder path has no remote path: {raw!r}")
+        return f"{device_id}{SCHEME_SEP}{remote_n.rstrip('/')}"
+    p = os.path.abspath(os.path.expanduser(raw))
     return p.rstrip("/\\") or p
 
 
@@ -203,12 +236,21 @@ def connect_closing(db_path: Optional[Path] = None):
 _OPTIONAL_PROJECT_COLUMNS = ("board_slug", "primary_path", "icon", "color")
 
 
+# Columns added to `project_folders` after v1. ``device_id`` NULL means "this
+# machine", so every pre-existing row keeps its old meaning without a data pass.
+_OPTIONAL_FOLDER_COLUMNS = ("device_id",)
+
+
 def _migrate_add_optional_columns(conn: sqlite3.Connection) -> None:
     """Add columns introduced after v1 to legacy DBs (safe on every open)."""
     cols = {row["name"] for row in conn.execute("PRAGMA table_info(projects)")}
     for col in _OPTIONAL_PROJECT_COLUMNS:
         if col not in cols:
             _add_column_if_missing(conn, "projects", col, f"{col} TEXT")
+    folder_cols = {row["name"] for row in conn.execute("PRAGMA table_info(project_folders)")}
+    for col in _OPTIONAL_FOLDER_COLUMNS:
+        if col not in folder_cols:
+            _add_column_if_missing(conn, "project_folders", col, f"{col} TEXT")
 
 
 # ---------------------------------------------------------------------------
@@ -222,6 +264,9 @@ class ProjectFolder:
     label: Optional[str] = None
     is_primary: bool = False
     added_at: int = 0
+    # ``None`` == this machine. Otherwise the device the directory is mounted
+    # from, and ``path`` is ``<device_id>://<remote absolute path>``.
+    device_id: Optional[str] = None
 
     def to_dict(self) -> dict:
         return {
@@ -229,6 +274,7 @@ class ProjectFolder:
             "label": self.label,
             "is_primary": bool(self.is_primary),
             "added_at": self.added_at,
+            "device_id": self.device_id,
         }
 
 
@@ -280,7 +326,7 @@ def _project_from_row(row: sqlite3.Row) -> Project:
 
 def _load_folders(conn: sqlite3.Connection, project_id: str) -> List[ProjectFolder]:
     rows = conn.execute(
-        "SELECT path, label, is_primary, added_at FROM project_folders "
+        "SELECT path, label, is_primary, added_at, device_id FROM project_folders "
         "WHERE project_id = ? ORDER BY is_primary DESC, added_at ASC",
         (project_id,),
     ).fetchall()
@@ -290,6 +336,11 @@ def _load_folders(conn: sqlite3.Connection, project_id: str) -> List[ProjectFold
             label=r["label"],
             is_primary=bool(r["is_primary"]),
             added_at=r["added_at"],
+            # Rows written before the column existed carry a NULL device even
+            # when their path already names one, so derive it from the path.
+            device_id=(
+                r["device_id"] if "device_id" in r.keys() and r["device_id"] else _device_of_path(r["path"])
+            ),
         )
         for r in rows
     ]
@@ -466,13 +517,29 @@ def add_folder(
     *,
     label: Optional[str] = None,
     is_primary: bool = False,
+    device_id: Optional[str] = None,
 ) -> str:
     """Add a folder to a project. Returns the normalized path.
 
     When ``is_primary`` is set, the folder becomes the project's primary repo
     (the previous primary is demoted, and ``projects.primary_path`` updates).
+
+    ``device_id`` names the machine the directory lives on. It is optional and
+    may also be carried by ``path`` itself (``win01://D:/Courses``); the two are
+    reconciled here so callers can pass whichever they have. A folder added
+    without a device is a local folder, exactly as before this column existed.
     """
-    norm = _normalize_path(path)
+    raw = str(path or "").strip()
+    path_device = _device_of_path(raw)
+    device = (str(device_id).strip() or None) if device_id is not None else None
+    if device and path_device and device != path_device:
+        raise ValueError(
+            f"device mismatch: device_id={device!r} but path names {path_device!r}"
+        )
+    device = device or path_device
+    if device and not path_device:
+        raw = f"{device}{SCHEME_SEP}{raw}"
+    norm = _normalize_path(raw)
     if not norm:
         raise ValueError("folder path must not be empty")
     if get_project(conn, project_id) is None:
@@ -481,9 +548,9 @@ def add_folder(
     with write_txn(conn):
         conn.execute(
             "INSERT OR IGNORE INTO project_folders "
-            "(project_id, path, label, is_primary, added_at) "
-            "VALUES (?, ?, ?, 0, ?)",
-            (project_id, norm, label, now),
+            "(project_id, path, label, is_primary, added_at, device_id) "
+            "VALUES (?, ?, ?, 0, ?, ?)",
+            (project_id, norm, label, now, device),
         )
         if label is not None:
             conn.execute(
@@ -491,6 +558,13 @@ def add_folder(
                 "WHERE project_id = ? AND path = ?",
                 (label, project_id, norm),
             )
+        # Re-adding an existing path may be how a caller corrects a row that was
+        # written before device_id existed, so keep the column truthful.
+        conn.execute(
+            "UPDATE project_folders SET device_id = ? "
+            "WHERE project_id = ? AND path = ? AND device_id IS NOT ?",
+            (device, project_id, norm, device),
+        )
         if is_primary:
             _set_primary_locked(conn, project_id, norm)
         else:
