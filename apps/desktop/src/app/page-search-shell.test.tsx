@@ -1,6 +1,8 @@
-import { cleanup, render, screen } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { MemoryRouter, useLocation } from 'react-router-dom'
 import { afterEach, describe, expect, it } from 'vitest'
+
+import { $lastChatSurfacePath } from '@/store/chat-surface'
 
 import { PageSearchShell } from './page-search-shell'
 
@@ -9,6 +11,8 @@ import { PageSearchShell } from './page-search-shell'
  * 操作，退回原聊天界面太麻烦了」）。判据两条：
  * ① 有分页没搜索、有搜索没分页、两样都没有——三种都得有那枚返回键；
  * ② 它在这条横排的最左边（搜索之前），不是挤在右上角跟别的动作抢位置。
+ *
+ * **第三条（11-28 23:0x）**：它要回的是**你刚打开的那个聊天界面**，不是固定回指挥。
  */
 
 afterEach(cleanup)
@@ -21,6 +25,28 @@ function mount(props: Partial<Parameters<typeof PageSearchShell>[0]> = {}) {
       </PageSearchShell>
     </MemoryRouter>
   )
+}
+
+/** 记下点完返回键之后落在了哪一页（MemoryRouter 里换掉 route，读 location）。 */
+function mountAndFollowBack() {
+  const seen: string[] = []
+
+  function Probe() {
+    seen.push(useLocation().pathname)
+
+    return null
+  }
+
+  render(
+    <MemoryRouter initialEntries={['/knowledge']}>
+      <Probe />
+      <PageSearchShell onSearchChange={() => {}} searchPlaceholder="搜索" searchValue="">
+        <div />
+      </PageSearchShell>
+    </MemoryRouter>
+  )
+
+  return seen
 }
 
 describe('页面壳的返回键', () => {
@@ -46,6 +72,26 @@ describe('页面壳的返回键', () => {
     mount({ showBack: false })
 
     expect(screen.queryByRole('button', { name: 'Back' })).toBeNull()
+  })
+
+  it('退出键回到**刚打开的那个聊天界面**，不是一律回指挥', () => {
+    // 用户 11-28 23:0x：从某个首席那一面点进知识库，退出后应该留在首席那一页。
+    $lastChatSurfacePath.set('/agent/aura')
+    const seen = mountAndFollowBack()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }))
+
+    expect(seen).toContain('/agent/aura')
+    expect(seen).not.toContain('/')
+  })
+
+  it('没记过（冷启动直接开在这一页）⇒ 退出键回指挥那一面', () => {
+    $lastChatSurfacePath.set('/')
+    const seen = mountAndFollowBack()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }))
+
+    expect(seen).toContain('/')
   })
 })
 
