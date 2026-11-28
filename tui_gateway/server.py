@@ -249,6 +249,11 @@ _LONG_HANDLERS = frozenset(
         "shell.exec",
         "skills.manage",
         "slash.exec",
+        # config.set(model) on a session whose agent is still deferred waits for
+        # the build (see _CONFIG_SET_AGENT_WAIT_S). Inline, that wait would hold
+        # the reader thread — and with it every other RPC — for up to a minute,
+        # so it belongs on the pool even though the plain config keys are cheap.
+        "config.set",
     }
 )
 
@@ -1347,6 +1352,15 @@ def _build_stack_hint(session: dict) -> str:
     picked = (own or frames)[-6:]
     where = " ← ".join(f"{f.filename.split(os.sep)[-1]}:{f.lineno} {f.name}" for f in picked)
     return f"（卡在：{where}）"[:600]
+
+
+# Budget for the deferred agent build that config.set(model) may have to wait on
+# before it can apply the switch. It must stay below the Desktop's
+# CONFIG_SET_REQUEST_TIMEOUT_MS (90s) so this side always answers first: the old
+# shared 30s budget expired at the very same instant as the frontend's default
+# request timeout, so a switch that did succeed was reported as
+# "request timed out: config.set" and the UI rolled the model back.
+_CONFIG_SET_AGENT_WAIT_S = 60.0
 
 
 def _wait_agent(session: dict, rid: str, timeout: float = 30.0) -> dict | None:
@@ -3538,19 +3552,20 @@ def _probe_config_health(cfg: dict) -> str:
             f"empty sections silently drop nested settings."
         )
     display_cfg = cfg.get("display")
-    agent_cfg = cfg.get("agent")
     if isinstance(display_cfg, dict):
         personality = str(display_cfg.get("personality", "") or "").strip().lower()
-        if (
-            personality
-            and personality not in {"default", "none", "neutral"}
-            and isinstance(agent_cfg, dict)
-            and agent_cfg.get("personalities") is None
-        ):
-            warnings.append(
-                "`display.personality` is set but `agent.personalities` is empty/null; "
-                "personality overlay will be skipped."
-            )
+        if personality and personality not in {"default", "none", "neutral"}:
+            # Ask the map the runtime will really use, not the user's raw file:
+            # the shipped personalities are merged in, so a config that simply
+            # never mentions `agent.personalities` still applies its overlay.
+            # (2026-11-28: this probe read the raw file and warned "the
+            # personality overlay will be skipped" on a machine whose overlay
+            # was applied — a false alarm on every session.)
+            if personality not in _effective_personalities(cfg):
+                warnings.append(
+                    "`display.personality` is set but `agent.personalities` is empty/null; "
+                    "personality overlay will be skipped."
+                )
     return " ".join(warnings).strip()
 
 
@@ -4301,6 +4316,27 @@ def _available_personalities(cfg: dict | None = None) -> dict:
         except Exception:
             cfg = cfg or _load_cfg()
             return (cfg.get("agent") or {}).get("personalities", {}) or {}
+
+
+def _effective_personalities(cfg: dict | None = None) -> dict:
+    """The personality map the runtime will actually use for this config.
+
+    The shipped personalities live in ``cli.py``'s defaults and the user's
+    ``config.yaml`` is merged **over** them, so:
+
+    * the user did not write ``agent.personalities`` at all ⇒ the shipped
+      map applies (the normal case — nobody repeats the built-ins in their
+      own file);
+    * the user wrote ``agent.personalities`` as null or ``{}`` ⇒ that
+      overrides the shipped map and leaves nothing to apply.
+
+    :func:`_available_personalities` answers the first case; an explicit
+    value in the probed config answers the second.
+    """
+    agent_cfg = (cfg or {}).get("agent")
+    if isinstance(agent_cfg, dict) and "personalities" in agent_cfg:
+        return agent_cfg.get("personalities") or {}
+    return _available_personalities(cfg)
 
 
 def _validate_personality(value: str, cfg: dict | None = None) -> tuple[str, str]:
@@ -10780,7 +10816,7 @@ def _(rid, params: dict) -> dict:
                 if session.get("agent") is None and not explicit_provider.strip():
                     session_id = params.get("session_id", "")
                     _start_agent_build(session_id, session)
-                    init_err = _wait_agent(session, rid)
+                    init_err = _wait_agent(session, rid, timeout=_CONFIG_SET_AGENT_WAIT_S)
                     if init_err:
                         return init_err
                     if session.get("agent") is None:

@@ -264,6 +264,70 @@ def test_probe_config_health_flags_null_personalities_with_active_personality():
     assert "agent.personalities" in msg
 
 
+def test_probe_config_health_is_quiet_when_the_runtime_can_apply_the_personality():
+    """The shipped personalities are merged into the user's config, so a file
+    that never mentions ``agent.personalities`` still applies its overlay.
+
+    The probe used to read the raw file and warn "the personality overlay will
+    be skipped" on every session of a machine whose overlay was applied
+    (2026-11-28, this box: ``display.personality: concise`` with no
+    ``agent.personalities`` key at all). It must ask the map the runtime
+    really uses — the same one ``_validate_personality`` asks.
+    """
+    from tui_gateway.server import _probe_config_health
+
+    cfg = {
+        # No `personalities` key at all — the normal case.
+        "agent": {"api_max_retries": 4},
+        "display": {"personality": "concise"},
+        "model": {},
+    }
+    with patch(
+        "cli.load_cli_config",
+        return_value={"agent": {"personalities": {"concise": "You are concise."}}},
+    ):
+        assert _probe_config_health(cfg) == ""
+
+
+def test_probe_config_health_warns_when_the_named_personality_is_unavailable():
+    """The other half: a personality the runtime cannot resolve is still a
+    real problem, and the warning must stay."""
+    from tui_gateway.server import _probe_config_health
+
+    cfg = {
+        "agent": {"api_max_retries": 4},
+        "display": {"personality": "concise"},
+        "model": {},
+    }
+    with patch(
+        "cli.load_cli_config",
+        return_value={"agent": {"personalities": {"helpful": "You are helpful."}}},
+    ):
+        msg = _probe_config_health(cfg)
+    assert "display.personality" in msg
+    assert "agent.personalities" in msg
+
+
+def test_probe_config_health_warns_when_the_user_emptied_the_personality_map():
+    """An explicit null/empty map overrides the shipped one, so the overlay
+    really is skipped — the warning must fire."""
+    from tui_gateway.server import _probe_config_health
+
+    for emptied in (None, {}):
+        cfg = {
+            "agent": {"personalities": emptied},
+            "display": {"personality": "concise"},
+            "model": {},
+        }
+        with patch(
+            "cli.load_cli_config",
+            return_value={"agent": {"personalities": {"concise": "You are concise."}}},
+        ):
+            msg = _probe_config_health(cfg)
+        assert "display.personality" in msg, emptied
+        assert "agent.personalities" in msg, emptied
+
+
 def test_make_agent_tolerates_null_config_sections():
     """Bare `agent:` / `display:` keys in ~/.plobi/config.yaml parse as
     None. cfg.get("agent", {}) returns None (default only fires on missing

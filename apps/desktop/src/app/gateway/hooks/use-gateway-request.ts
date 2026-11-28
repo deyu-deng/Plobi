@@ -2,10 +2,18 @@ import { isGatewayReauthRequired, resolveGatewayWsUrl } from '@plobi/shared'
 import { useStore } from '@nanostores/react'
 import { useCallback, useEffect, useRef } from 'react'
 
-import type { PlobiGateway } from '@/plobi'
+import { CONFIG_SET_REQUEST_TIMEOUT_MS, type PlobiGateway } from '@/plobi'
 import { $gateway, ensureActiveGatewayOpen, isActivePrimary } from '@/store/gateway'
 import { $scopeAgent } from '@/store/scope'
 import { $gatewayState, setConnection } from '@/store/session'
+
+// Methods whose backend handler can legitimately outlive the 30s default.
+// config.set(model) waits for the deferred agent build before it can apply the
+// switch, so it gets its own budget (kept above the backend's 60s wait). Callers
+// that need a different bound still pass timeoutMs explicitly and win here.
+const METHOD_TIMEOUT_MS: Record<string, number> = {
+  'config.set': CONFIG_SET_REQUEST_TIMEOUT_MS
+}
 
 export function useGatewayRequest() {
   const gatewayState = useStore($gatewayState)
@@ -101,8 +109,10 @@ export function useGatewayRequest() {
         throw new Error('Plobi gateway unavailable')
       }
 
+      const effectiveTimeoutMs = timeoutMs ?? METHOD_TIMEOUT_MS[method]
+
       try {
-        return await gateway.request<T>(method, params, timeoutMs, signal)
+        return await gateway.request<T>(method, params, effectiveTimeoutMs, signal)
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error)
 
@@ -128,7 +138,7 @@ export function useGatewayRequest() {
           throw error
         }
 
-        return recovered.request<T>(method, params, timeoutMs, signal)
+        return recovered.request<T>(method, params, effectiveTimeoutMs, signal)
       }
     },
     [ensureGatewayOpen]

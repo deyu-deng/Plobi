@@ -80,6 +80,13 @@ import type {
 export const STARTUP_REQUEST_TIMEOUT_MS = 60_000
 const DEFAULT_GATEWAY_REQUEST_TIMEOUT_MS = 30_000
 const SESSION_LIST_REQUEST_TIMEOUT_MS = 60_000
+// config.set(model) can block server-side on the deferred agent build before it
+// can apply the switch (tui_gateway/server.py: _CONFIG_SET_AGENT_WAIT_S = 60s).
+// With both sides on 30s the two deadlines fired together, so the frontend hung
+// up first and a switch that already succeeded came back as
+// "request timed out: config.set" — the composer then rolled the model back.
+// Stay comfortably above the backend budget so the backend always answers first.
+export const CONFIG_SET_REQUEST_TIMEOUT_MS = 90_000
 // prompt.submit is effectively fire-and-forget: turn completion is signaled by
 // stream / message.complete events, NOT by the RPC return. A long turn (MoA
 // presets running references + aggregator in series, deep reasoning, large tool
