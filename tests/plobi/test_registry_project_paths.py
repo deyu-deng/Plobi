@@ -75,6 +75,26 @@ def home(tmp_path, monkeypatch):
     return real_home
 
 
+@pytest.fixture(autouse=True)
+def _fresh_unhealable_warning_state():
+    """The unhealable-binding warning is deduped per process (that is the
+    point of the fix), so each test starts from a clean slate — otherwise
+    the first test to trigger it would silence every later one.
+
+    The reset seam lives on the product module; it is looked up defensively
+    so this file still *collects* against an older tree (the warning-count
+    assertions then fail on their own terms, which is the honest red).
+    """
+    reset = getattr(
+        registry_mod, "_reset_unhealable_path_warning_state", None
+    )
+    if reset is not None:
+        reset()
+    yield
+    if reset is not None:
+        reset()
+
+
 def _registry_file(tmp_path) -> Path:
     return tmp_path / "plobi_home" / "plobi" / "projects.yaml"
 
@@ -413,6 +433,124 @@ def test_unbound_row_is_untouched(home, tmp_path):
     reg = AgentRegistry.load(path)
     assert reg.get("agenda").project_path == ""
     assert path.read_text(encoding="utf-8") == before
+
+
+# ---------------------------------------------------------------------------
+# Invariant 5 — an unhealable binding is a standing fact, not a per-load event
+# ---------------------------------------------------------------------------
+
+
+def test_unhealable_binding_is_reported_once_not_on_every_load(home, tmp_path, caplog):
+    """The desktop re-reads the roster every 10s, so the self-heal runs again
+    and again on the same unchanged row. Logging its conclusion every time
+    copied one line into errors.log hundreds of times (2026-11-28 measured on
+    this box: 750 of 752 lines were that one message, and the real errors
+    were buried under it).
+
+    So: say it once per (row, path). Say it again only when the fact changes.
+    """
+    projects_root = home / POSIX_PROJECTS_ROOT_NAME
+    projects_root.mkdir(parents=True)
+
+    stale = WINDOWS_LEFTOVER.format(name="Animation")
+    path = _registry_file(tmp_path)
+    _write_registry(
+        path,
+        {
+            "Animation": {
+                "role": "principal",
+                "category": "projects",
+                "profile": "animation",
+                "project_path": stale,
+            }
+        },
+    )
+
+    def _unhealable_warnings() -> list[str]:
+        return [
+            r.getMessage()
+            for r in caplog.records
+            if "no default root matches it" in r.getMessage()
+        ]
+
+    with caplog.at_level("WARNING", logger="plobi.agents.registry"):
+        # Three loads of the same unchanged row ⇒ said once.
+        for _ in range(3):
+            AgentRegistry.load(path)
+
+        assert len(_unhealable_warnings()) == 1, _unhealable_warnings()
+
+        # The fact changes (a different stale path on that row) ⇒ say it again.
+        caplog.clear()
+        other_stale = WINDOWS_LEFTOVER.format(name="Animation2")
+        _write_registry(
+            path,
+            {
+                "Animation": {
+                    "role": "principal",
+                    "category": "projects",
+                    "profile": "animation",
+                    "project_path": other_stale,
+                }
+            },
+        )
+        AgentRegistry.load(path)
+
+        assert len(_unhealable_warnings()) == 1, _unhealable_warnings()
+
+
+def test_a_fixed_binding_reports_again_if_it_breaks_again(home, tmp_path, caplog):
+    """Once the row is healed, the standing fact is gone. If it breaks again
+    afterwards (and cannot be healed this time either), the conclusion is
+    news again and must be spoken."""
+    projects_root = home / POSIX_PROJECTS_ROOT_NAME
+    real_project = projects_root / "Animation"
+    real_project.mkdir(parents=True)
+
+    stale = WINDOWS_LEFTOVER.format(name="Animation")
+    path = _registry_file(tmp_path)
+    _write_registry(
+        path,
+        {
+            "Animation": {
+                "role": "principal",
+                "category": "projects",
+                "profile": "animation",
+                "project_path": stale,
+            }
+        },
+    )
+
+    with caplog.at_level("WARNING", logger="plobi.agents.registry"):
+        AgentRegistry.load(path)  # healed onto the real directory
+        healed = yaml.safe_load(path.read_text(encoding="utf-8"))
+        assert healed["agents"]["Animation"]["project_path"] == str(real_project)
+
+        # Break it again — and this time the default root cannot repair it
+        # either (the directory it was healed onto is gone), so the same
+        # conclusion is reached again. It must be spoken again: the row was
+        # healthy in between, so this is news, not a repeat.
+        real_project.rmdir()
+        _write_registry(
+            path,
+            {
+                "Animation": {
+                    "role": "principal",
+                    "category": "projects",
+                    "profile": "animation",
+                    "project_path": stale,
+                }
+            },
+        )
+        caplog.clear()
+        AgentRegistry.load(path)
+
+        again = [
+            r.getMessage()
+            for r in caplog.records
+            if "no default root matches it" in r.getMessage()
+        ]
+        assert len(again) == 1, again
 
 
 def test_seeding_a_new_row_uses_the_platform_root(home, tmp_path):

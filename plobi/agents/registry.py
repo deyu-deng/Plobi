@@ -31,6 +31,7 @@ from __future__ import annotations
 import logging
 import os
 import re
+import threading
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Optional
@@ -38,6 +39,28 @@ from typing import Optional
 logger = logging.getLogger(__name__)
 
 REGISTRY_VERSION = 1
+
+# 「这一行的绑定在本机不存在、默认根也匹配不上」是**恒定的事实**，不是**每次
+# 载入都发生一次的事件**。名册每被读一次（桌面每 10 秒轮询一次 ``/api/agents``）
+# 就会重跑一遍自愈，于是同一句结论被抄进 errors.log 几百遍——2026-11-28 实测
+# 这台机器上 750/752 行是它，真错误被埋在底下。
+#
+# 所以：**同一个 (行, 路径) 只说一次**；那行被修好、或路径真的变了 ⇒ 下次
+# 再犯重新说一次（事实变了才出声）。
+# 形状照 ``tools/tirith_security._warn_once``（同一份去重口径 ＋ 一个重置口）。
+_UNHEALABLE_PATH_WARNED: set[tuple[str, str]] = set()
+_UNHEALABLE_PATH_WARNED_LOCK = threading.Lock()
+
+
+def _reset_unhealable_path_warning_state() -> None:
+    """Forget which unhealable bindings were already reported.
+
+    The dedupe set lives at module scope (a roster is read by many callers
+    over the process lifetime), so this is the seam that lets a caller — or a
+    test — make the next occurrence speak again.
+    """
+    with _UNHEALABLE_PATH_WARNED_LOCK:
+        _UNHEALABLE_PATH_WARNED.clear()
 
 # 指挥在名册里的 role（spawn 时禁止把首席当指挥）。
 # 值 **就是 `conductor`**：`WP-L2-OBJECTS-CLEANUP`（11-15）已把 25 行名册从
@@ -774,6 +797,13 @@ class AgentRegistry:
             if fixed:
                 self.agents[name] = replace(entry, project_path=fixed)
                 healed.append(name)
+                # That row's "cannot be repaired here" conclusion is over — drop
+                # it, so if the row breaks again later the fact is news again.
+                with _UNHEALABLE_PATH_WARNED_LOCK:
+                    for key in [
+                        k for k in _UNHEALABLE_PATH_WARNED if k[0] == name
+                    ]:
+                        _UNHEALABLE_PATH_WARNED.discard(key)
                 logger.warning(
                     "plobi registry: %s project_path %r is not a directory on "
                     "this machine; re-based to %r",
@@ -786,13 +816,25 @@ class AgentRegistry:
                 # stays unbound in practice because :func:`_resolvable_project_cwd`
                 # skips a path that does not exist, so the 分身 gets no cwd instead
                 # of a fabricated one.
-                logger.warning(
-                    "plobi registry: %s project_path %r is not a directory and "
-                    "no default root matches it; leaving the binding as-is "
-                    "(terminal.cwd stays unset for this profile)",
-                    name,
-                    current,
-                )
+                #
+                # This conclusion is a standing fact, not a per-load event: the
+                # desktop re-reads the roster every 10s, so logging it here
+                # unconditionally copied one line into errors.log hundreds of
+                # times (2026-11-28 measured: 750 of 752 lines). Say it once per
+                # (row, path); say it again only when the fact changes.
+                warning_key = (name, current)
+                with _UNHEALABLE_PATH_WARNED_LOCK:
+                    already_said = warning_key in _UNHEALABLE_PATH_WARNED
+                    if not already_said:
+                        _UNHEALABLE_PATH_WARNED.add(warning_key)
+                if not already_said:
+                    logger.warning(
+                        "plobi registry: %s project_path %r is not a directory and "
+                        "no default root matches it; leaving the binding as-is "
+                        "(terminal.cwd stays unset for this profile)",
+                        name,
+                        current,
+                    )
         if healed and save:
             try:
                 self.save()
