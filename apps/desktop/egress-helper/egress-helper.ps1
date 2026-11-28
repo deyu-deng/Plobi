@@ -71,6 +71,12 @@ if (-not $Python) {
 $env:PYTHONPATH = $Backend
 if (-not $env:PLOBI_HOME) { $env:PLOBI_HOME = $PlobiHome }
 
+# 随包资产目录：wintun.dll / mihomo / geo 数据都在 <安装>\resources\egress\bin。主进程给它
+# 自己拉起的后端设了这一格，但**本脚本是计划任务独立拉起的**，不继承那边的环境；不在这儿写，
+# 侧车就只能靠 agent.egress 里「按模块位置反推 resources\egress」那条兜底。两条腿都留着：
+# 这里显式给一次，是为了让侧车的日志能直接读出它以为的资产目录，而不是靠猜。
+if (-not $env:PLOBI_EGRESS_ASSET_DIR) { $env:PLOBI_EGRESS_ASSET_DIR = Join-Path $Resources 'egress' }
+
 Write-Boot "boot: starting sidecar with $Python"
 # --idle-exit：900 秒没人用就自己退。侧车是一个**握着管理员令牌**的常驻进程——让它为了
 # 一次没再发生的点击一直挂着，是把权限借出去不还。用户真拨开关时主进程会 schtasks /Run

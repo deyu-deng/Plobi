@@ -760,13 +760,15 @@ def ensure(table: Table, *, home: str | Path | None = None, wait_s: float = 6.0)
                    "started_by": "plobi", "started_at": time.time()}, home=home)
     #: 端口 listen 不等于首包已经能出去：11-24 这台经美国节点探 gstatic 首包 2.4s，刚 bind 就探
     #: 会拿到一次 refused/超时，然后被当成「起来了但不承运」把 TUN 撤掉。给它三次机会，任一次 UP 即算。
-    ok, detail = False, ""
-    for _attempt in range(3):
-        ok, detail = probe_engine(snap.port)
-        if ok:
-            break
-        if _attempt < 2:
+    #: 这份耐心只给**要建网卡**的那种启动：普通启动的探针第一次答不上来就是真的没起来，
+    #: 多等 3 秒只会让「关了再开」这件事变慢（tun 之外没人要求过这个等待）。
+    ok, detail = probe_engine(snap.port)
+    if not ok and table.engine_tun.get("enabled"):
+        for _attempt in range(2):
             time.sleep(1.5)
+            ok, detail = probe_engine(snap.port)
+            if ok:
+                break
     if ok:
         _arm_supervisor(table, home=home)
     #: 「网卡建出来了」不等于「流量进来了」。mihomo 自己会看见默认路由还在别人那里

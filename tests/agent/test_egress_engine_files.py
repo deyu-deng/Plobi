@@ -154,3 +154,33 @@ def test_no_shipped_copy_is_said_as_a_missing_file_not_a_refusal_to_try(tmp_path
     assert ok is False
     assert "wintun.dll" in why and "sha256 e5da8447dc2c" in why, why
     assert "wintun.dll" in why.split("把它放到")[1], "要点名放到哪：一句话说不清落点就等于没说"
+
+
+def test_a_scheduled_task_sidecar_finds_the_bundled_driver_with_no_env_at_all(tmp_path, monkeypatch):
+    """The elevated sidecar is started by a scheduled task, so it inherits **none** of the
+    desktop's environment — `PLOBI_EGRESS_ASSET_DIR` included. It therefore has to recognize
+    `<安装>\\resources\\egress\\bin\\wintun.dll` from its own position; failing that,
+    `install_wintun` comes back empty-handed and the TUN gate keeps the adapter shut
+    (measured on this box 2026-11-28)."""
+    resources = tmp_path / "install" / "resources"
+    module = resources / "backend" / "agent" / "egress" / "engine_files.py"
+    module.parent.mkdir(parents=True)
+    module.write_text("", encoding="utf-8")
+    (resources / "egress" / "bin").mkdir(parents=True)
+    (resources / "egress" / "bin" / "wintun.dll").write_bytes(b"shipped-driver")
+
+    monkeypatch.delenv(engine_files.BUNDLE_ENV, raising=False)
+    monkeypatch.setattr(engine_files, "__file__", str(module))
+    workdir = tmp_path / "data" / "egress" / "runtime"
+
+    ok, why = engine_files.install_wintun("", home=tmp_path / "data", workdir=workdir)
+
+    assert ok, why
+    assert (workdir / "wintun.dll").read_bytes() == b"shipped-driver", why
+    assert str(resources / "egress" / "bin") in why, why
+
+
+def test_a_source_checkout_does_not_invent_a_bundle_from_its_own_layout():
+    """A source checkout has no `resources/backend` shell around it; guessing from `Code/` upward
+    would only ever guess wrong, so the layout fallback stays silent there."""
+    assert engine_files._layout_asset_dirs(here=engine_files.__file__) == ()

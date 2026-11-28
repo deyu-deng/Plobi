@@ -193,13 +193,56 @@ def egress_root(home: str | Path | None = None) -> Path:
 BUNDLE_ENV = "PLOBI_EGRESS_ASSET_DIR"
 
 
+def _has_asset(root: Path) -> bool:
+    """Does this directory hold at least one of the files we ship?  Used only to decide
+    whether a guessed root is worth answering with."""
+    for artifact in (BINARY, WINTUN, GEOSITE, GEOIP):
+        path = (root / artifact.subdir / artifact.basename) if artifact.subdir else (root / artifact.basename)
+        if path.is_file():
+            return True
+    return False
+
+
+def _layout_asset_dirs(here: str | Path | None = None) -> tuple[Path, ...]:
+    """The随包 directory read off **this file's own position** — no environment variable.
+
+    An installed box looks like `<安装>/resources/backend/agent/egress/engine_files.py` with the
+    assets at `<安装>/resources/egress/bin`. The desktop main process does set
+    `PLOBI_EGRESS_ASSET_DIR`, but the **elevated sidecar is started by a scheduled task** and
+    inherits none of that environment — without this fallback the sidecar sees "随包没带
+    wintun.dll", `install_wintun` comes back empty-handed, and the TUN gate refuses to bring
+    the adapter up.
+
+    Only answers under a `.../backend/...` tree: that is what "this is a packaged install" means.
+    A source checkout keeps the old behaviour (env, then `$PLOBI_HOME/egress`) instead of guessing
+    from `Code/agent/egress`.
+    """
+    start = Path(here or __file__).resolve()
+    parents = list(start.parents)
+    if not any(p.name == "backend" for p in parents[:4]):
+        return ()
+    out: list[Path] = []
+    for ancestor in parents[2:6]:
+        for candidate in (ancestor / "egress", ancestor):
+            if candidate not in out and candidate.is_dir() and _has_asset(candidate):
+                out.append(candidate)
+    return tuple(out)
+
+
 def bundle_dir() -> Path | None:
-    """The随包 directory, or None in a source checkout / when the build shipped without them."""
+    """The随包 directory, or None in a source checkout / when the build shipped without them.
+
+    The env var wins (the desktop knows the real `resourcesPath`); the layout guess is what lets
+    a process that was **not** spawned by the desktop — the scheduled-task sidecar — still find
+    the driver it is expected to install.
+    """
     raw = (os.environ.get(BUNDLE_ENV) or "").strip()
-    if not raw:
-        return None
-    path = Path(raw)
-    return path if path.is_dir() else None
+    if raw:
+        path = Path(raw)
+        if path.is_dir():
+            return path
+    guessed = _layout_asset_dirs()
+    return guessed[0] if guessed else None
 
 
 def artifact_path(artifact: Artifact, *, home: str | Path | None = None,
