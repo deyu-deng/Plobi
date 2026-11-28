@@ -12,6 +12,11 @@
 登记册不在场（本仓被独立 clone）整段跳过并打印一行说明——那不是越界者，这扇门不许拦他。
 红只留给确定错的事：一扇常红的门和一扇坏掉的门长得一样（R-053 那条血账）。
 
+第三种情形（11-28 补）：登记册里「**多线共改，一次一家**」那一节逐条写着几家轮着改同一批文件
+（`Code/.github/workflows/release-desktop.yml` 就是三家排队改的）。这种**谈好次序的共改**原先会被
+认成「两条在派线同时认领」硬冲突——真源说的和门判的不是一回事，那笔 sidecar self-check 就卡在
+这里、怎么改登记册都过不去。现在往门里补上这份清单：登记过的本笔按次序放行，没登记的照样红。
+
 只读脚本：读一个小文件 + 一次 ``git diff --cached --name-only`` + 几行字符串比较。
 任何路径都不写工作区、不动索引。
 
@@ -108,6 +113,34 @@ def claim_families(reg_text: str) -> dict[str, list[str]]:
     return out
 
 
+SHARED_MARK = "多线共改"
+SHARED_TOKEN = re.compile(r"`(Code/[^`]+)`")
+
+
+def shared_files(reg_text: str) -> dict[str, set[str]]:
+    """登记册「多线共改，一次一家」那份清单：{仓内路径: {在清单里登记过它的 WP 名}}。
+
+    真源早就承认有些文件是几家轮着改的（``Docs/reference/agent-register.md`` 那一节逐条写明次序），
+    而本门原先只读「认领的文件族」列 ⇒ 三条在派线都认领 ``.github/workflows/release-desktop.yml``
+    这种**登记册已经谈好次序的共改**会被判成「两条在派线同时认领」硬冲突——把谈好的事当成错，
+    11-28 那笔 sidecar self-check 就是这么被拦下的（认不出前缀那一档，登记册怎么改都过不去）。
+
+    判据没有放宽：清单里登记过的本笔才放行，没登记过的照样红。
+    """
+    out: dict[str, set[str]] = {}
+    for line in reg_text.splitlines():
+        if not line.lstrip().startswith("- ") or SHARED_MARK not in line:
+            continue
+        signers = set(WP_IN_TEXT.findall(line))
+        for token in SHARED_TOKEN.findall(line):
+            f = token.strip().strip("`").rstrip("/")
+            f = f[len("Code/"):] if f.startswith("Code/") else f
+            if not ("/" in f or "." in f):
+                continue
+            out.setdefault(f, set()).update(signers)
+    return out
+
+
 def covered(path: str, families: list[str]) -> bool:
     """暂存路径是否落在某个认领族内（族可以是文件、目录或 `dir/**`）——逻辑照 Docs 版。"""
     fl = path.replace("\\", "/")
@@ -122,6 +155,17 @@ def covered(path: str, families: list[str]) -> bool:
         elif fl == a or fl.startswith(a + "/"):
             return True
     return False
+
+
+def shared_hit(path: str, shared: dict[str, set[str]]) -> set[str]:
+    """这条暂存路径在共改清单上登记过的名字（文件、目录、`dir/**` 三种写法都算）。"""
+    if path in shared:
+        return shared[path]
+    signers: set[str] = set()
+    for key, who in shared.items():
+        if covered(path, [key]):
+            signers |= who
+    return signers
 
 
 def commit_prefix(env: dict[str, str]) -> str | None:
@@ -155,21 +199,33 @@ def check(repo_root: Path, register: Path | None, env: dict[str, str]) -> tuple[
     if register is None:
         return [], "登记册不在场，认领核对跳过（独立 clone 时这扇门不拦人）"
 
-    fams_by_wp = claim_families(register.read_text(encoding="utf-8", errors="replace"))
+    reg_text = register.read_text(encoding="utf-8", errors="replace")
+    fams_by_wp = claim_families(reg_text)
+    shared = shared_files(reg_text)
     wp = commit_prefix(env)
     staged = staged_files(repo_root)
     if staged is None:
         return [], "认领范围核对跳过：拿不到暂存清单（git 不可用），判不了不判红"
 
     violations: list[str] = []
+    shared_staged: list[str] = []
     for f in staged:
         owners = [k for k, v in fams_by_wp.items() if covered(f, v)]
+        shared_signers = shared_hit(f, shared)
         if wp and owners and wp not in owners:
+            if wp in shared_signers:
+                # 登记册「多线共改，一次一家」里点过本笔的名字：按那一条写明的次序放行。
+                shared_staged.append(f)
+                continue
             violations.append(
                 f"提交越界（裁定 77）：{f} 属于在派的 {'/'.join(sorted(owners))}，"
                 f"而本笔前缀是 [{wp}] —— 撤手，或让认领方自己签"
             )
         elif not wp and len(owners) > 1:
+            if shared_signers:
+                # 认不出前缀那一档：登记册已经把这文件写成共改并排好次序，就不是硬冲突。
+                shared_staged.append(f)
+                continue
             violations.append(
                 f"同一文件被两条在派线同时认领：{f} → {'/'.join(sorted(owners))} —— 登记册必须先拆开"
             )
@@ -177,6 +233,7 @@ def check(repo_root: Path, register: Path | None, env: dict[str, str]) -> tuple[
     note = (
         f"认领范围核对：staged {len(staged)} 个 / 在派认领方 {len(fams_by_wp)} 家"
         + (f" / 本笔 [{wp}]" if wp else " / 认不出前缀，只判硬冲突")
+        + (f" / 共改按次序 {len(shared_staged)} 个" if shared_staged else "")
     )
     return violations, note
 

@@ -483,3 +483,63 @@ def test_script_never_touches_worktree_or_index(tmp_path: Path) -> None:
     assert _git(repo, "diff", "--cached", "--name-only") == before_staged
     assert _git(repo, "status", "--porcelain=v1") == before_status
     assert _git(repo, "rev-parse", ":scripts/other.py") == before_blob
+
+# ---------------------------------------------------------------- 共改清单（11-28）
+
+# 登记册里「多线共改，一次一家」那一节的写法（抄真册 1067 行的形状）：
+# 一条 `- ` 起头、写明几家轮着改同一个文件与先后次序。
+SHARED_LINE = (
+    "- `Code/.github/workflows/release-desktop.yml` —— 出包那张表（**多线共改，一次一家**）："
+    "**次序**：`WP-ALPHA` 与 `WP-BETA` 在前——`WP-GAMMA` 在后：本刀只加 sidecar self-check 那一段。\n"
+)
+
+
+def _shared_register(tmp_path: Path) -> Path:
+    return _register(
+        tmp_path,
+        HEADER
+        + _row("WP-ALPHA", "`Code/.github/workflows/release-desktop.yml`")
+        + _row("WP-BETA", "`Code/.github/workflows/release-desktop.yml`")
+        + SHARED_LINE,
+    )
+
+
+def test_shared_file_is_not_a_hard_conflict(tmp_path: Path) -> None:
+    """谈好次序的共改不是硬冲突：两家在派线都认领它，登记册写明多线共改 → 认不出前缀也不判红。
+
+    11-28 真撞上的就是这一格：release-desktop.yml 被三条在派线同时认领，而那三条的「在派」
+    与次序在登记册里写得清清楚楚；门原先只读族列，于是把谈好的共改当成错，怎么改登记册都过不去。
+    """
+    repo = _repo(tmp_path, {".github/workflows/release-desktop.yml": "jobs:\n"})
+    reg = _shared_register(tmp_path)
+
+    _stage(repo, ".github/workflows/release-desktop.yml")
+    proc = _run(repo, reg)
+
+    assert proc.returncode == 0, f"共改清单登记过的文件不许判硬冲突：{proc.stdout}{proc.stderr}"
+    assert "共改按次序 1 个" in proc.stdout, proc.stdout
+
+
+def test_shared_file_lets_a_line_named_in_the_list_sign(tmp_path: Path) -> None:
+    """本笔名字在共改清单里点过（哪怕不在任何一格的族列里）→ 按次序放行。"""
+    repo = _repo(tmp_path, {".github/workflows/release-desktop.yml": "jobs:\n"})
+    reg = _shared_register(tmp_path)
+
+    _stage(repo, ".github/workflows/release-desktop.yml")
+    proc = _run(repo, reg, WP_COMMIT="[WP-GAMMA] 只加 sidecar self-check 那一段")
+
+    assert proc.returncode == 0, f"清单里点过名的共改方必须放行：{proc.stdout}{proc.stderr}"
+    assert "共改按次序 1 个" in proc.stdout, proc.stdout
+
+
+def test_shared_file_still_red_for_a_line_not_in_the_list(tmp_path: Path) -> None:
+    """对照组（防修过头）：共改清单里没有的名字，照样按越界拦下 —— 放行只给登记过的人。"""
+    repo = _repo(tmp_path, {".github/workflows/release-desktop.yml": "jobs:\n"})
+    reg = _shared_register(tmp_path)
+
+    _stage(repo, ".github/workflows/release-desktop.yml")
+    proc = _run(repo, reg, WP_COMMIT="[WP-DELTA] 没在清单里登记就想改")
+
+    assert proc.returncode != 0, f"没登记的线不该被放行：{proc.stdout}{proc.stderr}"
+    assert "提交越界" in proc.stderr, proc.stderr
+    assert "WP-DELTA" in proc.stderr, proc.stderr
