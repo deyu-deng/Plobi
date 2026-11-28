@@ -1,6 +1,6 @@
-import { ActionBarPrimitive, BranchPickerPrimitive, MessagePrimitive, useAuiState } from '@assistant-ui/react'
+﻿import { ActionBarPrimitive, BranchPickerPrimitive, MessagePrimitive, useAuiState } from '@assistant-ui/react'
 import { useStore } from '@nanostores/react'
-import { type FC, type ReactNode, useCallback, useRef, useState } from 'react'
+import { type CSSProperties, type FC, type ReactNode, useCallback, useRef, useState } from 'react'
 
 import { $consoleAgents } from '@/app/console/store/agents'
 import { DirectiveContent } from '@/components/assistant-ui/directive-text'
@@ -42,6 +42,16 @@ const MESSAGE_SYSTEM_LINE = cn(
   MESSAGE_MAX_WIDTH,
   'px-2 py-0.5 text-center text-[0.6875rem] leading-5 text-muted-foreground/60',
 )
+
+/**
+ * 折叠时露出几行。**唯一真值**：判定「越线没有」的阈值与 `styles.css` 里
+ * `.sticky-human-clamp` 的 `max-height` 都从这一个数来（后者通过 `bubbleContent`
+ * 注入的 `--human-clamp-lines` 变量消费）。
+ *
+ * 11-28 之前这两处各写各的：TS 按「2 行 + 1px」判、CSS 按 4 行裁 ⇒ 2~4 行的
+ * 消息「判为折叠却一行没少」，只挂上一层渐隐、点了也毫无变化（假折叠）。
+ */
+export const HUMAN_CLAMP_LINES = 4
 
 /**
  * 引用（裁定 196 ④）的灰色缩进预览：**一条消息可以回多条**（11-19）⇒ 一条一条排。
@@ -270,13 +280,16 @@ export const UserMessage: FC<{
 
   const readOnly = isWatchWindow()
   const [expanded, setExpanded] = useState(false)
-  const clampActive = !(readOnly && expanded)
+  // 折叠是**读**的行为，与能不能编辑无关：主窗里点气泡走 `ActionBarPrimitive.Edit`
+  // 进编辑态，展开只能靠动作行那颗箭头；旁观窗（readOnly）气泡自己就是开关。
+  // 原式 `!(readOnly && expanded)` 把展开锁死在旁观窗 ⇒ 主窗与「无 onEdit」的
+  // 控制台里 `clampActive` 恒为 true：长消息一旦裁到线外就再也打不开（本轮报的 bug）。
+  const clampActive = !expanded
 
   const measureClamp = useCallback((entries: readonly ResizeObserverEntry[]) => {
     const inner = clampInnerRef.current
-    const outer = inner?.parentElement
 
-    if (!inner || !outer) {
+    if (!inner) {
       return
     }
 
@@ -300,8 +313,9 @@ export const UserMessage: FC<{
       lineHeightRef.current = parseFloat(styles.lineHeight) || 1.5 * parseFloat(styles.fontSize) || 20
     }
 
-    outer.style.setProperty('--human-msg-full', `${fullHeight}px`)
-    setBodyClamped(fullHeight > lineHeightRef.current * 2 + 1)
+    // 判定与裁切线同源：`HUMAN_CLAMP_LINES` 行 × 行高，外加 2px 容差
+    // （吃掉 styles.css 里 +0.15rem 的防切底余量与 sub-pixel 取整）。
+    setBodyClamped(fullHeight > lineHeightRef.current * HUMAN_CLAMP_LINES + 2)
   }, [])
 
   useResizeObserver(measureClamp, clampInnerRef)
@@ -430,13 +444,14 @@ export const UserMessage: FC<{
     <div
       className={cn(clampActive && 'sticky-human-clamp')}
       data-clamped={clampActive && bodyClamped ? 'true' : undefined}
+      style={{ '--human-clamp-lines': HUMAN_CLAMP_LINES } as CSSProperties}
     >
       {/* 引用（裁定 196 ④）：这一条在回哪几条 —— 灰色缩进，写在正文上面。 */}
       <QuoteStrips quotes={quotes} />
       {/* Match the edit composer's collapsed line box (min-h-[1.25rem]) so
           clicking to edit can't grow the bubble by a sub-pixel and reflow the
           turn 1px. */}
-      <div className="min-h-[1.25rem]" ref={clampInnerRef}>
+      <div className="min-h-[1.25rem]" data-slot="aui_user-clamp-body" ref={clampInnerRef}>
         <UserMessageText className="wrap-anywhere" text={messageText} />
       </div>
     </div>
@@ -541,6 +556,34 @@ export const UserMessage: FC<{
                 className={MESSAGE_ACTION_ROW}
                 data-slot="aui_message-actions"
               >
+                {/* 折叠后的读入口。主窗（有 `onEdit`）点气泡是进编辑态，不是展开，
+                    所以没有这颗箭头就相当于「裁了再也展不开」——正是本轮报的 bug。
+                    只在真的越线（`bodyClamped`）时出现，箭头方向跟展开状态走。 */}
+                {bodyClamped ? (
+                  <button
+                    aria-expanded={expanded}
+                    aria-label={expanded ? t.common.collapse : copy.expandMessage}
+                    className={cn('size-6', USER_ACTION_ICON_BUTTON_CLASS)}
+                    data-slot="aui_user-clamp-toggle"
+                    onClick={event => {
+                      event.preventDefault()
+                      event.stopPropagation()
+                      triggerHaptic('selection')
+                      setExpanded(value => !value)
+                    }}
+                    onPointerDown={event => {
+                      event.preventDefault()
+                      event.stopPropagation()
+                    }}
+                    title={expanded ? t.common.collapse : copy.expandMessage}
+                    type="button"
+                  >
+                    <Codicon
+                      name={expanded ? 'chevron-up' : 'chevron-down'}
+                      size={USER_ACTION_ICON_SIZE}
+                    />
+                  </button>
+                ) : null}
                 {showStop ? (
                   <button
                     aria-label={copy.stop}

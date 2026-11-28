@@ -1069,13 +1069,19 @@ code {
   line-height: var(--human-msg-line-height);
 }
 
-/* Sticky human bubbles clamp to ~2 lines with a soft bottom fade so a long
-   prompt doesn't dominate the viewport. The clamp lifts only in the edit
-   composer; expanding on read-only :focus-within ran on mousedown (before the
-   swap) and fought stick-to-bottom when parked at the bottom. */
+/* Sticky human bubbles clamp to N lines with a soft bottom fade so a long
+   prompt doesn't dominate the viewport. N comes from `--human-clamp-lines`,
+   injected inline by `user-message.tsx` from `HUMAN_CLAMP_LINES`: the JS "is it
+   over the line?" test and this `max-height` must be one number, otherwise
+   messages between the two thresholds look clamped (fade, pointer cursor) yet
+   lose nothing and appear unexpandable. Expanding is a **read** action and is
+   not tied to editability — the bubble itself toggles it where it isn't
+   click-to-edit, and `[data-slot='aui_user-clamp-toggle']` in the action row
+   covers the main window. The +0.15rem keeps descenders off the cut. */
 .sticky-human-clamp {
+  --human-clamp-lines: 4;
   cursor: pointer;
-  max-height: calc(4 * var(--human-msg-line-height) * var(--conversation-text-font-size) + 0.15rem);
+  max-height: calc(var(--human-clamp-lines) * var(--human-msg-line-height) * var(--conversation-text-font-size) + 0.15rem);
   overflow: hidden;
 }
 
