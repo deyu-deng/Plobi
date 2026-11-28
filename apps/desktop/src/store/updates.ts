@@ -447,6 +447,96 @@ export async function checkDesktopRelease(): Promise<DesktopReleaseInfo | null> 
 }
 
 /**
+ * 装壳这一路，renderer 最多陪多久。
+ *
+ * main 侧的下载是「source × attempt」双层循环（每个 attempt 各有 30 分钟超时），
+ * 失败时先写 `download: fail` 再跑下一个 attempt ⇒ `stage:'error'` 那条终态
+ * **迟迟不来**，IPC promise 一直 pending ⇒ 谁也没复位 `$releaseInstalling` ⇒
+ * 按钮上的圈永远转下去（11-23，tkt_505d77d2a4e3 / WP-UPDATE-SPINNER-UNSTUCK）。
+ *
+ * 所以 renderer 这边自己兜底：**这么久里下载的字节数一动不动**就算它卡死了。
+ * 400 MB 的包 1% 是 4 MB —— 十分钟连 4 MB 都没下到的连接，基本等于死了。
+ */
+export const RELEASE_INSTALL_STALL_MS = 10 * 60 * 1000
+
+let releaseInstallWatchdog: ReturnType<typeof setTimeout> | null = null
+/**
+ * 第几轮装壳。每轮 `installDesktopRelease()` 领一个号 ⇒ 上一轮那个迟迟不结算的
+ * promise 回来时，不许再动这一轮的状态。
+ */
+let releaseInstallGeneration = 0
+/**
+ * 上一次看到的下载百分比。`undefined` = 还没见过任何进度。
+ *
+ * main 每 500ms 报一次下载进度（`electron/desktop-release.ts`），报的是**同一个
+ * 文件的大小**：卡死的 attempt 里，这个数字一动不动地刷屏。所以「有进度事件」
+ * 不等于「有进展」——只有 percent 变了才算。
+ */
+let lastReleasePercent: number | null | undefined = undefined
+/**
+ * 兜底已经判死过一轮（promise 还 pending，但界面已经放人走了）。这时迟到的
+ * 非终态进度不许把「正在升级」复活——用户已经能点了。
+ */
+let releaseInstallAborted = false
+
+function clearReleaseInstallWatchdog(): void {
+  if (releaseInstallWatchdog !== null) {
+    clearTimeout(releaseInstallWatchdog)
+    releaseInstallWatchdog = null
+  }
+}
+
+/**
+ * 装壳卡死了 ⇒ 用户有权脱离转圈。
+ *
+ * main 那边可能还在闷头重试（每个 attempt 各 30 分钟），但界面不能因为**它**
+ * 还没说话就把用户锁在一个转不完的圈里：这一刀只管 renderer 的兜底。
+ */
+function armReleaseInstallWatchdog(generation: number): void {
+  clearReleaseInstallWatchdog()
+
+  releaseInstallWatchdog = setTimeout(() => {
+    releaseInstallWatchdog = null
+
+    // 已经不是装壳这一路了（结算过了／用户改跑了别的更新）⇒ 不许越权改状态。
+    if (generation !== releaseInstallGeneration || !$releaseInstalling.get() || $updateSource.get() !== 'release') {
+      return
+    }
+
+    $releaseInstalling.set(false)
+    releaseInstallAborted = true
+    $updateApply.set({
+      ...IDLE,
+      applying: false,
+      stage: 'error',
+      error: 'install-stalled',
+      message: translateNow('updates.errorBody')
+    })
+  }, RELEASE_INSTALL_STALL_MS)
+}
+
+/** 记一次「下载真的动了吗」。动了就把兜底时钟重新起算。 */
+function noteReleaseInstallProgress(percent: number | null): void {
+  if (!$releaseInstalling.get()) {
+    return
+  }
+
+  // `percent: null` 是日志行，不是进度（main 侧算不出总量时才这样）⇒
+  // 既不给兜底续命，也不改判据。
+  if (percent === null) {
+    return
+  }
+
+  // 同一个数字又来一遍 ⇒ 字节没动 ⇒ 不许给它续命。
+  if (lastReleasePercent !== undefined && percent === lastReleasePercent) {
+    return
+  }
+
+  lastReleasePercent = percent
+  armReleaseInstallWatchdog(releaseInstallGeneration)
+}
+
+/**
  * 一步升级：下载新版的安装包 → 退出 → helper 装壳 ＋ 把后端带到同一个 tag
  * → 拉起来。壳与后端落在**同一个版本号**上（裁定 208）。
  *
@@ -464,6 +554,14 @@ export async function installDesktopRelease(): Promise<DesktopReleaseInstallResu
   $releaseInstalling.set(true)
   dismissNotification(RELEASE_TOAST_ID)
   $updateSource.set('release')
+  // 这一次安装自己的百分比起算：上一次安装留下的数字不能拿来判这一次。
+  lastReleasePercent = undefined
+  releaseInstallAborted = false
+  // 领一个新号：上一轮那个迟迟不结算的 promise 回来时，不许再动这一轮的状态。
+  releaseInstallGeneration += 1
+  const generation = releaseInstallGeneration
+
+  armReleaseInstallWatchdog(generation)
   $updateApply.set({
     ...IDLE,
     applying: true,
@@ -473,6 +571,11 @@ export async function installDesktopRelease(): Promise<DesktopReleaseInstallResu
 
   try {
     const result = await bridge.releaseInstall()
+
+    // 上一轮（已被兜底判死、或者用户已经改跑了别的更新）的迟到结果 ⇒ 丢掉。
+    if (generation !== releaseInstallGeneration) {
+      return result
+    }
 
     if (!result.ok) {
       // 装不成就是装不成：落在可关闭的错误态上，不留一个转不出来的圈。
@@ -484,18 +587,27 @@ export async function installDesktopRelease(): Promise<DesktopReleaseInstallResu
         message: result.message ?? translateNow('updates.errorBody')
       })
       $releaseInstalling.set(false)
+      clearReleaseInstallWatchdog()
 
       return result
     }
 
     // 成功：主进程已经拉起 helper，400ms 后退出应用；'restart' 那条进度由
     // `ingestProgress` 落到 `$updateApply`，弹层停在「正在重启」。
+    //
+    // 成功路径**不复位** `$releaseInstalling`：这一次应用是要退出的，把「正在装」
+    // 说成失败是撒谎。真正让圈收掉的是那条 'restart' 终态（见 `ingestProgress`）。
+    clearReleaseInstallWatchdog()
+
     return result
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
 
-    $updateApply.set({ ...IDLE, applying: false, stage: 'error', error: 'apply-failed', message })
-    $releaseInstalling.set(false)
+    if (generation === releaseInstallGeneration) {
+      $updateApply.set({ ...IDLE, applying: false, stage: 'error', error: 'apply-failed', message })
+      $releaseInstalling.set(false)
+      clearReleaseInstallWatchdog()
+    }
 
     return {
       ok: false,
@@ -767,6 +879,29 @@ function ingestProgress(payload: DesktopUpdateProgress): void {
     payload.stage === 'restart' ||
     payload.stage === 'manual' ||
     payload.stage === 'guiSkew'
+
+  // 装壳已经被判死（兜底复位过）⇒ 迟到的进度不许把它复活成「还在装」。
+  if (releaseInstallAborted && !terminal) {
+    return
+  }
+
+  if (terminal) {
+    // 终态 = 这一轮装壳结束了 ⇒ 「正在升级」的圈必须当场收掉。
+    //
+    // 改前这条路径只动 `$updateApply`（`applying: !terminal` ⇒ false），**从不**
+    // 碰 `$releaseInstalling` ⇒ main 那边因为重试而迟迟不发终态时，圈就永远
+    // 转下去（11-23，tkt_505d77d2a4e3 / WP-UPDATE-SPINNER-UNSTUCK）。
+    //
+    // 注意：成功路径（`result.ok === true`）**不复位**——那一次应用是要退出的，
+    // 真正让圈收掉的是主进程随后发来的那条 'restart' 终态。
+    $releaseInstalling.set(false)
+    releaseInstallAborted = false
+    clearReleaseInstallWatchdog()
+    lastReleasePercent = undefined
+  } else {
+    // 下载的字节动了没有？动了就给它续命，没动就让它按原定的时间到点。
+    noteReleaseInstallProgress(payload.percent)
+  }
 
   $updateApply.set({
     applying: !terminal,
