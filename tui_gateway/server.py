@@ -11458,11 +11458,19 @@ def _(rid, params, pdb, conn) -> dict:
 
 @_projects_method("projects.create")
 def _(rid, params, pdb, conn) -> dict:
+    folders = list(params.get("folders") or [])
+    # 新建项目也能开在别的机器上：带 `<device>://` 前缀的目录在写入前先确认那台
+    # 机器真的挂着——同 add_folder 的口径。放进去却连不上，用户会拿到一个看着
+    # 正常、第一次读就炸的项目。
+    for raw in [*folders, params.get("primary_path")]:
+        device_id = pdb._device_of_path(raw) if raw else None
+        if device_id:
+            _require_mount(device_id)
     pid = pdb.create_project(
         conn,
         name=str(params.get("name") or ""),
         slug=params.get("slug"),
-        folders=params.get("folders") or [],
+        folders=folders,
         primary_path=params.get("primary_path"),
         description=params.get("description"),
         icon=params.get("icon"),

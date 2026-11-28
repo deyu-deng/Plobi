@@ -421,6 +421,16 @@ def _project_cwd(entry) -> str:
     raw = (entry.project_path or "").strip()
     if raw and os.path.isabs(raw) and os.path.isdir(raw):
         return raw
+    # A folder mounted from another device (`win01://D:/Courses`) has no local
+    # cwd: the subprocess this planner spawns runs here, so there is nothing to
+    # chdir into. Say "no cwd" instead of letting the stale-path resolver hunt
+    # for a same-named local directory and pin the wrong tree.
+    try:
+        from plobi.agents.registry import DEVICE_PATH_RE
+    except Exception:
+        DEVICE_PATH_RE = None  # type: ignore[assignment]
+    if DEVICE_PATH_RE is not None and DEVICE_PATH_RE.match(raw):
+        return ""
     try:
         from plobi.agents.registry import resolve_stale_project_path
 

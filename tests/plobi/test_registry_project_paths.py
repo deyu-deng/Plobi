@@ -563,3 +563,50 @@ def test_seeding_a_new_row_uses_the_platform_root(home, tmp_path):
     assert Path(entry.project_path) == projects_root
     # the registry itself must not materialise the binding
     assert not projects_root.exists()
+
+
+# ---------------------------------------------------------------------------
+# Invariant 5 (2026-11-28) — a mounted folder is a first-class binding
+#
+# 用户裁定：「允许 events、butler 等所有类型的首席都可以挂载文件夹」。挂载绑定的
+# 写法是 ``<device>://<path>``，它指的是**另一台机器**上的目录：本机的 ``is_dir()``
+# 永远为 False，所以自愈与 cwd 解析这两处都不能把它当成失效绑定。
+# ---------------------------------------------------------------------------
+
+MOUNTED_BINDING = "win01://D:/Courses/信号与系统"
+
+
+@pytest.mark.parametrize("category", AGENT_CATEGORIES)
+def test_mounted_binding_is_never_stale_for_any_category(home, tmp_path, category):
+    entry = AgentEntry(
+        name="mounted",
+        role="principal",
+        category=category,
+        project_path=MOUNTED_BINDING,
+        project_paths=(MOUNTED_BINDING,),
+    )
+
+    assert registry_mod._project_path_is_stale(MOUNTED_BINDING) is False
+    # 自愈不许「修复」成一个本机目录——那等于把用户挑的远端绑定抹掉。
+    assert registry_mod.resolve_stale_project_path(entry) == ""
+    # 挂载目录没有本机 cwd 可言：None 是正确语义，不是绑定坏了。
+    assert registry_mod._resolvable_project_cwd(entry) is None
+
+
+def test_mounted_binding_survives_seeding_for_an_unbound_category(home, tmp_path):
+    """``butler`` has no category-level default, but that must not stop it from
+    binding a *mounted* folder — the table governs defaults, not permission."""
+    reg = AgentRegistry(path=_registry_file(tmp_path))
+
+    entry = reg.upsert(
+        AgentEntry(
+            name="butler-with-folder",
+            role="principal",
+            category="butler",
+            project_path=MOUNTED_BINDING,
+            project_paths=(MOUNTED_BINDING,),
+        )
+    )
+
+    assert entry.project_path == MOUNTED_BINDING
+    assert entry.project_paths == (MOUNTED_BINDING,)

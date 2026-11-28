@@ -428,11 +428,21 @@ def create_project(
             ),
         )
         for path in folder_paths:
+            # 挂载文件夹（`win01://D:/Courses`）在 path 里已经带了设备：这里把
+            # device_id 一并落库，否则 `to_dict()` 对「新建项目时绑的远端目录」与
+            # 「事后用 add_folder 加的」会给出两个形状，前端就得猜。
             conn.execute(
                 "INSERT INTO project_folders "
-                "(project_id, path, label, is_primary, added_at) "
-                "VALUES (?, ?, ?, ?, ?)",
-                (pid, path, None, 1 if path == primary else 0, now),
+                "(project_id, path, label, is_primary, added_at, device_id) "
+                "VALUES (?, ?, ?, ?, ?, ?)",
+                (
+                    pid,
+                    path,
+                    None,
+                    1 if path == primary else 0,
+                    now,
+                    _device_of_path(path),
+                ),
             )
     return pid
 

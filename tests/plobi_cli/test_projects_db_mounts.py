@@ -133,3 +133,23 @@ def test_to_dict_exposes_device_id(conn, project):
     payload = _folder(conn, project, path).to_dict()
     assert payload["device_id"] == "win01"
     assert payload["path"] == "win01://D:/x"
+
+
+def test_create_project_records_the_device_of_a_mounted_folder(conn):
+    """新建项目时直接绑一台机器上的目录：``device_id`` 必须一起落库。
+
+    否则 ``to_dict()`` 对「创建时绑的远端目录」与「事后 add_folder 加的」给出两
+    个形状——前端就得靠猜。
+    """
+    pid = pdb.create_project(conn, name="Mounted", folders=["win01://D:/Courses/信号与系统"])
+
+    folder = pdb.get_project(conn, pid).folders[0]
+    assert folder.path == "win01://D:/Courses/信号与系统"
+    assert folder.device_id == "win01"
+
+
+def test_create_project_keeps_local_folders_device_less(conn):
+    pid = pdb.create_project(conn, name="Local", folders=["/Users/ciel/work"])
+
+    folder = pdb.get_project(conn, pid).folders[0]
+    assert folder.device_id is None
