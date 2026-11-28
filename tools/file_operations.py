@@ -871,6 +871,28 @@ class ShellFileOperations(FileOperations):
             self._command_cache[cmd] = result.stdout.strip() == 'yes'
         return self._command_cache[cmd]
     
+    def stat_path(self, path: str) -> Dict[str, Any] | None:
+        """Return ``{"size": int, "mtime": float}`` for *path*, or ``None``.
+
+        Exists because a file on a mounted device is not visible to the host's
+        ``os`` module: size and mtime have to come back over the same shell channel
+        the content uses. GNU and BSD ``stat`` are both tried, since mounts span
+        Linux and macOS hosts. ``None`` means "cannot tell", never zero.
+        """
+        escaped = self._escape_shell_arg(path)
+        for command in (f"stat -c '%s %Y' {escaped}", f"stat -f '%z %m' {escaped}"):
+            result = self._exec(command)
+            if result.exit_code != 0:
+                continue
+            parts = result.stdout.split()
+            if len(parts) < 2:
+                continue
+            try:
+                return {"size": int(parts[0]), "mtime": float(parts[1])}
+            except ValueError:
+                continue
+        return None
+
     def _is_likely_binary(self, path: str, content_sample: str = None) -> bool:
         """
         Check if a file is likely binary.
