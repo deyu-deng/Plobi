@@ -121,8 +121,14 @@ def main() -> int:
         return 0
 
     node = find_node()
-    vitest = ROOT / "node_modules" / "vitest" / "vitest.mjs"
-    if node is None or not vitest.is_file():
+    # vitest 装在哪取决于安装器的提升布局（仓根的 node_modules，或 apps/desktop 自己那份）
+    # ——两处都认，别让门因为布局变了就**静默跳过**（跳过＝文案没被检查过）。
+    vitest_candidates = (
+        ROOT / "node_modules" / "vitest" / "vitest.mjs",
+        ROOT / "apps" / "desktop" / "node_modules" / "vitest" / "vitest.mjs",
+    )
+    vitest = next((path for path in vitest_candidates if path.is_file()), None)
+    if node is None or vitest is None:
         missing = "node" if node is None else "node_modules/vitest"
         print(f"文案语域门：环境里没有 {missing}，跳过判定（文案本身未经检查）。", file=sys.stderr)
         return 0
