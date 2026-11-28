@@ -3,7 +3,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { lazy, type ReactNode, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 
-import { beginEntering, endEntering, enterFailure } from '@/app/chat/agent-enter'
+import { beginEntering, beginReturningToChief, endEntering, enterFailure } from '@/app/chat/agent-enter'
 import { $agentEnter, settleAgentEnter } from '@/app/chat/agent-enter-store'
 import { MindPendingPoller } from '@/app/mind-pending-overlay'
 import { MonitorRegion } from '@/app/shell/monitor-region'
@@ -24,6 +24,7 @@ import { mediaKind } from '@/lib/media'
 import { readKey, storageKey, writeKey } from '@/lib/storage'
 import { cn } from '@/lib/utils'
 import { $agendaError, $agendaEvents, $agendaLoading } from '@/store/agenda'
+import { rememberChatSurface } from '@/store/chat-surface'
 import { useSkinCommand } from '@/themes/use-skin-command'
 import type { AgendaEvent } from '@/types/plobi'
 
@@ -142,6 +143,7 @@ import {
   routeSessionId,
   sessionRoute,
   SETTINGS_ROUTE,
+  type ShellLevel,
   shellLevelForPath
 } from './routes'
 import { SessionPickerOverlay } from './session-picker-overlay'
@@ -357,6 +359,21 @@ export function DesktopController() {
   // `master` must restore this — otherwise "stayed" keeps the agent profile and
   // the center resumes the L2 transcript under L1 chrome.
   const l1GatewayProfileRef = useRef(normalizeProfileKey($scopeAgent.get() || 'default'))
+  // 上一屏是谁（L1 ↔ L2 切换时记一笔）。
+  // 回首席那一段要有进入态（用户 11-28 22:4x：「从首席界面返回指挥的时候没有
+  // 加载态。总是标题变成：指挥，但是聊天内容还是上一个界面的。很久都没有变化。」）
+  // ⇒ **只有从 L2 回来才点亮**；冷启动直接落在首席时不该闪一下加载态。
+  const previousLevelRef = useRef<ShellLevel | null>(null)
+  // 记住"刚打开的那个聊天界面"（指挥 `/` 或某个首席 `/agent/:id`）：
+  // 左栏那些页（知识库／日记／产物／消息／能力）左上角那枚退出键，靠它回到
+  // 你刚才在跟谁说话那一面，而不是一律把你丢回指挥（用户 11-28 23:0x：
+  // 「从首席进入知识库…再退出后应该要留在首席这一页，而不是返回指挥」）。
+  // **只在聊天界面上记**——那些页之间互相跳（知识库 → 日记）不该把记忆冲掉。
+  useEffect(() => {
+    if (level) {
+      rememberChatSurface(`${location.pathname}${location.search}${location.hash}`)
+    }
+  }, [level, location.hash, location.pathname, location.search])
 
   const {
     agentsOpen,
@@ -1469,8 +1486,25 @@ export function DesktopController() {
 
     let cancelled = false
 
+    // 上一屏是谁：只有**从 L2 回来**才点亮回首席那一段的进入态（冷启动落在
+    // 首席时不该闪一下加载态）。
+    const cameFromL2 = previousLevelRef.current !== null && previousLevelRef.current !== 'l1'
+
+    previousLevelRef.current = level
+
     void (async () => {
       if (level === 'l1') {
+        // 回首席也要有进入态（用户 11-28 22:4x：「从首席界面返回指挥的时候没有
+        // 加载态。总是标题变成：指挥，但是聊天内容还是上一个界面的。很久都没有
+        // 变化。」）——**病根**：进 L2 点亮进入态、回 L1 不点亮 ⇒ 下面那段 await
+        // （换网关 → 刷新会话 → resume 总秘书那张嘴）期间，中间栏一直显示上一个
+        // L2 的转录，而标题已经跟着 `level` 变成「指挥」了 ⇒ 看着像卡住。
+        //
+        // 与进 L2 **同形**（都是"换一张嘴"）：复用同一台状态机，不另起一套。
+        if (cameFromL2) {
+          $agentEnter.set(beginReturningToChief(t.console.chiefSecretary))
+        }
+
         // 回 L1 就离开 Agent 作用域：右栏回到 L1 自己的工作目录（remembered /
         // 配置的默认目录），而不是停在刚才那个 Agent 的文件夹里。
         releaseAgentCwd()

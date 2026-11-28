@@ -34,6 +34,22 @@ export function beginEntering(displayName: string): AgentEnterPhase {
   return { detail: '', label: label || null, reasonKey: null, status: 'entering' }
 }
 
+/**
+ * 回首席那一段的进入态（用户 11-28 22:4x：「从首席界面返回指挥的时候没有加载态。
+ * 总是标题变成：指挥，但是聊天内容还是上一个界面的。很久都没有变化。」）。
+ *
+ * **病根**：进 L2 点亮进入态，**回 L1 没有** ⇒ 那段 await（换网关 → 刷新会话 →
+ * resume 总秘书那张嘴）期间中间栏一直显示上一个 L2 的转录，而标题已经跟着
+ * `level` 变成「指挥」了 ⇒ 看着像卡住。
+ *
+ * **为什么复用这一台状态机**：回首席与进 L2 是**同一种形状**——都是"换一张嘴"，
+ * 都要有进入态、都要有那三种失败出口。按界面气质那条纪律（同形态的东西共用一个
+ * 组件，不许各写各的），这里**不另起一套**，只是多一个点亮入口。
+ */
+export function beginReturningToChief(chiefName: string): AgentEnterPhase {
+  return beginEntering(chiefName)
+}
+
 export type EnterFailure = 'bind' | 'no-overview' | 'spawn'
 
 const FAILURES: Record<EnterFailure, EnterFailureKey> = {
