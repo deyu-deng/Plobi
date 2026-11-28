@@ -26,6 +26,7 @@ import logging
 import os
 import posixpath
 import re
+import threading
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -325,3 +326,36 @@ class MountedFolderRegistry:
             except Exception:
                 logger.debug("cleanup failed for mount %s", folder_id, exc_info=True)
         self._envs.clear()
+
+
+# ----------------------------------------------------------------------
+# Process-wide registry
+# ----------------------------------------------------------------------
+
+_registry: MountedFolderRegistry | None = None
+_registry_lock = threading.Lock()
+
+
+def get_registry() -> MountedFolderRegistry:
+    """Return the process-wide registry, loading it on first use.
+
+    Lazy and cached because the routing table is read on every file operation;
+    rebuilding it (and re-opening a registry file) per call would be wasteful.
+    """
+    global _registry
+    with _registry_lock:
+        if _registry is None:
+            _registry = MountedFolderRegistry()
+        return _registry
+
+
+def reset_registry(registry: MountedFolderRegistry | None = None) -> None:
+    """Swap the shared registry (tests) and tear down any live environments."""
+    global _registry
+    with _registry_lock:
+        previous, _registry = _registry, registry
+    if previous is not None:
+        try:
+            previous.close_all()
+        except Exception:  # teardown must never raise into the caller
+            logger.debug("registry close_all failed", exc_info=True)

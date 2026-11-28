@@ -1192,10 +1192,60 @@ def _get_file_ops(task_id: str = "default") -> ShellFileOperations:
     return file_ops
 
 
+def _mount_route(path: str):
+    """Return ``(folder, env)`` when ``path`` lives on a mounted device, else None.
+
+    A bare path is matched against every mount root by longest prefix; a miss means
+    "local", never a silent fallback (see tools/mounted_folders.py). A registry that
+    cannot be read raises rather than pretending every remote path is local.
+    """
+    from tools.mounted_folders import get_registry
+
+    raw = (path or "").strip()
+    if not raw:
+        return None
+    registry = get_registry()
+    if not registry.folders:
+        return None
+    folder, _remote_path = registry.resolve(raw)
+    if folder is None:
+        return None
+    return folder, registry.environment(folder)
+
+
+def _mount_cache_key(folder_id: str, task_id: str) -> str:
+    return f"mount:{folder_id}:{task_id or 'default'}"
+
+
+def _get_file_ops_for_path(path: str, task_id: str = "default") -> ShellFileOperations:
+    """Pick file operations by destination: a mounted device, or the local sandbox.
+
+    ``ShellFileOperations`` only needs something that can execute commands, so a
+    mount environment reuses the entire read/write/patch stack instead of a second
+    remote-path implementation drifting from the local one.
+    """
+    route = _mount_route(path)
+    if route is None:
+        return _get_file_ops(task_id)
+    folder, env = route
+    key = _mount_cache_key(folder.id, task_id)
+    with _file_ops_lock:
+        cached = _file_ops_cache.get(key)
+    if cached is not None:
+        return cached
+    ops = ShellFileOperations(env)
+    with _file_ops_lock:
+        _file_ops_cache[key] = ops
+    return ops
+
+
 def clear_file_ops_cache(task_id: str = None):
-    """Clear the file operations cache."""
+    """Clear the file operations cache, including per-mount entries for the task."""
     with _file_ops_lock:
         if task_id:
+            suffix = f":{task_id or 'default'}"
+            for key in [k for k in _file_ops_cache if k.startswith("mount:") and k.endswith(suffix)]:
+                _file_ops_cache.pop(key, None)
             _file_ops_cache.pop(task_id, None)
         else:
             _file_ops_cache.clear()

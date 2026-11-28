@@ -182,8 +182,20 @@ class MountedFolderEnvironment(SSHEnvironment):
         self.control_socket = self.control_dir / f"{socket_id}.sock"
 
         _ensure_ssh_available()
-        self._establish_connection()
-        self._remote_home = self._detect_remote_home()
+        try:
+            self._establish_connection()
+            self._remote_home = self._detect_remote_home()
+        except DeviceOfflineError:
+            raise
+        except Exception as exc:
+            # Constructing a mount *is* its reachability check: a caller holding an
+            # environment can assume the device answered. Whatever the SSH layer
+            # raises becomes DEVICE_OFFLINE so callers branch on a stable code
+            # rather than parsing ssh stderr.
+            raise DeviceOfflineError(
+                f"device {self.alias!r} ({self.user}@{self.host}:{self.port}) "
+                f"is unreachable: {exc}"
+            ) from exc
         self.init_session()
         # ``pwd -P`` / realpath can rewrite the configured root
         # (``/var/x`` -> ``/private/var/x`` on macOS, or any symlinked dir).
