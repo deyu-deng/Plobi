@@ -1,4 +1,5 @@
 import atexit
+import builtins
 import concurrent.futures
 import contextlib
 import contextvars
@@ -263,11 +264,27 @@ try:
     )
 except (ValueError, TypeError):
     _rpc_pool_workers = 4
-_pool = concurrent.futures.ThreadPoolExecutor(
-    max_workers=_rpc_pool_workers,
-    thread_name_prefix="tui-rpc",
-)
-atexit.register(lambda: _pool.shutdown(wait=False, cancel_futures=True))
+# Test fixtures patch `sys.modules` wholesale and re-import this module for
+# every case. Without a process-wide marker each import creates another pool,
+# atexit hook and reaper thread; a full-suite run in one process accumulates
+# hundreds of them and pushes commit charge past 50 GB (system-wide stalls).
+# Keep the bootstrap state outside sys.modules so patch.dict teardown cannot
+# drop it, and reuse the same pool across re-imports.
+_bootstrap = getattr(builtins, "_plobi_tui_gateway_bootstrap", None)
+if _bootstrap is None:
+    _bootstrap = {"pool": None, "hooks": False, "reaper": False}
+    builtins._plobi_tui_gateway_bootstrap = _bootstrap
+if _bootstrap["pool"] is None:
+    _bootstrap["pool"] = concurrent.futures.ThreadPoolExecutor(
+        max_workers=_rpc_pool_workers,
+        thread_name_prefix="tui-rpc",
+    )
+if not _bootstrap["hooks"]:
+    atexit.register(
+        lambda: _bootstrap["pool"].shutdown(wait=False, cancel_futures=True)
+    )
+    _bootstrap["hooks"] = True
+_pool = _bootstrap["pool"]
 
 # Reserve real stdout for JSON-RPC only; redirect Python's stdout to stderr
 # so stray print() from libraries/tools becomes harmless gateway.stderr instead
@@ -989,11 +1006,13 @@ def _start_idle_reaper() -> None:
             except Exception:
                 pass
 
-    threading.Thread(target=_loop, daemon=True).start()
+    threading.Thread(target=_loop, daemon=True, name="tui-idle-reaper").start()
 
 
-atexit.register(_shutdown_sessions)
-_start_idle_reaper()
+if not _bootstrap["reaper"]:
+    atexit.register(_shutdown_sessions)
+    _start_idle_reaper()
+    _bootstrap["reaper"] = True
 
 
 # ── Plumbing ──────────────────────────────────────────────────────────

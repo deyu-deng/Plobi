@@ -53,6 +53,27 @@ def capture(server):
     return server, buf
 
 
+def test_reimport_shares_bootstrap(server, plobi_constants_stub):
+    """Re-importing under patch.dict must not accumulate pools or reapers."""
+    import importlib
+
+    def reaper_count():
+        return sum(1 for t in threading.enumerate() if t.name == "tui-idle-reaper")
+
+    before = reaper_count()
+    pools = []
+    for _ in range(3):
+        with patch.dict("sys.modules", {
+            "plobi_constants": plobi_constants_stub("plobi_test_reimport"),
+            "plobi_cli.env_loader": MagicMock(),
+            "plobi_cli.banner": MagicMock(),
+            "plobi_state": MagicMock(),
+        }):
+            pools.append(importlib.import_module("tui_gateway.server")._pool)
+    assert all(p is pools[0] for p in pools)
+    assert reaper_count() == before
+
+
 # ── JSON-RPC envelope ────────────────────────────────────────────────
 
 
