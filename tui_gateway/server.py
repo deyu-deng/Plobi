@@ -11414,6 +11414,38 @@ def _require_project(pdb, conn, params: dict):
     return proj
 
 
+def _mounted_folders():
+    """The process mount registry (imported lazily; it is a leaf module)."""
+    from tools.mounted_folders import get_registry
+
+    return get_registry()
+
+
+def _require_mount(device_id: str):
+    """The mounted folder behind ``device_id`` (or raise ``ValueError``)."""
+    from tools.mounted_folders import UnknownMountError
+
+    try:
+        return _mounted_folders().get(device_id)
+    except UnknownMountError as exc:
+        raise ValueError(f"unknown device: {device_id}") from exc
+
+
+@_projects_method("projects.mounts")
+def _(rid, params, pdb, conn) -> dict:
+    """Devices a project folder can be mounted from, for the "other device" picker."""
+    registry = _mounted_folders()
+    used, capacity = registry.capacity()
+    return _ok(
+        rid,
+        {
+            "mounts": [f.to_dict() for f in registry.folders],
+            "capacity": {"used": used, "max": capacity},
+        },
+    )
+
+
+
 @_projects_method("projects.list")
 def _(rid, params, pdb, conn) -> dict:
     return _ok(rid, _projects_payload(conn))
@@ -11426,11 +11458,19 @@ def _(rid, params, pdb, conn) -> dict:
 
 @_projects_method("projects.create")
 def _(rid, params, pdb, conn) -> dict:
+    folders = list(params.get("folders") or [])
+    # 新建项目也能开在别的机器上：带 `<device>://` 前缀的目录在写入前先确认那台
+    # 机器真的挂着——同 add_folder 的口径。放进去却连不上，用户会拿到一个看着
+    # 正常、第一次读就炸的项目。
+    for raw in [*folders, params.get("primary_path")]:
+        device_id = pdb._device_of_path(raw) if raw else None
+        if device_id:
+            _require_mount(device_id)
     pid = pdb.create_project(
         conn,
         name=str(params.get("name") or ""),
         slug=params.get("slug"),
-        folders=params.get("folders") or [],
+        folders=folders,
         primary_path=params.get("primary_path"),
         description=params.get("description"),
         icon=params.get("icon"),
@@ -11461,12 +11501,18 @@ def _(rid, params, pdb, conn) -> dict:
 @_projects_method("projects.add_folder")
 def _(rid, params, pdb, conn) -> dict:
     proj = _require_project(pdb, conn, params)
+    device_id = str(params.get("device_id") or "").strip() or None
+    if device_id:
+        # A folder that names a device we cannot reach would sit in the project
+        # list, look fine, and fail on first read. Refuse it at the door instead.
+        _require_mount(device_id)
     pdb.add_folder(
         conn,
         proj.id,
         str(params.get("path") or ""),
         label=params.get("label"),
         is_primary=bool(params.get("is_primary")),
+        device_id=device_id,
     )
     return _ok(rid, {"project": pdb.get_project(conn, proj.id).to_dict()})
 

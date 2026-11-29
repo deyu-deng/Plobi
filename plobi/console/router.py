@@ -65,6 +65,7 @@ from fastapi.responses import JSONResponse
 from plobi.agents.registry import (
     AGENT_CATEGORIES,
     DEFAULT_CATEGORY,
+    DEVICE_PATH_RE,
     MIND_PROJECT_CATEGORIES,
     AgentEntry,
     AgentRegistry,
@@ -1118,7 +1119,16 @@ def create_agent(body: dict) -> Union[dict, JSONResponse]:
     # when this platform can actually mean the binding. A Windows-shaped binding
     # is skipped (see :func:`_project_path_is_windows_shaped`); the record stays
     # valid, the folder is just not this machine's business.
-    if entry.project_path and _project_path_is_windows_shaped(entry.project_path):
+    if entry.project_path and DEVICE_PATH_RE.match(str(entry.project_path).strip()):
+        # 挂载文件夹（``win01://D:/Courses``）：目录在**另一台机器**上，这本机不建
+        # ——``mkdir`` 只会在当前目录旁边造出一个叫 ``win01:`` 的假文件夹。存在性
+        # 与可达性由读写那一刻判（连不上报 DEVICE_OFFLINE），这里只留个记录。
+        logger.info(
+            "plobi console: project_path %s for %s is a mounted folder on another "
+            "device — nothing to create here",
+            entry.project_path, entry.name,
+        )
+    elif entry.project_path and _project_path_is_windows_shaped(entry.project_path):
         logger.warning(
             "plobi console: not creating project_path %s for %s — a Windows "
             "binding cannot be a directory on this platform, so no folder was "
@@ -1385,6 +1395,15 @@ def update_agent(agent_id: str, body: dict):
     # 新绑的目录要真的存在（与创建同一条口径：Windows 形状的绑定不在这台机器
     # 上建目录，记录照留）。
     for path in changes.get("project_paths", ()):  # type: ignore[union-attr]
+        if DEVICE_PATH_RE.match(str(path).strip()):
+            # 挂载文件夹：目录在对面的机器上，本机不建（同创建那一支的判据）。
+            logger.info(
+                "plobi console: project path %s for %s lives on another device — "
+                "nothing to create here",
+                path,
+                agent_id,
+            )
+            continue
         if _project_path_is_windows_shaped(path):
             logger.warning(
                 "plobi console: not creating project path %s for %s — a Windows "

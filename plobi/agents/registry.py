@@ -164,7 +164,17 @@ DEFAULT_CATEGORY = "butler"
 # 当时没有可绑的东西；现在有了，且用户明确要。但 courses **不进分类默认表**
 # （``_WINDOWS_DEFAULT_PROJECT_PATHS`` 的 courses 格保持空）——每门课绑自己的
 # 文件夹，没有品类级默认这一说。
+# **2026-11-28 澄清（用户原话：「允许 events、butler 等所有类型的首席都可以挂载
+# 文件夹。之前的 AI 做错了」）**：本表管的是**默认落点**，不是**能不能绑**。
+# 显式绑文件夹（含 ``win01://D:/Courses`` 这种挂载）与品类无关——``project_path`` /
+# ``project_paths`` 给了就用，:meth:`AgentRegistry.upsert` 只在本表之外的品类上
+# 才用品类默认值兜底。之前把「butler 不在这张表里」读成「butler 不许绑」是误读。
 UNBOUND_CATEGORIES: tuple[str, ...] = ("butler",)
+
+# 挂载文件夹的写法：``<device>://<path>``（设备由 MountedFolderRegistry 注册，
+# 例 ``win01://D:/Courses``）。判据只认 scheme 形状，**不查设备在不在线**——本模块
+# 不联网，也不该在读名册时探 SSH；连不上会在真正读写那一刻报 DEVICE_OFFLINE。
+DEVICE_PATH_RE = re.compile(r"^[A-Za-z0-9_.-]+://")
 
 # R-013 扩写（2026-10-06）：哪几类分身是「Mind 里的一个项目」——只有这两类建册时
 # 要在 ``Dossiers/projects/`` 立项（events 挂 agenda 事项、butler 是家务，都不是项目）。
@@ -345,9 +355,16 @@ def resolve_stale_project_path(entry: "AgentEntry") -> str:
 
 def _project_path_is_stale(raw: str) -> bool:
     """True when a binding is set but does not point at a directory here."""
-    if not (raw or "").strip():
+    text = (raw or "").strip()
+    if not text:
         return False
-    return not _first_existing_dir((raw,))
+    # 挂载文件夹（``win01://D:/Courses``）指的是**另一台机器**上的目录：本机的
+    # ``is_dir()`` 永远是 False，按「stale」处理会让自愈把用户亲手挑的远端绑定
+    # 重锚成 ``~/Projects/<名字>``——那不是修复，是把绑定抹掉。所以带设备前缀
+    # 的路径一律不当 stale（能不能连上由读写那一刻报错，见 DeviceOfflineError）。
+    if DEVICE_PATH_RE.match(text):
+        return False
+    return not _first_existing_dir((text,))
 
 
 def _dt_today_iso() -> str:
@@ -1642,6 +1659,11 @@ def project_cwd_for_profile(profile_name: str) -> Optional[str]:
 def _resolvable_project_cwd(entry: AgentEntry) -> Optional[str]:
     raw = str(entry.project_path or "").strip()
     if not raw:
+        return None
+    # 挂载文件夹没有「本机 cwd」可言：进程要在自己的机器上起，远端目录只能作为
+    # 工具层里的路径（``win01://D:/Courses`` 由文件工具按挂载路由过去）。这里回
+    # None 是**正确语义**，不是配置坏了——别把它当成绑定失效的判据。
+    if DEVICE_PATH_RE.match(raw):
         return None
     try:
         resolved = Path(raw).expanduser().absolute()

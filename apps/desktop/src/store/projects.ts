@@ -7,12 +7,13 @@ import { desktopDefaultCwd, selectDesktopPaths, writeDesktopFileText } from '@/l
 import { desktopGit } from '@/lib/desktop-git'
 import { isMissingRpcMethod } from '@/lib/gateway-rpc'
 import { persistentAtom } from '@/lib/persisted'
+import { isDeviceFolderPath } from '@/lib/project-device-paths'
 import { activeGateway, ensureActiveGatewayOpen } from '@/store/gateway'
 import { setSidebarAgentsGrouped } from '@/store/layout'
 import { notify } from '@/store/notifications'
 import { requestFreshSession } from '@/store/scope'
 import { $selectedStoredSessionId, $sessions, workspaceCwdForNewSession } from '@/store/session'
-import type { ProjectInfo, ProjectsPayload } from '@/types/plobi'
+import type { MountedDevice, ProjectInfo, ProjectsPayload } from '@/types/plobi'
 
 // First-class, per-profile Projects (named, multi-folder workspaces). State is
 // served by the live gateway's `projects.*` JSON-RPC methods, which wrap the
@@ -369,7 +370,11 @@ async function writeProjectIdea(folder: null | string | undefined, idea: string)
   const dir = (folder || '').trim()
   const body = idea.trim()
 
-  if (!dir || !body) {
+  // A primary folder on a mounted device has no local path: `win01://D:/Courses`
+  // is not something the local writer can open, and pretending the file landed
+  // would be a lie. The project is created; the idea just stays local to the
+  // dialog until a local folder exists.
+  if (!dir || !body || isDeviceFolderPath(dir)) {
     return
   }
 
@@ -538,21 +543,33 @@ export async function updateProject(
 export async function addProjectFolder(
   id: string,
   path: string,
-  opts: { label?: string; isPrimary?: boolean } = {}
+  opts: { deviceId?: null | string; label?: string; isPrimary?: boolean } = {}
 ): Promise<void> {
   const snap = snapshotProjects()
   const trimmed = path.trim()
+  const deviceId = opts.deviceId?.trim() || null
+  // The backend stores a remote folder as `<device>://<path>` so `path` alone
+  // identifies the folder (two machines can both have `D:/Courses`). Mirror
+  // that encoding locally, otherwise the optimistic row wouldn't match the
+  // row the server sends back.
+  const stored = deviceId && trimmed ? `${deviceId}://${trimmed}` : trimmed
 
   // Optimistic: append the folder to the cached project + reflect a primary-path
   // change on its tree node, so the dialog closes onto an updated row. The folder
   // -> repo seeding (and session regrouping) is backend-computed, so the
   // background refresh fills repos in; a failure rolls the cache back.
   if (trimmed) {
-    const folder = { path: trimmed, label: opts.label ?? null, is_primary: opts.isPrimary ?? false, added_at: 0 }
+    const folder = {
+      path: stored,
+      label: opts.label ?? null,
+      is_primary: opts.isPrimary ?? false,
+      added_at: 0,
+      device_id: deviceId
+    }
 
     $projects.set(
       snap.projects.map(proj => {
-        if (proj.id !== id || proj.folders?.some(f => f.path === trimmed)) {
+        if (proj.id !== id || proj.folders?.some(f => f.path === stored)) {
           return proj
         }
 
@@ -560,19 +577,52 @@ export async function addProjectFolder(
           ? [folder, ...proj.folders.map(f => ({ ...f, is_primary: false }))]
           : [...proj.folders, folder]
 
-        return { ...proj, folders, ...(opts.isPrimary && { primary_path: trimmed }) }
+        return { ...proj, folders, ...(opts.isPrimary && { primary_path: stored }) }
       })
     )
 
     if (opts.isPrimary) {
-      $projectTree.set(snap.tree.map(node => (node.id === id ? { ...node, path: trimmed } : node)))
+      $projectTree.set(snap.tree.map(node => (node.id === id ? { ...node, path: stored } : node)))
     }
   }
 
   await persistOrRollback(snap, () =>
-    gatewayRequest('projects.add_folder', { id, path, label: opts.label, is_primary: opts.isPrimary ?? false })
+    gatewayRequest('projects.add_folder', {
+      id,
+      path,
+      label: opts.label,
+      is_primary: opts.isPrimary ?? false,
+      // The backend composes `<device>://<path>` itself and rejects a device
+      // that doesn't match (or isn't mounted), so pass the raw path + device.
+      ...(deviceId && { device_id: deviceId })
+    })
   )
   reconcileProjects()
+}
+
+// Devices a folder can be mounted from, for the "other device" branch of the
+// folder picker. Best-effort: an older gateway has no `projects.mounts` (or no
+// mount registry at all), which just means "this machine only" — never an error
+// the user has to read.
+export async function loadProjectMounts(): Promise<{
+  capacity: { max: number; used: number }
+  mounts: MountedDevice[]
+}> {
+  const empty = { capacity: { max: 0, used: 0 }, mounts: [] as MountedDevice[] }
+
+  try {
+    const res = await gatewayRequest<{
+      capacity?: { max?: number; used?: number }
+      mounts?: MountedDevice[]
+    }>('projects.mounts')
+
+    return {
+      capacity: { max: res.capacity?.max ?? 0, used: res.capacity?.used ?? 0 },
+      mounts: res.mounts ?? []
+    }
+  } catch {
+    return empty
+  }
 }
 
 // True when the session currently open in the main pane belongs to `projectId`.

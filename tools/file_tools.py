@@ -437,6 +437,14 @@ def _resolve_path_for_task(filepath: str, task_id: str = "default") -> Path | Pu
     translated to ``C:\\Users\\...`` before resolution so file tools don't
     treat them as relative ``\\c\\Users\\...`` under the process cwd.
     """
+    mount = _mount_target(filepath)
+    if mount is not None:
+        # A mounted path is already absolute on the device that owns it. Resolving
+        # it here would anchor ``win01://D:/x`` under the local base dir and hand
+        # the tools a same-named local file, so the remote path passes through
+        # untouched — and never touches the host's ``Path.resolve()``.
+        return PurePosixPath(mount[1])
+
     container_paths = _uses_container_paths(task_id)
     if container_paths:
         expanded = _expand_tilde(filepath)
@@ -479,6 +487,10 @@ def _path_resolution_warning(filepath: str, resolved: Path, task_id: str = "defa
     — so a worktree or Desktop session whose terminal registry is still empty
     (no ``cd`` run yet) is warned on the very first write.
     """
+    if _mount_target(filepath) is not None:
+        # A mounted folder is by definition outside the terminal's workspace, so the
+        # worktree-cwd divergence this warns about cannot happen on it.
+        return None
     try:
         if Path(_expand_tilde(filepath)).is_absolute():
             return None
@@ -1192,10 +1204,131 @@ def _get_file_ops(task_id: str = "default") -> ShellFileOperations:
     return file_ops
 
 
+def _mount_target(path: str):
+    """Return ``(folder, remote_path)`` when ``path`` belongs to a mount, else None.
+
+    Deliberately connection-free: every tool resolves its path first, so asking
+    the registry which device owns a path must never open SSH. Callers that need
+    to run something use :func:`_mount_route`, which adds the environment.
+    """
+    from tools.mounted_folders import get_registry
+
+    raw = (path or "").strip()
+    if not raw:
+        return None
+    registry = get_registry()
+    if not registry.folders:
+        return None
+    folder, remote_path = registry.resolve(raw)
+    if folder is None:
+        return None
+    return folder, remote_path
+
+
+def _mount_route(path: str):
+    """Return ``(folder, env)`` when ``path`` lives on a mounted device, else None.
+
+    A bare path is matched against every mount root by longest prefix; a miss means
+    "local", never a silent fallback (see tools/mounted_folders.py). A registry that
+    cannot be read raises rather than pretending every remote path is local.
+    """
+    target = _mount_target(path)
+    if target is None:
+        return None
+    folder, _remote_path = target
+    from tools.mounted_folders import get_registry
+
+    return folder, get_registry().environment(folder)
+
+
+def _mount_cache_key(folder_id: str, task_id: str) -> str:
+    return f"mount:{folder_id}:{task_id or 'default'}"
+
+
+def _get_file_ops_for_path(path: str, task_id: str = "default") -> ShellFileOperations:
+    """Pick file operations by destination: a mounted device, or the local sandbox.
+
+    ``ShellFileOperations`` only needs something that can execute commands, so a
+    mount environment reuses the entire read/write/patch stack instead of a second
+    remote-path implementation drifting from the local one.
+    """
+    route = _mount_route(path)
+    if route is None:
+        return _get_file_ops(task_id)
+    folder, env = route
+    key = _mount_cache_key(folder.id, task_id)
+    with _file_ops_lock:
+        cached = _file_ops_cache.get(key)
+    if cached is not None:
+        return cached
+    ops = ShellFileOperations(env)
+    with _file_ops_lock:
+        _file_ops_cache[key] = ops
+    return ops
+
+
+def _ops_path_for(path: str, task_id: str = "default") -> str:
+    """Path to hand to ``file_ops``: the device path for a mount, else *path* as typed.
+
+    Local paths stay exactly as the caller wrote them, so relative paths keep
+    following the terminal's cwd. Only a mounted path is rewritten: the device's
+    shell has no idea what ``win01://`` means, and the remote root is what it sees.
+    """
+    target = _mount_target(path)
+    return target[1] if target is not None else path
+
+
+def _path_stats(path: str, task_id: str = "default"):
+    """``(size, mtime)`` for *path*, asking the owning device when it is mounted.
+
+    A remote mount is not visible to the host's ``os`` module, so size and mtime
+    come back over the same shell channel the reads use. ``None`` means "unknown"
+    (missing file, offline device) — callers already distinguish that from zero.
+    """
+    if _mount_target(path) is None:
+        try:
+            st = os.stat(path)
+        except OSError:
+            return None
+        return st.st_size, st.st_mtime
+    try:
+        ops = _get_file_ops_for_path(path, task_id)
+        stats = ops.stat_path(_ops_path_for(path, task_id))
+    except Exception:
+        logger.debug("remote stat failed for %s", path, exc_info=True)
+        return None
+    if not stats:
+        return None
+    return stats.get("size"), stats.get("mtime")
+
+
+def _path_mtime(path: str, task_id: str = "default") -> float:
+    """``st_mtime`` for *path*, resolved on the device that owns it.
+
+    Raises ``OSError`` when the timestamp is unavailable, matching ``os.getmtime``,
+    so existing "can't stat" handling at the call sites keeps working unchanged.
+    """
+    stats = _path_stats(path, task_id)
+    if not stats or stats[1] is None:
+        raise OSError(f"cannot stat {path!r}")
+    return float(stats[1])
+
+
+def _path_size(path: str, task_id: str = "default") -> int:
+    """``st_size`` for *path*, resolved on the device that owns it."""
+    stats = _path_stats(path, task_id)
+    if not stats or stats[0] is None:
+        raise OSError(f"cannot stat {path!r}")
+    return int(stats[0])
+
+
 def clear_file_ops_cache(task_id: str = None):
-    """Clear the file operations cache."""
+    """Clear the file operations cache, including per-mount entries for the task."""
     with _file_ops_lock:
         if task_id:
+            suffix = f":{task_id or 'default'}"
+            for key in [k for k in _file_ops_cache if k.startswith("mount:") and k.endswith(suffix)]:
+                _file_ops_cache.pop(key, None)
             _file_ops_cache.pop(task_id, None)
         else:
             _file_ops_cache.clear()
@@ -1225,7 +1358,10 @@ def read_file_tool(path: str, offset: int = 1, limit: int = 500, task_id: str = 
         # Malformed documents fall through to the normal path/binary guard.
         from tools.read_extract import ExtractionError, extract_document_text, is_extractable_document
 
-        if is_extractable_document(str(_resolved)):
+        # Extraction walks the host's filesystem, so it only applies to a local
+        # file: a mounted path lives on the device and is read as plain text over
+        # the mount's shell instead.
+        if _mount_target(path) is None and is_extractable_document(str(_resolved)):
             try:
                 extracted_text = extract_document_text(str(_resolved))
             except ExtractionError:
@@ -1239,7 +1375,7 @@ def read_file_tool(path: str, offset: int = 1, limit: int = 500, task_id: str = 
                 result_dict = {
                     "content": file_ops._add_line_numbers(page_text, offset) if page_text else "",
                     "total_lines": total_lines,
-                    "file_size": os.path.getsize(_resolved),
+                    "file_size": _path_size(str(_resolved), task_id),
                     "truncated": total_lines > end_line,
                     "extracted_document": True,
                 }
@@ -1324,7 +1460,7 @@ def read_file_tool(path: str, offset: int = 1, limit: int = 500, task_id: str = 
 
         if cached_mtime is not None:
             try:
-                current_mtime = os.path.getmtime(resolved_str)
+                current_mtime = _path_mtime(resolved_str, task_id)
                 if current_mtime == cached_mtime:
                     # Count repeated stub returns so weak tool-followers that
                     # ignore the "refer to earlier result" hint don't burn
@@ -1362,8 +1498,10 @@ def read_file_tool(path: str, offset: int = 1, limit: int = 500, task_id: str = 
                 pass  # stat failed — fall through to full read
 
         # ── Perform the read ──────────────────────────────────────────
-        file_ops = _get_file_ops(task_id)
-        result = file_ops.read_file(path, offset, limit)
+        # Route by destination: a mounted path is read on the device that owns it,
+        # and that device's shell gets the remote path — never the win01:// scheme.
+        file_ops = _get_file_ops_for_path(path, task_id)
+        result = file_ops.read_file(_ops_path_for(path, task_id), offset, limit)
         result_dict = result.to_dict()
 
         # ── Character-count guard ─────────────────────────────────────
@@ -1450,7 +1588,7 @@ def read_file_tool(path: str, offset: int = 1, limit: int = 500, task_id: str = 
             # 2. Staleness: warn on write/patch if the file changed since
             #    the agent last read it (external edit, concurrent agent, etc.).
             try:
-                _mtime_now = os.path.getmtime(resolved_str)
+                _mtime_now = _path_mtime(resolved_str, task_id)
                 task_data["dedup"][dedup_key] = _mtime_now
                 task_data.setdefault("read_timestamps", {})[resolved_str] = _mtime_now
             except OSError:
@@ -1589,7 +1727,7 @@ def _update_read_timestamp(filepath: str, task_id: str) -> None:
     _invalidate_dedup_for_path(filepath, task_id)
     try:
         resolved = str(_resolve_path_for_task(filepath, task_id))
-        current_mtime = os.path.getmtime(resolved)
+        current_mtime = _path_mtime(resolved, task_id)
     except (OSError, ValueError):
         return
     with _read_tracker_lock:
@@ -1618,7 +1756,7 @@ def _check_file_staleness(filepath: str, task_id: str) -> str | None:
     if read_mtime is None:
         return None  # File was never read — nothing to compare against
     try:
-        current_mtime = os.path.getmtime(resolved)
+        current_mtime = _path_mtime(resolved, task_id)
     except OSError:
         return None  # Can't stat — file may have been deleted, let write handle it
     if current_mtime != read_mtime:
@@ -1702,8 +1840,8 @@ def write_file_tool(path: str, content: str, task_id: str = "default",
 
         if _resolved is None:
             stale_warning = _check_file_staleness(path, task_id)
-            file_ops = _get_file_ops(task_id)
-            result = file_ops.write_file(path, content)
+            file_ops = _get_file_ops_for_path(path, task_id)
+            result = file_ops.write_file(_ops_path_for(path, task_id), content)
             result_dict = result.to_dict()
             if stale_warning:
                 result_dict["_warning"] = stale_warning
@@ -1723,7 +1861,7 @@ def write_file_tool(path: str, content: str, task_id: str = "default",
             # Workspace-divergence warning: relative path resolving outside the
             # terminal's cwd (the worktree-cwd bug). Lowest priority of the three.
             cwd_warning = _path_resolution_warning(path, Path(_resolved), task_id)
-            file_ops = _get_file_ops(task_id)
+            file_ops = _get_file_ops_for_path(path, task_id)
             result = file_ops.write_file(_resolved, content)
             result_dict = result.to_dict()
             effective_warning = cross_warning or stale_warning or cwd_warning
@@ -1859,7 +1997,11 @@ def patch_tool(mode: str = "replace", path: str = None, old_string: str = None,
                 if _sw:
                     stale_warnings.append(_sw)
 
-            file_ops = _get_file_ops(task_id)
+            # V4A patches address files from their own headers, so the device is
+            # picked from the paths the caller named. A single V4A patch spanning
+            # two devices would need a per-file route and is not supported yet.
+            _route_path = path or (_paths_to_check[0] if _paths_to_check else "")
+            file_ops = _get_file_ops_for_path(_route_path, task_id)
 
             if mode == "replace":
                 if not path:
@@ -1997,10 +2139,11 @@ def search_tool(pattern: str, target: str = "content", path: str = ".",
         if block_error:
             return json.dumps({"error": block_error}, ensure_ascii=False)
 
-        file_ops = _get_file_ops(task_id)
+        file_ops = _get_file_ops_for_path(path, task_id)
         result = file_ops.search(
-            pattern=pattern, path=path, target=target, file_glob=file_glob,
-            limit=limit, offset=offset, output_mode=output_mode, context=context
+            pattern=pattern, path=_ops_path_for(path, task_id), target=target,
+            file_glob=file_glob, limit=limit, offset=offset,
+            output_mode=output_mode, context=context
         )
         omitted = _filter_read_blocked_search_results(result, task_id)
         if hasattr(result, 'matches'):

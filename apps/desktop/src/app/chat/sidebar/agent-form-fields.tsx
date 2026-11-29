@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { Codicon } from '@/components/ui/codicon'
 import { Input } from '@/components/ui/input'
+import { devicePathPart, isDeviceFolderPath } from '@/lib/project-device-paths'
 import { cn } from '@/lib/utils'
 
 import { AGENT_COLOR_CHOICES, AGENT_ICON_CHOICES } from './create-agent'
@@ -178,6 +179,7 @@ export function AgentAppearanceFields({
 /** 工作目录清单：主文件夹在前（后端取首个驱动右栏挂载）。 */
 export function AgentFolderFields({
   addLabel,
+  deviceAdder,
   emptyText,
   hint,
   label,
@@ -188,6 +190,8 @@ export function AgentFolderFields({
   removeLabel
 }: {
   addLabel: string
+  /** 「从其他设备添加」那一块（挂载文件夹），本机 picker 之外的第二条路。 */
+  deviceAdder?: ReactNode
   emptyText: string
   hint?: string
   label: string
@@ -200,44 +204,53 @@ export function AgentFolderFields({
   return (
     <div className="grid gap-1.5">
       <span className="text-[0.6875rem] font-medium text-(--ui-text-tertiary)">{label}</span>
-      {paths.length === 0
-        ? <p className="text-[0.75rem] text-(--ui-text-tertiary)">{emptyText}</p>
-        : (
-            <ul className="grid gap-1">
-              {paths.map((path, index) => (
-                <li
-                  className="flex items-center gap-1.5 rounded-md border border-(--ui-stroke-tertiary) px-2 py-1 text-xs"
-                  key={path}
+      {paths.length === 0 ? (
+        <p className="text-[0.75rem] text-(--ui-text-tertiary)">{emptyText}</p>
+      ) : (
+        <ul className="grid gap-1">
+          {paths.map((path, index) => {
+            // 挂在别的机器上的目录：`win01://D:/Courses` 里的 scheme 是给我们
+            // 自己看的，用户认的是「那台机器上的 D:/Courses」。
+            const remote = isDeviceFolderPath(path)
+
+            return (
+              <li
+                className="flex items-center gap-1.5 rounded-md border border-(--ui-stroke-tertiary) px-2 py-1 text-xs"
+                key={path}
+              >
+                <Codicon
+                  className="shrink-0 text-(--ui-text-tertiary)"
+                  name={remote ? 'remote' : index === 0 ? 'folder-active' : 'folder'}
+                  size="0.75rem"
+                />
+                <span className="min-w-0 flex-1 truncate" title={path}>
+                  {remote ? devicePathPart(path) : path}
+                </span>
+                {index === 0 && (
+                  <span className="shrink-0 text-[0.625rem] text-(--ui-text-quaternary)">{primaryLabel}</span>
+                )}
+                <Button
+                  aria-label={removeLabel}
+                  className="size-5 shrink-0 text-(--ui-text-tertiary) hover:text-foreground"
+                  onClick={() => onRemove(path)}
+                  size="icon-xs"
+                  type="button"
+                  variant="ghost"
                 >
-                  <Codicon
-                    className="shrink-0 text-(--ui-text-tertiary)"
-                    name={index === 0 ? 'folder-active' : 'folder'}
-                    size="0.75rem"
-                  />
-                  <span className="min-w-0 flex-1 truncate" title={path}>
-                    {path}
-                  </span>
-                  {index === 0 && (
-                    <span className="shrink-0 text-[0.625rem] text-(--ui-text-quaternary)">{primaryLabel}</span>
-                  )}
-                  <Button
-                    aria-label={removeLabel}
-                    className="size-5 shrink-0 text-(--ui-text-tertiary) hover:text-foreground"
-                    onClick={() => onRemove(path)}
-                    size="icon-xs"
-                    type="button"
-                    variant="ghost"
-                  >
-                    <Codicon name="close" size="0.75rem" />
-                  </Button>
-                </li>
-              ))}
-            </ul>
-          )}
-      <Button aria-label={addLabel} className="self-start" onClick={onAdd} size="sm" type="button" variant="ghost">
-        <Codicon name="add" size="0.75rem" />
-        {addLabel}
-      </Button>
+                  <Codicon name="close" size="0.75rem" />
+                </Button>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+      <div className="flex flex-wrap items-start gap-1">
+        <Button aria-label={addLabel} className="self-start" onClick={onAdd} size="sm" type="button" variant="ghost">
+          <Codicon name="add" size="0.75rem" />
+          {addLabel}
+        </Button>
+        {deviceAdder}
+      </div>
       {hint && <p className="text-[0.6875rem] text-(--ui-text-tertiary)">{hint}</p>}
     </div>
   )
