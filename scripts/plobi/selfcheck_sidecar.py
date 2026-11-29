@@ -129,4 +129,13 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    # Windows runners pin stdout to cp1252 even under a UTF-8 locale, so the
+    # Chinese status lines below raise UnicodeEncodeError before the check can
+    # report anything (2026-11-29 v0.3.5 release build: the sidecar itself was
+    # fine, only printing its verdict crashed). Make this gate runnable from
+    # any terminal, not just one whose caller remembered PYTHONIOENCODING.
+    for _stream in (sys.stdout, sys.stderr):
+        _reconfigure = getattr(_stream, "reconfigure", None)
+        if _reconfigure is not None:
+            _reconfigure(encoding="utf-8", errors="replace")
     raise SystemExit(main())
