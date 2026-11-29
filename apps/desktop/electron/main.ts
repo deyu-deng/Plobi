@@ -7468,6 +7468,27 @@ async function startPlobi() {
     // connections returned above and never touch the install tree.
     await waitForUpdateToFinish()
 
+    // One product, one version: a packaged install carries the backend source
+    // inside resources/backend, and the live backend in PLOBI_HOME/plobi-agent
+    // must be byte-identical to it. A release upgrade already does this via
+    // the update helper; this startup check covers the other ways the two can
+    // drift (a bootstrap clone left by an older install, a half-finished
+    // upgrade). It is silent, idempotent and dev-safe — see backend-align.ts.
+    // Must run BEFORE ensureRuntime: the align installer replaces source files
+    // under plobi-agent, which must not be locked by a backend we just spawned.
+    if (IS_PACKAGED && INSTALL_STAMP) {
+      await import('./backend-align').then(({ launchBackendAlign }) => {
+        launchBackendAlign(
+          {
+            agentDir: path.join(PLOBI_HOME, 'plobi-agent'),
+            bundledBackend: path.join(process.resourcesPath, 'backend'),
+            bootstrapMarker: path.join(PLOBI_HOME, 'plobi-agent', '.plobi-bootstrap-complete')
+          },
+          line => rememberLog(line)
+        )
+      }).catch(err => rememberLog(`[backend-align] check failed: ${String(err)}`))
+    }
+
     const token = crypto.randomBytes(32).toString('base64url')
     // --host/--port resolved by serveBackendArgs: defaults to 127.0.0.1:<ephemeral>
     // (loopback + OS-assigned port) so the desktop auto-discovery contract is
