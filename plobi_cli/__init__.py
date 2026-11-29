@@ -14,8 +14,8 @@ Provides subcommands for:
 import os
 import sys
 
-__version__ = "0.3.4"
-__release_date__ = "2026-11-20"
+__version__ = "0.3.5"
+__release_date__ = "2026-11-29"
 
 
 def _ensure_utf8():
