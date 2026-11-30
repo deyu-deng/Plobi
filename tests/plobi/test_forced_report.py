@@ -286,3 +286,62 @@ def test_reminder_rides_along_without_any_ticket(FR, monkeypatch):
     assert "上一轮结算" in text
     assert "待汇报" not in text, "票那段没东西就不该出现"
     assert "跑命令" in text
+
+
+# ── 调度倾向段（裁定 240）：这一趟先推哪条腿 ─────────────────────────────
+
+
+def test_lane_line_rides_along_like_the_reminder(FR, monkeypatch):
+    """倾向段与票段、结算段各算各的：没有票也照样注入。"""
+    monkeypatch.setattr(FR, "_current_name", lambda sid="": "Stithy")
+    monkeypatch.setattr(FR, "_may_dispatch", lambda name: True)
+    text = FR.build_forced_context(
+        "sess-e", lines=[], lane=FR._LANE_ADVICE.format(line="这一趟先倾向客席。")
+    )
+    assert "本轮派活倾向" in text
+    assert "这一趟先倾向客席。" in text
+    assert "待汇报" not in text
+
+
+def test_lane_line_does_not_upgrade_itself_to_a_quota(FR):
+    """口子里的措辞必须自己声明是倾向——否则模型会当成硬配额，够不着也不换腿。"""
+    text = FR._LANE_ADVICE.format(line="x")
+    assert "不是配额" in text
+    assert "不拦截" in text
+
+
+def test_no_lane_advice_for_an_agent_without_a_dispatch_lane(FR, monkeypatch):
+    monkeypatch.setattr(FR, "_current_name", lambda sid="": "file-virtuoso")
+    monkeypatch.setattr(FR, "_may_dispatch", lambda name: False)
+    assert FR.lane_advice("sess-f") == ""
+
+
+def test_lane_advice_reads_the_ledger_for_a_dispatcher(FR, monkeypatch, _isolate):
+    """真的走一遍：账上是名手领先，结论就该是客席——且说人话、不含英文键。"""
+    monkeypatch.setattr(FR, "_current_name", lambda sid="": "Plobi")
+    monkeypatch.setattr(FR, "_may_dispatch", lambda name: True)
+
+    from plobi.delegation import lane_policy
+
+    ledger = lane_policy.LaneLedger()
+    for _ in range(7):
+        ledger.record("virtuoso")
+    ledger.record("guest")
+
+    text = FR.lane_advice("sess-g")
+    assert "本轮派活倾向" in text
+    assert "客席" in text
+    assert "virtuoso" not in text
+
+
+def test_lane_advice_fails_silent(FR, monkeypatch, _isolate):
+    """读账炸了只许少说一句，不许把这一轮对话带崩。"""
+    monkeypatch.setattr(FR, "_current_name", lambda sid="": "Plobi")
+    monkeypatch.setattr(FR, "_may_dispatch", lambda name: True)
+    from plobi.delegation import lane_policy
+
+    def boom(*a, **kw):
+        raise RuntimeError("db gone")
+
+    monkeypatch.setattr(lane_policy, "resolve", boom)
+    assert FR.lane_advice("sess-h") == ""

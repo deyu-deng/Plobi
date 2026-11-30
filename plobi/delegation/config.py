@@ -36,6 +36,11 @@ DEFAULTS: dict[str, Any] = {
     # 设置 → 外包 里被主人关掉的那几家（**只影响派活**，不改「装没装/登没登录」这些事实）。
     # 存「关掉的」而不是「打开的」：空列表 = 全部允许，老配置升级后行为一个字不变。
     "offload_disabled_agents": [],
+    # 名手/客席两条腿的调度权重，**按派活次数算**（裁定 240）。
+    # 只存比例、不设配额上限：70:30 的意思是「派十趟，七趟名手三趟客席」，
+    # 不是「客席一天最多三趟」。归一化与差额裁决在 ``lane_policy`` 里做。
+    "lane_virtuoso_weight": 70,
+    "lane_guest_weight": 30,
 }
 
 _ENV_PREFIX = "PLOBI_DELEGATION_"
@@ -106,6 +111,9 @@ def load() -> dict[str, Any]:
     out["queue_timeout_seconds"] = max(0.0, float(out["queue_timeout_seconds"]))
     out["lease_ttl_seconds"] = max(1.0, float(out["lease_ttl_seconds"]))
     out["offload_disabled_agents"] = _normalise_names(out.get("offload_disabled_agents"))
+    # 权重不许是负数（写错一个负号会让某条腿永远不被推荐）；0 允许＝这条腿先不上。
+    out["lane_virtuoso_weight"] = max(0, int(out["lane_virtuoso_weight"]))
+    out["lane_guest_weight"] = max(0, int(out["lane_guest_weight"]))
     return out
 
 
@@ -126,6 +134,31 @@ def _normalise_names(raw: Any) -> list[str]:
 def offload_disabled() -> set[str]:
     """设置 → 外包 里被关掉的那几家。空集 = 全部允许（默认值）。"""
     return set(load()["offload_disabled_agents"])
+
+
+def lane_weights() -> dict[str, int]:
+    """名手/客席两条腿的调度权重（按派活次数），已做保底。
+
+    读的是 ``config.yaml`` 的 ``delegation.lane_virtuoso_weight / lane_guest_weight``，
+    环境变量 ``PLOBI_DELEGATION_LANE_VIRTUOSO_WEIGHT / ..._GUEST_WEIGHT`` 次之，
+    默认 70/30。两条都写成 0（等于「哪条都不派」）不合理，退回默认比例——
+    否则派活建议会变成一条永远算不出答案的方程。
+    """
+    knobs = load()
+    weights = {
+        "virtuoso": int(knobs["lane_virtuoso_weight"]),
+        "guest": int(knobs["lane_guest_weight"]),
+    }
+    if sum(weights.values()) <= 0:
+        return dict(_LANE_WEIGHT_FALLBACK)
+    return weights
+
+
+#: 两条都配成 0 时退回的比例（与 :data:`DEFAULTS` 一致，不再另写一处常量）。
+_LANE_WEIGHT_FALLBACK = {
+    "virtuoso": int(DEFAULTS["lane_virtuoso_weight"]),
+    "guest": int(DEFAULTS["lane_guest_weight"]),
+}
 
 
 def set_offload_enabled(name: str, enabled: bool) -> list[str]:

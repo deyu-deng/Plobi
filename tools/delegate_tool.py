@@ -3590,13 +3590,15 @@ def _build_top_level_description() -> str:
         "call `delegate_virtuoso` with the matching role instead of doing it "
         "yourself — the "
         "'single tool call -> do it directly' shortcut below does NOT apply to "
-        "these four kinds. The four kinds are also the DEFAULT owner of that "
-        "work: the external offload path (other AI apps on this machine) is the "
-        "exception, used only when an virtuoso cannot reach it — the work needs "
-        "that app's signed-in account, needs that vendor's own model or unique "
-        "capability, or must continue an existing conversation over there. If "
-        "both could do it, use an virtuoso: in-process, its log is visible, and a "
-        "failed run can be retried with different parameters. A plain subagent "
+        "these four kinds. The external offload path (other AI apps on this "
+        "machine) is NOT a fallback lane but an EQUAL one: it becomes possible "
+        "only when a virtuoso cannot reach the work — the work needs that app's "
+        "signed-in account, needs that vendor's own model or unique capability, "
+        "or must continue an existing conversation over there. When BOTH lanes "
+        "can reach the work, pick by dispatch-count weight (default 70/30 "
+        "virtuoso:guest, configurable), not by rank: the turn-entry hint tells "
+        "you which lane is behind and should go first — follow it instead of "
+        "always reaching for the same lane. A plain subagent "
         "spawned here has NO terminal: if the work needs "
         "to run a command, it MUST go through `delegate_virtuoso` with "
         "role='software' or 'computer'. "
@@ -3975,6 +3977,22 @@ def delegate_virtuoso(
         parent_agent=parent_agent,
     )
 
+    # 记一趟名手（裁定 240：两条腿的比例按**派活次数**算，账在这里落一行）。
+    # 只记真派出去的：tool_error 返回的是纯文本、解析不出 dict，参数错就不会被
+    # 记成「派过一趟」——否则一次次参数错误能把名手的次数灌高、把客席的比例挤没。
+    _dispatch_row = None
+    try:
+        _payload_for_lane = json.loads(result) if isinstance(result, str) else result
+    except Exception:
+        _payload_for_lane = None
+    if isinstance(_payload_for_lane, dict) and not _payload_for_lane.get("error"):
+        from plobi.delegation.lane_policy import record_dispatch
+
+        _dispatch_row = record_dispatch(
+            "virtuoso",
+            session_id=str(getattr(parent_agent, "session_id", "") or ""),
+        )
+
     # 照实说：这个名手**现在**到底有什么能力（默认 − 它自己的黑名单 − 全局硬压制）。
     # 少了哪样写出来——「派出去的与承诺的不符」是最容易被忽略的一种坑。
     try:
@@ -3994,6 +4012,14 @@ def delegate_virtuoso(
                 "toolsets": effective_toolsets(key),
                 "missing": missing_capabilities(key),
             }
+            # 回执里带一句这一趟算在哪条腿上：比例是拿这张账算的，模型看得见才
+            # 知道"这一趟已经把名手的份额用掉一格"。
+            if _dispatch_row is not None:
+                payload["lane_dispatch"] = {
+                    "lane": _dispatch_row.lane,
+                    "dispatch_id": _dispatch_row.id,
+                    "weight": _dispatch_row.weight,
+                }
             result = json.dumps(payload, ensure_ascii=False)
     except Exception as exc:  # noqa: BLE001 - 附注失败不许把派工带崩
         logger.debug("delegate_virtuoso: cannot attach the capability note: %s", exc)

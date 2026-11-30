@@ -153,10 +153,40 @@ def _last_round_tool_names(history: Any) -> list[str]:
 _DISPATCH_ADVICE = (
     "[上一轮结算 · 系统按工具名算好]"
     "上一轮你自己动手了（{doing}），这一轮没派过活。"
-    "同类活下一次先派名手（delegate_task 的 virtuoso 填 file / browser / software / "
-    "computer）；名手够不着才开客席。派完回一句「已经派下去了，结果回来我接着看」"
-    "就算是交付。"
+    "同类活下一次交给两条腿之一（名手 delegate_virtuoso：file / browser / software / "
+    "computer；客席 external_offload_run：名手够不着时——要那家的登录态、独家能力、"
+    "或续那条会话），按下面那条倾向挑，别固定只派一条。"
+    "派完回一句「已经派下去了，结果回来我接着看」就算是交付。"
 )
+
+
+#: 调度倾向那一段的壳。`lane_policy.resolve()` 只算「哪条腿落后、这一趟先推谁」，
+#: 这里负责把它说成一句话——两句分开，策略插件的实现（软倾向）就只影响前一句的
+#: 算法，不影响这段语气（裁定 240：策略可换，口的形状不跟着换）。
+_LANE_ADVICE = (
+    "[本轮派活倾向 · 系统按派活次数算好]"
+    "{line}"
+    "这是**倾向**，不是配额：没上限、不拦截，够不着的时候照门槛换另一条腿。"
+)
+
+
+def lane_advice(session_id: str = "") -> str:
+    """这一趟先倾向哪条腿（裁定 240）；判不出来、或这人不许派活 ⇒ 空串。
+
+    与 :func:`dispatch_reminder` 的分工：那一段是**上一轮该派没派**的事后结算，
+    这一段是**这一轮**的比例建议，两条各算各的，一条没有不影响另一条。
+    """
+    try:
+        me = _current_name(session_id)
+        if not _may_dispatch(me):
+            return ""
+        from plobi.delegation.lane_policy import resolve
+
+        advice = resolve()
+        return _LANE_ADVICE.format(line=advice.render())
+    except Exception as exc:  # noqa: BLE001 - 倾向算不出来就不说，别打断回合
+        logger.debug("forced report: lane advice failed: %s", exc)
+        return ""
 
 
 def dispatch_reminder(session_id: str = "", history: Any = None) -> str:
@@ -191,13 +221,15 @@ def build_forced_context(
     *,
     lines: Optional[list[str]] = None,
     reminder: Optional[str] = None,
+    lane: Optional[str] = None,
 ) -> str:
-    """给 ``pre_llm_call`` 的注入串；两段都没东西就是空串（不占上下文）。
+    """给 ``pre_llm_call`` 的注入串；三段都没东西就是空串（不占上下文）。
 
     ``lines`` 是判据结果的注入口（默认 None ⇒ 自己读账算）。它让「关掉注入」
     成为可常驻测试的对偶：喂空列表就必须不注入，喂若干条就逐字进上下文。
     ``reminder`` 是派活结算那一段（见 :func:`dispatch_reminder`）：与票务那段
     各算各的——没有票要喊的时候，派活该提醒照样提醒。
+    ``lane`` 是本轮调度倾向（见 :func:`lane_advice`）：同样各算各的，空串则不注入。
     """
     parts: list[str] = []
     if lines is None:
@@ -215,6 +247,8 @@ def build_forced_context(
         parts.append(text)
     if reminder:
         parts.append(str(reminder)[:_MAX_REMINDER])
+    if lane:
+        parts.append(str(lane)[:_MAX_REMINDER])
     if not parts:
         return ""
     return "\n".join(parts)[:_MAX_CONTEXT]
@@ -230,7 +264,9 @@ def on_pre_llm_call(**kwargs: Any) -> dict[str, str]:
     history = kwargs.get("conversation_history") or []
     try:
         text = build_forced_context(
-            session_id, reminder=dispatch_reminder(session_id, history)
+            session_id,
+            reminder=dispatch_reminder(session_id, history),
+            lane=lane_advice(session_id),
         )
     except Exception as exc:  # noqa: BLE001 - 双保险：hook 永不打断回合
         logger.debug("forced report hook failed: %s", exc)

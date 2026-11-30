@@ -508,6 +508,14 @@ def _handle_run(args: Dict[str, Any], **_kw: Any) -> str:
                               reply_to=reply_to,
                               session_id=session_id, owners=owners,
                               title=title, purpose=purpose)
+    # 记一趟客席（裁定 240：两条腿的比例按**派活次数**算）。落在这里而不是函数口：
+    # 上面那一串 return 全是"本机校验没过、根本没派出去"，记进去会把客席的次数
+    # 灌成"试过多少次"，比例就不再是比例了。
+    from plobi.delegation.lane_policy import record_dispatch
+
+    lane_dispatch = record_dispatch(
+        "guest", session_id=str(session_id or reply_to or "")
+    )
     # 票号跟着结果走，不扩 RoundLedger.append 的签名（测试里的假 ledger 与老调用方
     # 都照旧）；真账的 append 会从 result.ticket_id 认出预授权票并替它落终态。
     ledger_row = dataclasses.replace(to_ledger_result(result), ticket_id=ticket.id)
@@ -572,6 +580,13 @@ def _handle_run(args: Dict[str, Any], **_kw: Any) -> str:
     }
     if reply_to:
         payload["reply_to"] = reply_to
+    # 这一趟算在哪条腿上：比例是拿这张账算的，回包里看得见才答得出"凭什么是它"。
+    if lane_dispatch is not None:
+        payload["lane_dispatch"] = {
+            "lane": lane_dispatch.lane,
+            "dispatch_id": lane_dispatch.id,
+            "weight": lane_dispatch.weight,
+        }
     # 回执这一族照实报：`not_filed` 是"它没回"，与"它回了但被我们读坏了"是两句话。
     payload["job"] = ledger_row.job
     payload["reply"] = ledger_row.reply
@@ -645,12 +660,14 @@ RUN_SCHEMA = {
     "description": (
         "把**一整段能独立验收**的活交给本机的外部 AI 软件，"
         "你自己只负责拆活、验收、把结果拼回用户的话。"
-        "**它不是默认选项**：动文件、跑命令、开网页、动系统这四类活默认给名手"
-        "（`delegate_virtuoso` 派出的名手），只有**名手够不着**才交客席，够不着只有三种："
+        "**它和名手是两条平等的派活腿**，不是「名手优先、客席兜底」：客席有自己的门槛——"
+        "名手**够不着**时才成立，够不着只有三种："
         "① 要用这家软件里的登录态或账号；② 要用这家模型独有的判断力或独家能力；"
-        "③ 上次就是这家干的、这次要接着那条会话往下说。三条一条都不成立就别开客席——"
-        "它派出去就飞了，我们只能等，且它一趟失败别派第二趟。（用户点名了某台软件时例外："
-        "点了就交给点名那家。）"
+        "③ 上次就是这家干的、这次要接着那条会话往下说。"
+        "两条腿都够得着时**不看身份、看比例**：系统按累计派活次数算出这一趟先倾向谁"
+        "（默认七三开，名手多、客席少），回合入口会把结论告诉你；照它走，别固定只派一条腿。"
+        "（用户点名了某台软件时例外：点了就交给点名那家。）"
+        "客席一趟失败别派第二趟——名手可以重试，客席重派通常只是再烧一次钱。"
         "别外包：一句话能答的、必须用本会话上下文的（继续上一轮、引用我们刚说的话）、"
         "以及目的地在 Plobi 自己那几个代码仓里的（会被拒）。"
         "交完必须回报：哪一段是它干的、产出落在哪个路径 + sha256、耗时、用量或『未知』。"
