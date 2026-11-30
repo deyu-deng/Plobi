@@ -4,7 +4,12 @@
 The minimum-viable replacement for pytest-xdist + a subprocess-isolation
 plugin. Discovers test files under ``tests/`` (excluding integration/e2e
 unless explicitly requested), then runs one ``python -m pytest <file>``
-subprocess per file, with bounded parallelism (default: ``os.cpu_count()``).
+subprocess per file, with bounded parallelism (default: ``min(8,
+os.cpu_count())``). The cap matters more than the speed: each child is a
+full pytest interpreter (measured ~200MB RSS on this suite), so the old
+``cpu_count() * 2`` default extrapolated to ~9GB on a 24-core box and the
+run got OOM-killed. Two slots per core buys nothing when every slot is
+memory-bound rather than CPU-bound.
 
 Why per-file rather than per-test?
     Per-test spawn overhead (~250ms × 17k tests = 70min CPU minimum)
@@ -31,7 +36,7 @@ Usage:
     a literal ``--`` is also passed through, and stacks with bare flags.
 
 Environment:
-    PLOBI_TEST_WORKERS  Override worker count (default: os.cpu_count())
+    PLOBI_TEST_WORKERS  Override worker count (default: min(8, cpu_count))
     PLOBI_TEST_PATHS    Override discovery roots (colon-sep, default: 'tests')
 
 Exit code: 0 if every file's pytest exited 0; 1 otherwise.
@@ -45,6 +50,7 @@ import os
 import signal
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import traceback
@@ -315,6 +321,7 @@ def _run_one_file(
     pytest_args: List[str],
     repo_root: Path,
     file_timeout: float,
+    tmp_dir: Path | None = None,
 ) -> Tuple[Path, int, str, dict[str, int], float]:
     """Run ``python -m pytest <file> <pytest_args>`` in a fresh subprocess.
 
@@ -340,8 +347,33 @@ def _run_one_file(
     tree so grandchildren (uvicorn servers, async runtimes, etc.) do not
     orphan onto PID 1. This outer timeout exists only to
     bound a pathologically slow or hung file as a whole.
+
+    ``tmp_dir`` (optional) is a per-file private scratch directory. Without
+    it every child inherits the parent's ``TMP``/``TEMP``/``TMPDIR``, so all
+    of them race on the same pytest basetemp tree
+    (``%TEMP%/pytest-of-<user>/pytest-<n>/pytest-current``): the numbered
+    dirs, the ``pytest-current`` symlink, and the "delete the oldest run"
+    cleanup are read-modify-write on shared state. With 24 children live,
+    one child's cleanup deletes the directory another just created and
+    ``tmp_path`` fixtures die with ``PermissionError`` (observed on this
+    machine). Giving each child its own TMP family *and* its own
+    ``--basetemp`` makes that state private, so the race disappears.
     """
-    cmd = [sys.executable, "-m", "pytest", str(file), *pytest_args]
+    cmd = [sys.executable, "-m", "pytest", str(file)]
+    env = {
+        **os.environ,
+        # skipping writing bytecode because we're running a bunch of parallel python processes on the same code
+        "PYTHONDONTWRITEBYTECODE": "1",
+    }
+    if tmp_dir is not None:
+        tmp_dir.mkdir(parents=True, exist_ok=True)
+        for _var in ("TMP", "TEMP", "TMPDIR"):
+            env[_var] = str(tmp_dir)
+        # --basetemp sits between the file and the passthrough args on purpose:
+        # a bare ``--`` in the passthrough would turn anything after it into a
+        # positional arg, silently dropping the per-file basetemp.
+        cmd.append(f"--basetemp={tmp_dir / 'pytest-basetemp'}")
+    cmd.extend(pytest_args)
     
     subproc_start = time.monotonic()
     # launch the pytest process
@@ -352,7 +384,7 @@ def _run_one_file(
         stderr=subprocess.STDOUT,
         text=True,
         # skipping writing bytecode because we're running a bunch of parallel python processes on the same code
-        env={**os.environ, 'PYTHONDONTWRITEBYTECODE': '1'},
+        env=env,
         # POSIX: place the child at the head of its own process group so
         # _kill_tree can SIGKILL the group atomically.
         # Windows: this maps to CREATE_NEW_PROCESS_GROUP in CPython 3.12+;
@@ -695,8 +727,12 @@ def main() -> int:
         "-j",
         "--jobs",
         type=int,
-        default=int(os.environ.get("PLOBI_TEST_WORKERS") or (os.cpu_count() or 4) * 2),
-        help="Parallel worker count (default: $PLOBI_TEST_WORKERS or cpu_count*2)",
+        default=int(os.environ.get("PLOBI_TEST_WORKERS") or min(8, os.cpu_count() or 4)),
+        help=(
+            "Parallel worker count (default: $PLOBI_TEST_WORKERS or "
+            "min(8, cpu_count)). Raise it explicitly only on a box with the "
+            "RAM to back it: each worker holds a full pytest interpreter."
+        ),
     )
     parser.add_argument(
         "--paths",
@@ -1027,9 +1063,15 @@ def main() -> int:
     # able to drop the files that have not started yet.
     # ``shutdown(cancel_futures=True)`` does that; the context manager's
     # plain ``shutdown(wait=True)`` would run every one of them.
+    # Per-file private scratch root for this run (see _run_one_file's
+    # ``tmp_dir`` note). A PID-suffixed directory under the system TEMP keeps
+    # concurrent runs apart; cleanup is left to the OS temp policy on purpose
+    # — this runner never deletes anything.
+    scratch_root = Path(tempfile.gettempdir()) / f"plobi-tests-{os.getpid()}"
+
     pool = ThreadPoolExecutor(max_workers=args.jobs)
     try:
-        for file in files:
+        for idx, file in enumerate(files):
             if _interrupted():
                 print(
                     f"[interrupt] stopping submission — {files_done} of "
@@ -1039,7 +1081,12 @@ def main() -> int:
                 break
             t0 = time.monotonic()
             fut = pool.submit(
-                _run_one_file, file, pytest_passthrough, repo_root, args.file_timeout
+                _run_one_file,
+                file,
+                pytest_passthrough,
+                repo_root,
+                args.file_timeout,
+                scratch_root / f"{idx:04d}",
             )
             fut.add_done_callback(lambda f, file=file, t0=t0: _on_done(file, t0, f))
     finally:
@@ -1052,6 +1099,7 @@ def main() -> int:
     print()
     pct = min(100, (tests_done / approx_total_tests * 100)) if approx_total_tests else 0
     print(f"=== Summary: {len(files)} files, {tests_passed} tests passed, {tests_failed} failed ({pct:.0f}% complete) in {elapsed:.1f}s ({args.jobs} workers) ===")
+    print(f"[scratch] per-file TMP/TEMP/TMPDIR + --basetemp roots: {scratch_root}")
 
     # A run that was cut short must never be mistaken for a complete one:
     # the counts above only cover the files that FINISHED.

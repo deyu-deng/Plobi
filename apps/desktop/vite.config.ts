@@ -103,6 +103,11 @@ export default defineConfig({
     // ⇒ 全量并发（303 个文件一起跑）时第一档就被 1 秒判超时，
     // 而**单跑永远复现不了**（`providers-settings` 那两条红就是它，全量红、单跑绿）。
     // 这里把异步等待也放宽到 10 秒：断言仍按自己的判据红，只是「慢」不再被当成「坏」。
-    asyncUtilTimeout: 10000
+    asyncUtilTimeout: 10000,
+    // 并发上限：vitest 默认 `fileParallelism: true` + `maxWorkers =
+    // availableParallelism()`，本机 24 核就是 24 个 worker 同时转译 jsdom +
+    // radix/tailwind 模块图，峰值内存直接压满（全量跑被 OOM kill）。
+    // 这里钉死 4 路：单个 jsdom 文件峰值约 0.6~0.8GB，4 路落在 3GB 以内。
+    maxWorkers: 4
   }
 })
