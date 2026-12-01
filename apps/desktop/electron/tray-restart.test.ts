@@ -34,6 +34,7 @@ import {
   createRestartGuard,
   deriveElectronLegCommand,
   findLingeringProcesses,
+  isOwnElectronHelper,
   isOwnPlobiProcess,
   planRelaunch,
   planRestartConfirmation,
@@ -647,7 +648,14 @@ test('main.ts wires the session-tree exclusion, the R-086 split and the handoff 
   assert.ok(source.includes('$_.ParentProcessId'), 'listPlobiTreeProcesses 没拿 ppid，会话树无从走起')
   assert.ok(source.includes('ownDevTreePids('), '缺了从 process.pid 沿父链到会话根、再取整棵子树的查询')
   assert.ok(/waitForTreeGone\(listPlobiTreeProcesses, \{[\s\S]*?ownTreePids/.test(source), 'waitForTreeGone 没收到 ownTreePids')
-  assert.ok(/IS_PACKAGED \? \[\] : ownDevTreePids/.test(source), '打包态不许扩到启动器的子树（会把整个桌面吞进排除集）')
+  // 12-01（WP-TRAY-RESTART-PACKAGED）：打包态不再进等待分支，"排除集不许扩到启动器子树"
+  // 这条现在由更强的形状保证 —— 打包态根本不拍会话树快照：
+  assert.doesNotMatch(source, /IS_PACKAGED \? \[\] : ownDevTreePids/, '打包态不该再走会话树排除（它已不进等待分支）')
+  assert.equal(
+    source.split('ownDevTreePids(listPlobiTreeProcesses').length - 1,
+    1,
+    '会话树快照只该有 dev 一处：多一处就是有人把打包态又塞回了等待分支'
+  )
 
   assert.ok(source.includes('[tray-restart] confirm reasons:'), '确认原因必须落 rememberLog 留痕')
   assert.ok(source.includes('detail: labels.confirmBody'), 'detail 不再拼 gate.reasons')
@@ -848,4 +856,91 @@ test('every stage of the handoff logs its OWN elapsed seconds — and never a ma
   assert.match(script, /%TT: =0%/, '小时带前导空格（" 2:05:01"）必须先补零，否则整条算术崩')
   assert.match(script, /1%TT:~0,2%-100/, '08\/09 会被 cmd 当八进制——用 1NN-100 绕开')
   assert.match(script, /if %ELAP% LSS 0 set \/a ELAP\+=86400/, '跨午夜要绕回来，不许报负数')
+})
+
+// ── ⑥ 12-01 真机：打包态点托盘「重启」必然失败（helper 被当成残留 + 交班绕过了 before-quit）──
+
+const PACKAGED_EXE = 'D:\\Software\\Plobi\\Plobi.exe'
+
+/** 现场原样照抄（22:59 那批 pid）：主进程 + 4 个 helper，命令行都是同一个 exe 加 `--type=`。 */
+const PACKAGED_TREE = [
+  { pid: 36784, name: 'Plobi.exe', commandLine: '"D:\\Software\\Plobi\\Plobi.exe"' },
+  {
+    pid: 34800,
+    name: 'Plobi.exe',
+    commandLine:
+      '"D:\\Software\\Plobi\\Plobi.exe" --type=gpu-process --user-data-dir="D:\\Data\\AppData\\Plobi\\user-data"'
+  },
+  {
+    pid: 20120,
+    name: 'Plobi.exe',
+    commandLine:
+      '"D:\\Software\\Plobi\\Plobi.exe" --type=utility --utility-sub-type=network.mojom.NetworkService --lang=zh-CN'
+  },
+  {
+    pid: 23688,
+    name: 'Plobi.exe',
+    commandLine: '"D:\\Software\\Plobi\\Plobi.exe" --type=renderer --user-data-dir="x"'
+  },
+  {
+    pid: 3640,
+    name: 'Plobi.exe',
+    commandLine: '"D:\\Software\\Plobi\\Plobi.exe" --type=utility --utility-sub-type=audio.mojom.AudioService'
+  }
+]
+
+test('Electron 自己的 helper 不是「旧实例残留」——等它们等于等自己', () => {
+  // 单元层：同 exe + `--type=` ⇒ 自家 helper
+  assert.equal(isOwnElectronHelper(PACKAGED_TREE[1].commandLine, PACKAGED_EXE), true)
+  assert.equal(isOwnElectronHelper(PACKAGED_TREE[4].commandLine, PACKAGED_EXE), true)
+
+  // 没有 selfExecPath 就无从判定归属：fail-closed，仍算残留
+  assert.equal(isOwnElectronHelper(PACKAGED_TREE[1].commandLine, ''), false)
+  // 主进程自己（无 `--type=`）不是 helper —— 它靠 selfPid 排除，不靠这条
+  assert.equal(isOwnElectronHelper(PACKAGED_TREE[0].commandLine, PACKAGED_EXE), false)
+  // 别处的 Plobi.exe 不是自家 helper
+  assert.equal(isOwnElectronHelper('"D:\\Other\\Plobi.exe" --type=renderer', PACKAGED_EXE), false)
+
+  // 接线层：现场这棵树喂进去，除了 selfPid 一个残留都不该剩（原来四个 helper 全被判残留 ⇒ 15s 超时）
+  const lingering = findLingeringProcesses(PACKAGED_TREE, { selfPid: 36784, selfExecPath: PACKAGED_EXE })
+
+  assert.deepEqual(lingering, [], `打包态这棵树不该有残留，实际：${lingering.map((entry) => entry.pid).join(',')}`)
+})
+
+test('同路径但没有 --type= 的第二个 Plobi.exe 仍算残留（等待的本意不许被 helper 规则吃掉）', () => {
+  const second = { pid: 41111, name: 'Plobi.exe', commandLine: '"D:\\Software\\Plobi\\Plobi.exe"' }
+  const lingering = findLingeringProcesses([...PACKAGED_TREE, second], {
+    selfPid: 36784,
+    selfExecPath: PACKAGED_EXE
+  })
+
+  assert.deepEqual(lingering.map((entry) => entry.pid), [41111])
+})
+
+test('打包态用 relaunch + quit 交班：不在自己的树上等进程，也不许 app.exit 绕过 before-quit', () => {
+  const source = fs.readFileSync(path.join(HERE, 'main.ts'), 'utf8').replace(/\r\n/g, '\n')
+  const at = source.indexOf('async function restartFromTray(')
+  const end = source.indexOf('\n}\n', at)
+
+  assert.ok(at > 0 && end > at, 'restartFromTray 找不到')
+
+  const body = source.slice(at, end)
+  const packagedAt = body.indexOf("plan.kind === 'packaged'")
+  const waitAt = body.indexOf('waitForTreeGone(')
+
+  assert.ok(packagedAt > 0, '打包态分支不见了')
+  // 这条是 12-01 的病根：打包态一旦进等待分支，等的是自己的 helper ⇒ 必然超时 ⇒ 永不 relaunch
+  assert.ok(waitAt > packagedAt, '打包态必须在等待分支之前收口')
+
+  const packagedBody = body.slice(packagedAt, waitAt)
+
+  assert.match(packagedBody, /app\.relaunch\(\{ args: process\.argv\.slice\(1\)\.filter/)
+  assert.match(packagedBody, /app\.quit\(\)/, '打包态交班必须是 app.quit()：它才会触发 before-quit')
+  // 注释里提到 app.exit(0) 不算数，只认真的调用
+  const exitCalls = body.split('\n').filter((line) => /^\s*app\.exit\(/.test(line))
+
+  assert.deepEqual(exitCalls, [], 'app.exit 绕过 before-quit：系统代理交还不回去，机器会一直指着死端口')
+  // 两条失败出口都要在日志里留名字，不能只在托盘上说一句
+  assert.match(body, /cannot read the process table/)
+  assert.match(body, /old tree still alive after/)
 })

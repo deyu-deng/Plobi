@@ -121,7 +121,9 @@ const TREE_PATTERNS: RegExp[] = [
   /plobi_cli[.\s]main\s+(serve|gateway|dashboard|gui)\b/i,
   /plobi_cli\.main\s+(serve|gateway|dashboard|gui)\b/i,
   /(?:^|[\\/])electron\.exe\s+\./i,
-  /(?:^|[\\/])Plobi\.exe(?:\s|$)/i,
+  // 引号收尾也算命中：WMI 读到的打包态命令行是 `"D:\Software\Plobi\Plobi.exe"`（带引号、无参数），
+  // 旧写法只认 `\s|$`，于是"另一个实例"只要也是这样起的就漏网 ⇒ 等待直接放行（12-01 顺手补）。
+  /(?:^|[\\/])Plobi\.exe(?:"|\s|$)/i,
   /\bconcurrently\b[^\n]*dev:electron/i,
   /\bvite\b[^\n]*(5174|--host)/i,
   /plobi_quota_mcp_server/i,
@@ -145,6 +147,38 @@ export function isOwnPlobiProcess(entry: ProcessEntry, selfPid: number): boolean
 }
 
 /**
+ * Electron 自己的 helper —— 命令行是**同一个** exe 再加一个 `--type=` 标记
+ * （renderer / GPU / utility / audio）。它们是本进程的后代，只在本进程退出之后才消失，
+ * 所以「等它们离开」等价于「等自己离开」，永远等不到。
+ *
+ * 2026-12-01 现场（打包态，PID 36784 主进程 + 34800/20120/23688/3640 四个 helper）：
+ * `TREE_PATTERNS` 里的 `/Plobi\.exe(?:\s|$)/i` 把四个 helper 全判成「自家残留」，
+ * `waitForTreeGone` 15s 必然超时 → `failedNotGone` → 托盘报「旧实例未能完全退出」，
+ * 而主进程从头到尾没退出过，`app.relaunch()` 一次都没走到。
+ *
+ * 判据是「同 exe + 有 `--type=`」，不是「名字像 Plobi」。同路径但**没有** `--type=` 的
+ * Plobi.exe 是另一个实例（别处/旧的那一份），依旧算残留——这条边界保住了等待的本意。
+ */
+export function isOwnElectronHelper(commandLine: string, selfExecPath: string): boolean {
+  const line = String(commandLine || '').trim()
+  const execPath = String(selfExecPath || '').trim()
+
+  // 没有 selfExecPath 就无从判定归属：宁可当成残留（fail-closed，与全文件口径一致）。
+  if (!line || !execPath || !line.includes('--type=')) {
+    return false
+  }
+
+  // 取命令行第一个 token，引号里的路径可能带空格。
+  const quoted = line.startsWith('"')
+    ? line.slice(1, line.indexOf('"', 1) < 0 ? line.length : line.indexOf('"', 1))
+    : line.split(/\s+/)[0]
+
+  const normalize = (value: string) => value.replace(/\\/g, '/').toLowerCase()
+
+  return normalize(quoted) === normalize(execPath)
+}
+
+/**
  * What is still alive from the old tree. Three kinds of pid are NOT leftovers:
  * `pendingPids` are the pids we launched ourselves (the new tree), and
  * `ownTreePids` are the dev session tree we belong to — everything from the
@@ -159,15 +193,21 @@ export function findLingeringProcesses(
   {
     selfPid,
     pendingPids = [] as number[],
-    ownTreePids = [] as number[]
-  } = {} as { selfPid?: number; pendingPids?: number[]; ownTreePids?: number[] }
+    ownTreePids = [] as number[],
+    selfExecPath = ''
+  } = {} as { selfPid?: number; pendingPids?: number[]; ownTreePids?: number[]; selfExecPath?: string }
 ): ProcessEntry[] {
   const pending = new Set(pendingPids)
   const ownTree = new Set(ownTreePids)
 
   return (entries || []).filter(
     (entry) =>
-      isOwnPlobiProcess(entry, Number(selfPid ?? -1)) && !pending.has(entry.pid) && !ownTree.has(entry.pid)
+      isOwnPlobiProcess(entry, Number(selfPid ?? -1)) &&
+      !pending.has(entry.pid) &&
+      !ownTree.has(entry.pid) &&
+      // Electron 自己的 helper（renderer/GPU/utility/audio）也是「自家进程」，
+      // 但它们只在本进程退出后才消失——等它们等于等自己。
+      !isOwnElectronHelper(entry.commandLine, selfExecPath)
   )
 }
 
@@ -567,6 +607,7 @@ export async function waitForTreeGone(
     selfPid,
     pendingPids = [] as number[],
     ownTreePids = [] as number[],
+    selfExecPath = '',
     timeoutMs = 15000,
     intervalMs = 500,
     sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -574,6 +615,7 @@ export async function waitForTreeGone(
     selfPid?: number
     pendingPids?: number[]
     ownTreePids?: number[]
+    selfExecPath?: string
     timeoutMs?: number
     intervalMs?: number
     sleep?: (ms: number) => Promise<unknown>
@@ -585,7 +627,7 @@ export async function waitForTreeGone(
 
   for (;;) {
     const entries = await list()
-    lingering = findLingeringProcesses(entries, { selfPid, pendingPids, ownTreePids })
+    lingering = findLingeringProcesses(entries, { selfPid, pendingPids, ownTreePids, selfExecPath })
     if (lingering.length === 0) {
       return { ok: true, waitedMs: waited }
     }

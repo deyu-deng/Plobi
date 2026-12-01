@@ -8295,51 +8295,6 @@ async function restartFromTray() {
       }
     }
 
-    report('probing', labels.restarting)
-    teardownOwnedBackends()
-
-    let gone
-    let ownTreePids: number[] = []
-
-    try {
-      // Snapshot OUR dev session tree before waiting (裁定 WP-TRAY-RESTART-REPAIR
-      // 补丁): everything from the `npm run dev` session root down — including
-      // the vite branch, a cousin of this process — exits only when we do, so
-      // none of it may count as leftover; a plobi tree outside it still does.
-      // Packaged: the app IS its own tree — its children are torn down (and
-      // force-killed) before this wait, and its launcher's subtree (explorer)
-      // would swallow the whole desktop, so no exclusion beyond selfPid.
-      //
-      // The SAME snapshot is what the handoff later uses to tell "the leftover
-      // holding port 5174 is our own vite (reuse it)" from "a stranger owns it
-      // (refuse)" — measured 10-15: the old vite does not reliably die with us.
-      ownTreePids = IS_PACKAGED ? [] : ownDevTreePids(listPlobiTreeProcesses(), process.pid)
-
-      rememberLog(
-        `[tray-restart] own tree excluded from the wait: ${ownTreePids.join(',') || '（空——打包态或看不到会话根）'}`
-      )
-      gone = await waitForTreeGone(listPlobiTreeProcesses, {
-        ownTreePids,
-        intervalMs: 500,
-        selfPid: process.pid,
-        timeoutMs: 15000
-      })
-    } catch (err) {
-      // A process table we cannot read is not proof of an empty one: relaunching
-      // into a live tree collides on ports and file locks.
-      report('red', `${labels.failedNotGone}（读不到进程表：${String(err?.message || err)}）`)
-
-      return
-    }
-
-    if (!gone.ok) {
-      const who = gone.lingering.slice(0, 3).map((entry) => `${entry.pid}/${entry.name}`).join('、')
-
-      report('red', `${labels.failedNotGone}（残留 ${gone.lingering.length} 个：${who}）`)
-
-      return
-    }
-
     const plan = planRelaunch({
       devCommand: IS_PACKAGED ? undefined : DEV_DESKTOP_COMMAND,
       devCwd: IS_PACKAGED ? undefined : APP_ROOT,
@@ -8356,13 +8311,74 @@ async function restartFromTray() {
     }
 
     if (plan.kind === 'packaged') {
+      // WP-TRAY-RESTART-PACKAGED (12-01): 打包态**不等待**「旧树消失」，也不在这里
+      // teardown 后端。两次现场都证明这条路走不通：
+      //  · 旧树 = 本进程 + 它自己的 renderer/GPU/utility helper。helper 只在本进程退出
+      //    之后才消失，所以 15s 等待必然超时 → failedNotGone → 主进程从未退出，
+      //    `relaunch(...)` 一次都没执行（托盘上只看到"重启失败"）；
+      //  · 就算等到了，`app.exit(0)` 会**绕过** `before-quit`，而那个钩子是唯一把系统
+      //    代理交还机器的地方 —— 跳过它，机器会一直指着已死的代理端口（"没网"）。
+      // 标准交班只有两步：`relaunch(...)` + `app.quit()`。后端、sidecar、看门狗由
+      // `before-quit` 之后的整树 taskkill 一并收走，不需要先手动拆一遍。
       report('ready', labels.donePackaged)
       isQuittingForHandoff = true
+      rememberLog('[tray-restart] packaged: relaunch immediately, no wait on our own tree')
       // `--hidden` arrives via the login item (setLoginItemSettings above) and
       // `relaunch()` re-uses our own argv by default — so without this filter a
       // restart the user clicked in the tray would come back hidden again.
       app.relaunch({ args: process.argv.slice(1).filter((arg) => arg !== '--hidden') })
-      app.exit(0)
+      app.quit()
+
+      return
+    }
+
+    report('probing', labels.restarting)
+    teardownOwnedBackends()
+
+    let gone
+    let ownTreePids: number[] = []
+
+    try {
+      // Snapshot OUR dev session tree before waiting (裁定 WP-TRAY-RESTART-REPAIR
+      // 补丁): everything from the `npm run dev` session root down — including
+      // the vite branch, a cousin of this process — exits only when we do, so
+      // none of it may count as leftover; a plobi tree outside it still does.
+      //
+      // The SAME snapshot is what the handoff later uses to tell "the leftover
+      // holding port 5174 is our own vite (reuse it)" from "a stranger owns it
+      // (refuse)" — measured 10-15: the old vite does not reliably die with us.
+      ownTreePids = ownDevTreePids(listPlobiTreeProcesses(), process.pid)
+
+      rememberLog(`[tray-restart] own tree excluded from the wait: ${ownTreePids.join(',') || '（空——看不到会话根）'}`)
+      gone = await waitForTreeGone(listPlobiTreeProcesses, {
+        ownTreePids,
+        // Electron helper 也是本进程的后代：同 exe + `--type=`，等它们等于等自己。
+        selfExecPath: process.execPath,
+        intervalMs: 500,
+        selfPid: process.pid,
+        timeoutMs: 15000
+      })
+    } catch (err) {
+      // A process table we cannot read is not proof of an empty one: relaunching
+      // into a live tree collides on ports and file locks.
+      rememberLog(`[tray-restart] cannot read the process table: ${String(err?.message || err)}`)
+      report('red', `${labels.failedNotGone}（读不到进程表：${String(err?.message || err)}）`)
+
+      return
+    }
+
+    if (!gone.ok) {
+      const who = gone.lingering.slice(0, 3).map((entry) => `${entry.pid}/${entry.name}`).join('、')
+
+      // 这条分支以前只在托盘上说一句就完了，日志里什么都没有 —— 事后无法判断是
+      // 谁把等待拖满的。失败也要留下名字。
+      rememberLog(
+        `[tray-restart] old tree still alive after ${gone.waitedMs}ms: ${gone.lingering.length} 个 [${gone.lingering
+          .slice(0, 10)
+          .map((entry) => `${entry.pid}/${entry.name}`)
+          .join('、')}]`
+      )
+      report('red', `${labels.failedNotGone}（残留 ${gone.lingering.length} 个：${who}）`)
 
       return
     }
