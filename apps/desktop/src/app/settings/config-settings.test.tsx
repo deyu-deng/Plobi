@@ -23,6 +23,9 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, render, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+// 类型只在编译期用：`import()` 类型注解被 `consistent-type-imports` 挡了，改成顶层 type import。
+import type * as PlobiApi from '@/plobi'
+
 afterEach(() => cleanup())
 
 const backend = vi.hoisted(() => ({
@@ -32,6 +35,7 @@ const backend = vi.hoisted(() => ({
 
 vi.mock('@/i18n', async () => {
   const mod = await import('@/i18n/en')
+
   return { useI18n: () => ({ locale: 'en', t: mod.en }) }
 })
 
@@ -45,7 +49,8 @@ vi.mock('../hooks/use-config-record', () => ({
 }))
 
 vi.mock('@/plobi', async importOriginal => {
-  const actual = await importOriginal<typeof import('@/plobi')>()
+  const actual = await importOriginal<typeof PlobiApi>()
+
   return {
     ...actual,
     getElevenLabsVoices: async () => [],
@@ -65,6 +70,7 @@ vi.mock('./provider-config-panel', () => ({ ProviderConfigPanel: () => null }))
 
 async function renderSection(sectionId: string) {
   const { ConfigSettings } = await import('./config-settings')
+
   return render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <ConfigSettings activeSectionId={sectionId} importInputRef={{ current: null }} />
@@ -76,10 +82,13 @@ const renderVoiceSection = () => renderSection('voice')
 
 function triggerFor(key: string): HTMLElement {
   const row = document.getElementById(`setting-field-${key}`)
+
   if (!row) {
     throw new Error(`no row rendered for ${key}`)
   }
+
   const trigger = within(row).getByRole('combobox')
+
   return trigger as HTMLElement
 }
 

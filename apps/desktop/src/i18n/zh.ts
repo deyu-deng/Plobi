@@ -391,7 +391,7 @@ export const zh: Translations = {
     },
     offload: {
       title: '外包',
-      note: '将任务交给外部 AI 应用，由它在自己的界面中完成。该应用的订阅或 API 在 Providers 页面中配置为模型，与本页设置相互独立。',
+      note: '将任务交给外部 AI 应用，由它在自己的界面中完成。该应用的订阅或 API 在提供方页面中配置为模型，与本页设置相互独立。',
       loading: '正在读…',
       refresh: '再读一次',
       probedAt: '读数时刻',
@@ -454,7 +454,7 @@ export const zh: Translations = {
     exportFailed: '导出失败',
     resetFailed: '重置失败',
     nav: {
-      providers: 'Provider',
+      providers: '提供方',
       providerAccounts: '账号',
       providerApiKeys: 'API 密钥',
       providerSubscriptions: '订阅额度',
@@ -474,7 +474,7 @@ export const zh: Translations = {
       chapterAppearance: '外观',
       chapterNotifications: '通知',
       chapterConversation: '对话',
-      chapterProvider: 'Provider',
+      chapterProvider: '提供方',
       chapterMemory: '记忆',
       chapterDispatch: '派活',
       chapterExtensions: '扩展',

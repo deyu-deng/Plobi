@@ -251,6 +251,7 @@ export function OffloadSettings() {
 
     if (window.plobiDesktop?.openExternal) {
       await window.plobiDesktop.openExternal(url)
+
       return
     }
 

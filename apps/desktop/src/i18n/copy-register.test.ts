@@ -108,18 +108,23 @@ function strings(node: unknown, path = ''): Array<[string, string]> {
   if (typeof node === 'string') {
     return [[path, node]]
   }
+
   if (typeof node === 'function') {
     const literals = (node as unknown as string).toString().match(/`[^`]*`|'[^']*'|"[^"]*"/g) ?? []
+
     return literals.map(literal => [path, literal.slice(1, -1)])
   }
+
   if (Array.isArray(node)) {
     return node.flatMap((item, index) => strings(item, `${path}[${index}]`))
   }
+
   if (node && typeof node === 'object') {
     return Object.entries(node as Record<string, unknown>).flatMap(([key, value]) =>
       strings(value, path ? `${path}.${key}` : key)
     )
   }
+
   return []
 }
 
@@ -131,19 +136,25 @@ interface Violation {
 
 function collect(catalog: unknown, rules: Rule[]): Violation[] {
   const found: Violation[] = []
+
   for (const [path, value] of strings(catalog)) {
     const plain = stripPlaceholders(value)
+
     for (const rule of rules) {
       if (!rule.pattern.test(plain)) {
         continue
       }
+
       const exempt = ALLOWED[path]
+
       if (exempt && exempt.includes(rule.id)) {
         continue
       }
+
       found.push({ rule, path, value })
     }
   }
+
   return found
 }
 
@@ -188,6 +199,7 @@ describe('判据自检', () => {
     '我们要构建什么？',
     '等你点头',   // 用户 11-21 13:3x：「这个『等你点头』有点口语化了」——那一族已改成「待批准」
   ]
+
   const NEGATIVE_EN = ['Awesome result', "We couldn't reach the server", 'No worries, try again']
   const NEGATIVE_JA = ['これは大事だよ', '私たちが処理します']
 
@@ -227,6 +239,7 @@ describe('判据自检', () => {
       'The update server could not be reached.',
       '設定を開く',
     ]
+
     for (const sample of good) {
       const matched = [...ZH_RULES, ...EN_RULES, ...JA_RULES].filter(r => r.pattern.test(sample))
       expect(matched.map(r => r.id), `合格文案「${sample}」被误伤`).toHaveLength(0)

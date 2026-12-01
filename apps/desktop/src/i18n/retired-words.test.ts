@@ -88,6 +88,7 @@ describe('四语目录里不许留着已退役的称呼', () => {
       // 繁体里的「檔案總管」是文件管理器那只真的窗口，不是角色名 ⇒ 必须不被抓到。
       explorer: { open: '在檔案總管中顯示' },
     }
+
     const caught = strings(planted).filter(
       ([path, value]) =>
         RETIRED.test(stripPlaceholders(value)) &&

@@ -20,10 +20,10 @@ vi.mock('@/plobi', () => ({
   setNetworkSystemProxy: vi.fn()
 }))
 
-import { NetworkSettings } from './network-settings'
-
 //: 屏幕上的字来自 i18n 目录，断言也从目录取：换语言不许把测试换红。
 import { TRANSLATIONS } from '@/i18n/catalog'
+
+import { NetworkSettings } from './network-settings'
 
 const copy = TRANSLATIONS.en.settings.network
 

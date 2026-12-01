@@ -44,8 +44,8 @@ describe('settings routing table', () => {
     expect(whitelisted).toContain('network')
   })
 
-  /** 十章＋页脚：章数、章名写法（单概念、不带「与」）、凭证章叫 Provider，全部钉住。 */
-  it('keeps ten single-concept chapters with Provider as the credentials chapter', () => {
+  /** 十章＋页脚：章数、章名写法（单概念、不带「与」）、凭证章叫「提供方」，全部钉住。 */
+  it('keeps ten single-concept chapters with 提供方 as the credentials chapter', () => {
     const chapterKeys = [...navTree.matchAll(/labelKey: '(nav\.chapter[A-Za-z]+)'/g)].map((m) => m[1])
 
     expect(chapterKeys).toHaveLength(10)
@@ -57,8 +57,20 @@ describe('settings routing table', () => {
       expect(name, '章名不带「与」（裁定 241 第 2 条）').not.toContain('与')
     }
 
-    expect(names).toContain('Provider')
+    expect(names).toContain('提供方')
     expect(names, '凭证章不许倒退叫「密钥」').not.toContain('密钥')
+    // 2026-12-01 20:5x：用户说的是「翻译成提供方」，不是禁用「密钥」这个词 ——
+    // 章名不许留英文原词，但业务词（API 密钥／工具密钥）照旧。
+    expect(names, '中文界面里不留 Provider 原词（规格 §2）').not.toContain('Provider')
+  })
+
+  /**
+   * B9：字段装不下的那一段按声明里的分组拆成一父四子（现在是「记忆」）。
+   * 拆法写在表里（`splitByGroups`），组名不抄进表 ⇒ 这里只钉「表里声明了、别处没写死」。
+   */
+  it('splits the oversized section by its own group declarations', () => {
+    expect(navTree).toContain("splitByGroups: 'memory'")
+    expect(navTree).toContain('sectionGroups')
   })
 
   /**

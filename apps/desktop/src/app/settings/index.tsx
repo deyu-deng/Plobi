@@ -27,6 +27,7 @@ import { NotificationsSettings } from './notifications-settings'
 import { OffloadSettings } from './offload-settings'
 import { PluginsSettings } from './plugins-settings'
 import { PROVIDER_VIEWS, ProvidersSettings, type ProviderView } from './providers-settings'
+import { groupValue } from './section-groups'
 import { SessionsSettings } from './sessions-settings'
 import { SourcesSettings } from './sources-settings'
 import type { SettingsPageProps, SettingsView as SettingsViewId } from './types'
@@ -110,6 +111,19 @@ export function SettingsView({ onClose, onConfigSaved, onMainModelChanged }: Set
   // 下面那三枚子项同一形状（用户 11-05：「可以把几个 tab 变成像 Provider 里面下面的三个
   // 子 tab 一样」；计数保留）。同一把尺：子项活在 URL 参数里，刷新与深链都落得回来。
   const [capabilitiesView] = useRouteEnumParam<SkillsMode>('cview', SKILLS_MODES, 'skills')
+
+  // 段内分组（B9 拆子屏）：值取决于**当前这一段**声明了哪几组，所以不能是常量枚举；
+  // 当前段没分组时它就是空串，渲染层也不会去过滤。
+  const activeSectionGroups = useMemo(
+    () =>
+      activeView.startsWith('config:')
+        ? (sections.find(section => section.id === activeView.slice('config:'.length))?.groups ?? [])
+        : [],
+    [activeView, sections]
+  )
+
+  const groupValues = useMemo(() => activeSectionGroups.map(group => groupValue(group.titleKey)), [activeSectionGroups])
+  const [groupView] = useRouteEnumParam('gview', groupValues, groupValues[0] ?? '')
   const [capabilityCounts, setCapabilityCounts] = useState<SkillsCounts>({ skills: null, toolsets: null })
 
   // Jump to a section + its sub-view in one navigate. Two sequential setters
@@ -186,6 +200,14 @@ export function SettingsView({ onClose, onConfigSaved, onMainModelChanged }: Set
       return (t.skills as unknown as Record<string, string>)[name] ?? name
     }
 
+    // 段内分组的组名（B9）：`groups.memory.working` → `settings.groups.memory.working`。
+    if (ns === 'groups') {
+      const [sectionName, groupName] = name.split('.')
+      const bag = (t.settings.groups as unknown as Record<string, Record<string, string> | undefined>)[sectionName]
+
+      return bag?.[groupName] ?? name
+    }
+
     return (t.settings.nav as unknown as Record<string, string>)[name] ?? name
   }
 
@@ -195,9 +217,10 @@ export function SettingsView({ onClose, onConfigSaved, onMainModelChanged }: Set
     hasSection: id => sections.some(section => section.id === id),
     label: labelFor,
     openSubView,
+    sectionGroups: id => sections.find(section => section.id === id)?.groups ?? [],
     sectionIcon: id => sections.find(section => section.id === id)?.icon,
     setView: setActiveView,
-    subs: { cview: capabilitiesView, kview: keysView, pview: providerView }
+    subs: { cview: capabilitiesView, gview: groupView, kview: keysView, pview: providerView }
   })
 
   // 导航过滤那一格的查询词（Qoder 的设置导航顶上就有）。
@@ -261,6 +284,7 @@ export function SettingsView({ onClose, onConfigSaved, onMainModelChanged }: Set
             <NetworkSettings />
           ) : activeView.startsWith('config:') ? (
             <ConfigSettings
+              activeGroup={groupView}
               activeSectionId={activeView.slice('config:'.length)}
               importInputRef={importInputRef}
               onConfigSaved={onConfigSaved}

@@ -31,6 +31,7 @@ import { MemoryBoundary, MemoryLedgers } from './memory/ledgers'
 import { ModelSettings, ModelSettingsSkeleton } from './model-settings'
 import { EmptyState, ListRow, LoadingState, SettingsContent, SettingsGroup } from './primitives'
 import { ProviderConfigPanel } from './provider-config-panel'
+import { groupValue } from './section-groups'
 import { useSettingsSections } from './use-settings-sections'
 
 function ConfigField({
@@ -233,11 +234,14 @@ function translatePath(copy: unknown, path: string): string {
 }
 
 export function ConfigSettings({
+  activeGroup,
   activeSectionId,
   onConfigSaved,
   onMainModelChanged,
   importInputRef
 }: {
+  /** 拆成子屏的段（B9）：这一屏只看哪一组；段没拆或没带参数时为空。 */
+  activeGroup?: string
   activeSectionId: string
   onConfigSaved?: () => void
   onMainModelChanged?: (provider: string, model: string) => void
@@ -364,6 +368,11 @@ export function ConfigSettings({
   const fields = sectionFields.get(activeSectionId) ?? []
   // 只有「记忆与上下文」这一屏带分组（分组写在 slot 声明表的那一段里——宿主管它怎么分块）。
   const sectionGroups = sections.find(s => s.id === activeSectionId)?.groups
+
+  // 拆成子屏的段：导航那一格已经把组名写在左栏，这一屏只管那一组的行（卡上不重复抬头）。
+  const activeGroupDecl = activeGroup
+    ? sectionGroups?.find(group => groupValue(group.titleKey) === activeGroup)
+    : undefined
 
   // Deep-link target from the command palette (?field=<key>): scroll the row
   // into view and flash it, then drop the param so it doesn't re-fire.
@@ -527,6 +536,11 @@ export function ConfigSettings({
       )}
       {visibleFields.length === 0 ? (
         <EmptyState description={c.emptyDesc} title={c.emptyTitle} />
+      ) : activeGroupDecl ? (
+        /* B9 拆过的段（现在是「记忆」那四组）：一组一屏，组名在左栏，卡上不再写一遍。 */
+        <SettingsGroup>
+          {visibleFields.filter(([key]) => activeGroupDecl.keys.includes(key)).map(renderFieldRow)}
+        </SettingsGroup>
       ) : sectionGroups ? (
         /* 带分组的屏（现在只有「记忆与上下文」，见 constants 的 MEMORY_GROUPS）：
            每组一张卡、卡上只有一个组名，不补解释性小字（用户 11-17 15:5x 拍）。 */

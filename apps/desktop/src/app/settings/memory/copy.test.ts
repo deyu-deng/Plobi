@@ -15,11 +15,12 @@
  */
 import { describe, expect, it } from 'vitest'
 
-import { FIELD_LABELS } from '../constants'
 import { en } from '@/i18n/en'
 import { ja } from '@/i18n/ja'
 import { zh } from '@/i18n/zh'
 import { zhHant } from '@/i18n/zh-hant'
+
+import { FIELD_LABELS } from '../constants'
 
 const TRANSLATED = [
   ['zh', zh],

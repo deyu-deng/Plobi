@@ -11,8 +11,8 @@ import type {
   NetworkStatus
 } from '@/types/plobi'
 
-import { ListRow, SettingsContent, SettingsGroup } from './primitives'
 import { NetworkStatusHeader } from './network-status-header'
+import { ListRow, SettingsContent, SettingsGroup } from './primitives'
 
 const CAPTION = 'text-[length:var(--conversation-caption-font-size)] text-(--ui-text-tertiary)'
 
@@ -81,9 +81,11 @@ export function mergeByName<T extends { name: string }>(current: T[], incoming: 
   for (const row of current) {
     byName.set(row.name.trim(), row)
   }
+
   for (const row of incoming) {
     byName.set(row.name.trim(), row)
   }
+
   return [...byName.values()].filter((row) => row.name.trim())
 }
 
@@ -134,9 +136,11 @@ export function buildSection(
   const proxies = Object.fromEntries(
     exits.filter((exit) => exit.name.trim() && exit.url.trim()).map((exit) => [exit.name.trim(), { url: exit.url.trim() }])
   )
+
   const keptRules = rules
     .filter((rule) => rule.match.trim())
     .map((rule) => ({ match: rule.match.trim(), via: rule.via.trim() || 'direct' }))
+
   const egress = source?.network?.egress ?? {}
 
   const nodesBlock = Object.fromEntries(
@@ -148,9 +152,11 @@ export function buildSection(
         if (node.server.trim()) {
           entry.server = node.server.trim()
         }
+
         if (node.port.trim()) {
           entry.port = Number(node.port.trim())
         }
+
         if (node.credKey) {
           // The pane renders exactly one credential control, and it holds a NAME. Whatever
           // cleartext sibling happens to sit in the carried entry goes out with this save —
@@ -158,6 +164,7 @@ export function buildSection(
           for (const secret of ['password', 'uuid', 'username', 'tls-alpn', 'client_id']) {
             delete entry[secret]
           }
+
           if (node.cred.trim()) {
             entry[node.credKey] = node.cred.trim()
           }
@@ -166,11 +173,13 @@ export function buildSection(
         return [node.name.trim(), entry]
       })
   )
+
   const groupsBlock = Object.fromEntries(
     groups
       .filter((group) => group.name.trim())
       .map((group) => {
         const listed = group.include.split(',').map((name) => name.trim()).filter(Boolean)
+
         const entry: Record<string, unknown> = {
           ...group.raw,
           include: group.include.trim() === '*' ? '*' : listed,
@@ -271,6 +280,7 @@ export function NetworkSettings() {
     getNetworkSubscription()
       .then((next) => alive && setSavedLink(Boolean(next.saved)))
       .catch(() => {})
+
     return () => {
       alive = false
     }
@@ -280,6 +290,7 @@ export function NetworkSettings() {
     setSaving(true)
     setError('')
     setApplied('')
+
     try {
       const result = await saveNetworkEgress(buildSection(exits, rules, nodes, groups, record))
       setSaved(true)
@@ -302,13 +313,18 @@ export function NetworkSettings() {
   const badgeFor = (match: string) => {
     // 后端少一个键就把整屏炸掉过一次（测试里就是这么喂的）——每一处都当「可能没有」读。
     const rule = (status?.rules ?? []).find((entry) => entry.match === match)
-    if (!rule) return ''
-    if (rule.engine_only) return copy.engineOnly
-    if (rule.env_dropped) return copy.envDropped
+
+    if (!rule) {return ''}
+
+    if (rule.engine_only) {return copy.engineOnly}
+
+    if (rule.env_dropped) {return copy.envDropped}
+
     return ''
   }
 
   const exitNames = exits.map((exit) => exit.name.trim()).filter(Boolean)
+
   const engineNames = [...nodes.map((node) => node.name.trim()), ...groups.map((group) => group.name.trim())].filter(
     Boolean
   )
@@ -317,6 +333,7 @@ export function NetworkSettings() {
     setImporting(true)
     setError('')
     setPoolNotes([])
+
     try {
       const answer = await importNetworkPool(poolPath.trim())
 
@@ -342,11 +359,13 @@ export function NetworkSettings() {
   const importSubscription = async () => {
     setImporting(true)
     setError('')
+
     try {
       // The link is a credential: storing it in the root .env now means 「更新」 later needs
       // neither the app nor retyping (CLI: `plobi network import-subscription --refresh`).
       const answer = await importNetworkSubscription({ keepGroups: true, save: true, url: subUrl.trim() })
       applyImport(answer)
+
       if (!answer.ok && !(answer.notes ?? []).length) {
         setError(copy.noMembersSub)
       }
@@ -362,10 +381,12 @@ export function NetworkSettings() {
   const refreshSubscription = async () => {
     setImporting(true)
     setError('')
+
     try {
       const answer = await importNetworkSubscription({ keepGroups: true, refresh: true })
       applyImport(answer)
-      if (!answer.ok && !(answer.notes ?? []).length) setError(copy.noMembersSub)
+
+      if (!answer.ok && !(answer.notes ?? []).length) {setError(copy.noMembersSub)}
     } catch (cause: unknown) {
       setError(cause instanceof Error ? cause.message : String(cause))
     } finally {
@@ -377,11 +398,14 @@ export function NetworkSettings() {
   const importPasted = async () => {
     setImporting(true)
     setError('')
+
     try {
       const answer = await importNetworkSubscription({ keepGroups: true, text: pasted.trim() })
       applyImport(answer)
-      if (answer.ok) setPasted('')
-      if (!answer.ok && !(answer.notes ?? []).length) setError(copy.noMembersPaste)
+
+      if (answer.ok) {setPasted('')}
+
+      if (!answer.ok && !(answer.notes ?? []).length) {setError(copy.noMembersPaste)}
     } catch (cause: unknown) {
       setError(cause instanceof Error ? cause.message : String(cause))
     } finally {
@@ -599,6 +623,7 @@ export function NetworkSettings() {
         </div>
         {rules.map((rule, index) => {
           const badge = badgeFor(rule.match)
+
           return (
             <div className="grid gap-1" key={index}>
               <div className="flex items-center gap-2">

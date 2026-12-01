@@ -10,6 +10,9 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+// 类型只在编译期用：`import()` 类型注解被 `consistent-type-imports` 挡了，改成顶层 type import。
+import type * as PlobiApi from '@/plobi'
+
 // vitest 跑在 globals:false 下，testing-library 不会自己注册 afterEach cleanup ⇒
 // 上一档的树会留在 document 里，第二个档查 `memory-ledgers` 会查到两个。
 afterEach(() => cleanup())
@@ -48,6 +51,7 @@ const memoryFields = vi.hoisted(() => [
 
 vi.mock('@/i18n', async () => {
   const mod = await import('@/i18n/en')
+
   return { useI18n: () => ({ locale: 'en', t: mod.en }) }
 })
 
@@ -65,7 +69,8 @@ vi.mock('../hooks/use-config-record', () => ({
 }))
 
 vi.mock('@/plobi', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@/plobi')>()
+  const actual = await importOriginal<typeof PlobiApi>()
+
   return {
     ...actual,
     getElevenLabsVoices: async () => [],
@@ -101,14 +106,18 @@ function installApi() {
     if (path === '/api/memory/boundary') {
       return boundaryPayload
     }
+
     return { agent: 'l1', scopes: [] }
   })
+
   ;(window as unknown as { plobiDesktop: { api: typeof api } }).plobiDesktop = { api }
+
   return api
 }
 
 async function renderSettings() {
   const { ConfigSettings } = await import('../config-settings')
+
   return render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <ConfigSettings activeSectionId="memory" importInputRef={{ current: null }} />
@@ -139,9 +148,11 @@ describe('ConfigSettings · memory 段', () => {
     // 组名顺序：工作记忆 → 长时记忆 → 外脑 → 外部提供商（取自 en 目录；
     // 取不到就不给抬头，所以这条同时守着「四语键真的存在」）。
     const titles = ['Working memory', 'Long-term memory', 'Exocortex', 'External memory providers']
+
     const rendered = Array.from(document.querySelectorAll('h2'))
       .map(node => node.textContent)
       .filter(text => titles.includes(text ?? ''))
+
     expect(rendered).toEqual(titles)
   })
 
@@ -154,6 +165,7 @@ describe('ConfigSettings · memory 段', () => {
         () => {
           const el = document.getElementById(`setting-field-${key}`)
           expect(el).toBeTruthy()
+
           return el as HTMLElement
         },
         { timeout: 8000 }

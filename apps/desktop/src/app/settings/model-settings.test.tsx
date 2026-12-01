@@ -85,6 +85,7 @@ async function renderModelSettings() {
   // The panel loads config/models through useQuery (react-query), so it needs a
   // client; retry:false keeps a failing query from stalling the assertions.
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+
   return render(
     <QueryClientProvider client={client}>
       <ModelSettings />

@@ -116,6 +116,7 @@ describe('appliedNote', () => {
       nodes: { 'n01 hk': { password: 'LEAK-ME', password_env: 'PLOBI_EGRESS_N01_HK_PASSWORD', server: '1.2.3.4', type: 'ss' } },
       groups: { POOL: { include: ['n01 hk'], type: 'select' } }
     })
+
     const section = buildSection([], [], toNodeRows(source), toGroupRows(source), source)
     const node = section.egress?.nodes?.['n01 hk'] as Record<string, unknown>
 
@@ -133,6 +134,7 @@ describe('appliedNote', () => {
       groups: { POOL: { include: ['n01 hk'], type: 'select' } },
       rules: [{ match: '*', via: 'POOL' }]
     })
+
     const rows = [{ match: 'github.com', via: 'n01 hk' }]
     const section = buildSection([{ name: 'home', url: 'http://127.0.0.1:7895' }], rows, toNodeRows(source), toGroupRows(source), source)
 
@@ -153,6 +155,7 @@ describe('appliedNote', () => {
       { name: '我自己加的', server: 'mine.example' },
       { name: '香港W01', server: 'old.example' }
     ]
+
     const incoming = [{ name: '香港W01', server: 'new.example' }]
 
     expect(mergeByName(current, incoming)).toEqual([

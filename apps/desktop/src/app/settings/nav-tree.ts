@@ -6,8 +6,9 @@
  * 现在**这一张表就是章序**：屏上依次 10 章，`about` 常驻页脚。
  *
  * 三条规矩（规格 §1／§4）：
- * 1. 章名一律单概念，**不许带「与」**；凭证那一章叫 `Provider`，不叫「密钥」。
- * 2. 工具密钥不进 Provider，**归「扩展」**（判据：这个 key 是给谁用的）。
+ * 1. 章名一律单概念，**不许带「与」**；凭证那一章的 id 是 `providers`、中文界面叫「提供方」——
+ *    既不叫「密钥」，中文界面里也不留 `Provider` 原词（规格 §2）。
+ * 2. 工具密钥不进提供方章，**归「扩展」**（判据：这个 key 是给谁用的）。
  * 3. 加一个设置项＝**往这张表加一行**（config 段那种连这行都不用加，声明在
  *    `app/shell/slot-registry.ts` 就自动出现）。
  */
@@ -34,6 +35,7 @@ import type { IconComponent } from '@/lib/icons'
 
 import type { OverlayNavGroup, OverlayNavLink } from '../overlays/overlay-split-layout'
 
+import { groupValue } from './section-groups'
 import type { SettingsView } from './types'
 
 /** 章内一格：一个视图（可带 URL 子参数）。 */
@@ -49,7 +51,7 @@ export type NavNode = {
   sectionId?: string
   /** 子视图参数（`pview` / `cview` / `kview`）与它缺席时的默认值。 */
   sub?: {
-    param: 'pview' | 'cview' | 'kview'
+    param: 'pview' | 'cview' | 'kview' | 'gview'
     value: string
     fallback: string
   }
@@ -65,6 +67,11 @@ export type NavChapter = {
   /** config 段的章：图标与标题都跟着 slot 声明走（`section.icon` / `section.label`）。 */
   sectionId?: string
   nodes: readonly NavNode[]
+  /**
+   * 按这一段**自己的分组声明**展开成多格（`slot-registry` 的 `props.groups`，规格 §7 B9）。
+   * 写段 id 就够：组名从声明里读，不在这张表里抄一遍。
+   */
+  splitByGroups?: string
   /** 章前留白（视觉分组用，慎用：十章本身已经是分组）。 */
   gapBefore?: boolean
 }
@@ -123,7 +130,9 @@ const CHAPTERS: readonly NavChapter[] = [
   {
     id: 'memory',
     labelKey: 'nav.chapterMemory',
-    nodes: [{ id: 'config:memory', labelKey: 'section.memory', view: 'config:memory' as SettingsView }]
+    // 19 个字段一屏滚不完（B9）：按声明里那四组拆成一个父节点 + 四格子屏。
+    nodes: [],
+    splitByGroups: 'memory'
   },
   {
     id: 'dispatch',
@@ -185,13 +194,15 @@ const FOOTER: NavNode = {
 
 export type SettingsNavContext = {
   activeView: SettingsView
-  /** 当前三个子视图参数值（缺席时传各自的默认值）。 */
-  subs: { cview: string; kview: string; pview: string }
+  /** 当前四个子视图参数值（缺席时传各自的默认值）。`gview` 是段内分组（B9）。 */
+  subs: { cview: string; gview: string; kview: string; pview: string }
   counts: { skills: number | string | null; toolsets: number | string | null }
   /** i18n 解析：传 `nav.x` / `skills.x` / `section.x`，拿回人话。 */
   label: (key: string) => string
   /** config 段的图标（`useSettingsSections()` 那批；用户关掉的段查不到）。 */
   sectionIcon: (id: string) => IconComponent | undefined
+  /** config 段里的分组声明（B9 拆子屏用；段没有分组就返回空数组）。 */
+  sectionGroups: (id: string) => readonly { titleKey: string; keys: string[] }[]
   /** 这一段在不在（不在就整格不出现）。 */
   hasSection: (id: string) => boolean
   openSubView: (tab: SettingsView, param: string, value: string, fallback: string) => void
@@ -237,11 +248,45 @@ function nodeLink(node: NavNode, fallbackIcon: IconComponent, ctx: SettingsNavCo
  * 一章只有一格时，这章直接就是那一格（点一下就进去，不多一层展开）；
  * 多格时章是父节点，点父节点落在第一格上。
  */
+/**
+ * 一段 → 它的几格子屏（B9）。
+ *
+ * 分组少于两组时**不拆**：拆出来只有一格，多一层展开只是让人多点一下
+ * （字段再多也不拆——那种情况该给组起名，而不是给一格起名）。
+ */
+function groupingNodes(sectionId: string, ctx: SettingsNavContext): NavNode[] {
+  const decls = ctx.sectionGroups(sectionId)
+
+  const single: NavNode = {
+    id: `config:${sectionId}`,
+    labelKey: `section.${sectionId}`,
+    sectionId,
+    view: `config:${sectionId}` as SettingsView
+  }
+
+  if (decls.length < 2) {
+    return [single]
+  }
+
+  const values = decls.map(decl => groupValue(decl.titleKey))
+
+  return decls.map((decl, index) => ({
+    id: `gview:${sectionId}:${values[index]}`,
+    // 组名写在左栏这一格上，卡上不再重复一遍（扁平，不套盒）。
+    labelKey: `groups.${sectionId}.${values[index]}`,
+    sectionId,
+    sub: { fallback: values[0], param: 'gview' as const, value: values[index] },
+    view: `config:${sectionId}` as SettingsView
+  }))
+}
+
 export function buildSettingsNav(ctx: SettingsNavContext): OverlayNavGroup[] {
   const groups: OverlayNavGroup[] = []
 
   for (const chapter of CHAPTERS) {
-    const visible = chapter.nodes.filter(node => {
+    const chapterNodes = chapter.splitByGroups ? groupingNodes(chapter.splitByGroups, ctx) : chapter.nodes
+
+    const visible = chapterNodes.filter(node => {
       const sectionId = node.sectionId ?? (node.view.startsWith('config:') ? node.view.slice('config:'.length) : null)
 
       return sectionId ? ctx.hasSection(sectionId) : true

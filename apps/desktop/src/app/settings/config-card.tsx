@@ -104,6 +104,7 @@ export function ConfigCard({
         />
       }
       below={below}
+      description={description}
       expanded={expanded}
       hint={hint}
       icon={avatar ?? (
@@ -117,7 +118,6 @@ export function ConfigCard({
       )}
       onActivate={onActivate}
       title={name}
-      description={description}
     />
   )
 }

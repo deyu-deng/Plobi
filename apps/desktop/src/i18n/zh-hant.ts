@@ -324,7 +324,7 @@ export const zhHant = defineLocale({
     },
     offload: {
       title: '外包',
-      note: '把一段活交給外面的 AI 軟體，讓它在自己的視窗裡做。把它的訂閱/API 借來當模型，是 Providers 那一屏的事——兩邊不共用一張表。',
+      note: '把一段活交給外面的 AI 軟體，讓它在自己的視窗裡做。把它的訂閱/API 借來當模型，是提供方那一屏的事——兩邊不共用一張表。',
       loading: '正在讀…',
       refresh: '再讀一次',
       probedAt: '讀數時刻',
@@ -387,7 +387,7 @@ export const zhHant = defineLocale({
     exportFailed: '匯出失敗',
     resetFailed: '重設失敗',
     nav: {
-      providers: 'Provider',
+      providers: '提供方',
       providerAccounts: '帳號',
       providerApiKeys: 'API 金鑰',
       providerSubscriptions: '訂閱額度',
@@ -406,7 +406,7 @@ export const zhHant = defineLocale({
       chapterAppearance: '外觀',
       chapterNotifications: '通知',
       chapterConversation: '對話',
-      chapterProvider: 'Provider',
+      chapterProvider: '提供方',
       chapterMemory: '記憶',
       chapterDispatch: '派活',
       chapterExtensions: '擴充',

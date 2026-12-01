@@ -97,6 +97,7 @@ describe('MagpieImportRow', () => {
   it('restarts the sidecar after copying, because magpie reads logins at boot', async () => {
     const restartMagpie = bridge()
     const onImported = vi.fn()
+
     const requestGateway = vi.fn((method: string) =>
       method === 'magpie.import_scan'
         ? scan(true)

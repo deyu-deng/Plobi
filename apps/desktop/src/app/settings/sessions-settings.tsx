@@ -2,11 +2,12 @@ import { useCallback, useEffect, useState } from 'react'
 
 import { Button } from '@/components/ui/button'
 import { Tip } from '@/components/ui/tooltip'
-import { deleteSession, listAllProfileSessions, setSessionArchived } from '@/plobi'
 import { useI18n } from '@/i18n'
 import { sessionTitle } from '@/lib/chat-runtime'
 import { triggerHaptic } from '@/lib/haptics'
 import { ArchiveOff, FolderOpen, Loader2, Trash2 } from '@/lib/icons'
+import { sessionScopeKey } from '@/lib/session-agent'
+import { deleteSession, listAllProfileSessions, setSessionArchived } from '@/plobi'
 import { notify, notifyError } from '@/store/notifications'
 import { untombstoneSessions } from '@/store/projects'
 import { applyConfiguredDefaultProjectDir, ensureDefaultWorkspaceCwd, setSessions } from '@/store/session'
@@ -14,7 +15,6 @@ import type { SessionInfo } from '@/types/plobi'
 
 import { EmptyState, ListRow, LoadingState, Pill, SettingsContent, SettingsGroup } from './primitives'
 import { useDeepLinkHighlight } from './use-deep-link-highlight'
-import { sessionScopeKey } from '@/lib/session-agent'
 
 const ARCHIVED_FETCH_LIMIT = 200
 
