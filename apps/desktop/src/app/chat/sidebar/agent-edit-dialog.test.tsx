@@ -84,6 +84,17 @@ vi.mock('@/i18n', () => ({
         newAgentEnglishHelp: '它会转成 Agent 的机器键（小写、连字符）；左栏显示的还是中文名。',
         newAgentEnglishLabel: '英文名',
         retranslateLabel: '重新翻译'
+      },
+      sidebar: {
+        projects: {
+          addFolder: '添加文件夹',
+          addFromDevice: '从其他设备添加',
+          devicePathHint: '填设备上的绝对路径，或挂载根目录下的子目录。',
+          loadingDevices: '正在读取已挂载的设备…',
+          locationLabel: '位置',
+          noMountedDevices: '还没有挂载其他设备。',
+          pickDevice: '选择设备'
+        }
       }
     }
   })

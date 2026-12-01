@@ -5,6 +5,7 @@ import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { I18nProvider } from '@/i18n/context'
+import { CONFIG_SET_REQUEST_TIMEOUT_MS } from '@/plobi'
 import { $gateway } from '@/store/gateway'
 import { setActiveSessionId, setApprovalMode } from '@/store/session'
 
@@ -80,7 +81,7 @@ describe('permission pill 的档位记忆', () => {
     expect(request).toHaveBeenCalledWith(
       'config.set',
       expect.objectContaining({ key: 'yolo', mode: 'off', session_id: 'live-session-1' }),
-      undefined,
+      CONFIG_SET_REQUEST_TIMEOUT_MS,
       undefined
     )
   })
@@ -94,7 +95,7 @@ describe('permission pill 的档位记忆', () => {
     expect(request).toHaveBeenCalledWith(
       'config.set',
       expect.objectContaining({ key: 'yolo', mode: 'smart' }),
-      undefined,
+      CONFIG_SET_REQUEST_TIMEOUT_MS,
       undefined
     )
   })
