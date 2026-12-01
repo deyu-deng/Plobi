@@ -237,6 +237,10 @@ export const $lastVisibleMessageIsUser = computed($messages, lastVisibleMessageI
 export const $freshDraftReady = atom(false)
 export const $busy = atom(false)
 export const $awaitingResponse = atom(false)
+// 哪台设备正拿着当前会话的写租约（S2 多端协作）。非空即锁输入：这一端再
+// 写也只会被后端 fence 拒掉，让它以为发出去了更糟。与会话 id 一起存，避免
+// 切换会话后残留的锁把另一个无关会话也冻住。
+export const $sessionLeaseHolder = atom<{ sessionId: string; name: string } | null>(null)
 // Stored-session id whose most recent resume FAILED terminally (the gateway RPC
 // rejected AND the REST transcript fallback also failed), leaving the window
 // with no runtime and an empty transcript. Drives use-route-resume's self-heal:
