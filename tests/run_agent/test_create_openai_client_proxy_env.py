@@ -183,13 +183,22 @@ def test_get_proxy_for_base_url_returns_none_when_host_bypassed(monkeypatch):
     assert _get_proxy_for_base_url("https://api.openai.com/v1") == "http://127.0.0.1:7897"
 
 
-def test_get_proxy_for_base_url_returns_proxy_when_no_proxy_unset(monkeypatch):
+def test_get_proxy_for_base_url_never_sends_loopback_to_an_env_proxy(monkeypatch):
+    """Our own machine needs no NO_PROXY entry to stay out of the env proxy.
+
+    2026-12-01: with no exception entry, ``HTTPS_PROXY`` claimed
+    ``127.0.0.1:8000`` — the backend gateway itself — and every model call came
+    back as ``HTTP 502`` with an empty body.  Loopback is now decided before the
+    env is consulted, so a missing entry can no longer hurt.
+    """
     for key in ("HTTPS_PROXY", "HTTP_PROXY", "ALL_PROXY",
                 "https_proxy", "http_proxy", "all_proxy",
                 "NO_PROXY", "no_proxy"):
         monkeypatch.delenv(key, raising=False)
     monkeypatch.setenv("HTTPS_PROXY", "http://corp:8080")
-    assert _get_proxy_for_base_url("http://127.0.0.1:11434/v1") == "http://corp:8080"
+    assert _get_proxy_for_base_url("http://127.0.0.1:11434/v1") is None
+    assert _get_proxy_for_base_url("http://localhost:1234/v1") is None
+    assert _get_proxy_for_base_url("https://api.openai.com/v1") == "http://corp:8080"
 
 
 def test_get_proxy_for_base_url_returns_none_when_proxy_unset(monkeypatch):

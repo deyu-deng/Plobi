@@ -139,8 +139,19 @@ def _get_proxy_for_base_url(base_url: Optional[str]) -> Optional[str]:
     named exit is a local engine that is not there, we return None (direct) rather
     than a port that refuses every connection.  Spawned children pass the same
     gate, so one dead engine cannot produce two different answers.
+
+    Loopback and this box's own LAN are answered *before* either path: they are
+    not a routing question and the table does not get a vote (see
+    ``agent.egress.rules.builtin_direct_decision``).  A catch-all node rule
+    answering for our own gateway is not a hypothetical — it is the empty-body
+    502 of 2026-12-01, and the answer must not depend on whether a table exists.
     """
     from agent.egress import rules as _egress
+
+    if base_url:
+        _local = _egress.builtin_direct_decision(base_url_hostname(base_url))
+        if _local is not None:
+            return None
 
     table = _egress.load_table()
     if table.active:
@@ -215,6 +226,13 @@ def build_keepalive_http_client(
         transport_cls = httpx.AsyncHTTPTransport if async_mode else httpx.HTTPTransport
         client_cls = httpx.AsyncClient if async_mode else httpx.Client
         mounts = {}
+        #: httpx would otherwise re-decide the exit from ``HTTP_PROXY`` /
+        #: ``HTTPS_PROXY`` behind our back, and the env answer has no idea that
+        #: ``127.0.0.1:8000`` is our own gateway: a system/user proxy variable
+        #: turns the loopback call into an overseas detour (2026-12-01).  With no
+        #: proxy the mounts below are the entire policy, so env readers are off;
+        #: with one, the proxy was chosen upstream and env may still speak.
+        trust_env = proxy is not None
         if proxy is None:
             mounts = {
                 "http://": transport_cls(verify=verify),
@@ -226,6 +244,7 @@ def build_keepalive_http_client(
             proxy=proxy,
             mounts=mounts or None,
             verify=verify,
+            trust_env=trust_env,
         )
     except Exception:
         return None

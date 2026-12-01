@@ -4059,6 +4059,12 @@ class AIAgent:
             # vars and creating an HTTPProxy mount that would bypass our
             # NO_PROXY resolution.
             _mounts = {}
+            # trust_env would let httpx re-decide the exit from HTTP_PROXY /
+            # HTTPS_PROXY, and the env answer cannot know that 127.0.0.1:8000 is
+            # our own gateway — a system proxy variable then sends the loopback
+            # call overseas and it comes back as an empty-body 502 (2026-12-01).
+            # No proxy => the plain mounts below are the entire policy.
+            _trust_env = _proxy is not None
             if _proxy is None:
                 _mounts = {
                     "http://": _httpx.HTTPTransport(verify=verify),
@@ -4070,6 +4076,7 @@ class AIAgent:
                 proxy=_proxy,
                 mounts=_mounts or None,
                 verify=verify,
+                trust_env=_trust_env,
             )
         except Exception:
             return None

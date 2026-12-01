@@ -108,6 +108,34 @@ LOOPBACK_EXPANSION = {
     "::1/128": ("::1", "localhost"),
 }
 
+#: Ranges that must never be reached through an exit, whatever the table says.
+#:
+#: A declared rule table is a policy for *someone else's* address.  It has no
+#: business having an opinion about this machine's own listeners, and on
+#: 2026-12-01 that opinion cost an evening: the backend gateway listens on
+#: ``127.0.0.1:8000``, the catch-all node rule matched it (loopback is not in
+#: ``geosite:cn``), the request went to a node in another country, and every
+#: model call came back as an empty-body ``502`` while the gateway itself was
+#: perfectly healthy (its own log never saw the request).
+#:
+#: So loopback is matched *before* any user rule and is emitted into the engine
+#: config as the leading rules: a built-in a user can overwrite is a built-in
+#: that will be overwritten by the next subscription rewrite.
+#:
+#: Deliberately loopback-only.  The private ranges (10/8, 172.16/12,
+#: 192.168/16, …) are *not* here: whether this box's LAN goes out through an exit
+#: is a real decision some networks need to make the other way, and forcing it
+#: would take a choice away from the user to fix a bug the user never had.  A
+#: table that wants LAN to go direct says so in its own rules.
+BUILTIN_DIRECT_RANGES: tuple[str, ...] = (
+    "127.0.0.0/8",
+    "::1/128",
+)
+
+#: Names that mean this machine without ever being an address literal, so no
+#: CIDR can catch them and ``NO_PROXY`` is the only place they usually appear.
+BUILTIN_DIRECT_NAMES: tuple[str, ...] = ("localhost",)
+
 
 def _expands_to_env_entries(rule: "Rule") -> tuple[str, ...]:
     """What this ``direct`` rule can be written as in a child's environment."""
@@ -348,6 +376,34 @@ class Table:
 class Decision:
     proxy_url: Optional[str]
     rule: Rule
+
+
+def builtin_direct_decision(host: str) -> Optional[Decision]:
+    """The answer for a destination that never goes through an exit, or None.
+
+    This is the one place that answers "is this our own door?", and everything
+    asks it: :func:`decide`, ``agent.process_bootstrap._get_proxy_for_base_url``
+    (both the table path and the env-only path) and the engine compiler
+    (``agent.egress.mihomo_config``).  One implementation, so the in-process
+    answer and the compiled config cannot drift apart — the drift is what
+    produced the empty-body 502 of 2026-12-01.
+
+    It answers for a *reachable-by-name authority*, not for a URL: pass the
+    hostname (``base_url_hostname``), not ``http://127.0.0.1:8000/v1``.
+    """
+    name = (host or "").strip().lower().rstrip(".")
+    if not name:
+        return None
+    if name in BUILTIN_DIRECT_NAMES:
+        return Decision(proxy_url=None, rule=Rule(match=name, via=DIRECT, kind="exact", value=name))
+    try:
+        addr = ipaddress.ip_address(name)
+    except ValueError:
+        return None
+    for value in BUILTIN_DIRECT_RANGES:
+        if addr in ipaddress.ip_network(value):
+            return Decision(proxy_url=None, rule=Rule(match=value, via=DIRECT, kind="cidr", value=value))
+    return None
 
 
 def _compile_rule(entry: Any, index: int) -> Rule:
@@ -988,6 +1044,12 @@ def decide(table: Table, host: str) -> Optional[Decision]:
     if not table.active:
         return None
     host = (host or "").strip().lower().rstrip(".")
+    builtin = builtin_direct_decision(host)
+    if builtin is not None:
+        # Our own listeners and this box's LAN are not a routing question.  First,
+        # not last: the declared table is a policy for remote destinations, and a
+        # catch-all that swallows loopback is a table that takes the backend down.
+        return builtin
     for rule in table.rules:
         if not _rule_matches(rule, host):
             continue

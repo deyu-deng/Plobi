@@ -17,6 +17,15 @@ from agent.egress.rules import EgressConfigError, Rule, Table, load_table
 
 _MIXED = 7900
 
+#: Loopback is compiled in ahead of every user rule and cannot be taken out by
+#: one — a catch-all node rule answering for ``127.0.0.1:8000`` is the empty-body
+#: 502 of 2026-12-01 (see ``rules.BUILTIN_DIRECT_RANGES``).  Every compiled rule
+#: list therefore starts with these two lines.
+_ENGINE_BUILTIN_DIRECT = [
+    "IP-CIDR,127.0.0.0/8,DIRECT,no-resolve",
+    "IP-CIDR6,::1/128,DIRECT,no-resolve",
+]
+
 
 def _table() -> Table:
     return load_table(
@@ -51,11 +60,13 @@ def test_rule_order_and_every_matcher_survive_the_translation():
     doc = _render()
     assert doc["mixed-port"] == _MIXED
     assert doc["mode"] == "rule"
-    assert doc["rules"] == [
+    assert doc["rules"] == _ENGINE_BUILTIN_DIRECT + [
         "GEOSITE,github,DIRECT",
         "DOMAIN,api.github.com,DIRECT",
         "DOMAIN-SUFFIX,internal.test,sock",
         "IP-CIDR,10.0.0.0/8,creds,no-resolve",
+        # The user asked for ::1 to go through an exit.  It is rendered, and then
+        # shadowed by the built-in line above it: this is deliberate, not a slip.
         "IP-CIDR6,::1/128,local,no-resolve",
         "MATCH,local",
     ]
@@ -168,7 +179,7 @@ def test_a_distinct_listen_port_still_compiles():
             }
         }
     )
-    assert _render(table)["rules"] == ["MATCH,upstream"]
+    assert _render(table)["rules"] == _ENGINE_BUILTIN_DIRECT + ["MATCH,upstream"]
 
 
 def test_a_table_without_rules_has_nothing_to_compile():
@@ -332,7 +343,7 @@ def test_membership_is_rendered_into_the_engine_config(monkeypatch):
     group = doc["proxy-groups"][0]
     assert group["name"] == "POOL" and sorted(group["proxies"]) == ["hk1", "jp2"]
     assert group["interval"] == 600
-    assert doc["rules"] == ["GEOSITE,cn,DIRECT", "MATCH,POOL"]
+    assert doc["rules"] == _ENGINE_BUILTIN_DIRECT + ["GEOSITE,cn,DIRECT", "MATCH,POOL"]
 
 
 def test_the_resolvers_are_declared_not_invented(monkeypatch):
@@ -386,7 +397,7 @@ def test_the_vpn_shape_compiles_and_the_front_door_stays_out_of_the_engine(monke
                    "dns": {"default_nameserver": ["223.5.5.5"], "nameserver": ["223.5.5.5"]}},
     }}})
     doc = _render(table)
-    assert doc["rules"] == ["GEOSITE,cn,DIRECT", "MATCH,POOL"]
+    assert doc["rules"] == _ENGINE_BUILTIN_DIRECT + ["GEOSITE,cn,DIRECT", "MATCH,POOL"]
     assert [p["name"] for p in doc["proxies"]] == ["hk1"], "the front door is not an engine proxy"
     assert doc["proxy-groups"][0]["name"] == "POOL"
 
@@ -419,7 +430,7 @@ def test_the_wider_matcher_vocabulary_lands_in_engine_grammar():
             }
         }
     )
-    assert _render(table)["rules"] == [
+    assert _render(table)["rules"] == _ENGINE_BUILTIN_DIRECT + [
         "GEOIP,cn,DIRECT",
         "DOMAIN-KEYWORD,ads,local",
         "PROCESS-NAME,chrome.exe,DIRECT",

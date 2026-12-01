@@ -26,7 +26,13 @@ import logging
 
 from typing import MutableMapping
 
-from agent.egress.rules import ENGINE_ONLY_KINDS, Table, _expands_to_env_entries
+from agent.egress.rules import (
+    BUILTIN_DIRECT_NAMES,
+    ENGINE_ONLY_KINDS,
+    LOOPBACK_EXPANSION,
+    Table,
+    _expands_to_env_entries,
+)
 
 _log = logging.getLogger(__name__)
 
@@ -96,6 +102,13 @@ def apply_egress_env(
 
 def _bypass_entries(table: Table) -> list[str]:
     entries: list[str] = []
+    # Built-in, and not sourced from the table: our own listeners are bypassed
+    # whether or not a user rule still says so (rules.BUILTIN_DIRECT_RANGES).  A
+    # child that lacks these hands its call to our gateway — 127.0.0.1:8000 — to
+    # the proxy, which is the empty-body 502 of 2026-12-01 one layer down.
+    for names in LOOPBACK_EXPANSION.values():
+        entries.extend(names)
+    entries.extend(BUILTIN_DIRECT_NAMES)
     for rule in table.rules:
         if rule.via != "direct" or rule.kind in ENGINE_ONLY_KINDS:
             continue

@@ -44,8 +44,17 @@ def test_proxy_env_normalizes_socks_alias(monkeypatch):
     "http_proxy", "https_proxy", "all_proxy",
 ])
 def test_proxy_env_rejects_malformed_port(monkeypatch, key):
+    # The host may already carry the other spellings (a shell that exports
+    # ALL_PROXY, a CI runner that exports HTTP_PROXY).  Clear them first, or the
+    # validator reports whichever name it happens to read first, not ``key``.
+    for other in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY",
+                  "http_proxy", "https_proxy", "all_proxy"):
+        monkeypatch.delenv(other, raising=False)
     monkeypatch.setenv(key, "http://127.0.0.1:6153export")
-    with pytest.raises(RuntimeError, match=rf"Malformed proxy environment variable {key}=.*6153export"):
+    # ``normalize_proxy_env_vars`` folds the lowercase aliases into the uppercase
+    # names before validation, so the reported name is uppercase even when the
+    # malformed value was set through ``http_proxy`` and friends.
+    with pytest.raises(RuntimeError, match=r"Malformed proxy environment variable \w+=.*6153export"):
         _validate_proxy_env_urls()
 
 

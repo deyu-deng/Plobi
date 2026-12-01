@@ -18,6 +18,15 @@ _PROXY = "http://exit.test:8234"
 _TABLE_KEYS = ("HTTPS_PROXY", "HTTP_PROXY", "ALL_PROXY", "NO_PROXY", "no_proxy")
 _PROXIES = {"local": {"url": _PROXY}, "backup": {"url": "socks5://10.9.9.9:1080"}}
 
+#: Loopback is bypassed unconditionally and not sourced from any rule: a child
+#: that hands ``127.0.0.1:8000`` to the exit reproduces the 2026-12-01 empty-body
+#: 502 one layer down (see ``rules.BUILTIN_DIRECT_RANGES``).
+_LOOPBACK_BYPASS = ("127.0.0.1", "::1", "localhost")
+
+
+def _bypass(*direct: str) -> str:
+    return ",".join(sorted({*_LOOPBACK_BYPASS, *direct}))
+
 
 def _table(**egress_keys) -> egress.Table:
     raw = {
@@ -163,7 +172,7 @@ def test_the_reverse_direction_reports_nothing(caplog):
     env: dict[str, str] = {}
     apply_egress_env(env, table)
     assert env["HTTPS_PROXY"] == "http://gw.test:8081"
-    assert env["NO_PROXY"] == "api.github.com"
+    assert env["NO_PROXY"] == _bypass("api.github.com")
 
 
 def test_a_direct_catch_all_with_only_direct_rules_reports_nothing(caplog):
@@ -188,7 +197,7 @@ def test_a_single_exit_is_the_default_and_the_rest_bypass_it():
         ),
     )
     assert env["HTTPS_PROXY"] == "socks5://10.9.9.9:1080"
-    assert env["NO_PROXY"] == "a.test"
+    assert env["NO_PROXY"] == _bypass("a.test")
 
 
 def test_mirrors_reach_tools_that_read_a_registry_variable_and_no_further():
@@ -252,7 +261,7 @@ def test_plobi_subprocess_env_carries_the_projection(home_with_table):
 
     env = plobi_subprocess_env()
     assert env["HTTPS_PROXY"] == _PROXY
-    assert env["NO_PROXY"] == "api.github.com"
+    assert env["NO_PROXY"] == _bypass("api.github.com")
     assert env["npm_config_registry"] == "https://registry.npmmirror.com"
     assert "must-not-survive.test" not in env["NO_PROXY"]
 

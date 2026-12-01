@@ -17,7 +17,7 @@ from urllib.parse import unquote, urlparse
 
 import yaml
 
-from agent.egress.rules import EgressConfigError, Node, Table
+from agent.egress.rules import BUILTIN_DIRECT_RANGES, EgressConfigError, Node, Table
 from agent.egress.winspawn import NO_WINDOW
 
 _SCHEME_TO_TYPE = {"http": "http", "https": "http", "socks5": "socks5", "socks5h": "socks5h"}
@@ -100,7 +100,24 @@ def compile_config(
         groups.append(entry)
 
     rules: list[str] = []
+
+    # Built-in direct ranges go first and are not negotiable with user rules: the
+    # table is a policy for remote destinations, not for this machine's own
+    # listeners (see ``agent.egress.rules.BUILTIN_DIRECT_RANGES``).  Without this
+    # the catch-all node rule swallowed 127.0.0.1:8000, the backend gateway, and
+    # the node answered with an empty-body 502 while the gateway was healthy
+    # (measured on this box 2026-12-01 21:0x).  Emitting them here — rather than
+    # trusting the YAML — is what makes them survive a subscription rewrite.
+    for value in BUILTIN_DIRECT_RANGES:
+        rules.append(_rule_line("cidr", value, "DIRECT"))
+
     for rule in table.rules:
+        # A table that already spells out one of the built-in ranges (the runtime
+        # config on this box carries ``127.0.0.0/8 -> direct`` from the 2026-12-01
+        # hotfix) would otherwise compile the same line twice.  The built-in one
+        # already won by being first, so the user copy is pure noise.
+        if rule.via == "direct" and rule.kind == "cidr" and rule.value in BUILTIN_DIRECT_RANGES:
+            continue
         target = "DIRECT" if rule.via == "direct" else rule.via[len("proxy:") :]
         if target in own_listener:
             raise EgressConfigError(
