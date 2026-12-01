@@ -197,6 +197,24 @@ export function restartsMouthInPlace(level: null | ShellLevel): boolean {
 }
 
 /**
+ * 回到首席那一屏时，要不要把「下一次新聊天去哪」的**显式意图**丢掉。
+ *
+ * `$newChatProfile` 是「用户显式选定的去向」（侧栏点 profile / `+` 新建），
+ * 语义上属于**那一屏**的意图。而它唯一的自动清空点一直只有 New Session 快捷键
+ * ——于是「从侧栏进过一次 L2」之后它就永久黏着那个 profile；回 L1 只换网关
+ * （`$scopeAgent`）不碰它，下一次 `createBackendSessionForSend` 取
+ * `$newChatProfile ?? $scopeAgent` 就取到上一个 Agent ⇒ 会话 `agent_id`＝L2 名、
+ * `cwd`＝那个项目、人设也是它，而 L1 侧栏按 L1 格（`agent_id` 空串）永远捞不到
+ * ⇒ 每次都 `prepareFreshDraftInPlace()`，读作「对话被清空」（2026-12-01 用户报）。
+ *
+ * 纯谓词，好让「换屏要丢掉显式意图」这条**跨屏状态机**能脱离 2499 行的装配组件
+ * 单测——这一族 bug 之前全落在这里，一行测试都没有。
+ */
+export function l1ForgetsNewChatProfile(level: null | ShellLevel): boolean {
+  return level === 'l1'
+}
+
+/**
  * Never use description / model as identity.
  *
  * 2026-11-15：这里原来装着一张内置角色短名表（`agenda` / `agenda-secretary` /

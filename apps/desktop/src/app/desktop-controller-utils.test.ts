@@ -9,6 +9,7 @@ import {
   findKnownOverviewSession,
   findLatestSessionForProfile,
   forgetL1MainSession,
+  l1ForgetsNewChatProfile,
   l2IdentityKey,
   l2NotNavigable,
   pickL1MainSession,
@@ -411,5 +412,19 @@ describe('l2NotNavigable', () => {
     expect(l2NotNavigable({ id: 'aura', navigable: true })).toBe(false)
     expect(l2NotNavigable({ id: 'aura' })).toBe(false)
     expect(l2NotNavigable(undefined)).toBe(false)
+  })
+})
+
+describe('l1ForgetsNewChatProfile', () => {
+  it('回首席 ⇒ 丢掉「下一次新聊天去哪」的显式意图（2026-12-01 会话被记到 Resonote 名下）', () => {
+    expect(l1ForgetsNewChatProfile(shellLevelForPath('/'))).toBe(true)
+    expect(l1ForgetsNewChatProfile(shellLevelForPath('/console'))).toBe(true)
+  })
+  it('还在 L2 ⇒ 别动用户显式选的那一屏的意图', () => {
+    expect(l1ForgetsNewChatProfile(shellLevelForPath('/agent/resonote'))).toBe(false)
+  })
+  it('裸聊（没有首席身份的那条路由）⇒ 不归这段管', () => {
+    expect(l1ForgetsNewChatProfile(shellLevelForPath('/sess_20261201_213552_38e637'))).toBe(false)
+    expect(l1ForgetsNewChatProfile(null)).toBe(false)
   })
 })

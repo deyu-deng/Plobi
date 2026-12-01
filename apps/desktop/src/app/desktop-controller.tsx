@@ -60,7 +60,15 @@ import { $paneOpen, setPaneOpen, togglePane } from '../store/panes'
 import { type PreviewTarget } from '../store/preview'
 import { $dirtyPreviewUrls } from '../store/preview-edit'
 import { $reviewOpen, closeReview, openReview } from '../store/review'
-import { $profiles, $profileScope, $scopeAgent, ensureGatewayProfile, normalizeProfileKey, refreshProfiles } from '../store/scope'
+import {
+  $newChatProfile,
+  $profiles,
+  $profileScope,
+  $scopeAgent,
+  ensureGatewayProfile,
+  normalizeProfileKey,
+  refreshProfiles
+} from '../store/scope'
 import {
   $activeSessionId,
   $agentCwd,
@@ -108,6 +116,7 @@ import { $consoleAgents, refreshConsoleAgents } from './console/store/agents'
 import {
   bindL1GatewayIfMasterExists,
   findKnownOverviewSession,
+  l1ForgetsNewChatProfile,
   l2IdentityKey,
   l2NotNavigable,
   pickL1Mouth,
@@ -1508,6 +1517,19 @@ export function DesktopController() {
         // 回 L1 就离开 Agent 作用域：右栏回到 L1 自己的工作目录（remembered /
         // 配置的默认目录），而不是停在刚才那个 Agent 的文件夹里。
         releaseAgentCwd()
+        // 「下一次新聊天去哪」的显式意图也必须跟着离开 Agent 作用域（2026-12-01
+        // 用户报：回指挥后每条发言都被登记到 Resonote 名下、指挥的对话每次都被
+        // 清成新对话）。`$newChatProfile` 旧语义是「只由用户显式切 profile 写入、
+        // 由 New Session 快捷键清空」——从侧栏进过一次 L2 之后它就永久黏住那个
+        // profile，而回 L1 只换网关（`$scopeAgent`）不碰它。于是
+        // `createBackendSessionForSend` 里 `$newChatProfile ?? $scopeAgent` 取到
+        // 的是上一个 Agent ⇒ 会话 agent_id = L2 名、cwd = 那个项目、人设也是它；
+        // 而回 L1 侧栏按 L1 格（agent_id 空串）捞会话永远捞不到 ⇒ 每次都
+        // `prepareFreshDraftInPlace()`，读作「对话被清空」。清成 null 后回落到
+        // `$scopeAgent`，即刚刚归位好的 L1 home。
+        if (l1ForgetsNewChatProfile(level)) {
+          $newChatProfile.set(null)
+        }
         await refreshConsoleAgents()
 
         if (cancelled) {
