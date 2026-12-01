@@ -24,6 +24,7 @@ import time
 import pytest
 
 from tools import terminal_tool as tt
+from tools.environments.local import _windows_to_msys_path
 from tools.interrupt import (
     set_interrupt,
     is_interrupted,
@@ -44,6 +45,20 @@ def _isolate(tmp_path, monkeypatch):
     yield
     with _lock:
         _interrupted_threads.clear()
+
+
+def _start_command(sentinel) -> str:
+    """Build a command that touches ``sentinel`` then sleeps, so a test can wait
+    for the sentinel as a start barrier.
+
+    The path MUST go through ``_windows_to_msys_path``: every command here runs
+    in Git Bash / MSYS, where a bare ``D:\\Temp\\x`` loses its backslashes to
+    shell escaping and ``touch`` then creates a literal ``D:Temp\\x`` file
+    relative to the cwd — the sentinel never appears and the run litters the
+    repo root.  ``/d/Temp/x`` is what MSYS resolves to the real file.  On POSIX
+    hosts the helper is a no-op.
+    """
+    return f'touch "{_windows_to_msys_path(str(sentinel))}"; sleep 5; echo DONE'
 
 
 def _wait_for_sentinel(sentinel, timeout=10.0):
@@ -94,7 +109,7 @@ def test_approved_command_genuine_interrupt_after_start_still_kills(tmp_path):
 
     def worker():
         holder["result"] = tt.terminal_tool(
-            command=f"touch {sentinel}; sleep 5; echo DONE", force=True
+            command=_start_command(sentinel), force=True
         )
 
     t = threading.Thread(target=worker, daemon=True)
@@ -125,7 +140,7 @@ def test_approved_note_enriched_not_misleading_on_interrupt(monkeypatch, tmp_pat
     holder = {}
 
     def worker():
-        holder["result"] = tt.terminal_tool(command=f"touch {sentinel}; sleep 5; echo DONE")
+        holder["result"] = tt.terminal_tool(command=_start_command(sentinel))
 
     t = threading.Thread(target=worker, daemon=True)
     t.start()

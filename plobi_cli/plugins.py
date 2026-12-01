@@ -55,6 +55,13 @@ from plobi_cli.plugin_capabilities import (
     build_plugin_capabilities,
     capability_grantable,
 )
+from plobi_cli.plugin_packaging import (
+    PLUGIN_HOST_ENGINE,
+    PluginPackagingError,
+    content_hash,
+    engine_requirement_met,
+    verify_package_lock,
+)
 
 
 def get_bundled_plugins_dir() -> Path:
@@ -351,6 +358,9 @@ class PluginManifest:
     # 要用户点一下头才放行（安装时那一次，或运行期手势那一次——规格 §2.4）。
     optional_permissions: List[str] = field(default_factory=list)
     limits: Dict[str, Any] = field(default_factory=dict)
+    # **版本钉**（规格 §2.5）：这个包要哪个版本的宿主（`engines.plobi`）。
+    # 空 ⇒ 不钉（浅档插件照旧能装能跑）；写坏了 ⇒ **那个插件装不上**（fail closed）。
+    engines: Dict[str, Any] = field(default_factory=dict)
     source: str = ""        # "user", "project", or "entrypoint"
     path: Optional[str] = None
     # Plugin kind — see plugins.py module docstring for semantics.
@@ -1769,6 +1779,22 @@ class PluginManager:
             declared_limits: Dict[str, Any] = {}
             if isinstance(raw_limits, dict):
                 declared_limits = raw_limits
+            # **版本钉**（规格 §2.5）：`engines.plobi` —— 这个包要哪个版本的宿主。
+            # 写法坏 ⇒ **这个插件装不上**并说清（fail closed）；宿主版本不够 ⇒ 同样不装。
+            raw_engines = data.get("engines")
+            declared_engines: Dict[str, Any] = {}
+            if isinstance(raw_engines, dict):
+                declared_engines = raw_engines
+            requirement = declared_engines.get(PLUGIN_HOST_ENGINE)
+            if requirement is not None:
+                met, reason = engine_requirement_met(str(requirement))
+                if not met:
+                    logger.warning(
+                        "Plugin %s: %s — not loading this plugin",
+                        key,
+                        reason,
+                    )
+                    return None
             return PluginManifest(
                 name=name,
                 version=str(data.get("version", "")),
@@ -1783,6 +1809,7 @@ class PluginManager:
                 permissions=declared_permissions,
                 optional_permissions=optional_permissions,
                 limits=declared_limits,
+                engines=declared_engines,
                 source=source,
                 path=str(plugin_dir),
                 kind=kind,
@@ -2579,6 +2606,110 @@ def _plugin_entry_config(plugin_key: str) -> Dict[str, Any]:
     return entry if isinstance(entry, dict) else {}
 
 
+# ── 内容钉（规格 §2.5）：钉住**字节**，不认 mtime/size ─────────────────────────
+
+
+def plugin_content_hash(manifest: Any) -> str:
+    """这个插件**此刻**的内容哈希（``sha256:<hex>``）。
+
+    没有目录（入口点插件那种）⇒ 空串（**没东西可钉**）。
+    """
+    path = getattr(manifest, "path", None)
+    if not path:
+        return ""
+    try:
+        return content_hash(Path(path))
+    except PluginPackagingError:
+        return ""
+
+
+def plugin_content_state(manifest: Any, plugin_key: str) -> Dict[str, Any]:
+    """这个插件的**内容钉状态**：现在多少、钉住多少、还对不对得上。
+
+    形状：
+
+    - ``hash``：此刻的内容哈希；
+    - ``pinned``：宿主钉住的那一份（用户点头时钉的）；
+    - ``changed``：**对不上**（字节变了 ⇒ 那份同意不再算数）；
+    - ``reason``：对不上时的一句人话（不满足时为什么）。
+    """
+    current = plugin_content_hash(manifest)
+    pinned = str(_plugin_entry_config(plugin_key).get("content_hash") or "")
+    changed = bool(current and pinned and current != pinned)
+    reason = ""
+    if changed:
+        reason = "这个插件的内容变了，之前的批准不再算数"
+    elif not pinned and current:
+        reason = ""
+    return {
+        "hash": current,
+        "pinned": pinned,
+        "changed": changed,
+        "reason": reason,
+    }
+
+
+def plugin_package_state(manifest: Any) -> Dict[str, Any]:
+    """这个插件的**包锁状态**（它自己那份 ``plobi.lock.json``）。
+
+    没有锁 ⇒ ``{"locked": False, ...}``（这个包没钉过，**不拦**——浅档插件照旧）。
+    锁与字节对不上 ⇒ ``{"locked": True, "consistent": False, "changed": [...]}``。
+    """
+    path = getattr(manifest, "path", None)
+    if not path:
+        return {"locked": False, "consistent": True, "changed": [], "reason": ""}
+    from plobi_cli.plugin_packaging import package_lock_path
+
+    if not package_lock_path(Path(path)).is_file():
+        # 这个包**没钉过** ⇒ 不拦（浅档插件照旧能跑）。
+        return {"locked": False, "consistent": True, "changed": [], "reason": ""}
+    try:
+        consistent, reason, changed = verify_package_lock(Path(path))
+    except PluginPackagingError as exc:
+        return {
+            "locked": True,
+            "consistent": False,
+            "changed": [],
+            "reason": str(exc),
+        }
+    return {
+        "locked": True,
+        "consistent": consistent,
+        "changed": changed,
+        "reason": "" if consistent else reason,
+    }
+
+
+def pin_plugin_content(plugin_key: str, manifest: Any = None) -> Dict[str, Any]:
+    """把**此刻**的内容哈希钉进配置（用户点头那一下顺手钉）。
+
+    钉住的是**字节**⇒ 后来字节变了 ⇒ 对不上 ⇒ 那份同意不再算数。
+    """
+    from plobi_cli.config import read_raw_config, save_config
+
+    if manifest is None:
+        manager = get_plugin_manager()
+        for loaded in getattr(manager, "_plugins", {}).values():
+            candidate = getattr(loaded, "manifest", None)
+            if candidate is not None and (
+                getattr(candidate, "key", "") or getattr(candidate, "name", "")
+            ) == plugin_key:
+                manifest = candidate
+                break
+
+    current = plugin_content_hash(manifest)
+    if not current:
+        return {"plugin": plugin_key, "content_hash": "", "pinned": False}
+
+    raw = read_raw_config()
+    entries = raw.setdefault("plugins", {}).setdefault("entries", {})
+    plugin_entry = entries.setdefault(plugin_key, {})
+    plugin_entry["content_hash"] = current
+    save_config(raw)
+
+    return {"plugin": plugin_key, "content_hash": current, "pinned": True}
+
+
 def plugin_capability_grants(
     plugin_key: str,
     declared: Sequence[str],
@@ -2587,13 +2718,15 @@ def plugin_capability_grants(
 ) -> Dict[str, bool]:
     """这个插件每项能力**放不放行**（规格 §2.4 的同意口径）。
 
-    规矩四条（**撤销优先，用户的同意也造不出边界**）：
+    规矩五条（**撤销优先，用户的同意也造不出边界**）：
 
     1. **没边界 ⇒ 不放行**（``capability_grantable``：缺 ``net.hosts``／``fs.paths`` 就没给）——
        用户点头也不能造出一条边界来；
     2. **用户撤销过 ⇒ 不放行**（``revoked_capabilities``）；
     3. **可选的那几项 ⇒ 默认不放行**，要用户点一下头（``granted_capabilities``）；
-    4. **必需的那几项 ⇒ 装上即放行**（那就是「安装时给最小必需集」）。
+    4. **必需的那几项 ⇒ 装上即放行**（那就是「安装时给最小必需集」）；
+    5. **字节变了 ⇒ 那份同意不再算数**（规格 §2.5 的内容钉：宿主钉过的那份哈希与
+       此刻的字节对不上 ⇒ **一律不放行**，要重新点一次头才回来）。
 
     ⇒ 可选能力**必须也是声明过的**（闭集）⇒ 用户放行一个**没声明**的能力是不可能的
     （那要改 manifest ⇒ 装新版 ⇒ 重新走一次同意）。
@@ -2607,9 +2740,14 @@ def plugin_capability_grants(
     }
     optional_set = {str(item) for item in optional}
 
+    # 字节变了 ⇒ 那份同意不再算数（内容钉；规格 §2.5）。
+    changed = _plugin_content_changed(plugin_key)
+
     out: Dict[str, bool] = {}
     for name in list(declared) + list(optional):
         if not capability_grantable(name, limits):
+            out[name] = False
+        elif changed:
             out[name] = False
         elif name in revoked:
             out[name] = False
@@ -2619,6 +2757,27 @@ def plugin_capability_grants(
             out[name] = True
 
     return out
+
+
+def _plugin_content_changed(plugin_key: str) -> bool:
+    """这个插件的字节**还对不对得上**宿主钉住的那一份？
+
+    对不上 ⇒ **那份同意不再算数**（规格 §2.5）。没钉过（第一次见这个插件）⇒
+    还没到「钉」那一步 ⇒ 不算变了（等它点头时钉）。
+    """
+    try:
+        manager = get_plugin_manager()
+    except Exception:
+        return False
+    for loaded in getattr(manager, "_plugins", {}).values():
+        candidate = getattr(loaded, "manifest", None)
+        if candidate is None:
+            continue
+        if (getattr(candidate, "key", "") or getattr(candidate, "name", "")) != plugin_key:
+            continue
+        state = plugin_content_state(candidate, plugin_key)
+        return bool(state.get("changed"))
+    return False
 
 
 def set_plugin_capability_grant(
@@ -2668,12 +2827,18 @@ def set_plugin_capability_grant(
     plugin_entry = entries.setdefault(plugin_key, {})
     plugin_entry["granted_capabilities"] = sorted(granted_set)
     plugin_entry["revoked_capabilities"] = sorted(revoked_set)
+    # **点一下头 ⇒ 把此刻的字节钉住**（规格 §2.5）：这一票是给**这些字节**投的。
+    # 后来字节变了 ⇒ 对不上 ⇒ 那份同意自动不再算数（要再点一次）。
+    current_hash = plugin_content_hash(manifest)
+    if current_hash:
+        plugin_entry["content_hash"] = current_hash
     save_config(raw)
 
     return {
         "plugin": plugin_key,
         "capability": capability,
         "granted": granted,
+        "content_hash": current_hash,
     }
 
 
@@ -2701,6 +2866,8 @@ def get_plugin_capabilities() -> List[Dict[str, Any]]:
         limits = dict(getattr(manifest, "limits", {}) or {})
         grants = plugin_capability_grants(key, declared, optional, limits)
         entry = _plugin_entry_config(key)
+        content = plugin_content_state(manifest, key)
+        package = plugin_package_state(manifest)
 
         out.append(
             {
@@ -2711,7 +2878,7 @@ def get_plugin_capabilities() -> List[Dict[str, Any]]:
                 "optional_permissions": optional,
                 "limits": limits,
                 # 有效放行（规格 §2.4）：必需的那几项装上即放行；可选的**要用户点头**；
-                # 用户撤销过的那几项**立刻不放行**。
+                # 用户撤销过的那几项**立刻不放行**；**字节变了 ⇒ 一律不放行**（§2.5）。
                 "granted": {name: bool(grants.get(name)) for name in declared + optional},
                 "revoked": sorted(
                     str(item)
@@ -2724,6 +2891,14 @@ def get_plugin_capabilities() -> List[Dict[str, Any]]:
                     for name in declared + optional
                     if not capability_grantable(name, limits)
                 ],
+                # **版本钉**（规格 §2.5）：这个包要哪个版本的宿主（空 ⇒ 没钉）。
+                "engine_requirement": str(
+                    (getattr(manifest, "engines", {}) or {}).get(PLUGIN_HOST_ENGINE) or ""
+                ),
+                # **内容钉**（规格 §2.5）：此刻多少、钉住多少、还对不对得上。
+                "content": content,
+                # 它自己那份包锁对不对得上。
+                "package": package,
             }
         )
 

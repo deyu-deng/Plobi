@@ -39,6 +39,55 @@ logger = logging.getLogger(__name__)
 # every time. Cleared automatically when the file changes (different mtime).
 _CONFIG_PARSE_WARNED: set = set()
 
+# Read failures that mean "the file is momentarily unreadable", NOT "the YAML
+# is broken". ``EINVAL`` (errno 22) is the one users actually hit on Windows:
+# while another process is mid-replace / mid-rename on config.yaml, the read
+# comes back as ERROR_INVALID_PARAMETER (87) and Python surfaces it as
+# ``OSError: [Errno 22] Invalid argument``. Treating that as a parse failure
+# produced two wrong things at once — a ``config.yaml.corrupt.<ts>.bak`` copy
+# of a perfectly good file, and a "Fix the YAML and restart" warning that sent
+# the user hunting a syntax error that did not exist. Both are gone now: these
+# errnos get a bounded retry first, and if they persist they are reported as
+# an I/O problem without snapshotting the file.
+_TRANSIENT_CONFIG_READ_ERRNOS = frozenset({11, 12, 13, 22, 32, 33})
+_TRANSIENT_CONFIG_READ_WINERRORS = frozenset({5, 19, 32, 33, 87, 1450})
+_CONFIG_READ_RETRY_DELAYS_S: Tuple[float, ...] = (0.02, 0.06, 0.15)
+
+
+def _is_transient_config_read_error(exc: BaseException) -> bool:
+    """True when ``exc`` is a momentary file-read failure, not a YAML error."""
+    if not isinstance(exc, OSError):
+        return False
+    if getattr(exc, "errno", None) in _TRANSIENT_CONFIG_READ_ERRNOS:
+        return True
+    return getattr(exc, "winerror", None) in _TRANSIENT_CONFIG_READ_WINERRORS
+
+
+def _read_config_document(config_path: Path) -> Any:
+    """Open and parse ``config_path``, retrying transient read failures.
+
+    Returns the parsed document (possibly ``None``/``{}`` for an empty file).
+    Non-transient errors — including ``FileNotFoundError`` — propagate on the
+    first attempt so callers keep their existing missing-file behaviour. A
+    transient error is retried up to ``len(_CONFIG_READ_RETRY_DELAYS_S)`` times
+    before being raised, so a rename window of a few hundred milliseconds can
+    never cost the user their config.
+    """
+    attempts = len(_CONFIG_READ_RETRY_DELAYS_S) + 1
+    last_exc: Optional[BaseException] = None
+    for attempt in range(attempts):
+        if attempt:
+            time.sleep(_CONFIG_READ_RETRY_DELAYS_S[attempt - 1])
+        try:
+            with open(config_path, encoding="utf-8") as f:
+                return fast_safe_load(f)
+        except OSError as exc:
+            if not _is_transient_config_read_error(exc):
+                raise
+            last_exc = exc
+    assert last_exc is not None
+    raise last_exc
+
 
 def _backup_corrupt_config(config_path: Path) -> Optional[Path]:
     """Preserve a corrupted ``config.yaml`` by copying it to a timestamped ``.bak``.
@@ -119,18 +168,47 @@ def _warn_config_parse_failure(
     the previously loaded config — see the codex#31188 port in
     ``_load_config_impl``).
     """
-    try:
-        st = config_path.stat()
-        key = (str(config_path), st.st_mtime_ns, st.st_size)
-    except OSError:
-        key = (str(config_path), 0, 0)
+    is_io_error = isinstance(exc, OSError)
+    if is_io_error:
+        # The bytes on disk were never parsed: there is no corruption to
+        # snapshot and no YAML to fix. Dedup on the errno shape instead of the
+        # file signature (a streak of failed reads keeps mtime/size constant,
+        # so the signature key would collapse them into one — which is fine —
+        # but a *different* errno deserves its own line).
+        key = (
+            str(config_path),
+            "io",
+            getattr(exc, "errno", None),
+            getattr(exc, "winerror", None),
+        )
+    else:
+        try:
+            st = config_path.stat()
+            key = (str(config_path), st.st_mtime_ns, st.st_size)
+        except OSError:
+            key = (str(config_path), 0, 0)
     if key in _CONFIG_PARSE_WARNED:
         return
     _CONFIG_PARSE_WARNED.add(key)
 
-    backup_path = _backup_corrupt_config(config_path)
+    backup_path = None if is_io_error else _backup_corrupt_config(config_path)
 
-    if fallback == "last-known-good":
+    if is_io_error:
+        if fallback == "last-known-good":
+            msg = (
+                f"Failed to read {config_path}: {exc}. This is a file-level I/O "
+                f"error (another process holding or replacing the file?), not a "
+                f"YAML syntax error — config.yaml is left untouched. Keeping the "
+                f"previously loaded config for this process."
+            )
+        else:
+            msg = (
+                f"Failed to read {config_path}: {exc}. This is a file-level I/O "
+                f"error (another process holding or replacing the file?), not a "
+                f"YAML syntax error — config.yaml is left untouched. Falling back "
+                f"to default config for this load."
+            )
+    elif fallback == "last-known-good":
         msg = (
             f"Failed to parse {config_path}: {exc}. "
             f"Keeping the previously loaded config for this process — "
@@ -5588,8 +5666,7 @@ def check_config_version() -> Tuple[int, int]:
         return latest, latest
 
     try:
-        with open(config_path, encoding="utf-8") as f:
-            config = fast_safe_load(f) or {}
+        config = _read_config_document(config_path) or {}
     except Exception as e:
         # Invalid YAML needs a parse warning, not an automatic schema rewrite
         # that could replace the user's broken file with defaults.
@@ -7399,8 +7476,7 @@ def _load_config_impl(*, want_deepcopy: bool) -> Dict[str, Any]:
 
         if user_sig is not None:
             try:
-                with open(config_path, encoding="utf-8") as f:
-                    user_config = fast_safe_load(f) or {}
+                user_config = _read_config_document(config_path) or {}
 
                 if "max_turns" in user_config:
                     agent_user_config = dict(user_config.get("agent") or {})

@@ -329,7 +329,13 @@ async def handle_ws(ws: Any) -> None:
         if not ready_ok:
             disconnect_reason = "ready_send_failed"
             send_failures += 1
-            _log.error("ws ready frame send failed peer=%s", peer)
+            # 失败原因（含异常类型）已经由 _safe_send 那条
+            # `ws send failed peer=... error_type=...` 记下了；这里再喊一条不带
+            # 原因的 ERROR，只是同一件事说两遍。而且对端在 ready 帧之前就走人，
+            # 是客户端行为（预连接探测、页面刷新打断——11-18 07:48 那批 8 次就是
+            # 同一秒里的一串探测连接），不是本端故障：连接结束时的
+            # `ws closed ... reason=ready_send_failed` 仍把这笔账记着。
+            _log.debug("ws ready frame send failed peer=%s", peer)
             return
 
         while True:

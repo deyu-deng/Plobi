@@ -1367,8 +1367,19 @@ def _build_stack_hint(session: dict) -> str:
     # 补齐——否则这条提示永远只是把读者送回"网络问题"这个错误答案。
     project_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__))) + os.sep
     frames = traceback.extract_stack(frame)
-    own = [f for f in frames if os.path.abspath(f.filename).startswith(project_root)]
-    picked = (own or frames)[-6:]
+    own_idx = [
+        i for i, f in enumerate(frames)
+        if os.path.abspath(f.filename).startswith(project_root)
+    ]
+    if own_idx:
+        # 2026-11-30：只留项目帧又走到了另一个极端——读者看到的是"谁发起的"，
+        # 看不到"停在库里的哪一层"。两半都要：最后 3 个项目帧 + 尾部 3 帧
+        # （通常是 httpx/httpcore/socket 的当前 read），中间重复的库帧略过，
+        # 这样一句话同时回答"谁发起"和"卡在哪种调用"。
+        keep = set(own_idx[-3:]) | set(range(max(0, len(frames) - 3), len(frames)))
+        picked = [frames[i] for i in sorted(keep)][-6:]
+    else:
+        picked = frames[-6:]
     where = " ← ".join(f"{f.filename.split(os.sep)[-1]}:{f.lineno} {f.name}" for f in picked)
     return f"（卡在：{where}）"[:600]
 

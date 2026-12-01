@@ -79,6 +79,60 @@ def _plugins_dir() -> Path:
     return plugins
 
 
+def cmd_pack(directory: str) -> None:
+    """``plobi plugins pack <dir>`` —— **钉住**这个插件包（规格 §2.5）。
+
+    **只发不编**：这条命令**不跑任何构建**（不 npm／vite／pip）——产物由插件作者
+    自己构建好随包发来；宿主只做两件事：① 校验形态（manifest 得有
+    ``engines.plobi`` 这一根版本钉）；② 写下**内容钉**（``plobi.lock.json``，
+    按字节算，不碰 mtime/size）。
+
+    装上以后，宿主会拿包里的锁跟**此刻的字节**对账 ⇒ 改了一个字节就认得出。
+    """
+    from rich.console import Console
+
+    from plobi_cli.plugin_packaging import PluginPackagingError, write_package_lock
+
+    console = Console()
+    target = Path(directory).expanduser()
+    if not target.is_dir():
+        console.print(f"[red]这个目录不在：[/red]{target}")
+        sys.exit(1)
+
+    try:
+        lock = write_package_lock(target)
+    except PluginPackagingError as exc:
+        console.print(f"[red]这个包钉不住：[/red]{exc}")
+        sys.exit(1)
+
+    console.print(
+        f"[green]钉住了[/green] {lock.get('name') or target.name} "
+        f"{lock.get('version') or ''}".strip()
+    )
+    console.print(f"  版本钉：Plobi {lock['engines']['plobi']}")
+    console.print(f"  内容钉：{lock['content_hash'][:19]}…")
+    console.print("[dim]产物由插件作者自己构建；宿主只发不编。[/dim]")
+
+
+def _check_package_engine(manifest: dict, plugin_name: str) -> None:
+    """装之前先核**版本钉**（规格 §2.5）：宿主版本不够 ⇒ **挡住并说清**。
+
+    不自动降级、不偷偷装老版本——只说清「要哪个版本、这台是哪个」。
+    """
+    from plobi_cli.plugin_packaging import PluginPackagingError, engine_requirement_met
+
+    engines = manifest.get("engines")
+    if not isinstance(engines, dict):
+        return
+    requirement = str(engines.get("plobi") or "").strip()
+    if not requirement:
+        return
+    met, reason = engine_requirement_met(requirement)
+    if met:
+        return
+    raise PluginOperationError(f"Plugin '{plugin_name}' {reason}")
+
+
 def _sanitize_plugin_name(
     name: str,
     plugins_dir: Path,
@@ -498,6 +552,9 @@ def _install_plugin_core(identifier: str, *, force: bool) -> tuple[Path, dict, s
         plugin_name = manifest.get("name") or (
             subdir.rstrip("/").rsplit("/", 1)[-1] if subdir else _repo_name_from_url(git_url)
         )
+
+        # **版本钉**（规格 §2.5）：宿主版本不够 ⇒ **挡住并说清**（不自动降级）。
+        _check_package_engine(manifest, str(plugin_name))
 
         try:
             target = _sanitize_plugin_name(plugin_name, plugins_dir)
@@ -2032,8 +2089,10 @@ def plugins_command(args) -> None:
         cmd_enable(args.name, allow_tool_override=allow_override)
     elif action == "disable":
         cmd_disable(args.name)
-    elif action in {"list", "ls"}:
+    elif action == "list" or action == "ls":
         cmd_list(args)
+    elif action == "pack":
+        cmd_pack(getattr(args, "directory", "") or "")
     elif action is None:
         cmd_toggle()
     else:

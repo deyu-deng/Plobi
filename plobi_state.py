@@ -225,6 +225,45 @@ _FTS_TRIGGERS = (
 )
 
 
+class StateDBUnavailable(RuntimeError):
+    """state.db could not be opened for a file-level, non-corruption reason.
+
+    Distinguishes "the database file is momentarily unreachable" (an antivirus
+    scanner holding the handle, a competing process mid-checkpoint, the volume
+    briefly dropping) from "the schema is malformed" (which has its own repair
+    path). Carries the path and the underlying sqlite error so HTTP/CLI callers
+    can return a 503-shaped error instead of leaking a bare
+    ``sqlite3.OperationalError: disk I/O error`` into a traceback that says
+    nothing about which database or why.
+    """
+
+    def __init__(self, message: str, *, db_path: Any = None, cause: Any = None):
+        super().__init__(message)
+        self.db_path = db_path
+        self.cause = cause
+
+
+# sqlite reports every one of these as OperationalError with a prose message and
+# no errno, so message matching is the only handle we get. They are all
+# *transient*: retrying shortly after usually succeeds.
+_TRANSIENT_STATE_OPEN_MARKERS = (
+    "disk i/o error",
+    "database is locked",
+    "unable to open database file",
+    "attempt to write a readonly database",
+)
+
+
+def _is_transient_state_open_error(exc: BaseException) -> bool:
+    """True when ``exc`` looks like a momentary state.db open failure."""
+    if isinstance(exc, StateDBUnavailable):
+        return False
+    if not isinstance(exc, sqlite3.OperationalError):
+        return False
+    msg = str(exc).lower()
+    return any(marker in msg for marker in _TRANSIENT_STATE_OPEN_MARKERS)
+
+
 def _set_last_init_error(msg: Optional[str]) -> None:
     """Record (or clear) the most recent state.db init failure.
 
@@ -988,6 +1027,15 @@ class SessionDB:
     # merge cost is amortised far below the checkpoint cadence.
     _OPTIMIZE_EVERY_N_WRITES = 1000
 
+    # ── Open/retry budget for transient file-level open failures ──
+    # sqlite raises "disk I/O error" / "unable to open database file" for
+    # momentary handle problems too (a scanner holding the file, another
+    # process mid-checkpoint, the volume briefly away). Retrying within ~0.25s
+    # covers those windows without making a genuinely broken volume hang the
+    # caller for long. Must stay len(_OPEN_RETRY_DELAYS_S) == MAX-1.
+    _OPEN_MAX_RETRIES = 3
+    _OPEN_RETRY_DELAYS_S = (0.05, 0.20)
+
     def __init__(self, db_path: Path = None, read_only: bool = False):
         # 默认路径**每次现算**而不是吃模块常量 DEFAULT_DB_PATH：后者把
         # PLOBI_STATE_HOME / PLOBI_HOME 钉在模块加载那一刻，conftest 的
@@ -1041,8 +1089,52 @@ class SessionDB:
                 self._conn.execute("PRAGMA foreign_keys=ON")
                 self._init_schema()
 
+            def _connect_with_retry() -> None:
+                """Open + init, retrying *transient* file-level failures.
+
+                The malformed-schema class already had a repair path; the
+                "handle temporarily unavailable" class did not — it escaped as a
+                bare ``sqlite3.OperationalError`` and turned every
+                ``/api/sessions/*`` call into an ASGI 500 with no hint about
+                which DB or why (7x disk I/O + 2x unable-to-open, 11-24~11-28).
+                Retry briefly, then raise StateDBUnavailable so HTTP callers can
+                answer 503 and the session list degrades instead of blowing up.
+                """
+                last_exc: Optional[sqlite3.OperationalError] = None
+                for attempt in range(self._OPEN_MAX_RETRIES):
+                    try:
+                        _connect_and_init()
+                        return
+                    except sqlite3.OperationalError as exc:
+                        if not _is_transient_state_open_error(exc):
+                            raise
+                        last_exc = exc
+                        try:
+                            if self._conn is not None:
+                                self._conn.close()
+                        except Exception:
+                            pass
+                        self._conn = None
+                        if attempt + 1 >= self._OPEN_MAX_RETRIES:
+                            break
+                        delay = self._OPEN_RETRY_DELAYS_S[attempt]
+                        logger.warning(
+                            "state.db open failed at %s (%s) — retry %d/%d in %.2fs",
+                            self.db_path,
+                            exc,
+                            attempt + 1,
+                            self._OPEN_MAX_RETRIES - 1,
+                            delay,
+                        )
+                        time.sleep(delay)
+                raise StateDBUnavailable(
+                    f"state.db unavailable at {self.db_path}: {last_exc}",
+                    db_path=self.db_path,
+                    cause=last_exc,
+                ) from last_exc
+
             try:
-                _connect_and_init()
+                _connect_with_retry()
             except sqlite3.DatabaseError as exc:
                 # The malformed-schema class (e.g. a duplicate sqlite_master
                 # row for messages_fts) fails on the very first statement —
@@ -1065,7 +1157,7 @@ class SessionDB:
                 report = repair_state_db_schema(self.db_path)
                 if not report.get("repaired"):
                     raise
-                _connect_and_init()
+                _connect_with_retry()
         except Exception as exc:
             # Capture the cause so /resume and friends can surface WHY the
             # session DB is unavailable instead of a bare "Session database

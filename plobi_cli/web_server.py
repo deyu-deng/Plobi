@@ -10598,6 +10598,41 @@ def _agent_toggle_blacklist(entry, field: str, name: str, enabled: bool):
     return updated
 
 
+def _describe_gil_candidate_threads(max_hops: int = 4) -> str:
+    """Snapshot where the *other* threads are, for loop-stall attribution.
+
+    "event loop stalled 7.5s (GIL pressure suspected)" tells you the loop was
+    blocked but not by whom — 253 such lines accumulated between 11-08 and
+    11-30 with no way to name the culprit. This walks every other thread's
+    current frame (``sys._current_frames()``, read-only, no thread state
+    touched) and renders the top few hops, so the next stall log ends with
+    something actionable like
+    ``tid=8128 agent_turn.py:412(_run_turn) <- threading.py:359(wait)``.
+
+    Only called while already stalled, so its cost is paid on the pathological
+    path rather than on the happy path.
+    """
+    me = threading.get_ident()
+    described: List[str] = []
+    try:
+        frames = sys._current_frames()
+    except Exception:  # pragma: no cover - defensive
+        return "unavailable"
+    for tid, frame in frames.items():
+        if tid == me:
+            continue
+        hops: List[str] = []
+        while frame is not None and len(hops) < max_hops:
+            hops.append(
+                f"{Path(frame.f_code.co_filename).name}:"
+                f"{frame.f_lineno}({frame.f_code.co_name})"
+            )
+            frame = frame.f_back
+        if hops:
+            described.append(f"tid={tid} " + " <- ".join(hops))
+    return " | ".join(described) if described else "no other threads"
+
+
 def _open_session_db_for_profile(profile: Optional[str]):
     """Open the single session ledger (裁定 180 / 缺口 B).
 
@@ -10605,9 +10640,23 @@ def _open_session_db_for_profile(profile: Optional[str]):
     不再选库——调用方要「这个 Agent 的」视图时用 :func:`_agent_id_for_profile`
     把家名换成名册 name，交给各查询方法的 ``agent_id`` 参数做行级过滤。
     按 id 读详情 / 删除 / 恢复更是直接全库查（session id 全局唯一），严格更对。
+
+    瞬时打不开（"disk I/O error" / "unable to open database file"，11-24~11-28
+    共 9 次）由 :class:`plobi_state.StateDBUnavailable` 区分出来，这里转成 503：
+    前端拿到的是"会话库暂不可用，稍后重试"，而不是一个不带库名的 ASGI 500。
     """
-    from plobi_state import SessionDB
-    return SessionDB()
+    from plobi_state import SessionDB, StateDBUnavailable
+
+    try:
+        return SessionDB()
+    except StateDBUnavailable as exc:
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                "Session store is temporarily unavailable "
+                f"({exc.__class__.__name__}); retry shortly."
+            ),
+        ) from exc
 
 
 @app.get("/api/sessions/{session_id}")
@@ -11301,19 +11350,27 @@ def _scope_name_for_read(profile: Optional[str]) -> str:
 
 
 def _session_owner(s: dict, roster_names: set[str]) -> str:
-    """会话行的归属键归一：名册 name 原样，空串＝L1；孤儿归属降级成 L1 并喊一次。
+    """会话行的归属键归一：名册 name 原样，空串＝L1；孤儿归属降级成 L1 并记一次。
 
     Batch 2a §3 的防御：库里的归属键应当恒是名册 name 或空串，但「应当」不是
     保证——名册行被删、旧库被拷进来都会留下孤儿归属。这时按 **L1** 处理并留
-    一行 warning（同一个值只喊一次，免得刷穿日志），不许静默把它挂到一个已经
+    一行记录（同一个值只记一次，免得刷穿日志），不许静默把它挂到一个已经
     不存在的 Agent 上，也不许拿它去猜另一个名字。
+
+    2026-11-30：这条从 WARNING 降到 INFO。名册行被删之后留孤儿归属是**已知且
+    无害**的兼容路径，不是故障——降级本身干得对，被降级的会话照常能用。而进程
+    一重启 ``_unknown_agent_owner_warned`` 就空了，于是一个 11-25 就删掉的 Agent
+    在 11-28 / 11-29 每次开机都再喊一遍 WARNING（实测 nuandong / nsep 各三次），
+    读日志的人会以为它每次开机都在出事。真要动手的人看的是宿主信息，不需要
+    WARNING 这个重量级标签，所以消息里直接给出可操作的那句话。
     """
     owner = str(s.get("agent_id") or "").strip()
     if owner and owner not in roster_names:
         if owner not in _unknown_agent_owner_warned:
             _unknown_agent_owner_warned.add(owner)
-            _log.warning(
-                "session %s carries agent_id=%r which is not in the roster; treating it as L1",
+            _log.info(
+                "session %s carries agent_id=%r which is no longer in the roster; "
+                "showing it as L1 (recreate that Agent to reattach it, or delete the session)",
                 s.get("id"),
                 owner,
             )
@@ -19037,16 +19094,29 @@ def start_server(
             # nothing to cancel on shutdown.
             _hb_interval = 2.0
             _hb_stall_threshold = 5.0
+            # 一次 GIL 风暴会连续触发几十个心跳 tick（实测 11-08~11-30 共 253 条
+            # stalled 记录，密集时一分钟十几条），日志只能看出"又卡了"，看不出
+            # 是谁卡的。两处收口：同一波 stall 60s 内只留一条 WARNING，其余降
+            # 级 debug；同时把当时**其它线程的栈**采下来，直接点名持 GIL 的人。
+            _hb_stall_log_interval = 60.0
+            _last_stall_log = 0.0
             _hb_loop = asyncio.get_running_loop()
 
             def _loop_heartbeat(expected: float) -> None:
+                nonlocal _last_stall_log
                 now = _hb_loop.time()
                 drift = now - expected
                 if drift > _hb_stall_threshold:
-                    _log.warning(
-                        "event loop stalled %.1fs (GIL pressure suspected)",
-                        drift,
-                    )
+                    if now - _last_stall_log >= _hb_stall_log_interval:
+                        _last_stall_log = now
+                        _log.warning(
+                            "event loop stalled %.1fs (GIL pressure suspected) — "
+                            "other threads: %s",
+                            drift,
+                            _describe_gil_candidate_threads(),
+                        )
+                    else:
+                        _log.debug("event loop stalled %.1fs (repeat, muted)", drift)
                 _hb_loop.call_later(
                     _hb_interval, _loop_heartbeat, now + _hb_interval
                 )

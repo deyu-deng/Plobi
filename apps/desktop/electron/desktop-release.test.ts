@@ -583,6 +583,51 @@ test('the update helper writes a heartbeat as its very first output', () => {
   })
 })
 
+test('the windows helper is written with CRLF, not bare LF', () => {
+  // 0.3.5 那次「包下载好了却卡在安装」的根因：helper 是纯 LF 的 .cmd。
+  // cmd.exe 按 CRLF 切行，`set "PLOBI_LOG=..."` 会和紧跟的中文 rem 注释被读成
+  // 一行残片：变量没设上，之后每条 `>> "%PLOBI_LOG%"` 都变成一个不存在的命令。
+  // 脚本"跑"了（进程还在，pid 检查全绿），安装器却一次也没被调用，日志里
+  // 连心跳都没有。这条断言就是为了别再退回去。
+  const helper = writeHelperForTest()
+  try {
+    const text = fs.readFileSync(helper, 'utf8')
+    const lf = (text.match(/\n/g) ?? []).length
+    const crlf = (text.match(/\r\n/g) ?? []).length
+    assert.ok(lf > 0, 'sanity: the helper has lines')
+    assert.equal(lf, crlf, 'every newline in the .cmd must be CRLF')
+    assert.ok(!/(^|[^\r])\n/.test(text), 'a bare LF in a .cmd is exactly what breaks cmd.exe parsing')
+  } finally {
+    try {
+      fs.unlinkSync(helper)
+    } catch {
+      /* already gone */
+    }
+  }
+})
+
+test('the posix helper keeps plain LF (a CRLF shebang would not run)', () => {
+  const helper = writeUpdateHelper({
+    installerPath: '/tmp/Plobi-0.3.2.dmg',
+    installDir: '/Applications/Plobi.app',
+    appPath: '/Applications/Plobi.app/Contents/MacOS/Plobi',
+    plobiHome: '/Users/turtlelet/Plobi',
+    tag: 'v0.3.2',
+    platform: 'darwin'
+  })
+  try {
+    const text = fs.readFileSync(helper, 'utf8')
+    assert.ok(!text.includes('\r'), 'a .sh must not carry \\r: the shebang and variable names would break')
+    assert.ok(text.startsWith('#!/bin/sh\n'))
+  } finally {
+    try {
+      fs.unlinkSync(helper)
+    } catch {
+      /* already gone */
+    }
+  }
+})
+
 test('the update helper waits for the shell install to land before picking 2a or 2b', () => {
   withHelper((text) => {
     const installAt = text.indexOf('/S /D=')

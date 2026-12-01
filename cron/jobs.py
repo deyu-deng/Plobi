@@ -123,10 +123,32 @@ def _current_cron_store() -> _CronStorePaths:
     return _CronStorePaths(CRON_DIR, JOBS_FILE, OUTPUT_DIR)
 
 
+def _resolve_store_dir(path: Union[str, Path]) -> Path:
+    """把存储目录规整成绝对路径；``Path.resolve()`` 失败时退回 ``abspath``。
+
+    Windows 上 ``resolve()``（即 ``os.path.realpath``）要过一遍句柄，句柄／paged pool
+    紧张时会抛 ``OSError [WinError 1450] 系统资源不足``。列排程只是要一个落点，不该
+    因为一次瞬时资源不足把整批 profile 的作业列表打成异常（2026-11-30 那批
+    ``_list_cron_jobs_sync`` 逐个失败就是这么来的）。退回 ``abspath`` 得到的仍是可用的
+    绝对路径，代价只是没解析符号链接——比抛异常合适。
+    """
+    expanded = Path(path).expanduser()
+    try:
+        return expanded.resolve()
+    except OSError as exc:
+        logger.warning(
+            "cron store dir resolve failed for %s (%s: %s); falling back to abspath",
+            expanded,
+            type(exc).__name__,
+            exc,
+        )
+        return Path(os.path.abspath(str(expanded)))
+
+
 @contextlib.contextmanager
 def use_cron_store(home: Union[str, Path]):
     """Route cron storage to ``home`` without mutating process globals."""
-    cron_dir = Path(home).expanduser().resolve() / "cron"
+    cron_dir = _resolve_store_dir(home) / "cron"
     token = _cron_store_override.set(
         _CronStorePaths(
             cron_dir=cron_dir,
@@ -149,7 +171,7 @@ def use_cron_store_dir(cron_dir: Union[str, Path]):
     ``<cron>/agents/<slug>/``（用户 10-27 拍板：排程的落点住在共享根下、按名册行分一份），
     那一层不是「家」，所以不能靠 home + ``/cron`` 凑出来。
     """
-    resolved = Path(cron_dir).expanduser().resolve()
+    resolved = _resolve_store_dir(cron_dir)
     token = _cron_store_override.set(
         _CronStorePaths(
             cron_dir=resolved,

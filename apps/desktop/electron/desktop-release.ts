@@ -720,6 +720,15 @@ export function isCompleteDownload(actualSize: number, expectedSize: number): bo
 }
 
 /**
+ * helper 的日志落点。**导出**是为了让主进程和 helper 认同一份路径：
+ * 判活不能只看 pid（见 main.ts 的 waitForHelperLiveness），得去这份日志里
+ * 找首行心跳，两边各算各的路径迟早对不上。
+ */
+export function resolveUpdateHelperLogPath(): string {
+  return path.join(os.tmpdir(), 'plobi-desktop-update.log')
+}
+
+/**
  * The helper that does the actual work AFTER this app has quit:
  *
  *   0. wait until this app is really gone -- its files are locked until
@@ -756,7 +765,7 @@ export function writeUpdateHelper(opts: {
   const platform = opts.platform ?? process.platform
   const isWindows = platform === 'win32'
   const isMac = platform === 'darwin'
-  const logPath = opts.logPath || path.join(os.tmpdir(), 'plobi-desktop-update.log')
+  const logPath = opts.logPath || resolveUpdateHelperLogPath()
   // The helper's paths belong to the platform it will RUN on, which is not
   // necessarily the one writing it (tests, a cross-build). `path.win32` keeps
   // the separators honest instead of emitting `D:\Software\Plobi/resources`.
@@ -995,7 +1004,15 @@ export function writeUpdateHelper(opts: {
   }
 
   const helperPath = path.join(os.tmpdir(), `plobi-desktop-update-${Date.now()}.${isWindows ? 'cmd' : 'sh'}`)
-  fs.writeFileSync(helperPath, lines.join('\n') + '\n', 'utf8')
+  // 换行必须按**helper 将要运行的那个平台**来定，不能一律 `\n`：
+  // cmd.exe 是按 CRLF 切行的解析器，喂它一份纯 LF 的批处理时，它会把
+  // `set "PLOBI_LOG=..."` 和紧随其后的中文 rem 注释读成同一行残片，
+  // 于是变量设不上、后续每一条 `>> "%PLOBI_LOG%"` 都变成一个不存在的
+  // 命令名——脚本"跑"了，安装器却一次也没被调用，日志里连心跳都没有。
+  // （0.3.5 → 0.3.5 那次「下载完成后卡在安装」就是这么来的。）
+  // POSIX 的 .sh 由 sh 解析，CRLF 反而会让 shebang 和变量名带 \r，维持 `\n`。
+  const eol = isWindows ? '\r\n' : '\n'
+  fs.writeFileSync(helperPath, lines.join(eol) + eol, 'utf8')
 
   return helperPath
 }

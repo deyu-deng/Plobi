@@ -206,6 +206,7 @@ import {
   downloadAsset,
   pickInstallerAsset,
   releaseLookup,
+  resolveUpdateHelperLogPath,
   spawnUpdateHelper,
   writeUpdateHelper
 } from './desktop-release'
@@ -9776,15 +9777,37 @@ function reportBezelKeyReconciliation() {
  */
 const quotaCatalogLog = createChangeOnlyLogger(line => rememberLog(line))
 
+// 本机 hub 的冷启动竞态：shell 先醒、hub 后起，第一次 GET 必然 ECONNREFUSED。
+// 2026-11-08 装机现场两条日志落在同一秒——
+// `[quota_hub] starting on http://127.0.0.1:8000` 和
+// `product quota catalog unavailable (TypeError: fetch failed)`——
+// 失败纯粹是因为它还没开始监听，不是目录坏了。回环上退避两次（0.15s + 0.45s）
+// 足够跨过这个窗口；若 hub 真没装 / 真坏了，只多花 0.6s，最终仍落到下面
+// catch 的那一笔上（那里负责"只说一次"）。
+const QUOTA_CATALOG_BOOT_RETRY_MS = [150, 450]
+
+async function fetchQuotaCatalog(timeoutMs = 8000): Promise<Response> {
+  const url = `${PRODUCT_QUOTA_BASE.replace(/\/v1$/, '')}/v1/models`
+  const headers = { Authorization: `Bearer ${productQuotaApiKey()}` }
+
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return await fetch(url, { headers, signal: AbortSignal.timeout(timeoutMs) })
+    } catch (error) {
+      if (attempt >= QUOTA_CATALOG_BOOT_RETRY_MS.length) {
+        throw error
+      }
+      await new Promise(resolve => setTimeout(resolve, QUOTA_CATALOG_BOOT_RETRY_MS[attempt]))
+    }
+  }
+}
+
 async function discoverProductQuotaApps(): Promise<Array<{ answered: boolean; apiKey: string; baseUrl: string; blocked: Record<string, string>; id: string; models: string[] }>> {
   // Reconcile first, then send: this is one of the two places the shell hands
   // its key to the hub.
   reportBezelKeyReconciliation()
   try {
-    const res = await fetch(`${PRODUCT_QUOTA_BASE.replace(/\/v1$/, '')}/v1/models`, {
-      headers: { Authorization: `Bearer ${productQuotaApiKey()}` },
-      signal: AbortSignal.timeout(8000)
-    })
+    const res = await fetchQuotaCatalog()
 
     // 问到了（哪怕 hub 答的是 401）：状态变了，擦掉那把钥匙——下次再读不到，
     // 那才是一件新事，值得再落一笔。
@@ -12795,8 +12818,14 @@ ipcMain.handle('plobi:updates:release-check', async () => {
 // cmd 拿不到权限，都会在几十毫秒内退出。而那时我们已经在退出的路上，用户看到的
 // 只是「应用关了、版本没变、日志里连心跳都没有」。
 //
-// 探活两次（500ms / 1500ms），任何一次失败都算没起来。
-async function waitForHelperLiveness(pid: number): Promise<boolean> {
+// 判活以**日志首行心跳**为准，pid 只作辅助证据。
+//
+// pid 在场只能证明 CreateProcess 没报错，证明不了脚本跑对了：0.3.5 那次
+// cmd.exe 把纯 LF 的批处理读岔了行，helper 进程活了一秒多、pid 检查全绿，
+// 脚本却一条命令都没执行，安装器一次也没被调用。心跳是 helper 写在
+// 「等本应用退出」**之前**的第一条输出，所以「心跳落盘 + 进程还在」才算真起来了。
+// 心跳正常在几十毫秒内落盘，5s 是给被杀软插队扫描的余量。
+async function waitForHelperLiveness(pid: number, logPath: string): Promise<boolean> {
   const isAlive = (): boolean => {
     try {
       process.kill(pid, 0)
@@ -12807,15 +12836,30 @@ async function waitForHelperLiveness(pid: number): Promise<boolean> {
     }
   }
 
-  for (const delay of [500, 1000]) {
-    await new Promise((resolve) => setTimeout(resolve, delay))
-
-    if (!isAlive()) {
+  const hasHeartbeat = (): boolean => {
+    try {
+      return fs.readFileSync(logPath, 'utf8').includes('plobi update helper started')
+    } catch {
+      // 文件还没建出来 = 心跳还没落盘。
       return false
     }
   }
 
-  return true
+  const deadline = Date.now() + 5000
+
+  while (Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, 150))
+
+    if (!isAlive()) {
+      return false
+    }
+
+    if (hasHeartbeat()) {
+      return true
+    }
+  }
+
+  return false
 }
 
 // 防重入：连点两下「更新」会起两份 helper、两个安装器同时改同一个目录，
@@ -12901,12 +12945,31 @@ async function runReleaseInstall() {
     tag: release.tag
   })
 
+  // 冒烟：helper 是**追加**写日志的，上一轮留下的心跳会让本次判活直接误判成
+  // 「起来了」。先把旧日志挪成 .prev（挪不动就删；都做不到就如实退回弱证据，
+  // 见下面的注释），保证读到的首行心跳一定属于这次 spawn。
+  const helperLog = resolveUpdateHelperLogPath()
+
+  try {
+    if (fs.existsSync(helperLog)) {
+      fs.renameSync(helperLog, `${helperLog}.prev`)
+    }
+  } catch {
+    try {
+      fs.unlinkSync(helperLog)
+    } catch {
+      // 两样都失败：本次只能靠「心跳文本存在」这条弱证据，仍有极小的误判概率
+      // （上轮心跳残留）。不拦更新——失败的那次安装会在 UI 上表现为版本没变，
+      // 与直接放过相比，阻断一次本来能成功的更新代价更大。
+    }
+  }
+
   const helperPid = spawnUpdateHelper(helper)
 
   // 自证：helper 没起来就**不能**退出。后端锁已经松了、marker 还没写，
   // 直接 app.quit() 的结果是「窗口关了、版本没变、下次启动还要重新装后端」。
-  // 先确认它真的活下来了，再谈退出。
-  if (!helperPid || !(await waitForHelperLiveness(helperPid))) {
+  // 先确认它真的跑起来了（心跳落盘），再谈退出。
+  if (!helperPid || !(await waitForHelperLiveness(helperPid, helperLog))) {
     await startPlobi().catch(() => undefined)
     emitUpdateProgress({
       stage: 'error',

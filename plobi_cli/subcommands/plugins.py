@@ -103,4 +103,13 @@ def build_plugins_parser(subparsers, *, cmd_plugins: Callable) -> None:
         "disable", help="Disable a plugin without removing it"
     )
     plugins_disable.add_argument("name", help="Plugin name to disable")
+
+    plugins_pack = plugins_subparsers.add_parser(
+        "pack", help="Pin a plugin package (version + content hash)"
+    )
+    plugins_pack.add_argument(
+        "directory",
+        help="Plugin package directory (contains plugin.yaml)",
+    )
+
     plugins_parser.set_defaults(func=cmd_plugins)
