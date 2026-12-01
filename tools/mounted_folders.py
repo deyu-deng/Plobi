@@ -27,7 +27,8 @@ import os
 import posixpath
 import re
 import threading
-from dataclasses import dataclass, field
+import time
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 logger = logging.getLogger(__name__)
@@ -37,6 +38,55 @@ SCHEME_SEP = "://"
 _WIN_ROOT_RE = re.compile(r"^[A-Za-z]:")
 # A single letter before "//" is a drive designator ("C://x"), not a mount id.
 _DRIVE_HEAD_RE = re.compile(r"^[A-Za-z]$")
+
+# Keys owned by the dataclass; anything else round-trips through ``extras``.
+_RESERVED_MOUNT_KEYS = frozenset(
+    {
+        "id",
+        "label",
+        "host",
+        "user",
+        "remote_root",
+        "port",
+        "key_path",
+        "uid",
+        "rev",
+        "updated_at",
+        "origin_device",
+    }
+)
+
+
+# Fields a peer may legitimately change. ``id`` is included-adjacent on purpose:
+# renaming the local id would orphan the uid peers already know.
+_MUTABLE_MOUNT_FIELDS = frozenset(
+    {"label", "host", "user", "remote_root", "port", "key_path"}
+)
+
+
+def mount_uid(folder_id: str) -> str:
+    """Stable sync identity for a mount.
+
+    Derived from the mount id only: the id is user-chosen and stable across
+    machines (``win01`` on both sides), while the label is cosmetic and the
+    index in the list is not stable at all. A rename therefore keeps the same
+    uid and merges as an update instead of resurrecting a tombstone.
+    """
+    return f"mount:{folder_id}"
+
+
+def _as_int(value: object) -> int:
+    try:
+        return int(value)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return 0
+
+
+def _as_float(value: object) -> float:
+    try:
+        return float(value)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return 0.0
 
 
 # Per-agent ceiling on mounted folders. A soft constant, not a hard limit baked into
@@ -106,6 +156,18 @@ class MountedFolder:
     port: int = 22
     key_path: str = ""
     extras: dict = field(default_factory=dict)
+    # Sync metadata (see plobi_cli/config_mirror.py). ``uid`` is the identity a
+    # peer knows this mount by, so it must survive a rename and must never be
+    # derived from the label.
+    uid: str = ""
+    rev: int = 0
+    updated_at: float = 0.0
+    origin_device: str = ""
+
+    @property
+    def sync_uid(self) -> str:
+        """The uid a peer uses for this mount, derived if never stamped."""
+        return self.uid or mount_uid(self.id)
 
     @classmethod
     def from_dict(cls, raw: dict) -> "MountedFolder":
@@ -121,19 +183,12 @@ class MountedFolder:
             port=int(raw.get("port") or 22),
             key_path=raw.get("key_path") or "",
             extras={
-                k: v
-                for k, v in raw.items()
-                if k
-                not in {
-                    "id",
-                    "label",
-                    "host",
-                    "user",
-                    "remote_root",
-                    "port",
-                    "key_path",
-                }
+                k: v for k, v in raw.items() if k not in _RESERVED_MOUNT_KEYS
             },
+            uid=str(raw.get("uid") or ""),
+            rev=_as_int(raw.get("rev")),
+            updated_at=_as_float(raw.get("updated_at")),
+            origin_device=str(raw.get("origin_device") or ""),
         )
 
     def to_dict(self) -> dict:
@@ -145,6 +200,10 @@ class MountedFolder:
             "remote_root": self.remote_root,
             "port": self.port,
             "key_path": self.key_path,
+            "uid": self.sync_uid,
+            "rev": self.rev,
+            "updated_at": self.updated_at,
+            "origin_device": self.origin_device,
         }
         out.update(self.extras)
         return out
@@ -166,6 +225,11 @@ class MountedFolderRegistry:
         if self.max_mounts <= 0:
             raise ValueError(f"max_mounts must be positive, got {self.max_mounts!r}")
         self._folders: list[MountedFolder] = []
+        #: uid -> {rev, updated_at, origin_device}. A removal is only knowable
+        #: from a record of the thing that is gone, so this lives next to the
+        #: mounts: without it a peer re-offers its live copy and the mount
+        #: resurrects on the next sync round.
+        self._tombstones: dict[str, dict] = {}
         self._envs: dict[str, object] = {}
         self.load()
 
@@ -175,6 +239,7 @@ class MountedFolderRegistry:
 
     def load(self) -> None:
         self._folders = []
+        self._tombstones = {}
         if not self.config_path.exists():
             return
         try:
@@ -199,6 +264,15 @@ class MountedFolderRegistry:
             seen.add(folder.id)
             self._folders.append(folder)
 
+        for item in (raw.get("tombstones") or []) if isinstance(raw, dict) else []:
+            if not isinstance(item, dict) or not item.get("uid"):
+                continue
+            self._tombstones[str(item["uid"])] = {
+                "rev": _as_int(item.get("rev")),
+                "updated_at": _as_float(item.get("updated_at")),
+                "origin_device": str(item.get("origin_device") or ""),
+            }
+
         if len(self._folders) > self.max_mounts:
             # Hand-edited files may exceed the ceiling; load must still succeed so the
             # user can see and prune them, otherwise the app cannot start.
@@ -209,9 +283,67 @@ class MountedFolderRegistry:
                 self.max_mounts,
             )
 
+        self._backfill_sync_metadata()
+
+    def _stamp_for_backfill(self) -> float:
+        """Wall clock for rows that predate the sync columns.
+
+        The file's own mtime, not ``time.time()``: otherwise every launch would
+        hand old rows a fresh timestamp, and those rows would keep winning
+        merges against a peer that actually edited them.
+        """
+        try:
+            return self.config_path.stat().st_mtime
+        except OSError:
+            return 0.0
+
+    def _backfill_sync_metadata(self) -> None:
+        """Stamp uid/rev/updated_at on rows written before the sync columns.
+
+        Fills only blanks and never bumps an existing rev: a legacy row is
+        generation 1, and rewriting it must not look like a peer-side edit.
+        """
+        stamp = self._stamp_for_backfill()
+        stamped: list[MountedFolder] = []
+        changed = False
+        for folder in self._folders:
+            # Field-level, not row-level: a row may carry uid and rev from an
+            # older writer yet still miss its timestamp.
+            if folder.uid and folder.rev > 0 and folder.updated_at > 0:
+                stamped.append(folder)
+                continue
+            stamped.append(
+                replace(
+                    folder,
+                    uid=folder.sync_uid,
+                    rev=folder.rev or 1,
+                    updated_at=folder.updated_at or stamp,
+                )
+            )
+            changed = True
+        self._folders = stamped
+        if not changed:
+            return
+        try:
+            self.save()
+        except OSError:
+            # Read-only home: keep the in-memory stamps so the session still
+            # syncs, just tell the truth about not persisting them.
+            logger.warning(
+                "could not persist backfilled mount metadata to %s",
+                self.config_path,
+                exc_info=True,
+            )
+
     def save(self) -> None:
         self.config_path.parent.mkdir(parents=True, exist_ok=True)
-        payload = {"version": 1, "folders": [f.to_dict() for f in self._folders]}
+        payload = {
+            "version": 1,
+            "folders": [f.to_dict() for f in self._folders],
+            "tombstones": [
+                {"uid": uid, **meta} for uid, meta in sorted(self._tombstones.items())
+            ],
+        }
         tmp = self.config_path.with_suffix(".json.tmp")
         tmp.write_text(
             json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8"
@@ -232,6 +364,13 @@ class MountedFolderRegistry:
                 return f
         raise UnknownMountError(f"no mounted folder with id {folder_id!r}")
 
+    def get_by_uid(self, uid: str) -> MountedFolder | None:
+        """Look a mount up by its sync identity (``None`` when unknown)."""
+        for f in self._folders:
+            if f.sync_uid == uid:
+                return f
+        return None
+
     def capacity(self) -> tuple[int, int]:
         """``(used, max)`` — the UI renders "3 / 16" from this and never hardcodes 16."""
         return len(self._folders), self.max_mounts
@@ -239,18 +378,154 @@ class MountedFolderRegistry:
     def add(self, folder: MountedFolder, *, persist: bool = True) -> MountedFolder:
         if any(f.id == folder.id for f in self._folders):
             raise ValueError(f"duplicate mount id {folder.id!r}")
+        self._check_capacity(folder.id)
+        # A locally created mount is generation 1 of its own history. Callers
+        # may pass an already-stamped folder (re-import, tests); rev is only
+        # ever raised here, never reset, so a round-trip cannot lose a win.
+        staged = replace(
+            folder,
+            uid=folder.sync_uid,
+            rev=max(folder.rev, 1),
+            updated_at=folder.updated_at or time.time(),
+        )
+        self._folders.append(staged)
+        if persist:
+            self.save()
+        return staged
+
+    def update(
+        self,
+        folder_id: str,
+        *,
+        persist: bool = True,
+        origin_device: str = "",
+        **changes: object,
+    ) -> MountedFolder:
+        """Edit an existing mount locally, bumping its generation.
+
+        Only routing/cosmetic fields are mutable: ``id`` would orphan the uid
+        peers know, and ``uid``/``rev`` are owned by the sync layer.
+        """
+        unknown = sorted(set(changes) - _MUTABLE_MOUNT_FIELDS)
+        if unknown:
+            raise ValueError(f"cannot update mount field(s) {unknown}")
+        current = self.get(folder_id)
+        updated = replace(
+            current,
+            **changes,
+            rev=current.rev + 1,
+            updated_at=time.time(),
+            origin_device=origin_device or current.origin_device,
+        )
+        self._folders = [updated if f.id == folder_id else f for f in self._folders]
+        if persist:
+            self.save()
+        return updated
+
+    @property
+    def tombstones(self) -> tuple[dict, ...]:
+        """Removals this device must keep advertising, oldest uid first."""
+        return tuple(
+            {"uid": uid, **meta} for uid, meta in sorted(self._tombstones.items())
+        )
+
+    def record_tombstone(
+        self,
+        uid: str,
+        *,
+        rev: int = 0,
+        updated_at: float = 0.0,
+        origin_device: str = "",
+        persist: bool = True,
+    ) -> None:
+        self._tombstones[uid] = {
+            "rev": int(rev),
+            "updated_at": float(updated_at) or time.time(),
+            "origin_device": origin_device,
+        }
+        if persist:
+            self.save()
+
+    def clear_tombstone(self, uid: str, *, persist: bool = True) -> None:
+        if self._tombstones.pop(uid, None) is not None and persist:
+            self.save()
+
+    def apply_tombstone(
+        self,
+        uid: str,
+        *,
+        rev: int = 0,
+        updated_at: float = 0.0,
+        origin_device: str = "",
+        persist: bool = True,
+    ) -> bool:
+        """Drop the mount behind ``uid`` and remember that it is gone.
+
+        Returns whether a live mount was actually removed, so the caller can
+        tell "this deletion was news" from "already gone, just re-recorded".
+        """
+        folder = self.get_by_uid(uid)
+        if folder is not None:
+            self.remove(folder.id, persist=False)
+        self._tombstones[uid] = {
+            "rev": int(rev),
+            "updated_at": float(updated_at) or time.time(),
+            "origin_device": origin_device,
+        }
+        if persist:
+            self.save()
+        return folder is not None
+
+    def put(self, folder: MountedFolder, *, persist: bool = True) -> MountedFolder:
+        """Write a mount verbatim, sync metadata included.
+
+        This is the merge-side entry point: the caller has already decided that
+        this generation wins, so rev/uid/updated_at must survive untouched —
+        stamping here would invent a generation the peer never saw.
+        """
+        staged = replace(folder, uid=folder.sync_uid)
+        # A live row always beats a tombstone: the peer either re-created the
+        # mount or the removal never reached us. Keeping the tombstone would
+        # make the next merge delete the row we just wrote.
+        self._tombstones.pop(staged.sync_uid, None)
+        existing = self.get_by_uid(staged.sync_uid)
+        if existing is not None:
+            staged = replace(staged, id=existing.id)
+            self._folders = [
+                staged if f.id == existing.id else f for f in self._folders
+            ]
+            self._envs.pop(existing.id, None)
+        else:
+            self._check_capacity(staged.id)
+            if any(f.id == staged.id for f in self._folders):
+                raise ValueError(f"duplicate mount id {staged.id!r}")
+            self._folders.append(staged)
+        if persist:
+            self.save()
+        return staged
+
+    def _check_capacity(self, folder_id: str) -> None:
         if len(self._folders) >= self.max_mounts:
             raise TooManyMountsError(
-                f"cannot add mount {folder.id!r}: already at capacity "
+                f"cannot add mount {folder_id!r}: already at capacity "
                 f"({len(self._folders)}/{self.max_mounts}); raise {MAX_MOUNTS_ENV} "
                 "or remove a mount first"
             )
-        self._folders.append(folder)
-        if persist:
-            self.save()
-        return folder
 
-    def remove(self, folder_id: str, *, persist: bool = True) -> None:
+    def remove(
+        self,
+        folder_id: str,
+        *,
+        persist: bool = True,
+        tombstone: bool = False,
+        origin_device: str = "",
+    ) -> None:
+        """Drop a mount. ``tombstone=True`` is the sync-visible deletion.
+
+        The plain call stays tombstone-free on purpose: unpairing a device is a
+        local teardown, not a statement that other machines must forget it.
+        """
+        victim = next((f for f in self._folders if f.id == folder_id), None)
         before = len(self._folders)
         self._folders = [f for f in self._folders if f.id != folder_id]
         if len(self._folders) == before:
@@ -261,6 +536,12 @@ class MountedFolderRegistry:
                 env.cleanup()
             except Exception:  # teardown must never raise into the caller
                 logger.debug("cleanup failed for mount %s", folder_id, exc_info=True)
+        if tombstone and victim is not None:
+            self._tombstones[victim.sync_uid] = {
+                "rev": victim.rev + 1,
+                "updated_at": time.time(),
+                "origin_device": origin_device or victim.origin_device,
+            }
         if persist:
             self.save()
 
