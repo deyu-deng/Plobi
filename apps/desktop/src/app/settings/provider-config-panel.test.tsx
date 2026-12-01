@@ -148,4 +148,42 @@ describe('ProviderConfigPanel', () => {
     await waitFor(() => expect(getMemoryProviderConfig).toHaveBeenCalledWith('builtin'))
     expect(container.querySelector('section')).toBeNull()
   })
+
+  /* 下面两条钉的是**这一屏的草稿模型**本身，不是某个字段的语义。
+     裁定 241 §bug 收拾的是"中间态被当场规范化"，它顺手把口径定成了「改在格子里、
+     一次提交」；这一屏是同一族的另一条流水线（本地 `values` 草稿 ＋ 那一颗 Save），
+     所以要有自己的闸：**打字不许落库，一次点击只写一次**。 */
+  it('does not write anything while the user is still typing', async () => {
+    await renderPanel()
+
+    const apiUrl = await screen.findByLabelText('API URL')
+    fireEvent.change(apiUrl, { target: { value: 'http://localhost:8888' } })
+
+    expect(saveMemoryProviderConfig).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+
+    await waitFor(() => expect(saveMemoryProviderConfig).toHaveBeenCalledTimes(1))
+  })
+
+  it('keeps a secret a draft too: masked, blank on open, written once', async () => {
+    await renderPanel()
+
+    // 这一格的 label 下面还挂着一句说明，`getByLabelText` 会连说明一起算进名字里，
+    // 所以按 placeholder 认它（未设置时就是声明层给的那句）。
+    const secret = (await screen.findByPlaceholderText('Enter Hindsight API key')) as HTMLInputElement
+
+    // 后端只回"设过没有"，所以这一格打开时必须是空的（不许拿一串星号假装原值）。
+    expect(secret.type).toBe('password')
+    expect(secret.value).toBe('')
+
+    fireEvent.change(secret, { target: { value: 'hs-secret-1' } })
+
+    expect(saveMemoryProviderConfig).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+
+    await waitFor(() => expect(saveMemoryProviderConfig).toHaveBeenCalledTimes(1))
+    expect(saveMemoryProviderConfig.mock.calls[0]?.[1]).toMatchObject({ api_key: 'hs-secret-1' })
+  })
 })

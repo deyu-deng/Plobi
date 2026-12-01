@@ -847,6 +847,48 @@ describe('the drawer’s form', () => {
     await waitFor(() => expect(saveSourceSetup).toHaveBeenCalledWith('timetable', { ics_path: 'D:/x.ics' }))
   })
 
+  /* 草稿模型的两条闸，钉的是**提交时机**：这一屏和 `DraftInput` 是同一族的两条流水线
+     （本地 `values` 草稿 ＋ 那一颗 Save），别让它某天退回"每键落库"。 */
+  it('keeps the setup form a draft: typing writes nothing, one click writes once', async () => {
+    saveSourceSetup.mockResolvedValue(undefined)
+    await openDrawer(row({
+      category: 'site',
+      enabled: true,
+      has_builder: true,
+      setup_fields: [ICS],
+      source: 'timetable',
+      status: 'disconnected'
+    }), 'Timetable')
+
+    fireEvent.change(screen.getByLabelText('Path to the .ics file'), { target: { value: 'D:/x.ics' } })
+
+    expect(saveSourceSetup).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+
+    await waitFor(() => expect(saveSourceSetup).toHaveBeenCalledTimes(1))
+    expect(saveSourceSetup).toHaveBeenCalledWith('timetable', { ics_path: 'D:/x.ics' })
+  })
+
+  it('still sends the empty cadence, because empty means every round', async () => {
+    // 「空的**不送**」有唯一一个例外：频率那一格的空串本身就是一档（每一轮）。
+    // 漏掉它 ⇒ 用户把频率拨回"每一轮"之后永远存不回去（10-23 修的就是这个）。
+    saveSourceSetup.mockResolvedValue(undefined)
+    await openDrawer(row({
+      category: 'site',
+      enabled: true,
+      has_builder: true,
+      setup: {},
+      setup_fields: [{ help: '', key: 'cadence', kind: 'cadence' as const, label: 'Collection cadence', required: false }],
+      source: 'timetable',
+      status: 'connected'
+    }), 'Timetable')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+
+    await waitFor(() => expect(saveSourceSetup).toHaveBeenCalledWith('timetable', { cadence: '' }))
+  })
+
   it('masks a declared secret and never prefills it', async () => {
     // 用户 10-22：「密码什么的就不要明文显示。用星号」。
     // 旧版这条是反的（"不许有掩码框，因为声明层声明不出密钥"）——声明层现在能声明了，

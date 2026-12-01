@@ -117,4 +117,16 @@ describe('设置屏的「插件」那一段', () => {
 
     await waitFor(() => expect(screen.getByText('还没有装插件')).toBeTruthy())
   })
+
+  it('这一屏没有可打的格子 —— 所以它不需要草稿层', async () => {
+    // 这一屏的交互只有开关（Radix 那颗是 `role="switch"`，不是 input）。
+    // 这条是**提醒闸**，不是审美断言：将来真在这屏加一个输入框，它会先红一次，
+    // 逼着当场决定那一格属不属于"草稿＋失焦提交"那一族，而不是悄悄退化成每键落库。
+    getCapabilities.mockResolvedValue({ plugins: [PLUGIN] })
+
+    renderScreen()
+
+    await waitFor(() => expect(screen.getByText('我的插件')).toBeTruthy())
+    expect(document.querySelectorAll('input, textarea')).toHaveLength(0)
+  })
 })
