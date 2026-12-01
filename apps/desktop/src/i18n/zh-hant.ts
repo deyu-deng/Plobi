@@ -387,14 +387,14 @@ export const zhHant = defineLocale({
     exportFailed: '匯出失敗',
     resetFailed: '重設失敗',
     nav: {
-      providers: '提供方',
+      providers: 'Provider',
       providerAccounts: '帳號',
       providerApiKeys: 'API 金鑰',
       providerSubscriptions: '訂閱額度',
       gateway: '閘道',
       apiKeys: '工具與金鑰',
-      keysTools: '工具',
-      keysSettings: '設定',
+      keysTools: '工具金鑰',
+      keysSettings: '伺服端變數',
       mcp: 'MCP',
       archivedChats: '已封存聊天',
       sources: '信源',
@@ -402,7 +402,17 @@ export const zhHant = defineLocale({
       about: '關於',
       notifications: '通知',
       network: '代理',
-      plugins: '外掛'
+      plugins: '外掛',
+      chapterAppearance: '外觀',
+      chapterNotifications: '通知',
+      chapterConversation: '對話',
+      chapterProvider: 'Provider',
+      chapterMemory: '記憶',
+      chapterDispatch: '派活',
+      chapterExtensions: '擴充',
+      chapterVoice: '語音',
+      chapterData: '資料',
+      chapterAdvanced: '進階'
     },
     sources: {
       categories: {

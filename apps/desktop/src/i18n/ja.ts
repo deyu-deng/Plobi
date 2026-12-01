@@ -407,8 +407,8 @@ export const ja = defineLocale({
       providerSubscriptions: 'サブスクリプション',
       gateway: 'ゲートウェイ',
       apiKeys: 'ツールとキー',
-      keysTools: 'ツール',
-      keysSettings: '設定',
+      keysTools: 'ツールキー',
+      keysSettings: 'サーバー変数',
       mcp: 'MCP',
       archivedChats: 'アーカイブ済みチャット',
       sources: 'ソース',
@@ -416,7 +416,17 @@ export const ja = defineLocale({
       about: '情報',
       notifications: '通知',
       network: 'プロキシ',
-      plugins: 'プラグイン'
+      plugins: 'プラグイン',
+      chapterAppearance: '外観',
+      chapterNotifications: '通知',
+      chapterConversation: '会話',
+      chapterProvider: 'プロバイダー',
+      chapterMemory: '記憶',
+      chapterDispatch: 'ディスパッチ',
+      chapterExtensions: '拡張',
+      chapterVoice: '音声',
+      chapterData: 'データ',
+      chapterAdvanced: '詳細設定'
     },
     sources: {
       categories: {

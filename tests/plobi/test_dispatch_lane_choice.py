@@ -7,7 +7,7 @@
 
 11-25 的第一版补丁给的是**定序**（名手是默认，客席是特例）。用户 11-30 拍了
 裁定 240：两条腿**平等**——「名手够不着」只是**能不能**的门槛，不再是「谁优先」
-的判据；两条都够得着时谁先上，按累计派活次数与比例（默认 70/30）算。
+的判据；两条都够得着时谁先上，按累计派活次数与比例（默认 50/50）算。
 
 这几条断言同时钉住两边：**旧的定序话不许溜回来**，**新的平等话不许被删掉**。
 """
@@ -46,7 +46,7 @@ def test_virtuoso_lane_is_declared_an_equal_lane():
     assert "cannot reach the work" in desc
     # 两条都能干时的取舍依据：按派活次数的比例，而不是「名手更近所以选名手」
     assert "dispatch-count weight" in desc
-    assert "70/30" in desc
+    assert "50/50" in desc
 
 
 def test_principal_soul_carries_the_equal_lane_rule():
@@ -63,4 +63,4 @@ def test_principal_soul_carries_the_equal_lane_rule():
     assert "够不着" in src
     assert "别派第二趟" in src
     # 正文只写"看比例、照注入走"，不写死数字（数字只有一个真源：配置）
-    assert "七三开" in src
+    assert "五五开" in src

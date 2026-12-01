@@ -20,6 +20,11 @@ import { PanelEmpty } from '../overlays/panel'
 
 import { CONTROL_TEXT, EMPTY_SELECT_VALUE, FIELD_DESCRIPTIONS, FIELD_LABELS } from './constants'
 import { fieldCopyForSchemaKey } from './field-copy'
+import { DraftInput } from './field-inputs'
+import { fieldOverrideFor, sectionOverrideFor, visibleFieldsForSection } from './field-overrides'
+import type { FieldBelowKind, FieldExtraKind } from './field-overrides'
+
+export { voiceFieldVisible } from './field-overrides'
 import { enumOptionsFor, getNested, prettyName, setNested } from './helpers'
 import { useSettingsSections } from './use-settings-sections'
 import { MemoryConnect } from './memory/connect'
@@ -27,26 +32,6 @@ import { MemoryBoundary, MemoryLedgers } from './memory/ledgers'
 import { ModelSettings, ModelSettingsSkeleton } from './model-settings'
 import { EmptyState, ListRow, LoadingState, SettingsContent, SettingsGroup } from './primitives'
 import { ProviderConfigPanel } from './provider-config-panel'
-
-// On the Voice page, only surface the sub-fields of the *selected* TTS/STT
-// provider — otherwise every provider's options render at once (the "totally
-// crazy" wall of ~30 fields). Top-level keys (tts.provider, stt.enabled,
-// voice.*) always show; STT provider fields hide entirely when STT is off.
-export function voiceFieldVisible(key: string, config: PlobiConfigRecord): boolean {
-  const match = /^(tts|stt)\.([^.]+)\./.exec(key)
-
-  if (!match) {
-    return true
-  }
-
-  const [, domain, provider] = match
-
-  if (domain === 'stt' && !getNested(config, 'stt.enabled')) {
-    return false
-  }
-
-  return provider === String(getNested(config, `${domain}.provider`) ?? '')
-}
 
 function ConfigField({
   schemaKey,
@@ -151,18 +136,21 @@ function ConfigField({
 
   if (schema.type === 'number') {
     return row(
-      <Input
-        className={CONTROL_TEXT}
-        onChange={e => {
-          const raw = e.target.value
-          const n = raw === '' ? 0 : Number(raw)
+      <DraftInput
+        onCommit={raw => {
+          // 空着不提交：写 0 会让「零次」「零秒」替掉原本的默认值（2026-12-01 修的 bug）。
+          // 负号、小数点这类中间态留在草稿里，失焦时才 Number（见 field-inputs.tsx）。
+          if (raw.trim() === '') {
+            return
+          }
 
-          if (!Number.isNaN(n)) {
-            onChange(n)
+          const parsed = Number(raw.trim())
+
+          if (!Number.isNaN(parsed)) {
+            onChange(parsed)
           }
         }}
         placeholder={c.notSet}
-        type="number"
         value={value === undefined || value === null ? '' : String(value)}
       />
     )
@@ -170,16 +158,9 @@ function ConfigField({
 
   if (schema.type === 'list') {
     return row(
-      <Input
-        className={CONTROL_TEXT}
-        onChange={e =>
-          onChange(
-            e.target.value
-              .split(',')
-              .map(s => s.trim())
-              .filter(Boolean)
-          )
-        }
+      <DraftInput
+        // 逗号留在草稿里：每个按键都 split+filter 的话，第二项永远打不进去。
+        onCommit={raw => onChange(raw.split(',').map(item => item.trim()).filter(Boolean))}
         placeholder={c.commaSeparated}
         value={Array.isArray(value) ? value.join(', ') : String(value ?? '')}
       />
@@ -188,15 +169,17 @@ function ConfigField({
 
   if (typeof value === 'object' && value !== null) {
     return row(
-      <Textarea
-        className={cn('min-h-28 resize-y bg-background font-mono', CONTROL_TEXT)}
-        onChange={e => {
+      <DraftInput
+        // 半截 JSON 留在草稿里，失焦才解析：原来每键入一次就解析一次、失败就冲回旧值，
+        // 结果这一格**一个字符都打不进去**（2026-12-01 修的 bug）。
+        onCommit={raw => {
           try {
-            onChange(JSON.parse(e.target.value))
+            onChange(JSON.parse(raw))
           } catch {
-            /* keep last valid */
+            /* 非法 JSON：不提交，控件保留草稿，用户还能接着改 */
           }
         }}
+        multiline
         placeholder={c.notSet}
         spellCheck={false}
         value={JSON.stringify(value, null, 2)}
@@ -463,7 +446,7 @@ export function ConfigSettings({
 
     // Model keeps its shape via a skeleton (its catalog fetch is the slow part);
     // other sections are quick config/schema reads, so a light loader is fine.
-    if (activeSectionId === 'model') {
+    if (sectionOverrideFor(activeSectionId)?.skeleton === 'model-settings') {
       return (
         <SettingsContent>
           <div className="mb-6">
@@ -476,56 +459,64 @@ export function ConfigSettings({
     return <LoadingState label={c.loading} />
   }
 
-  const visibleFields = activeSectionId === 'voice' ? fields.filter(([key]) => voiceFieldVisible(key, config)) : fields
+  const visibleFields = visibleFieldsForSection(activeSectionId, fields, config)
 
-  const renderFieldRow = ([key, field]: [string, ConfigFieldSchema]) => (
-    <div className="scroll-mt-6 rounded-lg" id={`setting-field-${key}`} key={key}>
-      <ConfigField
-        descriptionExtra={
-          key === 'memory.memory_enabled' ? (
-            /* 个人记忆那一页（用户 2026-10-30 定：入口放这里、只做个人记忆）。
-               原先挂在 memory.provider 的说明区里；外部提供商挪到屏底之后，会把
-               「逐条记忆」一路拖到最底部——它不是外部服务的东西，是三份记忆文件的账。 */
-            <MemoryLedgers />
-          ) : key === 'memory.provider' ? (
-            Boolean(getNested(config, key)) ? <MemoryConnect provider={String(getNested(config, key))} /> : null
-          ) : key === 'memory.mind_write_auto_approve' ? (
-            /* 写入边界紧跟 Mind 那道总开关（用户 11-17 08:5x 拍定）：那一行问「要不要先问你」，
-               这一块答「这一类凭什么可以不问」。 */
-            <MemoryBoundary />
-          ) : undefined
-        }
-        enumOptions={
-          key === 'tts.elevenlabs.voice_id'
-            ? enumOptionsFor(key, getNested(config, key), config, elevenLabsVoiceOptions ?? undefined)
-            : // 后端注册表算出来的那几格（tts/stt 的 provider）：后端说它有哪些，
-              // 桌面就渲染那些 —— 插件带来的 provider 自己出现在下拉里。没带
-              // options_source 的键照旧走本地表（后端那份静态清单会过期）。
-              field.options_source === 'registry'
-              ? enumOptionsFor(key, getNested(config, key), config, (field.options ?? []).map(String))
-              : enumOptionsFor(key, getNested(config, key), config)
-        }
-        onChange={value => updateConfig(setNested(config, key, value))}
-        optionLabels={
-          key === 'tts.elevenlabs.voice_id'
-            ? elevenLabsVoiceLabels
-            : field.options_source === 'registry'
-              ? field.option_labels
-              : undefined
-        }
-        schema={field}
-        schemaKey={key}
-        value={getNested(config, key)}
-      />
-      {key === 'memory.provider' && typeof getNested(config, key) === 'string' && getNested(config, key) ? (
-        <ProviderConfigPanel provider={String(getNested(config, key))} />
-      ) : null}
-    </div>
-  )
+  /* 特殊行为全部来自覆盖表（`field-overrides.ts`）：这里是「kind → 组件」的映射，
+     渲染层不再认键名。加一格：改表；加一屏：改表 + 这里多一个 kind。 */
+  const renderExtra = (kind: FieldExtraKind | undefined, value: unknown): ReactNode => {
+    switch (kind) {
+      case 'memory-ledgers':
+        return <MemoryLedgers />
+      case 'memory-connect':
+        return typeof value === 'string' && value ? <MemoryConnect provider={value} /> : null
+      case 'memory-boundary':
+        return <MemoryBoundary />
+      default:
+        return undefined
+    }
+  }
+
+  const renderBelow = (kind: FieldBelowKind | undefined, value: unknown): ReactNode =>
+    kind === 'memory-provider-panel' && typeof value === 'string' && value ? <ProviderConfigPanel provider={value} /> : null
+
+  const renderFieldRow = ([key, field]: [string, ConfigFieldSchema]) => {
+    const override = fieldOverrideFor(key)
+    const value = getNested(config, key)
+
+    return (
+      <div className="scroll-mt-6 rounded-lg" id={`setting-field-${key}`} key={key}>
+        <ConfigField
+          descriptionExtra={renderExtra(override?.descriptionExtra, value)}
+          enumOptions={
+            override?.optionSource === 'elevenlabs-voices'
+              ? enumOptionsFor(key, value, config, elevenLabsVoiceOptions ?? undefined)
+              : // 后端注册表算出来的那几格（tts/stt 的 provider）：后端说它有哪些，
+                // 桌面就渲染那些 —— 插件带来的 provider 自己出现在下拉里。没带
+                // options_source 的键照旧走本地表（后端那份静态清单会过期）。
+                field.options_source === 'registry'
+                ? enumOptionsFor(key, value, config, (field.options ?? []).map(String))
+                : enumOptionsFor(key, value, config)
+          }
+          onChange={next => updateConfig(setNested(config, key, next))}
+          optionLabels={
+            override?.optionLabelsFromRuntime
+              ? elevenLabsVoiceLabels
+              : field.options_source === 'registry'
+                ? field.option_labels
+                : undefined
+          }
+          schema={field}
+          schemaKey={key}
+          value={value}
+        />
+        {renderBelow(override?.below, value)}
+      </div>
+    )
+  }
 
   return (
     <SettingsContent>
-      {activeSectionId === 'model' && (
+      {sectionOverrideFor(activeSectionId)?.banner === 'model-settings' && (
         <div className="mb-6">
           <ModelSettings onMainModelChanged={onMainModelChanged} />
         </div>

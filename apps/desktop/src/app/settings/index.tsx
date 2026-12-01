@@ -6,29 +6,7 @@ import { SearchField } from '@/components/ui/search-field'
 import { Tip } from '@/components/ui/tooltip'
 import { useI18n } from '@/i18n'
 import { triggerHaptic } from '@/lib/haptics'
-import {
-  Archive,
-  Bell,
-  Box,
-  Download,
-  Gauge,
-  Globe,
-  Info,
-  KeyRound,
-  Layers3,
-  LayoutGrid,
-  Package,
-  Radar,
-  RefreshCw,
-  Send,
-  Server,
-  Settings2,
-  Upload,
-  Users,
-  Wand,
-  Wrench,
-  Zap
-} from '@/lib/icons'
+import { Download, RefreshCw, Upload } from '@/lib/icons'
 import { getPlobiConfigDefaults, getPlobiConfigRecord, savePlobiConfig } from '@/plobi'
 import { notifyError } from '@/store/notifications'
 
@@ -43,6 +21,7 @@ import { AppearanceSettings } from './appearance-settings'
 import { ConfigSettings } from './config-settings'
 import { GatewaySettings } from './gateway-settings'
 import { KEYS_VIEWS, KeysSettings, type KeysView } from './keys-settings'
+import { buildSettingsNav } from './nav-tree'
 import { NetworkSettings } from './network-settings'
 import { NotificationsSettings } from './notifications-settings'
 import { OffloadSettings } from './offload-settings'
@@ -185,188 +164,40 @@ export function SettingsView({ onClose, onConfigSaved, onMainModelChanged }: Set
     }
   }
 
-  const navGroups: OverlayNavGroup[] = [
-    ...sections.map(s => {
-      const view = `config:${s.id}` as SettingsViewId
+  // 十章从章节树派生（裁定 241）：加一格只改 nav-tree.ts，渲染层不动。
+  const labelFor = (key: string): string => {
+    const dot = key.indexOf('.')
 
-      return {
-        active: activeView === view,
-        icon: s.icon,
-        id: view,
-        label: t.settings.sections[s.id] ?? s.label,
-        onSelect: () => setActiveView(view)
-      }
-    }),
-    {
-      active: activeView === 'notifications',
-      icon: Bell,
-      id: 'notifications',
-      label: t.settings.nav.notifications,
-      onSelect: () => setActiveView('notifications')
-    },
-    {
-      // 全局清单只住这一处（2026-10-20 用户裁定）：技能 / 工具集 / MCP / Hub
-      // 四张**全局**表。它是全局真源本身，不是某个 Agent 的减法视图——所以渲染
-      // 在设置 overlay 里，而不是跳出去、也不进任何 Agent 的界面。
-      children: [
-        {
-          active: activeView === 'capabilities' && capabilitiesView === 'skills',
-          icon: Wand,
-          id: 'cview:skills',
-          label: t.skills.tabSkills,
-          meta: capabilityCounts.skills,
-          onSelect: () => openCapabilitiesView('skills')
-        },
-        {
-          active: activeView === 'capabilities' && capabilitiesView === 'toolsets',
-          icon: Wrench,
-          id: 'cview:toolsets',
-          label: t.skills.tabToolsets,
-          meta: capabilityCounts.toolsets,
-          onSelect: () => openCapabilitiesView('toolsets')
-        },
-        {
-          active: activeView === 'capabilities' && capabilitiesView === 'mcp',
-          icon: Server,
-          id: 'cview:mcp',
-          label: t.skills.tabMcp,
-          onSelect: () => openCapabilitiesView('mcp')
-        },
-        {
-          active: activeView === 'capabilities' && capabilitiesView === 'hub',
-          icon: Radar,
-          id: 'cview:hub',
-          label: t.skills.tabHub,
-          onSelect: () => openCapabilitiesView('hub')
-        },
-        {
-          // 名手（专家）那一格（WP-EXPERT-CAPABILITIES-UI，11-16）：四类名手的能力
-          // 开关与默认模型。放在**能力**这一族里（它本来就是能力面），
-          // 不另开一屏 ⇒ 导航与主界面那一屏同一套。
-          active: activeView === 'capabilities' && capabilitiesView === 'virtuosos',
-          icon: Users,
-          id: 'cview:virtuosos',
-          label: t.skills.tabVirtuosos,
-          onSelect: () => openCapabilitiesView('virtuosos')
-        }
-      ],
-      active: activeView === 'capabilities',
-      // 语义跟着主界面那一格走（四格扩展），家族跟着这一屏走（用户 11-04：「颜色深浅
-      // 和样式还是不统一」——这一列原来混了两家：13 枚 Tabler 描边 + 2 枚 codicon 字体，
-      // 字号与笔画粗细不是一个量级）。同一列里只许一家。
-      icon: LayoutGrid,
-      id: 'capabilities',
-      label: t.settings.nav.capabilities,
-      onSelect: () => setActiveView('capabilities' as SettingsViewId)
-    },
-    {
-      active: activeView === 'providers',
-      children: [
-        {
-          active: activeView === 'providers' && providerView === 'accounts',
-          icon: Users,
-          id: 'pview:accounts',
-          label: t.settings.nav.providerAccounts,
-          onSelect: () => openProviderView('accounts')
-        },
-        {
-          active: activeView === 'providers' && providerView === 'keys',
-          icon: KeyRound,
-          id: 'pview:keys',
-          label: t.settings.nav.providerApiKeys,
-          onSelect: () => openProviderView('keys')
-        },
-        {
-          // Gauge, not Globe: Globe already stands for the Network view, and the two
-          // siblings sat next to each other with the same icon (user 2026-11-07).
-          active: activeView === 'providers' && providerView === 'desktop',
-          icon: Gauge,
-          id: 'pview:desktop',
-          label: t.settings.nav.providerSubscriptions,
-          onSelect: () => openProviderView('desktop')
-        }
-      ],
-      gapBefore: true,
-      icon: Zap,
-      id: 'providers',
-      label: t.settings.nav.providers,
-      onSelect: () => setActiveView('providers')
-    },
-    {
-      active: activeView === 'offload',
-      icon: Package,
-      id: 'offload',
-      label: t.settings.nav.offload,
-      onSelect: () => setActiveView('offload')
-    },
-    {
-      active: activeView === 'sources',
-      icon: Layers3,
-      id: 'sources',
-      label: t.settings.nav.sources,
-      onSelect: () => setActiveView('sources')
-    },
-    {
-      // 插件那一格（深档机制第四刀）：已装插件**要什么能力**、用户逐项放行／撤销。
-      active: activeView === 'plugins',
-      icon: Box,
-      id: 'plugins',
-      label: t.settings.nav.plugins,
-      onSelect: () => setActiveView('plugins')
-    },
-    {
-      active: activeView === 'gateway',
-      icon: Send,
-      id: 'gateway',
-      label: t.settings.nav.gateway,
-      onSelect: () => setActiveView('gateway')
-    },
-    {
-      active: activeView === 'network',
-      icon: Globe,
-      id: 'network',
-      label: t.settings.nav.network,
-      onSelect: () => setActiveView('network')
-    },
-    {
-      active: activeView === 'keys',
-      children: [
-        {
-          active: activeView === 'keys' && keysView === 'tools',
-          icon: Wrench,
-          id: 'kview:tools',
-          label: t.settings.nav.keysTools,
-          onSelect: () => openKeysView('tools')
-        },
-        {
-          active: activeView === 'keys' && keysView === 'settings',
-          icon: Settings2,
-          id: 'kview:settings',
-          label: t.settings.nav.keysSettings,
-          onSelect: () => openKeysView('settings')
-        }
-      ],
-      icon: KeyRound,
-      id: 'keys',
-      label: t.settings.nav.apiKeys,
-      onSelect: () => setActiveView('keys')
-    },
-    {
-      active: activeView === 'sessions',
-      icon: Archive,
-      id: 'sessions',
-      label: t.settings.nav.archivedChats,
-      onSelect: () => setActiveView('sessions')
-    },
-    {
-      active: activeView === 'about',
-      gapBefore: true,
-      icon: Info,
-      id: 'about',
-      label: t.settings.nav.about,
-      onSelect: () => setActiveView('about')
+    if (dot < 0) {
+      return key
     }
-  ]
+
+    const ns = key.slice(0, dot)
+    const name = key.slice(dot + 1)
+
+    if (ns === 'section') {
+      const section = sections.find(item => item.id === name)
+
+      return (t.settings.sections as unknown as Record<string, string | undefined>)[name] ?? section?.label ?? name
+    }
+
+    if (ns === 'skills') {
+      return (t.skills as unknown as Record<string, string>)[name] ?? name
+    }
+
+    return (t.settings.nav as unknown as Record<string, string>)[name] ?? name
+  }
+
+  const navGroups: OverlayNavGroup[] = buildSettingsNav({
+    activeView,
+    counts: capabilityCounts,
+    hasSection: id => sections.some(section => section.id === id),
+    label: labelFor,
+    openSubView,
+    sectionIcon: id => sections.find(section => section.id === id)?.icon,
+    setView: setActiveView,
+    subs: { cview: capabilitiesView, kview: keysView, pview: providerView }
+  })
 
   // 导航过滤那一格的查询词（Qoder 的设置导航顶上就有）。
   const [navQuery, setNavQuery] = useState('')

@@ -3595,7 +3595,7 @@ def _build_top_level_description() -> str:
         "only when a virtuoso cannot reach the work — the work needs that app's "
         "signed-in account, needs that vendor's own model or unique capability, "
         "or must continue an existing conversation over there. When BOTH lanes "
-        "can reach the work, pick by dispatch-count weight (default 70/30 "
+        "can reach the work, pick by dispatch-count weight (default 50/50 "
         "virtuoso:guest, configurable), not by rank: the turn-entry hint tells "
         "you which lane is behind and should go first — follow it instead of "
         "always reaching for the same lane. A plain subagent "

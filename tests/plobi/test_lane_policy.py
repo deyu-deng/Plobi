@@ -2,8 +2,8 @@
 
 钉四件事，任何一件被改回去都会当场红：
 
-1. **差额法本身**：比例是"累计派几次"，不是"上一趟走了谁"。上一趟法在 70/30 下
-   会退化成 50/50，所以这里用 7:1 这种"名手已经领先"的账去要客席。
+1. **差额法本身**：比例是"累计派几次"，不是"上一趟走了谁"。上一趟法在 70/30 这类
+   偏斜比例下会退化成 50/50，所以这里用 7:1 这种"名手已经领先"的账去要客席。
 2. **平票的确定性**：两条腿差额都是零时按固定顺序取前者，不留一个"随机挑"。
 3. **策略钩子换得了建议、换不掉口径**：挂上去的插件只能返回 LANES 里的腿，
    返回别的一律忽略，退回默认算法。
@@ -68,8 +68,8 @@ def test_both_weights_zero_falls_back_to_default_ratio():
     }
     from plobi.delegation import config
 
-    assert config.DEFAULTS["lane_virtuoso_weight"] == 70
-    assert config.DEFAULTS["lane_guest_weight"] == 30
+    assert config.DEFAULTS["lane_virtuoso_weight"] == 50
+    assert config.DEFAULTS["lane_guest_weight"] == 50
 
 
 def test_lane_weights_reads_the_same_knobs_as_defaults():

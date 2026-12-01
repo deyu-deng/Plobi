@@ -3,14 +3,21 @@ import { resolve } from 'node:path'
 
 import { describe, expect, it } from 'vitest'
 
+import { zh } from '@/i18n/zh'
+
 /**
  * A nav item that is missing from `SETTINGS_VIEWS` does not error and does not
  * log — `useRouteEnumParam` silently folds an unknown id back to the fallback
  * view, so the pane renders the list row, the click "works", and nothing opens.
  * That is how the Network pane shipped broken on 2026-10-12, so the two lists
  * are checked against each other here instead of trusting a hand-edited array.
+ *
+ * 2026-12-01（裁定 241）：导航不再是 `index.tsx` 里的手写数组，而是从
+ * `nav-tree.ts` 那十章派生 ⇒ 这一格的名单换成读**那张表**，「加一格却进不去」
+ * 的坏法照样拦得住，而且拦在真源上。
  */
 const source = readFileSync(resolve(import.meta.dirname ?? '', 'index.tsx'), 'utf-8')
+const navTree = readFileSync(resolve(import.meta.dirname ?? '', 'nav-tree.ts'), 'utf-8')
 
 const whitelisted = new Set(
   // The last entry has no trailing comma, so `,?` — otherwise `about` reads as
@@ -18,25 +25,39 @@ const whitelisted = new Set(
   [...source.matchAll(/^\s{2}'([a-z-]+)',?$/gm)].map((m) => m[1])
 )
 
-const navIds = [...source.matchAll(/\bid: '([a-z-]+)',$/gm)]
-  .map((m) => m[1])
-  // `config:*` ids are derived from SECTIONS, not listed as literals here.
-  .filter((id) => !['config', 'kview', 'pview'].includes(id))
-  // `capabilities` is a link-out to the global source page (/skills), not a
-  // settings pane — 2026-10-19 裁定：设置里只放总入口，不复制面板。
-  .filter((id) => id !== 'capabilities')
+/** 表里点到的每一个视图（`config:<段>` 那族由 slot 声明派生，不在这张白名单里）。 */
+const navViews = [...new Set([...navTree.matchAll(/view: '([^']+)'/g)].map((m) => m[1].split(':')[0]))].filter(
+  (view) => view !== 'config'
+)
 
 describe('settings routing table', () => {
   it('lists every nav pane in the route whitelist', () => {
-    expect(navIds.length).toBeGreaterThan(3)
-    for (const id of navIds) {
-      expect(whitelisted, `${id} is clickable but not routable`).toContain(id)
+    expect(navViews.length).toBeGreaterThan(3)
+    for (const view of navViews) {
+      expect(whitelisted, `${view} is clickable but not routable`).toContain(view)
     }
   })
 
   it('keeps the egress pane routable', () => {
-    expect(navIds).toContain('network')
+    expect(navViews).toContain('network')
     expect(whitelisted).toContain('network')
+  })
+
+  /** 十章＋页脚：章数、章名写法（单概念、不带「与」）、凭证章叫 Provider，全部钉住。 */
+  it('keeps ten single-concept chapters with Provider as the credentials chapter', () => {
+    const chapterKeys = [...navTree.matchAll(/labelKey: '(nav\.chapter[A-Za-z]+)'/g)].map((m) => m[1])
+
+    expect(chapterKeys).toHaveLength(10)
+
+    const names = chapterKeys.map((key) => (zh.settings.nav as unknown as Record<string, string>)[key.slice('nav.'.length)])
+
+    for (const name of names) {
+      expect(name, '章名不能空着').toBeTruthy()
+      expect(name, '章名不带「与」（裁定 241 第 2 条）').not.toContain('与')
+    }
+
+    expect(names).toContain('Provider')
+    expect(names, '凭证章不许倒退叫「密钥」').not.toContain('密钥')
   })
 
   /**

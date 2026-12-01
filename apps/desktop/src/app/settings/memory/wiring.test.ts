@@ -27,9 +27,18 @@ describe('settings memory page wiring', () => {
     expect(memorySection).toContain('settings.groups.memory.external')
   })
 
-  it('config-settings 把它挂在 memory.provider 那一行的 descriptionExtra 上', () => {
-    const source = readFileSync(join(SRC, 'config-settings.tsx'), 'utf8')
-    expect(source).toMatch(/key === 'memory\.provider'/)
-    expect(source).toContain('<MemoryLedgers />')
+  /**
+   * 2026-12-01（裁定 241 第 6 条）：挂载点从渲染层的 `key === '…'` 搬进了
+   * `field-overrides.ts` 那张表 ⇒ 这一格改读表。挂载被谁删了照样拦得住。
+   */
+  it('记忆那两块由 field-overrides 声明、由渲染器按 kind 映射', () => {
+    const overrides = readFileSync(join(SRC, 'field-overrides.ts'), 'utf8')
+    expect(overrides).toMatch(/'memory\.provider':\s*\{[^}]*descriptionExtra: 'memory-connect'/)
+    expect(overrides).toMatch(/'memory\.memory_enabled':\s*\{[^}]*descriptionExtra: 'memory-ledgers'/)
+
+    const renderer = readFileSync(join(SRC, 'config-settings.tsx'), 'utf8')
+    expect(renderer).toContain('fieldOverrideFor(')
+    expect(renderer).toContain('<MemoryLedgers />')
+    expect(renderer).toContain('<MemoryConnect')
   })
 })

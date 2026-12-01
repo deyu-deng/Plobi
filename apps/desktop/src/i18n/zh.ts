@@ -454,14 +454,14 @@ export const zh: Translations = {
     exportFailed: '导出失败',
     resetFailed: '重置失败',
     nav: {
-      providers: '提供方',
+      providers: 'Provider',
       providerAccounts: '账号',
       providerApiKeys: 'API 密钥',
       providerSubscriptions: '订阅额度',
       gateway: '网关',
       apiKeys: '工具与密钥',
-      keysTools: '工具',
-      keysSettings: '设置',
+      keysTools: '工具密钥',
+      keysSettings: '服务端变量',
       mcp: 'MCP',
       archivedChats: '已归档对话',
       sources: '信源',
@@ -469,8 +469,18 @@ export const zh: Translations = {
       about: '关于',
       notifications: '通知',
       network: '代理',
-      capabilities: '能力总入口',
-      plugins: '插件'
+      capabilities: '扩展',
+      plugins: '插件',
+      chapterAppearance: '外观',
+      chapterNotifications: '通知',
+      chapterConversation: '对话',
+      chapterProvider: 'Provider',
+      chapterMemory: '记忆',
+      chapterDispatch: '派活',
+      chapterExtensions: '扩展',
+      chapterVoice: '语音',
+      chapterData: '数据',
+      chapterAdvanced: '高级'
     },
     sources: {
       categories: {

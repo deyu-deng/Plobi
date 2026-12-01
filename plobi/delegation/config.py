@@ -37,10 +37,11 @@ DEFAULTS: dict[str, Any] = {
     # 存「关掉的」而不是「打开的」：空列表 = 全部允许，老配置升级后行为一个字不变。
     "offload_disabled_agents": [],
     # 名手/客席两条腿的调度权重，**按派活次数算**（裁定 240）。
-    # 只存比例、不设配额上限：70:30 的意思是「派十趟，七趟名手三趟客席」，
-    # 不是「客席一天最多三趟」。归一化与差额裁决在 ``lane_policy`` 里做。
-    "lane_virtuoso_weight": 70,
-    "lane_guest_weight": 30,
+    # 只存比例、不设配额上限：50:50 的意思是「两条腿各一半」，不是「客席一天
+    # 最多几趟」。默认值 11-30 由 70/30 收回五五开：两条腿既然平等，默认份额
+    # 就不该先偏给名手。归一化与差额裁决在 ``lane_policy`` 里做。
+    "lane_virtuoso_weight": 50,
+    "lane_guest_weight": 50,
 }
 
 _ENV_PREFIX = "PLOBI_DELEGATION_"
@@ -141,7 +142,7 @@ def lane_weights() -> dict[str, int]:
 
     读的是 ``config.yaml`` 的 ``delegation.lane_virtuoso_weight / lane_guest_weight``，
     环境变量 ``PLOBI_DELEGATION_LANE_VIRTUOSO_WEIGHT / ..._GUEST_WEIGHT`` 次之，
-    默认 70/30。两条都写成 0（等于「哪条都不派」）不合理，退回默认比例——
+    默认 50/50。两条都写成 0（等于「哪条都不派」）不合理，退回默认比例——
     否则派活建议会变成一条永远算不出答案的方程。
     """
     knobs = load()

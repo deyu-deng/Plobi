@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { PlobiConfigRecord } from '@/types/plobi'
 
-import { voiceFieldVisible } from './config-settings'
+import { voiceFieldVisible } from './field-overrides'
 
 const cfg = (over: Record<string, unknown> = {}): PlobiConfigRecord =>
   ({

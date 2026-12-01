@@ -473,14 +473,14 @@ export const en: Translations = {
     exportFailed: 'Export failed',
     resetFailed: 'Reset failed',
     nav: {
-      providers: 'Providers',
+      providers: 'Provider',
       providerAccounts: 'Accounts',
       providerApiKeys: 'API keys',
       providerSubscriptions: 'Subscriptions',
       gateway: 'Gateway',
       apiKeys: 'Tools & Keys',
-      keysTools: 'Tools',
-      keysSettings: 'Settings',
+      keysTools: 'Tool keys',
+      keysSettings: 'Server env',
       mcp: 'MCP',
       archivedChats: 'Archived Chats',
       sources: 'Sources',
@@ -488,8 +488,18 @@ export const en: Translations = {
       about: 'About',
       notifications: 'Notifications',
       network: 'Proxy',
-      capabilities: 'Capabilities',
-      plugins: 'Plugins'
+      capabilities: 'Extensions',
+      plugins: 'Plugins',
+      chapterAppearance: 'Appearance',
+      chapterNotifications: 'Notifications',
+      chapterConversation: 'Conversation',
+      chapterProvider: 'Provider',
+      chapterMemory: 'Memory',
+      chapterDispatch: 'Dispatch',
+      chapterExtensions: 'Extensions',
+      chapterVoice: 'Voice',
+      chapterData: 'Data',
+      chapterAdvanced: 'Advanced'
     },
     sources: {
       categories: {

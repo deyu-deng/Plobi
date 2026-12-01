@@ -326,6 +326,17 @@ export interface Translations {
       offload: string
       capabilities: string
       plugins: string
+      /** 十章章名（裁定 241：单概念、不带「与」，凭证章叫 Provider）。 */
+      chapterAppearance: string
+      chapterNotifications: string
+      chapterConversation: string
+      chapterProvider: string
+      chapterMemory: string
+      chapterDispatch: string
+      chapterExtensions: string
+      chapterVoice: string
+      chapterData: string
+      chapterAdvanced: string
     }
     /** 设置屏里**「插件」那一段**（深档机制第四刀）：已装插件要什么能力。 */
     plugins: {
