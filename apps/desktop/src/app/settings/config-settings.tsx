@@ -8,9 +8,9 @@ import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
-import { getElevenLabsVoices, getPlobiConfigSchema, savePlobiConfig } from '@/plobi'
 import { useI18n } from '@/i18n'
 import { cn } from '@/lib/utils'
+import { getElevenLabsVoices, getPlobiConfigSchema, savePlobiConfig } from '@/plobi'
 import { notify, notifyError } from '@/store/notifications'
 import type { ConfigFieldSchema, PlobiConfigRecord } from '@/types/plobi'
 
@@ -26,12 +26,12 @@ import type { FieldBelowKind, FieldExtraKind } from './field-overrides'
 
 export { voiceFieldVisible } from './field-overrides'
 import { enumOptionsFor, getNested, prettyName, setNested } from './helpers'
-import { useSettingsSections } from './use-settings-sections'
 import { MemoryConnect } from './memory/connect'
 import { MemoryBoundary, MemoryLedgers } from './memory/ledgers'
 import { ModelSettings, ModelSettingsSkeleton } from './model-settings'
 import { EmptyState, ListRow, LoadingState, SettingsContent, SettingsGroup } from './primitives'
 import { ProviderConfigPanel } from './provider-config-panel'
+import { useSettingsSections } from './use-settings-sections'
 
 function ConfigField({
   schemaKey,
@@ -102,6 +102,7 @@ function ConfigField({
   // and the setting looks lost.
   const schemaOptions = schema.type === 'select' ? (schema.options ?? []).map(String) : undefined
   const currentValue = String(value ?? '')
+
   const selectOptions =
     enumOptions ??
     (schemaOptions
@@ -170,6 +171,7 @@ function ConfigField({
   if (typeof value === 'object' && value !== null) {
     return row(
       <DraftInput
+        multiline
         // 半截 JSON 留在草稿里，失焦才解析：原来每键入一次就解析一次、失败就冲回旧值，
         // 结果这一格**一个字符都打不进去**（2026-12-01 修的 bug）。
         onCommit={raw => {
@@ -179,7 +181,6 @@ function ConfigField({
             /* 非法 JSON：不提交，控件保留草稿，用户还能接着改 */
           }
         }}
-        multiline
         placeholder={c.notSet}
         spellCheck={false}
         value={JSON.stringify(value, null, 2)}
@@ -467,10 +468,13 @@ export function ConfigSettings({
     switch (kind) {
       case 'memory-ledgers':
         return <MemoryLedgers />
+
       case 'memory-connect':
         return typeof value === 'string' && value ? <MemoryConnect provider={value} /> : null
+
       case 'memory-boundary':
         return <MemoryBoundary />
+
       default:
         return undefined
     }

@@ -43,10 +43,12 @@ function useDraft(value: string): [string, (next: string) => void, () => void] {
 export function DraftInput({ value, onCommit, multiline, placeholder, className, spellCheck }: DraftFieldProps) {
   const [draft, setDraft, reset] = useDraft(value)
   const commit = () => onCommit(draft)
+
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     if (event.key === 'Escape') {
       reset()
       onCommit(value)
+
       return
     }
 

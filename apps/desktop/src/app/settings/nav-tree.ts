@@ -263,6 +263,7 @@ export function buildSettingsNav(ctx: SettingsNavContext): OverlayNavGroup[] {
         label: ctx.label(chapter.labelKey),
         gapBefore: chapter.gapBefore
       })
+
       continue
     }
 

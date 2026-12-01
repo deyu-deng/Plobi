@@ -95,6 +95,7 @@ export function SettingsView({ onClose, onConfigSaved, onMainModelChanged }: Set
 
   // 设置屏那几段**从 slot 声明表派生**（用户 11-25 23:3x）⇒ 插件加的那一段自动出现。
   const sections = useSettingsSections()
+
   const settingsViews = useMemo<readonly SettingsViewId[]>(
     () => [...sections.map(s => `config:${s.id}` as SettingsViewId), ...HOST_SETTINGS_VIEWS],
     [sections]

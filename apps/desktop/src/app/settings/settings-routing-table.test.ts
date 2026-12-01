@@ -33,6 +33,7 @@ const navViews = [...new Set([...navTree.matchAll(/view: '([^']+)'/g)].map((m) =
 describe('settings routing table', () => {
   it('lists every nav pane in the route whitelist', () => {
     expect(navViews.length).toBeGreaterThan(3)
+
     for (const view of navViews) {
       expect(whitelisted, `${view} is clickable but not routable`).toContain(view)
     }
@@ -70,13 +71,16 @@ describe('settings routing table', () => {
     const tabs = [...palette.matchAll(/labelKey: '([a-zA-Z]+)',\s*tab: '([^']+)'/g)].map((m) => m[2])
 
     expect(tabs.length).toBeGreaterThan(4)
+
     for (const tab of tabs) {
       // `providers&pview=keys` style values are routed by their leading segment;
       // the sub-view param has its own enum.
       const head = tab.split('&')[0]
-      if (head.startsWith('config:')) continue
+
+      if (head.startsWith('config:')) {continue}
       expect(whitelisted, `palette tab "${tab}" is not a routable settings view`).toContain(head)
     }
+
     expect(tabs).toContain('network')
   })
 })

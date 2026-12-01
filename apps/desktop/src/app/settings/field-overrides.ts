@@ -1,5 +1,6 @@
-import { getNested } from './helpers'
 import type { ConfigFieldSchema, PlobiConfigRecord } from '@/types/plobi'
+
+import { getNested } from './helpers'
 
 /**
  * 字段覆盖表（裁定 241 第 6 条）。

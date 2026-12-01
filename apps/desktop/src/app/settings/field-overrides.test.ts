@@ -3,9 +3,10 @@ import { resolve } from 'node:path'
 
 import { describe, expect, it } from 'vitest'
 
-import { SETTINGS_CHAPTER_IDS } from './nav-tree'
-import { FIELD_OVERRIDES, fieldOverrideFor, sectionOverrideFor, visibleFieldsForSection } from './field-overrides'
 import type { ConfigFieldSchema, PlobiConfigRecord } from '@/types/plobi'
+
+import { FIELD_OVERRIDES, fieldOverrideFor, sectionOverrideFor, visibleFieldsForSection } from './field-overrides'
+import { SETTINGS_CHAPTER_IDS } from './nav-tree'
 
 /**
  * 裁定 241 第 5、6 条的门禁：**加一格设置不该碰渲染层**。
@@ -37,6 +38,7 @@ describe('settings field overrides', () => {
 
   it('hides the other providers’ voice fields behind the section filter', () => {
     const config = { tts: { provider: 'edge' }, stt: { enabled: false } } as unknown as PlobiConfigRecord
+
     const fields: Array<[string, ConfigFieldSchema]> = [
       ['tts.provider', {} as ConfigFieldSchema],
       ['tts.edge.voice', {} as ConfigFieldSchema],
