@@ -790,6 +790,8 @@ def _close_session_by_id(sid: str, *, end_reason: str = "tui_close") -> bool:
     # (e.g. _finalize_session's per-session async-delegation interrupt) can't
     # recover its live id by scanning the dict — stamp it on the record.
     session["_sid"] = sid
+    # S2：主动交还租约，让对端不必等 TTL + grace 才能接手。
+    _release_session_lease(session)
     _teardown_session(session, end_reason=end_reason)
     return True
 
@@ -1009,9 +1011,150 @@ def _start_idle_reaper() -> None:
     threading.Thread(target=_loop, daemon=True, name="tui-idle-reaper").start()
 
 
+# ── S2 会话租约（多端协作） ──────────────────────────────────────────
+#
+# 租约回答的问题只有一个：「这个会话现在归哪台设备写」。单机下 lease_owner
+# 恒为本机，全部路径退化成空操作；多端下才真正生效。
+#
+# 心跳周期必须显著小于 TTL，否则本机会亲手把自己续成过期——所以这里不复用
+# 300s 的空闲回收 tick，单独起线程，周期取 TTL/3（默认 40s）。
+
+def _lease_heartbeat_seconds() -> float:
+    raw = os.environ.get("PLOBI_SESSION_LEASE_HEARTBEAT_S")
+    try:
+        value = float(raw) if raw else 40.0
+    except ValueError:
+        value = 40.0
+    return max(10.0, min(value, 120.0))
+
+
+_LEASE_HEARTBEAT_S = _lease_heartbeat_seconds()
+
+
+def _lease_session_key(session: dict) -> str:
+    return str((session or {}).get("session_key") or "")
+
+
+def _device_display_name(device_id: str) -> str:
+    """设备 id → 人能认的名字。认不出就返回空串，由前端退回 id 前缀。
+
+    后端不拼「本机」这类文案：那是 i18n 的活，硬编码中文只会在英文界面里
+    露出一块方块字。
+    """
+    if not device_id:
+        return ""
+    try:
+        peer = _peer_store().get(device_id)
+    except Exception:
+        return ""
+    return str(getattr(peer, "name", "") or "")
+
+
+def _lease_payload(session: dict) -> dict:
+    """会话租约对外形态：前端据此决定「能不能继续输入」。
+
+    ``held`` 为真表示另一台设备正持有该会话，本机不该再写。
+    """
+    conflict = (session or {}).get("lease_conflict") or {}
+    owner = str(conflict.get("owner") or "")
+    return {
+        "held": bool(conflict),
+        "owner": owner,
+        "owner_name": _device_display_name(owner),
+        "lease_until": float(conflict.get("lease_until") or 0.0),
+        "epoch": int((session or {}).get("lease_epoch") or 0),
+        "reason": str(conflict.get("reason") or ""),
+    }
+
+
+def _acquire_session_lease(session: dict) -> None:
+    """声明本机持有该会话的写租约（幂等；已持有则只是续期）。"""
+    key = _lease_session_key(session)
+    if not key:
+        return
+    db = _get_db()
+    if db is None:
+        return
+    try:
+        result = db.try_acquire_session_lease(key, db.local_device_id())
+    except Exception:
+        logger.debug("lease acquire failed for %s", key, exc_info=True)
+        return
+    if result.get("acquired"):
+        session.pop("lease_conflict", None)
+        session["lease_epoch"] = result.get("epoch")
+        return
+    # 对端持有：不抛错、不抢写，只把事实记在会话上。前端据此把会话标成
+    # 「另一台设备正在继续」，比让用户看到一堆写入失败要有用得多。
+    session["lease_conflict"] = {
+        "owner": result.get("owner") or "",
+        "lease_until": result.get("lease_until") or 0.0,
+        "reason": result.get("reason") or "",
+    }
+    logger.info(
+        "session %s lease held elsewhere (%s): %s",
+        key, result.get("owner") or "?", result.get("reason"),
+    )
+
+
+def _release_session_lease(session: dict) -> None:
+    key = _lease_session_key(session)
+    if not key:
+        return
+    db = _get_db()
+    if db is None:
+        return
+    try:
+        db.release_session_lease(key, db.local_device_id())
+    except Exception:
+        logger.debug("lease release failed for %s", key, exc_info=True)
+
+
+def _start_lease_heartbeat() -> None:
+    """Renew every live session's lease, and reclaim zombie leases."""
+
+    def _loop():
+        # 首轮立刻跑：进程刚起来时的僵尸租约（上次崩溃/断网留下的）
+        # 不必等一个完整周期才回收。
+        tick = 0
+        while True:
+            try:
+                db = _get_db()
+                device_id = db.local_device_id() if db is not None else ""
+                if db is not None and device_id:
+                    with _sessions_lock:
+                        keys = [
+                            k
+                            for s in _sessions.values()
+                            if not s.get("_finalized") and (k := _lease_session_key(s))
+                        ]
+                    for key in keys:
+                        try:
+                            acquired = db.try_acquire_session_lease(key, device_id)
+                        except Exception:
+                            continue
+                        if not acquired.get("acquired"):
+                            logger.info(
+                                "lost lease on %s (%s)", key, acquired.get("reason"),
+                            )
+                    # 续租完再回收：顺序反了会把自己刚过期的租约当成僵尸清掉。
+                    if tick % 3 == 0:
+                        try:
+                            db.reclaim_expired_session_leases()
+                        except Exception:
+                            logger.debug("lease reclaim failed", exc_info=True)
+            except Exception:
+                logger.debug("lease heartbeat tick failed", exc_info=True)
+            tick += 1
+            time.sleep(_LEASE_HEARTBEAT_S)
+
+    threading.Thread(target=_loop, daemon=True).start()
+
+
 if not _bootstrap["reaper"]:
     atexit.register(_shutdown_sessions)
     _start_idle_reaper()
+    _start_lease_heartbeat()
     _bootstrap["reaper"] = True
 
 
@@ -1937,6 +2080,11 @@ def _ensure_session_db_row(session: dict) -> None:
             bind_session_agent(key, resolved, db=db)
     except Exception:
         logger.debug("failed to persist desktop session row", exc_info=True)
+
+    # S2：行建好之后再要租约——租约挂在 sessions 行上，行不存在时 acquire
+    # 只会返回 no_session。放在这里是因为 prompt.submit 是「真的要用这个会话」
+    # 的唯一入口，草稿不该占锁。
+    _acquire_session_lease(session)
 
 
 def _persist_branch_seed(session: dict) -> None:
@@ -9002,7 +9150,9 @@ def _(rid, params: dict) -> dict:
     # `running` flag (a turn that died without clearing it) and recover the latter.
     session["_run_thread"] = run_thread
     run_thread.start()
-    return _ok(rid, {"status": "streaming"})
+    # 租约状态随提交回给前端：拿到 held=true 就该把输入框锁上，而不是让用户
+    # 打完一整段话再看着它落不了盘。
+    return _ok(rid, {"status": "streaming", "lease": _lease_payload(session)})
 
 
 def _notification_event_belongs_elsewhere(sid: str, session: dict, evt: dict) -> bool:
@@ -11475,6 +11625,154 @@ def _(rid, params, pdb, conn) -> dict:
     )
 
 
+
+_PEER_STORE = None
+_PEER_STORE_LOCK = threading.Lock()
+
+def _peer_store():
+    """Process-wide paired-device directory (lazy: it reads a json file)."""
+    global _PEER_STORE
+    with _PEER_STORE_LOCK:
+        if _PEER_STORE is None:
+            from plobi_cli.device_peers import PeerStore
+            _PEER_STORE = PeerStore()
+        return _PEER_STORE
+
+def _reset_peer_store() -> None:
+    global _PEER_STORE
+    with _PEER_STORE_LOCK:
+        _PEER_STORE = None
+
+def _require_peer(device_id: str):
+    store = _peer_store()
+    if device_id and not store.known(device_id):
+        # Same admission rule as devices.list: a mount is a known device, it just
+        # has not consented. Keeping the two paths identical avoids "it shows in
+        # the list but every action says unknown device".
+        store.sync_from_mounts(_mounted_folders().folders)
+    peer = store.get(device_id) if device_id else None
+    if peer is None or not getattr(peer, "device_id", ""):
+        raise ValueError(f"unknown device: {device_id}")
+    return peer
+
+@_projects_method("devices.list")
+def _(rid, params, pdb, conn) -> dict:
+    from plobi_cli.device_peers import SCOPES
+    store = _peer_store()
+    # Admitting mounts as peers keeps the list useful before the first pairing:
+    # a mounted device is already reachable, it just has not consented yet.
+    store.sync_from_mounts(_mounted_folders().folders)
+    devices = []
+    for peer in store.all():
+        raw = peer.to_dict()
+        # A mount alone is reachability, not consent: ``paired_at`` is stamped by
+        # the directory even for skeletons, so the token is the only honest
+        # signal of an actual pairing.
+        raw["paired"] = bool(getattr(peer, "token_fingerprint", ""))
+        if not raw["paired"]:
+            # Skeletons inherit the permissive defaults; reporting them would
+            # show an unpaired device as already syncing agent config.
+            raw["scopes"] = {name: False for name in raw.get("scopes") or {}}
+        devices.append(raw)
+    return _ok(rid, {"devices": devices, "scopes": list(SCOPES)})
+
+@_projects_method("devices.pair")
+def _(rid, params, pdb, conn) -> dict:
+    import secrets
+    from plobi_cli.device_peers import Peer, fingerprint
+    device_id = str(params.get("device_id") or "").strip()
+    if not device_id:
+        raise ValueError("device_id is required")
+    token = str(params.get("token") or "").strip()
+    issued = None
+    if not token:
+        # Pairing must not be an empty gesture: if the caller has no token yet we
+        # mint one and return it exactly once. Only the fingerprint is stored.
+        token = secrets.token_urlsafe(32)
+        issued = token
+    scopes = params.get("scopes")
+    peer = Peer(
+        device_id=device_id,
+        name=str(params.get("name") or ""),
+        platform=str(params.get("platform") or ""),
+        host=str(params.get("host") or ""),
+        port=params.get("port") or 22,
+        user=str(params.get("user") or ""),
+        token_fingerprint=fingerprint(token),
+        scopes=scopes if isinstance(scopes, dict) else None,
+    )
+    stored = _peer_store().upsert(peer)
+    out = {"device": stored.to_dict()}
+    if issued:
+        out["pairing_token"] = issued
+    return _ok(rid, out)
+
+@_projects_method("devices.set_scopes")
+def _(rid, params, pdb, conn) -> dict:
+    from plobi_cli.device_peers import SCOPES
+    device_id = str(params.get("device_id") or "").strip()
+    if not getattr(_require_peer(device_id), "token_fingerprint", ""):
+        raise ValueError(f"device is not paired: {device_id}")
+    scopes = params.get("scopes")
+    if not isinstance(scopes, dict):
+        raise ValueError("scopes must be an object of {name: bool}")
+    unknown = sorted(set(scopes) - set(SCOPES))
+    if unknown:
+        raise ValueError(f"unknown scope(s): {unknown}")
+    store = _peer_store()
+    peer = None
+    for name in SCOPES:
+        if name in scopes:
+            peer = store.set_scope(device_id, name, bool(scopes[name]))
+    return _ok(rid, {"device": (peer or _require_peer(device_id)).to_dict(), "scopes": list(SCOPES)})
+
+@_projects_method("devices.sync")
+def _(rid, params, pdb, conn) -> dict:
+    """One round trip: fold the peer's entries in, hand back ours.
+
+    Transport is deliberately out of scope here — the caller moves the payload.
+    That keeps the merge rules testable without an SSH channel, and means a
+    future relay (A→B→C) reuses exactly this handler.
+    """
+    from plobi_cli.config_mirror import MirrorEntry
+    from plobi_cli.config_mirror_sources import (
+        MOUNT_UID_PREFIX, apply_mounts, apply_projects, collect_mounts, collect_projects,
+    )
+    device_id = str(params.get("device_id") or "").strip()
+    if not device_id:
+        raise ValueError("device_id is required")
+    store = _peer_store()
+    _require_peer(device_id)
+    origin = str(params.get("origin_device") or "").strip()
+    incoming: list = []
+    invalid = 0
+    for raw in params.get("entries") or []:
+        try:
+            entry = MirrorEntry.from_dict(raw)
+        except (TypeError, ValueError, KeyError):
+            entry = None
+        if entry is None:
+            # One malformed row must not abort the round: the peer's other rows
+            # are still worth merging.
+            invalid += 1
+            continue
+        incoming.append(entry)
+    mounts, others = [], []
+    for entry in incoming:
+        (mounts if entry.uid.startswith(MOUNT_UID_PREFIX) else others).append(entry)
+    registry = _mounted_folders()
+    mount_outcome = apply_mounts(registry, mounts, origin_device=origin)
+    project_outcome = apply_projects(conn, others, origin_device=origin)
+    store.record_seen(device_id)
+    out = collect_mounts(registry.folders, tombstones=registry.tombstones, origin_device=origin) + collect_projects(conn, origin_device=origin)
+    return _ok(rid, {
+        "entries": [e.to_dict() for e in out],
+        "applied": mount_outcome.applied + project_outcome.applied,
+        "tombstoned": mount_outcome.tombstoned + project_outcome.tombstoned,
+        "skipped": mount_outcome.skipped + project_outcome.skipped,
+        "conflicts": mount_outcome.conflicts + project_outcome.conflicts,
+        "invalid": invalid,
+    })
 
 @_projects_method("projects.list")
 def _(rid, params, pdb, conn) -> dict:

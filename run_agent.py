@@ -466,6 +466,10 @@ class AIAgent:
         "have been dropped to keep the conversation alive. See issue #15236.]"
     )
 
+    # 会话被另一台设备接管时，最后那次 flush 抛出的 SessionLeaseLostError。
+    # 类级默认 None，读取方（网关/前端）不必先判断属性是否存在。
+    _session_lease_lost = None
+
     @property
     def base_url(self) -> str:
         return self._base_url
@@ -1855,6 +1859,8 @@ class AIAgent:
         _ov_idx = getattr(self, "_persist_user_message_idx", None)
         _ov_content = getattr(self, "_persist_user_message_override", None)
         _ov_timestamp = getattr(self, "_persist_user_message_timestamp", None)
+        # 每轮重新判定：上一次的丢失标记不能留到这一轮冒充「刚被抢走」。
+        self._session_lease_lost = None
         try:
             # Retry row creation if the earlier attempt failed transiently.
             if not self._session_db_created:
@@ -1989,7 +1995,20 @@ class AIAgent:
             self._flushed_db_message_ids = set()
             self._last_flushed_db_idx = len(messages)
         except Exception as e:
-            logger.warning("Session DB append_message failed: %s", e)
+            from plobi_state import SessionLeaseLostError
+
+            if isinstance(e, SessionLeaseLostError):
+                # 会话已被另一台设备接管（S2 多端协作）。这一轮不落盘，也不
+                # 重试——重试只会继续撞同一堵墙。标记出来，让上层把这轮的结果
+                # 呈现为「该会话正在另一台设备上继续」，而不是含糊的写库失败。
+                self._session_lease_lost = e
+                logger.error(
+                    "session %s is now owned by another device (%s); "
+                    "this turn was not persisted",
+                    getattr(self, "session_id", None), e.holder,
+                )
+            else:
+                logger.warning("Session DB append_message failed: %s", e)
 
     def _get_messages_up_to_last_assistant(self, messages: List[Dict]) -> List[Dict]:
         """
