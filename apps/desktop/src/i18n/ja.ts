@@ -763,6 +763,15 @@ export const ja = defineLocale({
         longTerm: '長期記憶',
         mind: '外脳',
         external: '外部メモリプロバイダー'
+      },
+      voice: {
+        stt: '音声認識',
+        tts: '音声合成'
+      },
+      advanced: {
+        runtime: '実行環境',
+        agent: '同時実行',
+        output: '出力'
       }
     },
     searchPlaceholder: {

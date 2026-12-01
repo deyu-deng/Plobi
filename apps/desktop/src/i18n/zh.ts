@@ -815,6 +815,15 @@ export const zh: Translations = {
         longTerm: '长时记忆',
         mind: '外脑',
         external: '外部记忆提供商'
+      },
+      voice: {
+        stt: '语音识别',
+        tts: '语音合成'
+      },
+      advanced: {
+        runtime: '执行环境',
+        agent: '并发控制',
+        output: '输出快照'
       }
     },
     searchPlaceholder: {

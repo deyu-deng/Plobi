@@ -790,7 +790,55 @@ export const DEFAULT_SLOT_DECLARATION: readonly SlotDeclaration[] = [
     kind: 'section',
     order: 70,
     shape: { icon: true, label: true },
-    props: {},
+    // 34 个字段一屏滚不完（B9）：按「识别 / 合成」两组拆成两格子屏。
+    props: {
+      groups: [
+        {
+          titleKey: 'settings.groups.voice.stt',
+          keys: [
+            'stt.enabled',
+            'stt.echo_transcripts',
+            'stt.provider',
+            'stt.local.model',
+            'stt.local.language',
+            'stt.openai.model',
+            'stt.groq.model',
+            'stt.mistral.model',
+            'stt.elevenlabs.model_id',
+            'stt.elevenlabs.language_code',
+            'stt.elevenlabs.tag_audio_events',
+            'stt.elevenlabs.diarize',
+            'voice.record_key',
+            'voice.max_recording_seconds'
+          ]
+        },
+        {
+          titleKey: 'settings.groups.voice.tts',
+          keys: [
+            'tts.provider',
+            'voice.auto_tts',
+            'tts.edge.voice',
+            'tts.openai.model',
+            'tts.openai.voice',
+            'tts.elevenlabs.voice_id',
+            'tts.elevenlabs.model_id',
+            'tts.xai.voice_id',
+            'tts.xai.language',
+            'tts.minimax.model',
+            'tts.minimax.voice_id',
+            'tts.mistral.model',
+            'tts.mistral.voice_id',
+            'tts.gemini.model',
+            'tts.gemini.voice',
+            'tts.neutts.model',
+            'tts.neutts.device',
+            'tts.kittentts.model',
+            'tts.kittentts.voice',
+            'tts.piper.voice'
+          ]
+        }
+      ]
+    },
     default: {
       id: 'voice',
       label: 'Voice',
@@ -840,7 +888,42 @@ export const DEFAULT_SLOT_DECLARATION: readonly SlotDeclaration[] = [
     kind: 'section',
     order: 80,
     shape: { icon: true, label: true },
-    props: {},
+    // 22 个字段一屏滚不完（B9）：按「执行环境 / 并发控制 / 输出快照」三组拆子屏。
+    props: {
+      groups: [
+        {
+          titleKey: 'settings.groups.advanced.runtime',
+          keys: [
+            'toolsets',
+            'terminal.backend',
+            'terminal.timeout',
+            'terminal.docker_image',
+            'terminal.singularity_image',
+            'terminal.modal_image',
+            'terminal.daytona_image'
+          ]
+        },
+        {
+          titleKey: 'settings.groups.advanced.agent',
+          keys: [
+            'agent.max_turns',
+            'agent.api_max_retries',
+            'agent.service_tier',
+            'agent.tool_use_enforcement',
+            'delegation.model',
+            'delegation.provider',
+            'delegation.max_iterations',
+            'delegation.max_concurrent_children',
+            'delegation.child_timeout_seconds',
+            'delegation.reasoning_effort'
+          ]
+        },
+        {
+          titleKey: 'settings.groups.advanced.output',
+          keys: ['tool_output.max_bytes', 'tool_output.max_lines', 'tool_output.max_line_length', 'checkpoints.max_snapshots', 'updates.non_interactive_local_changes']
+        }
+      ]
+    },
     default: {
       id: 'advanced',
       label: 'Advanced',

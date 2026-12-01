@@ -836,6 +836,15 @@ export const en: Translations = {
         longTerm: 'Long-term memory',
         mind: 'Exocortex',
         external: 'External memory providers'
+      },
+      voice: {
+        stt: 'Speech recognition',
+        tts: 'Speech synthesis'
+      },
+      advanced: {
+        runtime: 'Execution',
+        agent: 'Concurrency',
+        output: 'Output'
       }
     },
     searchPlaceholder: {

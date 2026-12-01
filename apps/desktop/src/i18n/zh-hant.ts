@@ -747,6 +747,15 @@ export const zhHant = defineLocale({
         longTerm: '長時記憶',
         mind: '外腦',
         external: '外部記憶供應商'
+      },
+      voice: {
+        stt: '語音辨識',
+        tts: '語音合成'
+      },
+      advanced: {
+        runtime: '執行環境',
+        agent: '併發控制',
+        output: '輸出快照'
       }
     },
     searchPlaceholder: {

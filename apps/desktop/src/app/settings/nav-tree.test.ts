@@ -9,6 +9,20 @@ const MEMORY_GROUPS = [
   { titleKey: 'settings.groups.memory.mind', keys: ['c'] },
   { titleKey: 'settings.groups.memory.external', keys: ['d'] }
 ]
+const VOICE_GROUPS = [
+  { titleKey: 'settings.groups.voice.stt', keys: ['stt.enabled'] },
+  { titleKey: 'settings.groups.voice.tts', keys: ['tts.provider'] }
+]
+const ADVANCED_GROUPS = [
+  { titleKey: 'settings.groups.advanced.runtime', keys: ['toolsets'] },
+  { titleKey: 'settings.groups.advanced.agent', keys: ['agent.max_turns'] },
+  { titleKey: 'settings.groups.advanced.output', keys: ['tool_output.max_bytes'] }
+]
+const DECLARED = new Map<string, readonly { titleKey: string; keys: string[] }[]>([
+  ['memory', MEMORY_GROUPS],
+  ['voice', VOICE_GROUPS],
+  ['advanced', ADVANCED_GROUPS]
+])
 
 function makeContext(overrides: Partial<SettingsNavContext> = {}): SettingsNavContext {
   return {
@@ -17,7 +31,7 @@ function makeContext(overrides: Partial<SettingsNavContext> = {}): SettingsNavCo
     hasSection: () => true,
     label: key => key,
     openSubView: vi.fn(),
-    sectionGroups: id => (id === 'memory' ? MEMORY_GROUPS : []),
+    sectionGroups: id => DECLARED.get(id) ?? [],
     sectionIcon: () => undefined,
     setView: vi.fn(),
     subs: { cview: 'skills', gview: 'working', kview: 'tools', pview: 'accounts' },
@@ -55,7 +69,7 @@ describe('settings nav tree', () => {
 
   /** 没声明分组（或只有一组）的段不拆：多一层展开只是让人多点一下。 */
   it('leaves a section without group declarations as a single node', () => {
-    const nav = buildSettingsNav(makeContext({ activeView: 'config:voice' as SettingsView }))
+    const nav = buildSettingsNav(makeContext({ activeView: 'config:voice' as SettingsView, sectionGroups: () => [] }))
     // 单格章在导航上直接就是那一格（id 落在节点上，章自己不再占一层）。
     const voice = nav.find(group => group.id === 'config:voice')
 
@@ -64,6 +78,29 @@ describe('settings nav tree', () => {
   })
 
   /** 子项点下去要落回同一段、并带上这一组的路由值（深链与刷新都靠它）。 */
+  it('splits the voice chapter into recognition and synthesis', () => {
+    const nav = buildSettingsNav(makeContext({ activeView: 'config:voice' as SettingsView }))
+    const voice = nav.find(group => group.id === 'voice')
+
+    expect(voice?.children?.map(child => child.id)).toEqual(['gview:voice:stt', 'gview:voice:tts'])
+    expect(voice?.children?.map(child => child.label)).toEqual(['groups.voice.stt', 'groups.voice.tts'])
+  })
+
+  it('splits only the advanced pane in place and keeps the chapter siblings', () => {
+    const nav = buildSettingsNav(makeContext({ activeView: 'config:advanced' as SettingsView }))
+    const advanced = nav.find(group => group.id === 'advanced')
+
+    expect(advanced?.children?.map(child => child.id)).toEqual([
+      'gateway',
+      'network',
+      'config:safety',
+      'kview:settings',
+      'gview:advanced:runtime',
+      'gview:advanced:agent',
+      'gview:advanced:output'
+    ])
+  })
+
   it('opens the picked group as a sub view of the same section', () => {
     const ctx = makeContext()
     const nav = buildSettingsNav(ctx)

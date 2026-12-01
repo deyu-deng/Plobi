@@ -68,10 +68,14 @@ export type NavChapter = {
   sectionId?: string
   nodes: readonly NavNode[]
   /**
-   * 按这一段**自己的分组声明**展开成多格（`slot-registry` 的 `props.groups`，规格 §7 B9）。
+   * 按这些段**自己的分组声明**展开成多格（`slot-registry` 的 `props.groups`，规格 §7 B9）。
    * 写段 id 就够：组名从声明里读，不在这张表里抄一遍。
+   *
+   * `nodes` 为空＝整章内容都由这些段铺开（记忆章）；`nodes` 非空＝章里对应那一格
+   * 原地展开成几格，其余格原地不动（高级章：网关／代理／安全／密钥 都在，只有
+   * 「高级」那一格拆）。
    */
-  splitByGroups?: string
+  splitByGroups?: readonly string[]
   /** 章前留白（视觉分组用，慎用：十章本身已经是分组）。 */
   gapBefore?: boolean
 }
@@ -132,7 +136,7 @@ const CHAPTERS: readonly NavChapter[] = [
     labelKey: 'nav.chapterMemory',
     // 19 个字段一屏滚不完（B9）：按声明里那四组拆成一个父节点 + 四格子屏。
     nodes: [],
-    splitByGroups: 'memory'
+    splitByGroups: ['memory']
   },
   {
     id: 'dispatch',
@@ -159,7 +163,9 @@ const CHAPTERS: readonly NavChapter[] = [
   {
     id: 'voice',
     labelKey: 'nav.chapterVoice',
-    nodes: [{ id: 'config:voice', labelKey: 'section.voice', view: 'config:voice' as SettingsView }]
+    // 34 个字段（B9）：按声明里那两组拆成两格子屏。
+    nodes: [],
+    splitByGroups: ['voice']
   },
   {
     id: 'data',
@@ -180,7 +186,9 @@ const CHAPTERS: readonly NavChapter[] = [
       { id: 'config:safety', labelKey: 'section.safety', sectionId: 'safety', view: 'config:safety' as SettingsView },
       { icon: Settings2, id: 'kview:settings', labelKey: 'nav.keysSettings', sub: { fallback: 'tools', param: 'kview', value: 'settings' }, view: 'keys' },
       { id: 'config:advanced', labelKey: 'section.advanced', sectionId: 'advanced', view: 'config:advanced' as SettingsView }
-    ]
+    ],
+    // 22 个字段（B9）：只有「高级」那一格按三组展开，本章其余四格不动。
+    splitByGroups: ['advanced']
   }
 ]
 
@@ -248,6 +256,7 @@ function nodeLink(node: NavNode, fallbackIcon: IconComponent, ctx: SettingsNavCo
  * 一章只有一格时，这章直接就是那一格（点一下就进去，不多一层展开）；
  * 多格时章是父节点，点父节点落在第一格上。
  */
+
 /**
  * 一段 → 它的几格子屏（B9）。
  *
@@ -280,14 +289,38 @@ function groupingNodes(sectionId: string, ctx: SettingsNavContext): NavNode[] {
   }))
 }
 
+/** 一格属于哪个 config 段（不是 config 段就返回 null）。 */
+function nodeSectionId(node: NavNode): string | null {
+  return node.sectionId ?? (node.view.startsWith('config:') ? node.view.slice('config:'.length) : null)
+}
+
+/** 章内容：声明的段就地换成它那几格子屏，其余格不动（`splitByGroups` 两种用法合一）。 */
+function chapterNodesOf(chapter: NavChapter, ctx: SettingsNavContext): readonly NavNode[] {
+  const split = chapter.splitByGroups ?? []
+
+  if (split.length === 0) {
+    return chapter.nodes
+  }
+
+  if (chapter.nodes.length === 0) {
+    return split.flatMap(sectionId => groupingNodes(sectionId, ctx))
+  }
+
+  return chapter.nodes.flatMap(node => {
+    const sectionId = nodeSectionId(node)
+
+    return sectionId && split.includes(sectionId) ? groupingNodes(sectionId, ctx) : [node]
+  })
+}
+
 export function buildSettingsNav(ctx: SettingsNavContext): OverlayNavGroup[] {
   const groups: OverlayNavGroup[] = []
 
   for (const chapter of CHAPTERS) {
-    const chapterNodes = chapter.splitByGroups ? groupingNodes(chapter.splitByGroups, ctx) : chapter.nodes
+    const chapterNodes = chapterNodesOf(chapter, ctx)
 
     const visible = chapterNodes.filter(node => {
-      const sectionId = node.sectionId ?? (node.view.startsWith('config:') ? node.view.slice('config:'.length) : null)
+      const sectionId = nodeSectionId(node)
 
       return sectionId ? ctx.hasSection(sectionId) : true
     })
@@ -330,8 +363,7 @@ export function buildSettingsNav(ctx: SettingsNavContext): OverlayNavGroup[] {
   return groups
 }
 
-/** 十章 id（测试与深链校验用；顺序即屏上次序）。 */
-/** 十章 id（顺序即导航顺序）；页脚的「关于」不算章。 */
+/** 十章 id（顺序即导航顺序，也是深链校验用）；页脚的「关于」不算章。 */
 export const SETTINGS_CHAPTER_IDS = CHAPTERS.map(chapter => chapter.id) as readonly string[]
 
 /** 页脚常驻那一格。 */

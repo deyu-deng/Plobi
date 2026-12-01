@@ -65,11 +65,13 @@ describe('settings routing table', () => {
   })
 
   /**
-   * B9：字段装不下的那一段按声明里的分组拆成一父四子（现在是「记忆」）。
+   * B9：字段装不下的段按**它自己**的分组声明拆子屏（记忆四组、语音两组、高级三组）。
    * 拆法写在表里（`splitByGroups`），组名不抄进表 ⇒ 这里只钉「表里声明了、别处没写死」。
    */
-  it('splits the oversized section by its own group declarations', () => {
-    expect(navTree).toContain("splitByGroups: 'memory'")
+  it('splits the oversized sections by their own group declarations', () => {
+    expect(navTree).toContain("splitByGroups: ['memory']")
+    expect(navTree).toContain("splitByGroups: ['voice']")
+    expect(navTree).toContain("splitByGroups: ['advanced']")
     expect(navTree).toContain('sectionGroups')
   })
 
