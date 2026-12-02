@@ -48,6 +48,12 @@ releases) does not apply here and is not repeated in this file.
     `scripts/run_tests.sh`, commit; the installed copy and its data root are read-only
     for agents. "The app still starts" is never evidence, and dev-tree green is not
     shipped-green. Full rule: `../Docs/runbooks/dev-workflow.md` §3.7.
+11. **Ship in batches — the installed app is a user's, not a dev box.** Whoever runs
+    the installed build is an ordinary user: they update when an official release
+    lands, not when a fix is written. So never rebuild, repackage or re-tag for a
+    single fix. Fixes accumulate on `main` and go out together in one versioned
+    release. Driving the installed copy from the dev tree is diagnosis, never
+    delivery — and whatever it changed must be reverted before that release ships.
 
 ### Footprint ladder (new capability decision)
 
