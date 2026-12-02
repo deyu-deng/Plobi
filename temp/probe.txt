@@ -1,2 +1,0 @@
-﻿xdist False
-timeout False
