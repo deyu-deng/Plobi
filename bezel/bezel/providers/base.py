@@ -159,6 +159,20 @@ class Provider:
         """Return capability flags for this provider (overridable per subclass)."""
         return self.default_capabilities
 
+    def capabilities_for(self, model: str) -> Capabilities:
+        """The flags of **this model**, which need not be the provider's.
+
+        `capabilities()` answers for a leg; a catalogue row answers for one id. They
+        differ exactly where it matters: one leg sells a text-only cheap tier beside
+        a vision flagship, and copying the leg's answer onto every row turned a
+        whole vendor's roster into "no pictures" (measured 2026-12-02: all 17
+        WorkBuddy models read images while `/v1/models` said `vision: false`).
+
+        The default keeps the two equal — a leg with one uniform answer has nothing
+        more to say, and "did not say" must not become "does not have".
+        """
+        return self.capabilities()
+
     # --- presence --------------------------------------------------------
     def present(self) -> bool:
         """Is this product installed on this machine at all?

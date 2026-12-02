@@ -438,6 +438,9 @@ def _apply_capabilities(rows: list[dict]) -> None:
         # (user, 2026-11-08 21:3x). A leg the user can fix does not: its models are
         # not offered at all (「我配置不了就不应该出现在这个模型框里面呀」).
         hub_waiting: dict[str, dict] = {}
+        # Which of this leg's models read pictures, per the hub's own rows. One
+        # call for the whole roster; the ids come back with their vendor prefix.
+        hub_vision: dict[str, bool] = {}
         if hub_group().owns_member(slug):
             try:
                 from plobi.agents.registry import bezel_api_key, bezel_base_url
@@ -453,6 +456,13 @@ def _apply_capabilities(rows: list[dict]) -> None:
                 hub_waiting = hub_waiting_models(bezel_api_key(), bezel_base_url()) or {}
             except Exception:
                 hub_waiting = {}
+            try:
+                from plobi.agents.registry import bezel_api_key, bezel_base_url
+                from plobi.quota.gateway import catalog_vision
+
+                hub_vision = catalog_vision(bezel_base_url(), bezel_api_key()) or {}
+            except Exception:
+                hub_vision = {}
 
         caps: dict[str, dict[str, Any]] = {}
 
@@ -472,6 +482,14 @@ def _apply_capabilities(rows: list[dict]) -> None:
                 "fast": bool(model_supports_fast_mode(model)),
                 "reasoning": reasoning,
             }
+            # 看图这件事由腿自己按模型说（名册里带厂商前缀的 id 和我们这里的 id
+            # 是同一个模型的两种写法）。名册没说就不写，让下游按"未知"处理，
+            # 不能顺手填个 False 把能看图的模型说成瞎的。
+            can_see = hub_vision.get(f"{slug}/{model}")
+            if can_see is None:
+                can_see = hub_vision.get(model)
+            if isinstance(can_see, bool):
+                caps[model]["vision"] = can_see
             knobs = hub_tuning.get(model) or {}
             for name in ("efforts", "default_effort", "context", "max_output"):
                 if knobs.get(name) is not None:

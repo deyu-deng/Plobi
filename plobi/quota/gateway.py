@@ -116,6 +116,10 @@ def sources_from_catalog(
     #: model id → what that model itself says the user may change (its thinking levels,
     #: its context windows, its output cap). The hub writes it; we only carry it.
     tuning: dict[str, dict[str, Any]] = {}
+    #: model id → does *this* model read pictures, as the hub's own row says. Kept
+    #: per model because one vendor's roster mixes both kinds; an id that did not
+    #: say is absent, which the readers must treat as "unknown", never as "no".
+    vision: dict[str, bool] = {}
     # 可用性不由我们再判一遍：目录里每条模型已经带了 `live/selectable` 与各自的 reason
     # （写入方是 `bezel/registry.py:230-232`，判据在 provider 那一侧，如 `workbuddy.py:102`）。
     # 这里只按 provider 汇总，R-108 那一格要用它回答"这条腿现在能不能用"。
@@ -156,6 +160,11 @@ def sources_from_catalog(
         grouped.setdefault(provider, []).append((model_id, dict(caps)))
         if isinstance(row, dict) and isinstance(row.get("tuning"), dict):
             tuning[model_id] = dict(row["tuning"])
+        # The hub answers the picture question per model (`capabilities.vision` on the
+        # row). Carrying it here is what lets a leg stop declaring one uniform answer
+        # for a whole roster — see `bezel/bezel/registry.py:_caps_of`.
+        if isinstance(caps.get("vision"), bool):
+            vision[model_id] = bool(caps["vision"])
 
     sources: dict[str, dict[str, Any]] = {}
     for provider, entries in grouped.items():
@@ -171,6 +180,9 @@ def sources_from_catalog(
             "availability": dict(availability.get(provider) or {}),
             "model_tuning": {
                 m: tuning[m] for m, _ in entries if m in tuning
+            },
+            "model_vision": {
+                m: vision[m] for m, _ in entries if m in vision
             },
         }
     return sources, seen
@@ -268,4 +280,46 @@ def catalog_tuning(
                 merged[str(model_id)] = knobs
     if open_url is None:
         _TUNING_CACHE[url] = (now, merged)
+    return merged
+
+
+_VISION_TTL = 30.0
+_VISION_CACHE: dict[str, tuple[float, dict[str, bool]]] = {}
+
+
+def catalog_vision(
+    base_url: str,
+    api_key: str = "",
+    *,
+    open_url: Optional[Callable[[urllib.request.Request, float], Any]] = None,
+) -> dict[str, bool]:
+    """`{model id: does this model read pictures}` for the whole hub catalog.
+
+    The one place that knows the answer for a fleet of models is the fleet's own
+    roster: every row carries `capabilities`, written by the leg that serves it
+    (`bezel/bezel/providers/base.py:capabilities_for`). Reading it here keeps the
+    runtime from having to be told by hand in `config.yaml` which of a vendor's
+    models take pictures — that file is the user's override, not the fact.
+
+    An id missing from the map means the hub did not say; callers must treat it as
+    unknown and fall through to whatever they did before. An unreachable hub
+    answers `{}` for the same reason: "we could not ask" is not "no".
+    """
+    url = (base_url or "").strip()
+    if not url:
+        return {}
+    now = time.time()
+    if open_url is None:
+        hit = _VISION_CACHE.get(url)
+        if hit and now - hit[0] < _VISION_TTL:
+            return hit[1]
+
+    merged: dict[str, bool] = {}
+    outcome = fetch_sources(url, api_key, open_url=open_url)
+    if outcome.answered:
+        for source in outcome.sources.values():
+            for model_id, can_see in (source.get("model_vision") or {}).items():
+                merged[str(model_id)] = bool(can_see)
+    if open_url is None:
+        _VISION_CACHE[url] = (now, merged)
     return merged

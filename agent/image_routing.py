@@ -370,6 +370,52 @@ def _explicit_aux_vision_override(cfg: Optional[Dict[str, Any]]) -> bool:
     return True
 
 
+def _hub_declared_vision(provider: str, model: str) -> Optional[bool]:
+    """What the gateway roster says about **this** model, or None if it is not its call.
+
+    Two places were asked before this one: the user's ``config.yaml`` override and
+    the public models.dev catalog. Neither is the deployment. The gateway *is* — it
+    is the thing that serves the turn, and its rows carry a per-model answer written
+    by the leg that owns the model (``bezel/.../base.py:capabilities_for``). Asking it
+    is what keeps a whole vendor's roster from needing a hand-written line per model
+    in the user's config: 17 WorkBuddy ids read pictures on 2026-12-02 regardless of
+    what any catalog believed, and the roster now says so.
+
+    Only hub legs are asked (``provider`` is one of the gateway's software names).
+    A local provider that happens to serve a model of the same name is a different
+    deployment and keeps its own answer.
+    """
+    slug = (provider or "").strip().lower()
+    if not slug or not model:
+        return None
+    try:
+        from providers.hub_software import hub_group
+
+        group = hub_group()
+        if not (group.owns_member(slug) or group.owns(slug)):
+            return None
+        from plobi.agents.registry import bezel_api_key, bezel_base_url
+        from plobi.quota.gateway import catalog_vision
+
+        roster = catalog_vision(bezel_base_url(), bezel_api_key())
+    except Exception as exc:  # pragma: no cover - defensive
+        logger.debug("image_routing: hub vision lookup failed for %s — %s", provider, exc)
+        return None
+    if not roster:
+        return None
+    # Roster ids ride with their vendor prefix (``workbuddy/hy4std``); the runtime
+    # may name the same model with or without it, so both spellings are tried.
+    asked = str(model).strip()
+    for key in (asked, f"{slug}/{asked}"):
+        if key in roster:
+            return roster[key]
+    tail = asked.split("/", 1)[-1]
+    for key, can_see in roster.items():
+        if str(key).split("/", 1)[-1] == tail:
+            return can_see
+    return None
+
+
 def _lookup_supports_vision(
     provider: str,
     model: str,
@@ -379,13 +425,17 @@ def _lookup_supports_vision(
 
     Consults the user's ``supports_vision`` override in config.yaml first
     (so custom/local models declared as vision-capable don't fall through to
-    text routing in ``auto`` mode), then falls back to models.dev.
+    text routing in ``auto`` mode), then the gateway roster for hub legs (the
+    deployment's own per-model answer), then falls back to models.dev.
     """
     override = _supports_vision_override(cfg, provider, model)
     if override is not None:
         return override
     if not provider or not model:
         return None
+    declared = _hub_declared_vision(provider, model)
+    if declared is not None:
+        return declared
     caps = None
     try:
         from agent.models_dev import get_model_capabilities

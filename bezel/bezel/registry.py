@@ -614,6 +614,31 @@ class Registry:
         except Exception as e:  # a broken probe is not evidence the leg works
             return False, f"probe_error:{type(e).__name__}"
 
+    def _caps_of(self, prov, model: str) -> dict:
+        """One model's flags — the row's own answer when the leg has one.
+
+        A leg can answer for itself (`capabilities()`) or for a single id
+        (`capabilities_for(model)`). Asking the second and never the first is what
+        kept every catalogue row wearing the leg's uniform flag: magpie's transport
+        is text-only, its WorkBuddy models are not, and copying the transport's
+        answer onto 17 rows made the picker hide pictures that worked. A leg that
+        cannot answer at all is a leg that said nothing — fall back to the leg's own
+        flags rather than to `{}`, which a reader would take as "no tools either".
+        """
+        if prov is None:
+            return {}
+        probe = getattr(prov, "capabilities_for", None)
+        caps = None
+        if callable(probe):
+            try:
+                caps = probe(model)
+            except Exception:  # noqa: BLE001 - a row must not fail on a flag
+                caps = None
+        if caps is None:
+            caps = prov.capabilities()
+        as_dict = getattr(caps, "as_dict", None)
+        return as_dict() if callable(as_dict) else {}
+
     def _tuning_of(self, prov, model: str) -> dict:
         """One model's own adjustable surface, as the leg reports it.
 
@@ -644,7 +669,7 @@ class Registry:
                 target = self.aliases[m]
                 prov_name = self.model_to_provider.get(target, prov_name)
             prov = self.providers.get(prov_name) if prov_name else None
-            caps = prov.capabilities().as_dict() if prov else {}
+            caps = self._caps_of(prov, m)
             live, reason = self.credential_health(prov) if prov else (False, "unknown_provider")
             refused = model_health.quarantined(m)
             # A lamp needs proof, not a listing. The roster claims a vendor serves these

@@ -37,6 +37,7 @@ import os
 import re
 import time
 from collections.abc import AsyncIterator
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -103,6 +104,32 @@ PACKAGED_ROSTER_TTL_SECONDS = 300.0
 PLUGIN_INSTALL_TIMEOUT_SECONDS = 180.0
 
 
+def _row_vision(row: dict) -> bool | None:
+    """Does *this* catalogue row say it takes pictures? None means it did not say.
+
+    Three spellings reach us, in order of how specific they are: the OpenAI-ish
+    `capabilities.vision` we ourselves emit, their `modalities.input` list, and
+    magpie's older `attachment` boolean. Reading a spelling we do not find is
+    "silence", not "no" — the caller keeps the leg's answer in that case.
+    """
+    modalities = row.get("modalities")
+    if isinstance(modalities, dict):
+        inputs = modalities.get("input")
+        if isinstance(inputs, list | tuple):
+            words = {str(x).strip().lower() for x in inputs}
+            if "image" in words or "vision" in words:
+                return True
+            if words:
+                return False
+    caps = row.get("capabilities")
+    if isinstance(caps, dict) and isinstance(caps.get("vision"), bool):
+        return bool(caps["vision"])
+    attachment = row.get("attachment")
+    if isinstance(attachment, bool):
+        return attachment
+    return None
+
+
 class MagpieProvider(Provider):
     name = "magpie"
     display_name = "Magpie"
@@ -127,6 +154,35 @@ class MagpieProvider(Provider):
         self._model_rows: dict[str, dict] = {}
         #: (live, reason, at) — the last verdict about the gateway.
         self._health: tuple[bool, str, float] | None = None
+
+    # --- what one model can do --------------------------------------------
+    def capabilities_for(self, model: str) -> Capabilities:
+        """Read the model's own flags off its catalogue row.
+
+        The gateway answers per model: `modalities.input` carries "image" for the
+        ones that take pictures, and the same vendor sells text-only ids beside
+        them. So the row, not the leg, is the right grain — the leg's uniform
+        `vision=False` was a statement about the transport, never about the 17
+        WorkBuddy ids that all read images (measured 2026-12-02).
+        """
+        row = self._row_of(model)
+        if not row:
+            return self.capabilities()
+        vision = _row_vision(row)
+        if vision is None:
+            return self.capabilities()
+        return replace(self.capabilities(), vision=vision)
+
+    def _row_of(self, model: str) -> dict:
+        """The vendor row behind an id, tolerant of the prefix it is filed under."""
+        row = self._model_rows.get(model)
+        if isinstance(row, dict):
+            return row
+        tail = str(model or "").split("/", 1)[-1]
+        for mid, candidate in self._model_rows.items():
+            if str(mid).split("/", 1)[-1] == tail and isinstance(candidate, dict):
+                return candidate
+        return {}
 
     # --- where the gateway is ---------------------------------------------
     def _config_root(self) -> Path:
