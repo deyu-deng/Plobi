@@ -160,7 +160,9 @@ describe('待放行那一族', () => {
     const sub = screen.getByText(/nsep/)
     expect(sub.textContent).toContain('先回我一句现状')
     expect(sub.textContent).toMatch(/等你验收|ready for review/)
-    expect(sub.textContent).toMatch(/分钟|minute/)
+    // 「多久前」由 Intl.RelativeTimeFormat 出词：中文「1 分钟前」、英文窄式是「1 min. ago」，
+    // 只认 minute 会在英文环境下漏掉缩写 ⇒ 三种写法都算。
+    expect(sub.textContent).toMatch(/分钟|minute|min\./)
   })
 
   it('接纳 / 拒绝各走一条三态 POST，之后重读清单', async () => {

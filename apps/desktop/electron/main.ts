@@ -10118,8 +10118,8 @@ function startBezelRecoverPolling(): void {
     void (async () => {
       const ok = await probeLocalHttp(`${PRODUCT_QUOTA_BASE.replace(/\/v1$/, '')}/healthz`)
       if (ok) {
-        reportDeferredSubsystem('bezel', 'ready', '本地额度服务已恢复（:8000 已应答）')
-        rememberLog('[sidecar] product bezel recovered on :8000 — ledger row flipped red→ready')
+        reportDeferredSubsystem('bezel', 'ready', `本地额度服务已恢复（:${PRODUCT_QUOTA_PORT} 已应答）`)
+        rememberLog(`[sidecar] product bezel recovered on :${PRODUCT_QUOTA_PORT} — ledger row flipped red→ready`)
       }
     })()
   }, BEZEL_RECOVER_POLL_MS)
@@ -10226,12 +10226,17 @@ function seedDefaultBezelConfig(configPath: string): boolean {
 }
 
 async function ensureProductBezel(): Promise<void> {
+  // Probe the port this build actually owns — never a fixed :8000. The packaged
+  // App's bundled bezel always sits on 8000; probing it from the dev build would
+  // make dev "adopt" the installed gateway and skip starting its own hub.
+  const quotaOrigin = PRODUCT_QUOTA_BASE.replace(/\/v1$/, '')
+
   if (
-    (await probeLocalHttp('http://127.0.0.1:8000/healthz')) ||
-    (await probeLocalHttp('http://127.0.0.1:8000/v1/models'))
+    (await probeLocalHttp(`${quotaOrigin}/healthz`)) ||
+    (await probeLocalHttp(`${PRODUCT_QUOTA_BASE}/models`))
   ) {
-    reportDeferredSubsystem('bezel', 'ready', 'answered on :8000 before boot reached the sidecars')
-    rememberLog('[sidecar] product bezel already healthy on :8000')
+    reportDeferredSubsystem('bezel', 'ready', `answered on :${PRODUCT_QUOTA_PORT} before boot reached the sidecars`)
+    rememberLog(`[sidecar] product bezel already healthy on :${PRODUCT_QUOTA_PORT}`)
     // Already up — still hand the catalog to the renderer so a hub that started
     // before the window subscribed doesn't leave the selector empty.
     void broadcastProductQuotaApps()
@@ -10276,7 +10281,7 @@ async function ensureProductBezel(): Promise<void> {
 
   if (result.ok) {
     reportDeferredSubsystem('bezel', 'ready', `本地额度服务已就绪`)
-    rememberLog(`[sidecar] product bezel ready on :8000 pid=${result.pid ?? '?'}`)
+    rememberLog(`[sidecar] product bezel ready on :${PRODUCT_QUOTA_PORT} pid=${result.pid ?? '?'}`)
     // The hub just came up: derive + push its catalog so the model selector
     // populates itself. Fire-and-forget — a slow CLI discovery must not stall
     // the boot ledger's ready flip.

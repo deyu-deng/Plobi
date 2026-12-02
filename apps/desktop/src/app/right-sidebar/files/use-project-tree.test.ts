@@ -111,38 +111,25 @@ describe('useProjectTree', () => {
     expect(readDir).toHaveBeenCalledTimes(1)
   })
 
-  it('reads gitignore from the real path while caching per connection', async () => {
-    const readFileDataUrl = vi.fn(async () => `data:text/plain;base64,${btoa('ignored.log\n')}`)
-    const gitRoot = vi.fn(async () => '/repo')
+  it('keeps .gitignore-matching entries and reads only the opened directory', async () => {
     readDir.mockImplementation(async path => {
-      if (path === '/repo') {
-        return ok([{ name: '.gitignore', path: '/repo/.gitignore', isDirectory: false }])
-      }
-
       if (path === '/repo/src') {
         return ok([
           { name: 'app.ts', path: '/repo/src/app.ts', isDirectory: false },
-          { name: 'ignored.log', path: '/repo/src/ignored.log', isDirectory: false }
+          { name: 'ignored.log', path: '/repo/src/ignored.log', isDirectory: false },
+          { name: 'Audio', path: '/repo/src/Audio', isDirectory: true }
         ])
       }
 
       throw new Error(`unexpected path ${path}`)
     })
-    ;(window as unknown as { plobiDesktop: unknown }).plobiDesktop = { gitRoot, readDir, readFileDataUrl }
 
-    $connection.set({ baseUrl: 'local-a', mode: 'local' } as never)
-    await expect(readProjectDir('/repo/src', '/repo')).resolves.toMatchObject({
-      entries: [{ name: 'app.ts', path: '/repo/src/app.ts', isDirectory: false }]
-    })
-    expect(readDir).toHaveBeenCalledWith('/repo')
-    expect(readDir).not.toHaveBeenCalledWith(expect.stringContaining('local-a'))
+    const result = await readProjectDir('/repo/src', '/repo')
 
-    $connection.set({ baseUrl: 'local-b', mode: 'local' } as never)
-    clearProjectDirCache()
-    await expect(readProjectDir('/repo/src', '/repo')).resolves.toMatchObject({
-      entries: [{ name: 'app.ts', path: '/repo/src/app.ts', isDirectory: false }]
-    })
-    expect(readDir.mock.calls.filter(([path]) => path === '/repo')).toHaveLength(2)
+    expect(result.entries.map(entry => entry.name)).toEqual(['app.ts', 'ignored.log', 'Audio'])
+    expect(readDir).toHaveBeenCalledTimes(1)
+    expect(readDir).toHaveBeenCalledWith('/repo/src')
+    expect(() => clearProjectDirCache('/repo')).not.toThrow()
   })
 
   it('captures per-folder error code and shows an error placeholder child', async () => {

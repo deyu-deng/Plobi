@@ -31,7 +31,7 @@ import sqlite3
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Iterable, List, Optional
+from typing import Iterable, List, Optional, Tuple
 
 from plobi_cli.sqlite_util import add_column_if_missing as _add_column_if_missing, write_txn
 from plobi_constants import get_plobi_home
@@ -241,6 +241,36 @@ _OPTIONAL_PROJECT_COLUMNS = ("board_slug", "primary_path", "icon", "color")
 _OPTIONAL_FOLDER_COLUMNS = ("device_id",)
 
 
+# Multi-device sync columns (``Docs/specs/multi-device-sync.md`` §5.2). Each row
+# carries its own generation so a peer can answer "is this newer?" with no
+# server of any kind. ``uid`` is derived from the natural key — both machines
+# compute the same value for the same row — while ``rev`` only has to be
+# monotonic per row, not global.
+_SYNC_COLUMNS: Tuple[Tuple[str, str], ...] = (
+    ("uid", "TEXT NOT NULL DEFAULT ''"),
+    ("rev", "INTEGER NOT NULL DEFAULT 0"),
+    ("updated_at", "REAL NOT NULL DEFAULT 0"),
+    # Which device wrote this generation. Never rewritten on receipt: relay
+    # chains (A→B→C) must keep the original writer or the tie-break key flips
+    # back and forth between two machines forever.
+    ("origin_device", "TEXT NOT NULL DEFAULT ''"),
+)
+
+
+#: Deletions cannot live on the row they delete, so tombstones get their own
+#: table. A tombstone always outranks the row it killed: that is what stops a
+#: peer that missed the delete (or a reinstall) from resurrecting it.
+TOMBSTONE_SCHEMA_SQL = """
+CREATE TABLE IF NOT EXISTS sync_tombstones (
+    uid           TEXT PRIMARY KEY,
+    kind          TEXT NOT NULL,
+    rev           INTEGER NOT NULL DEFAULT 0,
+    updated_at    REAL NOT NULL DEFAULT 0,
+    origin_device TEXT NOT NULL DEFAULT ''
+);
+"""
+
+
 def _migrate_add_optional_columns(conn: sqlite3.Connection) -> None:
     """Add columns introduced after v1 to legacy DBs (safe on every open)."""
     cols = {row["name"] for row in conn.execute("PRAGMA table_info(projects)")}
@@ -251,6 +281,133 @@ def _migrate_add_optional_columns(conn: sqlite3.Connection) -> None:
     for col in _OPTIONAL_FOLDER_COLUMNS:
         if col not in folder_cols:
             _add_column_if_missing(conn, "project_folders", col, f"{col} TEXT")
+    for table in ("projects", "project_folders"):
+        existing = {row["name"] for row in conn.execute(f"PRAGMA table_info({table})")}
+        for col, decl in _SYNC_COLUMNS:
+            if col not in existing:
+                _add_column_if_missing(conn, table, col, f"{col} {decl}")
+    conn.executescript(TOMBSTONE_SCHEMA_SQL)
+    _backfill_sync_columns(conn)
+
+
+def _uid_for_project(slug: str) -> str:
+    """Stable sync identity for a project (same value on every machine)."""
+    from plobi_cli.config_mirror import uid_for_project
+
+    return uid_for_project(slug)
+
+
+def _uid_for_folder(project_slug: str, path: str) -> str:
+    """Stable sync identity for one project folder row.
+
+    Keyed on the project *slug*, not the project id: ids are minted locally per
+    machine (``_new_project_id``), so two devices holding the same project would
+    otherwise derive two different uids for the same directory and never pair up.
+    """
+    from plobi_cli.config_mirror import uid_for_folder
+
+    return uid_for_folder(project_slug, path)
+
+
+def _backfill_sync_columns(conn: sqlite3.Connection) -> None:
+    """Stamp legacy rows with uid/rev/updated_at. Idempotent, safe on every open.
+
+    Runs unconditionally on open because a row written by an older build (or
+    restored from a backup) may arrive with an empty uid long after the first
+    upgrade. Only rows that are *missing* a value are touched — bumping rev every
+    open would make every row look newer than the peer's copy forever.
+    """
+    conn.execute(
+        "UPDATE projects SET uid = 'project:' || slug "
+        "WHERE uid IS NULL OR uid = ''"
+    )
+    conn.execute("UPDATE projects SET rev = 1 WHERE rev IS NULL OR rev = 0")
+    conn.execute(
+        "UPDATE projects SET updated_at = created_at "
+        "WHERE (updated_at IS NULL OR updated_at = 0) AND created_at > 0"
+    )
+    rows = conn.execute(
+        "SELECT f.project_id, f.path, f.added_at, p.slug "
+        "FROM project_folders f LEFT JOIN projects p ON p.id = f.project_id "
+        "WHERE f.uid IS NULL OR f.uid = '' OR f.rev IS NULL OR f.rev = 0 "
+        "   OR f.updated_at IS NULL"
+    ).fetchall()
+    for row in rows:
+        conn.execute(
+            "UPDATE project_folders SET "
+            "uid = ?, "
+            "rev = CASE WHEN rev IS NULL OR rev = 0 THEN 1 ELSE rev END, "
+            "updated_at = CASE WHEN updated_at IS NULL OR updated_at = 0 "
+            "                  THEN ? ELSE updated_at END "
+            "WHERE project_id = ? AND path = ?",
+            (
+                _uid_for_folder(row["slug"] or row["project_id"], row["path"]),
+                float(row["added_at"] or 0),
+                row["project_id"],
+                row["path"],
+            ),
+        )
+    conn.commit()
+
+
+def _stamp_project(conn: sqlite3.Connection, project_id: str, *, now: float | None = None) -> None:
+    """Bump one project's generation. Caller already holds a write txn."""
+    conn.execute(
+        "UPDATE projects SET rev = rev + 1, updated_at = ? WHERE id = ?",
+        (float(now if now is not None else _now()), project_id),
+    )
+
+
+def _stamp_folder(
+    conn: sqlite3.Connection,
+    project_id: str,
+    path: str,
+    *,
+    now: float | None = None,
+) -> None:
+    """Bump one folder row's generation. Caller already holds a write txn."""
+    conn.execute(
+        "UPDATE project_folders SET rev = rev + 1, updated_at = ? "
+        "WHERE project_id = ? AND path = ?",
+        (float(now if now is not None else _now()), project_id, path),
+    )
+
+
+def _write_tombstone(
+    conn: sqlite3.Connection,
+    uid: str,
+    kind: str,
+    rev: int,
+    *,
+    origin_device: str = "",
+    now: float | None = None,
+) -> None:
+    """Record a deletion that must outlive the row. Caller holds the txn."""
+    conn.execute(
+        "INSERT INTO sync_tombstones (uid, kind, rev, updated_at, origin_device) "
+        "VALUES (?, ?, ?, ?, ?) "
+        "ON CONFLICT(uid) DO UPDATE SET "
+        "  kind = excluded.kind, "
+        "  rev = MAX(sync_tombstones.rev, excluded.rev), "
+        "  updated_at = MAX(sync_tombstones.updated_at, excluded.updated_at), "
+        "  origin_device = excluded.origin_device",
+        (
+            uid,
+            kind,
+            max(int(rev), 1),
+            float(now if now is not None else _now()),
+            origin_device,
+        ),
+    )
+
+
+def list_tombstones(conn: sqlite3.Connection) -> List[dict]:
+    """All tombstones, newest first — used by the config mirror to export."""
+    rows = conn.execute(
+        "SELECT uid, kind, rev, updated_at, origin_device FROM sync_tombstones "
+        "ORDER BY updated_at DESC"
+    ).fetchall()
+    return [dict(row) for row in rows]
 
 
 # ---------------------------------------------------------------------------
@@ -413,8 +570,8 @@ def create_project(
         conn.execute(
             "INSERT INTO projects "
             "(id, slug, name, description, icon, color, board_slug, "
-            " primary_path, created_at, archived) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0)",
+            " primary_path, created_at, archived, uid, rev, updated_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, 1, ?)",
             (
                 pid,
                 unique,
@@ -425,6 +582,8 @@ def create_project(
                 normalize_slug(board_slug) if board_slug else None,
                 primary,
                 now,
+                _uid_for_project(unique),
+                float(now),
             ),
         )
         for path in folder_paths:
@@ -433,8 +592,9 @@ def create_project(
             # 「事后用 add_folder 加的」会给出两个形状，前端就得猜。
             conn.execute(
                 "INSERT INTO project_folders "
-                "(project_id, path, label, is_primary, added_at, device_id) "
-                "VALUES (?, ?, ?, ?, ?, ?)",
+                "(project_id, path, label, is_primary, added_at, device_id, "
+                " uid, rev, updated_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)",
                 (
                     pid,
                     path,
@@ -442,6 +602,8 @@ def create_project(
                     1 if path == primary else 0,
                     now,
                     _device_of_path(path),
+                    _uid_for_folder(unique, path),
+                    float(now),
                 ),
             )
     return pid
@@ -512,10 +674,13 @@ def update_project(
         params.append(normalize_slug(board_slug) if board_slug.strip() else None)
     if not sets:
         return False
+    params.append(float(_now()))
     params.append(project_id)
     with write_txn(conn):
         cur = conn.execute(
-            f"UPDATE projects SET {', '.join(sets)} WHERE id = ?", params
+            f"UPDATE projects SET {', '.join(sets)}, "
+            "rev = rev + 1, updated_at = ? WHERE id = ?",
+            params,
         )
     return cur.rowcount > 0
 
@@ -552,28 +717,39 @@ def add_folder(
     norm = _normalize_path(raw)
     if not norm:
         raise ValueError("folder path must not be empty")
-    if get_project(conn, project_id) is None:
+    project = get_project(conn, project_id)
+    if project is None:
         raise ValueError(f"no such project: {project_id}")
     now = _now()
     with write_txn(conn):
         conn.execute(
             "INSERT OR IGNORE INTO project_folders "
-            "(project_id, path, label, is_primary, added_at, device_id) "
-            "VALUES (?, ?, ?, 0, ?, ?)",
-            (project_id, norm, label, now, device),
+            "(project_id, path, label, is_primary, added_at, device_id, "
+            " uid, rev, updated_at) "
+            "VALUES (?, ?, ?, 0, ?, ?, ?, 1, ?)",
+            (
+                project_id,
+                norm,
+                label,
+                now,
+                device,
+                _uid_for_folder(project.slug, norm),
+                float(now),
+            ),
         )
         if label is not None:
             conn.execute(
-                "UPDATE project_folders SET label = ? "
-                "WHERE project_id = ? AND path = ?",
-                (label, project_id, norm),
+                "UPDATE project_folders SET label = ?, rev = rev + 1, "
+                "updated_at = ? WHERE project_id = ? AND path = ?",
+                (label, float(now), project_id, norm),
             )
         # Re-adding an existing path may be how a caller corrects a row that was
         # written before device_id existed, so keep the column truthful.
         conn.execute(
-            "UPDATE project_folders SET device_id = ? "
+            "UPDATE project_folders SET device_id = ?, rev = rev + 1, "
+            "updated_at = ? "
             "WHERE project_id = ? AND path = ? AND device_id IS NOT ?",
-            (device, project_id, norm, device),
+            (device, float(now), project_id, norm, device),
         )
         if is_primary:
             _set_primary_locked(conn, project_id, norm)
@@ -593,16 +769,31 @@ def remove_folder(conn: sqlite3.Connection, project_id: str, path: str) -> bool:
     """Remove a folder from a project. Repoints primary if it was primary."""
     norm = _normalize_path(path)
     with write_txn(conn):
-        was_primary = conn.execute(
-            "SELECT is_primary FROM project_folders "
+        row = conn.execute(
+            "SELECT uid, rev, is_primary FROM project_folders "
             "WHERE project_id = ? AND path = ?",
             (project_id, norm),
+        ).fetchone()
+        slug_row = conn.execute(
+            "SELECT slug FROM projects WHERE id = ?", (project_id,)
         ).fetchone()
         cur = conn.execute(
             "DELETE FROM project_folders WHERE project_id = ? AND path = ?",
             (project_id, norm),
         )
-        if was_primary is not None and was_primary["is_primary"]:
+        if row is not None and cur.rowcount > 0:
+            # The row is gone, so its generation has to survive somewhere or a
+            # peer that missed the delete would put it straight back.
+            _write_tombstone(
+                conn,
+                row["uid"]
+                or _uid_for_folder(
+                    slug_row["slug"] if slug_row else project_id, norm
+                ),
+                "folder",
+                int(row["rev"] or 0) + 1,
+            )
+        if row is not None and row["is_primary"]:
             nxt = conn.execute(
                 "SELECT path FROM project_folders WHERE project_id = ? "
                 "ORDER BY added_at ASC LIMIT 1",
@@ -613,8 +804,9 @@ def remove_folder(conn: sqlite3.Connection, project_id: str, path: str) -> bool:
                 _set_primary_locked(conn, project_id, new_primary)
             else:
                 conn.execute(
-                    "UPDATE projects SET primary_path = NULL WHERE id = ?",
-                    (project_id,),
+                    "UPDATE projects SET primary_path = NULL, "
+                    "rev = rev + 1, updated_at = ? WHERE id = ?",
+                    (float(_now()), project_id),
                 )
     return cur.rowcount > 0
 
@@ -623,18 +815,23 @@ def _set_primary_locked(
     conn: sqlite3.Connection, project_id: str, path: str
 ) -> None:
     """Set the primary folder (caller already holds a write txn)."""
+    now = float(_now())
+    # Each row's generation moves with its own content; only rows that actually
+    # change get bumped, so a peer does not see the whole folder list churn.
     conn.execute(
-        "UPDATE project_folders SET is_primary = 0 WHERE project_id = ?",
-        (project_id,),
+        "UPDATE project_folders SET is_primary = 0, rev = rev + 1, updated_at = ? "
+        "WHERE project_id = ? AND is_primary = 1",
+        (now, project_id),
     )
     conn.execute(
-        "UPDATE project_folders SET is_primary = 1 "
+        "UPDATE project_folders SET is_primary = 1, rev = rev + 1, updated_at = ? "
         "WHERE project_id = ? AND path = ?",
-        (project_id, path),
+        (now, project_id, path),
     )
     conn.execute(
-        "UPDATE projects SET primary_path = ? WHERE id = ?",
-        (path, project_id),
+        "UPDATE projects SET primary_path = ?, rev = rev + 1, updated_at = ? "
+        "WHERE id = ?",
+        (path, now, project_id),
     )
 
 
@@ -654,7 +851,9 @@ def set_primary(conn: sqlite3.Connection, project_id: str, path: str) -> bool:
 def archive_project(conn: sqlite3.Connection, project_id: str) -> bool:
     with write_txn(conn):
         cur = conn.execute(
-            "UPDATE projects SET archived = 1 WHERE id = ?", (project_id,)
+            "UPDATE projects SET archived = 1, rev = rev + 1, updated_at = ? "
+            "WHERE id = ?",
+            (float(_now()), project_id),
         )
     return cur.rowcount > 0
 
@@ -662,15 +861,47 @@ def archive_project(conn: sqlite3.Connection, project_id: str) -> bool:
 def restore_project(conn: sqlite3.Connection, project_id: str) -> bool:
     with write_txn(conn):
         cur = conn.execute(
-            "UPDATE projects SET archived = 0 WHERE id = ?", (project_id,)
+            "UPDATE projects SET archived = 0, rev = rev + 1, updated_at = ? "
+            "WHERE id = ?",
+            (float(_now()), project_id),
         )
     return cur.rowcount > 0
 
 
 def delete_project(conn: sqlite3.Connection, project_id: str) -> bool:
-    """Hard-delete a project and its folders (cascade)."""
+    """Hard-delete a project and its folders (cascade).
+
+    Every deleted row leaves a tombstone behind: another device that already has
+    the project (or a reinstall that re-runs an old bootstrap) must be able to
+    learn that it is gone, and a bare absence carries no such information.
+    """
     with write_txn(conn):
+        proj = conn.execute(
+            "SELECT uid, rev, slug FROM projects WHERE id = ?", (project_id,)
+        ).fetchone()
+        folders = conn.execute(
+            "SELECT uid, rev, path FROM project_folders WHERE project_id = ?",
+            (project_id,),
+        ).fetchall()
         cur = conn.execute("DELETE FROM projects WHERE id = ?", (project_id,))
+        if proj is not None and cur.rowcount > 0:
+            now = float(_now())
+            _write_tombstone(
+                conn,
+                proj["uid"] or _uid_for_project(proj["slug"]),
+                "project",
+                int(proj["rev"] or 0) + 1,
+                now=now,
+            )
+            for folder in folders:
+                _write_tombstone(
+                    conn,
+                    folder["uid"]
+                    or _uid_for_folder(proj["slug"], folder["path"]),
+                    "folder",
+                    int(folder["rev"] or 0) + 1,
+                    now=now,
+                )
     return cur.rowcount > 0
 
 

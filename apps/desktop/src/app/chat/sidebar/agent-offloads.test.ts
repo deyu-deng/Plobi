@@ -53,8 +53,12 @@ describe('groupRoundsByTarget', () => {
 
 describe('fileUrlFor —— 裸路径主进程不认，必须给 file://', () => {
   it('反斜杠与正斜杠都能落回同一个路径', () => {
+    // 断言的是「吐给主进程的那串 file://」本身，不走 fileURLToPath：它在非 Windows 宿主上会把
+    // 盘符当成 POSIX 首段（`/D:/...`），这条用例本来就只在 Windows 语义下才有那个还原值。
+    const expected = 'file:///D:/projects/Aura/today.py'
+
     for (const raw of ['D:\\projects\\Aura\\today.py', 'D:/projects/Aura/today.py']) {
-      expect(fileURLToPath(new URL(fileUrlFor(raw)))).toBe('D:\\projects\\Aura\\today.py')
+      expect(fileUrlFor(raw)).toBe(expected)
     }
   })
 
@@ -63,7 +67,7 @@ describe('fileUrlFor —— 裸路径主进程不认，必须给 file://', () =>
 
     expect(url).not.toContain(' ')
     expect(url).not.toContain('#')
-    expect(fileURLToPath(new URL(url))).toBe('D:\\数据 库\\笔记 #1.md')
+    expect(url).toBe('file:///D:/%E6%95%B0%E6%8D%AE%20%E5%BA%93/%E7%AC%94%E8%AE%B0%20%231.md')
   })
 
   it('开头的斜杠不许多出一层空段', () => {

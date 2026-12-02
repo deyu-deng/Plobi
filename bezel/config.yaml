@@ -30,11 +30,16 @@
 #
 # 钥匙保持 `sk-local-dev-key`，与 Plobi 侧的默认值（plobi/agents/registry.py
 # `bezel_api_key()` 的兜底）一致——这样产品开箱就能连上自己起的网关，不需要谁再
-# 往环境里钉一遍。端口同理保持 8000：绑端口的是这份文件，别处只该引用它。
+# 往环境里钉一遍。端口同理：绑端口的是这份文件，别处只该引用它。
+#
+# 2026-11-30：开发版改绑 8010（原 8000）。安装版 App 自带 bezel 固定吃 8000，
+# 两边同端口时后者启动会抢走前者，导致先启动的那端模型目录变空。开发版独占
+# 8010 后互不影响；`PLOBI_BEZEL_PORT` / `PLOBI_BEZEL_URL` 已在
+# apps/desktop/package.json 的 dev:electron 里同步钉成 8010。
 
 server:
   host: 127.0.0.1
-  port: 8000
+  port: 8010
   api_key: sk-local-dev-key
 
 logging:

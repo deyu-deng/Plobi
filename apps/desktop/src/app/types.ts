@@ -170,4 +170,21 @@ export interface ClientSessionState {
    *  focused, and switching sessions doesn't zero a still-running turn's clock.
    *  The global $turnStartedAt mirrors whichever session is currently viewed. */
   turnStartedAt: number | null
+  /** 另一台设备正持有这条会话的写租约（S2 多端协作）。非空即锁定输入：
+   *  这一端再写也只会被 fence 拒绝，说出来比默默丢弃有用。 */
+  leaseConflict?: LeaseConflict | null
+}
+
+/** `prompt.submit` 回来的租约状态；`held=false` 表示本机可以写。
+ *
+ *  字段与网关 `_lease_payload()` 一一对应，保持 snake_case 原样传输——这一层
+ *  不做 camelCase 转换，是为了让前后端对照排查时能直接对上字段名。
+ *  `owner` 是设备 ID，`owner_name` 是给人看的展示名（后端已兜底成 ID）。 */
+export interface LeaseConflict {
+  held: boolean
+  owner: string
+  owner_name: string
+  lease_until: number
+  epoch: number
+  reason: string
 }

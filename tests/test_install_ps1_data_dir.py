@@ -1,4 +1,4 @@
-"""WP-INSTALL-DATADIR：装到别人机器上时，那份运行数据落在哪里，谁问、谁挡、谁记。
+r"""WP-INSTALL-DATADIR：装到别人机器上时，那份运行数据落在哪里，谁问、谁挡、谁记。
 
 裁定 142 / 待决 #24 结案后的形状：`install.ps1` 之前**静默**把落点定成 `$env:PLOBI_HOME` 否则
 `%LOCALAPPDATA%\plobi`（`scripts/install.ps1:26`）。这台机器有明文盘规
@@ -16,6 +16,7 @@ import re
 import shutil
 import string
 import subprocess
+import sys
 import tempfile
 import uuid
 from pathlib import Path
@@ -27,7 +28,10 @@ _POWERSHELL = shutil.which("powershell") or shutil.which("pwsh")
 
 _SOURCE = _INSTALL_PS1.read_text(encoding="utf-8")
 
-pytestmark = pytest.mark.skipif(_POWERSHELL is None, reason="这台没有 PowerShell，install.ps1 的行为无从真跑（不是通过）")
+pytestmark = pytest.mark.skipif(
+    sys.platform != "win32" or _POWERSHELL is None,
+    reason="只在这台 Windows 上成立：install.ps1 要真跑 PowerShell，判据还依赖 SystemRoot / LOCALAPPDATA 与多盘环境",
+)
 
 
 # --------------------------------------------------------------------- source reading
@@ -106,7 +110,9 @@ def _resolve(candidate: str, policy_file: str = "") -> dict:
 
 # ----------------------------------------------------------- two real, opposite places
 
-_SYSTEM_LETTER = os.environ["SystemRoot"][0].upper()
+# skipif 拦的是测试、不是模块导入：非 Windows 上收集阶段照样执行到这里，
+# 所以 SystemRoot 缺位时给个兜底，别让整包在导入期就 KeyError。
+_SYSTEM_LETTER = (os.environ.get("SystemRoot") or "C:\\")[0].upper()
 
 
 def _writable_on_the_system_drive() -> Path:

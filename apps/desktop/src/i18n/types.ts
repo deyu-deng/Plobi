@@ -3334,6 +3334,10 @@ export interface Translations {
     sttDisabled: string
     stopFailed: string
     regenerateFailed: string
+    sessionLeasedTitle: string
+    /** `{device}` 会被替换成接管设备的显示名。 */
+    sessionLeasedMessage: string
+    sessionLeasedUnknownDevice: string
     editFailed: string
     resumeFailed: string
     resumeStrandedTitle: string

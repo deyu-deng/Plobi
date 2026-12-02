@@ -15,9 +15,9 @@ import {
 } from '@/store/composer'
 import { clearNotifications, notify, notifyError } from '@/store/notifications'
 import { requestDesktopOnboarding } from '@/store/onboarding'
-import { $messages, setAwaitingResponse, setBusy, setMessages } from '@/store/session'
+import { $messages, $sessionLeaseHolder, setAwaitingResponse, setBusy, setMessages } from '@/store/session'
 
-import type { ClientSessionState } from '../../../types'
+import type { ClientSessionState, LeaseConflict } from '../../../types'
 
 import {
   _submitInFlight,
@@ -38,6 +38,12 @@ import {
 function currentAgentName(): string | null {
   const match = /#\/agent\/([^/?#]+)/.exec(window.location.hash)
   return match ? decodeURIComponent(match[1]) : null
+}
+
+/** `prompt.submit` 的回执：`lease.held` 为真表示本机不再持有该会话的写租约。 */
+interface PromptSubmitAck {
+  status?: string
+  lease?: Partial<LeaseConflict>
 }
 
 interface SubmitPromptDeps {
@@ -430,9 +436,31 @@ export function useSubmitPrompt(deps: SubmitPromptDeps) {
         // resume the stored session to re-register it, and retry once.
         let submitErr: unknown = null
 
+        // 租约冲突一旦出现，这一端就不该继续收字：后端 fence 会拒掉写入，
+        // 提前说出来比让用户打完一整段再丢掉好。
+        const applyLease = (ack: PromptSubmitAck | null) => {
+          const lease = ack?.lease
+          if (!lease) return
+          const owner = (lease.owner_name || lease.owner || '').trim()
+          const holder = lease.held ? { sessionId: liveSessionId, name: owner } : null
+          $sessionLeaseHolder.set(holder)
+
+          if (holder) {
+            const device = owner || copy.sessionLeasedUnknownDevice
+
+            notify({
+              kind: 'warning',
+              title: copy.sessionLeasedTitle,
+              message: copy.sessionLeasedMessage.replace('{device}', device),
+            })
+          }
+        }
+
+        let ack: PromptSubmitAck | null = null
+
         try {
-          await withSessionBusyRetry(() =>
-            requestGateway(
+          ack = await withSessionBusyRetry(() =>
+            requestGateway<PromptSubmitAck>(
               'prompt.submit',
               {
                 session_id: liveSessionId,
@@ -453,8 +481,8 @@ export function useSubmitPrompt(deps: SubmitPromptDeps) {
 
             if (recoveredId) {
               liveSessionId = recoveredId
-              await withSessionBusyRetry(() =>
-                requestGateway(
+              ack = await withSessionBusyRetry(() =>
+                requestGateway<PromptSubmitAck>(
                   'prompt.submit',
                   {
                     session_id: recoveredId,
@@ -478,6 +506,8 @@ export function useSubmitPrompt(deps: SubmitPromptDeps) {
         if (submitErr !== null) {
           throw submitErr
         }
+
+        applyLease(ack)
 
         if (usingComposerAttachments) {
           clearComposerAttachments()

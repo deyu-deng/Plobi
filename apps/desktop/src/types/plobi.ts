@@ -926,6 +926,10 @@ export interface ProjectFolder {
   label: null | string
   is_primary: boolean
   added_at: number
+  // Stable cross-device identity. Mounted folders use `mount:<folder_id>`, so
+  // the same folder keeps its uid on every machine. Absent on rows written by
+  // builds that predate the sync-metadata layer.
+  uid?: string
   // The mounted device the directory lives on; null/absent means this machine.
   // A remote folder's `path` carries the same device as a prefix
   // (`win01://D:/Courses`), so `path` alone is always unambiguous.
@@ -943,6 +947,35 @@ export interface MountedDevice {
   remote_root: string
   port: number
   key_path: string
+}
+
+// A peer machine known to this gateway (`devices.*` JSON-RPC surface, backed by
+// `plobi_cli/device_peers.py`). `token_fingerprint` is a hash — the pairing
+// token itself is never echoed back, and is returned exactly once by
+// `devices.pair`. An unpaired device keeps `token_fingerprint === ''` and has
+// every scope forced to false.
+export interface PeerDevice {
+  device_id: string
+  name: string
+  platform: string
+  host: string
+  port: number
+  user: string
+  app_version: string
+  schema: number
+  paired_at: number
+  last_seen_at: number
+  token_fingerprint: string
+  scopes: Record<string, boolean>
+  paired: boolean
+}
+
+export interface DevicesPayload {
+  devices: PeerDevice[]
+  // Every scope name the backend understands, so the UI can render switches
+  // for scopes a given device has never set (`agent_config`, `chat_history`,
+  // `memory_summary` today).
+  scopes: string[]
 }
 
 export interface ProjectInfo {

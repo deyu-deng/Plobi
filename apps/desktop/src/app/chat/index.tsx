@@ -41,6 +41,7 @@ import {
   $messagesEmpty,
   $resumeExhaustedSessionId,
   $selectedStoredSessionId,
+  $sessionLeaseHolder,
   $sessions,
   sessionPinId
 } from '@/store/session'
@@ -262,6 +263,13 @@ export function ChatView({
   const activeSessionId = useStore($activeSessionId)
   const awaitingResponse = useStore($awaitingResponse)
   const busy = useStore($busy)
+  // 会话在别的设备上继续时，本机再发也只会被租约 fence 拒掉，直接锁住输入。
+  const leaseHolder = useStore($sessionLeaseHolder)
+  // 换到别的会话再回来就重新给一次机会：对面可能已经把租约放掉了，
+  // 而死锁式的永久禁用会让人只能重启客户端。
+  useEffect(() => {
+    $sessionLeaseHolder.set(null)
+  }, [activeSessionId])
   const contextSuggestions = useStore($contextSuggestions)
   const currentCwd = useStore($currentCwd)
   const currentModel = useStore($currentModel)
@@ -523,7 +531,7 @@ export function ChatView({
             <SessionChatContext
               busy={busy}
               cwd={currentCwd}
-              disabled={!gatewayOpen}
+              disabled={!gatewayOpen || (leaseHolder !== null && leaseHolder.sessionId === activeSessionId)}
               focusKey={activeSessionId}
               gateway={gateway}
               maxRecordingSeconds={maxVoiceRecordingSeconds}

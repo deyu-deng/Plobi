@@ -347,6 +347,32 @@ def _strip_background_review_harness(
     return out
 
 
+class SessionLeaseLostError(RuntimeError):
+    """写被拒：本机已不是该会话的租约持有方（S2 多端协作）。
+
+    只有多设备场景才会抛：单机 lease_owner 为空，写入一律放行。出现这个
+    异常说明对端接管了会话（它的 lease_epoch 更高），本机应当把会话降为
+    只读并提示「该会话正在另一台设备上继续」，**不要重试**——重试只会一直
+    撞同一堵墙，除非先重新 acquire 成功（那会再提一次 epoch）。
+    """
+
+    def __init__(
+        self,
+        session_id: str,
+        holder: str,
+        local_device: str = "",
+        epoch: int = 0,
+    ):
+        super().__init__(
+            f"session {session_id!r} is leased to {holder or '<unknown>'}; "
+            f"this device ({local_device or '<unknown>'}, epoch={epoch}) may not write"
+        )
+        self.session_id = session_id
+        self.holder = holder
+        self.local_device = local_device
+        self.epoch = epoch
+
+
 def format_session_db_unavailable(prefix: str = "Session database not available") -> str:
     """Format a user-facing 'session DB unavailable' message with cause.
 
@@ -835,6 +861,15 @@ CREATE TABLE IF NOT EXISTS sessions (
     -- （总秘书不是名册行），非空 = 名册 name（Aura/agenda）。NOT NULL +
     -- DEFAULT '' 让存量行与「先建 bare row」的网关时序都不需要补写。
     agent_id TEXT NOT NULL DEFAULT '',
+    -- 多端会话租约（S2 聊天记录接续）：同一 session 同一时刻只允许一个
+    -- 设备写入，用租约消灭并发，剩余分叉不自动合并。
+    --   lease_owner 持有方 device_id；NULL/空串 = 无人持有
+    --   lease_until 到期时刻（epoch 秒）；过期 ≠ 可立即接管
+    --   lease_epoch 会话级单调 fencing token，每次换主 +1，旧主写入拒收
+    -- 三列都走 _reconcile_columns 声明式加列，存量库无需版本门控。
+    lease_owner TEXT,
+    lease_until REAL,
+    lease_epoch INTEGER NOT NULL DEFAULT 0,
     FOREIGN KEY (parent_session_id) REFERENCES sessions(id)
 );
 
@@ -905,12 +940,28 @@ CREATE TABLE IF NOT EXISTS compression_locks (
     expires_at REAL NOT NULL
 );
 
+-- 会话租约变更日志（S2）：每一次授予/接管/释放/回收都落一行，供状态层
+-- sync 异步消费。为什么不用「按对端 last_seen_at 对账」：断网设备的
+-- last_seen_at 本身就是过期信息，用它判断僵尸租约等于用幽灵状态做决策。
+-- 这里只记录「发生了什么」，谁有权写入交给 lease_epoch 的 fencing 语义。
+CREATE TABLE IF NOT EXISTS session_oplog (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    session_id TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    device_id TEXT,
+    epoch INTEGER NOT NULL DEFAULT 0,
+    ts REAL NOT NULL,
+    payload_json TEXT
+);
+
 CREATE INDEX IF NOT EXISTS idx_sessions_source ON sessions(source);
 CREATE INDEX IF NOT EXISTS idx_sessions_source_id ON sessions(source, id);
 CREATE INDEX IF NOT EXISTS idx_sessions_parent ON sessions(parent_session_id);
 CREATE INDEX IF NOT EXISTS idx_sessions_started ON sessions(started_at DESC);
 CREATE INDEX IF NOT EXISTS idx_messages_session ON messages(session_id, timestamp);
 CREATE INDEX IF NOT EXISTS idx_compression_locks_expires ON compression_locks(expires_at);
+CREATE INDEX IF NOT EXISTS idx_session_oplog_session ON session_oplog(session_id, id);
+CREATE INDEX IF NOT EXISTS idx_session_oplog_kind ON session_oplog(kind, ts);
 CREATE INDEX IF NOT EXISTS idx_session_model_usage_session ON session_model_usage(session_id);
 CREATE INDEX IF NOT EXISTS idx_session_model_usage_model ON session_model_usage(model);
 """
@@ -936,6 +987,10 @@ CREATE INDEX IF NOT EXISTS idx_sessions_handoff_state
 -- 才能走索引；agent_id 是后加列（_reconcile_columns），索引必须 deferred。
 CREATE INDEX IF NOT EXISTS idx_sessions_agent_recent
     ON sessions(agent_id, COALESCE(ended_at, started_at) DESC);
+-- S2 租约：僵尸租约扫描 = WHERE lease_owner IS NOT NULL AND
+-- lease_until < ?，lease_until 是后加列，索引必须 deferred。
+CREATE INDEX IF NOT EXISTS idx_sessions_lease_until
+    ON sessions(lease_until) WHERE lease_owner IS NOT NULL;
 """
 
 FTS_SQL = """
@@ -1036,12 +1091,22 @@ class SessionDB:
     _OPEN_MAX_RETRIES = 3
     _OPEN_RETRY_DELAYS_S = (0.05, 0.20)
 
-    def __init__(self, db_path: Path = None, read_only: bool = False):
+    def __init__(
+        self,
+        db_path: Path = None,
+        read_only: bool = False,
+        device_id_provider: Optional[Callable[[], str]] = None,
+    ):
         # 默认路径**每次现算**而不是吃模块常量 DEFAULT_DB_PATH：后者把
         # PLOBI_STATE_HOME / PLOBI_HOME 钉在模块加载那一刻，conftest 的
         # per-test 重定向对它无效（registry.py N3 处 2026-10-18 实测过同款坑）。
         self.db_path = db_path or (get_plobi_state_home() / "state.db")
         self.read_only = read_only
+        # 本机身份来源（S2 会话租约）。留空则懒加载 plobi_cli.device_identity，
+        # 注入覆盖只给测试与跨进程宿主用。延迟导入是刻意的：plobi_state 是
+        # 底层模块，顶层 import plobi_cli.config 会把 CLI 配置链拖进嵌入式宿主。
+        self._device_id_provider = device_id_provider
+        self._device_id_cache: Optional[str] = None
 
         self._lock = threading.Lock()
         self._write_count = 0
@@ -2580,6 +2645,446 @@ class SessionDB:
             return None
         return row["holder"] if isinstance(row, sqlite3.Row) else row[0]
 
+    # ── 多端会话租约（S2 聊天记录接续）────────────────────────────────
+    #
+    # 状态层是「两头都可能写」的层，合并策略是先消灭并发再谈合并：
+    # 同一 session 同一时刻只允许一个设备写入，剩下的分叉不自动合。
+    # 三条已裁定的策略逐字对应下面的实现：
+    #
+    #   ① 接管时机：租约过期后再等一个 grace 窗口（默认 2 个心跳或
+    #      30s）。grace 内原主还能续租；grace 结束仍无人续租，才允许
+    #      换主。所以「过期 ≠ 可接管」，判断一律用 until + grace。
+    #   ② 僵尸回收：断网设备的租约不靠对端 last_seen_at 猜（那是幽灵
+    #      状态），而是由 reclaim_expired_session_leases() 清空并落一条
+    #      session_oplog 释放记录，下一次 sync 异步消费。
+    #   ③ fencing：lease_epoch 会话语义单调递增，每次换主 +1，两端合并
+    #      取 max。旧主拿着落后 epoch 回来写入时，check_session_lease_fence
+    #      返回 False，调用方必须拒写，不能「先写后报错」。
+    #
+    # 所有写入路径都走 _execute_write（BEGIN IMMEDIATE），因此「读旧状态 →
+    # 判 grace → 提 epoch」是一个原子事务，不存在两个设备同时读到空租约
+    # 然后双双授予的情况。
+    LEASE_DEFAULT_TTL_S = 120.0
+    LEASE_DEFAULT_GRACE_S = 30.0
+
+    # session_oplog 的 kind 取值。写进库的是字符串，改动时别把已有值重命名。
+    LEASE_KIND_ACQUIRE = "lease.acquire"
+    LEASE_KIND_RENEW = "lease.renew"
+    LEASE_KIND_TAKEOVER = "lease.takeover"
+    LEASE_KIND_RELEASE = "lease.release"
+    LEASE_KIND_RECLAIM = "lease.reclaim"
+
+    def local_device_id(self) -> str:
+        """本机设备身份（懒加载 + 进程内缓存）。取不到时返回空串。"""
+        if self._device_id_provider is not None:
+            try:
+                return str(self._device_id_provider() or "").strip()
+            except Exception as exc:  # noqa: BLE001 - 身份故障不该拖垮存储层
+                logger.warning("device_id_provider failed: %s", exc)
+                return ""
+        if self._device_id_cache is None:
+            try:
+                from plobi_cli.device_identity import load_or_create_device_id
+
+                self._device_id_cache = load_or_create_device_id()
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("device identity unavailable: %s", exc)
+                self._device_id_cache = ""
+        return self._device_id_cache
+
+    def _assert_lease_writer(
+        self,
+        conn: sqlite3.Connection,
+        session_id: str,
+    ) -> None:
+        """写入前的 fencing 校验，必须在写事务内调用。
+
+        放行条件只有两个：
+          - ``lease_owner`` 为空：单机，或该会话从未被租约接管
+          - ``lease_owner`` 就是本机
+        其余一律抛 SessionLeaseLostError。本机身份取不到时也放行——宁可
+        让身份子系统的故障暴露成「多端隔离暂时失效」，也不能让它变成
+        「整个库一条消息都写不进去」。
+        """
+        row = conn.execute(
+            "SELECT lease_owner FROM sessions WHERE id = ?", (session_id,),
+        ).fetchone()
+        if row is None:
+            # 会话行还没建（create_session 前的首条写入路径），交给原有逻辑。
+            return
+        owner = (self._row_get(row, "lease_owner") or "").strip()
+        if not owner:
+            return
+        local = self.local_device_id()
+        if not local or owner == local:
+            return
+        raise SessionLeaseLostError(session_id, owner, local)
+
+    @staticmethod
+    def _row_get(row: Any, key: str, default: Any = None) -> Any:
+        """Read a column from a row regardless of the connection's row_factory."""
+        if row is None:
+            return default
+        if isinstance(row, sqlite3.Row):
+            return row[key] if key in row.keys() else default
+        return default
+
+    def _append_session_oplog(
+        self,
+        conn: sqlite3.Connection,
+        session_id: str,
+        kind: str,
+        device_id: Optional[str],
+        epoch: int,
+        ts: float,
+        payload: Optional[Dict[str, Any]] = None,
+    ) -> None:
+        """Append one lease event. Caller already holds the write transaction."""
+        conn.execute(
+            "INSERT INTO session_oplog "
+            "(session_id, kind, device_id, epoch, ts, payload_json) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            (
+                session_id,
+                kind,
+                device_id,
+                int(epoch or 0),
+                float(ts),
+                json.dumps(payload, ensure_ascii=False, sort_keys=True)
+                if payload
+                else None,
+            ),
+        )
+
+    def read_session_lease(self, session_id: str) -> Dict[str, Any]:
+        """Return the raw lease state for ``session_id`` (no judgement)."""
+        empty = {
+            "session_id": session_id,
+            "owner": "",
+            "until": 0.0,
+            "epoch": 0,
+            "expired": True,
+            "takeover_allowed": True,
+        }
+        if not session_id:
+            return empty
+        row = self._conn.execute(
+            "SELECT lease_owner, lease_until, lease_epoch FROM sessions WHERE id = ?",
+            (session_id,),
+        ).fetchone()
+        if row is None:
+            return empty
+        owner = (self._row_get(row, "lease_owner") or "").strip()
+        until = float(self._row_get(row, "lease_until") or 0.0)
+        epoch = int(self._row_get(row, "lease_epoch") or 0)
+        now = time.time()
+        return {
+            "session_id": session_id,
+            "owner": owner,
+            "until": until,
+            "epoch": epoch,
+            "expired": (not owner) or now >= until,
+            "takeover_allowed": (not owner) or now >= until + self.LEASE_DEFAULT_GRACE_S,
+        }
+
+    def try_acquire_session_lease(
+        self,
+        session_id: str,
+        device_id: str,
+        ttl_seconds: Optional[float] = None,
+        grace_seconds: Optional[float] = None,
+    ) -> Dict[str, Any]:
+        """Try to become (or stay) the writer for ``session_id``.
+
+        Returns a dict with ``acquired`` / ``epoch`` / ``lease_until`` /
+        ``owner`` / ``reason``.  ``reason`` is one of:
+
+          renewed          — we already hold it; TTL refreshed, epoch unchanged
+          acquired         — nobody held it; epoch bumped to at least 1
+          takeover         — previous holder's grace window elapsed; epoch +1
+          held_by_peer     — someone holds it and grace hasn't elapsed
+          no_session       — session row doesn't exist yet
+          bad_args         — empty session_id / device_id
+          db_error         — lease subsystem failed (caller should go read-only)
+
+        ``held_by_peer`` is NOT an error: the caller keeps reading and retries
+        after the peer's TTL + grace.
+        """
+        if not session_id or not device_id:
+            return {
+                "acquired": False, "epoch": 0, "lease_until": 0.0,
+                "owner": "", "reason": "bad_args",
+            }
+        ttl = float(
+            ttl_seconds if ttl_seconds is not None else self.LEASE_DEFAULT_TTL_S
+        )
+        grace = float(
+            grace_seconds if grace_seconds is not None else self.LEASE_DEFAULT_GRACE_S
+        )
+        now = time.time()
+        target_until = now + max(ttl, 0.0)
+
+        def _do(conn: sqlite3.Connection) -> Dict[str, Any]:
+            row = conn.execute(
+                "SELECT lease_owner, lease_until, lease_epoch "
+                "FROM sessions WHERE id = ?",
+                (session_id,),
+            ).fetchone()
+            if row is None:
+                return {
+                    "acquired": False, "epoch": 0, "lease_until": 0.0,
+                    "owner": "", "reason": "no_session",
+                }
+            owner = (self._row_get(row, "lease_owner") or "").strip()
+            until = float(self._row_get(row, "lease_until") or 0.0)
+            epoch = int(self._row_get(row, "lease_epoch") or 0)
+
+            if owner and owner == device_id:
+                # Grace 内原主回来续租：TTL 刷新但 epoch 不变，
+                # 否则每次心跳都会让对端的 fencing 判定失效。
+                conn.execute(
+                    "UPDATE sessions SET lease_until = ? WHERE id = ?",
+                    (target_until, session_id),
+                )
+                self._append_session_oplog(
+                    conn, session_id, self.LEASE_KIND_RENEW, device_id, epoch, now,
+                )
+                return {
+                    "acquired": True, "epoch": epoch,
+                    "lease_until": target_until, "owner": owner,
+                    "reason": "renewed",
+                }
+
+            if owner and now < until + grace:
+                return {
+                    "acquired": False, "epoch": epoch, "lease_until": until,
+                    "owner": owner, "reason": "held_by_peer",
+                }
+
+            new_epoch = epoch + 1
+            kind = self.LEASE_KIND_TAKEOVER if owner else self.LEASE_KIND_ACQUIRE
+            conn.execute(
+                "UPDATE sessions SET lease_owner = ?, lease_until = ?, "
+                "lease_epoch = ? WHERE id = ?",
+                (device_id, target_until, new_epoch, session_id),
+            )
+            self._append_session_oplog(
+                conn, session_id, kind, device_id, new_epoch, now,
+                {"previous_owner": owner, "previous_epoch": epoch}
+                if owner
+                else None,
+            )
+            return {
+                "acquired": True, "epoch": new_epoch,
+                "lease_until": target_until, "owner": device_id,
+                "reason": "takeover" if owner else "acquired",
+            }
+
+        try:
+            return self._execute_write(_do)
+        except sqlite3.Error as exc:
+            logger.warning(
+                "try_acquire_session_lease(%s) failed: %s", session_id, exc,
+            )
+            return {
+                "acquired": False, "epoch": 0, "lease_until": 0.0,
+                "owner": "", "reason": "db_error",
+            }
+
+    def release_session_lease(self, session_id: str, device_id: str) -> bool:
+        """Voluntarily drop the lease iff we still own it.
+
+        Idempotent, and ownership-checked: a device whose lease was already
+        taken over must not be able to clear the new holder's lease.  Writes a
+        ``lease.release`` oplog row so the peer learns about it via sync rather
+        than waiting for TTL expiry.
+        """
+        if not session_id or not device_id:
+            return False
+
+        def _do(conn: sqlite3.Connection) -> bool:
+            row = conn.execute(
+                "SELECT lease_owner, lease_epoch FROM sessions WHERE id = ?",
+                (session_id,),
+            ).fetchone()
+            if row is None:
+                return False
+            owner = (self._row_get(row, "lease_owner") or "").strip()
+            if owner != device_id:
+                return False
+            epoch = int(self._row_get(row, "lease_epoch") or 0)
+            conn.execute(
+                "UPDATE sessions SET lease_owner = NULL, lease_until = NULL "
+                "WHERE id = ? AND lease_owner = ?",
+                (session_id, device_id),
+            )
+            self._append_session_oplog(
+                conn, session_id, self.LEASE_KIND_RELEASE, device_id, epoch,
+                time.time(),
+            )
+            return True
+
+        try:
+            return bool(self._execute_write(_do))
+        except sqlite3.Error as exc:
+            logger.warning(
+                "release_session_lease(%s) failed: %s", session_id, exc,
+            )
+            return False
+
+    def check_session_lease_fence(
+        self,
+        session_id: str,
+        device_id: str,
+        epoch: int,
+        allow_grace: bool = False,
+    ) -> bool:
+        """May ``device_id`` (at ``epoch``) write to this session?
+
+        False means the caller must drop the write: either the lease was taken
+        over (``lease_epoch`` moved past us) or it lapsed beyond grace.  The
+        epoch check comes first — a stale holder whose TTL still looks valid
+        locally must still lose to a higher epoch.
+        """
+        if not session_id or not device_id:
+            return False
+        row = self._conn.execute(
+            "SELECT lease_owner, lease_until, lease_epoch FROM sessions WHERE id = ?",
+            (session_id,),
+        ).fetchone()
+        if row is None:
+            return False
+        owner = (self._row_get(row, "lease_owner") or "").strip()
+        until = float(self._row_get(row, "lease_until") or 0.0)
+        row_epoch = int(self._row_get(row, "lease_epoch") or 0)
+        if owner != device_id:
+            return False
+        if int(epoch) < row_epoch:
+            return False
+        if allow_grace:
+            return time.time() < until + self.LEASE_DEFAULT_GRACE_S
+        return time.time() < until
+
+    def reclaim_expired_session_leases(
+        self,
+        grace_seconds: Optional[float] = None,
+        limit: int = 200,
+    ) -> int:
+        """Clear zombie leases and record them in ``session_oplog``.
+
+        A zombie is a lease whose grace window has fully elapsed — the holder
+        never renewed, typically because the device went offline.  We do NOT
+        consult the peer's ``last_seen_at`` (that's exactly the stale,
+        ghost-state signal the design forbids) and we do NOT let the next
+        writer "just take it" silently: the reclaim event is written to the
+        oplog so the following sync carries it to the peer.
+
+        Returns the number of leases reclaimed.
+        """
+        grace = float(
+            grace_seconds if grace_seconds is not None else self.LEASE_DEFAULT_GRACE_S
+        )
+        now = time.time()
+        cutoff = now - grace
+        batch = max(int(limit), 1)
+
+        def _do(conn: sqlite3.Connection) -> int:
+            rows = conn.execute(
+                "SELECT id, lease_owner, lease_epoch FROM sessions "
+                "WHERE lease_owner IS NOT NULL AND lease_owner != '' "
+                "AND COALESCE(lease_until, 0) < ? "
+                "ORDER BY lease_until ASC LIMIT ?",
+                (cutoff, batch),
+            ).fetchall()
+            if not rows:
+                return 0
+            count = 0
+            for row in rows:
+                sid = self._row_get(row, "id")
+                owner = (self._row_get(row, "lease_owner") or "").strip()
+                epoch = int(self._row_get(row, "lease_epoch") or 0)
+                cur = conn.execute(
+                    "UPDATE sessions SET lease_owner = NULL, lease_until = NULL "
+                    "WHERE id = ? AND lease_owner = ? AND lease_epoch = ?",
+                    (sid, owner, epoch),
+                )
+                if cur.rowcount != 1:
+                    # Someone renewed or took over between SELECT and UPDATE —
+                    # only possible across processes; skip, don't double-log.
+                    continue
+                self._append_session_oplog(
+                    conn, sid, self.LEASE_KIND_RECLAIM, owner, epoch, now,
+                    {"reason": "expired_beyond_grace", "grace_seconds": grace},
+                )
+                count += 1
+            return count
+
+        try:
+            return int(self._execute_write(_do))
+        except sqlite3.Error as exc:
+            logger.warning("reclaim_expired_session_leases failed: %s", exc)
+            return 0
+
+    def pending_session_oplog(
+        self,
+        after_id: int = 0,
+        limit: int = 500,
+        kinds: Optional[List[str]] = None,
+    ) -> List[Dict[str, Any]]:
+        """Return unconsumed lease events for the next sync round.
+
+        The oplog is append-only until sync drains it; ``after_id`` lets the
+        caller resume where it stopped instead of re-reading everything.
+        """
+        params: List[Any] = [int(after_id)]
+        sql = (
+            "SELECT id, session_id, kind, device_id, epoch, ts, payload_json "
+            "FROM session_oplog WHERE id > ?"
+        )
+        if kinds:
+            placeholders = ", ".join("?" for _ in kinds)
+            sql += f" AND kind IN ({placeholders})"
+            params.extend(kinds)
+        sql += " ORDER BY id ASC LIMIT ?"
+        params.append(max(int(limit), 1))
+        rows = self._conn.execute(sql, params).fetchall()
+        out: List[Dict[str, Any]] = []
+        for row in rows:
+            payload_raw = self._row_get(row, "payload_json")
+            try:
+                payload = json.loads(payload_raw) if payload_raw else None
+            except (TypeError, ValueError):
+                payload = None
+            out.append({
+                "id": self._row_get(row, "id"),
+                "session_id": self._row_get(row, "session_id"),
+                "kind": self._row_get(row, "kind"),
+                "device_id": self._row_get(row, "device_id"),
+                "epoch": int(self._row_get(row, "epoch") or 0),
+                "ts": float(self._row_get(row, "ts") or 0.0),
+                "payload": payload,
+            })
+        return out
+
+    def ack_session_oplog(self, ids: List[int]) -> int:
+        """Delete consumed oplog rows; returns how many were removed."""
+        clean = [int(i) for i in (ids or [])]
+        if not clean:
+            return 0
+
+        def _do(conn: sqlite3.Connection) -> int:
+            placeholders = ", ".join("?" for _ in clean)
+            cur = conn.execute(
+                f"DELETE FROM session_oplog WHERE id IN ({placeholders})", clean,
+            )
+            return cur.rowcount or 0
+
+        try:
+            return int(self._execute_write(_do))
+        except sqlite3.Error as exc:
+            logger.warning("ack_session_oplog failed: %s", exc)
+            return 0
+
     def update_session_meta(
         self,
         session_id: str,
@@ -3926,6 +4431,9 @@ class SessionDB:
             num_tool_calls = len(tool_calls) if isinstance(tool_calls, list) else 1
 
         def _do(conn):
+            # S2：写入前的 fencing 校验，与 INSERT 同一事务——先查后写之间
+            # 不给对端留接管窗口，否则校验通过仍可能写进已被接管的会话。
+            self._assert_lease_writer(conn, session_id)
             cursor = conn.execute(
                 """INSERT INTO messages (session_id, role, content, tool_call_id,
                    tool_calls, tool_name, effect_disposition, timestamp, token_count, finish_reason,
@@ -3984,6 +4492,10 @@ class SessionDB:
         — the caller owns that, since the two flows reconcile counts differently.
         """
         now_ts = time.time()
+        # S2：批量写入（replace_messages / archive_and_compact）同样要过
+        # fencing——这两条路径会删改整段历史，被接管的会话上执行等于用旧
+        # 主的分叉覆盖新主的记录。
+        self._assert_lease_writer(conn, session_id)
         inserted = 0
         tool_calls_total = 0
         for msg in messages:
