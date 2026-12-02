@@ -124,7 +124,7 @@
     "react-data-grid": "^7.0.0-beta.63",
     "react-dnd-html5-backend": "^16.0.1",
     "react-dom": "^19.3.0",
-    "react-router-dom": "^7.18.4",
+    "react-router-dom": "^7.18.7",
     "react-shiki": "^0.11.1",
     "remark-math": "^6.0.0",
     "remend": "^1.3.0",
