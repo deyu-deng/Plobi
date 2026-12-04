@@ -282,9 +282,10 @@ def test_generation_is_deterministic():
         if rel in _OWNED_ELSEWHERE:
             continue
         if rel.startswith("@harmony/"):
-            if not harmony_ready:
-                continue
             path = bi.HARMONY / rel[len("@harmony/"):]
+            # 鸿蒙落点在另一个仓，CI 只签 Code 一个仓；该仓存在但落点尚未生成时不可比对，不计入 checked
+            if not harmony_ready or not path.exists():
+                continue
         else:
             path = bi.ROOT / rel
         if kind == "b":
