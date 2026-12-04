@@ -9,8 +9,8 @@
 import { describe, expect, it } from 'vitest'
 
 import {
-  composerControlTarget,
   composerControlsFor,
+  composerControlTarget,
   createSlotRegistry,
   type SlotContribution
 } from '../../shell/slot-registry'

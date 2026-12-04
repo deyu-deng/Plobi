@@ -62,6 +62,7 @@ test('serveBackendArgs falls back to loopback when PLOBI_LAN is anything other t
 
 test('serveBackendArgs honours PLOBI_LAN=1 from $PLOBI_HOME/.env when env is unset', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'plobi-backend-cmd-'))
+
   try {
     const envPath = path.join(dir, '.env')
     fs.writeFileSync(envPath, 'PLOBI_LAN=1\n', 'utf8')
@@ -76,6 +77,7 @@ test('serveBackendArgs honours PLOBI_LAN=1 from $PLOBI_HOME/.env when env is uns
 
 test('serveBackendArgs reads PLOBI_LAN=1 even when commented-style noise surrounds it', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'plobi-backend-cmd-'))
+
   try {
     const envPath = path.join(dir, '.env')
     fs.writeFileSync(
@@ -99,6 +101,7 @@ test('serveBackendArgs reads PLOBI_LAN=1 even when commented-style noise surroun
 
 test('serveBackendArgs ignores malformed .env lines and stays loopback', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'plobi-backend-cmd-'))
+
   try {
     const envPath = path.join(dir, '.env')
     fs.writeFileSync(envPath, 'this is not a kv line\n', 'utf8')
@@ -114,6 +117,7 @@ test('serveBackendArgs ignores malformed .env lines and stays loopback', () => {
 test('serveBackendArgs inherits process.env.PLOBI_LAN when explicitly overridden (no .env fallback)', () => {
   // Explicit non-`1` value wins — never second-guess the shell.
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'plobi-backend-cmd-'))
+
   try {
     const envPath = path.join(dir, '.env')
     fs.writeFileSync(envPath, 'PLOBI_LAN=1\n', 'utf8')
@@ -182,6 +186,7 @@ test('readEnvValue returns null on missing file or missing key', () => {
   assert.equal(readEnvValue(undefined, 'PLOBI_LAN'), null)
   assert.equal(readEnvValue('/nonexistent/path/.env', 'PLOBI_LAN'), null)
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'plobi-read-env-'))
+
   try {
     const envPath = path.join(dir, '.env')
     fs.writeFileSync(envPath, 'OTHER=1\n', 'utf8')
@@ -194,6 +199,7 @@ test('readEnvValue returns null on missing file or missing key', () => {
 test('resolveLanMode honours inherited env without .env fallback when explicitly falsey', () => {
   // A non-empty, non-truthy shell value must short-circuit the .env lookup.
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'plobi-resolve-lan-'))
+
   try {
     const envPath = path.join(dir, '.env')
     fs.writeFileSync(envPath, 'PLOBI_LAN=1\n', 'utf8')

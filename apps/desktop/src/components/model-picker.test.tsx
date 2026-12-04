@@ -62,6 +62,7 @@ async function renderPicker(
   // the rows (not on the header copy, which already names the current model) is what
   // proves the catalog actually landed before we count groups.
   await waitFor(() => expect(document.querySelectorAll('[cmdk-item]').length).toBeGreaterThan(0))
+
   return document.body
 }
 

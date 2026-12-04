@@ -1,7 +1,7 @@
 import { atom, map } from 'nanostores'
 
-import { getActionStatus, installSkillFromHub, uninstallSkillFromHub, updateSkillsFromHub } from '@/plobi'
 import { queryClient } from '@/lib/query-client'
+import { getActionStatus, installSkillFromHub, uninstallSkillFromHub, updateSkillsFromHub } from '@/plobi'
 import { upsertDesktopActionTask } from '@/store/activity'
 import { $scopeAgent, normalizeProfileKey } from '@/store/scope'
 

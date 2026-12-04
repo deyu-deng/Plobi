@@ -126,6 +126,7 @@ function visibilityScopePrefix(provider: ModelOptionProvider): string {
   if (provider.ui_key) {
     const first = provider.models?.[0] ?? ''
     const slash = first.indexOf('/')
+
     if (slash > 0) {
       return `${provider.slug}::${first.slice(0, slash + 1)}`
     }

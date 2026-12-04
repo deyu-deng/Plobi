@@ -4,10 +4,10 @@ import { Codicon } from '@/components/ui/codicon'
 import { useI18n } from '@/i18n'
 import { cn } from '@/lib/utils'
 
+import { TicketBadge } from './ticket-badge'
 import type { VirtuosoRoleSpec } from './virtuoso-roles'
 import { elapsedText, getAgentVirtuosos } from './virtuoso-runs'
 import type { VirtuosoRun, VirtuosoRunsData } from './virtuoso-runs'
-import { TicketBadge } from './ticket-badge'
 
 /**
  * 首席派出去的临时专家（WP-客席-EXPERTS，用户 10-28 口径）。

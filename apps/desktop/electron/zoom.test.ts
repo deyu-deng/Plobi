@@ -66,12 +66,14 @@ test('extreme percentages clamp to the level bounds', () => {
 
 test('installZoomReassertOnWindowEvents wires show and restore', () => {
   const handlers = new Map()
+
   const win = {
     isDestroyed: () => false,
     on(event, listener) {
       handlers.set(event, listener)
     }
   }
+
   let calls = 0
   installZoomReassertOnWindowEvents(win, () => {
     calls += 1
@@ -86,12 +88,14 @@ test('installZoomReassertOnWindowEvents wires show and restore', () => {
 test('installZoomReassertOnWindowEvents skips destroyed windows', () => {
   const handlers = new Map()
   let destroyed = false
+
   const win = {
     isDestroyed: () => destroyed,
     on(event, listener) {
       handlers.set(event, listener)
     }
   }
+
   let calls = 0
   installZoomReassertOnWindowEvents(win, () => {
     calls += 1

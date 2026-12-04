@@ -134,15 +134,19 @@ export function isOwnPlobiProcess(entry: ProcessEntry, selfPid: number): boolean
   if (!entry || typeof entry.pid !== 'number') {
     return false
   }
+
   // The restarting Electron is itself in the tree until it exits; the caller
   // treats it separately so "gone?" is a question about the *old* tree.
   if (entry.pid === selfPid) {
     return false
   }
+
   const commandLine = String(entry.commandLine || '')
+
   if (!commandLine) {
     return false
   }
+
   return TREE_PATTERNS.some((pattern) => pattern.test(commandLine))
 }
 
@@ -237,6 +241,7 @@ export function planRestartConfirmation(observation: BusyObservation = {}): Conf
   const obs = observation || {}
 
   const errors = Array.isArray(obs.probeErrors) ? obs.probeErrors.filter(Boolean) : []
+
   if (errors.length > 0) {
     reasons.push(`存活探针没全读出来：${errors.slice(0, 3).join('；')}`)
   }
@@ -249,16 +254,22 @@ export function planRestartConfirmation(observation: BusyObservation = {}): Conf
 
   const subagents = obs.subagentsByAgent || {}
   const resident = Object.keys(subagents)
+
   if (resident.length === 0) {
     reasons.push('一个在册分身都没读到，无法证明没有未回的派工')
   }
+
   for (const agentId of resident) {
     const statuses = subagents[agentId]
+
     if (!Array.isArray(statuses)) {
       reasons.push(`分身 ${agentId} 的子任务状态读不成列表`)
+
       continue
     }
+
     const working = statuses.filter((status) => String(status).toLowerCase() !== 'idle')
+
     if (working.length > 0) {
       reasons.push(`分身 ${agentId} 还有 ${working.length} 个子分身没回`)
     }
@@ -267,6 +278,7 @@ export function planRestartConfirmation(observation: BusyObservation = {}): Conf
   if (obs.tickLockHeld !== false) {
     reasons.push('cron 的 .tick.lock 没能确认是没占用的')
   }
+
   if (obs.desktopLedgerEmpty !== true) {
     reasons.push('桌面自己启动过的活还没确认为空')
   }
@@ -576,7 +588,9 @@ export function createRestartGuard() {
       if (inFlight) {
         return false
       }
+
       inFlight = true
+
       return true
     },
     end(): void {
@@ -628,12 +642,15 @@ export async function waitForTreeGone(
   for (;;) {
     const entries = await list()
     lingering = findLingeringProcesses(entries, { selfPid, pendingPids, ownTreePids, selfExecPath })
+
     if (lingering.length === 0) {
       return { ok: true, waitedMs: waited }
     }
+
     if (Date.now() >= deadline) {
       return { ok: false, stage: 'not-gone', waitedMs: waited, lingering }
     }
+
     const step = Math.min(Number(intervalMs) || 500, Math.max(1, deadline - Date.now()))
     await sleep(step)
     waited += step

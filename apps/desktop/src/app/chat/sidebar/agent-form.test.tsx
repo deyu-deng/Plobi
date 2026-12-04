@@ -29,8 +29,8 @@ function renderForm(overrides: Partial<Parameters<typeof AgentFormDialog>[0]> = 
       {...labels}
       busy={false}
       busyLabel="保存中…"
-      canSubmit
       cancelLabel="取消"
+      canSubmit
       color=""
       displayName="日程秘书"
       englishHelp="这门牌会变成目录名"
@@ -88,8 +88,8 @@ describe('AgentFormDialog 这一份壳子', () => {
         {...labels}
         busy={false}
         busyLabel="保存中…"
-        canSubmit
         cancelLabel="取消"
+        canSubmit
         color=""
         displayName="日程秘书"
         englishHelp="这门牌会变成目录名"

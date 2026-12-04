@@ -11,11 +11,11 @@ function read(): string[] {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY)
 
-    if (!raw) return []
+    if (!raw) {return []}
 
     const parsed = JSON.parse(raw)
 
-    if (!Array.isArray(parsed)) return []
+    if (!Array.isArray(parsed)) {return []}
 
     return parsed.filter(item => typeof item === 'string')
   } catch {

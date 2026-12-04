@@ -57,11 +57,13 @@ function usable(storage: unknown): boolean {
 }
 
 function install(name: 'localStorage' | 'sessionStorage'): void {
-  if (usable((globalThis as Record<string, unknown>)[name])) return
+  if (usable((globalThis as Record<string, unknown>)[name])) {return}
 
   const value = new MemoryStorage()
+
   for (const target of [globalThis, typeof window === 'undefined' ? null : window]) {
-    if (!target) continue
+    if (!target) {continue}
+
     try {
       Object.defineProperty(target, name, {
         value,

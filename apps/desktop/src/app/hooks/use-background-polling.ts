@@ -1,5 +1,6 @@
-import { useEffect } from 'react'
 import { useStore } from '@nanostores/react'
+import { useEffect } from 'react'
+
 import { isMessagingSource } from '../../lib/session-source'
 import { $messagingSessions, $selectedStoredSessionId } from '../../store/session'
 

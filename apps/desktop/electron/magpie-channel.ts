@@ -340,6 +340,7 @@ export function readCurrent(plobiHome: string): MagpieCurrent | null {
     const stat = fs.statSync(binary)
 
     if (!stat.isFile()) {return null}
+
     // A truncated download or a swapped binary is not this build, whatever the
     // pointer claims — the size is the cheap half of the check, the hash the
     // expensive half we run when we actually install.
@@ -708,6 +709,7 @@ export function pruneOldBuilds(plobiHome: string, keepVersion: string, keep = 2)
 
   for (const version of versions) {
     if (survivors.has(version)) {continue}
+
     try {
       fs.rmSync(path.join(root, version), { recursive: true, force: true })
       removed.push(version)
@@ -780,6 +782,7 @@ export async function installBuild(
         size: fs.statSync(binary).size,
         installedAt: new Date().toISOString()
       }
+
       writeJsonAtomic(currentPointer(plobiHome), current)
       pruneOldBuilds(plobiHome, version, options.keep)
 
@@ -825,6 +828,7 @@ export async function installBuild(
     size: fs.statSync(binary).size,
     installedAt: new Date().toISOString()
   }
+
   writeJsonAtomic(currentPointer(plobiHome), current)
   // Only after the pointer moved: a half-pruned directory is harmless, but a
   // pruned directory that was still current would not be. Same reason the prune
@@ -892,7 +896,9 @@ export function listInstalledBuilds(plobiHome: string, platform: NodeJS.Platform
     if (!entry.isDirectory() || !VERSION_RE.test(entry.name)) {continue}
 
     const version = entry.name
+
     if (floor && compareMagpieVersion(version, floor) <= 0) {continue}
+
     if (fs.existsSync(badMarker(plobiHome, version))) {continue}
 
     const binary = path.join(root, version, exe)
@@ -929,6 +935,7 @@ export async function pointCurrentAt(
   if (!VERSION_RE.test(build.version)) {return null}
 
   const floor = packagedFloorVersion(platform)
+
   if (floor && compareMagpieVersion(build.version, floor) <= 0) {return null}
 
   let size: number

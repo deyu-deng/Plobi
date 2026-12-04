@@ -1,3 +1,4 @@
+import type * as AssistantUiModule from '@assistant-ui/react'
 import type { ToolCallMessagePartProps } from '@assistant-ui/react'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -16,7 +17,7 @@ import { ClarifyTool } from './clarify-tool'
 // neither transport carries the JSON-RPC code — so the whole contract is:
 // recognise that rejection and retire the card instead of toasting it.
 vi.mock('@assistant-ui/react', async importOriginal => {
-  const actual = await importOriginal<typeof import('@assistant-ui/react')>()
+  const actual = await importOriginal<typeof AssistantUiModule>()
 
   return { ...actual, useAuiState: () => true } // selectMessageRunning → the turn is still blocked
 })

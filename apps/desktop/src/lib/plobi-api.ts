@@ -19,9 +19,11 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
       ...(init?.headers || {})
     }
   })
+
   if (!res.ok) {
     throw new Error(`plobi-api ${path} → ${res.status}`)
   }
+
   return res.json() as Promise<T>
 }
 

@@ -96,6 +96,7 @@ export interface DataRootInput {
 /** 空串 / 纯空白 / 只有一个分隔符，都当没写。 */
 function clean(value: string | null | undefined): string {
   const trimmed = String(value ?? '').trim()
+
   return trimmed ? trimmed : ''
 }
 
@@ -110,8 +111,10 @@ function normalize(value: string): string {
   if (!value) {
     return ''
   }
+
   try {
     const resolved = path.resolve(value)
+
     // `path.resolve('')` 会给出 cwd，那不是用户的意思。
     return resolved
   } catch {
@@ -129,6 +132,7 @@ function normalize(value: string): string {
 function sameDir(a: string, b: string): boolean {
   const left = normalize(clean(a)).replace(/[\\/]+$/, '').toLowerCase()
   const right = normalize(clean(b)).replace(/[\\/]+$/, '').toLowerCase()
+
   return Boolean(left) && left === right
 }
 
@@ -148,10 +152,12 @@ export function resolveDataRoot(input: DataRootInput): DataRootResolution {
 
   // ① 显式注入的那一格，两份都认——调试、CI、以及安装器首次拉起都走这条。
   const explicit = normalize(clean(input.explicitDir))
+
   if (explicit) {
     if (usable(explicit)) {
       return { root: explicit, source: 'explicit-env' }
     }
+
     // 显式那一格摸不到时**不换道**：它是有人拿参数指定的（CI、快捷方式、安装器
     // 首启），默默改到 `%LOCALAPPDATA%` 会把产物写到没人看的地方。照样返回。
     return { root: explicit, source: 'explicit-env-unusable' }
@@ -160,16 +166,19 @@ export function resolveDataRoot(input: DataRootInput): DataRootResolution {
   if (input.isPackaged) {
     // ② 装机版只认安装时选的那一格，然后才是自己的默认格。
     const recorded = normalize(clean(input.installRecordedDir))
+
     if (recorded) {
       if (usable(recorded)) {
         return { root: recorded, source: 'install-record' }
       }
+
       // 装载时选的那块盘不在了：退默认格，但别让这件事静默——source 说清楚。
       return {
         root: packagedDefault,
         source: usable(packagedDefault) ? 'install-record-unusable' : 'default-packaged-unusable'
       }
     }
+
     return {
       root: packagedDefault,
       source: usable(packagedDefault) ? 'default-packaged' : 'default-packaged-unusable'
@@ -193,14 +202,17 @@ export function resolveDataRoot(input: DataRootInput): DataRootResolution {
     if (polluted(fromDev)) {
       return { root: devDefault, source: 'default-dev-polluted' }
     }
+
     if (usable(fromDev)) {
       return { root: fromDev, source: 'dev-home-env' }
     }
+
     // 这台机器上开发态的门牌指向一块不存在的盘（换机、盘拔了）：退回默认格，
     // 而不是拿一格不存在的地方去首启 mkdir。
     if (fromHome && !polluted(fromHome) && usable(fromHome)) {
       return { root: fromHome, source: 'dev-home-env-unusable' }
     }
+
     return {
       root: devDefault,
       source: usable(devDefault) ? 'dev-home-env-unusable' : devDefaultUsable()
@@ -211,14 +223,17 @@ export function resolveDataRoot(input: DataRootInput): DataRootResolution {
     if (polluted(fromHome)) {
       return { root: devDefault, source: 'default-dev-polluted' }
     }
+
     if (usable(fromHome)) {
       return { root: fromHome, source: 'home-env' }
     }
+
     return {
       root: devDefault,
       source: usable(devDefault) ? 'home-env-unusable' : devDefaultUsable()
     }
   }
+
   return { root: devDefault, source: devDefaultUsable() }
 }
 
@@ -236,9 +251,11 @@ export function resolveDataRoot(input: DataRootInput): DataRootResolution {
  */
 export function directoryUsable(dir: string): boolean {
   const target = normalize(clean(dir))
+
   if (!target) {
     return false
   }
+
   try {
     if (fs.existsSync(target)) {
       return fs.statSync(target).isDirectory()
@@ -248,6 +265,7 @@ export function directoryUsable(dir: string): boolean {
   }
 
   let probe = path.dirname(target)
+
   for (;;) {
     try {
       if (fs.existsSync(probe)) {
@@ -256,11 +274,14 @@ export function directoryUsable(dir: string): boolean {
     } catch {
       return false
     }
+
     const parent = path.dirname(probe)
+
     if (parent === probe) {
       // 走到根都不是目录 ⇒ 这块盘/这个根不存在。
       return false
     }
+
     probe = parent
   }
 }
@@ -278,6 +299,7 @@ export function resolveElectronUserDataRoot(input: {
 }): string {
   const base = normalize(clean(input.appDataDir) || '.')
   const name = clean(input.appName) || 'plobi'
+
   return path.join(base, input.isPackaged ? name : `${name}-dev`)
 }
 

@@ -3,10 +3,10 @@ import type { MutableRefObject } from 'react'
 import { useEffect } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { getSessionMessages, type SessionInfo } from '@/plobi'
 import { createClientSessionState } from '@/lib/chat-runtime'
+import { getSessionMessages, type SessionInfo } from '@/plobi'
 import { clearQueuedPrompts, enqueueQueuedPrompt, getQueuedPrompts } from '@/store/composer-queue'
-import { $scopeAgent, $newChatProfile } from '@/store/scope'
+import { $newChatProfile, $scopeAgent } from '@/store/scope'
 import {
   $activeSessionId,
   $currentCwd,

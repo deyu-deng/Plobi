@@ -4,8 +4,8 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import type * as PlobiApi from '@/plobi'
 import { queryClient } from '@/lib/query-client'
+import type * as PlobiApi from '@/plobi'
 
 const getSkills = vi.fn()
 const getToolsets = vi.fn()

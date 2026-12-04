@@ -46,6 +46,7 @@ const WRITE_TIMEOUT_MS = 60_000
 export function todayISO(): string {
   const now = new Date()
   const pad = (value: number) => String(value).padStart(2, '0')
+
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
 }
 
@@ -53,11 +54,13 @@ export function shiftDay(day: string, delta: number): string {
   const [year, month, date] = day.split('-').map(Number)
   const shifted = new Date(year, month - 1, date + delta)
   const pad = (value: number) => String(value).padStart(2, '0')
+
   return `${shifted.getFullYear()}-${pad(shifted.getMonth() + 1)}-${pad(shifted.getDate())}`
 }
 
 export async function fetchDiaryIndex(): Promise<DiaryIndex> {
   const payload = await window.plobiDesktop.api<unknown>({ path: '/api/surface/diary', timeoutMs: READ_TIMEOUT_MS })
+
   return unwrapEnvelope<DiaryIndex>(payload, 'diary')
 }
 
@@ -66,6 +69,7 @@ export async function fetchDiaryEntry(date: string): Promise<DiaryEntry> {
     path: `/api/surface/diary/${encodeURIComponent(date)}`,
     timeoutMs: READ_TIMEOUT_MS
   })
+
   return unwrapEnvelope<DiaryEntry>(payload, 'diary')
 }
 
@@ -76,6 +80,7 @@ export async function saveDiaryEntry(date: string, text: string, base?: string):
     body: base === undefined ? { text } : { text, base },
     timeoutMs: WRITE_TIMEOUT_MS
   })
+
   return unwrapEnvelope<DiarySaveResult>(payload, 'diary')
 }
 
@@ -86,5 +91,6 @@ export async function captureDiaryLine(date: string, line: string): Promise<Diar
     body: { line },
     timeoutMs: WRITE_TIMEOUT_MS
   })
+
   return unwrapEnvelope<DiaryCaptureResult>(payload, 'diary')
 }

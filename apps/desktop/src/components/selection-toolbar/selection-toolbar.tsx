@@ -177,6 +177,7 @@ export function SelectionToolbar({
     setText(null)
     setAnchor(null)
     setOpenMenu(null)
+
     if (externalRef.current) {
       onExternalDismiss?.()
     }

@@ -2,24 +2,24 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { requestComposerFocus, requestComposerInsertRefs } from '@/app/chat/composer/focus'
 import { documentLocationRef } from '@/app/chat/composer/inline-refs'
+import { PageLoader } from '@/components/page-loader'
 import {
-  SelectionToolbar,
   type ExternalSelection,
+  SelectionToolbar,
   type SelectionToolbarAction
 } from '@/components/selection-toolbar/selection-toolbar'
-import { PageLoader } from '@/components/page-loader'
-import { writeClipboardText } from '@/components/ui/copy-button'
 import { Codicon } from '@/components/ui/codicon'
-import { Copy } from '@/lib/icons'
+import { writeClipboardText } from '@/components/ui/copy-button'
 import { useI18n } from '@/i18n'
+import { Copy } from '@/lib/icons'
 import { $currentCwd } from '@/store/session'
 
-import { registerGenOfficeCloseHandler } from './genoffice-sessions'
 import {
   officeDiskChangeAction,
   queryGenOfficeEditorDirty,
   registerGenOfficeDirtyProvider
 } from './genoffice-dirty'
+import { registerGenOfficeCloseHandler } from './genoffice-sessions'
 import type { OfficePreviewLabels } from './office-preview'
 import { applyOfficeViewState } from './office-view-state'
 import { useFileRevision } from './use-file-revision'
@@ -93,18 +93,23 @@ export function GenOfficeFileEditor({
   const onSelectionMessage = useCallback((value: unknown) => {
     if (!value || typeof value !== 'object') {
       setSelection(null)
+
       return
     }
+
     const { text, rect } = value as {
       rect?: { bottom: number; left: number; right: number; top: number }
       text?: string
     }
+
     const webview = webviewRef.current
 
     if (!text || !text.trim() || !rect || !webview) {
       setSelection(null)
+
       return
     }
+
     const host = webview.getBoundingClientRect()
 
     setSelection({
@@ -151,8 +156,10 @@ export function GenOfficeFileEditor({
     const evaluate = async () => {
       const webview = webviewRef.current
       const active = document.activeElement
+
       const focused =
         webviewFocusedRef.current || Boolean(webview && (active === webview || webview.contains(active)))
+
       const dirty = await queryGenOfficeEditorDirty(kind, webContentsIdRef.current)
 
       if (cancelled) {
@@ -227,11 +234,13 @@ export function GenOfficeFileEditor({
           setLoading(true)
           setFailed(false)
         }
+
         const onStop = () => {
           setLoading(false)
           // 页面自己的 load 事件比文档解析早，脚本内部会等正文渲染出来再还原位置。
           applyOfficeViewState(webview, kind, path)
         }
+
         const onFail = (event: Event) => {
           const detail = event as Event & { errorCode?: number; isMainFrame?: boolean }
 
@@ -244,6 +253,7 @@ export function GenOfficeFileEditor({
         const onFocus = () => {
           webviewFocusedRef.current = true
         }
+
         const onBlur = () => {
           webviewFocusedRef.current = false
 
@@ -258,9 +268,11 @@ export function GenOfficeFileEditor({
             }
           })
         }
+
         const onDomReady = () => {
           webContentsIdRef.current = webview.getWebContentsId?.() ?? null
         }
+
         const onIpcMessage = (event: Event) => {
           const detail = event as Event & { channel?: string; args?: unknown[] }
 

@@ -51,26 +51,36 @@ export function readEnvValue(path: string | undefined, key: string): string | nu
   if (!path || !key) {
     return null
   }
+
   let text: string
+
   try {
     text = fs.readFileSync(path, 'utf8')
   } catch {
     return null
   }
+
   for (const raw of text.split(/\r?\n/)) {
     const line = raw.trim()
+
     if (!line || line.startsWith('#')) {
       continue
     }
+
     const eq = line.indexOf('=')
+
     if (eq <= 0) {
       continue
     }
+
     const candidateKey = line.slice(0, eq).trim()
+
     if (candidateKey !== key) {
       continue
     }
+
     let value = line.slice(eq + 1).trim()
+
     // Quoted form: take everything between the outer matching quotes and
     // drop anything after them (the canonical `.env` shape is
     // ``KEY="value" # comment`` — the comment lives outside the quotes).
@@ -80,6 +90,7 @@ export function readEnvValue(path: string | undefined, key: string): string | nu
     ) {
       const quote = value[0]
       const close = value.indexOf(quote, 1)
+
       if (close !== -1) {
         value = value.slice(1, close)
       }
@@ -88,12 +99,15 @@ export function readEnvValue(path: string | undefined, key: string): string | nu
       // by whitespace, so a value like ``https://x.test?a=b#c`` survives
       // verbatim.
       const commentMatch = value.match(/\s+#.*$/)
+
       if (commentMatch && typeof commentMatch.index === 'number') {
         value = value.slice(0, commentMatch.index).trim()
       }
     }
+
     return value || null
   }
+
   return null
 }
 
@@ -110,14 +124,18 @@ export function readEnvValue(path: string | undefined, key: string): string | nu
  */
 export function resolveLanMode(env: NodeJS.ProcessEnv, plobiHomeEnvPath?: string): boolean {
   const inherited = typeof env.PLOBI_LAN === 'string' ? env.PLOBI_LAN.trim() : ''
+
   if (inherited === '1') {
     return true
   }
+
   if (inherited) {
     // Explicit non-truthy value in the shell wins — don't second-guess it.
     return false
   }
+
   const fromFile = readEnvValue(plobiHomeEnvPath, LAN_ENV_KEY)
+
   return fromFile === '1'
 }
 
@@ -146,12 +164,14 @@ export function serveBackendArgs(
   options?: { env?: NodeJS.ProcessEnv; plobiHomeEnvPath?: string },
 ) {
   const env = options?.env ?? process.env
+
   const plobiHomeEnvPath =
     options?.plobiHomeEnvPath ?? (env.PLOBI_HOME?.trim() ? `${env.PLOBI_HOME.trim()}/.env` : undefined)
 
   if (resolveLanMode(env, plobiHomeEnvPath)) {
     return ['serve', '--host', LAN_BIND_HOST, '--port', LAN_BIND_PORT]
   }
+
   return ['serve', '--host', LOOPBACK_HOST, '--port', LOOPBACK_PORT]
 }
 

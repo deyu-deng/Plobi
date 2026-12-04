@@ -18,6 +18,7 @@ const AGENT_B = 'agent:aura'
 
 async function freshStore() {
   vi.resetModules()
+
   return await import('./session')
 }
 

@@ -1,12 +1,13 @@
-import { getSession } from '@/plobi'
 import { type ChatMessage, chatMessageText } from '@/lib/chat-messages'
 import { normalizePersonalityValue } from '@/lib/chat-runtime'
 import { embeddedImageUrls, textWithoutEmbeddedImages } from '@/lib/embedded-images'
+import { getSession } from '@/plobi'
 import { requestDesktopOnboarding } from '@/store/onboarding'
-import { $scopeAgent, $profiles, normalizeProfileKey } from '@/store/scope'
+import { $profiles, $scopeAgent, normalizeProfileKey } from '@/store/scope'
 import {
   $currentCwd,
   $sessions,
+  setApprovalMode,
   setCurrentBranch,
   setCurrentCwd,
   setCurrentFastMode,
@@ -15,7 +16,6 @@ import {
   setCurrentProvider,
   setCurrentReasoningEffort,
   setCurrentServiceTier,
-  setApprovalMode,
   setCurrentUsage,
   setSessions,
   setYoloActive

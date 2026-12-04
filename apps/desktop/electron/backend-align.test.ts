@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
-import { afterEach, beforeEach, describe, it } from 'node:test'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { afterEach, beforeEach, describe, it } from 'node:test'
 
-import { launchBackendAlign, type AlignInputs } from './backend-align'
+import { type AlignInputs, launchBackendAlign } from './backend-align'
 
 function tree(dir: string, content: string) {
   const serverPath = path.join(dir, 'tui_gateway', 'server.py')

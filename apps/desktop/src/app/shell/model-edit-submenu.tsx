@@ -171,6 +171,7 @@ export function ModelEditSubmenu({
 
   const contextChoices = (context?.adjustable ? context.choices ?? [] : [])
     .filter(choice => Number.isFinite(choice) && choice > 0)
+
   // The window dial and the thinking levels are two separate knobs. Hanging the dial
   // on `reasoning` hid the window from every model that sells windows but no levels
   // — and the "nothing to change" line swallowed the whole submenu for them.

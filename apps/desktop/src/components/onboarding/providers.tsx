@@ -1,5 +1,5 @@
-import { ListRow, ProviderStatusBadge } from '@/app/settings/primitives'
 import { ConnectionControl } from '@/app/settings/connection-control'
+import { ListRow, ProviderStatusBadge } from '@/app/settings/primitives'
 import { ProviderBrand } from '@/app/settings/provider-brand'
 import { useI18n } from '@/i18n'
 import { ChevronRight, Terminal } from '@/lib/icons'

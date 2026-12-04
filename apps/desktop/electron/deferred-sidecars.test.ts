@@ -17,19 +17,19 @@ import { fileURLToPath } from 'node:url'
 
 import {
   createBackendRespawnGuard,
-  createSidecarRespawnPlan,
   createDeferredSubsystemLedger,
+  createSidecarRespawnPlan,
   DEFERRED_SUBSYSTEMS,
   DEFERRED_SUFFIX,
-  PROFILE_BACKEND_ID_PREFIX,
-  RED_SUFFIX,
-  RESPAWN_MAX_DELAY_MS,
-  RESPAWN_PERMANENT_HOLD_MS,
   deferredDetail,
   definitionFor,
   isMissingProfileFailure,
   missingProfileDetail,
+  PROFILE_BACKEND_ID_PREFIX,
   profileBackendRowId,
+  RED_SUFFIX,
+  RESPAWN_MAX_DELAY_MS,
+  RESPAWN_PERMANENT_HOLD_MS,
   spawnFaultOf
 } from './deferred-sidecars'
 
@@ -486,6 +486,7 @@ test('a reserved profile name is the third permanent shape (the `Plobi` roster r
 
 test('each permanent shape gets its own wording, and the CLI line stays attached', () => {
   const missing = missingProfileDetail('电工电子学', MISSING_PROFILE_LINE)
+
   const unusable = missingProfileDetail(
     '大学物理（甲）ⅱ',
     "plobi: error: argument command: invalid choice: '大学物理（甲）ⅱ'"
@@ -567,6 +568,7 @@ test('重拉的默认上限取自既有那把尺，不另造一套数', () => {
   for (let i = 0; i < 12; i += 1) {
     last = plan.fail()
   }
+
   assert.equal(last.autoRetry, false)
   assert.ok(last.delayMs <= RESPAWN_MAX_DELAY_MS, String(last.delayMs))
 })

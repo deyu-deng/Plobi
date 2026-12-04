@@ -12,6 +12,7 @@ import { $agendaEvents } from '@/store/agenda'
 import type { AgendaDay } from '@/types/plobi'
 
 import { fetchAllAgendaEvents } from '../api'
+
 import {
   $agendaRhythmOff,
   localDateKey,

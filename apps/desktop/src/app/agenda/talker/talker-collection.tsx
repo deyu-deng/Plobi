@@ -115,6 +115,7 @@ function TalkerSections({
   // capped with its own scroll — a 300-conversation backlog no longer turns the
   // dialog into one giant page scroll.
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({})
+
   const KIND_LABEL: Record<TalkerKind, string> = {
     direct: labels.sectionDirect,
     group: labels.sectionGroups,
@@ -126,6 +127,7 @@ function TalkerSections({
       {KIND_ORDER.filter(kind => buckets[kind].length > 0).map(kind => {
         const pendingOfficial =
           kind === 'official' ? buckets.official.filter(talker => talker.status === 'pending') : []
+
         const open = !collapsed[kind]
 
         return (

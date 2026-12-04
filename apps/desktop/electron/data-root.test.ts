@@ -14,10 +14,10 @@ import path from 'node:path'
 import test from 'node:test'
 
 import {
+  dataRootLayout,
   directoryUsable,
   resolveDataRoot,
-  resolveElectronUserDataRoot,
-  dataRootLayout
+  resolveElectronUserDataRoot
 } from './data-root'
 
 const LOCAL = path.resolve(path.sep === '\\' ? 'D:\\Data\\AppData' : '/data/appdata')
@@ -25,12 +25,14 @@ const HOME = path.resolve(path.sep === '\\' ? 'C:\\Users\\tester' : '/home/teste
 
 test('装机版：安装时选的那一格优先于默认格', () => {
   const chosen = path.resolve(path.sep === '\\' ? 'E:\\PlobiData' : '/mnt/plobi-data')
+
   const got = resolveDataRoot({
     isPackaged: true,
     installRecordedDir: chosen,
     localAppData: LOCAL,
     home: HOME
   })
+
   assert.equal(got.root, chosen)
   assert.equal(got.source, 'install-record')
 })
@@ -43,6 +45,7 @@ test('装机版：忽略继承来的 PLOBI_HOME —— 隔离的底线', () => {
     localAppData: LOCAL,
     home: HOME
   })
+
   assert.equal(got.source, 'default-packaged')
   assert.equal(got.root, path.join(LOCAL, 'Plobi'))
   assert.notEqual(got.root, path.join(LOCAL, 'plobi'))
@@ -69,6 +72,7 @@ test('开发态：没设 PLOBI_HOME 就落到 Plobi-Dev，不再碰老的 plobi'
 
 test('显式注入的目录两边都最优先，且压过安装记录与 PLOBI_HOME', () => {
   const pinned = path.resolve(path.sep === '\\' ? `D:\\Temp\\${'plobi-e2e'}` : '/tmp/plobi-e2e')
+
   for (const isPackaged of [true, false]) {
     const got = resolveDataRoot({
       isPackaged,
@@ -78,6 +82,7 @@ test('显式注入的目录两边都最优先，且压过安装记录与 PLOBI_H
       localAppData: LOCAL,
       home: HOME
     })
+
     assert.equal(got.root, pinned)
     assert.equal(got.source, 'explicit-env')
   }
@@ -85,12 +90,14 @@ test('显式注入的目录两边都最优先，且压过安装记录与 PLOBI_H
 
 test('尾斜杠与空白不该改变判定结果', () => {
   const base = path.resolve(path.sep === '\\' ? 'E:\\PlobiData' : '/mnt/plobi-data')
+
   const got = resolveDataRoot({
     isPackaged: true,
     installRecordedDir: `  ${base}${path.sep}  `,
     localAppData: LOCAL,
     home: HOME
   })
+
   assert.equal(got.root, base)
 })
 
@@ -101,6 +108,7 @@ test('空白的安装记录当作没选，落回默认格而不是 cwd', () => {
     localAppData: LOCAL,
     home: HOME
   })
+
   assert.equal(got.root, path.join(LOCAL, 'Plobi'))
   assert.equal(got.source, 'default-packaged')
 })
@@ -138,6 +146,7 @@ test('开发态：PLOBI_HOME 被安装器污染成装机目录时，回落 Plobi
     localAppData: LOCAL,
     home: HOME
   })
+
   assert.equal(got.source, 'default-dev-polluted')
   assert.equal(got.root, path.join(LOCAL, 'Plobi-Dev'))
   assert.notEqual(got.root, RECORDED)
@@ -151,6 +160,7 @@ test('开发态：污染识别不看写法（尾斜杠/大小写不同也算同�
     localAppData: LOCAL,
     home: HOME
   })
+
   assert.equal(got.source, 'default-dev-polluted')
   assert.equal(got.root, path.join(LOCAL, 'Plobi-Dev'))
 })
@@ -164,6 +174,7 @@ test('开发态：PLOBI_DEV_HOME 优先于（哪怕被污染的）PLOBI_HOME', (
     localAppData: LOCAL,
     home: HOME
   })
+
   assert.equal(got.source, 'dev-home-env')
   assert.equal(got.root, DEV_HOME)
 })
@@ -176,6 +187,7 @@ test('开发态：PLOBI_DEV_HOME 自己指到装机目录也作废', () => {
     localAppData: LOCAL,
     home: HOME
   })
+
   assert.equal(got.source, 'default-dev-polluted')
   assert.equal(got.root, path.join(LOCAL, 'Plobi-Dev'))
 })
@@ -188,6 +200,7 @@ test('装机版：永不读 PLOBI_DEV_HOME —— 那是开发态的钥匙', () 
     localAppData: LOCAL,
     home: HOME
   })
+
   assert.equal(withRecord.source, 'install-record')
   assert.equal(withRecord.root, RECORDED)
 
@@ -197,6 +210,7 @@ test('装机版：永不读 PLOBI_DEV_HOME —— 那是开发态的钥匙', () 
     localAppData: LOCAL,
     home: HOME
   })
+
   assert.equal(withoutRecord.source, 'default-packaged')
   assert.equal(withoutRecord.root, path.join(LOCAL, 'Plobi'))
 })
@@ -217,6 +231,7 @@ test('装机版：选的数据目录那块盘不在了 ⇒ 退默认格，source
     home: HOME,
     isDirUsable: only([path.join(LOCAL, 'Plobi')])
   })
+
   assert.equal(got.root, path.join(LOCAL, 'Plobi'))
   assert.equal(got.source, 'install-record-unusable')
 })
@@ -229,12 +244,14 @@ test('装机版：录的那一格与默认格都摸不到 ⇒ 仍返回默认格
     home: HOME,
     isDirUsable: () => false
   })
+
   assert.equal(got.root, path.join(LOCAL, 'Plobi'))
   assert.equal(got.source, 'default-packaged-unusable')
 })
 
 test('显式注入的目录摸不到时**不换道** —— 那是有人拿参数指定的', () => {
   const pinned = path.resolve(path.sep === '\\' ? 'Z:\\ci-home' : '/absent/ci-home')
+
   const got = resolveDataRoot({
     isPackaged: true,
     explicitDir: pinned,
@@ -243,6 +260,7 @@ test('显式注入的目录摸不到时**不换道** —— 那是有人拿参�
     home: HOME,
     isDirUsable: () => false
   })
+
   assert.equal(got.root, pinned)
   assert.equal(got.source, 'explicit-env-unusable')
 })
@@ -255,6 +273,7 @@ test('开发态：PLOBI_HOME 指到不存在的盘 ⇒ 回落 Plobi-Dev', () => 
     home: HOME,
     isDirUsable: only([path.join(LOCAL, 'Plobi-Dev')])
   })
+
   assert.equal(got.root, path.join(LOCAL, 'Plobi-Dev'))
   assert.equal(got.source, 'home-env-unusable')
 })
@@ -268,6 +287,7 @@ test('开发态：PLOBI_DEV_HOME 摸不到但 PLOBI_HOME 摸得到 ⇒ 用后者
     home: HOME,
     isDirUsable: only([DEV_HOME])
   })
+
   assert.equal(got.root, DEV_HOME)
   assert.equal(got.source, 'dev-home-env-unusable')
 })
@@ -280,12 +300,14 @@ test('探针存在时，能用的那一档仍按原优先级胜出（不因探�
     home: HOME,
     isDirUsable: only([RECORDED])
   })
+
   assert.equal(got.root, RECORDED)
   assert.equal(got.source, 'install-record')
 })
 
 test('directoryUsable：真目录算能用，不存在的子目录建在真目录下也算能用', () => {
   const base = fs.mkdtempSync(path.join(os.tmpdir(), 'plobi-data-root-'))
+
   try {
     assert.equal(directoryUsable(base), true)
     assert.equal(directoryUsable(path.join(base, 'plobi-agent', 'venv')), true)

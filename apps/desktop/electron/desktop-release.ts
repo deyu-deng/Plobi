@@ -596,6 +596,7 @@ export async function downloadAsset(
             }
           }, 500)
         : null
+
       const stopTick = (): void => {
         if (tick) {
           clearInterval(tick)
@@ -895,6 +896,7 @@ export function writeUpdateHelper(opts: {
   // 才认定这是真的源码安装（老包）。上限 180 秒，绝不死等。
   if (isWindows) {
     const installerBase = path.basename(opts.installerPath, path.extname(opts.installerPath))
+
     const waitScript = [
       `$di='${opts.installDir}'`,
       `$probe=Join-Path $di 'resources\\backend\\scripts\\install.ps1'`,

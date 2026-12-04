@@ -39,51 +39,33 @@ import nodePty from 'node-pty'
  */
 const ELECTRON_DIR = path.dirname(fileURLToPath(import.meta.url))
 
+import { appIconPaths, type TrayIconKind, trayIconPaths } from './app-icon-paths'
+import { resolveAppUserModelId, resolveNotificationActivation } from './app-identity'
 import { dashboardFallbackArgs, serveBackendArgs, sourceDeclaresServe } from './backend-command'
 import { buildDesktopBackendEnv, dedupeEnvKeys, desktopCliSearchPath, normalizePlobiHomeRoot } from './backend-env'
 import { canImportBezelCli, canImportPlobiCli, verifyPlobiCli } from './backend-probes'
-import { reconcileGatewayKey } from './bezel-key-reconcile'
-import {
-  compareMagpieVersion,
-  fetchLatestRelease,
-  installBuild,
-  magpiePartPath,
-  packagedFloorVersion,
-  readCurrent,
-  resolveUpdatedBuild
-} from './magpie-channel'
-import { ensureMagpieSidecar, magpieEnv, restartMagpieSidecar, startMagpieWatchdog, stopMagpieSidecar, stopMagpieWatchdog } from './magpie-sidecar'
-import {
-  buildHiddenHandoffLauncher,
-  buildWindowsRestartHandoff,
-  createRestartGuard,
-  deriveElectronLegCommand,
-  planRelaunch,
-  planRestartConfirmation,
-  restartLabels,
-  waitForTreeGone
-} from './tray-restart'
 import { waitForDashboardPortAnnouncement } from './backend-ready'
-import { detectRemoteDisplay, isWindowsBinaryPathInWsl, isWslEnvironment } from './bootstrap-platform'
+import { reconcileGatewayKey } from './bezel-key-reconcile'
 import { BOOTSTRAP_MARKER_SCHEMA_VERSION, evaluateBootstrapMarker } from './bootstrap-marker'
+import { detectRemoteDisplay, isWindowsBinaryPathInWsl, isWslEnvironment } from './bootstrap-platform'
 import { runBootstrap } from './bootstrap-runner'
-import {
-  chatlogLedgerRow,
-  NO_ANSWER,
-  readCollectorAnswer,
-  spawnableBinary,
-  type CollectorAnswer
-} from './chatlog-status'
 import {
   chatlogConfigDir,
   describeKeyFailure,
+  type HandoffOutcome,
   handoffServerConfig,
   KEY_SCAN_TIMEOUT_MS,
   keyFingerprint,
-  SIDECAR_ADDR,
   serverConfigReady,
-  type HandoffOutcome
+  SIDECAR_ADDR
 } from './chatlog-keys'
+import {
+  chatlogLedgerRow,
+  type CollectorAnswer,
+  NO_ANSWER,
+  readCollectorAnswer,
+  spawnableBinary
+} from './chatlog-status'
 import {
   authModeFromStatus,
   buildGatewayWsUrl,
@@ -102,15 +84,27 @@ import {
   tokenPreview
 } from './connection-config'
 import { adoptServedDashboardToken } from './dashboard-token'
+import { directoryUsable, resolveDataRoot, resolveElectronUserDataRoot } from './data-root'
 import {
   createBackendRespawnGuard,
-  createSidecarRespawnPlan,
   createDeferredSubsystemLedger,
+  createSidecarRespawnPlan,
   KEY_RECONCILE_ROW_ID,
   missingProfileDetail,
   profileBackendRowId,
   TRAY_RESTART_ROW_ID
 } from './deferred-sidecars'
+import { createChangeOnlyLogger, formatDiagnosticRows } from './desktop-log'
+import {
+  canSelfUpdate,
+  compareVersions,
+  downloadAsset,
+  pickInstallerAsset,
+  releaseLookup,
+  resolveUpdateHelperLogPath,
+  spawnUpdateHelper,
+  writeUpdateHelper
+} from './desktop-release'
 import {
   buildDevAutostartScript,
   DEV_AUTOSTART_FILENAME,
@@ -132,6 +126,13 @@ import {
   uninstallArgsForMode
 } from './desktop-uninstall'
 import {
+  applyDesktopProxy,
+  describeDesktopProxy,
+  desktopProxyConfig,
+  egressRuntimeDir,
+  releaseEgressOnQuit
+} from './egress-proxy'
+import {
   type EgressIndicator,
   type EgressTone,
   egressTooltip,
@@ -140,23 +141,18 @@ import {
   readEgressIndicator,
   remoteEgressIndicator
 } from './egress-tray'
-import { createChangeOnlyLogger, formatDiagnosticRows } from './desktop-log'
 import { EMBED_SESSION_PARTITION, installEmbedReferer } from './embed-referer'
-import {
-  applyDesktopProxy,
-  describeDesktopProxy,
-  desktopProxyConfig,
-  egressRuntimeDir,
-  releaseEgressOnQuit
-} from './egress-proxy'
 import { invalidateWorkspaceIndex, searchWorkspaceIndex } from './fs-index'
-import { convertLegacyOffice } from './office-convert'
 import { readDirForIpc } from './fs-read-dir'
 import { statFileForIpc } from './fs-stat'
-import { pluginRoots } from './plugin-protocol'
-import { registerPluginProtocol, registerPluginScheme } from './plugin-protocol-wiring'
-import { listWorkspaceApplications, openWorkspaceWithApplication } from './workspace-open'
 import { probeGatewayWebSocket } from './gateway-ws-probe'
+import { registerGenOffice } from './genoffice'
+import {
+  hasProxyEnv,
+  parseChromiumProxyResult,
+  proxyFromProxyRules,
+  proxyUrlToGitEnv
+} from './git-proxy'
 import { scanGitRepos } from './git-repo-scan'
 import {
   fileDiffVsHead,
@@ -186,7 +182,20 @@ import {
   TEXT_PREVIEW_SOURCE_MAX_BYTES
 } from './hardening'
 import { createLinkTitleWindow, guardLinkTitleSession, readLinkTitleWindowTitle } from './link-title-window'
+import {
+  compareMagpieVersion,
+  fetchLatestRelease,
+  installBuild,
+  magpiePartPath,
+  packagedFloorVersion,
+  readCurrent,
+  resolveUpdatedBuild
+} from './magpie-channel'
+import { ensureMagpieSidecar, magpieEnv, restartMagpieSidecar, startMagpieWatchdog, stopMagpieSidecar, stopMagpieWatchdog } from './magpie-sidecar'
 import { serializeJsonBody, setJsonRequestHeaders } from './oauth-net-request'
+import { convertLegacyOffice } from './office-convert'
+import { pluginRoots } from './plugin-protocol'
+import { registerPluginProtocol, registerPluginScheme } from './plugin-protocol-wiring'
 import { resolveProjectInterpreter } from './python-resolution'
 import {
   buildSessionWindowUrl,
@@ -195,22 +204,19 @@ import {
   SESSION_WINDOW_MIN_HEIGHT,
   SESSION_WINDOW_MIN_WIDTH
 } from './session-windows'
-import { registerGenOffice } from './genoffice'
 import { nativeOverlayWidth as computeNativeOverlayWidth, macTitleBarOverlayHeight } from './titlebar-overlay-width'
-import { appIconPaths, type TrayIconKind, trayIconPaths } from './app-icon-paths'
-import { resolveAppUserModelId, resolveNotificationActivation } from './app-identity'
+import {
+  buildHiddenHandoffLauncher,
+  buildWindowsRestartHandoff,
+  createRestartGuard,
+  deriveElectronLegCommand,
+  planRelaunch,
+  planRestartConfirmation,
+  restartLabels,
+  waitForTreeGone
+} from './tray-restart'
 import { resolveBehindCount, shouldCountCommits } from './update-count'
 import { readLiveUpdateMarker, writeUpdateMarker } from './update-marker'
-import {
-  canSelfUpdate,
-  compareVersions,
-  downloadAsset,
-  pickInstallerAsset,
-  releaseLookup,
-  resolveUpdateHelperLogPath,
-  spawnUpdateHelper,
-  writeUpdateHelper
-} from './desktop-release'
 import { runRebuildWithRetry } from './update-rebuild'
 import {
   buildRelaunchScript,
@@ -222,12 +228,6 @@ import {
   sandboxPreflight
 } from './update-relaunch'
 import { isOfficialSshRemote, OFFICIAL_REPO_HTTPS_URL } from './update-remote'
-import {
-  hasProxyEnv,
-  parseChromiumProxyResult,
-  proxyFromProxyRules,
-  proxyUrlToGitEnv
-} from './git-proxy'
 import { fetchMarketplaceThemes, searchMarketplaceThemes } from './vscode-marketplace'
 import {
   computeWindowOptions,
@@ -237,8 +237,8 @@ import {
   MIN_WIDTH as WINDOW_MIN_WIDTH
 } from './window-state'
 import { readWindowsRegistryString, readWindowsUserEnvVar } from './windows-user-env'
-import { directoryUsable, resolveDataRoot, resolveElectronUserDataRoot } from './data-root'
 import { isPackagedInstallPath as isPackagedInstallPathUnderRoots } from './workspace-cwd'
+import { listWorkspaceApplications, openWorkspaceWithApplication } from './workspace-open'
 import { readWslWindowsClipboardImage } from './wsl-clipboard-image'
 
 const USER_DATA_OVERRIDE = process.env.PLOBI_DESKTOP_USER_DATA_DIR
@@ -278,6 +278,7 @@ const TRAY_DEBUG = process.env.PLOBI_TRAY_DEBUG === '1' || process.env.PLOBI_TRA
 if (IS_PACKAGED && process.resourcesPath && !process.env.PLOBI_EGRESS_ASSET_DIR) {
   process.env.PLOBI_EGRESS_ASSET_DIR = path.join(process.resourcesPath, 'egress')
 }
+
 const IS_MAC = process.platform === 'darwin'
 const IS_WINDOWS = process.platform === 'win32'
 const IS_WSL = isWslEnvironment()
@@ -471,6 +472,7 @@ const PLOBI_HOME = normalizePlobiHomeRoot(DATA_ROOT.root)
 // this process is the packaged app or the dev tree.
 try {
   console.log(`[plobi] PLOBI_HOME=${PLOBI_HOME} (source=${DATA_ROOT.source}, packaged=${IS_PACKAGED})`)
+
   if (DATA_ROOT.source.endsWith('-unusable')) {
     // 说得具体一点：默认格都摸不到时启动还会继续，但数据会落在别处——不吭声
     // 的改道比崩溃更难查（用户以为"我的会话丢了"）。
@@ -581,6 +583,7 @@ async function writeOpenFilesSnapshot(raw: unknown) {
   await fs.promises.writeFile(temporary, JSON.stringify(snapshot, null, 2), 'utf8')
   await fs.promises.rename(temporary, OPEN_FILES_SNAPSHOT_PATH)
 }
+
 const DESKTOP_LOG_FLUSH_MS = 120
 const DESKTOP_LOG_BUFFER_MAX_CHARS = 64 * 1024
 // Bound desktop.log on disk. It is an append-only forensic log, so a boot loop
@@ -924,6 +927,7 @@ const aumid = resolveAppUserModelId({
   isDefaultApp: Boolean(process.defaultApp),
   productAumid: 'com.plobi.desktop'
 })
+
 if (aumid) {
   app.setAppUserModelId(aumid)
 }
@@ -1102,6 +1106,7 @@ function planDesktopLogRotation(size) {
   if (size < DESKTOP_LOG_MAX_BYTES) {
     return []
   }
+
   const backups = n => Array.from({ length: n }, (_, i) => desktopLogBackupPath(i + 1))
 
   // Pathological boot-loop log: reclaim live + every backup outright.
@@ -1169,6 +1174,7 @@ function flushDesktopLogBufferSync() {
   if (!desktopLogBuffer) {
     return
   }
+
   const chunk = desktopLogBuffer
   desktopLogBuffer = ''
 
@@ -1185,6 +1191,7 @@ function flushDesktopLogBufferAsync() {
   if (!desktopLogBuffer) {
     return desktopLogFlushPromise
   }
+
   const chunk = desktopLogBuffer
   desktopLogBuffer = ''
 
@@ -1213,6 +1220,7 @@ function scheduleDesktopLogFlush() {
   if (desktopLogFlushTimer) {
     return
   }
+
   desktopLogFlushTimer = setTimeout(() => {
     desktopLogFlushTimer = null
     void flushDesktopLogBufferAsync()
@@ -1225,6 +1233,7 @@ function rememberLog(chunk) {
   if (!text) {
     return
   }
+
   const lines = text.split(/\r?\n/).map(line => `[plobi] ${line}`)
   plobiLog.push(...lines)
 
@@ -1428,11 +1437,13 @@ function broadcastBootProgress() {
   if (!mainWindow || mainWindow.isDestroyed()) {
     return
   }
+
   const { webContents } = mainWindow
 
   if (!webContents || webContents.isDestroyed()) {
     return
   }
+
   webContents.send('plobi:boot-progress', bootProgressState)
 }
 
@@ -1512,11 +1523,13 @@ function broadcastBootstrapEvent(ev) {
   if (!mainWindow || mainWindow.isDestroyed()) {
     return
   }
+
   const { webContents } = mainWindow
 
   if (!webContents || webContents.isDestroyed()) {
     return
   }
+
   webContents.send('plobi:bootstrap:event', ev)
 }
 
@@ -1771,6 +1784,7 @@ function backendSupportsServe(backend) {
   if (!backend || !backend.command) {
     return true
   }
+
   const key = `${backend.command}::${backend.root || ''}`
 
   if (_serveSupportCache.has(key)) {
@@ -2065,6 +2079,7 @@ function findGitBash() {
 
   // ① install.ps1 钉的那一格（User 环境变量）：它已经把系统 Git 的根算过了。
   const pinned = String(process.env.PLOBI_GIT_BASH_PATH || '').trim()
+
   if (pinned) {
     candidates.push(pinned)
   }
@@ -2079,12 +2094,14 @@ function findGitBash() {
   const localAppData = process.env.LOCALAPPDATA || ''
   candidates.push(path.join(process.env['ProgramFiles'] || 'C:\\Program Files', 'Git', 'bin', 'bash.exe'))
   candidates.push(path.join(process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)', 'Git', 'bin', 'bash.exe'))
+
   if (localAppData) {
     candidates.push(path.join(localAppData, 'Programs', 'Git', 'bin', 'bash.exe'))
   }
 
   // ④ PATH 上的 git.exe ⇒ 它的根就是 Git 的根（覆盖 D:\Software\Git 这类自定义根）。
   const gitExe = findOnPath('git')
+
   if (gitExe) {
     const gitRoot = path.dirname(path.dirname(gitExe))
     candidates.push(path.join(gitRoot, 'bin', 'bash.exe'))
@@ -2341,6 +2358,7 @@ function writeShellSettings(patch) {
 const STARTUP_FOLDER = IS_WINDOWS
   ? path.join(app.getPath('appData'), 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Startup')
   : null
+
 const DEV_DESKTOP_AUTOSTART_PATH = STARTUP_FOLDER ? path.join(STARTUP_FOLDER, DEV_AUTOSTART_FILENAME) : null
 // `npm run dev` brings up both the Vite dev server (5174) and Electron, which
 // is exactly how the desktop is started by hand. Run it through cmd so PATH
@@ -2366,6 +2384,7 @@ function syncAutostartArtifacts(enabled) {
 
   if (!IS_WINDOWS || !DEV_DESKTOP_AUTOSTART_PATH) {
     rememberLog('[autostart] dev-mode autostart is Windows-only; skipped')
+
     return
   }
 
@@ -2817,6 +2836,7 @@ function isShimLocked(shimPath) {
   if (!IS_WINDOWS) {
     return false
   }
+
   let fd
 
   try {
@@ -2954,6 +2974,7 @@ async function releaseBackendLock(updateRoot, tag) {
     for (const pid of stragglers) {
       forceKillProcessTree(pid)
     }
+
     await new Promise(r => setTimeout(r, 300))
   }
 
@@ -3248,6 +3269,7 @@ function runningAppBundle() {
   if (!IS_MAC) {
     return null
   }
+
   let dir = path.dirname(app.getPath('exe')) // .../Contents/MacOS
 
   for (let i = 0; i < 2; i++) {
@@ -3596,6 +3618,7 @@ function isActiveRuntimeUsable() {
 
 function isBootstrapComplete() {
   const marker = readBootstrapMarker()
+
   // marker 缺失时不要白跑一次 canImportPlobiCli 探测（首启动是最常见的路径）。
   const verdict = evaluateBootstrapMarker(
     marker,
@@ -3698,6 +3721,7 @@ function resolveRendererIndex() {
   if (found) {
     return found
   }
+
   // Nothing on disk. A packaged build with no renderer bundle blank-pages with
   // a bare ERR_FILE_NOT_FOUND and no clue why (see #39484). Surface the cause
   // and the fix before Electron loads the missing file.
@@ -3746,6 +3770,7 @@ function resolvePlobiCwd() {
     if (!candidate) {
       continue
     }
+
     const resolved = path.resolve(String(candidate))
 
     if (isPackagedInstallPath(resolved)) {
@@ -4356,6 +4381,7 @@ function fetchJson(url, token, options: any = {}) {
     if (body) {
       req.write(body)
     }
+
     req.end()
   })
 }
@@ -4445,6 +4471,7 @@ function fetchPublicJson(url, options: any = {}) {
     if (body) {
       req.write(body)
     }
+
     req.end()
   })
 }
@@ -4562,6 +4589,7 @@ function cacheTitle(key, title) {
   if (titleCache.size >= TITLE_CACHE_LIMIT) {
     titleCache.delete(titleCache.keys().next().value)
   }
+
   titleCache.set(key, title)
 }
 
@@ -4616,6 +4644,7 @@ function fetchHtmlTitleWithCurl(rawUrl: string): Promise<string> {
       if (bytes >= TITLE_BYTE_BUDGET) {
         return
       }
+
       const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)
       const remaining = TITLE_BYTE_BUDGET - bytes
       const next = buffer.length > remaining ? buffer.subarray(0, remaining) : buffer
@@ -4628,6 +4657,7 @@ function fetchHtmlTitleWithCurl(rawUrl: string): Promise<string> {
       if (!chunks.length) {
         return resolve('')
       }
+
       resolve(parseHtmlTitle(Buffer.concat(chunks).toString('utf8')))
     })
   })
@@ -4637,6 +4667,7 @@ function getLinkTitleSession() {
   if (linkTitleSession || !app.isReady()) {
     return linkTitleSession
   }
+
   linkTitleSession = session.fromPartition('plobi:link-titles', { cache: false })
   linkTitleSession.webRequest.onBeforeRequest((details, callback) => {
     callback({ cancel: RENDER_TITLE_BLOCKED_RESOURCES.has(details.resourceType) })
@@ -4679,6 +4710,7 @@ function runRenderTitleJob(rawUrl) {
       if (settled) {
         return
       }
+
       settled = true
 
       if (hardTimer) {
@@ -4688,6 +4720,7 @@ function runRenderTitleJob(rawUrl) {
       if (graceTimer) {
         clearTimeout(graceTimer)
       }
+
       const value = (title || '').replace(/\s+/g, ' ').trim()
 
       try {
@@ -4713,6 +4746,7 @@ function runRenderTitleJob(rawUrl) {
       if (graceTimer) {
         clearTimeout(graceTimer)
       }
+
       graceTimer = setTimeout(finishWithTitle, RENDER_TITLE_GRACE_MS)
     }
 
@@ -4794,6 +4828,7 @@ async function resourceBufferFromUrl(rawUrl) {
     if (!match) {
       throw new Error('Invalid data URL')
     }
+
     const mimeType = match[1] || 'application/octet-stream'
     const encoded = match[3] || ''
     const buffer = match[2] ? Buffer.from(encoded, 'base64') : Buffer.from(decodeURIComponent(encoded), 'utf8')
@@ -4842,6 +4877,7 @@ async function copyImageFromUrl(rawUrl) {
   if (image.isEmpty()) {
     throw new Error('Could not read image')
   }
+
   clipboard.writeImage(image)
 }
 
@@ -4857,6 +4893,7 @@ async function saveImageFromUrl(rawUrl) {
   if (result.canceled || !result.filePath) {
     return false
   }
+
   await fs.promises.writeFile(result.filePath, buffer)
 
   return true
@@ -4991,11 +5028,13 @@ function sendPreviewFileChanged(payload) {
   if (!mainWindow || mainWindow.isDestroyed()) {
     return
   }
+
   const { webContents } = mainWindow
 
   if (!webContents || webContents.isDestroyed()) {
     return
   }
+
   webContents.send('plobi:preview-file-changed', payload)
 }
 
@@ -5016,12 +5055,14 @@ async function watchPreviewFile(rawUrl) {
     if (timer) {
       clearTimeout(timer)
     }
+
     timer = setTimeout(() => {
       timer = null
 
       if (!fileExists(filePath)) {
         return
       }
+
       sendPreviewFileChanged({ id, path: filePath, url: pathToFileURL(filePath).toString() })
     }, PREVIEW_WATCH_DEBOUNCE_MS)
   })
@@ -5031,6 +5072,7 @@ async function watchPreviewFile(rawUrl) {
       if (timer) {
         clearTimeout(timer)
       }
+
       watcher.close()
     }
   })
@@ -5118,11 +5160,13 @@ function sendBackendExit(payload) {
   if (!mainWindow || mainWindow.isDestroyed()) {
     return
   }
+
   const { webContents } = mainWindow
 
   if (!webContents || webContents.isDestroyed()) {
     return
   }
+
   webContents.send('plobi:backend-exit', payload)
 }
 
@@ -5130,11 +5174,13 @@ function sendClosePreviewRequested() {
   if (!mainWindow || mainWindow.isDestroyed()) {
     return
   }
+
   const { webContents } = mainWindow
 
   if (!webContents || webContents.isDestroyed()) {
     return
   }
+
   webContents.send('plobi:close-preview-requested')
 }
 
@@ -5145,11 +5191,13 @@ function sendPowerResume() {
   if (!mainWindow || mainWindow.isDestroyed()) {
     return
   }
+
   const { webContents } = mainWindow
 
   if (!webContents || webContents.isDestroyed()) {
     return
   }
+
   webContents.send('plobi:power-resume')
 }
 
@@ -5159,6 +5207,7 @@ function registerPowerResumeListeners() {
   if (powerResumeRegistered) {
     return
   }
+
   powerResumeRegistered = true
 
   try {
@@ -5180,16 +5229,19 @@ function sendOpenUpdatesRequested() {
   if (!mainWindow || mainWindow.isDestroyed()) {
     return
   }
+
   const { webContents } = mainWindow
 
   if (!webContents || webContents.isDestroyed()) {
     return
   }
+
   webContents.send('plobi:open-updates')
 
   if (!mainWindow.isVisible()) {
     mainWindow.show()
   }
+
   mainWindow.focus()
 }
 
@@ -5197,11 +5249,13 @@ function sendWindowStateChanged(nextIsFullscreen?: boolean) {
   if (!mainWindow || mainWindow.isDestroyed()) {
     return
   }
+
   const { webContents } = mainWindow
 
   if (!webContents || webContents.isDestroyed()) {
     return
   }
+
   const state = getWindowState()
 
   if (typeof nextIsFullscreen === 'boolean') {
@@ -5346,6 +5400,7 @@ function installDevToolsShortcut(window) {
     if (!isInspectShortcut) {
       return
     }
+
     event.preventDefault()
     toggleDevTools(window)
   })
@@ -5381,6 +5436,7 @@ function setAndPersistZoomLevel(window, zoomLevel) {
   if (!window || window.isDestroyed()) {
     return
   }
+
   const next = clampZoomLevel(zoomLevel)
   window.webContents.setZoomLevel(next)
   // Keep any open settings UI in sync, including changes made via the
@@ -5397,6 +5453,7 @@ function restorePersistedZoomLevel(window) {
   if (!window || window.isDestroyed()) {
     return
   }
+
   window.webContents
     .executeJavaScript(
       `(() => { try { return localStorage.getItem(${JSON.stringify(ZOOM_STORAGE_KEY)}) } catch { return null } })()`
@@ -5405,6 +5462,7 @@ function restorePersistedZoomLevel(window) {
       if (stored == null || !window || window.isDestroyed()) {
         return
       }
+
       const level = clampZoomLevel(Number(stored))
       window.webContents.setZoomLevel(level)
     })
@@ -5481,6 +5539,7 @@ function installContextMenu(window) {
       if (template.length) {
         template.push({ type: 'separator' })
       }
+
       template.push(
         {
           label: 'Open Link',
@@ -5634,6 +5693,7 @@ function getOauthSession() {
   if (oauthSession || !app.isReady()) {
     return oauthSession
   }
+
   oauthSession = session.fromPartition(OAUTH_SESSION_PARTITION)
 
   return oauthSession
@@ -5649,6 +5709,7 @@ async function hasOauthSessionCookie(baseUrl) {
   if (!sess) {
     return false
   }
+
   const parsed = new URL(baseUrl)
 
   try {
@@ -5681,6 +5742,7 @@ async function hasLiveOauthSession(baseUrl) {
   if (!sess) {
     return false
   }
+
   const parsed = new URL(baseUrl)
 
   try {
@@ -5763,6 +5825,7 @@ function openOauthLoginWindow(baseUrl, { silent = false } = {}) {
       if (settled) {
         return
       }
+
       settled = true
 
       if (pollTimer) {
@@ -5940,6 +6003,7 @@ function fetchJsonViaOauthSession(url, options: any = {}) {
         if (timedOut) {
           return
         }
+
         clearTimeout(timer)
         const text = Buffer.concat(chunks).toString('utf8')
         const statusCode = res.statusCode || 500
@@ -5978,6 +6042,7 @@ function fetchJsonViaOauthSession(url, options: any = {}) {
       if (timedOut) {
         return
       }
+
       clearTimeout(timer)
       reject(error)
     })
@@ -5985,6 +6050,7 @@ function fetchJsonViaOauthSession(url, options: any = {}) {
     if (body) {
       request.write(body)
     }
+
     request.end()
   })
 }
@@ -6120,6 +6186,7 @@ function openPortalLoginWindow() {
       if (settled) {
         return
       }
+
       settled = true
 
       if (pollTimer) {
@@ -6206,6 +6273,7 @@ async function discoverCloudAgents(org?: string) {
     const err = new Error(
       'You are not signed in to Plobi Cloud. Open Settings → Gateway, choose Plobi Cloud, and sign in.'
     ) as any
+
     err.needsCloudLogin = true
     throw err
   }
@@ -6391,6 +6459,7 @@ function sanitizeConnectionProfiles(raw: Record<string, any>) {
     } = {
       mode: modeIsRemoteLike(entry.mode) ? entry.mode : 'local'
     }
+
     const url = String(entry.url || '').trim()
 
     if (url) {
@@ -6573,6 +6642,7 @@ function buildRemoteBlock(remoteUrl, authMode, token, org?: string) {
     authMode,
     token
   }
+
   const orgValue = typeof org === 'string' ? org.trim() : ''
 
   if (orgValue) {
@@ -7221,6 +7291,7 @@ function touchPoolBackend(profile) {
   if (!key) {
     return
   }
+
   const entry = backendPool.get(key)
 
   if (entry) {
@@ -7236,6 +7307,7 @@ function evictLruPoolBackends(keep) {
   if (backendPool.size <= keep) {
     return
   }
+
   const now = Date.now()
 
   const evictable = [...backendPool.entries()]
@@ -7248,6 +7320,7 @@ function evictLruPoolBackends(keep) {
     if (removable <= 0) {
       break
     }
+
     rememberLog(`Evicting idle profile backend "${profile}" (LRU cap ${POOL_MAX_BACKENDS})`)
     stopPoolBackend(profile)
     removable -= 1
@@ -7258,6 +7331,7 @@ function startPoolIdleReaper() {
   if (poolIdleReaper) {
     return
   }
+
   poolIdleReaper = setInterval(() => {
     const now = Date.now()
 
@@ -7326,6 +7400,7 @@ function stopPoolBackend(profile) {
 
     return
   }
+
   backendPool.delete(profile)
   forgetPoolBackendRow(profile)
   stopBackendChild(entry.process)
@@ -7339,6 +7414,7 @@ async function teardownPoolBackendAndWait(profile) {
 
     return
   }
+
   backendPool.delete(profile)
 
   forgetPoolBackendRow(profile)
@@ -7696,6 +7772,7 @@ async function startPlobi() {
 function wireCommonWindowHandlers(win, { zoom = true }: { zoom?: boolean } = {}) {
   installPreviewShortcut(win)
   installDevToolsShortcut(win)
+
   if (zoom) {
     installZoomShortcuts(win)
     // Re-apply persisted zoom on show/restore (Windows drops webContents zoom on
@@ -7703,6 +7780,7 @@ function wireCommonWindowHandlers(win, { zoom = true }: { zoom?: boolean } = {})
     installZoomReassertOnWindowEvents(win, () => restorePersistedZoomLevel(win))
     win.webContents.once('did-finish-load', () => restorePersistedZoomLevel(win))
   }
+
   installContextMenu(win)
   win.webContents.setWindowOpenHandler(details => {
     openExternalUrl(details.url)
@@ -7738,6 +7816,7 @@ function focusWindow(win) {
   if (!win.isVisible()) {
     win.show()
   }
+
   win.focus()
 }
 
@@ -8021,6 +8100,7 @@ function trayDeferredLabel(
 ) {
   const stateWord = DEFERRED_TRAY_STATE_WORDS[row.state]
   const state = stateWord ? (language === 'zh' ? stateWord.zh : stateWord.en) : row.state
+
   // chatlog's vendor name is developer vocabulary; users just see WeChat collection.
   const name =
     row.id === 'chatlog'
@@ -8067,11 +8147,13 @@ function listPlobiTreeProcesses(): Array<{ pid: number; name: string; commandLin
   const script =
     'Get-CimInstance Win32_Process | ForEach-Object { if ($_.CommandLine) { ' +
     '"{0}`t{1}`t{2}`t{3}" -f $_.ProcessId, $_.Name, $_.CommandLine, $_.ParentProcessId } }'
+
   const out = execFileSync(
     windowsPowerShellPath() || 'powershell.exe',
     ['-NoProfile', '-NonInteractive', '-Command', script],
     hiddenWindowsChildOptions({ encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 24 * 1024 * 1024 })
   )
+
   const rows: Array<{ pid: number; name: string; commandLine: string; ppid?: number }> = []
 
   for (const line of String(out || '').split(/\r?\n/)) {
@@ -8267,13 +8349,16 @@ async function restartFromTray() {
         title: labels.confirmTitle,
         type: 'warning' as const
       }
+
       const host = mainWindow && !mainWindow.isDestroyed() ? mainWindow : null
+
       // 有限出口：`restartGuard.end()` 只在下面的 finally 里放，而一条永不返回的 await
       // 就把重启功能永久锁死（裁定 115 现核到的正是这个形状）。到点按"未确认"收，闸门照放。
       // 代价照实说：10 分钟后才回来点确认的人，那一下是空点击——台账已写着"闸门已释放"。
       const stalled = new Promise<null>((resolve) => {
         setTimeout(() => resolve(null), RESTART_CONFIRM_TIMEOUT_MS)
       })
+
       const choice = await Promise.race([
         host ? dialog.showMessageBox(host, options) : dialog.showMessageBox(options),
         stalled
@@ -8554,6 +8639,7 @@ async function pollEgressIndicator() {
   // logs/desktop.log, for developers. Same snapshot as the menu, logged on change.
   const egressDiag = egressIndicatorNow()
   const egressDiagKey = JSON.stringify(egressDiag.rows.map(row => [row.label, row.toolTip]))
+
   if (egressDiagKey !== lastEgressDiagKey) {
     lastEgressDiagKey = egressDiagKey
     rememberLog(`[egress-tray] diagnostics: ${formatDiagnosticRows(egressDiag.rows)}`)
@@ -8971,6 +9057,7 @@ function createWindow({ hidden = false }: { hidden?: boolean } = {}) {
         .then(mounted => {
           if (mounted) {
             blankRounds = 0
+
             return
           }
 
@@ -9112,6 +9199,7 @@ ipcMain.on('plobi:zoom:set-percent', (event, percent) => {
   if (!window || window.isDestroyed()) {
     return
   }
+
   setAndPersistZoomLevel(window, percentToZoomLevel(Number(percent)))
 })
 
@@ -9352,6 +9440,7 @@ function reportDeferredSubsystem(id, state, observed) {
 function probeLocalHttpDirect(url: string, timeoutMs = 2000, headers: Record<string, string> = {}): Promise<boolean> {
   return new Promise(resolve => {
     let settled = false
+
     const done = (ok: boolean) => {
       if (!settled) {
         settled = true
@@ -9368,6 +9457,7 @@ function probeLocalHttpDirect(url: string, timeoutMs = 2000, headers: Record<str
         res.resume()
         done(res.statusCode !== undefined && res.statusCode >= 200 && res.statusCode < 300)
       })
+
       req.setTimeout(timeoutMs, () => {
         req.destroy()
         done(false)
@@ -9387,6 +9477,7 @@ function probeLocalHttpDirect(url: string, timeoutMs = 2000, headers: Record<str
 function probeLocalPort(port: number, timeoutMs = 1500, host = '127.0.0.1'): Promise<boolean> {
   return new Promise(resolve => {
     let settled = false
+
     const done = (ok: boolean) => {
       if (!settled) {
         settled = true
@@ -9427,6 +9518,7 @@ async function probeLocalHttp(url: string, timeoutMs = 2000): Promise<boolean> {
 async function chatlogCollectorAnswer(): Promise<CollectorAnswer> {
   try {
     const connection = await ensureBackend(null)
+
     const response = await fetch(`${connection.baseUrl}/api/collect/talkers`, {
       headers: { 'X-Plobi-Session-Token': connection.token },
       signal: AbortSignal.timeout(4000)
@@ -9518,6 +9610,7 @@ function killStrayChatlogProcesses(): void {
 
     reportDeferredSubsystem('chatlog', 'deferred', observed)
     rememberLog(`[sidecar] ${observed}`)
+
     return
   }
 
@@ -9594,6 +9687,7 @@ async function ensureChatlogServer(): Promise<void> {
   if (answer.state === 'ready') {
     reportDeferredSubsystem('chatlog', 'ready', row.body)
     rememberLog(`[sidecar] chatlog ${row.body}`)
+
     return
   }
 
@@ -9603,6 +9697,7 @@ async function ensureChatlogServer(): Promise<void> {
     // 缺哪一步由服务端说，桌面只转述那一句；这里不再列产物候选、也不再自己探 :5030。
     reportDeferredSubsystem('chatlog', row.level, row.body)
     rememberLog(`[sidecar] chatlog skipped: ${row.body}`)
+
     return
   }
 
@@ -9614,6 +9709,7 @@ async function ensureChatlogServer(): Promise<void> {
   if (afterClearing.state === 'ready') {
     reportDeferredSubsystem('chatlog', 'ready', chatlogLedgerRow(afterClearing).body)
     rememberLog('[sidecar] chatlog became reachable after clearing our own child')
+
     return
   }
 
@@ -9670,6 +9766,7 @@ async function ensureChatlogServer(): Promise<void> {
         // 我们自己关的：不算失败，计数清零，等下面那一路重新拉起来。
         chatlogTeardownByUs = false
         chatlogRespawn.reset()
+
         return
       }
 
@@ -9699,6 +9796,7 @@ async function ensureChatlogServer(): Promise<void> {
         chatlogRespawn.reset()
         reportDeferredSubsystem('chatlog', 'ready', `${chatlogLedgerRow(polled).body}`)
         rememberLog('[sidecar] chatlog answering on :5030 after spawn')
+
         return
       }
 
@@ -9746,6 +9844,7 @@ function productQuotaApiKey(): string {
 // red on its own. Say it that way in any report.
 function reportBezelKeyReconciliation() {
   let check
+
   try {
     const bezelDir = resolveBezelDir()
     // One source, one answer. Ask `productBezelConfigPath` -- the same function the
@@ -9758,6 +9857,7 @@ function reportBezelKeyReconciliation() {
     // cannot act on, which is the one thing this check must never produce.
     const cfgPath = bezelDir ? productBezelConfigPath(bezelDir) : null
     check = reconcileGatewayKey(cfgPath && fs.existsSync(cfgPath) ? fs.readFileSync(cfgPath, 'utf-8') : null)
+
     if (!bezelDir) {
       check = { ...check, summary: `${check.summary}; no bundled gateway in this build` }
     }
@@ -9766,8 +9866,10 @@ function reportBezelKeyReconciliation() {
     check = reconcileGatewayKey(null)
     check = { ...check, summary: `${check.summary}; read error ${String(error)}` }
   }
-  if (!check.match) rememberLog(`[${KEY_RECONCILE_ROW_ID}] ${check.summary}`)
+
+  if (!check.match) {rememberLog(`[${KEY_RECONCILE_ROW_ID}] ${check.summary}`)}
   reportDeferredSubsystem(KEY_RECONCILE_ROW_ID, check.match ? 'ready' : 'red', check.summary)
+
   return check
 }
 
@@ -9814,6 +9916,7 @@ async function fetchQuotaCatalog(timeoutMs = 8000): Promise<Response> {
       if (attempt >= QUOTA_CATALOG_BOOT_RETRY_MS.length) {
         throw error
       }
+
       await new Promise(resolve => setTimeout(resolve, QUOTA_CATALOG_BOOT_RETRY_MS[attempt]))
     }
   }
@@ -9823,6 +9926,7 @@ async function discoverProductQuotaApps(): Promise<Array<{ answered: boolean; ap
   // Reconcile first, then send: this is one of the two places the shell hands
   // its key to the hub.
   reportBezelKeyReconciliation()
+
   try {
     const res = await fetchQuotaCatalog()
 
@@ -9843,6 +9947,7 @@ async function discoverProductQuotaApps(): Promise<Array<{ answered: boolean; ap
           `hub rejected the shell key (HTTP ${res.status}); ${check.summary}`
         )
       }
+
       return []
     }
 
@@ -9855,6 +9960,7 @@ async function discoverProductQuotaApps(): Promise<Array<{ answered: boolean; ap
         unselectable_reason?: string
       }>
     }
+
     const byProvider = new Map<string, { blocked: Record<string, string>; models: string[]; name: string }>()
 
     for (const row of data.data ?? []) {
@@ -9867,6 +9973,7 @@ async function discoverProductQuotaApps(): Promise<Array<{ answered: boolean; ap
 
       const name = id.startsWith(`${provider}/`) ? id.slice(provider.length + 1) : id
       const entry = byProvider.get(provider) ?? { blocked: {}, models: [], name: '' }
+
       // The product's own name for this group ("WorkBuddy", "WorkBuddy AI").
       // Without it the picker would print the slug — a machine word on screen.
       if (row.provider_name) {
@@ -9881,6 +9988,7 @@ async function discoverProductQuotaApps(): Promise<Array<{ answered: boolean; ap
       } else {
         entry.models.push(name)
       }
+
       byProvider.set(provider, entry)
     }
 
@@ -9983,6 +10091,7 @@ ipcMain.handle('plobi:quota-stream', async (event, req: QuotaStreamRequest) => {
   const requestId = String(req?.requestId ?? '')
   const target = String(req?.url ?? '')
   const { sender } = event
+
   const post = (payload: Record<string, unknown>): void => {
     if (!sender.isDestroyed()) {
       sender.send('plobi:quota-stream-frame', payload)
@@ -9995,6 +10104,7 @@ ipcMain.handle('plobi:quota-stream', async (event, req: QuotaStreamRequest) => {
     origin = quotaHubOrigin(target)
   } catch {
     post({ requestId, kind: 'error', error: `not a valid quota hub url: ${target}` })
+
     return false
   }
 
@@ -10002,6 +10112,7 @@ ipcMain.handle('plobi:quota-stream', async (event, req: QuotaStreamRequest) => {
 
   if (!apiKey) {
     post({ requestId, kind: 'error', error: `quota hub ${origin} was not started by this app` })
+
     return false
   }
 
@@ -10029,6 +10140,7 @@ ipcMain.handle('plobi:quota-stream', async (event, req: QuotaStreamRequest) => {
 
     if (!response.ok || !response.body) {
       post({ requestId, kind: 'body', text: await response.text().catch(() => '') })
+
       return true
     }
 
@@ -10051,6 +10163,7 @@ ipcMain.handle('plobi:quota-stream', async (event, req: QuotaStreamRequest) => {
     return true
   } catch (error) {
     post({ requestId, kind: 'error', error: String(error) })
+
     return false
   } finally {
     quotaStreams.delete(requestId)
@@ -10059,6 +10172,7 @@ ipcMain.handle('plobi:quota-stream', async (event, req: QuotaStreamRequest) => {
 
 ipcMain.handle('plobi:quota-stream:abort', (_event, requestId: string) => {
   quotaStreams.get(String(requestId ?? ''))?.abort()
+
   return true
 })
 
@@ -10068,6 +10182,7 @@ ipcMain.handle('plobi:quota-stream:abort', (_event, requestId: string) => {
 // local GET that spends no vendor tokens.
 ipcMain.handle('plobi:quota-apps:refresh', async () => {
   await broadcastProductQuotaApps()
+
   return true
 })
 
@@ -10112,12 +10227,13 @@ function startBezelRecoverPolling(): void {
 
   bezelRecoverTimer = setInterval(() => {
     const row = deferredSidecarLedger.rows().find(r => r.id === 'bezel')
+
     if (!row || row.state !== 'red') {
       return
     }
-
     void (async () => {
       const ok = await probeLocalHttp(`${PRODUCT_QUOTA_BASE.replace(/\/v1$/, '')}/healthz`)
+
       if (ok) {
         reportDeferredSubsystem('bezel', 'ready', `本地额度服务已恢复（:${PRODUCT_QUOTA_PORT} 已应答）`)
         rememberLog(`[sidecar] product bezel recovered on :${PRODUCT_QUOTA_PORT} — ledger row flipped red→ready`)
@@ -10194,6 +10310,7 @@ function productBezelConfigPath(hubDir: string): string {
  */
 function seedDefaultBezelConfig(configPath: string): boolean {
   const candidates = defaultBezelConfigCandidates()
+
   const template = candidates.find(candidate => {
     try {
       return fs.existsSync(candidate)
@@ -10241,6 +10358,7 @@ async function ensureProductBezel(): Promise<void> {
     // Already up — still hand the catalog to the renderer so a hub that started
     // before the window subscribed doesn't leave the selector empty.
     void broadcastProductQuotaApps()
+
     return
   }
 
@@ -10272,6 +10390,7 @@ async function ensureProductBezel(): Promise<void> {
   // started with it, so it reconciles first too.
   reportBezelKeyReconciliation()
   const apiKey = productQuotaApiKey()
+
   const result = await startBezelGateway('product', configPath, {}, {
     port: PRODUCT_QUOTA_PORT,
     apiKey,
@@ -10328,12 +10447,15 @@ function ensureLocalSidecars(): void {
 // OAuth-based Antigravity route and the token-less Workbuddy route stay isolated
 // and can be connected/disconnected independently.
 const bezelChildren = new Map<string, any>()
+
 function getBezelChild(appId: string): any {
   return bezelChildren.get(appId) ?? null
 }
+
 function setBezelChild(appId: string, child: any): void {
   bezelChildren.set(appId, child)
 }
+
 function clearBezelChild(appId: string): void {
   bezelChildren.delete(appId)
 }
@@ -10397,6 +10519,7 @@ function isBezelDir(dir: string): boolean {
 function resolveBezelDir(): string | null {
   // 1) Explicit override (for packaged builds or non-standard layouts).
   const explicitDir = process.env.PLOBI_BEZEL_DIR || process.env.PLOBI_BEZEL_DIR
+
   if (explicitDir) {
     return explicitDir
   }
@@ -10404,27 +10527,34 @@ function resolveBezelDir(): string | null {
   // 2) Packaged: the hub we ship next to the app's other resources.
   if (IS_PACKAGED) {
     const packagedDir = path.join(process.resourcesPath, 'bezel')
+
     if (isBezelDir(packagedDir)) {
       return packagedDir
     }
+
     rememberLog(`[sidecar] packaged bezel not usable at ${packagedDir} — falling through`)
   }
 
   // 3) Dev layout: apps/desktop -> apps -> repo root -> bezel
   const devPath = path.resolve(app.getAppPath(), '..', '..', 'bezel')
+
   if (isBezelDir(devPath)) {
     return devPath
   }
 
   // 4) Walk up from the app path looking for a repo-root `bezel/` sibling.
   let cursor = app.getAppPath()
+
   for (let i = 0; i < 8; i++) {
     const parent = path.dirname(cursor)
-    if (parent === cursor) break
+
+    if (parent === cursor) {break}
     const candidate = path.join(parent, 'bezel')
+
     if (isBezelDir(candidate)) {
       return candidate
     }
+
     cursor = parent
   }
 
@@ -10432,8 +10562,10 @@ function resolveBezelDir(): string | null {
   //    After first-launch bootstrap the full Plobi repo is cloned into PLOBI_HOME,
   //    so a packaged desktop can find a hub there too.
   const plobiHome = process.env.PLOBI_HOME?.trim()
+
   if (plobiHome) {
     const bootstrapPath = path.join(plobiHome, 'plobi-agent', 'bezel')
+
     if (isBezelDir(bootstrapPath)) {
       return bootstrapPath
     }
@@ -10484,21 +10616,27 @@ function resolveBezelConfig(bezelDir: string, appId?: string): string {
   // path use the same per-app gateway config.
   if (appId) {
     const appCfg = path.join(bezelDir, `config.${appId}-desktop.yaml`)
+
     if (fs.existsSync(appCfg)) {
       return appCfg
     }
   }
+
   // Otherwise prefer an explicit local config.yaml; fall back to the
   // ToS-safe profile (mock + CLI only) so first-run onboarding does not
   // enable reverse / token-scrape providers by default.
   const preferred = path.join(bezelDir, 'config.yaml')
+
   if (fs.existsSync(preferred)) {
     return preferred
   }
+
   const safe = path.join(bezelDir, 'profiles', 'safe.yaml')
+
   if (fs.existsSync(safe)) {
     return safe
   }
+
   return preferred
 }
 
@@ -10515,6 +10653,7 @@ function bezelTokenFilePath(): string {
 function persistBezelToken(token: string): boolean {
   try {
     fs.writeFileSync(bezelTokenFilePath(), token, { mode: 0o600 })
+
     return true
   } catch {
     return false
@@ -10524,8 +10663,10 @@ function persistBezelToken(token: string): boolean {
 function loadBezelToken(): string | undefined {
   try {
     const p = bezelTokenFilePath()
-    if (!fs.existsSync(p)) return undefined
+
+    if (!fs.existsSync(p)) {return undefined}
     const t = fs.readFileSync(p, 'utf8').trim()
+
     return t || undefined
   } catch {
     return undefined
@@ -10544,6 +10685,7 @@ function isAgyOnPath(): boolean {
     } else {
       execFileSync('sh', ['-c', 'command -v agy'], { stdio: 'ignore', timeout: 8000 })
     }
+
     return true
   } catch {
     return false
@@ -10562,7 +10704,8 @@ function isAgyOnPath(): boolean {
 // the bezel child process (and its OAuth bootstrap) as env vars.
 function resolveSystemProxyEnv(): Record<string, string> {
   const out: Record<string, string> = {}
-  if (process.platform !== 'win32') return out
+
+  if (process.platform !== 'win32') {return out}
 
   // Explicit environment wins over the (often stale) Windows registry entry.
   // The registry keeps the last proxy address even after the user turns the
@@ -10570,39 +10713,51 @@ function resolveSystemProxyEnv(): Record<string, string> {
   // dead proxy (the same failure the 2026-10-14 trust_env incident produced).
   const envHttp = process.env.HTTP_PROXY || process.env.http_proxy || ''
   const envHttps = process.env.HTTPS_PROXY || process.env.https_proxy || ''
+
   if (envHttp || envHttps) {
     if (envHttp) {
       out.HTTP_PROXY = out.http_proxy = envHttp
     }
+
     if (envHttps) {
       out.HTTPS_PROXY = out.https_proxy = envHttps
     }
+
     out.NO_PROXY = out.no_proxy = 'localhost,127.0.0.1'
+
     return out
   }
 
   try {
     const raw = execFileSync(
       'reg',
-      ['query', 'HKCU\Software\Microsoft\Windows\CurrentVersion\Internet Settings'],
+      ['query', 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings'],
       { windowsHide: true, timeout: 5000 }
     ).toString()
+
     const enabled = /ProxyEnable\s+REG_DWORD\s+0x1/i.test(raw)
-    if (!enabled) return out
+
+    if (!enabled) {return out}
     const m = raw.match(/ProxyServer\s+REG_SZ\s+(.+)/)
-    if (!m) return out
+
+    if (!m) {return out}
 
     let httpProxy = ''
     let httpsProxy = ''
     let socksProxy = ''
+
     for (const part of m[1].trim().split(';')) {
       const [rawKey, rawValue] = part.includes('=')
         ? part.split('=', 2)
         : ['http', part]
+
       const value = (rawValue || '').trim()
-      if (!value) continue
+
+      if (!value) {continue}
+
       const withScheme = (scheme: string) =>
         /^[a-z][a-z0-9+.-]*:\/\//i.test(value) ? value : `${scheme}://${value}`
+
       if (rawKey.toLowerCase() === 'https') {
         httpsProxy = withScheme('http')
       } else if (rawKey.toLowerCase() === 'socks' || rawKey.toLowerCase() === 'socks5') {
@@ -10612,16 +10767,20 @@ function resolveSystemProxyEnv(): Record<string, string> {
       }
     }
 
-    if (httpProxy) out.HTTP_PROXY = out.http_proxy = httpProxy
-    if (httpsProxy) out.HTTPS_PROXY = out.https_proxy = httpsProxy
-    else if (httpProxy) out.HTTPS_PROXY = out.https_proxy = httpProxy
-    if (socksProxy && !out.HTTPS_PROXY) out.ALL_PROXY = out.all_proxy = socksProxy
+    if (httpProxy) {out.HTTP_PROXY = out.http_proxy = httpProxy}
+
+    if (httpsProxy) {out.HTTPS_PROXY = out.https_proxy = httpsProxy}
+    else if (httpProxy) {out.HTTPS_PROXY = out.https_proxy = httpProxy}
+
+    if (socksProxy && !out.HTTPS_PROXY) {out.ALL_PROXY = out.all_proxy = socksProxy}
+
     if (out.HTTP_PROXY || out.HTTPS_PROXY || out.ALL_PROXY) {
       out.NO_PROXY = out.no_proxy = 'localhost,127.0.0.1'
     }
   } catch {
     /* no system proxy configured — leave env untouched */
   }
+
   return out
 }
 
@@ -10669,12 +10828,15 @@ async function startBezelGateway(
   // a second process that would fail to bind the same port (e.g. a repeated
   // connect click). Only reuse when it actually answers healthz.
   const existing = getBezelChild(appId)
+
   if (existing !== null && !existing.killed) {
     const existingBase = `http://127.0.0.1:${opts.port}/v1`
+
     try {
       const probe = await probeLocalHttpDirect(`${existingBase.replace(/\/v1$/, '')}/healthz`, 3000, {
         Authorization: `Bearer ${opts.apiKey}`
       })
+
       if (probe) {
         return { ok: true, baseUrl: existingBase, pid: existing.pid ?? null }
       }
@@ -10789,9 +10951,11 @@ const BEZEL_PORT = 8019
 // Per-app gateway ports / api keys. Antigravity keeps the legacy 8019; Workbuddy
 // gets its own 8020 so the two routes never contend for a port / key.
 const BEZEL_APP_PORTS: Record<string, number> = { antigravity: 8019, workbuddy: 8020, cursor: 8021 }
+
 function bezelPortFor(appId: string): number {
   return BEZEL_APP_PORTS[appId] ?? BEZEL_PORT
 }
+
 function bezelApiKeyFor(appId: string): string {
   return `sk-local-${appId}`
 }
@@ -10866,12 +11030,14 @@ ipcMain.handle('plobi-gateway:start', async (_event, appId: string = 'antigravit
   // Reuse a previously persisted composite token so Start after a restart works
   // without the user re-running `bezel auth`.
   const token = loadBezelToken()
+
   const gw = await startBezelGateway(
     appId,
     configPath,
     { ...(token ? { ANTIGRAVITY_REFRESH_TOKEN: token } : {}) },
     { port, apiKey, timeoutMs: 60000 }
   )
+
   if (!gw.ok) {
     return { ok: false, error: gw.error || 'local quota hub failed to start' }
   }
@@ -11088,6 +11254,7 @@ ipcMain.handle('plobi-gateway:auth', async (_event, appId: string, method?: stri
     // this button fail for every provider that was not signed in yet.
     return authViaHub(appId, method)
   }
+
   if (appId === 'cursor') {
     if (!bezelDir) {
       return { ok: false, error: 'The local quota gateway is missing from this build' }
@@ -11095,6 +11262,7 @@ ipcMain.handle('plobi-gateway:auth', async (_event, appId: string, method?: stri
 
     return authCursor(bezelDir)
   }
+
   // Antigravity used to have a branch of its own here: it started a *second* gateway
   // (`config.antigravity-desktop.yaml`, its own port) and drove `bezel auth
   // antigravity` from the shell. The card list and the model picker read the product
@@ -11219,6 +11387,7 @@ async function authAntigravity(bezelDir: string): Promise<{
       logBezel('auth: OAuth account stored; gateway will discover it from PLOBI_HOME')
     } catch (err: any) {
       logBezel(`auth: bezel auth antigravity error: ${err?.message ?? err}`)
+
       return {
         ok: false,
         code: 'AUTH_ERROR',
@@ -11280,6 +11449,7 @@ function detectLocalCursor(): boolean {
       'globalStorage',
       'state.vscdb'
     )
+
     return fs.existsSync(base)
   } catch {
     return false
@@ -11322,6 +11492,7 @@ async function fetchGatewayModels(baseUrl: string, apiKey: string, appId: string
     }
 
     const data = (await res.json()) as { data?: Array<{ id?: string; provider?: string }> }
+
     const ids = (data.data ?? [])
       .filter((m) => m?.provider === appId && typeof m.id === 'string')
       .map((m) => m.id!.replace(new RegExp(`^${appId}/`), ''))
@@ -11357,12 +11528,15 @@ function runBezelProbe(
     child.stderr?.on('data', (d: Buffer) => {
       stderr += d.toString()
     })
+
     const timeout = setTimeout(() => {
       try { child.kill() } catch { /* ignore */ }
       reject(new Error('网络探针超时'))
     }, 20_000)
+
     child.on('exit', (code: number | null) => {
       clearTimeout(timeout)
+
       try {
         const parsed = JSON.parse(stdout.trim())
         resolve({ ok: Boolean(parsed.ok), advice: String(parsed.advice || '') })
@@ -11381,6 +11555,7 @@ function hasStoredAntigravityAccount(): boolean {
   try {
     const raw = fs.readFileSync(antigravityAccountsPath(), 'utf8')
     const data = JSON.parse(raw) as { accounts?: Array<{ refresh_token?: string }> }
+
     return Boolean(data.accounts?.some(a => Boolean(a?.refresh_token)))
   } catch {
     return false
@@ -11416,6 +11591,7 @@ function runBezelAuthAntigravity(python: string, bezelDir: string): Promise<bool
     // Timeout after 5 minutes (user may need time to complete Google sign-in)
     const timeout = setTimeout(() => {
       logBezel('auth: bezel auth antigravity timed out after 5 minutes')
+
       try { child.kill() } catch { /* ignore */ }
       reject(new Error('Authentication timed out — please try again.'))
     }, 300_000)
@@ -11425,6 +11601,7 @@ function runBezelAuthAntigravity(python: string, bezelDir: string): Promise<bool
 
       if (code !== 0) {
         reject(new Error(stderr.trim() || `local quota hub auth exited with code ${code}`))
+
         return
       }
 
@@ -11432,6 +11609,7 @@ function runBezelAuthAntigravity(python: string, bezelDir: string): Promise<bool
       // owner-only account file; success means that file now names an account.
       if (!hasStoredAntigravityAccount()) {
         reject(new Error('OAuth finished but no Antigravity account was stored.'))
+
         return
       }
 
@@ -11539,6 +11717,7 @@ ipcMain.handle('plobi:profile:set', async (_event, name) => {
 ipcMain.handle('plobi:magpie:restart', async () => {
   try {
     const sidecar = await restartMagpieSidecar(PLOBI_HOME)
+
     return { started: sidecar.started, port: sidecar.port, reason: sidecar.reason ?? null }
   } catch (err) {
     return { started: false, port: null, reason: String(err) }
@@ -11643,16 +11822,22 @@ function describeMagpieUpdateFailure(err: unknown): string {
 
   if (/sha256 mismatch/i.test(text)) {return '下载的字节与上游 SHA256SUMS 不一致，这次下载已丢弃'
 }
+
   if (/curl exited 6|Could not resolve host/i.test(text)) {return '连不上上游发布地址（DNS 解析失败），请检查网络或代理'
 }
+
   if (/curl exited 7|Failed to connect/i.test(text)) {return '连不上上游发布地址，请检查网络或代理'
 }
+
   if (/curl exited 28|timed out|timeout/i.test(text)) {return '下载超时：网络太慢，或代理没有放行大文件'
 }
+
   if (/curl exited 35/i.test(text)) {return '与上游的 TLS 握手失败，通常是代理拦截'
 }
+
   if (/no digest|SHA256SUMS/i.test(text)) {return '上游这一版没提供校验和，为了不装来路不明的二进制已放弃'
 }
+
   if (/EPERM|EBUSY|rename|being used/i.test(text)) {return '二进制被占用，换不上去（侧车可能没退干净，重启应用后再试）'
 }
 
@@ -11892,6 +12077,7 @@ async function mergeRemoteProfileSessions(searchParams, remoteProfiles) {
   // 2026-11-05（profile 连根拔 · 2b-1）：主后端改打新别名 /api/agents/sessions。
   // 老调用方只填 ?profile= 时补一份 ?agent=（后端 agent 优先、profile 兜底）。
   const primaryParams = new URLSearchParams(searchParams)
+
   if (!primaryParams.get('agent') && primaryParams.get('profile')) {
     primaryParams.set('agent', primaryParams.get('profile') as string)
   }
@@ -12006,6 +12192,7 @@ ipcMain.handle('plobi:notify', (_event, payload) => {
   if (!Notification.isSupported()) {
     return false
   }
+
   // Action buttons render only on signed macOS builds; elsewhere they're dropped
   // and the body click still works.
   const actions = Array.isArray(payload?.actions) ? payload.actions : []
@@ -12022,10 +12209,12 @@ ipcMain.handle('plobi:notify', (_event, payload) => {
     // 已经没了（正在退出）就重开一扇——点了通知却什么都没发生，比不做更糟。
     if (resolveNotificationActivation(Boolean(mainWindow && !mainWindow.isDestroyed())) === 'reopen') {
       createWindow()
+
       if (mainWindow && !mainWindow.isDestroyed()) {
         mainWindow.show()
         mainWindow.focus()
       }
+
       return
     }
 
@@ -12039,6 +12228,7 @@ ipcMain.handle('plobi:notify', (_event, payload) => {
     if (!mainWindow || mainWindow.isDestroyed()) {
       return
     }
+
     const action = actions[index]
 
     if (action?.id) {
@@ -12857,6 +13047,7 @@ async function waitForHelperLiveness(pid: number, logPath: string): Promise<bool
   const isAlive = (): boolean => {
     try {
       process.kill(pid, 0)
+
       return true
     } catch (error) {
       // EPERM = 进程还在，只是不归我们管（提权场景），同样算活着。
@@ -12925,6 +13116,7 @@ async function runReleaseInstall() {
   })
 
   const dest = path.join(os.tmpdir(), asset.name)
+
   // 带上 `asset.size`：下载器据此判断"这份是不是已经下完的那份"（复用而不是
   // 重拉 400 MB），也在收尾时对尺寸，别把半截包递进安装器。
   //
@@ -12953,6 +13145,7 @@ async function runReleaseInstall() {
 
   if (!downloaded) {
     emitUpdateProgress({ stage: 'error', message: '下载新版安装包失败。', percent: null })
+
     return { ok: false, reason: 'download-failed' }
   }
 
@@ -12962,6 +13155,7 @@ async function runReleaseInstall() {
 
   if (!lock.unlocked) {
     emitUpdateProgress({ stage: 'error', message: '还有别的进程占着安装目录，更新没开始。', percent: null })
+
     return { ok: false, reason: 'locked' }
   }
 
@@ -13172,6 +13366,7 @@ async function getUninstallSummary() {
       if (settled) {
         return
       }
+
       settled = true
       resolve(value)
     }
@@ -13366,6 +13561,7 @@ function handleDeepLink(url) {
   if (!url || typeof url !== 'string') {
     return
   }
+
   let parsed
 
   try {
@@ -13395,6 +13591,7 @@ function handleDeepLink(url) {
     if (mainWindow.isMinimized()) {
       mainWindow.restore()
     }
+
     mainWindow.focus()
     mainWindow.webContents.send('plobi:deep-link', payload)
     rememberLog(`[deeplink] delivered ${kind}/${name}`)

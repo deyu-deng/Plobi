@@ -1,6 +1,7 @@
 import { atom } from 'nanostores'
 
 import { toggleMembership, updateAtom, type Updater } from '@/lib/store-utils'
+
 import { $workingSessionIds, setWorkingSessionIds } from './session-ids'
 
 // Watchdog tracking — when does a "working" session count as stuck?

@@ -28,13 +28,16 @@ import { NoteSwitcher, useNoteSwitcherEscape, useNoteSwitcherHotkey } from './sw
 import { NoteTabs } from './tabs'
 
 function matches(note: NoteMeta, needle: string, tag: string | null): boolean {
-  if (tag && !(note.tags ?? []).includes(tag)) return false
-  if (!needle) return true
+  if (tag && !(note.tags ?? []).includes(tag)) {return false}
+
+  if (!needle) {return true}
+
   return [note.title, note.excerpt, note.topic, ...note.tags].join('\n').toLowerCase().includes(needle.toLowerCase())
 }
 
 function breadcrumb(path: string): string {
   const parts = path.startsWith(NOTES_PREFIX) ? path.slice(NOTES_PREFIX.length) : path
+
   return parts.split('/').slice(0, -1).join(' / ')
 }
 
@@ -60,6 +63,7 @@ function InlineNoteRename({
 
   useEffect(() => {
     const input = inputRef.current
+
     if (!input) {
       return
     }
@@ -247,6 +251,7 @@ export function KnowledgePanel() {
   const notes = library.data?.notes ?? []
   /** 全库的链接图（反向链接面板要它）：一次给全，不用前端一篇篇拉正文。 */
   const graph = useQuery({ queryKey: ['surface-note-links'], queryFn: fetchNoteLinks, staleTime: 0 })
+
   const page = useQuery({
     queryKey: ['surface-note', selected],
     queryFn: () => fetchNote(selected as string),
@@ -260,7 +265,7 @@ export function KnowledgePanel() {
   }, [])
 
   function toggleCurrentBookmark() {
-    if (!selected) return
+    if (!selected) {return}
     setBookmarks(toggleBookmark(selected))
   }
 
@@ -289,8 +294,9 @@ export function KnowledgePanel() {
 
     const first = visible[0]?.path ?? null
     setSelected(first)
+
     // 初始那一格也开成标签——Obsidian 的手感：打开过的笔记就留在标签栏上。
-    if (first) setOpenTabs(previous => (previous.includes(first) ? previous : [...previous, first]))
+    if (first) {setOpenTabs(previous => (previous.includes(first) ? previous : [...previous, first]))}
   }, [isNew, pendingPath, selected, tagFilter, visible])
 
   const activeNote = notes.find(note => note.path === selected) ?? null
@@ -344,6 +350,7 @@ export function KnowledgePanel() {
   function closeTab(path: string) {
     setOpenTabs(previous => {
       const next = previous.filter(item => item !== path)
+
       // 关掉当前这一格时，落到剩下的最后一格；一格都不剩就清空选中。
       if (path === selected) {
         const fallback = next[next.length - 1] ?? null
@@ -354,6 +361,7 @@ export function KnowledgePanel() {
         setDraft('')
         setBase('')
       }
+
       return next
     })
   }
@@ -365,8 +373,10 @@ export function KnowledgePanel() {
   // wikilink：同篇锚点跳转
   function openAnchor(anchor: string) {
     const container = scrollRef.current
-    if (!container) return
-    if (jumpToAnchor(container, anchor)) setActiveHeading(anchor)
+
+    if (!container) {return}
+
+    if (jumpToAnchor(container, anchor)) {setActiveHeading(anchor)}
   }
 
   // wikilink：跳到另一篇笔记（开成新标签，不打断当前这页的阅读位置）
@@ -413,6 +423,7 @@ export function KnowledgePanel() {
     setDraft('')
     setBase('')
     setView('source')
+
     if (isNew) {
       setIsNew(false)
       setSelected(visible[0]?.path ?? null)
@@ -421,7 +432,8 @@ export function KnowledgePanel() {
 
   function startNew() {
     const name = newName.trim()
-    if (!name) return
+
+    if (!name) {return}
     const folder = newParent ?? ''
     const path = `${NOTES_PREFIX}${folder ? `${folder}/` : ''}${name}.md`
     setSelected(path)
@@ -442,15 +454,18 @@ export function KnowledgePanel() {
   // 行内改名的结果：名字是提交，null 是取消。
   async function finishRename(path: string, name: string | null) {
     setRenamingPath(null)
+
     if (!name) {
       return
     }
 
     setPendingPath(path)
+
     try {
       const result = await renameNote(path, name)
       const fresh = await library.refetch()
       const renamed = fresh.data?.notes.find(note => note.path === result.new_path)
+
       // 改完名就是另一条路径了：选中它。
       if (renamed) {
         selectNote(renamed.path)
@@ -469,11 +484,13 @@ export function KnowledgePanel() {
   // 确认之后才动盘。选中哪一格由下面那段"自动选第一篇"接手（删掉的那篇不在清单里了）。
   async function confirmDelete() {
     const target = deletingNote
+
     if (!target) {
       return
     }
 
     setPendingPath(target.path)
+
     try {
       await deleteNote(target.path)
       await library.refetch()
@@ -489,9 +506,11 @@ export function KnowledgePanel() {
     if (!selected || savingRef.current) {
       return
     }
+
     savingRef.current = true
     setSaving(true)
     setError(null)
+
     try {
       await saveNote(selected, draft, { base, create: isNew })
       setIsNew(false)
@@ -510,22 +529,27 @@ export function KnowledgePanel() {
   const saveRef = useRef<() => void>(() => {})
   saveRef.current = () => void save()
   useEffect(() => {
-    if (!editing) return
+    if (!editing) {return}
+
     const handler = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's') {
         event.preventDefault()
         saveRef.current()
       }
     }
+
     window.addEventListener('keydown', handler)
+
     return () => window.removeEventListener('keydown', handler)
   }, [editing])
 
   function toggleFolder(key: string) {
     setCollapsed(previous => {
       const next = new Set(previous)
-      if (next.has(key)) next.delete(key)
-      else next.add(key)
+
+      if (next.has(key)) {next.delete(key)}
+      else {next.add(key)}
+
       return next
     })
   }
@@ -533,10 +557,12 @@ export function KnowledgePanel() {
   function jumpTo(id: string) {
     const element = document.getElementById(id)
     const container = scrollRef.current
+
     if (element && container) {
       const offset = element.getBoundingClientRect().top - container.getBoundingClientRect().top + container.scrollTop
       container.scrollTo({ top: offset - 8, behavior: 'smooth' })
     }
+
     setActiveHeading(id)
   }
 
@@ -635,6 +661,7 @@ export function KnowledgePanel() {
 
   const renderFolder = (node: NoteTreeNode<NoteMeta>, depth: number): ReactNode => {
     const open = searching || !collapsed.has(node.key)
+
     return (
       <div key={node.key}>
         <div className="group flex items-center gap-0.5" style={{ paddingLeft: depth * 10 }}>
@@ -695,6 +722,7 @@ export function KnowledgePanel() {
         />
       )
     }
+
     if (editing && view === 'preview') {
       return (
         <NoteMarkdown
@@ -707,14 +735,17 @@ export function KnowledgePanel() {
         />
       )
     }
+
     if (page.isError) {
       return <EmptyState description={page.error instanceof Error ? page.error.message : undefined} title={v.loadFailed} />
     }
+
     // selected 还没落定时 query 是 disabled 的，此时 isLoading 会是 false——
     // 只认 isLoading 会先渲染一篇空正文，闪一帧还得让下游自己防。
     if (!page.data) {
       return <PageLoader label={v.loading} />
     }
+
     return (
       <article className="space-y-4">
         <header className="space-y-2">
@@ -794,8 +825,9 @@ export function KnowledgePanel() {
                   className="min-w-0 flex-1 rounded border border-(--ui-stroke-tertiary) bg-background px-1.5 py-1 text-[0.72rem] outline-none"
                   onChange={event => setNewName(event.target.value)}
                   onKeyDown={event => {
-                    if (event.key === 'Enter') startNew()
-                    if (event.key === 'Escape') setNewParent(null)
+                    if (event.key === 'Enter') {startNew()}
+
+                    if (event.key === 'Escape') {setNewParent(null)}
                   }}
                   placeholder={v.newNote}
                   value={newName}
@@ -924,7 +956,8 @@ export function KnowledgePanel() {
             aria-label={v.refresh}
             onClick={() => {
               void library.refetch()
-              if (selected) void page.refetch()
+
+              if (selected) {void page.refetch()}
             }}
             size="icon-titlebar"
             title={v.refresh}

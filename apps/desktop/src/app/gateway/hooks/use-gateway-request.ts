@@ -1,5 +1,5 @@
-import { isGatewayReauthRequired, resolveGatewayWsUrl } from '@plobi/shared'
 import { useStore } from '@nanostores/react'
+import { isGatewayReauthRequired, resolveGatewayWsUrl } from '@plobi/shared'
 import { useCallback, useEffect, useRef } from 'react'
 
 import { CONFIG_SET_REQUEST_TIMEOUT_MS, type PlobiGateway } from '@/plobi'

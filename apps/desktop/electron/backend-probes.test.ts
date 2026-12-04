@@ -147,6 +147,7 @@ test('verifyPlobiCli trusts a command that only times out', () => {
   // the verdict is "slow but alive" -- so we KEEP it as the backend
   // candidate instead of dropping it into the bootstrap installer.
   const isWindows = process.platform === 'win32'
+
   const sleeper = path.join(
     os.tmpdir(),
     `plobi-probes-slow-${Date.now()}-${process.pid}${isWindows ? '.cmd' : '.sh'}`

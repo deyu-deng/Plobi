@@ -1,6 +1,6 @@
 import { atom } from 'nanostores'
 
-import { chatScopeKey, type ChatScope } from '@/app/console/chat/scope'
+import { type ChatScope, chatScopeKey } from '@/app/console/chat/scope'
 import { persistBoolean, persistString, storedBoolean, storedString } from '@/lib/storage'
 import { updateAtom, type Updater } from '@/lib/store-utils'
 

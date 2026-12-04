@@ -11,7 +11,7 @@ import { secretaryShellLabel } from '../desktop-controller-utils'
 import { cardDragProps } from './card-drag'
 import { CardEdgeControlButtons, type CardEdgeControls } from './card-edge-controls'
 import { MonitorEntryButton } from './monitor-entry-button'
-import { useMonitorFaceMetas, type MonitorFaceMeta } from './monitor-faces'
+import { type MonitorFaceMeta, useMonitorFaceMetas } from './monitor-faces'
 import { usePendingInboxPolling } from './pending-tickets'
 
 /**
@@ -58,6 +58,7 @@ export function chatTopBarRailEntries(deps: {
   faces: MonitorFaceMeta[]
 }): ChatTopBarRailEntry[] {
   const shell = deps.scope.kind === 'agent' ? 'l2' : 'l1'
+
   const faceEntries = deps.faces
     .filter(face => face.shells.includes(shell))
     .map(face => ({ id: face.id, render: () => <MonitorEntryButton face={face} /> }))

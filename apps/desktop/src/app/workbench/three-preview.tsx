@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js'
 import { STLLoader } from 'three/examples/jsm/loaders/STLLoader.js'
-import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 
 import { PageLoader } from '@/components/page-loader'
 import { Codicon } from '@/components/ui/codicon'
@@ -11,7 +11,6 @@ import { openExternalLink } from '@/lib/external-link'
 import { mediaExternalUrl, mediaName } from '@/lib/media'
 
 import { readFileBytes } from './file-bytes'
-import { isModelPath } from './model-paths'
 import type { RichPreviewLabels } from './media-preview'
 import { useFileRevision } from './use-file-revision'
 

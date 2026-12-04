@@ -71,6 +71,7 @@ const WRITE_TIMEOUT_MS = 60_000
 
 export async function fetchNotes(): Promise<NotesLibrary> {
   const payload = await window.plobiDesktop.api<unknown>({ path: '/api/surface/notes', timeoutMs: TIMEOUT_MS })
+
   return unwrapEnvelope<NotesLibrary>(payload, 'notes')
 }
 
@@ -79,6 +80,7 @@ export async function fetchNote(path: string): Promise<NotePage> {
     path: `/api/surface/notes/content?path=${encodeURIComponent(path)}`,
     timeoutMs: TIMEOUT_MS
   })
+
   return unwrapEnvelope<NotePage>(payload, 'note')
 }
 
@@ -89,6 +91,7 @@ export async function fetchNote(path: string): Promise<NotePage> {
  */
 export async function fetchNoteLinks(): Promise<NoteLinkGraph> {
   const payload = await window.plobiDesktop.api<unknown>({ path: '/api/surface/notes/links', timeoutMs: TIMEOUT_MS })
+
   return unwrapEnvelope<NoteLinkGraph>(payload, 'note links')
 }
 
@@ -108,6 +111,7 @@ export async function saveNote(
     body: { text, base: options.base ?? '', create: options.create === true },
     timeoutMs: WRITE_TIMEOUT_MS
   })
+
   return unwrapEnvelope<NoteSaveResult>(payload, 'note')
 }
 
@@ -121,6 +125,7 @@ export async function renameNote(path: string, name: string): Promise<NoteRename
     body: { path, name },
     timeoutMs: WRITE_TIMEOUT_MS
   })
+
   return unwrapEnvelope<NoteRenameResult>(payload, 'note rename')
 }
 
@@ -132,5 +137,6 @@ export async function deleteNote(path: string): Promise<NoteDeleteResult> {
     body: { path },
     timeoutMs: WRITE_TIMEOUT_MS
   })
+
   return unwrapEnvelope<NoteDeleteResult>(payload, 'note delete')
 }

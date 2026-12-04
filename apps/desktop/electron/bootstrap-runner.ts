@@ -73,6 +73,7 @@ function resolveLocalInstallScript(sourceRepoRoot) {
   if (!sourceRepoRoot) {
     return null
   }
+
   const candidate = path.join(sourceRepoRoot, 'scripts', installScriptName())
 
   try {
@@ -96,6 +97,7 @@ function installedAgentInstallScript(plobiHome) {
   if (!plobiHome) {
     return null
   }
+
   const candidate = path.join(plobiHome, 'plobi-agent', 'scripts', installScriptName())
 
   try {
@@ -433,11 +435,13 @@ function summarizeScriptFailure(text) {
   }
 
   const lines = raw.split(/\r?\n/).map(l => l.trim()).filter(Boolean)
+
   if (!lines.length) {
     return '没有更多线索'
   }
 
   const last = lines[lines.length - 1]
+
   return last.length > 160 ? `${last.slice(0, 157)}…` : last
 }
 
@@ -522,6 +526,7 @@ function spawnPowerShell(scriptPath, args, { emit, stageName, abortSignal, plobi
       if (abortSignal) {
         abortSignal.removeEventListener('abort', onAbort)
       }
+
       reject(err)
     })
 
@@ -538,6 +543,7 @@ function spawnPowerShell(scriptPath, args, { emit, stageName, abortSignal, plobi
       if (stderrBuf) {
         emit && emit({ type: 'log', stage: stageName, line: stderrBuf, stream: 'stderr' } as any)
       }
+
       resolve({ stdout, stderr, code, signal, killed } as any)
     })
   })
@@ -614,6 +620,7 @@ function spawnBash(scriptPath, args, { emit, stageName, abortSignal, plobiHome }
       if (abortSignal) {
         abortSignal.removeEventListener('abort', onAbort)
       }
+
       reject(err)
     })
 
@@ -629,6 +636,7 @@ function spawnBash(scriptPath, args, { emit, stageName, abortSignal, plobiHome }
       if (stderrBuf) {
         emit && emit({ type: 'log', stage: stageName, line: stderrBuf, stream: 'stderr' })
       }
+
       resolve({ stdout, stderr, code, signal, killed })
     })
   })

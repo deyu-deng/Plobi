@@ -253,6 +253,7 @@ export function emptyDay(dayKey: string): TimelineDay {
   const spanEndMinutes = (TIMELINE_END_HOUR + 1) * 60
 
   const hours: number[] = []
+
   for (let hour = spanStartMinutes / 60; hour * 60 < spanEndMinutes; hour += 1) {
     hours.push(hour)
   }
@@ -326,6 +327,7 @@ export function layoutDay(
   const spanEndMinutes = (TIMELINE_END_HOUR + 1) * 60
 
   const hours: number[] = []
+
   for (let hour = TIMELINE_START_HOUR; hour <= TIMELINE_END_HOUR; hour += 1) {
     hours.push(hour)
   }
@@ -384,6 +386,7 @@ export function layoutDay(
       const startMinutes = minutesOf(window.start_at)
       const endMinutes = minutesOf(window.end_at)
       const topPx = Math.round(pxOf(startMinutes, spanStartMinutes))
+
       const heightPx = Math.round(
         ((Math.max(startMinutes, Math.min(endMinutes, spanEndMinutes)) - startMinutes) / 60) * HOUR_HEIGHT
       )

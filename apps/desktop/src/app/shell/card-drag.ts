@@ -34,6 +34,7 @@ export function useCardDrop(kind: ShellCardKind, onSwap: () => void) {
       onDragLeave: (event: DragEvent) => {
         // 指针还在卡内、只是从子元素上掠过时不算离开，否则虚线框会闪
         const next = event.relatedTarget as Node | null
+
         if (next && event.currentTarget.contains(next)) {
           return
         }

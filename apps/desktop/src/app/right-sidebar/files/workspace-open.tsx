@@ -1,14 +1,14 @@
 import { useEffect, useState } from 'react'
 
+import { Codicon } from '@/components/ui/codicon'
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
-import { Codicon } from '@/components/ui/codicon'
-import { useI18n, type Translations } from '@/i18n'
 import type { PlobiWorkspaceApplication } from '@/global'
+import { type Translations, useI18n } from '@/i18n'
 import {
   isDesktopFsRemoteMode,
   listDesktopWorkspaceApplications,

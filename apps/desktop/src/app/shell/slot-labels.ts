@@ -25,6 +25,7 @@ export function resolveSlotLabel(t: unknown, key: string | undefined): string | 
     if (!node || typeof node !== 'object') {
       return undefined
     }
+
     node = (node as Record<string, unknown>)[part]
   }
 

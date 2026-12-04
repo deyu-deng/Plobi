@@ -2,8 +2,8 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { VirtuosoRoleRow, useAgentVirtuosos } from './virtuoso-panel'
-import { VIRTUOSO_ROLES, latestRun, runsOfRole } from './virtuoso-roles'
+import { useAgentVirtuosos, VirtuosoRoleRow } from './virtuoso-panel'
+import { latestRun, runsOfRole, VIRTUOSO_ROLES } from './virtuoso-roles'
 import type { VirtuosoRun } from './virtuoso-runs'
 
 /**

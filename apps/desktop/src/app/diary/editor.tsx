@@ -13,6 +13,7 @@ import { pmToMarkdown } from './markdown-serialize'
 
 function toHtml(markdown: string): string {
   const html = marked.parse(markdown || '', { async: false, gfm: true })
+
   return typeof html === 'string' ? html : ''
 }
 
@@ -93,17 +94,20 @@ export function DiaryEditor({
   })
 
   const save = useCallback(async () => {
-    if (saving) return
+    if (saving) {return}
     setSaving(true)
     setError('')
+
     try {
       // 带上打开时那份原文：中间用浮层记的那几句会被合并回来，而不是被整篇覆盖掉。
       const result = await saveDiaryEntry(date, draftRef.current, baseText)
+
       const message = result.committed
         ? result.merged > 0
           ? d.mergedInto(d.merged(result.merged), d.savedWithCommit(result.commit))
           : d.savedWithCommit(result.commit)
         : d.unchanged
+
       setNotice(message)
       onSaved(message)
     } catch (exc) {
@@ -117,10 +121,13 @@ export function DiaryEditor({
     const onKey = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's') {
         event.preventDefault()
-        if (dirty) void save()
+
+        if (dirty) {void save()}
       }
     }
+
     window.addEventListener('keydown', onKey)
+
     return () => window.removeEventListener('keydown', onKey)
   }, [dirty, save])
 
@@ -206,5 +213,6 @@ export function DiaryEditor({
 
 export function DiaryLoadFailed({ message }: { message: string }) {
   const { t } = useI18n()
+
   return <EmptyState description={message} title={t.diary.loadFailed} />
 }

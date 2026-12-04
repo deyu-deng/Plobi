@@ -281,9 +281,11 @@ function PendingRow({
    */
   const headline = ticket.note || ticket.one_line || ticket.refs?.prompt_excerpt || ticket.goal
   const who = stateWord(t.console, ticket.state || '')
+
   const when = ticket.at_ms
     ? relativeTime(ticket.at_ms)
     : (ticket.created_at ? relativeTime(ticket.created_at * 1000) : '')
+
   /* 副行 = 哪件事 · 谁 · 什么状态 · 多久前：主行只说「它说了什么」，没有这行就认不出是哪摊。 */
   const matter = String(ticket.goal || '').replace('/', ' · ').slice(0, 24)
   const sub = [matter, ticket.who, who, when].filter(Boolean).join(' · ')

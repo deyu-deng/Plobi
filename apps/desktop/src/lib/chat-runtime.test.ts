@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import type { ComposerAttachment } from '@/store/composer'
+import type { SessionInfo } from '@/types/plobi'
 
 import { textPart } from './chat-messages'
 import {
@@ -13,7 +14,6 @@ import {
   sessionTitle,
   toBranchableMessageRepository
 } from './chat-runtime'
-import type { SessionInfo } from '@/types/plobi'
 
 describe('sessionTitle (WP-UI-NO-INTERNALS)', () => {
   const session = (title: null | string, preview: null | string = null) => ({ preview, title }) as SessionInfo

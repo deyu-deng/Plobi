@@ -5,10 +5,13 @@ import { gestureTargetOk } from './use-popout-drag'
 /** 造一颗挂在 composer 根里的元素（手势只在根内生效）。 */
 function el(tag: string, attrs: Record<string, string>, root: HTMLElement): HTMLElement {
   const node = document.createElement(tag)
+
   for (const [k, v] of Object.entries(attrs)) {
     node.setAttribute(k, v)
   }
+
   root.appendChild(node)
+
   return node
 }
 

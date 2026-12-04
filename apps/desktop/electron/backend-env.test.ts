@@ -193,6 +193,7 @@ test('desktopCliSearchPath finds a plobi under ~/.local/bin when the GUI PATH om
   // lives. The injected per-user dirs make an already-installed CLI reachable
   // without a shell. Nothing here touches the real filesystem or PATH.
   const guiPath = '/usr/bin:/bin:/usr/sbin:/sbin'
+
   const search = desktopCliSearchPath({
     home: '/Users/test',
     plobiHome: '/Users/test/.plobi',
@@ -360,6 +361,7 @@ test('双身份：继承来的脏 MIND_ROOT／HUMAN_ROOT 一律作废（脑与�
   assert.equal(env.PLOBI_HOME, WIN_DEV_HOME)
   assert.equal(env.MIND_ROOT, `${WIN_DEV_HOME}\\mind`)
   assert.equal(env.HUMAN_ROOT, WIN_DEV_HOME)
+
   for (const value of [env.PLOBI_HOME, env.MIND_ROOT, env.HUMAN_ROOT]) {
     assert.equal(String(value).includes('\\Plobi\\'), false, `泄漏了装机版路径：${value}`)
   }

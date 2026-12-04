@@ -6,6 +6,7 @@ import { latestSessionTodos } from '@/lib/todos'
 import { getSessionMessages, type SessionMessage } from '@/plobi'
 import { $messagingSessions, $sessions } from '@/store/session'
 import { clearSessionTodos, setSessionTodos, todosForHydration } from '@/store/todos'
+
 import type { ClientSessionState } from '../../types'
 
 interface TranscriptRehydrationOptions {

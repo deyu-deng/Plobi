@@ -33,6 +33,7 @@ describe('MemoryWriteTool', () => {
     const view = render(
       <MemoryWriteTool args={{ content: '理论力学周三有实验' }} result={{ staged: true, pending_id: 'p1' }} />
     )
+
     const box = within(view.container)
 
     expect(box.getByText('理论力学周三有实验')).toBeTruthy()

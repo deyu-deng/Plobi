@@ -73,10 +73,13 @@ export function findWikiLinks(markdown: string): WikiLink[] {
 
     if (fence === null && (marker === '```' || marker === '~~~')) {
       fence = marker
+
       continue
     }
+
     if (fence !== null) {
-      if (marker === fence) fence = null
+      if (marker === fence) {fence = null}
+
       continue
     }
 
@@ -89,9 +92,11 @@ export function findWikiLinks(markdown: string): WikiLink[] {
       // `![[x]]` 的 `!` 紧贴 `[[`；前面有 `!` 才是嵌入。
       const embedded = before.endsWith('!')
       const raw = match[1].trim()
-      if (!raw) continue
+
+      if (!raw) {continue}
 
       const { target, anchor, alias } = parseInner(raw)
+
       const kind: WikiLinkKind =
         anchor && !target ? 'anchor' : isEmbed(target, embedded) ? 'embed' : 'note'
 
@@ -127,10 +132,13 @@ export function findWikiLinkSpans(markdown: string): WikiLinkSpan[] {
 
     if (fence === null && (marker === '```' || marker === '~~~')) {
       fence = marker
+
       continue
     }
+
     if (fence !== null) {
-      if (marker === fence) fence = null
+      if (marker === fence) {fence = null}
+
       continue
     }
 
@@ -141,9 +149,11 @@ export function findWikiLinkSpans(markdown: string): WikiLinkSpan[] {
       const before = line.slice(0, match.index)
       const embedded = before.endsWith('!')
       const raw = match[1].trim()
-      if (!raw) continue
+
+      if (!raw) {continue}
 
       const { target, anchor, alias } = parseInner(raw)
+
       const kind: WikiLinkKind =
         anchor && !target ? 'anchor' : isEmbed(target, embedded) ? 'embed' : 'note'
 
@@ -185,10 +195,12 @@ export function buildNoteLinkIndex(notes: NoteLinkTarget[]): NoteLinkIndex {
 
   const put = (key: string, note: NoteLinkTarget): void => {
     const clean = key.trim()
-    if (!clean) return
+
+    if (!clean) {return}
     const lower = clean.toLowerCase()
+
     // 先到先得：库里同名时保留先出现的那个，不静默覆盖。
-    if (!index.has(lower)) index.set(lower, note)
+    if (!index.has(lower)) {index.set(lower, note)}
   }
 
   for (const note of notes) {
@@ -203,6 +215,7 @@ export function buildNoteLinkIndex(notes: NoteLinkTarget[]): NoteLinkIndex {
 
 /** 查一张 wikilink 该跳到哪篇笔记；查不到返回 undefined（→ 未创建样式）。 */
 export function resolveWikiNote(link: WikiLink, index: NoteLinkIndex): NoteLinkTarget | undefined {
-  if (!link.target) return undefined
+  if (!link.target) {return undefined}
+
   return index.get(link.target.trim().toLowerCase())
 }

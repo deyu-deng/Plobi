@@ -2,8 +2,8 @@
 import { act, renderHook } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { getPlobiConfig } from '@/plobi'
 import { persistString } from '@/lib/storage'
+import { getPlobiConfig } from '@/plobi'
 import { $currentCwd, setCurrentCwd } from '@/store/session'
 
 import { usePlobiConfig } from './use-plobi-config'

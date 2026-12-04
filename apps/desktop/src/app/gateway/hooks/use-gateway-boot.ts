@@ -2,10 +2,11 @@ import { isGatewayReauthRequired, resolveGatewayWsUrl } from '@plobi/shared'
 import { useEffect, useRef } from 'react'
 
 import type { PlobiConnection } from '@/global'
-import { PlobiGateway } from '@/plobi'
 import { translateNow } from '@/i18n'
 import { reportDeferredSubsystems } from '@/lib/desktop-deferred-sidecars'
 import { desktopDefaultCwd } from '@/lib/desktop-fs'
+import { sessionScopeKey } from '@/lib/session-agent'
+import { PlobiGateway } from '@/plobi'
 import {
   $desktopBoot,
   applyDesktopBootProgress,
@@ -43,7 +44,6 @@ import {
   setSessionsLoading
 } from '@/store/session'
 import type { RpcEvent } from '@/types/plobi'
-import { sessionScopeKey } from '@/lib/session-agent'
 
 // After this many consecutive failed reconnects (≈45s with the 1→15s backoff)
 // raise a recoverable boot error. Otherwise a dropped remote gateway loops the
@@ -324,6 +324,7 @@ export function useGatewayBoot({
 
       applyDesktopBootProgress(payload)
     })
+
     void desktop
       .getBootProgress()
       .then(snapshot => {

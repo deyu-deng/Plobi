@@ -6,7 +6,7 @@ import { zh } from '@/i18n/zh'
 import { $mindPending } from '@/store/mind-pending'
 import { $pendingInbox, type PendingInboxItem } from '@/store/pending-inbox'
 
-import { useMonitorFaceMetas, type MonitorFaceMeta } from './monitor-faces'
+import { type MonitorFaceMeta, useMonitorFaceMetas } from './monitor-faces'
 import { chatCardFaceDefsFor, createSlotRegistry, type SlotContribution } from './slot-registry'
 
 /**

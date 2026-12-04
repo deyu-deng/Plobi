@@ -102,8 +102,8 @@ describe('ModelEditSubmenu effort ladder per model', () => {
             <DropdownMenuSubTrigger>edit</DropdownMenuSubTrigger>
             <ModelEditSubmenu
               defaultEffort={opts.defaultEffort}
-              efforts={opts.efforts}
               effort={opts.effort}
+              efforts={opts.efforts}
               fastControl={{ kind: 'none' }}
               isActive
               model="antigravity/claude-opus-5-5"

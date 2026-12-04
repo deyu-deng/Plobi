@@ -1,16 +1,16 @@
 import { useCallback, useRef } from 'react'
 
-import { getCronJobs, listAllProfileSessions, type SessionInfo } from '@/plobi'
+import { normalizeAgentKey, resolveScopedSessions, sessionAgentId } from '@/lib/session-agent'
 import {
   isMessagingSource,
   LOCAL_SESSION_SOURCE_IDS,
   MESSAGING_SESSION_SOURCE_IDS,
   normalizeSessionSource
 } from '@/lib/session-source'
+import { getCronJobs, listAllProfileSessions, type SessionInfo } from '@/plobi'
 import { setCronJobs } from '@/store/cron'
 import { $pinnedSessionIds, $sessionsLimit, bumpSessionsLimit, SIDEBAR_SESSIONS_PAGE_SIZE } from '@/store/layout'
-import { normalizeAgentKey, resolveScopedSessions, sessionAgentId } from '@/lib/session-agent'
-import { ALL_PROFILES, $profileScope } from '@/store/scope'
+import { $profileScope, ALL_PROFILES } from '@/store/scope'
 import {
   $messagingSessions,
   $selectedStoredSessionId,
@@ -88,6 +88,7 @@ export function useSessionListActions({ profileScope }: UseSessionListActionsArg
       const response = await listAllProfileSessions(CRON_SECTION_LIMIT, 1, 'exclude', 'recent', 'all', {
         source: 'cron'
       })
+
       const { sessions } = resolveScopedSessions(response)
 
       setCronSessions(prev => (sameCronSignature(prev, sessions) ? prev : sessions))

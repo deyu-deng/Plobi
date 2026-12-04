@@ -1,8 +1,9 @@
-import { app, ipcMain, webContents, type BrowserWindow, type WebContents } from 'electron'
 import { existsSync } from 'node:fs'
 import { createRequire as nodeCreateRequire } from 'node:module'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
+
+import { app, type BrowserWindow, ipcMain, webContents, type WebContents } from 'electron'
 
 type GenOfficeKind = 'slides' | 'sheets' | 'word'
 
@@ -165,6 +166,7 @@ function registerHosts(): boolean {
   const factory = require(hostPath) as HostFactory
 
   registerDirtyListeners()
+
   const base = (kind: GenOfficeKind) => ({
     preloadPath: preloadPath(appRoot, kind),
     rendererFilePath: path.join(appRoot, 'dist', 'genoffice', PAGES[kind]),

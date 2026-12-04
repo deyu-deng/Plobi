@@ -1,8 +1,8 @@
 import type { Unstable_TriggerAdapter, Unstable_TriggerItem } from '@assistant-ui/core'
 import { useCallback } from 'react'
 
-import type { PlobiGateway } from '@/plobi'
 import { normalize } from '@/lib/text'
+import type { PlobiGateway } from '@/plobi'
 
 import type { CompletionEntry, CompletionPayload } from './use-live-completion-adapter'
 import { useLiveCompletionAdapter } from './use-live-completion-adapter'

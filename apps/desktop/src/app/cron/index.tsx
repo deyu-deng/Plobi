@@ -6,7 +6,6 @@ import { $consoleAgents, refreshConsoleAgents } from '@/app/console/store/agents
 import { PageLoader } from '@/components/page-loader'
 import { Button } from '@/components/ui/button'
 import { Codicon } from '@/components/ui/codicon'
-import { ErrorCard } from '@/components/ui/error-state'
 import {
   Dialog,
   DialogContent,
@@ -15,10 +14,14 @@ import {
   DialogHeader,
   DialogTitle
 } from '@/components/ui/dialog'
+import { ErrorCard } from '@/components/ui/error-state'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
+import { type Translations, useI18n } from '@/i18n'
+import { AlertTriangle } from '@/lib/icons'
+import { asText } from '@/lib/text'
 import {
   createCronJob,
   type CronJob,
@@ -33,9 +36,6 @@ import {
   triggerCronJob,
   updateCronJob
 } from '@/plobi'
-import { type Translations, useI18n } from '@/i18n'
-import { AlertTriangle } from '@/lib/icons'
-import { asText } from '@/lib/text'
 import { $cronFocusJobId, $cronJobs, setCronFocusJobId, setCronJobs, updateCronJobs } from '@/store/cron'
 import { notify, notifyError } from '@/store/notifications'
 

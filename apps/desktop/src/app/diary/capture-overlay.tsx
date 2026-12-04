@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { useI18n } from '@/i18n'
-import { closeDiaryCapture, $diaryCaptureOpen } from '@/store/diary-capture'
+import { $diaryCaptureOpen, closeDiaryCapture } from '@/store/diary-capture'
 
 import { captureDiaryLine, todayISO } from './api'
 
@@ -33,9 +33,11 @@ export function DiaryCaptureOverlay() {
 
   const submit = async () => {
     const line = value.trim()
-    if (!line || busy) return
+
+    if (!line || busy) {return}
     setBusy(true)
     setError('')
+
     try {
       await captureDiaryLine(todayISO(), line)
       closeDiaryCapture()

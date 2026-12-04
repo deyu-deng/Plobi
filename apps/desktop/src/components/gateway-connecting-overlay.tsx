@@ -67,12 +67,14 @@ export function GatewayConnectingOverlay() {
   // the chat then — users should still be able to type drafts, open settings,
   // and recover instead of staring at a modal CONNECTING screen.
   const initialBootActive = boot.visible || boot.running || boot.progress < 100
+
   const connecting =
     !coldBootDoneRef.current &&
     !gatewaySwitching &&
     gatewayState !== 'open' &&
     !boot.error &&
     initialBootActive
+
   // Latches once we've actually shown the overlay, so the brief frame where
   // gatewayState flips to "open" (connecting -> false) before the exit phase
   // kicks in doesn't unmount us and cause a flash.

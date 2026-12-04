@@ -6,7 +6,6 @@ import {
   archiveL1BypassSessions,
   bindL1GatewayIfMasterExists,
   collectL1BypassSessionIds,
-  findKnownOverviewSession,
   findLatestSessionForProfile,
   forgetL1MainSession,
   l1ForgetsNewChatProfile,
@@ -361,6 +360,7 @@ describe('archiveL1BypassSessions', () => {
 
     const result = await archiveL1BypassSessions(['a', 'boom', 'c'], async id => {
       calls.push(id)
+
       if (id === 'boom') {
         throw new Error('backend 500')
       }

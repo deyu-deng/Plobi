@@ -63,15 +63,17 @@ export function splitWikilinks(value: string): ParsedPart[] {
   let match: RegExpExecArray | null
 
   WIKILINK_RE.lastIndex = 0
+
   while ((match = WIKILINK_RE.exec(value)) !== null) {
     const raw = match[1].trim()
-    if (!raw) continue
+
+    if (!raw) {continue}
 
     const before = value.slice(cursor, match.index)
     const bang = before.endsWith('!')
     const head = before.slice(0, bang ? -1 : undefined)
 
-    if (head) out.push({ bang: false, isLink: false, kind: 'note', text: head })
+    if (head) {out.push({ bang: false, isLink: false, kind: 'note', text: head })}
 
     const pipeAt = raw.indexOf('|')
     const linkHead = pipeAt >= 0 ? raw.slice(0, pipeAt) : raw
@@ -85,7 +87,8 @@ export function splitWikilinks(value: string): ParsedPart[] {
     cursor = match.index + match[0].length
   }
 
-  if (cursor < value.length) out.push({ bang: false, isLink: false, kind: 'note', text: value.slice(cursor) })
+  if (cursor < value.length) {out.push({ bang: false, isLink: false, kind: 'note', text: value.slice(cursor) })}
+
   return out
 }
 
@@ -137,7 +140,8 @@ export function remarkWikilink() {
  */
 function walk(node: ParentNode): void {
   const children = node.children
-  if (!Array.isArray(children)) return
+
+  if (!Array.isArray(children)) {return}
 
   const next: unknown[] = []
 
@@ -146,13 +150,14 @@ function walk(node: ParentNode): void {
 
     if (typed.type === 'text' && typeof typed.value === 'string' && typed.value.includes('[[')) {
       next.push(...expandText(typed.value))
+
       continue
     }
 
     next.push(child)
 
     // 递归进子节点（段落、列表项、表格单元格里的行内文字都在下面）。
-    if (Array.isArray(typed.children)) walk(typed)
+    if (Array.isArray(typed.children)) {walk(typed)}
   }
 
   node.children = next
@@ -161,13 +166,15 @@ function walk(node: ParentNode): void {
 /** 把一段文本按 wikilink 切开，产出「文本 / 链接」交替的节点序列。 */
 function expandText(value: string): unknown[] {
   const parts = splitWikilinks(value)
-  if (parts.length === 0) return []
+
+  if (parts.length === 0) {return []}
 
   const out: unknown[] = []
 
   for (const part of parts) {
     if (!part.isLink) {
-      if (part.text) out.push({ type: 'text', value: part.text })
+      if (part.text) {out.push({ type: 'text', value: part.text })}
+
       continue
     }
 
@@ -191,5 +198,6 @@ function expandText(value: string): unknown[] {
 /** 组装 wikilink 的 href（与 `note-markdown.tsx` 的解析一一对应）。 */
 export function wikiHref(kind: 'note' | 'anchor' | 'embed', target: string, anchor: string): string {
   const suffix = anchor ? `#${encodeURIComponent(anchor)}` : ''
+
   return `#wiki-${kind}:${encodeURIComponent(target)}${suffix}`
 }

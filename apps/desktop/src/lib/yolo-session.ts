@@ -1,4 +1,4 @@
-import { setApprovalMode, setYoloActive, type ApprovalMode } from '@/store/session'
+import { type ApprovalMode, setApprovalMode, setYoloActive } from '@/store/session'
 
 export type GatewayRequester = <T = unknown>(method: string, params?: Record<string, unknown>) => Promise<T>
 

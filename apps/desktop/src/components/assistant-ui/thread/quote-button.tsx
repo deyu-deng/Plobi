@@ -1,4 +1,4 @@
-import type { FC, PointerEvent as ReactPointerEvent } from 'react'
+import type { FC } from 'react'
 
 import { quoteIntoComposer } from '@/app/chat/composer/composer-chips'
 import { Codicon } from '@/components/ui/codicon'

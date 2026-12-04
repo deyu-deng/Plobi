@@ -461,6 +461,7 @@ describe('buildToolView plobi_secretary_ask (WP-G5 real JSON)', () => {
 
   it('never says Asked 首席 for a pending mutate_agenda call (WP-L1-MUTATE-CARD)', () => {
     setRuntimeI18nLocale('zh')
+
     const view = buildToolView(
       part({
         args: { intent: 'mutate_agenda', action: 'create', user_text: '帮我加明天下午三点开会' },
@@ -483,6 +484,7 @@ describe('buildToolView plobi_secretary_ask mutate_agenda (WP-L1-MUTATE-CARD, �
 
   it('create reads 已记下 with 标题 · 15:00 · 未写结束', () => {
     setRuntimeI18nLocale('zh')
+
     const view = buildToolView(
       part({
         args: { intent: 'mutate_agenda', action: 'create', user_text: '帮我加明天下午三点开会' },
@@ -507,6 +509,7 @@ describe('buildToolView plobi_secretary_ask mutate_agenda (WP-L1-MUTATE-CARD, �
 
   it('update reads 已改 with a real start–end span', () => {
     setRuntimeI18nLocale('zh')
+
     const view = buildToolView(
       part({
         args: { intent: 'mutate_agenda', action: 'update', event_id: 'evt_1' },
@@ -527,6 +530,7 @@ describe('buildToolView plobi_secretary_ask mutate_agenda (WP-L1-MUTATE-CARD, �
 
   it('delete reads 已取消', () => {
     setRuntimeI18nLocale('zh')
+
     const view = buildToolView(
       part({
         args: { intent: 'mutate_agenda', action: 'delete', event_id: 'evt_1' },
@@ -744,6 +748,7 @@ describe('buildToolView plobi_secretary_ask query_agenda (WP-SEC-VOCAB, 裁定 2
 
   it('previews three rows with start–end, truncates with +K, and tails pending', () => {
     setRuntimeI18nLocale('zh')
+
     const view = query({
       range: 'today',
       events: [
@@ -764,6 +769,7 @@ describe('buildToolView plobi_secretary_ask query_agenda (WP-SEC-VOCAB, 裁定 2
 
   it('reads 查看中 while the tool is still running', () => {
     setRuntimeI18nLocale('zh')
+
     const view = buildToolView(
       part({ args: { intent: 'query_agenda', range: 'today' }, result: undefined, toolName: 'plobi_secretary_ask' }),
       ''
@@ -774,6 +780,7 @@ describe('buildToolView plobi_secretary_ask query_agenda (WP-SEC-VOCAB, 裁定 2
 
   it('shows 没有安排 when the day has no events', () => {
     setRuntimeI18nLocale('zh')
+
     const view = buildToolView(
       part({
         args: { intent: 'query_agenda', range: 'today' },
@@ -805,6 +812,7 @@ describe('buildToolView plobi_secretary_ask decide_pending (WP-SEC-VOCAB, 裁定
 
   it('confirm / dismiss / dismissed-and-removed each read as done', () => {
     setRuntimeI18nLocale('zh')
+
     const confirmed = decide({
       decision: 'confirm',
       event: { id: 'e1', title: '组会', start_at: '2026-09-12T10:00:00', end_at: null, status: 'confirmed' }
@@ -830,6 +838,7 @@ describe('buildToolView plobi_secretary_ask decide_pending (WP-SEC-VOCAB, 裁定
 
   it('reads 处理中 while running and one-lines a failure with candidates expandable', () => {
     setRuntimeI18nLocale('zh')
+
     const running = buildToolView(
       part({
         args: { intent: 'decide_pending', decision: 'confirm' },
@@ -888,6 +897,7 @@ describe('buildToolView plobi_secretary_ask project_status (WP-PROJECT-CARD, 裁
 
   it('pending says 查看项目中, not Asked 首席', () => {
     setRuntimeI18nLocale('zh')
+
     const view = buildToolView(
       part({ args: { intent: 'project_status' }, result: undefined, toolName: 'plobi_secretary_ask' }),
       ''
@@ -900,6 +910,7 @@ describe('buildToolView plobi_secretary_ask project_status (WP-PROJECT-CARD, 裁
 
   it('titles 各项目 · N using the backend row count', () => {
     setRuntimeI18nLocale('zh')
+
     const view = status({
       seeded_plobi: true,
       projects: [project({ id: 'plobi', name: 'Plobi' }), project({ id: 'mind', name: 'Mind', weekly_hours: 6 })]
@@ -914,6 +925,7 @@ describe('buildToolView plobi_secretary_ask project_status (WP-PROJECT-CARD, 裁
 
   it('reads 未设节奏 when weekly_hours is null', () => {
     setRuntimeI18nLocale('zh')
+
     const view = status({
       seeded_plobi: true,
       projects: [project({ id: 'plobi', name: 'Plobi', weekly_hours: null })]
@@ -924,6 +936,7 @@ describe('buildToolView plobi_secretary_ask project_status (WP-PROJECT-CARD, 裁
 
   it('truncates beyond three rows with +K and prints 没有... for an empty list', () => {
     setRuntimeI18nLocale('zh')
+
     const truncated = status({
       seeded_plobi: true,
       projects: [
@@ -945,6 +958,7 @@ describe('buildToolView plobi_secretary_ask project_status (WP-PROJECT-CARD, 裁
 
   it('keeps refresh_agenda / query_agenda / mutate_agenda / decide_pending wording untouched', () => {
     setRuntimeI18nLocale('en')
+
     const refresh = buildToolView(
       part({
         args: { intent: 'refresh_agenda', user_text: '明天的日常安排是什么' },
@@ -953,6 +967,7 @@ describe('buildToolView plobi_secretary_ask project_status (WP-PROJECT-CARD, 裁
       }),
       ''
     )
+
     expect(refresh.title).toBe('Asked agenda')
 
     const query = buildToolView(
@@ -963,6 +978,7 @@ describe('buildToolView plobi_secretary_ask project_status (WP-PROJECT-CARD, 裁
       }),
       ''
     )
+
     // Default locale is English, so the today's-title stays in the project's
     // baseline wording ("Today · 0") — not zh — same as the existing tests.
     expect(query.title).toBe('Today · 0')
@@ -980,6 +996,7 @@ describe('buildToolView plobi_secretary_ask project_status (WP-PROJECT-CARD, 裁
       }),
       ''
     )
+
     expect(created.title).toBe('Logged')
 
     const decided = buildToolView(
@@ -995,6 +1012,7 @@ describe('buildToolView plobi_secretary_ask project_status (WP-PROJECT-CARD, 裁
       }),
       ''
     )
+
     expect(decided.title).toBe('Confirmed · standup 10:00')
   })
 })
@@ -1018,6 +1036,7 @@ describe('buildToolView plobi_secretary_ask plan_day (WP-PLAN-DAY-CARD, 裁定 3
 
   it('pending says 排出中, not Asked 首席', () => {
     setRuntimeI18nLocale('zh')
+
     const view = buildToolView(
       part({ args: { intent: 'plan_day' }, result: undefined, toolName: 'plobi_secretary_ask' }),
       ''
@@ -1030,6 +1049,7 @@ describe('buildToolView plobi_secretary_ask plan_day (WP-PLAN-DAY-CARD, 裁定 3
 
   it('titles 已排出 · YYYY-MM-DD · N 项 using the backend for_date and item count', () => {
     setRuntimeI18nLocale('zh')
+
     const view = plan({
       items: [item('高数课', '2026-09-16T08:00:00', '2026-09-16T09:40:00'), item('线代', '2026-09-16T10:00:00', null)],
       conflict_count: 0,
@@ -1043,6 +1063,7 @@ describe('buildToolView plobi_secretary_ask plan_day (WP-PLAN-DAY-CARD, 裁定 3
 
   it('surfaces conflict_count as 冲突 N in the subtitle', () => {
     setRuntimeI18nLocale('zh')
+
     const view = plan({
       items: [item('高数课', '2026-09-16T08:00:00', '2026-09-16T09:40:00')],
       conflict_count: 2,
@@ -1063,6 +1084,7 @@ describe('buildToolView plobi_secretary_ask plan_day (WP-PLAN-DAY-CARD, 裁定 3
 
   it('truncates beyond three rows with +K', () => {
     setRuntimeI18nLocale('zh')
+
     const view = plan({
       items: [
         item('a', '2026-09-16T08:00:00', null),
@@ -1080,6 +1102,7 @@ describe('buildToolView plobi_secretary_ask plan_day (WP-PLAN-DAY-CARD, 裁定 3
 
   it('flags an ok=false plan as error and does NOT invent a clock in the subtitle', () => {
     setRuntimeI18nLocale('zh')
+
     const view = buildToolView(
       part({
         args: { intent: 'plan_day' },
@@ -1109,6 +1132,7 @@ describe('buildToolView plobi_secretary_ask plan_day (WP-PLAN-DAY-CARD, 裁定 3
       }),
       ''
     )
+
     expect(refresh.title).toBe('Asked agenda')
 
     const query = buildToolView(
@@ -1119,6 +1143,7 @@ describe('buildToolView plobi_secretary_ask plan_day (WP-PLAN-DAY-CARD, 裁定 3
       }),
       ''
     )
+
     expect(query.title).toBe('Today · 0')
 
     const created = buildToolView(
@@ -1134,6 +1159,7 @@ describe('buildToolView plobi_secretary_ask plan_day (WP-PLAN-DAY-CARD, 裁定 3
       }),
       ''
     )
+
     expect(created.title).toBe('Logged')
 
     const projects = buildToolView(
@@ -1144,6 +1170,7 @@ describe('buildToolView plobi_secretary_ask plan_day (WP-PLAN-DAY-CARD, 裁定 3
       }),
       ''
     )
+
     expect(projects.title).toBe('Projects · 0')
   })
 })
@@ -1168,6 +1195,7 @@ describe('buildToolView plobi_secretary_ask mutate_agenda cancel_matching (WP-CA
 
   it('pending says 取消课表中, not Asked 首席', () => {
     setRuntimeI18nLocale('zh')
+
     const view = buildToolView(
       part({
         args: { intent: 'mutate_agenda', action: 'cancel_matching', from_date: '2026-09-15' },
@@ -1185,6 +1213,7 @@ describe('buildToolView plobi_secretary_ask mutate_agenda cancel_matching (WP-CA
 
   it('titles 已取消课表 · N 节 using the backend cancelled count', () => {
     setRuntimeI18nLocale('zh')
+
     const view = cancelMatching({
       cancelled: 3,
       sample: [{ title: '高数课' }, { title: '线代' }, { title: '英语' }]
@@ -1196,6 +1225,7 @@ describe('buildToolView plobi_secretary_ask mutate_agenda cancel_matching (WP-CA
 
   it('truncates sample beyond three rows with +K and accepts a stringified count', () => {
     setRuntimeI18nLocale('zh')
+
     const view = cancelMatching({
       cancelled: '8',
       sample: [{ title: '高数课' }, { title: '线代' }, { title: '英语' }, { title: '大物' }]
@@ -1218,6 +1248,7 @@ describe('buildToolView plobi_secretary_ask mutate_agenda cancel_matching (WP-CA
 
   it('ok=false does NOT invent a 节数 and stays on the error path', () => {
     setRuntimeI18nLocale('zh')
+
     const view = buildToolView(
       part({
         args: { intent: 'mutate_agenda', action: 'cancel_matching', from_date: '2026-09-15' },
@@ -1249,6 +1280,7 @@ describe('buildToolView plobi_secretary_ask mutate_agenda cancel_matching (WP-CA
       }),
       ''
     )
+
     expect(created.title).toBe('Logged')
 
     const refresh = buildToolView(
@@ -1259,6 +1291,7 @@ describe('buildToolView plobi_secretary_ask mutate_agenda cancel_matching (WP-CA
       }),
       ''
     )
+
     expect(refresh.title).toBe('Asked agenda')
 
     const query = buildToolView(
@@ -1269,6 +1302,7 @@ describe('buildToolView plobi_secretary_ask mutate_agenda cancel_matching (WP-CA
       }),
       ''
     )
+
     expect(query.title).toBe('Today · 0')
 
     const plan = buildToolView(
@@ -1286,6 +1320,7 @@ describe('buildToolView plobi_secretary_ask mutate_agenda cancel_matching (WP-CA
       }),
       ''
     )
+
     expect(plan.title).toBe('Planned · 2026-09-16 · 0')
 
     const projects = buildToolView(
@@ -1296,6 +1331,7 @@ describe('buildToolView plobi_secretary_ask mutate_agenda cancel_matching (WP-CA
       }),
       ''
     )
+
     expect(projects.title).toBe('Projects · 0')
   })
 })
@@ -1321,6 +1357,7 @@ describe('buildToolView plobi_checkin_respond proposal card (WP-STUDIO, 裁定 3
 
   it('success reads 待你确认 · 确认 N from confirm_seq and previews two questions', () => {
     setRuntimeI18nLocale('zh')
+
     const view = checkin({
       ok: true,
       card_id: 'c1',
@@ -1341,6 +1378,7 @@ describe('buildToolView plobi_checkin_respond proposal card (WP-STUDIO, 裁定 3
 
   it('accepts a bare string question list and the short tool name', () => {
     setRuntimeI18nLocale('zh')
+
     const view = buildToolView(
       part({
         args: { user_text: '别中午排会' },

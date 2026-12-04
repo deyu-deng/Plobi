@@ -30,10 +30,12 @@ export interface AnchorTarget {
  */
 export function findAnchor(container: HTMLElement, anchor: string): AnchorTarget | null {
   const key = anchor.trim()
-  if (!key) return null
+
+  if (!key) {return null}
 
   // ① 精确 id：HTML 锚点（`id="ch1"`）与 slug id（`id="h-1-发展历程"`）都落在这。
   const direct = container.querySelector<HTMLElement>(`[id="${cssEscape(key)}"]`)
+
   if (direct) {
     return { id: direct.id, headingId: nearestHeadingId(container, direct) }
   }
@@ -41,6 +43,7 @@ export function findAnchor(container: HTMLElement, anchor: string): AnchorTarget
   // ② slug 那套：Obsidian 的 `[[#标题文字]]` 是按标题文字找的，我们把标题文字
   //  规成 slug 再找——与 `parseOutline` 用的是同一个 slug 函数。
   const bySlug = container.querySelector<HTMLElement>(`[id="${cssEscape(`h-${outlineSlug(key)}`)}"]`)
+
   if (bySlug) {
     return { id: bySlug.id, headingId: bySlug.id }
   }
@@ -58,13 +61,14 @@ export function nearestHeadingId(container: HTMLElement, element: HTMLElement): 
   let node: HTMLElement | null = element
 
   while (node && node !== container) {
-    if (/^h[1-6]$/.test(node.tagName) && node.id) return node.id
+    if (/^h[1-6]$/.test(node.tagName) && node.id) {return node.id}
     node = node.previousElementSibling as HTMLElement | null
   }
 
   node = element.nextElementSibling as HTMLElement | null
+
   while (node) {
-    if (/^h[1-6]$/.test(node.tagName) && node.id) return node.id
+    if (/^h[1-6]$/.test(node.tagName) && node.id) {return node.id}
     node = node.nextElementSibling as HTMLElement | null
   }
 
@@ -74,6 +78,8 @@ export function nearestHeadingId(container: HTMLElement, element: HTMLElement): 
 /** CSS 选择器里转义 id 里的特殊字符（标题文字可能带点、括号、空格）。 */
 function cssEscape(value: string): string {
   const cssApi = (globalThis as { CSS?: { escape?: (v: string) => string } }).CSS
-  if (cssApi?.escape) return cssApi.escape(value)
+
+  if (cssApi?.escape) {return cssApi.escape(value)}
+
   return value.replace(/["\\]/g, '\\$&')
 }

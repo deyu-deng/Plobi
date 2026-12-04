@@ -79,10 +79,12 @@ export function BrowserTabPanel({ labels }: { labels: BrowserTabLabels }) {
       setLoading(true)
       setError(null)
     }
+
     const onStop = () => {
       setLoading(false)
       refreshNavigation()
     }
+
     const onNavigate = (event: Event) => {
       const url = (event as Event & { url?: string }).url
 
@@ -93,8 +95,10 @@ export function BrowserTabPanel({ labels }: { labels: BrowserTabLabels }) {
 
       refreshNavigation()
     }
+
     const onFail = (event: Event) => {
       const detail = event as Event & { errorCode?: number; isMainFrame?: boolean }
+
       // -3 is ERR_ABORTED — a superseded navigation, not a page failure.
       if (detail.isMainFrame !== false && detail.errorCode !== -3) {
         setError(labels.loadFailed)

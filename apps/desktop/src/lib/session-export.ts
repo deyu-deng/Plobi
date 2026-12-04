@@ -1,7 +1,7 @@
+import { translateNow } from '@/i18n'
 import { sessionScopeKey } from '@/lib/session-agent'
 import type { SessionInfo } from '@/plobi'
 import { getSessionMessages } from '@/plobi'
-import { translateNow } from '@/i18n'
 import { notify, notifyError } from '@/store/notifications'
 
 interface ExportSessionParams {

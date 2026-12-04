@@ -109,6 +109,7 @@ export function StatusbarControls({
   const registry = useSlotRegistry()
   const railSlots = useMemo(() => railFooterSlotMap(registry), [registry])
   const allItems = useMemo(() => [...dockTools, ...leftItems, ...items], [dockTools, items, leftItems])
+
   // 声明里排了这一格、状态栏管道却没给读数（插件刚贡献上来的那一格就是这样）⇒ 按声明
   // 造一枚最小项：图标与文案取声明，点开去哪取声明的 route。管道给了的（会话、网关、
   // 日程那些带读数与点击闭包的）一律以管道为准，这里是**只补缺口**。
@@ -134,6 +135,7 @@ export function StatusbarControls({
         }
       })
   }, [allItems, railSlots, t])
+
   const dockSource = useMemo(() => [...allItems, ...declaredItems], [allItems, declaredItems])
 
   if (dock) {

@@ -9,9 +9,11 @@ export function shouldShowTimeGap(previous?: Date, current?: Date): boolean {
   if (!current || Number.isNaN(current.getTime())) {
     return false
   }
+
   if (!previous || Number.isNaN(previous.getTime())) {
     return true
   }
+
   return current.getTime() - previous.getTime() >= TIME_GAP_MS
 }
 
@@ -23,10 +25,12 @@ export function formatThreadTimeGap(current: Date | undefined, now = new Date())
   if (!current || Number.isNaN(current.getTime())) {
     return ''
   }
+
   const sameDay =
     current.getFullYear() === now.getFullYear() &&
     current.getMonth() === now.getMonth() &&
     current.getDate() === now.getDate()
+
   const sameYear = current.getFullYear() === now.getFullYear()
 
   const options: Intl.DateTimeFormatOptions = sameDay
@@ -42,6 +46,7 @@ export const ThreadTimeSeparator: FC<{ index: number }> = ({ index }) => {
   const previous = useAuiState(
     s => (s.thread.messages[index - 1] as { createdAt?: Date } | undefined)?.createdAt,
   )
+
   const current = useAuiState(
     s => (s.thread.messages[index] as { createdAt?: Date } | undefined)?.createdAt,
   )

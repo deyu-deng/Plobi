@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 
-import { getStatus } from '@/plobi'
 import { evaluateRuntimeReadiness, type RuntimeReadinessResult } from '@/lib/runtime-readiness'
+import { getStatus } from '@/plobi'
 import type { StatusResponse } from '@/types/plobi'
 
 const REFRESH_MS = 15_000

@@ -143,6 +143,7 @@ describe('MagpieUpdateBlock', () => {
   // 文件大小推真实进度，这里就该如实显示到百分比和阶段。
   it('follows the phases the main process reports while applying', async () => {
     const listeners: ((progress: unknown) => void)[] = []
+
     let finish: (value: unknown) => void = () => {}
 
     ;(window as { plobiDesktop?: unknown }).plobiDesktop = {

@@ -346,8 +346,8 @@ function verifyPlobiCli(
 
 
 export {
-  bezelRuntimeImportProbe,
   bezelProbeVerdict,
+  bezelRuntimeImportProbe,
   canImportBezelCli,
   canImportPlobiCli,
   plobiProbeVerdict,

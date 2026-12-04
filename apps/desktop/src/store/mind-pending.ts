@@ -73,6 +73,7 @@ async function call(path: string, method?: 'POST'): Promise<MindPendingState> {
 export async function refreshMindPending(): Promise<MindPendingState> {
   try {
     let state = await call('/api/memory/pending')
+
     // 过期纸先归档再清掉（后端 prune 会先抄一份），否则它们会在角标/面板上冒充"等你点头"。
     // 只在真有过期时调一次，失败不影响主流程（下一轮再试）。
     if ((state.expired_count ?? 0) > 0) {
@@ -82,11 +83,14 @@ export async function refreshMindPending(): Promise<MindPendingState> {
         // 清不动就照实显示（过期那条仍会带 expired 标）
       }
     }
+
     $mindPending.set({ ...EMPTY, ...state })
+
     return state
   } catch {
     // 读不到就当没有：这一颗角标不该因为后端一时不在线而变成谎话
     $mindPending.set(EMPTY)
+
     return EMPTY
   }
 }
@@ -94,6 +98,7 @@ export async function refreshMindPending(): Promise<MindPendingState> {
 export async function actOnMindPending(id: string, verb: 'approve' | 'reject'): Promise<MindPendingState> {
   const state = await call(`/api/memory/pending/${encodeURIComponent(id)}/${verb}`, 'POST')
   $mindPending.set({ ...EMPTY, ...state })
+
   return state
 }
 
@@ -104,7 +109,9 @@ export async function commentOnMindPending(id: string, comment: string): Promise
     method: 'POST',
     path: `/api/memory/pending/${encodeURIComponent(id)}/comment`
   })
+
   $mindPending.set({ ...EMPTY, ...state })
+
   return state
 }
 

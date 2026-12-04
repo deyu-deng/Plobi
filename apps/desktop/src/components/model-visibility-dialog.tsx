@@ -6,11 +6,11 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { GlyphSpinner } from '@/components/ui/glyph-spinner'
 import { Switch } from '@/components/ui/switch'
-import type { PlobiGateway } from '@/plobi'
-import { getGlobalModelOptions } from '@/plobi'
 import { useI18n } from '@/i18n'
 import { displayModelName, modelDisplayParts } from '@/lib/model-status-label'
 import { normalize } from '@/lib/text'
+import type { PlobiGateway } from '@/plobi'
+import { getGlobalModelOptions } from '@/plobi'
 import {
   $visibleModels,
   collapseModelFamilies,

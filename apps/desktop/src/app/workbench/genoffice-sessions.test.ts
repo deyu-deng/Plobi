@@ -23,6 +23,7 @@ describe('genoffice close handlers', () => {
     const unregister = registerGenOfficeCloseHandler('/tmp/bad.xlsx', async () => {
       throw new Error('gone')
     })
+
     await expect(requestGenOfficeClose('/tmp/bad.xlsx')).resolves.toBe(true)
     unregister()
   })

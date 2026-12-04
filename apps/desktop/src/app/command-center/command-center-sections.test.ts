@@ -12,8 +12,6 @@
  */
 import { describe, expect, it } from 'vitest'
 
-import { zh } from '@/i18n/zh'
-
 import { createSlotRegistry, sectionsFor, type SlotContribution } from '../shell/slot-registry'
 
 /** 插件加的一段（声明式：插件**不在界面上执行代码**）。 */

@@ -121,6 +121,7 @@ export function ArchivePreview({
         }
 
         let total = 0
+
         const unzipped = unzipSync(bytes, {
           filter: file => {
             if (file.originalSize > MAX_ENTRY_BYTES) {

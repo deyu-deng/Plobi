@@ -1,18 +1,21 @@
-import { sessionScopeKey } from '@/lib/session-agent'
 import type { MutableRefObject } from 'react'
 import { useCallback, useRef } from 'react'
 import type { NavigateFunction } from 'react-router-dom'
 
-import { deleteSession, getSessionMessages, setSessionArchived } from '@/plobi'
 import { useI18n } from '@/i18n'
 import { preserveLocalAssistantErrors, toChatMessages } from '@/lib/chat-messages'
+import { sessionScopeKey } from '@/lib/session-agent'
 import { setSessionApproval, setSessionYolo } from '@/lib/yolo-session'
+import { deleteSession, getSessionMessages, setSessionArchived } from '@/plobi'
 import { clearQueuedPrompts } from '@/store/composer-queue'
 import { $pinnedSessionIds } from '@/store/layout'
+import { getModelPreset } from '@/store/model-presets'
 import { clearNotifications, notify, notifyError } from '@/store/notifications'
-import { $scopeAgent, $newChatProfile, ensureGatewayProfile, normalizeProfileKey } from '@/store/scope'
 import { resolveNewSessionCwd, tombstoneSessions, untombstoneSessions } from '@/store/projects'
+import { $newChatProfile, $scopeAgent, ensureGatewayProfile, normalizeProfileKey } from '@/store/scope'
 import {
+  $approvalMode,
+  $approvalModePending,
   $currentCwd,
   $currentFastMode,
   $currentModel,
@@ -20,8 +23,6 @@ import {
   $currentReasoningEffort,
   $messages,
   $sessions,
-  $approvalMode,
-  $approvalModePending,
   $yoloActive,
   sessionPinId,
   setActiveSessionId,
@@ -45,7 +46,6 @@ import {
   setYoloActive,
   workspaceCwdForNewSession
 } from '@/store/session'
-import { getModelPreset } from '@/store/model-presets'
 import { broadcastSessionsChanged } from '@/store/session-sync'
 import { isWatchWindow } from '@/store/windows'
 import type { SessionCreateResponse, SessionResumeResponse, UsageStats } from '@/types/plobi'
@@ -222,12 +222,14 @@ export function useSessionActions({
           // "Untitled session" until the turn persists and auto-title runs. The
           // server later returns its own preview/title and supersedes this.
           upsertOptimisticSession(created, stored, null, preview?.trim() || null)
+
           // 指挥/首席 secretary shells must not jump to `/:sessionId` — that route no
           // longer hosts chat (WP-E), so shellLevel goes null and the center
           // bounces home mid-send (首席 first-message bug).
           if (shouldSyncSessionUrl(pathnameFromRouteToken(startingRouteToken))) {
             navigate(sessionRoute(stored), { replace: true })
           }
+
           // Other windows (e.g. the main window when this is the pop-out) can't
           // see this session until they re-pull the shared list.
           broadcastSessionsChanged()
@@ -715,6 +717,7 @@ export function useSessionActions({
         )
         setSelectedStoredSessionId(routedSessionId)
         selectedStoredSessionIdRef.current = routedSessionId
+
         if (shouldSyncSessionUrl(pathnameFromRouteToken(getRouteToken()))) {
           navigate(sessionRoute(routedSessionId))
         }
@@ -882,6 +885,7 @@ export function useSessionActions({
           }
 
           setMessages(previousMessages)
+
           if (shouldSyncSessionUrl(pathnameFromRouteToken(getRouteToken()))) {
             navigate(sessionRoute(storedSessionId), { replace: true })
           }

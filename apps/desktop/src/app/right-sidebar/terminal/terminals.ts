@@ -309,6 +309,7 @@ export function cycleTerminal(direction: 1 | -1): void {
   }
 
   const activeId = $activeTerminalId.get()
+
   const current = Math.max(
     0,
     list.findIndex(term => term.id === activeId)

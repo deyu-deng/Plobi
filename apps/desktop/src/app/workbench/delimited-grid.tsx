@@ -122,6 +122,7 @@ export function DelimitedGrid({
     const nextRows = next.map(row =>
       Array.from({ length: columnCount }, (_, column) => String(row[`c${column}`] ?? ''))
     )
+
     const nextLengths = nextRows.map((cells, index) => {
       let lastFilled = -1
 
@@ -133,6 +134,7 @@ export function DelimitedGrid({
 
       return Math.max(rowLengths[index] ?? 0, lastFilled + 1)
     })
+
     const serialized = serializeDelimited(nextRows, nextLengths, dialect.current)
 
     emitted.current = serialized

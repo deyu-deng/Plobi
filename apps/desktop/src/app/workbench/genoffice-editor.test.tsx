@@ -56,6 +56,7 @@ describe('GenOfficeFileEditor', () => {
     const { container } = render(
       <GenOfficeFileEditor kind="sheets" labels={labels} path="D:/work/文献汇总表.xlsx" />
     )
+
     const webview = await waitFor(() => {
       const found = container.querySelector('webview')
       expect(found).toBeTruthy()
@@ -79,6 +80,7 @@ describe('GenOfficeFileEditor', () => {
     const { container } = render(
       <GenOfficeFileEditor kind="word" labels={labels} path="D:/work/report.docx" />
     )
+
     const webview = await waitFor(() => {
       const found = container.querySelector('webview')
       expect(found).toBeTruthy()

@@ -1,39 +1,39 @@
 ﻿import { useStore } from '@nanostores/react'
-import { useLocation } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import type * as React from 'react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useLocation } from 'react-router-dom'
 
+import { putAgentToolPrefs } from '@/app/console/api'
+import { $consoleAgents, $consoleL1Agent } from '@/app/console/store/agents'
 import { ArchiveSkillConfirmDialog } from '@/app/learning/archive-skill-confirm-dialog'
+import type { RosterAgent } from '@/app/settings/agent-model-overrides'
 import { CodeEditor } from '@/components/chat/code-editor'
 import { PageLoader } from '@/components/page-loader'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { CountSkeleton } from '@/components/ui/skeleton'
-import {
-  editLearningNode,
-  getGlobalMcpServers,
-  getLearningNode,
-  getSkills as getSkillsGlobal,
-  getSkillsForAgent,
-  getToolsets as getToolsetsGlobal,
-  getToolsetsForAgent,
-  getUsageAnalytics,
-  type PlobiGateway,
-  toggleSkill as toggleSkillGlobal,
-  toggleSkillForAgent,
-  toggleToolset as toggleToolsetGlobal,
-  toggleToolsetForAgent
-} from '@/plobi'
-import { $consoleAgents, $consoleL1Agent } from '@/app/console/store/agents'
-import type { RosterAgent } from '@/app/settings/agent-model-overrides'
-import { putAgentToolPrefs } from '@/app/console/api'
 import { Switch } from '@/components/ui/switch'
 import { useI18n } from '@/i18n'
 import { isDesktopToolsetVisible } from '@/lib/desktop-toolsets'
 import { compactNumber } from '@/lib/format'
 import { queryClient, writeCache } from '@/lib/query-client'
 import { normalize } from '@/lib/text'
+import {
+  editLearningNode,
+  getGlobalMcpServers,
+  getLearningNode,
+  getSkillsForAgent,
+  getSkills as getSkillsGlobal,
+  getToolsetsForAgent,
+  getToolsets as getToolsetsGlobal,
+  getUsageAnalytics,
+  type PlobiGateway,
+  toggleSkillForAgent,
+  toggleSkill as toggleSkillGlobal,
+  toggleToolsetForAgent,
+  toggleToolset as toggleToolsetGlobal
+} from '@/plobi'
 import { $gateway } from '@/store/gateway'
 import { notify, notifyError } from '@/store/notifications'
 import { $scopeAgent, normalizeProfileKey } from '@/store/scope'
@@ -61,10 +61,10 @@ import { asText, includesQuery, prettyName, toolNames, toolsetDisplayLabel } fro
 import { ToolsetConfigPanel } from '../settings/toolset-config-panel'
 import type { SetStatusbarItemGroup } from '../shell/statusbar-controls'
 
-import { VirtuososTab } from './virtuosos-tab'
 import { SkillsHub } from './hub'
 import { McpTab } from './mcp-tab'
 import { $skillsSortDesc, $toolsetsSortDesc } from './store'
+import { VirtuososTab } from './virtuosos-tab'
 
 export const SKILLS_MODES = ['skills', 'toolsets', 'mcp', 'hub', 'virtuosos'] as const
 export type SkillsMode = (typeof SKILLS_MODES)[number]
@@ -226,6 +226,7 @@ export function SkillsView({
   const [routeMode, setRouteMode] = useRouteEnumParam('tab', SKILLS_MODES, 'skills')
   const [localMode, setLocalMode] = useState<SkillsMode>('skills')
   const mode = controlledMode ?? (embedded ? localMode : routeMode)
+
   const setMode = useCallback(
     (next: SkillsMode) => {
       if (onModeChange) {
@@ -247,6 +248,7 @@ export function SkillsView({
   // 键是**名册 id**，不是 profile 家名——profile 是裁 42 / ADR-0013 要拆掉的
   // 概念，产品面上不该再出现（用户 10-31：「不要让 profile 的概念回归」）。
   const { search } = useLocation()
+
   const scopedAgentId = useMemo(() => {
     const value = new URLSearchParams(search).get('agent')?.trim()
 
@@ -286,6 +288,7 @@ export function SkillsView({
     enabled: Boolean(scopedAgentId),
     staleTime: 0
   })
+
   const { data: globalToolsetsForScope } = useQuery({
     queryKey: ['capabilities-global-toolsets'],
     queryFn: getToolsetsGlobal,
@@ -297,6 +300,7 @@ export function SkillsView({
     () => new Set((globalSkillsForScope ?? []).filter(row => !row.enabled).map(row => row.name)),
     [globalSkillsForScope]
   )
+
   const globallyOffToolsets = useMemo(
     () => new Set((globalToolsetsForScope ?? []).filter(row => !row.enabled).map(row => row.name)),
     [globalToolsetsForScope]
@@ -307,15 +311,18 @@ export function SkillsView({
     () => (scopedAgentId ? getSkillsForAgent(scopedAgentId) : getSkillsGlobal()),
     [scopedAgentId]
   )
+
   const getToolsets = useCallback(
     () => (scopedAgentId ? getToolsetsForAgent(scopedAgentId) : getToolsetsGlobal()),
     [scopedAgentId]
   )
+
   const toggleSkill = useCallback(
     (name: string, enabled: boolean) =>
       scopedAgentId ? toggleSkillForAgent(scopedAgentId, name, enabled) : toggleSkillGlobal(name, enabled),
     [scopedAgentId]
   )
+
   const toggleToolset = useCallback(
     (name: string, enabled: boolean) =>
       scopedAgentId ? toggleToolsetForAgent(scopedAgentId, name, enabled) : toggleToolsetGlobal(name, enabled),
@@ -688,11 +695,10 @@ export function SkillsView({
     <PageSearchShell
       {...props}
       activeTab={mode}
-      // 表头只写 Agent 名（用户 11-05）。设置里嵌进去的那一份是全局真源，不传。
-      pageTitle={embedded ? undefined : scopedAgent?.name}
-      showBack={!embedded}
       onSearchChange={setQuery}
       onTabChange={id => setMode(id as (typeof SKILLS_MODES)[number])}
+      // 表头只写 Agent 名（用户 11-05）。设置里嵌进去的那一份是全局真源，不传。
+      pageTitle={embedded ? undefined : scopedAgent?.name}
       // MCP manages a handful of entries with the editor right there —
       // searching it is noise. 名手那一格只有四行，搜它也是噪声。
       searchHidden={mode === 'mcp' || mode === 'virtuosos'}
@@ -705,6 +711,7 @@ export function SkillsView({
             : t.skills.searchToolsets
       }
       searchValue={query}
+      showBack={!embedded}
       // 嵌在设置里时这一排整个不画：四张表改由左导航那四枚子项选（与 Providers
       // 下面那三枚同一形状），顶部只留同款那一栏搜索。
       tabs={
@@ -906,7 +913,7 @@ function AgentMcpTab({ agent }: { agent: RosterAgent }) {
   }
 
   if (names.length === 0) {
-    return <PanelEmpty icon="info" title={m.emptyTitle} description={m.emptyDesc} />
+    return <PanelEmpty description={m.emptyDesc} icon="info" title={m.emptyTitle} />
   }
 
   return (

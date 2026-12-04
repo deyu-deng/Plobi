@@ -46,6 +46,7 @@ export function installZoomReassertOnWindowEvents(win, reassert) {
       if (win.isDestroyed?.()) {
         return
       }
+
       reassert()
     })
   }

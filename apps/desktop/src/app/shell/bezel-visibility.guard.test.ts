@@ -1,8 +1,8 @@
-import { describe, expect, it } from 'vitest'
-
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+
+import { describe, expect, it } from 'vitest'
 
 import { TRANSLATIONS } from '@/i18n/catalog'
 
@@ -64,6 +64,7 @@ function stringLiterals(source: string): StringLiteral[] {
       while (index < source.length && source[index] !== '\n') {
         index += 1
       }
+
       continue
     }
 
@@ -76,6 +77,7 @@ function stringLiterals(source: string): StringLiteral[] {
       }
 
       index += 2
+
       continue
     }
 
@@ -91,6 +93,7 @@ function stringLiterals(source: string): StringLiteral[] {
         if (source[index] === '\\') {
           text += source[index] + (source[index + 1] ?? '')
           index += 2
+
           continue
         }
 
@@ -104,6 +107,7 @@ function stringLiterals(source: string): StringLiteral[] {
 
       found.push({ start, text })
       index += 1
+
       continue
     }
 

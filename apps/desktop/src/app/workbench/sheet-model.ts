@@ -28,10 +28,13 @@ export function readSheetModel(bytes: Uint8Array, sheetName?: string): SheetMode
   }
 
   const sheet = workbook.Sheets[activeName]
+
   const matrix = sheet
     ? (XLSX.utils.sheet_to_json(sheet, { defval: '', header: 1, raw: false }) as unknown[][])
     : []
+
   const truncated = matrix.length > SHEET_MAX_ROWS || matrix.some(row => row.length > SHEET_MAX_COLS)
+
   const rows = matrix.slice(0, SHEET_MAX_ROWS).map(row =>
     row.slice(0, SHEET_MAX_COLS).map(value => String(value ?? ''))
   )

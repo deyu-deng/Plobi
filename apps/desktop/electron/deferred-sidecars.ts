@@ -422,12 +422,15 @@ function spawnFaultOf(message: string): SpawnFault {
   if (/is reserved [—-] it collides with/i.test(message)) {
     return 'reserved-name'
   }
+
   if (/argument command: invalid choice/i.test(message)) {
     return 'unusable-name'
   }
+
   if (/does not exist\. Create it with:/i.test(message)) {
     return 'missing-profile'
   }
+
   return 'transient'
 }
 
@@ -588,6 +591,7 @@ function createSidecarRespawnPlan({
     /** 还要再试就返回这次的间隔；到顶了就返回 autoRetry=false，调用方只报一句人话，不再排定时器。 */
     fail(): { attempt: number; autoRetry: boolean; delayMs: number } {
       attempt += 1
+
       return { attempt, autoRetry: attempt <= maxAutoRetries, delayMs: Math.min(maxDelayMs, baseDelayMs * 2 ** (attempt - 1)) }
     }
   }
@@ -595,21 +599,21 @@ function createSidecarRespawnPlan({
 
 export {
   createBackendRespawnGuard,
-  createSidecarRespawnPlan,
   createDeferredSubsystemLedger,
+  createSidecarRespawnPlan,
   DEFERRED_SUBSYSTEMS,
   DEFERRED_SUFFIX,
+  deferredDetail,
+  definitionFor,
+  isMissingProfileFailure,
+  missingProfileDetail,
   PROFILE_BACKEND_ENABLE_HINT,
   PROFILE_BACKEND_ID_PREFIX,
+  profileBackendRowId,
   RED_SUFFIX,
   RESPAWN_BASE_DELAY_MS,
   RESPAWN_MAX_AUTO_RETRIES,
   RESPAWN_MAX_DELAY_MS,
   RESPAWN_PERMANENT_HOLD_MS,
-  deferredDetail,
-  definitionFor,
-  isMissingProfileFailure,
-  missingProfileDetail,
-  profileBackendRowId,
   spawnFaultOf
 }

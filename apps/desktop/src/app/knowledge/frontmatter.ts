@@ -25,7 +25,7 @@ const LIST_ITEM = /^\s*-\s+(.*)$/
 function normalizeValue(raw: string): string {
   const trimmed = raw.trim()
 
-  if (!trimmed.startsWith('[')) return trimmed.replace(/^['"]|['"]$/g, '')
+  if (!trimmed.startsWith('[')) {return trimmed.replace(/^['"]|['"]$/g, '')}
 
   return trimmed
     .replace(/^\[/, '')
@@ -38,18 +38,18 @@ function normalizeValue(raw: string): string {
 
 /** 解析一篇笔记的 frontmatter；没有就返回空数组。 */
 export function parseFrontmatter(text: string): FrontmatterEntry[] {
-  if (!text.startsWith('---')) return []
+  if (!text.startsWith('---')) {return []}
 
   const end = text.indexOf('\n---', 3)
 
-  if (end < 0) return []
+  if (end < 0) {return []}
 
   const block = text.slice(3, end)
   const out: FrontmatterEntry[] = []
   let current: FrontmatterEntry | null = null
 
   for (const line of block.split(/\r?\n/)) {
-    if (!line.trim()) continue
+    if (!line.trim()) {continue}
 
     const item = LIST_ITEM.exec(line)
 
@@ -57,12 +57,13 @@ export function parseFrontmatter(text: string): FrontmatterEntry[] {
       const value = item[1].trim()
 
       current.value = current.value ? `${current.value}、${value}` : value
+
       continue
     }
 
     const pair = KEY_LINE.exec(line)
 
-    if (!pair) continue
+    if (!pair) {continue}
 
     current = { key: pair[1].trim(), value: normalizeValue(pair[2] ?? '') }
     out.push(current)

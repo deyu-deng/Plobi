@@ -1,7 +1,6 @@
 import { type MutableRefObject, useCallback } from 'react'
 
 import type { SubmitOutcome } from '@/app/chat/composer/types'
-import { getProfiles } from '@/plobi'
 import type { Translations } from '@/i18n'
 import { type ChatMessage } from '@/lib/chat-messages'
 import { parseCommandDispatch, parseSlashCommand, sessionTitle } from '@/lib/chat-runtime'
@@ -14,12 +13,13 @@ import {
   resolveDesktopCommand
 } from '@/lib/desktop-slash-commands'
 import { setSessionYolo } from '@/lib/yolo-session'
+import { getProfiles } from '@/plobi'
 import { openCommandPalettePage } from '@/store/command-palette'
 import { type ComposerAttachment, setComposerDraft } from '@/store/composer'
 import { notify, notifyError } from '@/store/notifications'
 import { setPetScale } from '@/store/pet-gallery'
 import { $petGenInput, openPetGenerate } from '@/store/pet-generate'
-import { $scopeAgent, $newChatProfile, ensureGatewayProfile, normalizeProfileKey } from '@/store/scope'
+import { $newChatProfile, $scopeAgent, ensureGatewayProfile, normalizeProfileKey } from '@/store/scope'
 import {
   $connection,
   $sessions,

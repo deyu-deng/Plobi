@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+
 import { setPetActivity } from '../../store/pet'
 import { type GatewayRequest, setPetScale } from '../../store/pet-gallery'
 import {

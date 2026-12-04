@@ -760,6 +760,7 @@ function mutateHeadline(
     // 「取消课表中」 instead of the single-event 「记日程中」 — they're
     // different surface moods and shouldn't share a phrase.
     const pendingAction = firstStringField(args, ['action'])
+
     if (pendingAction === 'cancel_matching') {
       return { title: translateNow('assistant.tool.mutate.cancelMatching.pending') }
     }
@@ -806,12 +807,15 @@ const CANCEL_MATCHING_PREVIEW_ROWS = 3
 
 function cancelMatchingCount(result: Record<string, unknown>): number {
   const value = result.cancelled
+
   if (typeof value === 'number' && Number.isFinite(value)) {
     return value
   }
+
   // The backend may serialise the count as a string — accept it only when well-formed.
   if (typeof value === 'string' && value.trim() !== '') {
     const parsed = Number(value)
+
     if (Number.isFinite(parsed)) {
       return parsed
     }
@@ -834,6 +838,7 @@ function cancelMatchingSubtitleLine(result: Record<string, unknown>): string {
   const count = cancelMatchingCount(result)
   const fromDate = cancelMatchingFromDate(result)
   const sample = agendaRows(result.sample).slice(0, CANCEL_MATCHING_PREVIEW_ROWS)
+
   const sampleOverflow = agendaRows(result.sample).length > CANCEL_MATCHING_PREVIEW_ROWS
     ? translateNow('assistant.tool.mutate.cancelMatching.more', agendaRows(result.sample).length - CANCEL_MATCHING_PREVIEW_ROWS)
     : ''
@@ -847,6 +852,7 @@ function cancelMatchingSubtitleLine(result: Record<string, unknown>): string {
     .map(row => agendaRowTitle(row))
     .filter(Boolean)
     .join(' / ')
+
   const fromPart = fromDate ? translateNow('assistant.tool.mutate.cancelMatching.fromDate', fromDate) : ''
   const headAndOverflow = sampleOverflow ? `${head} ${sampleOverflow}` : head
 
@@ -953,11 +959,14 @@ function querySubtitleLine(result: Record<string, unknown>, args: Record<string,
   const pending = agendaRows(result.pending)
   const rows = range === 'pending' ? pending : events
   const lines = rows.slice(0, QUERY_PREVIEW_ROWS).map(agendaRowLine).filter(Boolean)
+
   const overflow =
     rows.length > QUERY_PREVIEW_ROWS ? translateNow('assistant.tool.query.more', rows.length - QUERY_PREVIEW_ROWS) : ''
+
   const body = lines.length
     ? [lines.join(' / '), overflow].filter(Boolean).join(' ')
     : translateNow('assistant.tool.query.empty')
+
   const pendingTail =
     range !== 'pending' && pending.length
       ? translateNow('assistant.tool.query.pendingTail', pending.length)
@@ -981,13 +990,16 @@ function decideHeadline(
   }
 
   const decision = firstStringField(result, ['decision']) || firstStringField(args, ['decision']) || 'confirm'
+
   const verb =
     decision === 'dismiss'
       ? result.deleted === true
         ? translateNow('assistant.tool.decide.removed')
         : translateNow('assistant.tool.decide.dismissed')
       : translateNow('assistant.tool.decide.confirmed')
+
   const event = isRecord(result.event) ? result.event : {}
+
   const target = [agendaRowTitle(event), agendaClock(firstStringField(event, ['start_at']) || '')]
     .filter(Boolean)
     .join(' ')
@@ -1022,12 +1034,15 @@ function projectRows(value: unknown): Record<string, unknown>[] {
 
 function projectWeeklyHours(row: Record<string, unknown>): null | number {
   const hours = row.weekly_hours
+
   if (typeof hours === 'number' && Number.isFinite(hours)) {
     return hours
   }
+
   // Some backends serialise numbers as strings — accept only when they're well-formed.
   if (typeof hours === 'string' && hours.trim() !== '') {
     const parsed = Number(hours)
+
     if (Number.isFinite(parsed)) {
       return parsed
     }
@@ -1073,6 +1088,7 @@ function projectSubtitleLine(result: Record<string, unknown>): string {
   }
 
   const head = rows.slice(0, PROJECT_PREVIEW_ROWS).map(projectRowLine).filter(Boolean)
+
   const overflow =
     rows.length > PROJECT_PREVIEW_ROWS ? translateNow('assistant.tool.query.more', rows.length - PROJECT_PREVIEW_ROWS) : ''
 
@@ -1101,6 +1117,7 @@ function planDayDateOf(result: Record<string, unknown>, args: Record<string, unk
 
 function planDayConflictCount(result: Record<string, unknown>): number {
   const count = result.conflict_count
+
   if (typeof count === 'number' && Number.isFinite(count)) {
     return count
   }
@@ -1191,11 +1208,14 @@ function checkinQuestionText(entry: unknown): string {
 
 function checkinConfirmSeq(result: Record<string, unknown>): null | number {
   const value = result.confirm_seq
+
   if (typeof value === 'number' && Number.isFinite(value)) {
     return value
   }
+
   if (typeof value === 'string' && value.trim() !== '') {
     const parsed = Number(value)
+
     if (Number.isFinite(parsed)) {
       return parsed
     }
@@ -1688,9 +1708,11 @@ function toolSubtitle(
     // 裁定 33.5: cancel_matching 副标题另走 bulk 视图。
     if (rawIntent === 'mutate_agenda') {
       const action = firstStringField(argsRecord, ['action']) || firstStringField(resultRecord, ['action'])
+
       if (action === 'cancel_matching') {
         return cancelMatchingSubtitleLine(resultRecord)
       }
+
       return mutateSubtitleLine(resultRecord, argsRecord)
     }
 
@@ -1719,6 +1741,7 @@ function toolSubtitle(
     const intent = secretaryIntentLabel(secretaryField(argsRecord, resultRecord, ['intent']))
     const rawRoute = secretaryField(argsRecord, resultRecord, ['route'])
     const modelHint = secretaryField(argsRecord, resultRecord, ['model'])
+
     const inferredRoute =
       rawRoute ||
       (modelHint.toLowerCase().includes('workbuddy')
@@ -1726,15 +1749,18 @@ function toolSubtitle(
         : modelHint.toLowerCase().includes('fallback')
           ? 'fallback'
           : '')
+
     const route = secretaryRouteLabel(inferredRoute)
     const briefing = firstStringField(resultRecord, ['briefing'])
     const events = secretaryAgendaEvents(resultRecord)
+
     const eventHint =
       part.result !== undefined && intent.includes('refresh')
         ? events.length
           ? `${events.length} event${events.length === 1 ? '' : 's'}`
           : 'no events'
         : ''
+
     const preview = briefing
       ? compactPreview(briefing, 120)
       : eventHint || firstStringField(resultRecord, ['summary', 'message', 'detail'])

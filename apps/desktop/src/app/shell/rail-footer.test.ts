@@ -66,6 +66,7 @@ describe('左栏底栏那一列', () => {
     const registry = createSlotRegistry({
       removed: ['sidebar/bottom/agenda', 'sidebar/bottom/cron', 'sidebar/bottom/gateway-health']
     })
+
     const ids = railFooterSlots(registry).map(slot => slot.id)
 
     expect(ids).not.toContain('agenda')
@@ -89,6 +90,7 @@ describe('左栏底栏那一列', () => {
         slotId: 'sidebar/bottom/notes'
       }]
     })
+
     const slots = railFooterSlots(registry)
     const inserted = slots.find(slot => slot.id === 'notes')
 

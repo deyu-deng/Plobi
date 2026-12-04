@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest'
 
 import {
   buildNoteLinkIndex,
-  findWikiLinkSpans,
   findWikiLinks,
+  findWikiLinkSpans,
   resolveWikiNote
 } from './wikilink'
 
@@ -101,6 +101,7 @@ describe('buildNoteLinkIndex', () => {
       { path: 'a/One.md', title: 'One' },
       { path: 'b/One.md', title: 'One' }
     ])
+
     expect(resolveWikiNote({ target: 'One' } as never, index)?.path).toBe('a/One.md')
   })
 })

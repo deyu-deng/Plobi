@@ -21,16 +21,7 @@ import { currentI18nLocale, useI18n } from '@/i18n'
 import { cn } from '@/lib/utils'
 import type { AgendaAvoidWindow, AgendaEvent } from '@/types/plobi'
 
-import {
-  type RailDay,
-  shiftDateKey,
-  useAgendaRailDay,
-  useAgendaRailWeekCounts,
-  weekKeysOf
-} from './use-agenda-timeline'
-
 import { NowLine, nowMinutesOfDay } from './now-line'
-
 import {
   detailRowsForHeight,
   detailRowsOf,
@@ -43,6 +34,13 @@ import {
   type TimelineBlock,
   type TimelineDay
 } from './timeline-layout'
+import {
+  type RailDay,
+  shiftDateKey,
+  useAgendaRailDay,
+  useAgendaRailWeekCounts,
+  weekKeysOf
+} from './use-agenda-timeline'
 
 function localDateKey(date: Date): string {
   const pad = (value: number) => String(value).padStart(2, '0')
@@ -201,11 +199,13 @@ function DayAxis({
           const leftPx = `calc(${leftPct}% + ${LANE_INSET_PX}px)`
           // 只有带事件源的行才点得开（作息带之类没有行可开）。
           const selectable = Boolean(onSelectEvent && block.source)
+
           const openDetail = () => {
             if (block.source) {
               onSelectEvent?.(block.source)
             }
           }
+
           const onKeyDownDetail = (keyEvent: ReactKeyboardEvent) => {
             if (keyEvent.key === 'Enter' || keyEvent.key === ' ') {
               keyEvent.preventDefault()
@@ -372,19 +372,24 @@ export function Timeline({
     const seenIds = new Set<string>()
     const seenStart = new Set<string>()
     const out: T[] = []
+
     for (const row of rows) {
       if (row.id) {
         if (seenIds.has(row.id)) {
           continue
         }
+
         seenIds.add(row.id)
       } else {
         const key = `${row.start_at}|${row.title ?? ''}`
+
         if (seenStart.has(key)) {
           continue
         }
+
         seenStart.add(key)
       }
+
       out.push(row)
     }
 
@@ -415,8 +420,8 @@ export function Timeline({
   return (
     <div className="flex flex-col gap-3 px-1">
       <WeekStrip
-        onShiftWeek={delta => setSelected(current => shiftDateKey(current, delta))}
         onSelect={setSelected}
+        onShiftWeek={delta => setSelected(current => shiftDateKey(current, delta))}
         selected={selected}
         todayKey={todayKey}
         week={week}

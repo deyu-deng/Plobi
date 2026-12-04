@@ -1,7 +1,8 @@
-import { useEffect, useRef } from 'react'
 import { useStore } from '@nanostores/react'
+import { useEffect, useRef } from 'react'
 
 import { $scopeAgent, refreshActiveProfile } from '@/store/scope'
+
 import type { ChatScope } from '../../console/chat/scope'
 
 interface UseProfileScopeSyncOptions {

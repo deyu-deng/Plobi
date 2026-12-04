@@ -45,33 +45,44 @@ export function declaredGatewayApiKey(
   configText: string | null,
   env: NodeJS.ProcessEnv = process.env,
 ): string | null {
-  if (configText === null) return null
+  if (configText === null) {return null}
 
   let inServer = false
+
   for (const raw of configText.split(/\r?\n/)) {
     const line = raw.split('#', 1)[0].replace(/\s+$/, '')
-    if (!line.trim()) continue
+
+    if (!line.trim()) {continue}
+
     if (/^server:\s*$/.test(line)) {
       inServer = true
+
       continue
     }
+
     // A new top-level key closes the `server:` block.
-    if (inServer && /^\S/.test(line)) inServer = false
-    if (!inServer) continue
+    if (inServer && /^\S/.test(line)) {inServer = false}
+
+    if (!inServer) {continue}
 
     const match = /^\s+api_key:\s*(.+?)\s*$/.exec(line)
-    if (!match) continue
+
+    if (!match) {continue}
     // Python: `value.strip("\"'")` -- every leading/trailing quote char, not one.
     const value = match[1].replace(/^["']+|["']+$/g, '').trim()
     // Python: `^\$\{([A-Z0-9_]+):-([^}]*)\}$` -- uppercase-only name, and a
     // default that cannot contain `}`. Anything else is not a placeholder here.
     const placeholder = /^\$\{([A-Z0-9_]+):-([^}]*)\}$/.exec(value)
+
     if (placeholder) {
       const fromEnv = (env[placeholder[1]] || '').trim()
+
       return fromEnv || placeholder[2].trim()
     }
+
     return value
   }
+
   return ''
 }
 
@@ -82,8 +93,10 @@ export function usedGatewayKey(
 ): { value: string; source: string } {
   for (const name of ENV_ORDER) {
     const v = (env[name] || '').trim()
-    if (v) return { value: v, source: `env:${name}` }
+
+    if (v) {return { value: v, source: `env:${name}` }}
   }
+
   return { value: devDefault, source: DEV_DEFAULT_SOURCE_LABEL }
 }
 
@@ -132,6 +145,7 @@ export function reconcileGatewayKey(
   const declaredFp = fingerprintKey(effective)
   const match = declaredFp === usedFp
   const declaredNote = declared ? `declared fp=${declaredFp}` : `declares nothing → default fp=${declaredFp}`
+
   return {
     match,
     usedSource: used.source,

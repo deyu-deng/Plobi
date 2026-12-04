@@ -86,6 +86,7 @@ export function resolveScopedSessions<T extends { agent_id?: null | string; prof
   return {
     sessions: rows.map(row => {
       const profileValue = (row?.profile ?? '').toString().trim()
+
       return { ...row, agent_id: profileValue === 'default' ? '' : profileValue }
     }),
     agentTotals: response.profile_totals ?? response.agent_totals ?? {},

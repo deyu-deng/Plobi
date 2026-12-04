@@ -14,6 +14,7 @@ describe('pmToMarkdown', () => {
         paragraph('下午散步。')
       ]
     })
+
     expect(md).toBe('## 今天\n\n上午写代码。\n\n下午散步。\n')
   })
 
@@ -33,6 +34,7 @@ describe('pmToMarkdown', () => {
         }
       ]
     })
+
     expect(md).toBe('很**重要**也*不错*[走这里](https://example.com)\n')
   })
 
@@ -66,6 +68,7 @@ describe('pmToMarkdown', () => {
         }
       ]
     })
+
     expect(md).toBe('- 甲\n- 乙\n\n1. 一\n2. 二\n\n> 引用一句\n\n```python\nprint(1)\nprint(2)\n```\n')
   })
 
@@ -87,6 +90,7 @@ describe('pmToMarkdown', () => {
         }
       ]
     })
+
     expect(md).toBe('- 外层\n  - 内层\n')
   })
 

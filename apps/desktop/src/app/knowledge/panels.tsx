@@ -118,9 +118,10 @@ export function NotePanels({
     for (const note of notes) {
       map.set(note.path, note.title)
     }
+
     if (graph) {
       for (const [path, title] of Object.entries(graph.titles)) {
-        if (!map.has(path)) map.set(path, title)
+        if (!map.has(path)) {map.set(path, title)}
       }
     }
 
@@ -129,24 +130,25 @@ export function NotePanels({
 
   /** 出链：正文里的 wikilink（解析不上的原样留着，屏上标成「未创建」）。 */
   const outgoing = useMemo(() => {
-    if (!current) return []
+    if (!current) {return []}
 
     const seen = new Set<string>()
     const out: { broken: boolean; label: string; path: string }[] = []
 
     for (const link of findWikiLinks(text)) {
-      if (link.kind !== 'note') continue
+      if (link.kind !== 'note') {continue}
 
       const target = resolveWikiNote(link, linkIndex)
 
       if (target) {
-        if (seen.has(target.path)) continue
+        if (seen.has(target.path)) {continue}
         seen.add(target.path)
         out.push({ broken: false, label: target.title, path: target.path })
+
         continue
       }
 
-      if (seen.has(link.target)) continue
+      if (seen.has(link.target)) {continue}
       seen.add(link.target)
       out.push({ broken: true, label: link.target, path: '' })
     }
@@ -156,7 +158,7 @@ export function NotePanels({
 
   /** 反向链接：谁链到了这一篇。 */
   const backlinks = useMemo(() => {
-    if (!current || !graph) return []
+    if (!current || !graph) {return []}
 
     return (graph.backlinks[current.path] ?? []).map(path => ({
       label: titleOf.get(path) ?? path.split('/').pop() ?? path,

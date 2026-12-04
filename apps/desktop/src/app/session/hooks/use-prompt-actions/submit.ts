@@ -1,11 +1,11 @@
 import { type MutableRefObject, useCallback } from 'react'
 
 import type { SubmitOutcome } from '@/app/chat/composer/types'
-import { PROMPT_SUBMIT_REQUEST_TIMEOUT_MS } from '@/plobi'
 import type { Translations } from '@/i18n'
 import { type ChatMessage, textPart } from '@/lib/chat-messages'
 import { optimisticAttachmentRef } from '@/lib/chat-runtime'
 import { setMutableRef } from '@/lib/mutable-ref'
+import { PROMPT_SUBMIT_REQUEST_TIMEOUT_MS } from '@/plobi'
 import { getBusyInputMode } from '@/store/busy-input-mode'
 import {
   $composerAttachments,
@@ -16,7 +16,7 @@ import {
 import { clearNotifications, notify, notifyError } from '@/store/notifications'
 import { requestDesktopOnboarding } from '@/store/onboarding'
 import { quoteTextFor } from '@/store/quote'
-import { $busy, $messages, $sessionLeaseHolder, setAwaitingResponse, setBusy, setMessages } from '@/store/session'
+import { $busy, $sessionLeaseHolder, setAwaitingResponse, setBusy, setMessages } from '@/store/session'
 
 import type { ClientSessionState, LeaseConflict } from '../../../types'
 
@@ -38,6 +38,7 @@ import {
  */
 function currentAgentName(): string | null {
   const match = /#\/agent\/([^/?#]+)/.exec(window.location.hash)
+
   return match ? decodeURIComponent(match[1]) : null
 }
 
@@ -200,7 +201,9 @@ export function useSubmitPrompt(deps: SubmitPromptDeps) {
       const optimisticQuotes = (options?.replyTo ?? [])
         .map(id => ({ id, text: quoteTextFor(id) ?? '' }))
         .filter(quote => quote.text)
+
       const optimisticRichBody = options?.richBody ?? null
+
       const optimisticMeta =
         optimisticQuotes.length > 0 || optimisticRichBody
           ? { metadata: { custom: { quotes: optimisticQuotes, richBody: optimisticRichBody } } }
@@ -398,6 +401,7 @@ export function useSubmitPrompt(deps: SubmitPromptDeps) {
             session_id: startingStoredSessionId,
             source: 'desktop'
           })
+
           const recoveredId = resumed?.session_id
 
           if (!recoveredId || sessionContextDrifted()) {
@@ -460,7 +464,8 @@ export function useSubmitPrompt(deps: SubmitPromptDeps) {
         // 提前说出来比让用户打完一整段再丢掉好。
         const applyLease = (ack: PromptSubmitAck | null) => {
           const lease = ack?.lease
-          if (!lease) return
+
+          if (!lease) {return}
           const owner = (lease.owner_name || lease.owner || '').trim()
           const holder = lease.held ? { sessionId: liveSessionId, name: owner } : null
           $sessionLeaseHolder.set(holder)

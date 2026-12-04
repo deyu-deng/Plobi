@@ -43,6 +43,7 @@ async function buildIndex(root: string, fsImpl: typeof fs): Promise<WorkspaceInd
   while (stack.length > 0) {
     if (directories >= MAX_DIRECTORIES || entries.length >= MAX_FILES) {
       truncated = true
+
       break
     }
 
@@ -86,6 +87,7 @@ async function buildIndex(root: string, fsImpl: typeof fs): Promise<WorkspaceInd
 
       if (entries.length >= MAX_FILES) {
         truncated = true
+
         break
       }
     }

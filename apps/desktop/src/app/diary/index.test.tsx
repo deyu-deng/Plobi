@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
 import type { ReactElement } from 'react'
+import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { DiaryEntry, DiaryIndex } from './api'
@@ -20,10 +20,12 @@ vi.mock('./api', async importOriginal => ({
   captureDiaryLine: (date: string, line: string) => captureDiaryLine(date, line)
 }))
 
-import { DiaryCaptureOverlay } from './capture-overlay'
-import { DiaryView } from './index'
-import { shiftDay, todayISO } from './api'
 import { $diaryCaptureOpen, openDiaryCapture } from '@/store/diary-capture'
+
+import { shiftDay, todayISO } from './api'
+import { DiaryCaptureOverlay } from './capture-overlay'
+
+import { DiaryView } from './index'
 
 const TODAY = todayISO()
 const EARLIER = shiftDay(TODAY, -3)
@@ -45,6 +47,7 @@ function entryFixture(date: string, text: string): DiaryEntry {
 
 function withProviders(ui: ReactElement) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+
   // 这一页头顶那枚「返回」走 `useNavigate`（用户 11-03：退回去太麻烦），所以渲染时
   // 得有一个 router——生产里它挂在 AppShell 的 Routes 下。
   return render(

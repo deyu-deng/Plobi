@@ -24,6 +24,7 @@ import { followActiveSessionCwd } from '@/store/projects'
 import { clearAllPrompts, setApprovalRequest, setSecretRequest, setSudoRequest } from '@/store/prompts'
 import {
   $currentCwd,
+  setApprovalMode,
   setCurrentBranch,
   setCurrentCwd,
   setCurrentFastMode,
@@ -32,7 +33,6 @@ import {
   setCurrentProvider,
   setCurrentReasoningEffort,
   setCurrentServiceTier,
-  setApprovalMode,
   setCurrentUsage,
   setSessions,
   setTurnStartedAt,
@@ -244,6 +244,7 @@ export function useGatewayEventHandler(deps: GatewayEventDeps) {
         const notice = (event.payload ?? {}) as Record<string, unknown>
         const noticeTitle = typeof notice.title === 'string' ? notice.title : ''
         const noticeBody = typeof notice.body === 'string' ? notice.body : ''
+
         const noticeTarget =
           typeof notice.session_id === 'string' && notice.session_id ? notice.session_id : sessionId
 

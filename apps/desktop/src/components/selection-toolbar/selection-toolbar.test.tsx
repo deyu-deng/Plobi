@@ -172,6 +172,7 @@ describe('SelectionToolbar external', () => {
     onDismiss: () => void
   }) {
     const ref = useRef<HTMLDivElement | null>(null)
+
     const actions: SelectionToolbarAction[] = [
       { id: 'copy', label: '复制', onSelect: ({ text }) => onCopy(text) }
     ]

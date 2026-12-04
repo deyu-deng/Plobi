@@ -11,11 +11,10 @@ import {
   SiVercel
 } from '@icons-pack/react-simple-icons'
 import { useStore } from '@nanostores/react'
-
-import { useStaleAfter } from '@/app/hooks/use-stale-after'
 import { useQuery } from '@tanstack/react-query'
 import { type ComponentType, type SVGProps, useEffect, useMemo, useRef, useState } from 'react'
 
+import { useStaleAfter } from '@/app/hooks/use-stale-after'
 import { type CodeEditorApi } from '@/components/chat/code-editor'
 import { JsonDocumentEditor } from '@/components/chat/json-document-editor'
 import { LogTail } from '@/components/chat/log-tail'
@@ -26,21 +25,21 @@ import { ErrorBanner } from '@/components/ui/error-state'
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import { TextTab } from '@/components/ui/text-tab'
+import { type Translations, useI18n } from '@/i18n'
+import { countEnabledTools, isToolEnabled, toggleToolInServer } from '@/lib/mcp-tool-filter'
+import { cn } from '@/lib/utils'
 import {
   authMcpServer,
   getActionStatus,
   getLogs,
   getMcpCatalog,
-  type PlobiGateway,
   installMcpCatalogEntry,
   type McpCatalogEntry,
   type McpTestResult,
+  type PlobiGateway,
   saveMcpServers,
   testMcpServer
 } from '@/plobi'
-import { type Translations, useI18n } from '@/i18n'
-import { countEnabledTools, isToolEnabled, toggleToolInServer } from '@/lib/mcp-tool-filter'
-import { cn } from '@/lib/utils'
 import { notify, notifyError } from '@/store/notifications'
 import { $scopeAgent, normalizeProfileKey } from '@/store/scope'
 import { $activeSessionId } from '@/store/session'

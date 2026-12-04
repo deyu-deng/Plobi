@@ -51,7 +51,9 @@ test('产品源码一个字都不许提这台机器的盘规', () => {
     if (!entry.endsWith('.ts') || entry.endsWith('.test.ts')) {
       continue
     }
+
     const source = fs.readFileSync(path.join(ELECTRON_DIR, entry), 'utf-8')
+
     for (const needle of forbidden) {
       assert.ok(
         !source.includes(needle),

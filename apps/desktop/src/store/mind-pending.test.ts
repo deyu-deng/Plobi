@@ -4,7 +4,7 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { $mindPending, refreshMindPending, commentOnMindPending } from './mind-pending'
+import { $mindPending, commentOnMindPending, refreshMindPending } from './mind-pending'
 
 const listing = (expired: number, total: number) => ({
   count: total,

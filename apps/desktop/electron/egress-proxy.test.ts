@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { applyDesktopProxy, describeDesktopProxy, desktopProxyConfig, readProxyValues, restoreLoopbackSystemProxy, type DesktopProxyView } from './egress-proxy'
+import { applyDesktopProxy, describeDesktopProxy, desktopProxyConfig, type DesktopProxyView, readProxyValues, restoreLoopbackSystemProxy } from './egress-proxy'
 
 const TAKEN_OVER: DesktopProxyView = {
   bypass: ['localhost', '10.0.0.0/8', 'github.com'],
@@ -40,6 +40,7 @@ test('the desktop is told the table in Chromium form, and a lane that cannot tak
 
 test('a half-read answer falls back to the system rather than to "direct" — and a broken lane never aborts the rest', async () => {
   let calls = 0
+
   const lanes = [
     {
       setProxy: () => {
@@ -48,6 +49,7 @@ test('a half-read answer falls back to the system rather than to "direct" — an
     },
     { setProxy: () => void calls++ }
   ]
+
   const result = await applyDesktopProxy(lanes, TAKEN_OVER)
 
   assert.equal(result.applied, 1, '一档坏了不许带走其余几档')
@@ -70,7 +72,8 @@ function fakeRegistry(raw: string, opts: { throwOnQuery?: boolean } = {}) {
       clear: (names: string[]) => calls.push(`clear:${names.join(',')}`),
       disable: () => calls.push('disable'),
       query: () => {
-        if (opts.throwOnQuery) throw new Error('OSError 5: 拒绝访问')
+        if (opts.throwOnQuery) {throw new Error('OSError 5: 拒绝访问')}
+
         return raw
       }
     }

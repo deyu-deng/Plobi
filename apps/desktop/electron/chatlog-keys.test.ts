@@ -11,8 +11,8 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import test from 'node:test'
+import { fileURLToPath } from 'node:url'
 
 import {
   chatlogConfigDir,
@@ -22,8 +22,8 @@ import {
   keyFingerprint,
   PROCESS_CONFIG_FILE,
   SERVER_CONFIG_FILE,
-  SIDECAR_ADDR,
-  serverConfigReady
+  serverConfigReady,
+  SIDECAR_ADDR
 } from './chatlog-keys'
 
 const FAKE_KEY = 'abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789'
@@ -224,6 +224,7 @@ test('main.ts 那一小段：超时按实测给、只多接一路 stderr、stdou
   assert.match(keyCall[0], /stdio: \['ignore', 'ignore', 'pipe'\]/, '只多接 stderr 这一路')
   assert.equal(keyCall[0].includes("'pipe', 'pipe'"), false, '接 stdout = 接 cmd_key.go:34 打出来的密钥本体')
   assert.match(source, /detail: describeKeyFailure\(/, '失败那句由 describeKeyFailure 生成，别再手写原因')
+
   // 禁的是"这句话被当成结论交出去"，不是禁注释提它——注释得说清为什么改。按行判：
   // 出现这句话的那一行必须是注释行（`//`、` * `、`/*`），不能是模板串或字符串。
   const quoted = source
@@ -231,5 +232,6 @@ test('main.ts 那一小段：超时按实测给、只多接一路 stderr、stdou
     .map((line, i) => ({ line, n: i + 1 }))
     .filter(({ line }) => line.includes('PC 微信在登录态吗'))
     .filter(({ line }) => !/^\s*(\/\/|\*|\/\*)/.test(line))
+
   assert.deepEqual(quoted, [], '这句把 10-11 已实测排除的三条原因当唯一解释（裁定 124）')
 })

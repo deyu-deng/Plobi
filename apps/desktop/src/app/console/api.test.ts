@@ -99,6 +99,7 @@ describe('createAgent (WP-L2-FE)', () => {
       data: { id: 'plobi-code', name: 'plobi-code', status: 'idle', todayCalls: 0 },
       ok: true
     })
+
     const previous = (window as { plobiDesktop?: unknown }).plobiDesktop
 
     Object.defineProperty(window, 'plobiDesktop', {
@@ -177,6 +178,7 @@ describe('getAgentOverview projectPath (WP-R013-FE)', () => {
       },
       ok: true
     })
+
     const restore = stubPlobiDesktop(api)
 
     try {

@@ -1,6 +1,6 @@
 import type { PlobiGitWorktree } from '@/global'
-import type { ProjectInfo, SessionInfo } from '@/plobi'
 import { normalize } from '@/lib/text'
+import type { ProjectInfo, SessionInfo } from '@/plobi'
 
 // Session grouping is now computed authoritatively on the backend
 // (`tui_gateway/project_tree.py`, exposed via `projects.tree` /

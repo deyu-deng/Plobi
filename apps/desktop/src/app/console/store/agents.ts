@@ -68,6 +68,7 @@ export async function refreshConsoleAgents(): Promise<void> {
     setConsoleAgents(agents)
     setConsoleAgentsError(null)
     autoRetriesLeft = AUTO_RETRY_DELAYS_MS.length
+
     if (retryTimer) {
       clearTimeout(retryTimer)
       retryTimer = null
@@ -76,13 +77,16 @@ export async function refreshConsoleAgents(): Promise<void> {
     // 关键：失败时**不动** $consoleAgents（留着上一次读到的那一栏），只把错误位立起来，
     // 让界面能说「没读到」而不是「没有 Agent」。
     setConsoleAgentsError(messageOf(cause))
+
     if (autoRetriesLeft > 0) {
       const delay = AUTO_RETRY_DELAYS_MS[AUTO_RETRY_DELAYS_MS.length - autoRetriesLeft]
 
       autoRetriesLeft -= 1
+
       if (retryTimer) {
         clearTimeout(retryTimer)
       }
+
       retryTimer = setTimeout(() => {
         retryTimer = null
         void refreshConsoleAgents()

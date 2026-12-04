@@ -55,10 +55,12 @@ export function HoverPreview({ active, onClose, onOpen, text, title }: HoverPrev
     if (active || overCard) {
       // 指针还在（树行上、或者已经挪到卡片上）：别收。
       clearLeave()
+
       if (active && !visible) {
-        if (timer.current) window.clearTimeout(timer.current)
+        if (timer.current) {window.clearTimeout(timer.current)}
         timer.current = window.setTimeout(() => setVisible(true), HOVER_INTENT_MS)
       }
+
       return
     }
 
@@ -67,6 +69,7 @@ export function HoverPreview({ active, onClose, onOpen, text, title }: HoverPrev
       window.clearTimeout(timer.current)
       timer.current = null
     }
+
     if (visible) {
       leaveTimer.current = window.setTimeout(() => dismiss(), HOVER_LEAVE_MS)
     }
@@ -74,24 +77,28 @@ export function HoverPreview({ active, onClose, onOpen, text, title }: HoverPrev
 
   // Esc 关（那把刀的判据第 4 条）。收掉之后不抢焦点，键盘还在正文里。
   useEffect(() => {
-    if (!visible) return
+    if (!visible) {return}
+
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return
+      if (event.key !== 'Escape') {return}
       event.preventDefault()
       dismiss()
     }
+
     window.addEventListener('keydown', onKey)
+
     return () => window.removeEventListener('keydown', onKey)
   }, [visible, dismiss])
 
   useEffect(() => {
     return () => {
-      if (timer.current) window.clearTimeout(timer.current)
-      if (leaveTimer.current) window.clearTimeout(leaveTimer.current)
+      if (timer.current) {window.clearTimeout(timer.current)}
+
+      if (leaveTimer.current) {window.clearTimeout(leaveTimer.current)}
     }
   }, [])
 
-  if (!visible) return null
+  if (!visible) {return null}
 
   return (
     <div

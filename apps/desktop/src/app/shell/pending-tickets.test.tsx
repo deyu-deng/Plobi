@@ -101,12 +101,15 @@ describe('待放行那一族', () => {
           data: { decisions: [{ ticket_id: TICKET.id, kind: 'accept' }] }
         })
       }
+
       if (req.path?.includes('/api/tickets/escalations')) {
         return Promise.resolve({ ok: true, data: { tickets: [] } })
       }
+
       if (req.path?.includes('/api/lessons')) {
         return Promise.resolve({ ok: true, data: { lessons: [] } })
       }
+
       return Promise.resolve({ ok: true, data: { tickets: [TICKET] } })
     })
     render(<PendingTicketsFace />)

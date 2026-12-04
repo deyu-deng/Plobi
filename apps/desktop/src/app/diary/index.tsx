@@ -15,6 +15,7 @@ import { DiaryEditor } from './editor'
 
 function dayLabel(day: string): string {
   const [year, month, date] = day.split('-').map(Number)
+
   return new Date(year, month - 1, date).toLocaleDateString(undefined, {
     year: 'numeric',
     month: 'long',
@@ -31,6 +32,7 @@ export function DiaryView() {
   const [date, setDate] = useState(todayISO)
 
   const index = useQuery({ queryKey: ['surface-diary'], queryFn: fetchDiaryIndex, staleTime: 30_000 })
+
   const entry = useQuery({
     queryKey: ['surface-diary', date],
     queryFn: () => fetchDiaryEntry(date),
@@ -39,14 +41,17 @@ export function DiaryView() {
 
   // 今天过零点要跟上：这台可能开着好几天不关。
   useEffect(() => {
-    if (!index.data) return
+    if (!index.data) {return}
     setDate(current => (current === todayISO() ? current : current))
   }, [index.data])
 
   const entries = index.data?.entries ?? []
+
   const days = useMemo(() => {
     const seen = new Set(entries.map(row => row.date))
-    if (!seen.has(todayISO())) seen.add(todayISO())
+
+    if (!seen.has(todayISO())) {seen.add(todayISO())}
+
     return [...seen].sort().reverse()
   }, [entries])
 
@@ -83,6 +88,7 @@ export function DiaryView() {
           ) : (
             days.map(day => {
               const meta = metaByDate.get(day)
+
               return (
                 <button
                   className={cn(

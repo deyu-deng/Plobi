@@ -45,6 +45,7 @@ import {
 function versionAbovePackagedFloor(step = 1): string {
   const floor = packagedFloorVersion() ?? 'v0.0.0'
   const [major, minor, patch] = floor.replace(/^v/, '').split('.').map(Number)
+
   return `v${major}.${minor}.${patch + step}`
 }
 
@@ -207,6 +208,7 @@ test('a download older than the packaged build is refused before any bytes move'
   const home = tempHome()
   const body = Buffer.from('older build', 'utf8')
   const server = await serveBytes(body)
+
   try {
     await assert.rejects(
       installBuild(home, { version: 'v0.1.3402', url: server.url, sha256: digest(body) }, 'win32', {
@@ -227,10 +229,12 @@ test('installing a build collects the versions nobody can reach any more', async
   const home = tempHome()
   const body = Buffer.from('prunable build', 'utf8')
   const server = await serveBytes(body)
+
   try {
     for (const version of ['v0.1.1000', 'v0.1.1001', 'v0.1.1002']) {
       await installBuild(home, { version, url: server.url, sha256: digest(body) }, 'win32')
     }
+
     const kept = fs.readdirSync(magpieBinRoot(home)).filter((name) => name.startsWith('v'))
     assert.deepEqual(kept.sort(), ['v0.1.1001', 'v0.1.1002'])
     assert.equal(readCurrent(home)?.version, 'v0.1.1002')
@@ -244,6 +248,7 @@ test('readCurrent refuses a binary that no longer matches the size it recorded',
   const home = tempHome()
   const body = Buffer.from('build that gets truncated later', 'utf8')
   const server = await serveBytes(body)
+
   try {
     const installed = await installBuild(home, { version: 'v0.1.1004', url: server.url, sha256: digest(body) }, 'win32')
     assert.equal(readCurrent(home)?.version, 'v0.1.1004')
@@ -266,14 +271,17 @@ test('a packaged build that moved forward takes over from the pointer', async ()
   fs.writeFileSync(path.join(packaged, 'version.json'), JSON.stringify({ version: 'v0.1.3500' }), 'utf8')
   const restore = Object.getOwnPropertyDescriptor(process, 'resourcesPath')
   Object.defineProperty(process, 'resourcesPath', { value: resources, configurable: true })
+
   try {
     await installBuild(home, { version: 'v0.1.3403', url: server.url, sha256: digest(body) }, 'win32')
     assert.equal(readCurrent(home)?.version, 'v0.1.3403')
     assert.equal(resolveUpdatedBuild(home, 'win32'), null, 'the packaged build is newer, so nothing downloaded may win')
   } finally {
     server.close()
-    if (restore) Object.defineProperty(process, 'resourcesPath', restore)
-    else delete (process as unknown as Record<string, unknown>).resourcesPath
+
+    if (restore) {Object.defineProperty(process, 'resourcesPath', restore)}
+    else {delete (process as unknown as Record<string, unknown>).resourcesPath}
+
     fs.rmSync(resources, { recursive: true, force: true })
   }
 })

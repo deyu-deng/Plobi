@@ -1,7 +1,8 @@
 import { type MutableRefObject, useCallback } from 'react'
 
-import { chatMessageText, type ChatMessage } from '@/lib/chat-messages'
+import { type ChatMessage, chatMessageText } from '@/lib/chat-messages'
 import { $messages, setMessages } from '@/store/session'
+
 import type { ClientSessionState } from '../../types'
 
 interface MessageErrorDismissOptions {

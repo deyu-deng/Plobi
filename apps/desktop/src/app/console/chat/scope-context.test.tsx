@@ -7,7 +7,8 @@ import { setGatewayState } from '@/store/session'
 
 vi.mock('@/components/assistant-ui/thread', () => ({ Thread: () => <div data-testid="thread" /> }))
 
-import { useChatContext, type ChatContextValue } from '../../chat/context'
+import { type ChatContextValue, useChatContext } from '../../chat/context'
+
 import { ChatSurface } from './chat-surface'
 import { L1_SCOPE } from './scope'
 import { ScopeChatContext, type ScopeComposerActions } from './scope-context'

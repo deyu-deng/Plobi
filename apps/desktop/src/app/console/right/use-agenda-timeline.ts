@@ -59,6 +59,7 @@ async function fetchDayPayload(date: string): Promise<AgendaDay | null> {
   // We bound the wall clock instead and swallow the rejection so the rail
   // never hangs past 3s when the endpoint is unreachable.
   let timedOut = false
+
   const timeout = window.setTimeout(() => {
     timedOut = true
   }, DAY_TIMEOUT_MS)
@@ -224,6 +225,7 @@ function loadDay(dateKey: string): Promise<RailDay> {
   // 跨天事件从前一天开始（用户 10-31）：窗口往回多要一天，否则「昨晚 23:00 睡到
   // 今早 07:00」在今天这根轴上根本不存在。裁到当天由 `spanOnDay` 负责。
   const [from, to] = [`${shiftDateKey(dateKey, -1)}T00:00:00`, `${dateKey}T23:59:59`]
+
   const request = Promise.all([getAgenda(from, to), fetchDayPayload(dateKey)])
     .then(([events, day]) => {
       const loaded: RailDay = {
@@ -355,6 +357,7 @@ export function useAgendaTimeline(enabled: boolean): void {
     }, POLL_INTERVAL_MS)
 
     let previousBusy = $busy.get()
+
     const unsubscribeBusy = $busy.listen(busy => {
       if (shouldRefreshAgendaOnBusyChange(previousBusy, busy)) {
         void refresh()

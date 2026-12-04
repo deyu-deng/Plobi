@@ -560,6 +560,7 @@ function writeHelperForTest(installer = 'C:\\Temp\\Plobi-0.3.2-win-x64.exe'): st
 
 function withHelper(run: (text: string) => void, installer?: string): void {
   const helper = writeHelperForTest(installer)
+
   try {
     run(fs.readFileSync(helper, 'utf8'))
   } finally {
@@ -590,6 +591,7 @@ test('the windows helper is written with CRLF, not bare LF', () => {
   // 脚本"跑"了（进程还在，pid 检查全绿），安装器却一次也没被调用，日志里
   // 连心跳都没有。这条断言就是为了别再退回去。
   const helper = writeHelperForTest()
+
   try {
     const text = fs.readFileSync(helper, 'utf8')
     const lf = (text.match(/\n/g) ?? []).length
@@ -615,6 +617,7 @@ test('the posix helper keeps plain LF (a CRLF shebang would not run)', () => {
     tag: 'v0.3.2',
     platform: 'darwin'
   })
+
   try {
     const text = fs.readFileSync(helper, 'utf8')
     assert.ok(!text.includes('\r'), 'a .sh must not carry \\r: the shebang and variable names would break')

@@ -828,10 +828,12 @@ function LocalFileTargetPreview({ reloadKey, target }: { reloadKey: number; targ
   const isArchive = /\.zip$/iu.test(filePath.split(/[?#]/u)[0] ?? filePath)
   const is3d = isModelPath(filePath)
   const [gridMode, setGridMode] = useState(false)
+
   const delimitedTooLarge = useMemo(
     () => (delimited && state.text !== undefined ? parseDelimited(state.text, delimited).tooLarge : false),
     [delimited, state.text]
   )
+
   const canUseGrid = Boolean(delimited) && !delimitedTooLarge
   const { change: diskChange } = useFileRevision(filePath)
   const lastDiskChange = useRef(0)
@@ -1114,11 +1116,13 @@ function LocalFileTargetPreview({ reloadKey, target }: { reloadKey: number; targ
   if (editing) {
     const draftMarkdown = (state.language || target.language) === 'markdown'
     const draftRich = draftMarkdown || isNotebook || isHtmlFile
+
     const editModes: PreviewViewMode[] = canUseGrid
       ? ['grid', 'source']
       : draftRich
         ? ['source', 'rendered']
         : []
+
     const activeEditMode: PreviewViewMode = gridMode ? 'grid' : draftPreview ? 'rendered' : 'source'
 
     return (

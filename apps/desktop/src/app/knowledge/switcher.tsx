@@ -30,23 +30,28 @@ export interface NoteSwitcherProps {
 }
 
 function score(note: SwitcherNote, needle: string): number {
-  if (!needle) return 1
+  if (!needle) {return 1}
   const lower = needle.toLowerCase()
   const title = note.title.toLowerCase()
   const file = (note.path.split('/').pop() ?? '').replace(/\.md$/i, '').toLowerCase()
   const topic = (note.topic ?? '').toLowerCase()
 
-  if (title === lower || file === lower) return 100
-  if (title.startsWith(lower) || file.startsWith(lower)) return 80
-  if (title.includes(lower) || file.includes(lower)) return 60
-  if (topic.includes(lower)) return 30
+  if (title === lower || file === lower) {return 100}
+
+  if (title.startsWith(lower) || file.startsWith(lower)) {return 80}
+
+  if (title.includes(lower) || file.includes(lower)) {return 60}
+
+  if (topic.includes(lower)) {return 30}
 
   // 首字母缩写：微积分 → wx
   const initials = [...title].filter(char => /[\p{L}\p{N}]/u.test(char)).map(char => char.toLowerCase())
   let acronym = ''
+
   for (const char of initials) {
     acronym += char
-    if (acronym === lower) return 50
+
+    if (acronym === lower) {return 50}
   }
 
   return 0
@@ -58,11 +63,12 @@ export function NoteSwitcher({ notes, onClose, onOpen, open }: NoteSwitcherProps
   const [query, setQuery] = useState('')
 
   useEffect(() => {
-    if (open) setQuery('')
+    if (open) {setQuery('')}
   }, [open])
 
   const results = useMemo(() => {
     const needle = query.trim()
+
     return notes
       .map(note => ({ note, weight: score(note, needle) }))
       .filter(entry => entry.weight > 0)
@@ -70,14 +76,16 @@ export function NoteSwitcher({ notes, onClose, onOpen, open }: NoteSwitcherProps
       .slice(0, 40)
   }, [notes, query])
 
-  if (!open) return null
+  if (!open) {return null}
 
   const groups = new Map<string, SwitcherNote[]>()
+
   for (const entry of results) {
     const key = entry.note.topic ?? ''
     const bucket = groups.get(key)
-    if (bucket) bucket.push(entry.note)
-    else groups.set(key, [entry.note])
+
+    if (bucket) {bucket.push(entry.note)}
+    else {groups.set(key, [entry.note])}
   }
 
   return (
@@ -85,7 +93,7 @@ export function NoteSwitcher({ notes, onClose, onOpen, open }: NoteSwitcherProps
       className="fixed inset-0 z-50 flex items-start justify-center bg-black/20 pt-[12vh]"
       data-testid="note-switcher"
       onClick={event => {
-        if (event.target === event.currentTarget) onClose()
+        if (event.target === event.currentTarget) {onClose()}
       }}
       role="presentation"
     >
@@ -128,12 +136,15 @@ export function useNoteSwitcherHotkey(open: boolean, onToggle: (next: boolean) =
 
   useEffect(() => {
     const handler = (event: KeyboardEvent) => {
-      if (!(event.metaKey || event.ctrlKey)) return
-      if (event.key.toLowerCase() !== 'o') return
+      if (!(event.metaKey || event.ctrlKey)) {return}
+
+      if (event.key.toLowerCase() !== 'o') {return}
       event.preventDefault()
       toggleRef.current(!open)
     }
+
     window.addEventListener('keydown', handler, { capture: true })
+
     return () => window.removeEventListener('keydown', handler, { capture: true })
   }, [open])
 }
@@ -144,7 +155,8 @@ export function useNoteSwitcherEscape(open: boolean, onClose: () => void): void 
   closeRef.current = onClose
 
   useEffect(() => {
-    if (!open) return
+    if (!open) {return}
+
     const handler = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         event.preventDefault()
@@ -152,7 +164,9 @@ export function useNoteSwitcherEscape(open: boolean, onClose: () => void): void 
         closeRef.current()
       }
     }
+
     window.addEventListener('keydown', handler, { capture: true })
+
     return () => window.removeEventListener('keydown', handler, { capture: true })
   }, [open])
 }

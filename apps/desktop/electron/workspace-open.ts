@@ -23,11 +23,13 @@ export async function openWorkspaceWithApplication(root: string, appId: string) 
 
   try {
     const args = application.id === 'terminal' ? [...application.args, resolvedPath] : [resolvedPath]
+
     const child = spawn(application.command, args, {
       detached: true,
       stdio: 'ignore',
       windowsHide: false
     })
+
     child.unref()
 
     return { ok: true }

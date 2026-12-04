@@ -3,7 +3,6 @@
 // 与派生目录，不再作为产品面概念对外出现。
 import { atom, computed } from 'nanostores'
 
-import { getProfiles, setApiRequestProfile, STARTUP_REQUEST_TIMEOUT_MS } from '@/plobi'
 import { queryClient } from '@/lib/query-client'
 import {
   arraysEqual,
@@ -14,6 +13,7 @@ import {
   storedStringArray,
   storedStringRecord
 } from '@/lib/storage'
+import { getProfiles, setApiRequestProfile, STARTUP_REQUEST_TIMEOUT_MS } from '@/plobi'
 import { $gateway, ensureGatewayForProfile } from '@/store/gateway'
 import { notifyError } from '@/store/notifications'
 import { setConnection } from '@/store/session'
@@ -54,7 +54,9 @@ export async function refreshProfiles(): Promise<ProfileInfo[]> {
   // 「不是指挥、却占了 default 这个名字」的行。
   const isL1Row = (profile?: null | ProfileInfo) =>
     profile?.is_default === true || (profile?.name ?? '').trim().toLowerCase() === 'secretary'
+
   const isReservedName = (name?: null | string) => (name ?? '').trim().toLowerCase() === 'default'
+
   const isRejected = (profile?: null | ProfileInfo) =>
     isReservedName(profile?.name) && !isL1Row(profile)
 

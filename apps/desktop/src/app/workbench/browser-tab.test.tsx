@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 
-import { BrowserTabPanel, type BrowserTabLabels, normalizeBrowserUrl } from './browser-tab'
+import { type BrowserTabLabels, BrowserTabPanel, normalizeBrowserUrl } from './browser-tab'
 
 const labels: BrowserTabLabels = {
   back: 'Back',

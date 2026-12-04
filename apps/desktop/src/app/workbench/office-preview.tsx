@@ -1,26 +1,26 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import * as pdfjsLib from 'pdfjs-dist'
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { requestComposerFocus, requestComposerInsertRefs } from '@/app/chat/composer/focus'
 import { documentLocationRef } from '@/app/chat/composer/inline-refs'
 import { SelectionToolbar, type SelectionToolbarAction } from '@/components/selection-toolbar/selection-toolbar'
-import { writeClipboardText } from '@/components/ui/copy-button'
 import { Codicon } from '@/components/ui/codicon'
+import { writeClipboardText } from '@/components/ui/copy-button'
+import { useI18n } from '@/i18n'
 import { convertDesktopLegacyOffice, writeDesktopFileBufferAtomic } from '@/lib/desktop-fs'
 import { Copy, Search } from '@/lib/icons'
-import { cn } from '@/lib/utils'
 import { legacyOfficeFormat, type LegacyOfficeFormat } from '@/lib/legacy-office'
-import { useI18n } from '@/i18n'
-import { $currentCwd } from '@/store/session'
+import { cn } from '@/lib/utils'
 import type { PreviewTarget } from '@/store/preview'
+import { $currentCwd } from '@/store/session'
 
-import { fileKindForPath } from './file-kind'
-import { bakePdfMarks, markColor, markId, type PdfMark, type PdfMarkRect } from './pdf-marks'
-import { GenOfficeFileEditor } from './genoffice-editor'
 import { useFileBytes } from './file-bytes'
-import { useFileRevision } from './use-file-revision'
+import { fileKindForPath } from './file-kind'
+import { GenOfficeFileEditor } from './genoffice-editor'
+import { bakePdfMarks, markColor, markId, type PdfMark, type PdfMarkRect } from './pdf-marks'
 import { readSheetModel, SHEET_MAX_BYTES, SHEET_MAX_COLS, SHEET_MAX_ROWS } from './sheet-model'
+import { useFileRevision } from './use-file-revision'
 import { useOfficeScrollMemory } from './use-office-scroll-memory'
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl
@@ -849,9 +849,11 @@ function PdfPreview({ labels, path }: { labels: OfficePreviewLabels; path: strin
 
               if (found) {
                 page = found
+
                 break
               }
             }
+
             node = node.parentNode
           }
 
@@ -1020,8 +1022,8 @@ function PdfPreview({ labels, path }: { labels: OfficePreviewLabels; path: strin
       <div className="flex h-7 shrink-0 items-center gap-2 border-b border-(--ui-stroke-tertiary) px-2">
         <button
           className="flex items-center gap-1 rounded px-1 text-[0.6rem] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-          onMouseDown={event => event.preventDefault()}
           onClick={addHighlight}
+          onMouseDown={event => event.preventDefault()}
           title={labels.highlight}
           type="button"
         >

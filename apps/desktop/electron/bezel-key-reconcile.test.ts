@@ -27,14 +27,14 @@ import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 
 import {
+  declaredGatewayApiKey,
   DEV_DEFAULT_API_KEY,
   ENV_ORDER,
-  declaredGatewayApiKey,
   fingerprintKey,
   reconcileGatewayKey,
   usedGatewayKey,
 } from './bezel-key-reconcile'
-import { KEY_RECONCILE_ROW_ID, createDeferredSubsystemLedger } from './deferred-sidecars'
+import { createDeferredSubsystemLedger, KEY_RECONCILE_ROW_ID } from './deferred-sidecars'
 
 const DECLARED = 'sk-local-dev-key'
 const OTHER = 'a-value-that-is-not-the-declared-one'

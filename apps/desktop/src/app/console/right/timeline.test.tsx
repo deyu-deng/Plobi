@@ -42,11 +42,11 @@ function styleOf(testId: string): string {
 }
 
 function topPxOf(testId: string): number {
-  return Number((styleOf(testId).match(/top:\s*(-?\d+(?:\.\d+)?)px/) ?? [, 'NaN'])[1])
+  return Number((styleOf(testId).match(/top:\s*(-?\d+(?:\.\d+)?)px/) ?? [undefined, 'NaN'])[1])
 }
 
 function leftPctOf(testId: string): number {
-  return Number((styleOf(testId).match(/left:\s*calc\((\d+(?:\.\d+)?)%/) ?? [, 'NaN'])[1])
+  return Number((styleOf(testId).match(/left:\s*calc\((\d+(?:\.\d+)?)%/) ?? [undefined, 'NaN'])[1])
 }
 
 describe('Timeline (day axis)', () => {
@@ -174,8 +174,8 @@ describe('Timeline (day axis)', () => {
     // hid the second block under the first).
     expect(leftStyle).toMatch(/width:\s*calc\(41%/)
     expect(rightStyle).toMatch(/width:\s*calc\(41%/)
-    const leftLeft = Number((leftStyle.match(/left:\s*calc\((\d+(?:\.\d+)?)%/) ?? [, '0'])[1])
-    const rightLeft = Number((rightStyle.match(/left:\s*calc\((\d+(?:\.\d+)?)%/) ?? [, '0'])[1])
+    const leftLeft = Number((leftStyle.match(/left:\s*calc\((\d+(?:\.\d+)?)%/) ?? [undefined, '0'])[1])
+    const rightLeft = Number((rightStyle.match(/left:\s*calc\((\d+(?:\.\d+)?)%/) ?? [undefined, '0'])[1])
 
     expect(rightLeft).toBeGreaterThan(leftLeft)
     expect(screen.getAllByTestId('timeline-block-left')[0].getAttribute('data-overlap')).toBe('true')
@@ -247,9 +247,11 @@ describe('Timeline (day axis)', () => {
       expect(nowEl.className).not.toContain('bg-(--ui-stroke-secondary)')
       // ...identical to TODAY's 10:00 tick, not tomorrow's.
       const today = new Date().toISOString().slice(0, 10)
+
       const todayTicks = screen
         .getAllByTestId('timeline-tick-10')
         .filter(node => node.closest(`[data-testid="timeline-day-${today}"]`))
+
       expect(todayTicks).toHaveLength(1)
       expect((todayTicks[0] as HTMLElement).getAttribute('style')).toBe(
         nowEl.getAttribute('style')
@@ -404,6 +406,7 @@ it('scrolls today into view inside a scrollable ancestor (裁定 40)', () => {
       const zeroRect = { top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0, x: 0, y: 0, toJSON: () => ({}) } as DOMRect
 
       const original = Element.prototype.getBoundingClientRect
+
       Element.prototype.getBoundingClientRect = function patched() {
         const testId = (this as Element).getAttribute?.('data-testid')
 

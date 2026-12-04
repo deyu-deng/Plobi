@@ -74,10 +74,14 @@ function sha256File(file: string): string | null {
 /** True only for a packaged install with both trees present. A source checkout
  *  has no bundled backend; a half-installed package has no live tree. */
 function isAlignable(inputs: AlignInputs): boolean {
-  if (!inputs.bundledBackend) return false
-  if (!fs.existsSync(path.join(inputs.bundledBackend, 'scripts', 'install.ps1'))) return false
-  if (!fs.existsSync(path.join(inputs.agentDir, SENTINEL_REL))) return false
-  if (inputs.bootstrapMarker && !fs.existsSync(inputs.bootstrapMarker)) return false
+  if (!inputs.bundledBackend) {return false}
+
+  if (!fs.existsSync(path.join(inputs.bundledBackend, 'scripts', 'install.ps1'))) {return false}
+
+  if (!fs.existsSync(path.join(inputs.agentDir, SENTINEL_REL))) {return false}
+
+  if (inputs.bootstrapMarker && !fs.existsSync(inputs.bootstrapMarker)) {return false}
+
   return true
 }
 
@@ -113,6 +117,7 @@ export function launchBackendAlign(
 
   const isWin = (inputs.platform ?? process.platform) === 'win32'
   const script = path.join(inputs.bundledBackend!, 'scripts', isWin ? 'install.ps1' : 'install.sh')
+
   const args = isWin
     ? [
         '-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden',
@@ -133,16 +138,20 @@ export function launchBackendAlign(
         stdio: 'ignore',
         windowsHide: true
       })
+
       child.on('error', err => onLog?.(`[backend-align] spawn failed: ${err.message}`))
       child.unref()
     }
+
     onLog?.(
       `[backend-align] bundled ${bundled.slice(0, 12)} != live ${String(live).slice(0, 12)}; ` +
       `launched repository-stage align into ${inputs.agentDir}`
     )
+
     return { skipped: false, aligned: true, hashes }
   } catch (err) {
     onLog?.(`[backend-align] failed to launch: ${String(err)}`)
+
     return { skipped: false, aligned: false, hashes }
   }
 }

@@ -1,8 +1,8 @@
 import { useStore } from '@nanostores/react'
 import { type MutableRefObject, useCallback, useEffect, useRef } from 'react'
 
-import { $scopeAgent, $freshSessionRequest, normalizeProfileKey } from '@/store/scope'
 import { resolveNewSessionCwd } from '@/store/projects'
+import { $freshSessionRequest, $scopeAgent, normalizeProfileKey } from '@/store/scope'
 import { $agentCwd, $currentCwd, setActiveSessionId, setAwaitingResponse, setBusy, setCurrentBranch, setCurrentCwd, setFreshDraftReady, setMessages, setSelectedStoredSessionId } from '@/store/session'
 
 import { forgetL1MainSession, restartsMouthInPlace } from '../../desktop-controller-utils'

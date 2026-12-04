@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 
-import { getPlobiConfigRecord } from '@/plobi'
 import { queryClient, writeCache } from '@/lib/query-client'
+import { getPlobiConfigRecord } from '@/plobi'
 import type { PlobiConfigRecord } from '@/types/plobi'
 
 // One shared cache for the whole profile config record (`GET /api/config`).

@@ -1,9 +1,9 @@
+import { useStore } from '@nanostores/react'
 import { useCallback, useEffect, useRef } from 'react'
 
-import { useStore } from '@nanostores/react'
 import { requestComposerInsert } from '@/app/chat/composer/focus'
-import { $startWorkSessionRequest, followActiveSessionCwd, resolveNewSessionCwd } from '@/store/projects'
 import { restoreWorktree } from '@/store/layout'
+import { $startWorkSessionRequest, followActiveSessionCwd, resolveNewSessionCwd } from '@/store/projects'
 import { setCurrentBranch, setCurrentCwd } from '@/store/session'
 
 interface WorkspaceSessionStartOptions {

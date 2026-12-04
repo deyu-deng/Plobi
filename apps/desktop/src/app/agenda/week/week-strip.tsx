@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { Codicon } from '@/components/ui/codicon'
-import { useI18n, type Translations } from '@/i18n'
+import { type Translations, useI18n } from '@/i18n'
 import { cn } from '@/lib/utils'
 import type { AgendaConflict, AgendaEvent } from '@/types/plobi'
 
@@ -184,6 +184,7 @@ export function AgendaWeekStrip({
             : column.conflictCount > 0
               ? w.conflicts(column.conflictCount)
               : w.noConflicts
+
           const label = [
             w.days[column.dayIndex],
             shortDate(column.dayKey),
@@ -195,6 +196,7 @@ export function AgendaWeekStrip({
           ]
             .filter(Boolean)
             .join(' · ')
+
           const marks = column.events.slice(0, 3)
           const rest = column.events.length - marks.length
 

@@ -42,9 +42,11 @@ export function askedByBadge(
   if (!raw || raw === 'null') {
     return { kind: 'unrecorded', raw: '' }
   }
+
   if (raw === 'owner') {
     return { kind: 'me', raw }
   }
+
   if (raw === 'l1' || raw.startsWith('l1:')) {
     return { kind: 'secretary', raw }
   }
@@ -73,11 +75,14 @@ export function externalSenderOf(
   if (k === 'system') {
     return { kind: 'system', name: raw.startsWith('say:') ? raw.slice(4).trim() : '' }
   }
+
   if (k === 'cron' || raw.startsWith('cron:')) {
     return { kind: 'cron', name: '' }
   }
+
   if (k === 'agent' || raw.startsWith('say:')) {
     const name = raw.startsWith('say:') ? raw.slice(4).trim() : raw.startsWith('l1') ? '总秘书' : ''
+
     return { kind: 'agent', name }
   }
 
@@ -89,6 +94,7 @@ export function externalSenderOf(
   if (body.startsWith('[Cron 结果 · ') || body.startsWith('[定时任务 · ')) {
     return { kind: 'cron', name: '' }
   }
+
   if (body.startsWith('[来自 ')) {
     return { kind: 'agent', name: '' }
   }
@@ -137,6 +143,7 @@ export function splitSpeakerPrefix(text: string): { speaker: string; body: strin
   if (head.startsWith('来自 ')) {
     return { speaker: head.slice(3).split(' · ')[0]?.trim() ?? '', body: s.slice(close + 1).replace(/^\r?\n/, '') }
   }
+
   if (head.startsWith('Cron 结果') || head.startsWith('定时任务')) {
     return { speaker: head.split(' · ')[1]?.trim() ?? '', body: s.slice(close + 1).replace(/^\r?\n/, '') }
   }
@@ -180,6 +187,7 @@ export function splitFilePointers(text: string): MessageSegment[] {
 
     buffer.push(line)
   }
+
   flush()
 
   return segments
@@ -195,6 +203,7 @@ export function quotedPreview(row: unknown): QuotedPreview | null {
   if (!row || typeof row !== 'object') {
     return null
   }
+
   const source = row as { id?: unknown; content?: unknown }
   const id = source.id === undefined || source.id === null ? '' : String(source.id)
   const raw = typeof source.content === 'string' ? source.content : ''
@@ -967,8 +976,10 @@ export function toChatMessages(messages: SessionMessage[]): ChatMessage[] {
 
   // 引用条（裁定 196 ④）：先建一份 id→原始行，后面每条看一眼 `reply_to` 指向谁。
   const rawById = new Map<string, SessionMessage>()
+
   for (const row of messages) {
     const rawId = (row as { id?: unknown }).id
+
     if (rawId !== undefined && rawId !== null) {
       rawById.set(String(rawId), row)
     }

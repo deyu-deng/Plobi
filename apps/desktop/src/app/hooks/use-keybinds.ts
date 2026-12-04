@@ -9,6 +9,7 @@ import { SESSION_SLOT_COUNT } from '@/lib/keybinds/actions'
 import { comboAllowedInInput, comboFromEvent, isEditableTarget } from '@/lib/keybinds/combo'
 import { $repoStatus } from '@/store/coding-status'
 import { toggleCommandPalette } from '@/store/command-palette'
+import { toggleDiaryCapture } from '@/store/diary-capture'
 import { $capture, $comboIndex, endCapture, setBinding, toggleKeybindPanel } from '@/store/keybinds'
 import {
   CHAT_SIDEBAR_PANE_ID,
@@ -19,11 +20,11 @@ import {
   togglePanesFlipped,
   toggleSidebarOpen
 } from '@/store/layout'
+import { requestNewWorktree } from '@/store/projects'
+import { toggleReview } from '@/store/review'
 import {
   $newChatProfile
 } from '@/store/scope'
-import { requestNewWorktree } from '@/store/projects'
-import { toggleReview } from '@/store/review'
 import { setModelPickerOpen } from '@/store/session'
 import {
   $switcherOpen,
@@ -39,18 +40,17 @@ import {
 import { openNewSessionInNewWindow } from '@/store/windows'
 import { useTheme } from '@/themes/context'
 
-import { toggleDiaryCapture } from '@/store/diary-capture'
 import { requestComposerFocus, requestVoiceToggle } from '../chat/composer/focus'
 import { SIDEBAR_COLLAPSE_MEDIA_QUERY } from '../layout-constants'
 import {
   AGENTS_ROUTE,
   ARTIFACTS_ROUTE,
   CRON_ROUTE,
+  DIARY_ROUTE,
+  KNOWLEDGE_ROUTE,
   MESSAGING_ROUTE,
   sessionRoute,
   SETTINGS_ROUTE,
-  DIARY_ROUTE,
-  KNOWLEDGE_ROUTE,
   SKILLS_ROUTE
 } from '../routes'
 

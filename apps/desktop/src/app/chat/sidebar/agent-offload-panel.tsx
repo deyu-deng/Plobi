@@ -18,12 +18,12 @@ import {
 } from './agent-offloads'
 import type { OffloadRoundWithReply } from './agent-offloads'
 import { SidebarDrawerRow } from './chrome'
-import { VirtuosoRoleRow, useAgentVirtuosos } from './virtuoso-panel'
-import { VIRTUOSO_ROLES, latestRun, runsOfRole } from './virtuoso-roles'
 import { unreadableSources, vendorLabel } from './external-sessions'
 import { ExternalSessionRow, useExternalSessions } from './external-sessions-panel'
 import { VendorBrandBlock } from './offload-vendor-icon'
 import { TicketBadge } from './ticket-badge'
+import { useAgentVirtuosos, VirtuosoRoleRow } from './virtuoso-panel'
+import { latestRun, runsOfRole, VIRTUOSO_ROLES } from './virtuoso-roles'
 
 /**
  * 点进一个首席时，左栏中段可以切到这一格：**这一摊的活派给了谁**。
@@ -325,6 +325,7 @@ function OffloadRoundRow({ round }: { round: OffloadRoundWithReply }) {
   // 而这一格下一步只是回它一句。所以等人拍板单独一支、单独配色。
   const outcome = roundOutcome(round)
   const waiting = waitingKind(round)
+
   const waitingText = waiting === 'permission'
     ? c.offloadsWaitingPermission
     : waiting === 'turn'
@@ -334,6 +335,7 @@ function OffloadRoundRow({ round }: { round: OffloadRoundWithReply }) {
   const reason = plan.reason ? c.offloadsNoArtifact : ''
   const handle = externalHandleOf(round)
   const action = plan.kind === 'resume' ? c.offloadsJump : plan.kind === 'reveal' ? c.offloadsReveal : reason
+
   // 悬停里是机器细节（目录、动作、失败那一句、计费状态）；**行上只摆人话**。
   // 人话没给成的那些（后端那一列取不到）：机器码**留在悬停**，不许顶到行上当正文。
   const title = [

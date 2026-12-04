@@ -1,4 +1,4 @@
-import { getGlobalModelOptions, type PlobiGateway, type ModelOptionsResponse } from '@/plobi'
+import { getGlobalModelOptions, type ModelOptionsResponse, type PlobiGateway } from '@/plobi'
 
 interface ModelOptionsRequest {
   /** When false, include ambient/unconfigured providers (onboarding/setup

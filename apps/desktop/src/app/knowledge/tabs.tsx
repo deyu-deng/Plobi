@@ -26,7 +26,8 @@ export interface NoteTabsProps {
 
 export function NoteTabs({ active, onClose, onSelect, tabs }: NoteTabsProps) {
   const { t } = useI18n()
-  if (tabs.length === 0) return null
+
+  if (tabs.length === 0) {return null}
 
   return (
     <div
@@ -36,6 +37,7 @@ export function NoteTabs({ active, onClose, onSelect, tabs }: NoteTabsProps) {
     >
       {tabs.map(tab => {
         const isActive = tab.path === active
+
         return (
           <div
             className={cn(

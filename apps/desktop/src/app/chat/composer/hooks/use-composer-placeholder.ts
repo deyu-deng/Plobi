@@ -77,6 +77,7 @@ export function useComposerPlaceholder({ disabled, reconnecting, sessionId }: Us
     // 路由里可能带身份前缀（`principal-plobi`），名册键不带；两边都折一下再比，
     // 免得改完名之后查不到人、又退回念门牌。
     const bareId = secretaryShortName(routeId, '').toLowerCase()
+
     const row = agents.find(item => {
       const id = item.id.toLowerCase()
 

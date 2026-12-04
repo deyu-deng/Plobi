@@ -137,11 +137,13 @@ function logLine(plobiHome: string, line: string): void {
   try {
     const file = logPath(plobiHome)
     fs.mkdirSync(path.dirname(file), { recursive: true })
+
     try {
       if (fs.statSync(file).size > 2 * 1024 * 1024) {fs.renameSync(file, `${file}.1`)}
     } catch {
       // no file yet, or it cannot be rotated — appending still works
     }
+
     fs.appendFileSync(file, `${new Date().toISOString()} ${line}\n`)
   } catch {
     // logging must never be the reason the app fails
@@ -169,6 +171,7 @@ function pidFile(plobiHome: string): string {
 function readRecord(plobiHome: string): SidecarRecord | null {
   try {
     const parsed = JSON.parse(fs.readFileSync(pidFile(plobiHome), 'utf8')) as SidecarRecord
+
     if (typeof parsed?.pid === 'number' && parsed.pid > 0) {
       return { pid: parsed.pid, port: typeof parsed.port === 'number' ? parsed.port : null }
     }
@@ -295,6 +298,7 @@ async function waitPortFree(port: number, timeoutMs: number): Promise<boolean> {
 function candidates(plobiHome?: string): string[] {
   const names = process.platform === 'win32' ? ['magpie-cli.exe', 'magpie-cli'] : ['magpie-cli']
   const out: string[] = []
+
   // A build we downloaded and verified outranks the one in the installer: that
   // is the whole point of `magpie-channel.ts` — the adapter layer moves without
   // a Plobi release. `readCurrent` already refuses anything not under our bin
@@ -302,19 +306,23 @@ function candidates(plobiHome?: string): string[] {
   // simply means "fall through to the packaged copy".
   if (plobiHome) {
     const updated = resolveUpdatedBuild(plobiHome)
+
     if (updated) {out.push(updated.binary)}
   }
+
   const roots = [
     // Packaged: electron-builder puts `build/magpie` under `resources/`.
     path.join(process.resourcesPath ?? '', 'magpie'),
     // Dev: the same build tree, before packaging.
     path.resolve(HERE, '..', 'build', 'magpie')
   ]
+
   for (const root of roots) {
     for (const name of names) {
       out.push(path.join(root, name))
     }
   }
+
   return out
 }
 
@@ -334,6 +342,7 @@ export function resolveMagpieBinary(plobiHome?: string): string | null {
       // an unreadable path is not a reason to fail the boot
     }
   }
+
   return null
 }
 
@@ -351,7 +360,9 @@ export function magpieEnv(plobiHome: string, port?: number | null): Record<strin
     XDG_CONFIG_HOME: plobiHome,
     DO_NOT_TRACK: '1'
   }
+
   if (port && Number.isInteger(port) && port > 0) {env.PLOBI_MAGPIE_PORT = String(port)}
+
   return env
 }
 
@@ -377,11 +388,13 @@ function magpieHello(port: number): Promise<{ answers: boolean; version: string 
   return new Promise(resolve => {
     const socket = net.connect({ port, host: '127.0.0.1' })
     let body = ''
+
     const done = (answers: boolean) => {
       socket.removeAllListeners()
       socket.destroy()
       resolve({ answers, version: helloVersion(body) })
     }
+
     socket.setTimeout(1200)
     socket.once('error', () => done(false))
     socket.once('timeout', () => done(false))
@@ -389,6 +402,7 @@ function magpieHello(port: number): Promise<{ answers: boolean; version: string 
       socket.write('GET /api/hello HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n')
       socket.on('data', chunk => {
         body += chunk.toString('utf8')
+
         if (body.includes('"version"')) {done(true)}
       })
       socket.once('close', () => done(body.includes('magpie')))
@@ -421,12 +435,15 @@ async function stopSidecarOnPort(plobiHome: string, port: number): Promise<boole
   const pids = new Set<number>()
 
   if (running?.child?.pid) {pids.add(running.child.pid)}
+
   if (running?.pid) {pids.add(running.pid)}
 
   const record = readRecord(plobiHome)
+
   if (record && record.pid > 0 && pidAlive(record.pid)) {pids.add(record.pid)}
 
   const owner = await pidListeningOn(port)
+
   if (owner) {pids.add(owner)}
 
   running = null
@@ -444,6 +461,7 @@ async function stopSidecarOnPort(plobiHome: string, port: number): Promise<boole
   }
 
   const free = await waitPortFree(port, 8000)
+
   if (!free) {logLine(plobiHome, `magpie: port ${port} is still bound 8s after the stop`)}
 
   return free
@@ -453,6 +471,7 @@ function readSettings(plobiHome: string): Record<string, unknown> {
   try {
     const raw = fs.readFileSync(magpieSettingsPath(plobiHome), 'utf8')
     const parsed = JSON.parse(raw)
+
     return parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : {}
   } catch {
     return {}
@@ -462,12 +481,14 @@ function readSettings(plobiHome: string): Record<string, unknown> {
 /** The port we used last boot, when it is still a sane number. */
 function pinnedPort(plobiHome: string): number | null {
   const value = readSettings(plobiHome).port
+
   return typeof value === 'number' && Number.isInteger(value) && value > 0 && value < 65536 ? value : null
 }
 
 /** The port the gateway was told about, if this boot already chose one. */
 function currentPort(): number | null {
   const value = Number.parseInt(process.env.PLOBI_MAGPIE_PORT ?? '', 10)
+
   return Number.isInteger(value) && value > 0 ? value : null
 }
 
@@ -487,6 +508,7 @@ function ephemeralPort(): Promise<number> {
 /** Write `port` into its settings.json, keeping every other key it owns. */
 function pinPort(plobiHome: string, port: number): void {
   const settings = readSettings(plobiHome)
+
   if (settings.port === port) {return}
   settings.port = port
   const file = magpieSettingsPath(plobiHome)
@@ -532,9 +554,11 @@ async function fallBackFromUpdate(
     // `markBad` above already keeps the failed version out of this list.
     for (const build of listInstalledBuilds(plobiHome)) {
       const pointed = await pointCurrentAt(plobiHome, build)
+
       if (!pointed) {continue} // below the packaged floor: not a rollback, a downgrade
       logLine(plobiHome, `magpie: rolling back to ${build.version}`)
       const sidecar = await ensureMagpieSidecar(plobiHome)
+
       if (sidecar.started) {return sidecar}
       markBad(plobiHome, build.version, 'rolled back to it and it did not serve either')
       clearCurrent(plobiHome)
@@ -542,6 +566,7 @@ async function fallBackFromUpdate(
     }
 
     logLine(plobiHome, 'magpie: no usable downloaded build left — starting the packaged copy')
+
     return ensureMagpieSidecar(plobiHome)
   } finally {
     fallingBack = false
@@ -560,9 +585,11 @@ export async function ensureMagpieSidecar(plobiHome: string): Promise<MagpieSide
   if (running) {return running}
 
   const binary = resolveMagpieBinary(plobiHome)
+
   if (!binary) {
     logLine(plobiHome, 'magpie: no binary in this package — the vendor layer stays off')
     running = { binary: null, started: false, port: null, reason: 'the package carries no magpie binary' }
+
     return running
   }
 
@@ -586,8 +613,10 @@ export async function ensureMagpieSidecar(plobiHome: string): Promise<MagpieSide
   // data directory that has no plugin set, never over one that does.** A magpie
   // that was updated on its own keeps the plugins it manages.
   const runningVersion = updated?.version || packagedBuild()?.version || ''
+
   try {
     const seeded = seedMagpiePlugins(plobiHome, { runningMagpieVersion: runningVersion })
+
     if (seeded.seeded) {
       logLine(plobiHome, `magpie: ${seeded.reason}`)
     }
@@ -601,8 +630,11 @@ export async function ensureMagpieSidecar(plobiHome: string): Promise<MagpieSide
   // 1. A port we used before, when it is still ours to take.
   let port = await (async () => {
     const pinned = pinnedPort(plobiHome)
+
     if (pinned && (await portIsFree(pinned))) {return pinned}
+
     if (pinned && (await magpieAnswersOn(pinned))) {return pinned} // our own leftover, still serving
+
     return ephemeralPort()
   })()
 
@@ -612,6 +644,7 @@ export async function ensureMagpieSidecar(plobiHome: string): Promise<MagpieSide
   //    on 2026-11-20: the previous build still held the port, the new binary was
   //    never executed, and the pointer said the update had landed.
   const reuse = await magpieHello(port)
+
   if (reuse.answers) {
     const served = reuse.version
     const sameBuild = !served || !expectedVersion || served === expectedVersion
@@ -622,6 +655,7 @@ export async function ensureMagpieSidecar(plobiHome: string): Promise<MagpieSide
         `magpie: ${port} is served by ${served}, but this boot must run ${expectedVersion} — taking the port back`
       )
       const freed = await stopSidecarOnPort(plobiHome, port)
+
       // It answered and could not be stopped: take another port rather than
       // start a build that will lose the bind and look like a bad update.
       if (!freed) {port = await ephemeralPort()}
@@ -638,24 +672,29 @@ export async function ensureMagpieSidecar(plobiHome: string): Promise<MagpieSide
         plobiHome,
         `magpie: already serving on ${port} as ${served ?? 'version unknown'}${owner ? ` (pid ${owner})` : ' (pid unknown)'} — reusing it`
       )
+
       if (owner) {writeRecord(plobiHome, { pid: owner, port })}
       process.env.PLOBI_MAGPIE_PORT = String(port)
       running = { binary, started: true, port, pid: owner, version: served ?? expectedVersion }
+
       return running
     }
   }
 
   // 3. A fresh port, pinned where the gateway will read it.
   if (!(await portIsFree(port))) {port = await ephemeralPort()}
+
   try {
     pinPort(plobiHome, port)
   } catch (err) {
     logLine(plobiHome, `magpie: could not pin port ${port}: ${String(err)}`)
   }
+
   process.env.PLOBI_MAGPIE_PORT = String(port)
   process.env.XDG_CONFIG_HOME = plobiHome
 
   let child: ChildProcess
+
   try {
     child = spawn(binary, ['serve'], {
       cwd: path.dirname(binary),
@@ -669,23 +708,30 @@ export async function ensureMagpieSidecar(plobiHome: string): Promise<MagpieSide
   } catch (err) {
     logLine(plobiHome, `magpie: spawn failed: ${String(err)}`)
     const recovered = await fallBackFromUpdate(plobiHome, updated, `spawn failed: ${String(err)}`)
+
     if (recovered) {return recovered}
     running = { binary, started: false, port, reason: `spawn failed: ${String(err)}` }
+
     return running
   }
 
   let sawGateway = false
+
   const onOutput = (prefix: string) => (chunk: Buffer) => {
     const text = chunk.toString('utf8')
+
     for (const line of text.split(/\r?\n/)) {
       if (!line.trim()) {continue}
       logLine(plobiHome, `${prefix} ${line.trimEnd()}`)
+
       if (/gateway on http:\/\/127\.0\.0\.1:/i.test(line)) {sawGateway = true}
+
       if (/another magpie/i.test(line)) {
         logLine(plobiHome, 'magpie: another instance owns this port — not serving')
       }
     }
   }
+
   child.stdout?.on('data', onOutput('stdout'))
   child.stderr?.on('data', onOutput('stderr'))
   child.on('error', err => logLine(plobiHome, `magpie: process error: ${String(err)}`))
@@ -696,8 +742,10 @@ export async function ensureMagpieSidecar(plobiHome: string): Promise<MagpieSide
   // 4. Give it a moment and tell the truth in the log: "started" without a
   //    listening gateway is how the last version lost an afternoon.
   const deadline = Date.now() + 8000
+
   while (Date.now() < deadline) {
     const hello = await magpieHello(port)
+
     if (hello.answers) {
       // Record what answered, not what we spawned: this is the value the update
       // ledger shows the user, and it is the only one that cannot lie about
@@ -711,19 +759,25 @@ export async function ensureMagpieSidecar(plobiHome: string): Promise<MagpieSide
         version: hello.version ?? expectedVersion
       }
       logLine(plobiHome, `magpie: serving on ${port} as ${running.version ?? 'version unknown'}`)
+
       return running
     }
+
     if (child.exitCode !== null) {break}
     await new Promise(resolve => setTimeout(resolve, 250))
   }
+
   if (!sawGateway) {
     logLine(plobiHome, `magpie: did not answer on ${port} within 8s (see this log above)`)
   }
+
   // Not answering is a failure, whoever is to blame — but only a downloaded
   // build can be handed back. The packaged copy keeps the "did not answer"
   // answer, which is the honest one when there is nothing else to try.
   const recovered = await fallBackFromUpdate(plobiHome, updated, `no answer on ${port} within 8s`)
+
   if (recovered) {return recovered}
+
   return running
 }
 
@@ -748,6 +802,7 @@ export async function restartMagpieSidecar(plobiHome: string): Promise<MagpieSid
   // import, an update, a rollback) from "it died and nobody noticed" and stand
   // down instead of racing a second stop/start into the same port.
   restarting += 1
+
   try {
     // Waiting for the *port*, not for a fixed 900 ms. `taskkill` is asynchronous:
     // starting the replacement into a socket that is still closing made the new
@@ -755,6 +810,7 @@ export async function restartMagpieSidecar(plobiHome: string): Promise<MagpieSid
     // build then "started" and never served (2026-11-20).
     await stopMagpieSidecarAndWait(plobiHome)
     running = null
+
     return await ensureMagpieSidecar(plobiHome)
   } finally {
     restarting -= 1
@@ -825,34 +881,42 @@ function scheduleWatchdog(plobiHome: string, delayMs: number): void {
 
 async function watchdogTick(plobiHome: string): Promise<void> {
   watchdogTimer = null
+
   if (watchdogHome !== plobiHome) {return}
 
   const sidecar = running
+
   // Nothing of ours to watch: no binary in this package, or a start that already
   // failed with a reason on the card. `ensureMagpieSidecar` is the caller's
   // retry; respawning a binary that cannot serve only fills the log.
   if (!sidecar || !sidecar.started || !sidecar.port) {
     scheduleWatchdog(plobiHome, MAGPIE_WATCHDOG_INTERVAL_MS)
+
     return
   }
 
   if (restarting > 0) {
     scheduleWatchdog(plobiHome, MAGPIE_WATCHDOG_INTERVAL_MS)
+
     return
   }
 
   const port = sidecar.port
+
   if (await magpieAnswersOn(port)) {
     watchdogMisses = 0
     watchdogFailures = 0
     scheduleWatchdog(plobiHome, MAGPIE_WATCHDOG_INTERVAL_MS)
+
     return
   }
 
   const pidGone = Boolean(sidecar.pid) && !pidAlive(sidecar.pid as number)
   watchdogMisses += 1
+
   if (!pidGone && watchdogMisses < MAGPIE_WATCHDOG_MISSES) {
     scheduleWatchdog(plobiHome, MAGPIE_WATCHDOG_INTERVAL_MS)
+
     return
   }
 
@@ -862,8 +926,10 @@ async function watchdogTick(plobiHome: string): Promise<void> {
   )
   watchdogMisses = 0
   restarting += 1
+
   try {
     const revived = await restartMagpieSidecar(plobiHome)
+
     if (revived.started && revived.port && (await magpieAnswersOn(revived.port))) {
       watchdogFailures = 0
       logLine(plobiHome, `magpie: back on ${revived.port} after a watchdog restart`)
@@ -892,10 +958,12 @@ function stopCandidates(plobiHome?: string): number[] {
   const pids = new Set<number>()
 
   if (running?.child?.pid) {pids.add(running.child.pid)}
+
   if (running?.pid) {pids.add(running.pid)}
 
   if (plobiHome) {
     const record = readRecord(plobiHome)
+
     if (record && record.pid > 0) {pids.add(record.pid)}
   }
 
@@ -921,6 +989,7 @@ export function stopMagpieSidecar(plobiHome?: string): void {
   running = null
 
   if (!plobiHome) {return}
+
   if (pids.every(pid => !pidAlive(pid))) {clearRecord(plobiHome)}
 }
 
@@ -935,8 +1004,10 @@ export async function stopMagpieSidecarAndWait(plobiHome: string): Promise<void>
   const pids = new Set<number>(stopCandidates(plobiHome))
 
   const port = currentPort() ?? pinnedPort(plobiHome)
+
   if (port) {
     const owner = await pidListeningOn(port)
+
     if (owner) {pids.add(owner)}
   }
 
@@ -945,6 +1016,7 @@ export async function stopMagpieSidecarAndWait(plobiHome: string): Promise<void>
   for (const pid of pids) {killPid(pid, plobiHome)}
 
   const gone = await waitPidsGone([...pids], 8000)
+
   if (!gone) {logLine(plobiHome, `magpie: pid(s) ${[...pids].join(',')} survived taskkill`)}
 
   if (port && !(await waitPortFree(port, 8000))) {

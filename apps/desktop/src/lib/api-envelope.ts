@@ -5,12 +5,16 @@ export function unwrapEnvelope<T>(payload: unknown, label = 'request'): T {
   if (!payload || typeof payload !== 'object' || !('ok' in payload)) {
     throw new Error(`${label} failed: unexpected response`)
   }
+
   const envelope = payload as { ok: boolean; data?: T; error?: string }
+
   if (!envelope.ok) {
     throw new Error(envelope.error || `${label} failed`)
   }
+
   if (!('data' in envelope) || envelope.data === undefined) {
     throw new Error(envelope.error || `${label} failed`)
   }
+
   return envelope.data
 }

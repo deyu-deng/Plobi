@@ -5,7 +5,7 @@ import { useI18n } from '@/i18n'
 import { $mindPendingCount } from '@/store/mind-pending'
 import { $pendingInboxCount } from '@/store/pending-inbox'
 
-import { chatCardFaceDefsFor, type ChatCardFaceDef } from './slot-registry'
+import { type ChatCardFaceDef, chatCardFaceDefsFor } from './slot-registry'
 import { useSlotRegistry } from './slot-registry-context'
 
 /**

@@ -420,6 +420,7 @@ test('安装器的 stderr 只进 run log，不灌进桌面日志', async () => {
     fs.writeFileSync(path.join(repo, 'scripts', SCRIPT_NAME), script)
 
     const events: any[] = []
+
     const result = await runBootstrap({
       installStamp: null,
       activeRoot: path.join(home, 'active'),

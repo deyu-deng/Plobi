@@ -23,6 +23,7 @@ function stripFrontmatter(text: string): string {
 }
 
 const SECTION = 'rounded-lg border border-(--ui-stroke-tertiary)'
+
 const SECTION_HEAD =
   'flex w-full items-center gap-1.5 px-2.5 py-1.5 text-left text-[0.68rem] font-medium text-foreground hover:bg-(--ui-control-hover-background)/50'
 

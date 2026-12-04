@@ -33,10 +33,12 @@ const HUMAN_ROOT_ENV = 'HUMAN_ROOT'
 function firstNonEmpty(values: (string | null | undefined)[]): string {
   for (const value of values) {
     const text = String(value ?? '').trim()
+
     if (text) {
       return text
     }
   }
+
   return ''
 }
 
@@ -214,6 +216,7 @@ export function resolveBrainSurfacePointers({
     readEnvVar,
     exists
   })
+
   if (mind) {
     out.MIND_ROOT = mind
   }
@@ -226,6 +229,7 @@ export function resolveBrainSurfacePointers({
     readEnvVar,
     exists
   })
+
   if (human) {
     out[HUMAN_ROOT_ENV] = human
   }
@@ -253,9 +257,11 @@ function resolvePointer({
   exists: (candidate: string) => boolean
 }) {
   const fromEnv = firstNonEmpty(names.map((name) => currentEnv?.[name]))
+
   const fromRegistry = firstNonEmpty(
     names.map((name) => readEnvVar(name, { platform, env: currentEnv }))
   )
+
   let value = fromEnv || fromRegistry
 
   if (fromEnv && fromRegistry && fromRegistry !== fromEnv && !exists(fromEnv) && exists(fromRegistry)) {
@@ -320,12 +326,14 @@ function buildDesktopBackendEnv({
   const currentPythonPath = base.PYTHONPATH || ''
   const key = pathEnvKey(base, platform)
   const home = String(plobiHome ?? '').trim()
+
   // 数据根说了算：三格一律由它派生，绝不再从继承来的 env / 注册表捡——
   // 那两个都是"上一次安装"钉的门牌，装机版与开发态会互相带偏。
   // 调用方没给 `plobiHome`（老调用点 / 单测）时才退回旧口径。
   const pointers = home
     ? deriveBrainSurfacePointers({ plobiHome: home, platform, pathModule })
     : resolveBrainSurfacePointers({ currentEnv, platform, ...(readEnvVar ? { readEnvVar } : {}), ...(exists ? { exists } : {}) })
+
   const brainSurfaceValues = brainSurface ?? pointers
 
   return {

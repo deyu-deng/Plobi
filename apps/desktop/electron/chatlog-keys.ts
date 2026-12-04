@@ -94,11 +94,13 @@ export function describeKeyFailure(input: {
     : typeof input.stderr === 'string'
       ? input.stderr
       : ''
+
   const lines = raw
     .split(/\r?\n/)
     .map((line) => line.replace(HEX_RUN, (hex) => `<hex×${hex.length}>`).trim())
     .filter((line) => line.length > 0 && ERROR_LINE.test(line))
     .slice(-3)
+
   // 连进程都没起来（ENOENT = 产物不在、EACCES = 不可执行）：这跟"跑完了但没拿到 key"是不同的两件事，
   // 不许混成一句。`error.message` 里带命令行，所以只取 `code` 那一个词。
   const how = input.timedOut
@@ -115,6 +117,7 @@ export function describeKeyFailure(input: {
 function readJsonFile(target: string): Record<string, unknown> | null {
   try {
     const parsed = JSON.parse(fs.readFileSync(target, 'utf8'))
+
     return parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : null
   } catch {
     return null
@@ -128,6 +131,7 @@ export function readProcessConfig(configDir: string): Record<string, unknown> | 
 /** 服务端配置已经是我们写过的那一份、且里面确有 data_key ⇒ 不必再取一次密钥。 */
 export function serverConfigReady(configDir: string): boolean {
   const existing = readJsonFile(path.join(configDir, SERVER_CONFIG_FILE))
+
   return Boolean(existing && typeof existing.data_key === 'string' && (existing.data_key as string).length > 0)
 }
 
@@ -140,6 +144,7 @@ export function serverConfigReady(configDir: string): boolean {
 export function handoffServerConfig(configDir: string, workDir: string): HandoffOutcome {
   if (serverConfigReady(configDir)) {
     const ready = readJsonFile(path.join(configDir, SERVER_CONFIG_FILE)) as Record<string, unknown>
+
     return {
       ok: true,
       reason: 'none',
@@ -151,6 +156,7 @@ export function handoffServerConfig(configDir: string, workDir: string): Handoff
   }
 
   const processConfig = readProcessConfig(configDir)
+
   if (!processConfig) {
     return {
       ok: false,
@@ -161,6 +167,7 @@ export function handoffServerConfig(configDir: string, workDir: string): Handoff
   }
 
   const dataKey = processConfig.data_key
+
   if (typeof dataKey !== 'string' || dataKey.length === 0) {
     return {
       ok: false,
@@ -171,6 +178,7 @@ export function handoffServerConfig(configDir: string, workDir: string): Handoff
   }
 
   const dataDir = typeof processConfig.data_dir === 'string' ? processConfig.data_dir : ''
+
   if (dataDir.length === 0) {
     return {
       ok: false,
@@ -181,8 +189,10 @@ export function handoffServerConfig(configDir: string, workDir: string): Handoff
   }
 
   const serverConfig: Record<string, unknown> = { http_addr: SIDECAR_ADDR, auto_decrypt: true, work_dir: workDir }
+
   for (const field of HANDOFF_FIELDS) {
     const value = processConfig[field]
+
     if (value !== undefined && value !== null && value !== '') {
       serverConfig[field] = value
     }
@@ -191,6 +201,7 @@ export function handoffServerConfig(configDir: string, workDir: string): Handoff
   fs.mkdirSync(configDir, { recursive: true })
   const target = path.join(configDir, SERVER_CONFIG_FILE)
   const tmp = `${target}.tmp`
+
   try {
     fs.writeFileSync(tmp, `${JSON.stringify(serverConfig, null, 2)}\n`, { encoding: 'utf8', mode: 0o600 })
     fs.renameSync(tmp, target)
@@ -200,6 +211,7 @@ export function handoffServerConfig(configDir: string, workDir: string): Handoff
     } catch {
       // 清理不动就行，失败下面照实报
     }
+
     throw error
   }
 

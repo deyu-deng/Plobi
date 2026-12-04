@@ -27,30 +27,39 @@ const sidebar = readFileSync(sidebarPath, 'utf-8')
 /** 抓 `NAME: tuple[...] = (...)` 里的键序列。 */
 function tupleOf(source: string, name: string): string[] {
   const line = source.split('\n').find(l => l.startsWith(`${name}:`))
-  if (!line) throw new Error(`后端没找到 ${name}`)
+
+  if (!line) {throw new Error(`后端没找到 ${name}`)}
   const body = line.slice(line.indexOf('(') + 1, line.lastIndexOf(')'))
+
   return [...body.matchAll(/"([a-z_]+)"/g)].map(m => m[1])
 }
 
 /** 抓 `NAME: dict[...] = {...}` 花括号里的键（保持出现顺序）。 */
 function keysOfDict(source: string, name: string): string[] {
   const start = source.indexOf(`${name}: dict`)
-  if (start < 0) throw new Error(`后端没找到 ${name}`)
+
+  if (start < 0) {throw new Error(`后端没找到 ${name}`)}
   const open = source.indexOf('{', start)
   let depth = 0
   let end = -1
+
   for (let i = open; i < source.length; i += 1) {
-    if (source[i] === '{') depth += 1
+    if (source[i] === '{') {depth += 1}
+
     if (source[i] === '}') {
       depth -= 1
+
       if (depth === 0) {
         end = i
+
         break
       }
     }
   }
-  if (end < 0) throw new Error(`${name} 的花括号没闭合`)
+
+  if (end < 0) {throw new Error(`${name} 的花括号没闭合`)}
   const body = source.slice(open + 1, end)
+
   return [...body.matchAll(/^\s{4}"([a-z_]+)":/gm)].map(m => m[1])
 }
 
@@ -95,6 +104,7 @@ describe('名手分类表：后端与前端是同一套词', () => {
   it('前端渲染表与分类键同序，且每一类都有图标与 i18n 名', () => {
     const look = [...sidebar.matchAll(/^\s{2}([a-z]+): \{ icon: '([^']+)', labelKey: '([^']+)' \},?$/gm)]
     expect(look.map(m => m[1])).toEqual(backend)
+
     for (const [, key, icon, labelKey] of look) {
       expect(icon, `${key} 缺图标`).not.toBe('')
       const zh = readFileSync(resolve(here, '../i18n/zh.ts'), 'utf-8')

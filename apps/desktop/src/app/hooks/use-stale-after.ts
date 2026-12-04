@@ -15,6 +15,7 @@ export function useStaleAfter(active: boolean, ms = 8000): boolean {
   useEffect(() => {
     if (!active) {
       setStale(false)
+
       return
     }
 

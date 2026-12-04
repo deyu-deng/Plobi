@@ -54,7 +54,7 @@ export function mountLazyMath(container: HTMLElement | null): () => void {
   const observer = new IntersectionObserver(
     entries => {
       for (const entry of entries) {
-        if (!entry.isIntersecting) continue
+        if (!entry.isIntersecting) {continue}
         const element = entry.target as HTMLElement
         observer.unobserve(element)
         renderNow(element)
@@ -76,7 +76,7 @@ export function mountLazyMath(container: HTMLElement | null): () => void {
   const mutations = typeof MutationObserver === 'undefined' ? null : new MutationObserver(records => {
     for (const record of records) {
       for (const node of Array.from(record.addedNodes)) {
-        if (node instanceof HTMLElement) watch(node)
+        if (node instanceof HTMLElement) {watch(node)}
       }
     }
   })

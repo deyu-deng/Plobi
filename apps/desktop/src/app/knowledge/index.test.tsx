@@ -4,6 +4,10 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import type * as ApiModule from './api'
+import type * as NoteMarkdownModule from './note-markdown'
+import type * as OutlineModule from './outline'
+
 // cmdk（快速切换器的底层）要量尺寸、要把选中项滚进视野，jsdom 都没有。
 class ResizeObserverStub {
   observe() {}
@@ -23,7 +27,7 @@ const renameNote = vi.fn()
 const deleteNote = vi.fn()
 
 vi.mock('./api', async () => {
-  const actual = await vi.importActual<typeof import('./api')>('./api')
+  const actual = await vi.importActual<typeof ApiModule>('./api')
 
   return {
     ...actual,
@@ -37,8 +41,8 @@ vi.mock('./api', async () => {
 })
 
 vi.mock('./note-markdown', async () => {
-  const actual = await vi.importActual<typeof import('./note-markdown')>('./note-markdown')
-  const { stripFrontmatter } = await vi.importActual<typeof import('./outline')>('./outline')
+  const actual = await vi.importActual<typeof NoteMarkdownModule>('./note-markdown')
+  const { stripFrontmatter } = await vi.importActual<typeof OutlineModule>('./outline')
 
   return {
     ...actual,

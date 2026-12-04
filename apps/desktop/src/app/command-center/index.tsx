@@ -7,8 +7,6 @@ import { Button } from '@/components/ui/button'
 import { SearchField } from '@/components/ui/search-field'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { ResponsiveTabs } from '@/components/ui/tab-dropdown'
-import { getActionStatus, getLogs, getStatus, getUsageAnalytics, restartGateway, updatePlobi } from '@/plobi'
-import type { ActionStatusResponse, AnalyticsResponse, StatusResponse } from '@/plobi'
 import { useI18n } from '@/i18n'
 import { sessionTitle } from '@/lib/chat-runtime'
 import { compactNumber } from '@/lib/format'
@@ -27,6 +25,8 @@ import type { IconComponent } from '@/lib/icons'
 import { exportSession } from '@/lib/session-export'
 import { fmtDateTime } from '@/lib/time'
 import { cn } from '@/lib/utils'
+import { getActionStatus, getLogs, getStatus, getUsageAnalytics, restartGateway, updatePlobi } from '@/plobi'
+import type { ActionStatusResponse, AnalyticsResponse, StatusResponse } from '@/plobi'
 import { upsertDesktopActionTask } from '@/store/activity'
 import { $pinnedSessionIds, pinSession, unpinSession } from '@/store/layout'
 import { $sessions, sessionPinId } from '@/store/session'
@@ -35,8 +35,8 @@ import { useRefreshHotkey } from '../hooks/use-refresh-hotkey'
 import { useRouteEnumParam } from '../hooks/use-route-enum-param'
 import { OverlayMain, OverlayNav, OverlaySplitLayout } from '../overlays/overlay-split-layout'
 import { OverlayView } from '../overlays/overlay-view'
-import { sectionsFor } from '../shell/slot-registry'
 import { resolveSlotLabel } from '../shell/slot-labels'
+import { sectionsFor } from '../shell/slot-registry'
 import { useSlotRegistry } from '../shell/slot-registry-context'
 import { viewRenderer } from '../views'
 
@@ -157,6 +157,7 @@ export function CommandCenterView({ initialSection, onClose, onDeleteSession, on
   const current = sections.find(item => item.id === section)
   const SectionView = current?.view ? viewRenderer(current.view) : undefined
   const sectionLabel = resolveSlotLabel(t, current?.labelKey) ?? current?.label ?? section
+
   const sectionDescription = current
     ? cc.sectionDescriptions[current.id as keyof typeof cc.sectionDescriptions]
     : undefined

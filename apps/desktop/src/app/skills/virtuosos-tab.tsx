@@ -2,12 +2,12 @@ import { useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useState } from 'react'
 
 import {
-  type VirtuosoCapability,
-  type VirtuosoRoleInfo,
-  type VirtuosoRolesResponse,
   getVirtuosoRoles,
   setVirtuosoRoleDisabledCapabilities,
-  setVirtuosoRoleModel
+  setVirtuosoRoleModel,
+  type VirtuosoCapability,
+  type VirtuosoRoleInfo,
+  type VirtuosoRolesResponse
 } from '@/app/chat/sidebar/virtuoso-runs'
 import { PageLoader } from '@/components/page-loader'
 import { Badge } from '@/components/ui/badge'

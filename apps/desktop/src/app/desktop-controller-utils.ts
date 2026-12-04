@@ -1,6 +1,6 @@
-import type { SessionInfo } from '@/plobi'
 import { normalizeAgentKey, sessionAgentId } from '@/lib/session-agent'
 import { persistString, storedString } from '@/lib/storage'
+import type { SessionInfo } from '@/plobi'
 import { normalizeProfileKey } from '@/store/scope'
 
 import type { ShellLevel } from './routes'
@@ -229,6 +229,7 @@ export function secretaryShortName(agentId: string, fallbackName?: string): stri
   // 屏幕上只该剩 name；旧的 `l1-`/`l2-` 拼法一并留着剥，历史行不至于当众露獠牙。
   const stripProfilePrefix = (value: string): string =>
     value.replace(/^(?:l[12][-_]|(?:conductor|principal|virtuoso|guest)-)/i, '')
+
   const named = (fallbackName || '').trim()
 
   if (named) {

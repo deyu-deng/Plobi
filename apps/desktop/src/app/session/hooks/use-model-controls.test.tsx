@@ -1,10 +1,10 @@
 import { QueryClient } from '@tanstack/react-query'
-import { atom } from 'nanostores'
 import { cleanup, render, renderHook, waitFor } from '@testing-library/react'
+import { atom } from 'nanostores'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { getGlobalModelInfo } from '@/plobi'
 import { agentScope, L1_SCOPE } from '@/app/console/chat/scope'
+import { getGlobalModelInfo } from '@/plobi'
 import {
   $activeSessionId,
   $currentModel,
@@ -330,9 +330,9 @@ describe('useModelControls', () => {
     render(
       <Harness
         activeSessionId={null}
-        scope={agentScope('aura')}
         onReady={value => (controls = value)}
         requestGateway={requestGateway}
+        scope={agentScope('aura')}
       />
     )
 
@@ -356,7 +356,7 @@ describe('useModelControls', () => {
 
     let controls!: Controls
 
-    render(<Harness activeSessionId={null} scope={L1_SCOPE} onReady={value => (controls = value)} requestGateway={vi.fn()} />)
+    render(<Harness activeSessionId={null} onReady={value => (controls = value)} requestGateway={vi.fn()} scope={L1_SCOPE} />)
 
     await expect(
       controls.selectModel({ model: 'anthropic/claude-sonnet-4.6', provider: 'anthropic' })
@@ -441,9 +441,9 @@ describe('useModelControls', () => {
       <Harness
         activeSessionId="session-1"
         isAgentSession
-        scope={agentScope('aura')}
         onReady={value => (controls = value)}
         requestGateway={requestGateway}
+        scope={agentScope('aura')}
       />
     )
 

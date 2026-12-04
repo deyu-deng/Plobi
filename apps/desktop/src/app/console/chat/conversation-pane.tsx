@@ -1,7 +1,6 @@
 import { AssistantRuntimeProvider } from '@assistant-ui/react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 
-import { getVirtuosoLog, logLine } from '@/app/chat/sidebar/virtuoso-runs'
 import {
   deleteExternalSession,
   getExternalTranscript,
@@ -11,6 +10,7 @@ import {
   whenText
 } from '@/app/chat/sidebar/external-sessions'
 import { VendorBrandBlock } from '@/app/chat/sidebar/offload-vendor-icon'
+import { getVirtuosoLog, logLine } from '@/app/chat/sidebar/virtuoso-runs'
 import { Thread } from '@/components/assistant-ui/thread'
 import { Button } from '@/components/ui/button'
 import { Codicon } from '@/components/ui/codicon'

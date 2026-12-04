@@ -14,10 +14,12 @@ import { AgentEditDialog } from './agent-edit-dialog'
 // 不合法时那颗按钮根本不出现。
 
 const updateAgent = vi.fn(async () => ({ id: 'aura' }) as never)
+
 const previewAgentRename = vi.fn(
   async () =>
     ({ new: 'aura-new', old: 'aura', steps: ['名册那一行：aura → aura-new', '搬档案文件：souls/aura.md → souls/aura-new.md'] }) as never
 )
+
 const renameAgent = vi.fn(async () => ({ id: 'aura-new', previousId: 'aura' }) as never)
 const refreshConsoleAgents = vi.fn(async () => {})
 const pickProjectFolder = vi.fn(async (): Promise<null | string> => null)

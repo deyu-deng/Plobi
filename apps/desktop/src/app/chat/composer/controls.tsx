@@ -10,8 +10,9 @@ import { AudioLines, iconSize, Layers3, Loader2, Square, SteeringWheel, Volume2,
 import { formatCombo } from '@/lib/keybinds/combo'
 import { cn } from '@/lib/utils'
 
-import { composerControlTarget, composerControlsFor } from '../../shell/slot-registry'
+import { composerControlsFor, composerControlTarget } from '../../shell/slot-registry'
 import { useSlotRegistry } from '../../shell/slot-registry-context'
+
 import type { ConversationStatus } from './hooks/use-voice-conversation'
 import { ModelPill } from './model-pill'
 import type { ChatBarState, VoiceStatus } from './types'
@@ -197,6 +198,7 @@ export function ComposerControls({
         // 插件加的那一格：图标＋名字 ⇒ 点它去**它声明的那一页**（`route` 直接给路；
         // `view` ⇒ 应用里那一页的路）。它自己的动作是「深」的那一步。
         const target = composerControlTarget(item)
+
         if (!target) {
           return null
         }

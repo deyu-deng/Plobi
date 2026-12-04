@@ -150,6 +150,7 @@ export const systemProxyRegistry: ProxyRegistry = {
 export function readProxyValues(raw: string): { enable: boolean; server: string } {
   const enable = /ProxyEnable\s+REG_DWORD\s+0x1/i.test(raw)
   const match = raw.match(/ProxyServer\s+REG_SZ\s+(\S+)/)
+
   return { enable, server: match ? match[1] : '' }
 }
 
@@ -166,23 +167,28 @@ export function restoreLoopbackSystemProxy(
     raw = registry.query()
   } catch (err) {
     log(`[egress-proxy] quit: 读不到系统代理设置，所以什么都没改（${String((err as Error)?.message || err)}）`)
+
     return 'unreadable'
   }
 
   const said = readProxyValues(raw)
+
   if (!said.enable) {
     return 'not-taken-over'
   }
+
   if (!LOOPBACK_PROXY.test(said.server)) {
     // A proxy that is not loopback is somebody's own configuration. Handing it back would be us
     // deciding their network for them, and it is not what `ProxyEnable=1` alone ever proved.
     log(`[egress-proxy] quit: 系统代理是 ${said.server}（不是本机回环），不动它`)
+
     return 'not-ours'
   }
 
   registry.disable()
   registry.clear(['ProxyServer', 'AutoConfigURL', 'ProxyOverride'])
   log(`[egress-proxy] quit: 回环代理 ${said.server} → 交还直连，机器不至于跟着 App 一起没网`)
+
   return 'handed-back'
 }
 

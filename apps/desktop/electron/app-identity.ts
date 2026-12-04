@@ -36,9 +36,11 @@ export function resolveAppUserModelId({
   if (!isWindows) {
     return null
   }
+
   if (isDefaultApp) {
     return null
   }
+
   return productAumid
 }
 

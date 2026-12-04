@@ -1,7 +1,7 @@
 import { atom } from 'nanostores'
 
-import { getActionStatus, restartGateway } from '@/plobi'
 import { translateNow } from '@/i18n'
+import { getActionStatus, restartGateway } from '@/plobi'
 import { notifyError } from '@/store/notifications'
 import type { ActionResponse } from '@/types/plobi'
 

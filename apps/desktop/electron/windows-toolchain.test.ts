@@ -29,6 +29,7 @@ function tmpRoot() {
 
 test('包里那份工具链会被认出来并交给安装脚本', () => {
   const root = tmpRoot()
+
   try {
     fs.mkdirSync(path.join(root, 'backend', 'scripts'), { recursive: true })
     fs.writeFileSync(path.join(root, 'backend', 'scripts', 'install.ps1'), '# install')
@@ -48,6 +49,7 @@ test('包里那份工具链会被认出来并交给安装脚本', () => {
 
 test('没有工具链时不提那个参数（mac/linux 走原来的路）', () => {
   const root = tmpRoot()
+
   try {
     fs.mkdirSync(path.join(root, 'backend', 'scripts'), { recursive: true })
     fs.writeFileSync(path.join(root, 'backend', 'scripts', 'install.ps1'), '# install')

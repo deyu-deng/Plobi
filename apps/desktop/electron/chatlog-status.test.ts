@@ -182,6 +182,7 @@ test('the desktop owns none of the four states', () => {
  */
 test('main.ts no longer judges the collector a second time — and may not start again', () => {
   const main = fs.readFileSync(path.join(HERE, 'main.ts'), 'utf8')
+
   const code = main
     .split('\n')
     .filter(line => !line.trim().startsWith('*') && !line.trim().startsWith('//') && !line.trim().startsWith('/*'))

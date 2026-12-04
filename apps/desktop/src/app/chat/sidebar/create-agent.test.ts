@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
 
 import {
-  DEFAULT_AGENT_CATEGORY,
   agentIdFromEnglish,
   buildCreateAgentBody,
   categoryNeedsProjectPath,
   createAgentErrorMessage,
+  DEFAULT_AGENT_CATEGORY,
   isCreateAgentSubmitDisabled,
   isValidEnglishName
 } from './create-agent'

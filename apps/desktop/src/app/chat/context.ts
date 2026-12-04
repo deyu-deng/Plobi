@@ -1,8 +1,8 @@
 import type { ReadableAtom, WritableAtom } from 'nanostores'
 import { createContext, useContext } from 'react'
 
-import type { PlobiGateway } from '@/plobi'
 import type { ChatMessage } from '@/lib/chat-messages'
+import type { PlobiGateway } from '@/plobi'
 import type { ComposerAttachment } from '@/store/composer'
 
 import type { ChatBarState, SubmitOutcome } from './composer/types'

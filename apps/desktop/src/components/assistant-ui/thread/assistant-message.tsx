@@ -15,6 +15,7 @@ import {
   pickPrimaryPreviewTarget
 } from '@/components/assistant-ui/thread/content'
 import { MESSAGE_PARTS_COMPONENTS } from '@/components/assistant-ui/thread/message-parts'
+import { QuoteButton } from '@/components/assistant-ui/thread/quote-button'
 import { StreamStallIndicator } from '@/components/assistant-ui/thread/status'
 import { formatMessageTimestamp } from '@/components/assistant-ui/thread/timestamp'
 import type { ThreadSpeaker } from '@/components/assistant-ui/thread/types'
@@ -22,7 +23,6 @@ import { MESSAGE_AVATAR, MESSAGE_BYLINE } from '@/components/assistant-ui/thread
 import { TooltipIconButton } from '@/components/assistant-ui/tooltip-icon-button'
 import { PreviewAttachment } from '@/components/chat/preview-attachment'
 import { Codicon } from '@/components/ui/codicon'
-import { QuoteButton } from '@/components/assistant-ui/thread/quote-button'
 import { CopyButton } from '@/components/ui/copy-button'
 import {
   DropdownMenu,
@@ -69,6 +69,7 @@ export const AssistantMessage: FC<{
   // StreamStallIndicator leaf — not the footer/preview/root subtree.
   const messageStatus = useAuiState(s => s.message.status?.type)
   const isRunning = messageStatus === 'running'
+
   const isPlaceholder = useAuiState(s => {
     if (s.message.status?.type !== 'running') {
       return false
@@ -84,6 +85,7 @@ export const AssistantMessage: FC<{
 
     return content.length === 0
   })
+
   const hasVisibleText = useAuiState(s => contentHasVisibleText(s.message.content))
 
   // Preview targets only materialize once the turn completes — while running

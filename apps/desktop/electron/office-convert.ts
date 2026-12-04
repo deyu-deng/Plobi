@@ -65,6 +65,7 @@ function isFile(candidate: string) {
 
 function findOnPath(names: string[]): string | null {
   const directories = (process.env.PATH || '').split(path.delimiter).filter(Boolean)
+
   const extensions =
     process.platform === 'win32'
       ? (process.env.PATHEXT || '.EXE;.CMD;.BAT').split(';').filter(Boolean)
@@ -181,6 +182,7 @@ function runProcess(
     let stdout = ''
     let stderr = ''
     let settled = false
+
     const timer = setTimeout(() => {
       if (!settled) {
         settled = true

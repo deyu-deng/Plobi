@@ -27,8 +27,8 @@ import { fileURLToPath } from 'node:url'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 
+import { createDeferredSubsystemLedger, TRAY_RESTART_ROW_ID } from './deferred-sidecars'
 import {
-  RESTART_HANDOFF_MAX_WAIT_SECONDS,
   buildHiddenHandoffLauncher,
   buildWindowsRestartHandoff,
   createRestartGuard,
@@ -38,10 +38,10 @@ import {
   isOwnPlobiProcess,
   planRelaunch,
   planRestartConfirmation,
+  RESTART_HANDOFF_MAX_WAIT_SECONDS,
   restartLabels,
   waitForTreeGone
 } from './tray-restart'
-import { TRAY_RESTART_ROW_ID, createDeferredSubsystemLedger } from './deferred-sidecars'
 
 const GATEWAY = { pid: 4242, name: 'pythonw.exe', commandLine: 'D:\\Runtimes\\Python\\pythonw.exe -m plobi_cli.main gateway run' }
 const SERVE = { pid: 4243, name: 'python.exe', commandLine: 'D:\\Code\\.venv\\Scripts\\python.exe -m plobi_cli.main serve --host 127.0.0.1 --port 60073' }
@@ -447,6 +447,7 @@ test('dev mode reuses the existing dev launcher chain instead of relaunching Ele
   })
 
   assert.equal(plan.kind, 'dev')
+
   if (plan.kind === 'dev') {
     assert.equal(plan.cwd, 'D:\\Code\\apps\\desktop', '工作目录必须是 apps/desktop，否则 npm run dev 起不来')
     assert.match(plan.command, /npm run dev/)
@@ -458,6 +459,7 @@ test('packaged mode relaunches its own executable', () => {
   const plan = planRelaunch({ isPackaged: true, isWindows: true, execPath: 'D:\\Plobi\\Plobi.exe' })
 
   assert.equal(plan.kind, 'packaged')
+
   if (plan.kind === 'packaged') {
     assert.equal(plan.execPath, 'D:\\Plobi\\Plobi.exe')
   }
@@ -807,6 +809,7 @@ test('a tray restart clears the hidden-start flag on BOTH branches', () => {
     command: 'cmd /c npm run dev',
     outcomeLogPath: 'D:/plobi/logs/tray-restart-handoff.log'
   }
+
   const cases: Array<[string, string]> = [
     ['整树重起那一支', buildWindowsRestartHandoff(base)],
     [
@@ -825,6 +828,7 @@ test('a tray restart clears the hidden-start flag on BOTH branches', () => {
     assert.ok(at > 0, `${tag}：没清那颗隐藏启动旗`)
     assert.ok(at < script.indexOf(':portloop'), `${tag}：必须在等端口之前就清，两支都要盖到`)
     assert.ok(at < script.indexOf(':relaunch'), `${tag}：重起之前必须已经清掉`)
+
     if (script.includes(':reuse')) {
       assert.ok(at < script.indexOf(':reuse'), `${tag}：复用那一支也必须清`)
     }
@@ -854,7 +858,7 @@ test('every stage of the handoff logs its OWN elapsed seconds — and never a ma
   assert.match(script, /:secs[\s\S]*set "ELAP=unknown"/)
   assert.match(script, /if not "%PREV%"=="" if not "%ENOW%"=="" set \/a ELAP=ENOW-PREV/)
   assert.match(script, /%TT: =0%/, '小时带前导空格（" 2:05:01"）必须先补零，否则整条算术崩')
-  assert.match(script, /1%TT:~0,2%-100/, '08\/09 会被 cmd 当八进制——用 1NN-100 绕开')
+  assert.match(script, /1%TT:~0,2%-100/, '08/09 会被 cmd 当八进制——用 1NN-100 绕开')
   assert.match(script, /if %ELAP% LSS 0 set \/a ELAP\+=86400/, '跨午夜要绕回来，不许报负数')
 })
 
@@ -909,6 +913,7 @@ test('Electron 自己的 helper 不是「旧实例残留」——等它们等于
 
 test('同路径但没有 --type= 的第二个 Plobi.exe 仍算残留（等待的本意不许被 helper 规则吃掉）', () => {
   const second = { pid: 41111, name: 'Plobi.exe', commandLine: '"D:\\Software\\Plobi\\Plobi.exe"' }
+
   const lingering = findLingeringProcesses([...PACKAGED_TREE, second], {
     selfPid: 36784,
     selfExecPath: PACKAGED_EXE

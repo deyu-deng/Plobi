@@ -62,6 +62,7 @@ function toPreviewTarget(item: PreviewBusItem): PreviewTarget | null {
   if (item.path || item.kind === 'file') {
     const path = item.path || ''
     const url = path ? `file://${path}` : item.url || ''
+
     if (!url && !path) {
       return null
     }
@@ -94,8 +95,10 @@ export function pushPreviewBusItem(item: PreviewBusItem, source: PreviewRecordSo
   $previewBusItems.set(next)
 
   const auto = item.autoOpen !== false
+
   if (auto) {
     const target = toPreviewTarget(item)
+
     if (target) {
       // 这一条现在落进**工作区卡片**（`setCurrentSessionPreviewTarget` 内部
       // 走 `requestWorkbenchFileOpen`），对话旁不再有第三块。
@@ -110,9 +113,12 @@ export function pushPreviewBusItem(item: PreviewBusItem, source: PreviewRecordSo
 export function applyHighestPriorityPreview(): PreviewBusItem | null {
   const items = [...$previewBusItems.get()].sort((a, b) => rank(a.priority) - rank(b.priority))
   const hit = items.find(i => i.autoOpen !== false)
+
   if (!hit) {
     return null
   }
+
   pushPreviewBusItem(hit)
+
   return hit
 }

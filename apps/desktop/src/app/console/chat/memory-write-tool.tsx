@@ -24,22 +24,27 @@ function asRecord(value: unknown): Record<string, unknown> | null {
   if (value && typeof value === 'object') {
     return value as Record<string, unknown>
   }
+
   if (typeof value === 'string') {
     try {
       const parsed = JSON.parse(value)
+
       return parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : null
     } catch {
       return null
     }
   }
+
   return null
 }
 
 export function stagedMemoryPendingId(result: unknown): string {
   const payload = asRecord(result)
+
   if (!payload || payload.staged !== true) {
     return ''
   }
+
   return typeof payload.pending_id === 'string' ? payload.pending_id : ''
 }
 
@@ -49,6 +54,7 @@ function memoryText(args: unknown): string {
   const content = typeof a.content === 'string' ? a.content : ''
   const oldText = typeof a.old_text === 'string' ? a.old_text : ''
   const joined = (parts.length > 0 ? parts.join(' / ') : content) || oldText
+
   return joined.trim()
 }
 
@@ -75,11 +81,13 @@ export function MemoryWriteTool({ args, result }: MemoryWriteProps) {
 
   const act = async (verb: 'approve' | 'reject') => {
     setBusy(true)
+
     try {
       const answer = await window.plobiDesktop.api<{ ok?: boolean }>({
         method: 'POST',
         path: `/api/memory/pending/${encodeURIComponent(pendingId)}/${verb}`
       })
+
       // 后端说没成（例如同一张纸被点过两次、或已过期）就别回"已记下"。
       setOutcome(answer.ok === false ? 'error' : verb === 'approve' ? 'confirmed' : 'dismissed')
     } catch {
