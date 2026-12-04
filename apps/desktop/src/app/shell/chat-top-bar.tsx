@@ -45,14 +45,14 @@ export interface ChatTopBarRailEntry {
  * 三枚入口点开的**都是那一张卡**（`app/shell/monitor-region.tsx`），换的是
  * **这张卡显示哪一面**：档案／待放行／写脑待批。
  *
- * **档案那一枚只在首席（L2）那屏出现**（用户 11-19 22:3x：「**指挥那一栏也不要出现
+ * **档案那一枚只在首席（首席）那屏出现**（用户 11-19 22:3x：「**指挥那一栏也不要出现
  * 当个档案图标了**」）：指挥没有档案——五种档案只归首席（名册里 `role=conductor`
  * 那一行是指挥，`role=principal` 那些是首席）。给指挥一枚档案入口，就是指着一份
  * 不存在的档案。**这一条现在是声明里的一句 `shells: ['l2']`**，不是代码里的 if。
  */
 export function chatTopBarRailEntries(deps: {
   edgeControls: CardEdgeControls
-  /** 当前这一屏是**谁**：L1 ＝ 指挥，L2 ＝ 某个首席。 */
+  /** 当前这一屏是**谁**：指挥 ＝ 指挥，首席 ＝ 某个首席。 */
   scope: ChatScope
   /** 那一列有哪些面（**从 slot 声明表派生**）。 */
   faces: MonitorFaceMeta[]

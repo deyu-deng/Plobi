@@ -1,8 +1,8 @@
 import { useQuery } from '@tanstack/react-query'
-import { createContext, useContext, useMemo, type ReactNode } from 'react'
+import { createContext, type ReactNode, useContext, useMemo } from 'react'
 
 import { usePlobiConfigRecord } from '@/app/hooks/use-config-record'
-import { getPlobiSlots } from '@/plobi'
+import { getPlobiPluginHub, getPlobiSlots } from '@/plobi'
 
 import { createSlotRegistry, readRemovedSlots, type SlotRegistry } from './slot-registry'
 
@@ -32,6 +32,7 @@ const SlotRegistryContext = createContext<SlotRegistry>(DEFAULT_REGISTRY)
  */
 export function SlotRegistryProvider({ children }: { children: ReactNode }) {
   const { data: configRecord } = usePlobiConfigRecord()
+
   const { data: slotData } = useQuery({
     queryKey: ['plobi-slots'],
     queryFn: getPlobiSlots,
@@ -40,13 +41,30 @@ export function SlotRegistryProvider({ children }: { children: ReactNode }) {
     retry: false
   })
 
+  // 插件开关那一份（`runtime_status`）——关掉的插件，它供的那几格**真的没有内容**。
+  const { data: pluginHub } = useQuery({
+    queryKey: ['plobi-plugins-hub'],
+    queryFn: getPlobiPluginHub,
+    staleTime: 5 * 60 * 1000,
+    retry: false
+  })
+
+  const disabledPlugins = useMemo(
+    () =>
+      (pluginHub?.plugins ?? [])
+        .filter(row => row.runtime_status === 'disabled')
+        .map(row => row.key ?? row.name),
+    [pluginHub]
+  )
+
   const registry = useMemo(
     () =>
       createSlotRegistry({
         removed: readRemovedSlots(configRecord),
-        contributions: slotData?.contributions
+        contributions: slotData?.contributions,
+        disabledPlugins
       }),
-    [configRecord, slotData]
+    [configRecord, disabledPlugins, slotData]
   )
 
   return <SlotRegistryContext.Provider value={registry}>{children}</SlotRegistryContext.Provider>

@@ -92,7 +92,8 @@ describe('左栏「⋯」里的那些行', () => {
     const menu = await openOverflow()
     const rows = within(menu).getAllByRole('menuitem')
 
-    expect(rows).toHaveLength(3)
+    // 底栏数据源已从宿主写死的三件改为 `slotsFor('sidebar','bottom')` 的整份声明（5 项）。
+    expect(rows).toHaveLength(5)
 
     rows.forEach(row => {
       const column = row.firstElementChild

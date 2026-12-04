@@ -1,4 +1,12 @@
-import { type ComponentProps, type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  type ComponentProps,
+  type CSSProperties,
+  type ReactNode,
+  useEffect,
+  useMemo,
+  useRef,
+  useState
+} from 'react'
 import { useNavigate } from 'react-router-dom'
 
 import { Codicon } from '@/components/ui/codicon'
@@ -8,12 +16,26 @@ import { useI18n } from '@/i18n'
 import { cn } from '@/lib/utils'
 
 import { dockFitCount, dockItemWidth } from './dock-layout'
-import { pickRailFooterItems } from './rail-footer'
+import { pickRailFooterItems, type RailFooterSlot, railFooterSlotMap } from './rail-footer'
+import { resolveSlotLabel } from './slot-labels'
+import { HOST_PINNED_RAIL_IDS, RAIL_STATUS_ITEM_FRAME } from './slot-registry'
+import { useSlotRegistry } from './slot-registry-context'
 
 // Shared chrome styling for interactive statusbar items (button / link / menu
 // trigger). The 'text' variant intentionally omits hover/transition/disabled.
 const STATUSBAR_ACTION_CLASS =
   'inline-flex h-full items-center gap-1 rounded-none px-1.5 text-[0.6875rem] text-(--ui-text-tertiary) transition-colors hover:bg-(--chrome-action-hover) hover:text-foreground disabled:cursor-default disabled:opacity-45'
+
+/**
+ * 底栏那一格的真值只有一份（`slot-registry.ts` 的 `SLOT_SIZE_TOKENS.sm` /
+ * `SLOT_RADIUS_TOKENS.sm`），这里把它翻成 CSS 变量交给 `styles.css` 取值——
+ * 此前 CSS 写死 24×22／4px、收起条写 28×28／6px，两套并存靠手工对齐（用户 12-03
+ * 要求「统一尺寸圆角由宿主定义」）。
+ */
+const RAIL_FRAME_VARS = {
+  '--rail-status-item-size': `${RAIL_STATUS_ITEM_FRAME.size}px`,
+  '--rail-status-item-radius': `${RAIL_STATUS_ITEM_FRAME.radius}px`
+} as CSSProperties
 
 export interface StatusbarMenuItem {
   id: string
@@ -81,7 +103,38 @@ export function StatusbarControls({
   ...props
 }: StatusbarControlsProps) {
   const navigate = useNavigate()
+  const { t } = useI18n()
+  // 底栏那一列跟着**当前注册表**走：用户 `slots.removed` 关掉的那几格、插件贡献的那几格
+  // 都在这里生效（此前读的是出厂常量，用户与插件都改不动底栏）。
+  const registry = useSlotRegistry()
+  const railSlots = useMemo(() => railFooterSlotMap(registry), [registry])
   const allItems = useMemo(() => [...dockTools, ...leftItems, ...items], [dockTools, items, leftItems])
+  // 声明里排了这一格、状态栏管道却没给读数（插件刚贡献上来的那一格就是这样）⇒ 按声明
+  // 造一枚最小项：图标与文案取声明，点开去哪取声明的 route。管道给了的（会话、网关、
+  // 日程那些带读数与点击闭包的）一律以管道为准，这里是**只补缺口**。
+  const declaredItems = useMemo<StatusbarItem[]>(() => {
+    const known = new Set(allItems.map(item => item.id))
+    // 同一个落点已经有一枚（内置日程 vs 插件声明的日程入口）⇒ 只留管道那一枚：
+    // 两枚一样的图标挨着，用户只会以为坏了。
+    const takenRoutes = new Set(allItems.map(item => item.to).filter((to): to is string => Boolean(to)))
+
+    return [...railSlots.values()]
+      .filter(slot => !known.has(slot.id) && !HOST_PINNED_RAIL_IDS.includes(slot.id))
+      .filter(slot => !(slot.route && takenRoutes.has(slot.route)))
+      .map(slot => {
+        const text = resolveSlotLabel(t, slot.labelKey) ?? slot.label
+
+        return {
+          icon: slot.icon ? <Codicon name={slot.icon} size="0.75rem" /> : undefined,
+          id: slot.id,
+          label: text,
+          title: text,
+          to: slot.route,
+          variant: 'action' as const
+        }
+      })
+  }, [allItems, railSlots, t])
+  const dockSource = useMemo(() => [...allItems, ...declaredItems], [allItems, declaredItems])
 
   if (dock) {
     // `inline` 就是"这一条住在左栏底部"（展开横排 / 收起只剩「⋯」）——那几枚、以及
@@ -89,9 +142,18 @@ export function StatusbarControls({
     // 11-03 拍顺序）。吸在窗口角上的经典状态栏不走这张单子，照旧全给。挂在这里而不是
     // 左栏调用方，是因为左栏那一档此刻压着别人未提交的活（11-02 现核 `chat/sidebar/index.tsx`
     // 工树 88/61），一行也不许替他签。
-    const dockItems = inline ? pickRailFooterItems(allItems) : allItems
+    const dockItems = inline ? pickRailFooterItems(dockSource, registry) : dockSource
 
-    return <StatusbarDock anchor={dockAnchor} className={className} inline={inline} items={dockItems} {...props} />
+    return (
+      <StatusbarDock
+        anchor={dockAnchor}
+        className={className}
+        inline={inline}
+        items={dockItems}
+        slots={inline ? railSlots : undefined}
+        {...props}
+      />
+    )
   }
 
   return (
@@ -134,11 +196,14 @@ function StatusbarDock({
   className,
   inline = false,
   items,
+  slots,
   ...props
 }: {
   anchor: 'rail' | 'edge'
   inline?: boolean
   items: readonly StatusbarItem[]
+  /** 每一格的声明（icon／labelKey／props.opens）——渲染真消费它，不再只有 id 与顺序。 */
+  slots?: Map<string, RailFooterSlot>
 } & ComponentProps<'footer'>) {
   const { t } = useI18n()
   const navigate = useNavigate()
@@ -177,10 +242,13 @@ function StatusbarDock({
       data-inline={inline ? '' : undefined}
       data-slot="statusbar"
       ref={dockRef}
+      // 尺寸与圆角的唯一真源是 RAIL_STATUS_ITEM_FRAME：这里翻成 CSS 变量，
+      // `styles.css` 只取值、不再写死数值。
+      style={RAIL_FRAME_VARS}
       {...props}
     >
       {shown.map(item => (
-        <StatusbarItemView dock item={item} key={`dock:${item.id}`} navigate={navigate} />
+        <StatusbarItemView dock item={item} key={`dock:${item.id}`} navigate={navigate} slot={slots?.get(item.id)} />
       ))}
       {overflow.length > 0 ? <DockOverflow items={overflow} label={t.shell.statusbar.more} /> : null}
     </footer>
@@ -299,26 +367,39 @@ function DockOverflow({ items, label }: { items: readonly StatusbarItem[]; label
 function StatusbarItemView({
   dock = false,
   item,
-  navigate
+  navigate,
+  slot
 }: {
   dock?: boolean
   item: StatusbarItem
   navigate: ReturnType<typeof useNavigate>
+  /** 这一格的声明（只有底栏那条给）：图标／文案／点开方式都以声明为准。 */
+  slot?: RailFooterSlot
 }) {
+  const { t } = useI18n()
   const [menuOpen, setMenuOpen] = useState(false)
 
+  // 名字按**声明**兜底（用户 12-03：「让底栏渲染真正消费声明字段的 icon／labelKey／
+  // props.opens」）：状态栏管道给了 label 就用它的（会话/读数是动态文案），没给才走声明的
+  // `labelKey`，再退到 id。
+  const slotLabel = slot?.labelKey ? resolveSlotLabel(t, slot.labelKey) : undefined
+  const label: ReactNode = item.label ?? slotLabel ?? slot?.labelKey
+  // 图标同理：管道给了就用它的（会变：转圈／告警），没给才用声明里那一枚。
+  const icon: ReactNode = item.icon ?? (slot?.icon ? <Codicon name={slot.icon} size="0.75rem" /> : null)
+
   // 图标条里没有文字可读，tooltip 退到 label 那一句；a11y 也用它当名字。
-  const tip = item.title ?? (typeof item.label === 'string' ? item.label : undefined)
+  const tip = item.title ?? (typeof label === 'string' ? label : undefined)
   const dockLabel = dock ? (tip ?? item.id) : undefined
 
   const dockAttrs = {
     'data-dock-item': dock ? '' : undefined,
+    'data-opens': dock ? slot?.opens : undefined,
     'data-variant': dock ? (item.variant ?? 'action') : undefined
   }
 
   const content = (
     <>
-      {item.icon ? (
+      {icon ? (
         dock ? (
           // 图标条里每一格都装进同一条 16px 的列，并把字形钉成 14px（用户 11-03：
           // 「底下的那一行图标也参差不齐、样式不统一」）。两台字形家族量出来的不是一个
@@ -332,10 +413,10 @@ function StatusbarItemView({
             {item.icon}
           </span>
         ) : (
-          item.icon
+          icon
         )
       ) : null}
-      {(item.label && (!dock || item.variant === 'text')) ? <span className="truncate">{item.label}</span> : null}
+      {(label && (!dock || item.variant === 'text')) ? <span className="truncate">{label}</span> : null}
       {(item.detail && (!dock || item.variant === 'text')) ? (
         <span className="truncate text-muted-foreground/80">{item.detail}</span>
       ) : null}

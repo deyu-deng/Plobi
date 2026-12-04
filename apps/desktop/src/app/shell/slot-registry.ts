@@ -7,19 +7,29 @@
  * id／属于哪个位置／那一块区域／哪种形状家族／位置与顺序／插件能往里放什么（props 契约）／
  * 默认挂什么。
  *
- * ## 三个位置 ＋ 区域 ＋ 形状家族
+ * ## 位置 ＋ 区域 ＋ 形状家族（**分层封闭枚举**）
  *
- * 宿主留下的界面只有三个位置：**侧边栏、一张对话卡片、工作区**。
- *
- * 一个位置里可以有好**块区域**，块的**形状家族**决定宿主管多少：
+ * 位置与区域都是**封闭枚举**（`SLOT_LAYOUT`，一个位置有哪几块区域在那里点名）——
+ * 插错一个拼错的 `region` **不再静默不渲染**：类型层直接报错，运行时由
+ * `normalizeSlotRegion` 兜一层旧值/别名。
  *
  * | 位置 | 区域 | 家族 | 说明 |
  * |---|---|---|---|
  * | sidebar | `top` | `entry-row` | 上面那排导航格子（图标＋文字，钉在顶上不滚动） |
  * | sidebar | `middle` | `panel` | 中间那一大块：**名单 ↔ 外包** 两页来回切（会滚动） |
- * | sidebar | `bottom` | `entry-row` | 下面那排状态栏格子（**与上面同一族**——代码里本来就写着「底部这两枚…和上面那排图标同一个形状」） |
- * | chat-card | `top-right` | `entry-row` | 对话卡右上角那三枚（档案／待放行／写脑待批） |
+ * | sidebar | `middle-global` | 任意 | 中段**全局分区**（在 `middle` 之上那一截；与 `middle-agent` 同一块的两半） |
+ * | sidebar | `middle-agent` | 任意 | 中段**当前 Agent 分区**（在 `middle` 之下那一截） |
+ * | sidebar | `bottom-nav` | `entry-row` | 展开态底部那排按钮（**与上面同形状、作用域是当前这个 Agent**） |
+ * | sidebar | `bottom` | `status-item` | 最下面那排状态栏小图标（内容来自状态栏管道） |
+ * | chat-card | `top-right` | `entry-row` | 对话卡右上角那几枚（档案／待放行／写脑待批） |
  * | workspace | `tabs` | `entry-row` | 工作区的页签条 |
+ * | settings | `sections` | `section` | 设置屏那一段一段（一段＝一组配置字段） |
+ * | command-center | `sections` | `section` | 命令中心那一段一段（一段＝一块屏） |
+ * | composer | `controls` | `entry-row` | 输入框右下角那一排（一格＝一个控件位） |
+ * | overlay | `center` / `side` / `toast` | 任意 | 盖在外壳上的弹层（**尺寸与圆角归宿主**，插件只填内容） |
+ *
+ * ⚠️ 外壳**仍是三个位置**（侧边栏、一张对话卡片、工作区）：`settings`／`command-center`／
+ * `composer`／`overlay` 是**盖在壳上的**那几族（整屏卡／一排控件／弹层），不是第四套界面。
  *
  * ⚠️ **同一个短名可能在两块区域里各出现一次**（`agenda`：左栏下面那枚 ＋ 工作区那个
  * 页签）⇒ **slot 的身份是「位置＋区域＋短名」**，不是短名本身。
@@ -45,18 +55,88 @@ import {
 
 import { resolveSlotLabel } from './slot-labels'
 
-/** 宿主留下的三个位置。 */
-export type SlotPosition = 'sidebar' | 'chat-card' | 'workspace' | 'settings' | 'command-center' | 'composer'
+/**
+ * **宿主声明过的位置 → 那个位置里的区域**（分层封闭枚举的唯一真源）。
+ *
+ * 规矩两条：
+ * 1. **位置封闭**：`SlotPosition` 就是这张表的键 ⇒ 插件写错一个位置名，类型层直接报错；
+ * 2. **区域封闭**：某个位置有哪几块区域，就是这张表里那几项 ⇒ 拼错一个 `region`
+ *    不再"静默不渲染"（以前 `region` 是自由 string，插错就静默消失）。
+ *
+ * 规格：`Docs/specs/shell-slots.md`（本文档的唯一真源）。
+ */
+export const SLOT_LAYOUT = {
+  sidebar: ['top', 'middle', 'middle-global', 'middle-agent', 'bottom-nav', 'bottom'],
+  'chat-card': ['top-right'],
+  workspace: ['tabs'],
+  settings: ['sections'],
+  'command-center': ['sections'],
+  composer: ['controls'],
+  overlay: ['center', 'side', 'toast']
+} as const
+
+/** 宿主声明过的位置。 */
+export type SlotPosition = keyof typeof SLOT_LAYOUT
+
+/** 某个位置里的区域（分层：`SlotRegionOf<'sidebar'>` 只认那六块）。 */
+export type SlotRegionOf<P extends SlotPosition> = (typeof SLOT_LAYOUT)[P][number]
+
+/** 全部位置上的全部区域（联合）。 */
+export type SlotRegion = SlotRegionOf<SlotPosition>
 
 /** 宿主声明过的位置（插件自己声明 slot 时，位置只能从这里挑）。 */
-const POSITIONS: readonly SlotPosition[] = [
-  'sidebar',
-  'chat-card',
-  'workspace',
-  'settings',
-  'command-center',
-  'composer'
-]
+export const POSITIONS = Object.keys(SLOT_LAYOUT) as readonly SlotPosition[]
+
+/**
+ * **旧值 / 别名**——以前 `region` 是自由 string，外面可能已经写了别的叫法。
+ *
+ * 认得的别名**归一**到今天的正名（不报错、不静默丢）；不认得的**原样留着**
+ * （前向兼容：宿主还没升级时的插件不会被一棍子打死）。
+ */
+export const LEGACY_SLOT_REGION_ALIASES: Readonly<Record<string, SlotRegion>> = {
+  'bottom-bar': 'bottom-nav',
+  'bottom-buttons': 'bottom-nav',
+  'button-row': 'bottom-nav',
+  'middle-global-items': 'middle-global',
+  'middle-agent-items': 'middle-agent',
+  'agent-section': 'middle-agent',
+  'global-section': 'middle-global',
+  input: 'controls',
+  'composer-controls': 'controls',
+  tabs: 'tabs',
+  'top-right-buttons': 'top-right',
+  section: 'sections',
+  'overlay-side': 'side',
+  'overlay-center': 'center'
+}
+
+/** 这是个宿主认得的区域吗（按位置查）。 */
+export function isSlotRegion(position: SlotPosition, region: string): region is SlotRegion {
+  const regions = SLOT_LAYOUT[position] as readonly string[] | undefined
+
+  return Boolean(regions?.includes(region))
+}
+
+/**
+ * 把 `region` 归一成今天的正名：正名原样返回、别名映射过去、不认得的原样返回。
+ *
+ * **不改 slot 的身份**（`位置/区域/短名` 拼出来的 key 会跟着变 ⇒ 只对旧别名生效，
+ * 今天的正名一个都不动，所以已有的 `slots.removed` 记录照旧命中）。
+ */
+export function normalizeSlotRegion(position: SlotPosition, region: string): string {
+  if (isSlotRegion(position, region)) {
+    return region
+  }
+
+  const alias = LEGACY_SLOT_REGION_ALIASES[region]
+
+  return alias ?? region
+}
+
+/** 位置是不是宿主声明过的那几个之一（插件自己声明 slot 时闸门）。 */
+export function isSlotPosition(value: unknown): value is SlotPosition {
+  return typeof value === 'string' && (POSITIONS as readonly string[]).includes(value)
+}
 
 /**
  * 形状家族——**同一族的挂载点，宿主管的规矩一样**。
@@ -82,6 +162,302 @@ export interface SlotShape {
   /** 写不写标题。 */
   label: boolean
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 尺寸与圆角：**一律归宿主**（插件只能在档位里挑，不许给 px）
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** 尺寸档（宿主把它翻成具体的高度／图标大小／间距与 class）。 */
+export type SlotSize = 'xs' | 'sm' | 'md' | 'lg'
+
+/** 圆角档（宿主把它翻成具体的圆角像素与 class）。 */
+export type SlotRadius = 'none' | 'sm' | 'md' | 'lg' | 'full'
+
+/**
+ * 一格的尺寸与圆角。
+ *
+ * 用户 11-27 拍的口径：**「底栏一排按钮统一尺寸圆角由宿主定义的 overlay」**——
+ * 也就是说**尺寸与圆角是宿主的契约，不是插件的自由**：插件只能挑档位，
+ * 真值由 `SLOT_SIZE_TOKENS` / `SLOT_RADIUS_TOKENS` 那张表说了算（改一处全改）。
+ */
+export interface SlotFrame {
+  /** 尺寸档；不给 ⇒ 按「形状家族 → 位置」的默认档。 */
+  size?: SlotSize
+  /** 圆角档；不给 ⇒ 同上。 */
+  radius?: SlotRadius
+  /** 宽度：按内容（`auto`）还是撑满那一块（`fill`）。 */
+  width?: 'auto' | 'fill'
+}
+
+/**
+ * 作用域——**显式字段，不再靠「区域＋约定」猜**。
+ *
+ * 用户 11-25 22:4x：「上面的消息平台和知识库一般是全局的，下面的一般是控制目前显示的
+ * 这个 Agent 的组件」⇒ 同一族形状、两样作用域。闸门就一个字段：`scope`。
+ */
+export type SlotScope = 'global' | 'agent'
+
+/**
+ * 渲染通道：**浅的那一步只有落点，深的那一步插件自带渲染**。
+ *
+ * - `navigate`：靠 `route` / `view` 让宿主去渲染（今天的出厂那几格全是这一条）；
+ * - `render`：`render.name` 指向一张**登记表**里的名字——**名字而不是函数**
+ *   （声明是数据，序列化得过去；沙箱落地前不许在界面上跑插件代码）。
+ */
+export type SlotChannel = 'navigate' | 'render'
+
+/** 插件自带渲染时给的那一样：登记名 ＋ 只读数据。 */
+export interface SlotRenderRef {
+  /** 登记名（宿主那张渲染登记表里的键；插件装上时登记、卸下时撤）。 */
+  name: string
+  /** 传给那个渲染者的只读数据（**只有数据**，没有函数）。 */
+  props?: Record<string, unknown>
+}
+
+/** 尺寸档 → 真值（高度／图标／间距／class）。**唯一的真源**。 */
+export const SLOT_SIZE_TOKENS: Readonly<
+  Record<SlotSize, { height: number; iconSize: number; gap: number; className: string }>
+> = {
+  xs: { height: 24, iconSize: 14, gap: 4, className: 'h-6 text-[11px]' },
+  sm: { height: 28, iconSize: 16, gap: 6, className: 'h-7 text-xs' },
+  md: { height: 32, iconSize: 16, gap: 8, className: 'h-8 text-sm' },
+  lg: { height: 40, iconSize: 20, gap: 10, className: 'h-10 text-sm' }
+}
+
+/**
+ * 圆角档 → 真值。
+ *
+ * `sm`＝6px（`rounded-md` 的真值）：`Docs/specs/desktop-design-system.md` 那条「只有图标
+ * 按钮带共享的 4px 圆角」在 Tailwind v4 下落在 `rounded-md`＝6px 上——**改这里就是改全站
+ * 图标按钮的圆角**。此前这里写 4 而 class 是 `rounded-md`（6px），值与类对不上；12-03 底栏
+ * 并轨时按类对齐成 6。
+ */
+export const SLOT_RADIUS_TOKENS: Readonly<Record<SlotRadius, { radius: number; className: string }>> = {
+  none: { radius: 0, className: 'rounded-none' },
+  sm: { radius: 6, className: 'rounded-md' },
+  md: { radius: 8, className: 'rounded-lg' },
+  lg: { radius: 12, className: 'rounded-xl' },
+  full: { radius: 9999, className: 'rounded-full' }
+}
+
+/**
+ * 底栏那一格的真值（用户 12-03：「底栏一排按钮统一尺寸圆角由宿主定义」）。
+ *
+ * **唯一真源在这里**：`styles.css` 不再写死 24×22／4px，只通过 CSS 变量取值——变量由
+ * `statusbar-controls.tsx` 从这一份注入（TS → CSS 变量 → CSS）。收起条那一枚按钮
+ * （`sidebar-strip.tsx` 的 `StripButton`）也照这一份，所以两态同尺寸同圆角，
+ * 不再靠「逐行对齐」手工抵消两套数值。
+ */
+export const RAIL_STATUS_ITEM_FRAME = {
+  size: SLOT_SIZE_TOKENS.sm.height,
+  iconSize: SLOT_SIZE_TOKENS.sm.iconSize,
+  radius: SLOT_RADIUS_TOKENS.sm.radius
+} as const
+
+/**
+ * 宿主钉死的三件（用户 12-03：「宿主规定肯定要有设置、网关、子代理」）。
+ *
+ * 顺序也由宿主定（设置最左）。用户 `slots.removed` 与插件贡献都**动不了**这三格；
+ * 其余每一格（日程／定时任务／代理……）都是**官方预置插件**，默认装、可以关。
+ */
+export const HOST_PINNED_RAIL_IDS: readonly string[] = ['system:settings', 'gateway-health', 'agents']
+
+/** 形状家族给的默认档（比位置更近，优先级高于位置默认）。 */
+const KIND_FRAME_DEFAULTS: Readonly<Record<SlotKind, SlotFrame>> = {
+  action: { size: 'lg', radius: 'md', width: 'fill' },
+  'entry-row': { size: 'md', radius: 'sm', width: 'auto' },
+  panel: { size: 'md', radius: 'md', width: 'fill' },
+  'status-item': { size: 'sm', radius: 'sm', width: 'auto' },
+  section: { size: 'md', radius: 'md', width: 'fill' }
+}
+
+/** 每个位置的默认档（最远那一层）＋ 那句说明 ＋ 默认作用域。 */
+export interface SlotPositionMeta {
+  /** 哪个位置。 */
+  position: SlotPosition
+  /** 那个位置里的区域。 */
+  regions: readonly SlotRegion[]
+  /** 那个位置默认的尺寸／圆角／宽度。 */
+  frame: Readonly<Required<SlotFrame>>
+  /** 那个位置默认的作用域（`region` 归不了类时用这一条）。 */
+  scope: SlotScope
+  /** 那一块是干什么的（规格里那句说明）。 */
+  summary: string
+}
+
+/** 位置那一层的元信息（**规格与实现共用这一份**，别再各写一份清单）。 */
+export const SLOT_POSITION_META: Readonly<Record<SlotPosition, SlotPositionMeta>> = {
+  sidebar: {
+    position: 'sidebar',
+    regions: SLOT_LAYOUT.sidebar,
+    frame: { size: 'md', radius: 'sm', width: 'auto' },
+    scope: 'global',
+    summary: '侧边栏：顶区导航／中区（全局分区＋当前 Agent 分区）／底栏按钮排／最下面状态栏'
+  },
+  'chat-card': {
+    position: 'chat-card',
+    regions: SLOT_LAYOUT['chat-card'],
+    frame: { size: 'sm', radius: 'sm', width: 'auto' },
+    scope: 'global',
+    summary: '对话卡顶栏右上角：卡片操作与插件带来的那几枚'
+  },
+  workspace: {
+    position: 'workspace',
+    regions: SLOT_LAYOUT.workspace,
+    frame: { size: 'sm', radius: 'sm', width: 'auto' },
+    scope: 'global',
+    summary: '工作区页签（官方预装与第三方插件同一条通道）'
+  },
+  settings: {
+    position: 'settings',
+    regions: SLOT_LAYOUT.settings,
+    frame: { size: 'md', radius: 'md', width: 'fill' },
+    scope: 'global',
+    summary: '设置屏的分区（一段＝一组配置字段）'
+  },
+  'command-center': {
+    position: 'command-center',
+    regions: SLOT_LAYOUT['command-center'],
+    frame: { size: 'md', radius: 'md', width: 'fill' },
+    scope: 'global',
+    summary: '命令中心的分区（一段＝一块屏）'
+  },
+  composer: {
+    position: 'composer',
+    regions: SLOT_LAYOUT.composer,
+    frame: { size: 'sm', radius: 'sm', width: 'auto' },
+    scope: 'global',
+    summary: '输入区右下角那一排控件位'
+  },
+  overlay: {
+    position: 'overlay',
+    regions: SLOT_LAYOUT.overlay,
+    frame: { size: 'md', radius: 'lg', width: 'fill' },
+    scope: 'global',
+    summary: '盖在外壳上的弹层（尺寸圆角归宿主，插件只填内容）'
+  }
+}
+
+/** 一块区域在宿主眼里是「当前这个 Agent 的」还是「全局／整机的」。 */
+const AGENT_SCOPED_REGIONS: readonly string[] = ['bottom-nav', 'middle-agent']
+
+/**
+ * 这一格的作用域：**显式声明 > 区域默认 > 全局**。
+ *
+ * 老声明只给了 `region`（没给 `scope`）⇒ 这里按用户 11-25 22:4x 的口径补出来
+ * （底栏那排＝当前 Agent 的、中段 agent 分区＝当前 Agent 的、其余＝全局）。
+ */
+export function slotScopeOf(slot: { region?: string; scope?: SlotScope }): SlotScope {
+  if (slot.scope) {
+    return slot.scope
+  }
+
+  const region = slot.region ? (LEGACY_SLOT_REGION_ALIASES[slot.region] ?? slot.region) : ''
+
+  return AGENT_SCOPED_REGIONS.includes(region) ? 'agent' : 'global'
+}
+
+/**
+ * 把**作用域**落到内容上：内容自己写了听内容的，否则听声明，再否则按区域补。
+ *
+ * 为什么要落到内容上：渲染那一层（侧栏、页签、卡片顶栏……）手里只有 `content`，
+ * 它得知道这一格是全局的还是当前 Agent 的——不该再各自猜一遍。
+ */
+function withSlotScope(slot: SlotDeclaration | undefined, content: SlotContent): SlotContent {
+  if (content.scope) {
+    return content
+  }
+
+  const scope = slot ? (slot.scope ?? slotScopeOf(slot)) : 'global'
+
+  return { ...content, scope }
+}
+
+/** 一格的尺寸／圆角，已经翻成真值（宿主渲染时要的就是这一份）。 */
+export interface ResolvedSlotFrame {
+  size: SlotSize
+  radius: SlotRadius
+  width: 'auto' | 'fill'
+  /** 高度（px）。 */
+  height: number
+  /** 图标大小（px）。 */
+  iconSize: number
+  /** 格内间距（px）。 */
+  gap: number
+  /** 圆角（px）。 */
+  radiusPx: number
+  /** 宿主给的那串 class（**唯一来源**：不许插件自己写尺寸/圆角 class）。 */
+  className: string
+}
+
+/**
+ * 把「插件想怎样」翻成「宿主给什么」：`content.size/radius` > `声明.frame` > 家族默认 > 位置默认。
+ *
+ * 这条链路就是「**尺寸圆角归宿主**」的落点：插件表达意图（档位），宿主给真值。
+ */
+export function resolveSlotFrame(input: {
+  position: SlotPosition
+  kind: SlotKind
+  frame?: SlotFrame
+  size?: SlotSize
+  radius?: SlotRadius
+  width?: 'auto' | 'fill'
+}): ResolvedSlotFrame {
+  const meta = SLOT_POSITION_META[input.position] ?? SLOT_POSITION_META.sidebar
+  const kindDefault = KIND_FRAME_DEFAULTS[input.kind] ?? {}
+  const size = input.size ?? input.frame?.size ?? kindDefault.size ?? meta.frame.size
+  const radius = input.radius ?? input.frame?.radius ?? kindDefault.radius ?? meta.frame.radius
+  const width = input.width ?? input.frame?.width ?? kindDefault.width ?? meta.frame.width
+  const sizeToken = SLOT_SIZE_TOKENS[size] ?? SLOT_SIZE_TOKENS.md
+  const radiusToken = SLOT_RADIUS_TOKENS[radius] ?? SLOT_RADIUS_TOKENS.sm
+
+  return {
+    size,
+    radius,
+    width,
+    height: sizeToken.height,
+    iconSize: sizeToken.iconSize,
+    gap: sizeToken.gap,
+    radiusPx: radiusToken.radius,
+    className: [sizeToken.className, radiusToken.className, width === 'fill' ? 'w-full' : ''].filter(Boolean).join(' ')
+  }
+}
+
+/** 某个 slot 的尺寸圆角（声明 ＋ 它自己那份内容一起看）。 */
+export function slotFrameFor(
+  slot: Pick<SlotDeclaration, 'position' | 'region' | 'kind' | 'frame'>,
+  content?: SlotContent | null
+): ResolvedSlotFrame {
+  return resolveSlotFrame({
+    position: slot.position,
+    kind: slot.kind,
+    frame: slot.frame,
+    size: content?.size,
+    radius: content?.radius,
+    width: content?.width
+  })
+}
+
+/**
+ * 这一格走哪个通道：有 `render` ⇒ 插件自带渲染；有 `route`/`view` ⇒ 宿主按落点渲染；
+ * 两样都没有 ⇒ **没有通道**（那一格画不出来，调用方应当跳过——不留死按钮）。
+ */
+export function slotChannelOf(content: Pick<SlotContent, 'route' | 'view' | 'render' | 'channel'>): SlotChannel | undefined {
+  if (content.channel === 'render' && content.render?.name) {
+    return 'render'
+  }
+
+  if (content.render?.name) {
+    return 'render'
+  }
+
+  if (content.route || content.view) {
+    return 'navigate'
+  }
+
+  return undefined
+}
+
 
 /**
  * 一格里的东西。
@@ -128,6 +504,34 @@ export interface SlotContent {
    * 插件可以填自己注册过的 action id（没注册过就当没有——不报错）。
    */
   action?: string
+  /**
+   * **尺寸档**（宿主翻成真值）。不给 ⇒ 按「形状家族 → 位置」的默认档。
+   *
+   * 用户 11-27：「底栏一排按钮**统一尺寸圆角由宿主定义的** overlay」⇒ 插件只能挑档，
+   * 真值在 `SLOT_SIZE_TOKENS`。
+   */
+  size?: SlotSize
+  /** **圆角档**（同上：归宿主）。不给 ⇒ 按家族/位置默认。 */
+  radius?: SlotRadius
+  /** 宽度：按内容还是撑满（`panel`/`section` 那一族默认撑满）。 */
+  width?: 'auto' | 'fill'
+  /**
+   * **自带渲染**（深的那一步）：插件给自己的渲染者一个**登记名**。
+   *
+   * 有它 ⇒ 这一格走 `render` 通道（宿主按名字去那张登记表里取渲染者）；
+   * 没有 ⇒ 只能靠 `route`/`view` 让落户的那一页渲染。
+   * **注意：`name` 是名字不是函数**——声明是数据，得序列化得过去。
+   */
+  render?: SlotRenderRef
+  /** 通道（一般不用填：有 `render` 就是 `render`，有 `route`/`view` 就是 `navigate`）。 */
+  channel?: SlotChannel
+  /**
+   * **作用域**：这一格是全局的，还是**当前这个 Agent 的**。
+   *
+   * 声明（`SlotDeclaration.scope`）不给时，宿主按区域补：`bottom-nav`／`middle-agent`
+   * ⇒ `agent`，其余 ⇒ `global`（见 `slotScopeOf`）。
+   */
+  scope?: SlotScope
   /** 谁提供的（出厂那一份是 `builtin`）。 */
   providedBy?: string
 }
@@ -143,10 +547,13 @@ export interface SlotContribution extends SlotContent {
    * slot（比如工作区多一个页签）——但位置仍得是宿主声明过的那几个。
    */
   position?: SlotPosition
-  region?: string
+  /** 那块区域（**封闭枚举**：那个位置有哪几块由 `SLOT_LAYOUT` 说了算）。 */
+  region?: SlotRegion
   kind?: SlotKind
   order?: number
   shape?: SlotShape
+  /** 这一格的尺寸／圆角意图（宿主翻成真值；不给就按默认档）。 */
+  frame?: SlotFrame
   /** 在哪些壳里出现（`l1`／`l2`）；不给就是两个壳都有。 */
   shells?: string[]
   /**
@@ -156,14 +563,143 @@ export interface SlotContribution extends SlotContent {
   keys?: string[]
 }
 
+/**
+ * 后端下发的贡献（`/api/slots` 的那一条）——**位置／区域是自由字符串**。
+ *
+ * 后端认合写（`position: workspace/tabs`，方案文档 §4.2 的示例就是这种），前端这张
+ * 位置表却是**分层封闭枚举**（`SLOT_LAYOUT`）⇒ 中间必须有一道 `normalizeContribution`
+ * 收窄，不能把字符串硬塞进 `SlotPosition`。
+ */
+export interface RawSlotContribution {
+  slotId: string
+  id?: string
+  icon?: string
+  label?: string
+  route?: string
+  view?: string
+  position?: string
+  region?: string
+  kind?: string
+  order?: number
+  action?: string
+  shape?: Record<string, unknown> | SlotShape
+  shells?: string[]
+  keywords?: string[]
+  keys?: string[]
+  providedBy?: string
+  /**
+   * 宿主侧那几样（协议不一定发，测试与内部调用会直接写）——原样透传，
+   * `normalizeContribution` 只负责位置／区域／view，其余不碰。
+   */
+  labelKey?: string
+  frame?: SlotFrame
+  size?: SlotSize
+  radius?: SlotRadius
+  width?: 'auto' | 'fill'
+  render?: SlotRenderRef
+  channel?: SlotChannel
+  scope?: SlotScope
+}
+
+/** 工作区页签那一格的位置与区域（插件声明里可以合写成 `workspace/tabs`）。 */
+const WORKSPACE_TABS_POSITION = 'workspace'
+const WORKSPACE_TABS_REGION = 'tabs'
+
+/**
+ * 把后端那一条**收窄**成注册表认的形状（认不出就丢掉，不硬塞）。
+ *
+ * 三件事：
+ * 1. **合写拆开**：`position: workspace/tabs` ⇒ `position: workspace` ＋ `region: tabs`；
+ *    `slotId` 也能兜（`workspace/tabs/hello` ⇒ 同上）；
+ * 2. **位置必须是宿主声明过的**（`POSITIONS`），区域归一（旧别名 → 正名）；
+ * 3. **工作区页签必须有 view**（没有 view 的页签打开是一片白；后端已经挡了一层，
+ *    这里是第二道——两条路都坏掉才可能漏下去）。
+ */
+export function normalizeContribution(raw: RawSlotContribution): SlotContribution | null {
+  const slotId = typeof raw?.slotId === 'string' ? raw.slotId.trim() : ''
+
+  if (!slotId) {
+    return null
+  }
+
+  let position = typeof raw.position === 'string' ? raw.position.trim() : ''
+  let region = typeof raw.region === 'string' ? raw.region.trim() : ''
+
+  if (position.includes('/')) {
+    // 合写：`workspace/tabs`（后面还可能跟着区域细分，兜着取）。
+    const [head, ...rest] = position.split('/')
+
+    position = head.trim()
+
+    if (!region) {
+      region = rest.join('/').trim()
+    }
+  }
+
+  if (!position || !region) {
+    const parts = slotId.split('/').filter(part => part.length > 0)
+
+    if (!position && parts.length >= 2) {
+      position = parts[0]
+    }
+
+    if (!region && parts.length >= 2) {
+      region = parts[1]
+    }
+  }
+
+  if (position && !isSlotPosition(position)) {
+    // 宿主没声明过的位置名 ⇒ 这一格没处放（以前会静默消失，现在这里就丢掉）。
+    return null
+  }
+
+  const isWorkspaceTab = position === WORKSPACE_TABS_POSITION && region === WORKSPACE_TABS_REGION
+  const view = typeof raw.view === 'string' ? raw.view.trim() : ''
+
+  if (isWorkspaceTab && (!view || view.includes('..') || view.includes('\\') || view.startsWith('/'))) {
+    return null
+  }
+
+  // `view` 单独收拾（空串不往下传）；`action` 是别的位置用的，这一格不收。
+  // `keywords` **要收**：插件自己声明的搜索词决定「它那一格在命令面板里搜不搜得到」
+  // （`command-palette-slots.test.ts` 钉着这条），只把不是字符串的那几样滤掉。
+  const {
+    position: _position,
+    region: _region,
+    kind,
+    shape,
+    view: _view,
+    action: _action,
+    keywords: _keywords,
+    ...rest
+  } = raw
+
+  return {
+    ...rest,
+    slotId,
+    ...(Array.isArray(raw.keywords) ? { keywords: raw.keywords.filter(word => typeof word === 'string') } : {}),
+    id: (typeof raw.id === 'string' && raw.id.trim()) || slotId.split('/').pop() || slotId,
+    ...(view ? { view } : {}),
+    ...(position ? { position: position as SlotPosition } : {}),
+    ...(region && position ? { region: normalizeSlotRegion(position as SlotPosition, region) as SlotRegion } : {}),
+    ...(kind ? { kind: kind as SlotKind } : {}),
+    ...(shape ? { shape: shape as unknown as SlotShape } : {})
+  }
+}
+
 /** 一个挂载点的声明。 */
 export interface SlotDeclaration {
   /** 稳定标识（在「位置＋区域」内唯一）。 */
   id: string
   /** 属于哪个位置。 */
   position: SlotPosition
-  /** 那一块区域（一个位置里可以有几块：侧边栏＝上面／中间／下面）。 */
-  region: string
+  /**
+   * 那一块区域（一个位置里可以有几块：侧边栏＝上面／中间／下面…）。
+   *
+   * **封闭枚举**：某个位置有哪几块区域由 `SLOT_LAYOUT` 说了算 ⇒ 拼错一个名字
+   * 类型层就报错（以前是自由 string，插错只会静默不渲染）。
+   */
+  region: SlotRegion
   /** 哪种形状家族。 */
   kind: SlotKind
   /**
@@ -173,13 +709,20 @@ export interface SlotDeclaration {
    * 「**下面的**一般是**控制目前显示的这个 Agent 的组件**」——
    * **同一族形状、两样作用域**（左栏上面那排与展开态底部那两枚就是这一对）。
    *
-   * 默认 `global`（反映全局／整机的那几格）。
+   * 不给时由 `slotScopeOf` 按区域补（`bottom-nav`／`middle-agent` ⇒ `agent`，
+   * 其余 ⇒ `global`）——显式写了就以写的为准。
    */
-  scope?: 'agent' | 'global'
+  scope?: SlotScope
   /** 在那块区域里的顺序。 */
   order: number
   /** 形状约束。 */
   shape: SlotShape
+  /**
+   * 这一格的尺寸／圆角（**归宿主**：插件只能在这几个档位里挑）。
+   *
+   * 真值由 `resolveSlotFrame` 按「内容 > 本字段 > 形状家族默认 > 位置默认」翻出来。
+   */
+  frame?: SlotFrame
   /** 插件能往里放什么的契约。 */
   props: Record<string, unknown>
   /** 出厂默认挂什么（默认插件——用户可移除）。 */
@@ -282,36 +825,41 @@ export const DEFAULT_SLOT_DECLARATION: readonly SlotDeclaration[] = [
       action: 'nav.diary'
     }
   },
-  // 全局的那几条**也上到这一排**（用户 11-27 13:0x 拍的分法）：这一排＝**全局的页**。
+  // ── 官方预置插件：日程／定时任务／代理 ─────────────────────────────────────
+  // 用户 12-03 拍：「本意我希望都是插件化的，但宿主规定肯定要有设置、网关、子代理；
+  // 其余都插件化，但我们要预置官方插件『日程』『定时任务』『代理』」。
+  // ⇒ 这三条**不再是 builtin**：`providedBy` 写它们的插件名，**默认装、可以关**
+  // （`slots.removed` 里关掉就没有内容，不是藏起来）。它们落在底栏（status-item），
+  // 点开是整屏还是面板照旧写在 `props.opens`。
   {
     id: 'agenda',
     position: 'sidebar',
-    region: 'top',
-    kind: 'entry-row',
-    order: 60,
-    shape: { icon: true, label: true },
-    props: { opens: 'agenda' },
+    region: 'bottom',
+    kind: 'status-item',
+    order: 40,
+    shape: { icon: true, label: false },
+    props: { pipeline: 'statusbar', opens: 'overlay' },
     default: {
       id: 'agenda',
       icon: 'calendar',
       labelKey: 'sidebar.nav.agenda',
-      providedBy: 'builtin',
+      providedBy: 'plobi.official.agenda',
       route: AGENDA_ROUTE
     }
   },
   {
     id: 'cron',
     position: 'sidebar',
-    region: 'top',
-    kind: 'entry-row',
-    order: 70,
-    shape: { icon: true, label: true },
-    props: { opens: 'cron' },
+    region: 'bottom',
+    kind: 'status-item',
+    order: 50,
+    shape: { icon: true, label: false },
+    props: { pipeline: 'statusbar', opens: 'overlay' },
     default: {
       id: 'cron',
       icon: 'clock',
       labelKey: 'sidebar.nav.cron',
-      providedBy: 'builtin',
+      providedBy: 'plobi.official.cron',
       route: CRON_ROUTE
     }
   },
@@ -331,16 +879,21 @@ export const DEFAULT_SLOT_DECLARATION: readonly SlotDeclaration[] = [
       route: COMMAND_CENTER_ROUTE
     }
   },
+  // 设置那一格**在底栏最左边**（用户 12-03：「我们本来就是底栏最左边应该有一个设置
+  // 按钮」）。此前它声明在 `top`／`entry-row`（旧 UI 那一排的排法），而侧栏顶区只渲染
+  // knowledge／messaging／diary 三条 ⇒ 声明在那儿等于**看不见**。现在它是底栏的
+  // `status-item`：`id` 带 `system:` 前缀，与 `system-tools.tsx` 交给状态栏管道的那一格
+  // 同名（写裸 `settings` 不报错，只会让这一格静悄悄少一枚），order 5 排最左。
   {
-    id: 'settings',
+    id: 'system:settings',
     position: 'sidebar',
-    region: 'top',
-    kind: 'entry-row',
-    order: 90,
-    shape: { icon: true, label: true },
-    props: { opens: 'settings' },
+    region: 'bottom',
+    kind: 'status-item',
+    order: 5,
+    shape: { icon: true, label: false },
+    props: { pipeline: 'statusbar', opens: 'settings' },
     default: {
-      id: 'settings',
+      id: 'system:settings',
       icon: 'gear',
       labelKey: 'sidebar.nav.settings',
       providedBy: 'builtin',
@@ -369,19 +922,8 @@ export const DEFAULT_SLOT_DECLARATION: readonly SlotDeclaration[] = [
     }
   },
 
-  {
-    id: 'new-agent',
-    position: 'sidebar',
-    region: 'top',
-    kind: 'action',
-    order: 0,
-    shape: { icon: true, label: true },
-    props: { action: 'new-agent' },
-    default: { id: 'new-agent', icon: 'add', labelKey: 'sidebar.newAgentLabel', providedBy: 'builtin' }
-  },
-
   // ── 侧边栏 · 中间那一大块（另一族：一整块面板；名单 ↔ 外包 两页）────────────
-  // ⚠️ 这两格的内容是**宿主自己的面板**（名单要名册的数据、外包要这个 L2）⇒ 它们
+  // ⚠️ 这两格的内容是**宿主自己的面板**（名单要名册的数据、外包要这个首席）⇒ 它们
   // **没有 view**：屏上按 slot 的 id 给出自己那一块面板。插件带来的那一格**带 view**
   // ⇒ 宿主按它把应用里那一页真的渲染出来。
   {
@@ -497,15 +1039,16 @@ export const DEFAULT_SLOT_DECLARATION: readonly SlotDeclaration[] = [
     position: 'sidebar',
     region: 'bottom',
     kind: 'status-item',
-    order: 30,
+    order: 45,
     shape: { icon: true, label: false },
     props: { pipeline: 'statusbar', opens: 'panel' },
-    default: { id: 'egress', icon: 'globe', providedBy: 'builtin' }
+    // 官方预置插件「代理」（用户 12-03）：默认装、可以关。
+    default: { id: 'egress', icon: 'globe', providedBy: 'plobi.official.proxy' }
   },
 
   // ── 对话卡右上角那三枚 ──────────────────────────────────────────────────
   // 每一枚说清三件事：**显示应用的哪一页**（view）、**角标那个数从哪儿来**（badge）、
-  // **在哪些壳里出现**（shells）——档案那一枚只在 L2（指挥没有档案，用户 11-19 22:3x）。
+  // **在哪些壳里出现**（shells）——档案那一枚只在首席（指挥没有档案，用户 11-19 22:3x）。
   {
     id: 'dossier',
     position: 'chat-card',
@@ -574,7 +1117,7 @@ export const DEFAULT_SLOT_DECLARATION: readonly SlotDeclaration[] = [
     order: 20,
     shape: { icon: true, label: true },
     props: { opens: 'agenda', shells: ['l1', 'l2'], descriptionKey: 'workbench.actions.agenda' },
-    default: { id: 'agenda', icon: 'calendar', labelKey: 'workbench.tabs.agenda', providedBy: 'builtin' }
+    default: { id: 'agenda', icon: 'calendar', labelKey: 'workbench.tabs.agenda', providedBy: 'plobi.official.agenda' }
   },
   {
     id: 'review',
@@ -686,6 +1229,39 @@ export const DEFAULT_SLOT_DECLARATION: readonly SlotDeclaration[] = [
     }
   },
   {
+    // 浏览器：16 个字段里「私网地址放不放行」那两条已经在 `safety` 里（安全策略是
+    // **准不准**，浏览器段是**怎么开**）⇒ 同一个 key 只在一段里出现，两边都能改就会被问
+    // 「以哪个为准」。
+    id: 'browser',
+    position: 'settings',
+    region: 'sections',
+    kind: 'section',
+    order: 45,
+    shape: { icon: true, label: true },
+    props: {},
+    default: {
+      id: 'browser',
+      label: 'Browser',
+      keys: [
+        'browser.engine',
+        'browser.cdp_url',
+        'browser.inactivity_timeout',
+        'browser.command_timeout',
+        'browser.record_sessions',
+        'browser.dialog_policy',
+        'browser.dialog_timeout_s',
+        'browser.allow_unsafe_evaluate',
+        'browser.camofox.managed_persistence',
+        'browser.camofox.user_id',
+        'browser.camofox.session_key',
+        'browser.camofox.adopt_existing_tab',
+        'browser.camofox.rewrite_loopback_urls',
+        'browser.camofox.loopback_host_alias'
+      ],
+      providedBy: 'builtin'
+    }
+  },
+  {
     id: 'safety',
     position: 'settings',
     region: 'sections',
@@ -706,6 +1282,38 @@ export const DEFAULT_SLOT_DECLARATION: readonly SlotDeclaration[] = [
         'browser.allow_private_urls',
         'browser.auto_local_for_private_urls',
         'checkpoints.enabled'
+      ],
+      providedBy: 'builtin'
+    }
+  },
+  {
+    // 子智能体：那 14 个参数原来借住在「高级」章的「代理」分组里，与 `agent.*` 挤在一起
+    // ⇒ 用户找不到「派活给谁、能派几层」。搬出来独立成段，与 `advanced` 互不重叠。
+    id: 'delegation',
+    position: 'settings',
+    region: 'sections',
+    kind: 'section',
+    order: 55,
+    shape: { icon: true, label: true },
+    props: {},
+    default: {
+      id: 'delegation',
+      label: 'Delegation',
+      keys: [
+        'delegation.model',
+        'delegation.provider',
+        'delegation.base_url',
+        'delegation.api_key',
+        'delegation.api_mode',
+        'delegation.inherit_mcp_toolsets',
+        'delegation.max_iterations',
+        'delegation.max_summary_chars',
+        'delegation.child_timeout_seconds',
+        'delegation.reasoning_effort',
+        'delegation.max_concurrent_children',
+        'delegation.max_spawn_depth',
+        'delegation.orchestrator_enabled',
+        'delegation.subagent_auto_approve'
       ],
       providedBy: 'builtin'
     }
@@ -905,18 +1513,7 @@ export const DEFAULT_SLOT_DECLARATION: readonly SlotDeclaration[] = [
         },
         {
           titleKey: 'settings.groups.advanced.agent',
-          keys: [
-            'agent.max_turns',
-            'agent.api_max_retries',
-            'agent.service_tier',
-            'agent.tool_use_enforcement',
-            'delegation.model',
-            'delegation.provider',
-            'delegation.max_iterations',
-            'delegation.max_concurrent_children',
-            'delegation.child_timeout_seconds',
-            'delegation.reasoning_effort'
-          ]
+          keys: ['agent.max_turns', 'agent.api_max_retries', 'agent.service_tier', 'agent.tool_use_enforcement']
         },
         {
           titleKey: 'settings.groups.advanced.output',
@@ -943,14 +1540,29 @@ export const DEFAULT_SLOT_DECLARATION: readonly SlotDeclaration[] = [
         'agent.api_max_retries',
         'agent.service_tier',
         'agent.tool_use_enforcement',
-        'delegation.model',
-        'delegation.provider',
-        'delegation.max_iterations',
-        'delegation.max_concurrent_children',
-        'delegation.child_timeout_seconds',
-        'delegation.reasoning_effort',
         'updates.non_interactive_local_changes'
       ],
+      providedBy: 'builtin'
+    }
+  },
+  {
+    // 「插件」这一页此前是 `nav-tree.ts` 里一枚静态节点，游离在段声明外：导航有它、
+    // 声明表没它，插件作者照着声明表学不到这一页怎么来的。现在段在这里登记。
+    //
+    // 它**不归 `ConfigSettings`**（这一页是一张插件清单，不是键值表单）⇒ 内容由
+    // `view: 'plugins'` 指到宿主自己那一页（`settings/index.tsx` 特判）。
+    id: 'plugins',
+    position: 'settings',
+    region: 'sections',
+    kind: 'section',
+    order: 90,
+    shape: { icon: true, label: true },
+    props: { view: 'plugins' },
+    default: {
+      id: 'plugins',
+      label: 'Plugins',
+      labelKey: 'section.plugins',
+      keys: [],
       providedBy: 'builtin'
     }
   },
@@ -1072,6 +1684,36 @@ export function slotKey(position: SlotPosition, region: string, id: string): str
   return `${position}/${region}/${id}`
 }
 
+/**
+ * 插件名的**可比较形态**——同一个人在三个地方有三种写法，比对前先折成一种。
+ *
+ * 用户 12-03：「开关要**真的**增删，不是藏起来」⇒ 注册表必须认得「这一格是谁供的」
+ * 与「哪个插件被关了」是**同一个插件**。可这三处写法并不统一：
+ *
+ * - 出厂声明里是 `plobi.official.agenda`（点分、带宿主前缀）；
+ * - hub（`/api/dashboard/plugins/hub`）里是 `plobi-agenda`（连字符）；
+ * - 插件目录里是 `plugins/plobi-agenda`、`observability/langfuse`（带分类那段）。
+ *
+ * 折法：取最后一段 → 小写 → `_`/`.`/`-` 切词 → 丢掉 `plobi`／`official` 这类宿主
+ * 前后缀 → 连字符连回去。于是上面三种都归到 `agenda`／`langfuse`。
+ *
+ * ⚠️ 这是**通用**规则，不是给某一个插件写的特判：任何插件只要名字形态不同，
+ * 都靠它对齐。
+ */
+export function pluginIdOf(name: string | null | undefined): string {
+  if (!name) {
+    return ''
+  }
+
+  const last = name.split('/').pop() ?? name
+
+  return last
+    .toLowerCase()
+    .split(/[._-]/)
+    .filter(part => part.length > 0 && part !== 'plobi' && part !== 'official')
+    .join('-')
+}
+
 /** 宿主侧的一册 slot：声明 ＋ 谁填了什么 ＋ 用户关掉了哪些。 */
 export interface SlotRegistry {
   /** 某个位置上（某块区域里）的 slot，按顺序。 */
@@ -1091,10 +1733,26 @@ export interface SlotRegistry {
 export interface SlotRegistryOptions {
   /** 声明表——不给就用出厂那一份；**给了就是用户整份替换过的那一份**。 */
   declaration?: readonly SlotDeclaration[]
-  /** 插件填进来的东西（浅的那一步：纯数据）。 */
-  contributions?: readonly SlotContribution[]
+  /**
+   * 插件填进来的东西（浅的那一步：纯数据）。
+   *
+   * 收的是**后端那一条的原样形状**（`RawSlotContribution`，`position`／`region` 都是
+   * 自由字符串，还可能是合写的 `workspace/tabs`），下面统一过 `normalizeContribution`。
+   * 直接收 `SlotContribution` 在这里会卡住：协议那一侧的 `position` 是 `string`，
+   * 而注册表这一侧是封闭枚举，硬对齐只会逼调用方到处 cast。
+   */
+  contributions?: readonly RawSlotContribution[]
   /** 用户关掉的那些（出厂的默认插件与插件贡献都算）。 */
   removed?: readonly string[]
+  /**
+   * **被停用的插件**（hub 里的 `name`／`key`，形态不必与 `providedBy` 一致）。
+   *
+   * 用户 12-03 拍定的「乙方案」：插件开关不是只管设置页那一段，而要**真的**增删
+   * 侧栏底栏格子、工作区页签、状态栏项。做法就一句——**插件被关掉时，它供的那几格
+   * 当作「没有内容」**（与用户手写 `slots.removed` 同一条路），界面照旧按
+   * `contentFor` 是不是空来判「这一格在不在」。
+   */
+  disabledPlugins?: readonly string[]
 }
 
 /**
@@ -1111,50 +1769,87 @@ export interface SlotRegistryOptions {
  * 关掉**一处**不许把**另一处**一起带走。
  */
 export function createSlotRegistry(options: SlotRegistryOptions = {}): SlotRegistry {
-  const declaration = options.declaration ?? DEFAULT_SLOT_DECLARATION
+  // 区域**归一**（旧别名 → 今天的正名；正名原样）——今天的出厂声明一个都不动，
+  // 所以已有的 `slots.removed` 记录照旧命中。
+  const declaration: readonly SlotDeclaration[] = (options.declaration ?? DEFAULT_SLOT_DECLARATION).map(slot => {
+    const region = normalizeSlotRegion(slot.position, slot.region) as SlotRegion
+
+    return region === slot.region ? slot : { ...slot, region }
+  })
+
   const removed = new Set(options.removed ?? [])
 
+  // 插件被关掉＝它供的那几格没有内容（与 `removed` 走同一条路，界面不必多认一套规则）。
+  const disabledPlugins = new Set(
+    (options.disabledPlugins ?? []).map(pluginIdOf).filter(id => id.length > 0)
+  )
+
+  const pluginSwitchedOff = (providedBy: string | undefined): boolean => {
+    const id = pluginIdOf(providedBy)
+
+    return id.length > 0 && disabledPlugins.has(id)
+  }
+
   const contentBySlot = new Map<string, SlotContent>()
+
   for (const slot of declaration) {
     const key = slotKey(slot.position, slot.region, slot.id)
-    if (slot.default && !removed.has(key)) {
-      contentBySlot.set(key, { ...slot.default })
+
+    if (slot.default && !removed.has(key) && !pluginSwitchedOff(slot.default.providedBy)) {
+      contentBySlot.set(key, withSlotScope(slot, { ...slot.default }))
     }
   }
+
   const declaredKeys = new Set(declaration.map(slot => slotKey(slot.position, slot.region, slot.id)))
   const slots = [...declaration]
-  for (const contribution of options.contributions ?? []) {
+
+  // 进来的那些先过一道收窄（合写拆开、位置校验、工作区页签必须有 view）——
+  // 认不出的当场丢掉，不让它进到下面"填一格"的逻辑里。
+  const contributions = (options.contributions ?? [])
+    .map(contribution => normalizeContribution(contribution))
+    .filter((contribution): contribution is SlotContribution => contribution !== null)
+
+  for (const contribution of contributions) {
     if (!contribution?.slotId) {
       continue
     }
+
     // 填到一个**没有声明**的 slot 上不算数：宿主只认自己声明过的位置。
     let key = declaredKeys.has(contribution.slotId)
       ? contribution.slotId
       : [...declaredKeys].find(k => k.endsWith(`/${contribution.slotId}`))
+
     if (!key && contribution.position && contribution.region) {
       // 插件**自己声明**一个新 slot（"我要在工作区多一个页签"）：宿主收下它的形状与顺序，
       // 但位置仍得是宿主声明过的那几个。
       if (!POSITIONS.includes(contribution.position)) {
         continue
       }
+
       const shortId = contribution.slotId.split('/').pop() ?? contribution.slotId
-      key = slotKey(contribution.position, contribution.region, shortId)
+      const region = normalizeSlotRegion(contribution.position, contribution.region) as SlotRegion
+      key = slotKey(contribution.position, region, shortId)
+
       if (!declaredKeys.has(key)) {
         slots.push({
           id: shortId,
           position: contribution.position,
-          region: contribution.region,
+          region,
           kind: contribution.kind ?? 'entry-row',
           order: contribution.order ?? 1000,
           shape: contribution.shape ?? { icon: true, label: true },
+          ...(contribution.frame ? { frame: contribution.frame } : {}),
+          scope: contribution.scope,
           props: { shells: contribution.shells ?? ['l1', 'l2'] }
         })
         declaredKeys.add(key)
       }
     }
-    if (!key || removed.has(key)) {
+
+    if (!key || removed.has(key) || pluginSwitchedOff(contribution.providedBy)) {
       continue
     }
+
     const {
       slotId: _slotId,
       position: _p,
@@ -1163,22 +1858,27 @@ export function createSlotRegistry(options: SlotRegistryOptions = {}): SlotRegis
       order: _o,
       shape: _s,
       shells: _sh,
+      frame: _f,
       ...content
     } = contribution
-    contentBySlot.set(key, { ...content })
+
+    const declaredSlot = slots.find(slot => slotKey(slot.position, slot.region, slot.id) === key)
+    contentBySlot.set(key, withSlotScope(declaredSlot, { ...content }))
   }
 
   return {
     slotsFor(position: SlotPosition, region?: string): SlotDeclaration[] {
+      const wanted = region === undefined ? undefined : normalizeSlotRegion(position, region)
+
       return slots
-        .filter(slot => slot.position === position && (region === undefined || slot.region === region))
+        .filter(slot => slot.position === position && (wanted === undefined || slot.region === wanted))
         .sort((a, b) => a.order - b.order)
     },
     allSlots(): SlotDeclaration[] {
       return [...slots]
     },
     contentFor(position: SlotPosition, region: string, id: string): SlotContent | undefined {
-      return contentBySlot.get(slotKey(position, region, id))
+      return contentBySlot.get(slotKey(position, normalizeSlotRegion(position, region), id))
     }
   }
 }
@@ -1210,6 +1910,12 @@ export interface SidebarMiddleItem {
   label: string
   /** 这一页显示应用的哪一页（`view`）——宿主按它把那一页真的渲染出来。 */
   view?: string
+  /** 全局的一页还是当前 Agent 的一页（`global`／`agent`）。 */
+  scope?: SlotScope
+  /** 尺寸／圆角（**宿主给的真值**，插件只挑档）。 */
+  frame?: ResolvedSlotFrame
+  /** 自带渲染的登记名（插件带来的那一页；宿主按名字取渲染者）。 */
+  render?: SlotRenderRef
 }
 
 /** 中段那一块该有哪些页（按声明的顺序）。 */
@@ -1219,15 +1925,20 @@ export function sidebarMiddleItems(registry: SlotRegistry, t: unknown): SidebarM
     .filter(slot => slot.kind === 'panel')
     .flatMap(slot => {
       const content = registry.contentFor('sidebar', 'middle', slot.id)
+
       if (!content) {
         return []
       }
+
       return [
         {
           id: content.id,
           icon: content.icon ?? 'symbol-misc',
           label: resolveSlotLabel(t, content.labelKey) ?? content.label ?? content.id,
-          view: content.view ?? (typeof slot.props.view === 'string' ? slot.props.view : undefined)
+          view: content.view ?? (typeof slot.props.view === 'string' ? slot.props.view : undefined),
+          scope: content.scope ?? slotScopeOf(slot),
+          frame: slotFrameFor(slot, content),
+          render: content.render
         }
       ]
     })
@@ -1251,6 +1962,16 @@ export interface SectionDef {
   view?: string
   /** 这一段的分组（宿主的形状契约：这一段怎么分块）。 */
   groups?: { titleKey: string; keys: string[] }[]
+  /** 这一段排第几（声明里的 `order`；插件新供的那一段靠它插进导航的既有次序里）。 */
+  order?: number
+  /** 这一段是谁供的（`builtin` ＝ 宿主自己那 14 段；其余＝插件装进来的）。 */
+  providedBy?: string
+  /** 全局的一段还是当前 Agent 的一段。 */
+  scope?: SlotScope
+  /** 这一段占的那块地方该多大／多圆（**宿主给的真值**）。 */
+  frame?: ResolvedSlotFrame
+  /** 插件自带渲染时的登记名（宿主按名字取渲染者，而不是只认自己的 view 表）。 */
+  render?: SlotRenderRef
 }
 
 /**
@@ -1265,12 +1986,15 @@ export function sectionsFor(registry: SlotRegistry, position: SlotPosition, regi
     .filter(slot => slot.kind === 'section')
     .flatMap(slot => {
       const content = registry.contentFor(position, region, slot.id)
+
       if (!content) {
         return []
       }
+
       const groups = Array.isArray(slot.props.groups)
         ? (slot.props.groups as { titleKey: string; keys: string[] }[])
         : undefined
+
       return [
         {
           id: content.id,
@@ -1278,7 +2002,12 @@ export function sectionsFor(registry: SlotRegistry, position: SlotPosition, regi
           labelKey: content.labelKey,
           keys: Array.isArray(content.keys) ? content.keys : undefined,
           view: content.view ?? (typeof slot.props.view === 'string' ? slot.props.view : undefined),
-          groups
+          groups,
+          order: slot.order,
+          providedBy: content.providedBy,
+          scope: content.scope ?? slotScopeOf(slot),
+          frame: slotFrameFor(slot, content),
+          render: content.render
         }
       ]
     })
@@ -1307,6 +2036,12 @@ export interface ComposerControlDef {
   route?: string
   /** 点它打开**应用里那一页**（插件那一格给页名）——与工作区页签、对话卡那几枚同一个词。 */
   view?: string
+  /** 这一格该多大／多圆（**宿主给的真值**：输入区那一排统一尺寸圆角）。 */
+  frame?: ResolvedSlotFrame
+  /** 插件自带渲染时的登记名。 */
+  render?: SlotRenderRef
+  /** 通道：去某一页（`navigate`）还是插件自己画（`render`）。 */
+  channel?: SlotChannel
 }
 
 /** 输入框右下角该有哪些格（按声明的顺序；插件加的那几格自动出现）。 */
@@ -1316,10 +2051,13 @@ export function composerControlsFor(registry: SlotRegistry): ComposerControlDef[
     .filter(slot => slot.kind === 'entry-row')
     .flatMap(slot => {
       const content = registry.contentFor('composer', 'controls', slot.id)
+
       if (!content) {
         return []
       }
+
       const control = typeof slot.props.control === 'string' ? slot.props.control : undefined
+
       return [
         {
           id: content.id,
@@ -1327,7 +2065,10 @@ export function composerControlsFor(registry: SlotRegistry): ComposerControlDef[
           icon: content.icon,
           label: content.label,
           route: content.route,
-          view: content.view ?? (typeof slot.props.view === 'string' ? slot.props.view : undefined)
+          view: content.view ?? (typeof slot.props.view === 'string' ? slot.props.view : undefined),
+          frame: slotFrameFor(slot, content),
+          render: content.render,
+          channel: slotChannelOf(content)
         }
       ]
     })
@@ -1343,9 +2084,11 @@ export function composerControlTarget(control: ComposerControlDef): string | und
   if (control.route) {
     return control.route
   }
+
   if (!control.view) {
     return undefined
   }
+
   return APP_ROUTES.find(route => route.view === control.view)?.path
 }
 
@@ -1430,12 +2173,90 @@ export interface WorkspaceTabDef {
   icon: string
   title: string
   description?: string
+  /** 这一枚页签该多大／多圆（**宿主给的真值**：页签那一排统一尺寸圆角）。 */
+  frame?: ResolvedSlotFrame
+  /**
+   * 这一页签显示应用的哪一页（`view`）。
+   *
+   * 插件页签那条路（方案文档 `Docs/plugin-platform.md` §4.3 承载层）就走这一个
+   * 字段：声明里的 `view` 原样带出来，由 `views.ts` 那张「view → 组件」表去解析
+   * ——`plugin:<插件目录名>[/<入口>]` 落到 `PluginFrame`（独立 origin 的 iframe），
+   * 宿主自己的那几页（`notes`／`diary`／`knowledge`…）照旧走原路。
+   * **宿主那 6 枚页签的 `view` 一直是空**（它们走 `render`／默认内容），所以这条
+   * 字段加进来对它们一个字节的影响都没有。
+   */
+  view?: string
+  /** 插件自带渲染时的登记名（有它 ⇒ 这一页的内容由插件画，不必落户到宿主某一页）。 */
+  render?: SlotRenderRef
+  /** 通道：落户到宿主某一页（`navigate`）还是插件自己画（`render`）。 */
+  channel?: SlotChannel
+  /** 谁提供的（`builtin`＝官方预装；有值且不是它 ⇒ 第三方插件）。 */
+  providedBy?: string
+}
+
+/**
+ * 「切到某一格工作区页签」那份清单：**与工作区页签同一册声明表**派生。
+ *
+ * 与 `jumpTargetsFor` 的分工：那边是「跳到某一**页**」（得带 `route`），这边是「切到某一
+ * **格页签**」——工作区那几枚是**面板**，没有 route，但有 `view`／`render`。
+ *
+ * 两条规矩与那边一致：**顺序＝声明顺序**；**关掉的插件那一格不在这里**——`contentFor`
+ * 对 disabled 的插件返回空（`pluginSwitchedOff`，与 `disabledPlugins` 同一口径），
+ * 所以命令面板不必自己再滤一遍。
+ *
+ * `id` 带上 `providedBy`：两个插件各放一枚**同名**页签（都叫 `board`）时命令 id 仍分得开
+ * （`board@hello` 与 `board@other`），不用靠插件名硬编码去拼。
+ */
+export interface WorkspaceTabJumpTarget {
+  /** 命令条目 id 的后半段（插件那一格带 `@<providedBy>`）。 */
+  id: string
+  /** 切过去用的页签 id（＝右栏那条 `RightRailTabId`）。 */
+  tabId: string
+  /** 谁供的这一格（宿主那几格是 `builtin`）。 */
+  providedBy: string
+  icon?: string
+  label?: string
+  labelKey?: string
+  keywords: string[]
+}
+
+export function workspaceTabJumpTargetsFor(registry: SlotRegistry): WorkspaceTabJumpTarget[] {
+  const out: WorkspaceTabJumpTarget[] = []
+
+  for (const slot of registry.slotsFor('workspace', 'tabs')) {
+    const content = registry.contentFor('workspace', 'tabs', slot.id)
+
+    if (!content) {
+      continue
+    }
+
+    const providedBy = content.providedBy ?? 'builtin'
+
+    out.push({
+      id: providedBy === 'builtin' ? content.id : `${content.id}@${providedBy}`,
+      tabId: content.id,
+      providedBy,
+      icon: content.icon,
+      label: content.label,
+      labelKey: content.labelKey,
+      keywords: [
+        'tab',
+        'workspace',
+        content.id,
+        providedBy,
+        ...(content.label ? [content.label] : []),
+        ...(content.keywords ?? [])
+      ]
+    })
+  }
+
+  return out
 }
 
 /**
  * 某个壳里工作区该有哪些页签（按声明的顺序）。
  *
- * **一张顺序 ＋ 按壳过滤**：L1 那一排是 L2 的子序列（今天就是如此），所以不必
+ * **一张顺序 ＋ 按壳过滤**：指挥那一排是首席的子序列（今天就是如此），所以不必
  * 给每个壳各写一份清单——那份清单才是"产品替用户枚举"。
  *
  * 插件的页签**自动出现**（用户 11-25 19:5x 拍定，与 DSH 的做法一致）：插件启用，
@@ -1449,21 +2270,31 @@ export function workspaceTabDefsFor(registry: SlotRegistry, shell: ShellLevel, t
     .slotsFor('workspace', 'tabs')
     .filter(slot => {
       const shells = slot.props.shells
+
       return Array.isArray(shells) && shells.includes(shell)
     })
     .flatMap(slot => {
       const content = registry.contentFor('workspace', 'tabs', slot.id)
+
       if (!content) {
         return []
       }
+
       const descriptionKey = slot.props.descriptionKey
+
       return [
         {
           id: content.id,
           icon: content.icon ?? 'symbol-misc',
           title: resolveSlotLabel(t, content.labelKey) ?? content.label ?? content.id,
           description:
-            (typeof descriptionKey === 'string' ? resolveSlotLabel(t, descriptionKey) : undefined) ?? content.label
+            (typeof descriptionKey === 'string' ? resolveSlotLabel(t, descriptionKey) : undefined) ?? content.label,
+          frame: slotFrameFor(slot, content),
+          // 插件页签那条路（`view`）：声明里写了就带出来，`views.ts` 那张表去解析。
+          view: content.view ?? (typeof slot.props.view === 'string' ? slot.props.view : undefined),
+          render: content.render,
+          channel: slotChannelOf(content),
+          providedBy: content.providedBy
         }
       ]
     })
@@ -1490,6 +2321,19 @@ export interface ChatCardFaceDef {
   badge?: string
   /** 在哪些壳里出现（`l1`／`l2`）；不给就是两个壳都有。 */
   shells: string[]
+  /** 这一枚该多大／多圆（**宿主给的真值**：卡片顶栏右上角那一排统一）。 */
+  frame?: ResolvedSlotFrame
+  /**
+   * 插件带来的**通用按钮**（不是"换卡面"）时要画什么：登记名。
+   *
+   * 有它 ⇒ 这一枚是插件自己画的一枚按钮（点了干插件自己的事），不再走
+   * `toggleMonitorFace`——这正是「对话卡顶栏右上角除卡片操作外可插件化挂按钮」的落点。
+   */
+  render?: SlotRenderRef
+  /** 通道：换卡面（`navigate`，靠 `view`）还是插件自己画（`render`）。 */
+  channel?: SlotChannel
+  /** 谁提供的（`builtin`＝官方预装）。 */
+  providedBy?: string
 }
 
 /**
@@ -1504,13 +2348,17 @@ export function chatCardFaceDefsFor(registry: SlotRegistry, t: unknown): ChatCar
     .filter(slot => slot.kind === 'entry-row')
     .flatMap(slot => {
       const content = registry.contentFor('chat-card', 'top-right', slot.id)
+
       if (!content) {
         return []
       }
+
       const declared = slot.props.shells
+
       const shells = Array.isArray(declared)
         ? declared.filter((shell): shell is string => typeof shell === 'string')
         : []
+
       return [
         {
           id: content.id,
@@ -1518,7 +2366,11 @@ export function chatCardFaceDefsFor(registry: SlotRegistry, t: unknown): ChatCar
           title: resolveSlotLabel(t, content.labelKey) ?? content.label ?? content.id,
           view: content.view ?? (typeof slot.props.view === 'string' ? slot.props.view : undefined),
           badge: typeof slot.props.badge === 'string' ? slot.props.badge : undefined,
-          shells: shells.length > 0 ? shells : ['l1', 'l2']
+          shells: shells.length > 0 ? shells : ['l1', 'l2'],
+          frame: slotFrameFor(slot, content),
+          render: content.render,
+          channel: slotChannelOf(content),
+          providedBy: content.providedBy
         }
       ]
     })
@@ -1536,7 +2388,9 @@ export function readRemovedSlots(config: unknown): string[] {
   if (!config || typeof config !== 'object') {
     return []
   }
+
   const slots = (config as Record<string, unknown>).slots
   const removed = slots && typeof slots === 'object' ? (slots as Record<string, unknown>).removed : null
+
   return Array.isArray(removed) ? removed.filter((id): id is string => typeof id === 'string') : []
 }

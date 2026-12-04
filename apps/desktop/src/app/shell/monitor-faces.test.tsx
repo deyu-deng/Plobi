@@ -110,7 +110,7 @@ describe('对话卡那一列：清单由声明表说了算', () => {
     expect(faces.map(face => face.id)).toContain('pending')
   })
 
-  it('档案那一枚**只在 L2**（指挥没有档案，用户 11-19 22:3x）——现在是声明里的一句话', () => {
+  it('档案那一枚**只在首席**（指挥没有档案，用户 11-19 22:3x）——现在是声明里的一句话', () => {
     const dossier = facesOf().find(face => face.id === 'dossier')
 
     expect(dossier?.shells).toEqual(['l2'])

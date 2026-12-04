@@ -1,10 +1,12 @@
 import { useStore } from '@nanostores/react'
-import { useCallback, useMemo } from 'react'
+import { useMemo } from 'react'
 
 import type { CommandCenterSection } from '@/app/command-center'
 import { egressRailItem } from '@/app/shell/egress-panel'
 import { GatewayMenuPanel } from '@/app/shell/gateway-menu-panel'
 import { MagpieUpdateBlock } from '@/app/shell/magpie-update-block'
+import type { SlotRegistry } from '@/app/shell/slot-registry'
+import { useSlotRegistry } from '@/app/shell/slot-registry-context'
 import { Codicon } from '@/components/ui/codicon'
 import { GlyphSpinner } from '@/components/ui/glyph-spinner'
 import type { DesktopDeferredSubsystem } from '@/global'
@@ -15,7 +17,7 @@ import type { RuntimeReadinessResult } from '@/lib/runtime-readiness'
 import { cn } from '@/lib/utils'
 import { $agendaPendingCount } from '@/store/agenda'
 import { $desktopBoot } from '@/store/boot'
-import { $connection, setYoloActive } from '@/store/session'
+import { $connection } from '@/store/session'
 import { $subagentsBySession, activeSubagentCount, failedSubagentCount } from '@/store/subagents'
 import { $gatewayRestarting } from '@/store/system-actions'
 import {
@@ -29,7 +31,7 @@ import {
 import type { StatusResponse } from '@/types/plobi'
 
 import { AGENDA_ROUTE, CRON_ROUTE } from '../../routes'
-import type { StatusbarItem, StatusbarSelectModifiers } from '../statusbar-controls'
+import type { StatusbarItem } from '../statusbar-controls'
 
 interface StatusbarItemsOptions {
   agentsOpen: boolean
@@ -82,6 +84,22 @@ export function DeferredLedgerRow({
   )
 }
 
+/**
+ * 状态栏那一枚与侧栏底栏那一格**同生共死**（用户 12-03：「开关要真的增删」）。
+ *
+ * 规则是**通用**的，不认任何具体插件名：状态栏项的 `id` 若与 `sidebar/bottom`
+ * 上声明的某格同名，那一格在注册表里没有内容（用户手写 `slots.removed` 关掉、
+ * 或它背后的插件被停用），这一枚就不挂。`agenda`、`cron` 都走这一条。
+ */
+export function dropStatusItemsWithoutSlot<T extends { id: string }>(
+  items: readonly T[],
+  registry: Pick<SlotRegistry, 'slotsFor' | 'contentFor'>
+): readonly T[] {
+  const declared = new Set(registry.slotsFor('sidebar', 'bottom').map(slot => slot.id))
+
+  return items.filter(item => !declared.has(item.id) || registry.contentFor('sidebar', 'bottom', item.id) !== undefined)
+}
+
 export function useStatusbarItems({
   agentsOpen,
   commandCenterOpen,
@@ -111,6 +129,9 @@ export function useStatusbarItems({
   // dot menu carries the reason and the enable steps for both.
   const bootSidecars = useStore($desktopBoot).sidecars
   const sidecarView = useMemo(() => readDeferredLedgerView(bootSidecars), [bootSidecars])
+  // 状态栏这一枚与侧栏底栏那一格**同生共死**：插件被关掉后，注册表里 `sidebar/bottom/agenda`
+  // 就没有内容了，这里也不再挂一枚（用户 12-03：「开关要真的增删」）。
+  const slotRegistry = useSlotRegistry()
 
   const gatewayMenuContent = useMemo(
     () => (close: () => void) => (
@@ -280,7 +301,7 @@ export function useStatusbarItems({
     copy
   ])
 
-  const coreLeftStatusbarItems = useMemo<readonly StatusbarItem[]>(
+  const coreLeftStatusbarItemsAll = useMemo<readonly StatusbarItem[]>(
     () => [
       {
         className: `w-7 justify-center px-0${commandCenterOpen ? ' bg-accent/55 text-foreground' : ''}`,
@@ -399,6 +420,12 @@ export function useStatusbarItems({
       ...(backendVersionItem ? [backendVersionItem] : [])
     ],
     [backendVersionItem, clientVersionItem]
+  )
+
+  // 插件关掉后，那一枚日程项也从这一列里拿掉（注册表说了算，不在这里写死）。
+  const coreLeftStatusbarItems = useMemo<readonly StatusbarItem[]>(
+    () => dropStatusItemsWithoutSlot(coreLeftStatusbarItemsAll, slotRegistry),
+    [coreLeftStatusbarItemsAll, slotRegistry]
   )
 
   const leftStatusbarItems = useMemo(

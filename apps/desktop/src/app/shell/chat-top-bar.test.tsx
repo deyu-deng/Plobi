@@ -70,14 +70,14 @@ describe('对话卡右上角那一列', () => {
     expect(entries().map(item => item.id)).toEqual(['dossier', 'pending', 'mind-pending', 'edge'])
   })
 
-  it('指挥（L1）那屏**没有档案那一枚**（指挥没有档案，用户 11-19 22:3x）', () => {
+  it('指挥（指挥）那屏**没有档案那一枚**（指挥没有档案，用户 11-19 22:3x）', () => {
     const ids = entries({ kind: 'l1' }).map(item => item.id)
 
     expect(ids).not.toContain('dossier')
     expect(ids).toEqual(['pending', 'mind-pending', 'edge'])
   })
 
-  it('首席（L2）那屏照旧有档案那一枚', () => {
+  it('首席（首席）那屏照旧有档案那一枚', () => {
     expect(entries({ id: 'Aura', kind: 'agent' }).map(item => item.id)).toContain('dossier')
   })
 

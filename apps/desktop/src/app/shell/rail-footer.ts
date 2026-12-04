@@ -1,65 +1,146 @@
-import { DEFAULT_SLOT_DECLARATION, type SlotDeclaration } from './slot-registry'
+import {
+  createSlotRegistry,
+  DEFAULT_SLOT_DECLARATION,
+  HOST_PINNED_RAIL_IDS,
+  type SlotContent,
+  type SlotDeclaration,
+  type SlotRegistry
+} from './slot-registry'
 import type { StatusbarItem } from './statusbar-controls'
 
 /**
- * 左栏底下那一组（此前 12 枚挤在一枚「⋯」里）。
+ * 左栏底栏（`sidebar` / `bottom` 区）这一列。
  *
- * **顺序是这一档的全部判据**（用户 11-03 拍：「Overlay 展示的组件放在前面，其他的放在
- * 后面，这也算整齐了。设置放在最前面」）：点开就是一整屏的排前面，点开只有一小张面板
- * （弹窗）的排后面。两类各自内部照使用频次，不再掺在一起——之前 11-02 只拍了"留几枚"，
- * 没管顺序，于是「⋯」那份清单第一行是网关、最后一行是设置，读起来没有规律。
+ * **数据源是注册表，不是常量**（用户 12-03：「本意我希望都是插件化的」）：此前这里读
+ * `DEFAULT_SLOT_DECLARATION` 那份写死的常量，于是用户 `slots.removed` 关掉某一条、插件
+ * 新贡献一条，屏上都不动——底栏对用户与插件都不可配，声明表只是被人抄了一遍。
+ * 现在一律走 `SlotRegistry`：出厂默认 → 插件贡献 → 用户关掉，三步都在注册表里算完。
  *
- * 留哪几枚的判据两条：**有数要看**的留（分身·日程·待确认·网关），**没有别处入口**的留
- * （出口·设置）；其余不是藏起来，是这一条不再重复一份入口——快捷键面板 ⌘/、
- * 版本号与「检查更新」在设置·关于、触感静音搬进设置·通知（那一屏本来就管反馈），
- * 会话/回合时长是读数，只在展开态那条横排上显示，不进「⋯」那份清单。
- *
- * ⚠️ **命令中心现在也在这一族里**（用户 11-25 22:2x 拍定：「日程和命令中心属于那个
- * 地方的东西」）——11-03 那条「命令面板 ⌘. 与 ⌘K 里都有，不重复一份入口」**被这一句
- * 覆盖**：屏上左栏底部**多一枚命令中心图标**（⌘. 仍然能用）。
- *
- * ⚠️ Cron 11-03 明确要回来（「Cron 一定要先回来」）。此前把它划走的理由"⌘K 里有"不算
- * 数——那是搜索入口，不是一个常驻的格子。
- *
- * ⚠️ 那枚设置的 id 带 `system:` 前缀——它是 `desktop-controller` 把顶栏那三枚工具
- * （触感/快捷键/设置）映射成状态栏格子时加的。写裸 `settings` 不会报错，只会让这一格
- * 静悄悄少一枚（11-02 真浏览器里量出来就是少这一枚）。
- *
- * 挂在 `StatusbarControls` 的 `dock + inline` 那一支上（左栏底部专用），不挂在左栏调用方。
- */
-/**
- * 这一列**从 slot 声明表派生**（`slot-registry.ts` 的 `sidebar`／`bottom` 区）——那里是唯一一份。
+ * **宿主钉死的三件**（用户 12-03：「宿主规定肯定要有设置、网关、子代理」）写在
+ * `HOST_PINNED_RAIL_IDS`：它们**排在最前、顺序由宿主定**，而且**即使被
+ * `slots.removed` 划掉也照旧出现**（宿主自己那一份永远在）。其余每一格——日程、定时任务、
+ * 代理（出口）——都是**官方预置插件**：默认装、可以关。
  *
  * ⚠️ **它是另一种 slot 家族**（用户 11-25 22:2x：「我们侧边栏底部的图标是**另一种
- * slot**」）：**`status-item`**（状态栏那一件）——形状与上面那排一样（一枚小图标按钮，
- * 用户 11-25 12:2x「上面和下面其实差不多」），**宿主管的东西不同**：内容来自状态栏
- * 管道、点开是整屏或一小张面板。
+ * slot**」）：`status-item`（状态栏那一件）——形状与上面那排一样（一枚小图标按钮），
+ * **宿主管的东西不同**：内容来自状态栏管道、点开是整屏或一小张面板。
  *
- * **顺序是这一档的全部判据**（用户 11-03 拍：「Overlay 展示的组件放在前面，其他的放在后面，
- * 这也算整齐了。设置放在最前面」）：点开就是一整屏的排前面，点开只有一小张面板（弹窗）的排后面。
- * **这一条现在是声明里的一个字段**（`props.opens`：`'overlay'` ／ `'panel'`）⇒ 判据是
- * **数据**，不是测试里那份写死的清单。
+ * **顺序判据是声明里的一个字段**（`props.opens`：`'overlay'` ／ `'panel'`）⇒ 判据是
+ * **数据**，不是测试里那份写死的清单。钉死的三件之后，其余按 `order` 升序。
  *
- * ⚠️ 写脑待批那一枚**不在这一列**（`WP-MIND-CONSENT-EVENTS`）：用户 11-16 21:4x 拍定「放在左侧栏底部的
- * 一个图标里面…我打算删掉这个图标」⇒ 入口搬进对话卡抬头（`app/shell/chat-top-bar.tsx`），
- * 与票面待批并排。要点头的东西在说话那张卡上。
+ * ⚠️ 写脑待批那一枚**不在这一列**（`WP-MIND-CONSENT-EVENTS`）：入口搬进对话卡抬头
+ * （`app/shell/chat-top-bar.tsx`），与票面待批并排——要点头的东西在说话那张卡上。
+ *
+ * 挂在 `StatusbarControls` 的 `dock + inline` 那一支上（左栏底部专用），不挂左栏调用方。
  */
-export const RAIL_FOOTER_IDS: readonly string[] = DEFAULT_SLOT_DECLARATION.filter(
-  slot => slot.position === 'sidebar' && slot.kind === 'status-item'
-)
-  .sort((a, b) => a.order - b.order)
-  .map(slot => slot.id)
 
-/** 那一列的声明（顺序照声明表）——要问「哪几枚点开是整屏」时看它。 */
-export function railFooterSlots(): readonly SlotDeclaration[] {
-  return DEFAULT_SLOT_DECLARATION.filter(slot => slot.position === 'sidebar' && slot.kind === 'status-item').sort(
-    (a, b) => a.order - b.order
+/** 底栏一格从声明里拿到的全部信息（渲染层只认这一份，别再手工拼一张表）。 */
+export interface RailFooterSlot {
+  id: string
+  order: number
+  /** 宿主钉死的三件：不可关、排最前。 */
+  pinned: boolean
+  /** 声明里的图标名（codicon）。 */
+  icon?: string
+  /** 声明里的 i18n 点号路径；宿主用 `resolveSlotLabel` 翻译。 */
+  labelKey?: string
+  /** 声明自带的纯文本文案（插件没有宿主那套 i18n key，直接给字）。 */
+  label?: string
+  /** 声明里的落点（插件自己说点开去哪；内置那几格走 `opens` 那条）。 */
+  route?: string
+  /** `props.opens`：点开是整屏（`overlay`）还是一小张面板（`panel`）。 */
+  opens?: string
+  providedBy?: string
+  scope?: string
+  declaration: SlotDeclaration
+}
+
+function statusItemDeclarations(registry: SlotRegistry): readonly SlotDeclaration[] {
+  return registry.slotsFor('sidebar', 'bottom').filter(slot => slot.kind === 'status-item')
+}
+
+function pinnedFallback(id: string): SlotDeclaration | undefined {
+  // 用户整份替换声明表时可能把钉死的那三格也删了：那一份没有就退回出厂那一份，
+  // 宿主自己那一格不许因为别人换了张表就消失。
+  return DEFAULT_SLOT_DECLARATION.find(
+    slot => slot.position === 'sidebar' && slot.kind === 'status-item' && slot.id === id
   )
 }
 
+function toRailSlot(slot: SlotDeclaration, pinned: boolean, content?: SlotContent): RailFooterSlot {
+  // 出厂那一份与插件贡献住在两处：出厂写在 `slot.default`，插件贡献由注册表按 `contentFor`
+  // 交回来（合并规则见 `createSlotRegistry`）⇒ 两处都看一眼，插件的图标与字才出得来。
+  const declared = slot.default
+  const opens = slot.props.opens
+  const label = typeof content?.label === 'string' ? content.label : undefined
+
+  return {
+    id: slot.id,
+    order: slot.order,
+    pinned,
+    icon: content?.icon ?? declared?.icon,
+    labelKey: content?.labelKey ?? declared?.labelKey,
+    label: label ?? (typeof declared?.label === 'string' ? declared.label : undefined),
+    route: typeof content?.route === 'string' ? content.route : declared?.route,
+    opens: typeof opens === 'string' ? opens : undefined,
+    providedBy: content?.providedBy ?? declared?.providedBy,
+    scope: slot.scope,
+    declaration: slot
+  }
+}
+
+/**
+ * 底栏那一列（顺序 = 钉死三件在前 + 其余按 `order`）。
+ *
+ * 不给 `registry` 时用出厂注册表（测试与模块级常量用）；屏上一律传当前注册表，
+ * 这样 `slots.removed` 与插件贡献才真的生效。
+ */
+export function railFooterSlots(registry: SlotRegistry = createSlotRegistry()): readonly RailFooterSlot[] {
+  const declared = statusItemDeclarations(registry)
+
+  const pinned = HOST_PINNED_RAIL_IDS.map(id => {
+    const slot = declared.find(candidate => candidate.id === id) ?? pinnedFallback(id)
+
+    return slot ? toRailSlot(slot, true, registry.contentFor('sidebar', 'bottom', slot.id)) : undefined
+  }).filter((slot): slot is RailFooterSlot => Boolean(slot))
+
+  const rest = declared
+    .filter(slot => !HOST_PINNED_RAIL_IDS.includes(slot.id))
+    // `contentFor` 空 ⇒ 这一格被用户关掉了（不是藏起来，是真的没有内容）。
+    .filter(slot => Boolean(registry.contentFor('sidebar', 'bottom', slot.id)))
+    .sort((a, b) => a.order - b.order)
+    .map(slot => {
+      const content = registry.contentFor('sidebar', 'bottom', slot.id)
+
+      return toRailSlot(slot, false, content)
+    })
+
+  return [...pinned, ...rest]
+}
+
+/** 只要 id 名单时用它（顺序同上）。 */
+export function railFooterIds(registry: SlotRegistry = createSlotRegistry()): readonly string[] {
+  return railFooterSlots(registry).map(slot => slot.id)
+}
+
+/** id → 那一格（渲染时按 id 取声明字段：icon／labelKey／props.opens）。 */
+export function railFooterSlotMap(registry?: SlotRegistry): Map<string, RailFooterSlot> {
+  return new Map(railFooterSlots(registry).map(slot => [slot.id, slot]))
+}
+
+/**
+ * 出厂态的单子（钉死三件 + 官方预置插件）——**只用于常量与测试**。
+ * 屏上别读它，读 `railFooterSlots(registry)`：常量是出厂那一刻的快照，读它就等于
+ * 用户关不掉、插件插不进。
+ */
+export const RAIL_FOOTER_IDS: readonly string[] = railFooterIds()
+
 /** 按上面那张单子取，顺序以单子为准；没在这一刻存在的（hidden／还没挂上）就不占一格。 */
-export function pickRailFooterItems(items: readonly StatusbarItem[]): StatusbarItem[] {
-  return RAIL_FOOTER_IDS.map(id => items.find(item => item.id === id)).filter(
-    (item): item is StatusbarItem => Boolean(item) && !item?.hidden
-  )
+export function pickRailFooterItems(
+  items: readonly StatusbarItem[],
+  registry: SlotRegistry = createSlotRegistry()
+): StatusbarItem[] {
+  return railFooterIds(registry)
+    .map(id => items.find(item => item.id === id))
+    .filter((item): item is StatusbarItem => Boolean(item) && !item?.hidden)
 }

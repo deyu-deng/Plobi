@@ -90,23 +90,29 @@ describe('焦点态的列数', () => {
 })
 
 describe('控制器的焦点接线', () => {
-  it('焦点态那两条轨照旧渲染（不许被卸载）', () => {
+  it('焦点态另一张卡照旧渲染（不许被卸载）', () => {
     const source = readFileSync(join(findSrcDir(), 'app', 'desktop-controller.tsx'), 'utf8')
 
-    // 焦点分支都带着那两条轨（`railPanes`）——列数不变是动效成立的前提。
+    // WP-TWO-CARDS: 只剩两张卡。焦点分支里另一张卡仍以 Pane 形式留在树里 ——
+    // 列数不变是动效成立的前提；`railPanes`（右栏那两条轨）与 `normal` 分支已删除。
     const flat = source.replace(/\s+/g, ' ')
 
-    expect(source).toContain('const railPanes = [')
-    expect(flat).toContain('focusChat ? [<PaneMain key="main">{chatCard}</PaneMain>, ...railPanes]')
-    expect(flat).toContain('focusWorkbench ? [<PaneMain key="main">{railCard}</PaneMain>, ...railPanes]')
+    expect(source).not.toContain('const railPanes = [')
+    expect(source).toContain('const shellPanes = focusWorkbench')
+    expect(flat).toContain(
+      'focusWorkbench ? [<PaneMain key="main">{railCard}</PaneMain>, workbenchCardPane]'
+    )
+    expect(flat).toContain(
+      ': [<PaneMain key="main">{chatCard}</PaneMain>, workbenchCardPane]'
+    )
   })
 
-  it('那两条轨在焦点态被强制收成 0 宽（`disabled` 带上焦点旗标）', () => {
+  it('剩下那张卡在焦点态被强制收成 0 宽（`disabled` 带上焦点旗标）', () => {
     const source = readFileSync(join(findSrcDir(), 'app', 'desktop-controller.tsx'), 'utf8')
 
     expect(source).toContain('const railFocused = focusChat || focusWorkbench')
-    expect(source).toContain('disabled={!isL2 || railFocused}')
-    expect(source).toContain('disabled={level !== \'l1\' || railFocused}')
+    // 工作面卡（指挥议程 / 首席文件都住在它内部）就是那张被收成 0 宽的卡。
+    expect(source).toContain('disabled={level === null || !fileBrowserOpen || railFocused}')
   })
 
   it('顶栏那 34px 的让位只从抽出来的纯函数走（控制器里不许再写死那串）', () => {
