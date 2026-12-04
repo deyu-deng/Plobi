@@ -350,6 +350,10 @@ class PluginManifest:
     # in ``plugins.entries.<plugin_key>.<key>`` — the same place the plugin reads
     # its own config from (``PluginContext``) ⇒ 用户在屏上改的值，插件读得到。
     config: List[Dict[str, Any]] = field(default_factory=list)
+    # 这个插件**还在试**（浅档也认）。设置屏的插件页按它分区并挂一枚
+    # 「Experimental」标签——**声明在插件自己那份 plugin.yaml 里**
+    # （`experimental: true`），不靠宿主维护一张名单。
+    experimental: bool = False
     # 深档插件**要什么能力**（**闭集**，specs/plugin-sandbox.md §2.1）与它们的边界
     # （`limits:`：`net.hosts`／`fs.paths` 那种）。**没有这两节 ⇒ 浅档插件**
     # （今天全部）⇒ 不进这套机制（浅档零代码执行，本来就没有权限面）。
@@ -1806,6 +1810,7 @@ class PluginManager:
                 slots=declared_slots,
                 toolsets=declared_toolsets,
                 config=declared_config,
+                experimental=data.get("experimental") is True,
                 permissions=declared_permissions,
                 optional_permissions=optional_permissions,
                 limits=declared_limits,
@@ -2905,6 +2910,71 @@ def get_plugin_capabilities() -> List[Dict[str, Any]]:
     return out
 
 
+# ── 工作区页签（`workspace/tabs`）────────────────────────────────────────────
+# 插件往工作区加一枚页签的声明长这样（`Docs/plugin-platform.md` §4.2）::
+#
+#     slots:
+#       - slot: workspace/tabs/hello
+#         position: workspace/tabs      # 合写；分开写 workspace + tabs 也认
+#         view: plugin:hello-tab        # 这一页显示什么
+#         label: 你好
+#         icon: sparkles
+#         order: 70
+#
+# 位置是**分层封闭枚举**（`apps/desktop/src/app/shell/slot-registry.ts` 的
+# `SLOT_LAYOUT`）：`workspace/tabs` 只是**声明里的合写**，下发给屏上之前必须拆成
+# `position` ＋ `region`，否则前端按位置名一查就丢。
+WORKSPACE_TABS_POSITION = "workspace"
+WORKSPACE_TABS_REGION = "tabs"
+
+# 插件自带界面那一族的 view 前缀（`plugin:<插件目录名>[/<入口>]`）。
+PLUGIN_VIEW_PREFIX = "plugin:"
+
+
+def _is_workspace_tab_declaration(slot: str, item: Dict[str, Any]) -> bool:
+    """这一条贡献是不是**工作区页签**（`workspace/tabs[/<id>]`）。"""
+    if slot == "workspace/tabs" or slot.startswith("workspace/tabs/"):
+        return True
+    position = str(item.get("position") or "").strip()
+    region = str(item.get("region") or "").strip()
+
+    return position == "workspace/tabs" or (position == WORKSPACE_TABS_POSITION and region == WORKSPACE_TABS_REGION)
+
+
+def workspace_tab_view_problem(view: Any) -> str:
+    """工作区页签的 `view` 有没有问题（没问题返回空串，有问题返回原因）。
+
+    规矩：**必须有** —— 一枚没有 view 的页签打开是一片白，比没有这枚页签更糟；
+    **不许跑出插件目录** —— `..`／反斜杠／绝对路径一律不认（`plobi-plugin://`
+    那侧还有一遍软链校验，这里是声明层的第一道）；`plugin:<目录>` 那一族目录名
+    非空、路径段不许是 `.`／`..`。
+    """
+    if not isinstance(view, str) or not view.strip():
+        return "missing view"
+
+    text = view.strip()
+
+    if text != view:
+        return "view has surrounding whitespace"
+    if ".." in text:
+        return "view may not climb out of the plugin directory"
+    if "\\" in text:
+        return "view must use forward slashes"
+    if text.startswith("/"):
+        return "view must be relative to the plugin directory"
+    if any(ch.isspace() for ch in text):
+        return "view may not contain spaces"
+    if text.startswith(PLUGIN_VIEW_PREFIX):
+        target = text[len(PLUGIN_VIEW_PREFIX) :].strip()
+        if not target:
+            return "plugin view needs a directory name"
+        for segment in target.split("/"):
+            if not segment or segment in (".", ".."):
+                return "plugin view has an empty or invalid path segment"
+
+    return ""
+
+
 def get_plugin_slot_contributions() -> List[Dict[str, Any]]:
     """What the installed plugins put into the shell's mount points (slots).
 
@@ -2924,6 +2994,10 @@ def get_plugin_slot_contributions() -> List[Dict[str, Any]]:
     manager = get_plugin_manager()
     contributions: List[Dict[str, Any]] = []
     for loaded in getattr(manager, "_plugins", {}).values():
+        # **关掉的插件不再往外供东西**：屏上那条开关关下去，导航项与底栏项
+        # 要一起消失，所以这里先看加载结果（未启用 ⇒ enabled=False）。
+        if getattr(loaded, "enabled", True) is False:
+            continue
         manifest = getattr(loaded, "manifest", None)
         for entry in getattr(manifest, "slots", None) or []:
             slot = str(entry.get("slot") or "").strip()
@@ -2953,6 +3027,26 @@ def get_plugin_slot_contributions() -> List[Dict[str, Any]]:
             shells = entry.get("shells")
             if isinstance(shells, list):
                 item["shells"] = [s for s in shells if isinstance(s, str)]
+            # 工作区页签（方案文档 `Docs/plugin-platform.md` §4.2）：这一族多两件事——
+            # **位置写成合写要拆开**（前端那张位置表是分层封闭枚举，`workspace/tabs`
+            # 不是位置名）、**`view` 必须能给**（没有 view 的页签打开是一片白）。
+            if _is_workspace_tab_declaration(slot, item):
+                item["position"] = WORKSPACE_TABS_POSITION
+                item["region"] = WORKSPACE_TABS_REGION
+                problem = workspace_tab_view_problem(item.get("view"))
+                if problem:
+                    # **条目级忽略**（不是整插件拒装）：同一份 `slots:` 里可能还有
+                    # 侧栏那一枚、设置那一段，一条写坏的页签不该把那些一起拿走；
+                    # 与 `/api/slots` 同一条纪律——一条坏数据不许把整屏带下去。
+                    logger.warning(
+                        "Plugin %s: workspace tab %r has no usable view (%s) — "
+                        "skipping that tab, the rest of this plugin's slots stay",
+                        getattr(manifest, "key", "") or getattr(manifest, "name", ""),
+                        slot,
+                        problem,
+                    )
+                    continue
+                item["view"] = str(item["view"]).strip()
             # 设置屏那一族（用户 11-25 23:3x：一段＝一组配置字段）⇒ 那一段显示哪几个
             # 字段 = 这个插件自己声明的那几个（键是完整的配置键，屏上按它去 schema 取）。
             if str(entry.get("position") or "") == "settings" or slot.startswith("settings/"):
@@ -2988,6 +3082,9 @@ def get_plugin_config_fields() -> Dict[str, Dict[str, Any]]:
     manager = get_plugin_manager()
     fields: Dict[str, Dict[str, Any]] = {}
     for loaded in getattr(manager, "_plugins", {}).values():
+        # 同 slot 贡献：关掉的插件不再往设置屏供配置段。
+        if getattr(loaded, "enabled", True) is False:
+            continue
         manifest = getattr(loaded, "manifest", None)
         key = getattr(manifest, "key", "") or getattr(manifest, "name", "")
         if not key:

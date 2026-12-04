@@ -1,9 +1,37 @@
 name: plobi-agenda
-version: "0.1.0"
+version: "0.2.0"
 description: >-
   Resolves agenda confirmations ("确认 3" / "忽略 3") straight from a chat
   message, without waking the agent. Keeps the confirm loop free of model
-  tokens, which matters because L1 runs a flagship model (ADR-0011).
+  tokens, which matters because conductor runs a flagship model (ADR-0011).
+
+  This plugin is also the first one that declares its own interface: a settings
+  section (the two knobs below, wired through `plugins.entries.plobi-agenda.*`).
+  It follows the plugin's enabled flag — disable it and the settings entry goes
+  with it.
 author: Plobi
 hooks:
   - pre_gateway_dispatch
+config:
+  - key: inline_replies
+    type: boolean
+    label: 消息里当场结账
+    description: >-
+      开着时「确认 3 / 忽略 3」由插件自己办掉、同渠道回一句，不惊动模型；
+      关掉就交回对话，让模型自己看。
+  - key: usage_hint
+    type: string
+    label: 格式不对时的回话
+    description: >-
+      回复看着像命令却读不出编号（「确认」「忽略12。」）时，原话回这一句。
+      会被当成纯文本发回去，别塞太多字。
+slots:
+  - slot: plobi-agenda
+    id: plobi-agenda
+    position: settings
+    region: sections
+    kind: section
+    icon: calendar
+    label: 日程
+    order: 60
+

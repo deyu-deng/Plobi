@@ -988,7 +988,7 @@ class TestOpenVikingAutoRecallPrefetch:
                     query = parse_qs(parsed.query)
                     uri = query.get("uri", [""])[0]
                     records["reads"].append(uri)
-                    self._send_json({"result": {"content": "E2E full L2 memory content."}})
+                    self._send_json({"result": {"content": "E2E full principal memory content."}})
                     return
                 self.send_error(404)
 
@@ -1048,7 +1048,7 @@ class TestOpenVikingAutoRecallPrefetch:
             thread.join(timeout=3.0)
 
         assert block.startswith("## OpenViking Context\n")
-        assert "E2E full L2 memory content." in block
+        assert "E2E full principal memory content." in block
         assert "E2E abstract should not be injected." not in block
         assert records["reads"] == ["viking://user/peers/plobi/memories/e2e-full.md"]
         assert len(records["searches"]) == 1
@@ -1236,14 +1236,14 @@ class TestOpenVikingAutoRecallPrefetch:
                 }
             },
             ("/api/v1/content/read", "viking://user/peers/plobi/memories/full.md"): {
-                "result": {"content": "Full L2 memory content."}
+                "result": {"content": "Full principal memory content."}
             },
         }
         provider = make_prefetch_provider(monkeypatch, responses)
 
         block = wait_prefetch(provider)
 
-        assert "Full L2 memory content." in block
+        assert "Full principal memory content." in block
         assert "Abstract only." not in block
         assert (
             "get",

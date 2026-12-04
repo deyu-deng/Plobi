@@ -1,4 +1,4 @@
-"""``plobi_agent_ask`` — the L1 secretary asks one of its own project 分身 a
+"""``plobi_agent_ask`` — the conductor secretary asks one of its own project 分身 a
 question by name and gets that 分身's real answer back (裁定 50.4, 方案甲).
 
 Why this exists: before it, 「某项目现在怎么样」 could only be answered by
@@ -463,7 +463,7 @@ def build_child_command(
     「一个 profile 就是一整套 Plobi」。旧版与它犯的错一并留在这里当反例）：
 
     * 身份 = ``PLOBI_AGENT_ID``（名册 name）。裁定 42 标题即「砍掉 Profile 当
-      分身单位：L2 降为一条项目记录」，§42.2 终态只保留 6 项，其中没有 profile；
+      分身单位：首席降为一条项目记录」，§42.2 终态只保留 6 项，其中没有 profile；
     * 配置 / 技能 / 记忆走**共享层一份**，不再每个分身各复制一套。现核：共享层
       466 个文件、72 个技能，**不带 `-p` 起进程实测可用**（子进程自己调
       `skills_list` 报「72 个技能」）；
@@ -484,12 +484,12 @@ def build_child_command(
     # 家里，子进程必须回到这一份，否则每个分身又各带一套 Plobi。
     child_env["PLOBI_HOME"] = str(get_default_plobi_root())
     # 缺口 A（WP-AGENT-SESSION-ATTRIBUTION）：会话总账单独指到本进程的总账
-    # （``PLOBI_STATE_HOME``）——子分身的问答与 L1/桌面落同一个单库，按行级归属。
+    # （``PLOBI_STATE_HOME``）——子分身的问答与指挥/桌面落同一个单库，按行级归属。
     # 嵌套场景（秘书自己也是被派出来的子进程）要把**自己的总账**原样传下去，
     # 而不是把自己 PLOBI_HOME 当总账。
     child_env["PLOBI_STATE_HOME"] = str(get_plobi_state_home())
     # 裁定 180 的归属键：子进程建会话时（cli.py create_session）读它落到
-    # sessions.agent_id——总账里这一行才能认出是「Resonote 答的」而不是 L1。
+    # sessions.agent_id——总账里这一行才能认出是「Resonote 答的」而不是指挥。
     # 这也是**身份**：profile 不再是分身单位之后，名册 name 就是它。
     child_env["PLOBI_AGENT_ID"] = entry.name
     # 裁定 42 §42.2 第 6 项的「密钥」这一样：只有这条记录声明的覆盖进得到子进程，
@@ -579,7 +579,7 @@ def _new_session_id(entry, *, not_before: float) -> str:
     Best effort by design — an unreadable ``state.db`` costs the pointer, never
     the answer. 两道防串门的闸：``not_before`` 地板挡住秘书自己（更老的）会话；
     ``agent_id = entry.name`` 挡住总账里**并发的别人**——单库之后（缺口 A），
-    桌面 / L1 / 其他分身的会话都在同一份库里，光靠时间地板会把别人刚开的
+    桌面 / 指挥 / 其他分身的会话都在同一份库里，光靠时间地板会把别人刚开的
     会话错认成这一问的记录。
     """
     db_path = _child_state_db()
@@ -760,7 +760,7 @@ def _run_child(argv, env, cwd, limit: float) -> dict:
 def handle_agent_ask(args: dict, *, entry=None, resume_session: str = "", asker: str = "", **kwargs) -> str:
     """Ask one project 分身 a question; hand its answer back to the secretary.
 
-    Every branch returns a JSON string — this must never raise into the L1
+    Every branch returns a JSON string — this must never raise into the conductor
     conversation loop.
 
     ``entry`` / ``resume_session`` are for :func:`channel.handle_ask`（裁定 183 那张
@@ -826,7 +826,7 @@ def handle_agent_ask(args: dict, *, entry=None, resume_session: str = "", asker:
             f"它已经说出来的部分照原样交回，**这是没说完的半句、不是完整回答**：{partial}"
             if partial else "它一个字都没吐出来（子进程的输出还没落到管道就被收了）。"
         )
-        # 这个数是从哪儿来的要说给 L1：按它自己的耗时抬上去过，就说明「它本来就慢」，
+        # 这个数是从哪儿来的要说给指挥：按它自己的耗时抬上去过，就说明「它本来就慢」，
         # 原样再问一次是白花一趟钱——这句只有乙档能给，默认值那趟没有历史可说。
         origin = (
             f"（这 {int(limit)} 秒是按它自己最近 {budget.runs} 趟的实际耗时给的，"

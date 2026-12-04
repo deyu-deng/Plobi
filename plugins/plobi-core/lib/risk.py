@@ -42,7 +42,7 @@ class RiskLevel(str, Enum):
 #: 只管**已经写成这个字符串的存量**——新任务没填等级是另一回事，见 ``UNDECLARED``。
 LEGACY_CONDUCTOR_VALUE = "L1_local_mutate"
 
-#: 空值 / 缺字段 / 裸 ``L1`` 一律算「没说是哪一级」，落到重的那格：契约的分界是轻重，
+#: 空值 / 缺字段 / 裸 ``指挥`` 一律算「没说是哪一级」，落到重的那格：契约的分界是轻重，
 #: 判不出轻重就当重的，比「看着像 L1a 就放行」安全——本刀要收的就是这一半。
 UNDECLARED = RiskLevel.L1B_DESTRUCTIVE_LOCAL
 

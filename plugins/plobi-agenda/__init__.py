@@ -21,6 +21,43 @@ logger = logging.getLogger(__name__)
 # instead of falling through to the model. Deliberately limited to the two
 # protocol verbs — anything else must reach the agent untouched.
 _USAGE_HINT = "[Plobi] 回复格式：确认 N / 忽略 N（N 为推送编号）"
+
+# The two knobs this plugin declares in `plugin.yaml` (`config:`) live under the
+# same key the settings screen writes to, so the switch on that screen and the
+# behaviour here are one thing, not two.
+_ENTRY = "plugins.entries.plobi-agenda"
+
+
+def _entry_config() -> dict:
+    """This plugin's own slice of config.yaml (`plugins.entries.plobi-agenda`)."""
+    try:
+        from plobi_cli.config import load_config
+
+        cfg = load_config() or {}
+    except Exception:
+        # No config readable ⇒ behave like an untouched install rather than
+        # silently dropping confirmations on the floor.
+        logger.debug("plobi-agenda: config unavailable", exc_info=True)
+        return {}
+
+    entry = ((cfg.get("plugins") or {}).get("entries") or {}).get("plobi-agenda")
+    return entry if isinstance(entry, dict) else {}
+
+
+def _as_bool(value: Any, default: bool) -> bool:
+    """Config values arrive as YAML scalars *or* as strings the screen wrote."""
+    if value is None:
+        return default
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, (int, float)):
+        return bool(value)
+    return str(value).strip().lower() in {"1", "true", "yes", "on"}
+
+
+def _usage_hint(config: dict) -> str:
+    text = config.get("usage_hint")
+    return text if isinstance(text, str) and text.strip() else _USAGE_HINT
 _LOOSE_REPLY = re.compile(r"^\s*(确认|忽略)\s*\d{0,4}[。.，,，]?\s*$")
 
 
@@ -62,6 +99,12 @@ def _on_pre_gateway_dispatch(event: Any = None, gateway: Any = None, **kwargs) -
     if not text:
         return None
 
+    # Settings screen → `plugins.entries.plobi-agenda.inline_replies`: off means
+    # "hand these replies back to the agent", i.e. this hook answers nothing.
+    config = _entry_config()
+    if not _as_bool(config.get("inline_replies"), True):
+        return None
+
     try:
         from plobi.agenda.dispatch import get_dispatcher, parse_reply
     except Exception:
@@ -73,8 +116,9 @@ def _on_pre_gateway_dispatch(event: Any = None, gateway: Any = None, **kwargs) -
     if command is None:
         if _LOOSE_REPLY.match(text):
             # Protocol-shaped but invalid (bare verb, bad number) → usage hint.
-            if not _reply_on_same_channel(gateway, event, _USAGE_HINT):
-                _fallback_notify(_USAGE_HINT)
+            hint = _usage_hint(config)
+            if not _reply_on_same_channel(gateway, event, hint):
+                _fallback_notify(hint)
             return {"action": "skip", "reason": "agenda-usage-hint"}
         return None
 

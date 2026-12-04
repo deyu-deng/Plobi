@@ -17,7 +17,7 @@ class NightPolicy:
     start_hour: int = 0
     end_hour: int = 7
     #: 只管 ``L1a_organize``（整理/归档/缓存轮转）。``L1b`` 及更高没有开关可放——
-    #: 旧字段叫 ``allow_l1``，那时一整格 L1 全在这一闸后面，一开就把删文件与 ``git push`` 放过夜。
+    #: 旧字段叫 ``allow_l1``，那时一整格指挥全在这一闸后面，一开就把删文件与 ``git push`` 放过夜。
     allow_l1a_night: bool = True
 
     def is_night(self, now: Optional[datetime] = None) -> bool:

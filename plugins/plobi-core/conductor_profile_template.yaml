@@ -1,13 +1,13 @@
-# WP-L1-BUDGET — L1 总秘书（default profile）运行时预算模板
+# WP-L1-BUDGET — 指挥（default profile）运行时预算模板
 #
-# 这是仓库内唯一的 "L1 默认 profile 模板"：被
+# 这是仓库内唯一的 "指挥默认 profile 模板"：被
 # ``plugins/plobi-core/conductor_budget.py`` 引用，也是
 # ``tests/plobi/test_conductor_budget.py::test_compression_threshold_in_default_profile_template``
 # 的解析对象。
 #
 # 不要把 PLOBI_HOME 下的运行时 config.yaml 当作交付物（任务书禁令）。
 # 也不要改 ``agent/context_compressor.py`` 的默认 ``threshold_percent=0.50``——
-# L1 的覆盖只对 default profile + plobi_core 工具集启用时生效，
+# 指挥的覆盖只对 default profile + plobi_core 工具集启用时生效，
 # 其它 profile / 工具集仍走 0.50 默认值。
 #
 # 模型窗口与触发换算（参考）：
@@ -15,7 +15,7 @@
 #   128K ctx × 0.35 = ~44K 触发
 #   64K  ctx × 0.35 → 触发 floored 到 MINIMUM_CONTEXT_LENGTH（32K）或 85% 窗口
 
-# 压缩阈值与开场保护——L1 总秘书专属。
+# 压缩阈值与开场保护——指挥专属。
 #
 # 这条路径（``compression.*``）才是有人读的：``agent/agent_init.py:1505`` 取 threshold、
 # ``:1555`` / ``:1563`` 取 protect_last_n / protect_first_n，再传进 ContextCompressor
@@ -31,7 +31,7 @@ compression:
   # 不写 protect_last_n：它等于代码默认 20，写进来只是多盖一层用户自己的调参。
   protect_first_n: 1
 
-# 回合后 curator——L1 只关 **skill** 那一半。
+# 回合后 curator——指挥只关 **skill** 那一半。
 # ``conductor_budget._disable_curators`` 把 ``agent._skill_nudge_interval`` 置 0，
 # 对应 ``agent/turn_finalizer.py:480-485`` 的 ``_should_review_skill``：不再 fork
 # 「Review the conversation above and update the skill library」。
@@ -46,4 +46,4 @@ memory:
   nudge_interval: 10          # 每 10 个用户回合提醒一次写记忆（0 才是关）
 
 skills:
-  creation_nudge_interval: 0  # 关 L1 回合后的 skill curator fork
+  creation_nudge_interval: 0  # 关指挥回合后的 skill curator fork

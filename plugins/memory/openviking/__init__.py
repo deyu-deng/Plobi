@@ -17,7 +17,7 @@ or a linked OpenViking CLI config:
 
 Capabilities:
   - Automatic memory extraction on session commit (6 categories)
-  - Tiered context: L0 (~100 tokens), L1 (~2k), L2 (full)
+  - Tiered context: L0 (~100 tokens), 指挥 (~2k), 首席 (full)
   - Semantic search with hierarchical directory retrieval
   - Filesystem-style browsing via viking:// URIs
   - Resource ingestion (URLs, docs, code)

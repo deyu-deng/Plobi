@@ -6,7 +6,7 @@ After enabling the plugin, schedule with `plobi cron` (or the cronjob tool):
 
 ```
 Prompt: Use skill plobi-night-autonomy. Call plobi_night_tick; if a task was
-claimed, route and execute with summaries only; never auto-approve L2+.
+claimed, route and execute with summaries only; never auto-approve principal+.
 ```
 
 ## Morning report (07:05)

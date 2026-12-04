@@ -1,14 +1,14 @@
-"""L1 总秘书 budget hook (WP-L1-BUDGET).
+"""指挥 budget hook (WP-L1-BUDGET).
 
-P0-1: 关掉 L1 默认 profile 的回合后 skill + memory curator（"update the
-       skill library" / "saving to memory"）。L1 同一条会话跑 9-14 晚上会被
+P0-1: 关掉指挥默认 profile 的回合后 skill + memory curator（"update the
+       skill library" / "saving to memory"）。同一条指挥会话跑 9-14 晚上会被
        自动 curator 反扑 11-14 次 API，每次白烧 token。把
        ``agent._memory_nudge_interval`` 与 ``agent._skill_nudge_interval``
        置 0 后，``turn_finalizer.py`` 的 ``_should_review_memory / skills``
        判定直接为 False，不再进 ``_spawn_background_review``。
-       **不删** ``agent/background_review.py`` —— L2 与 L3 仍走原路径。
+       **不删** ``agent/background_review.py`` —— 首席与客席仍走原路径。
 
-P0-2: 把 L1 的压缩触发阈值从默认 0.50 拉到 0.35，让一条 L1 桌面会话在 200K
+P0-2: 把指挥的压缩触发阈值从默认 0.50 拉到 0.35，让一条桌面会话在 200K
        ctx 模型上约 70K token 时就先压缩，不必等到 100K+ 触发「这期完了」
        的 44s timeout。**不动** ``ContextCompressor`` 默认值；运行时
        覆盖 ``agent.context_compressor.threshold_percent`` 并重算
@@ -16,8 +16,8 @@ P0-2: 把 L1 的压缩触发阈值从默认 0.50 拉到 0.35，让一条 L1 桌�
        ``plugins/plobi-core/conductor_profile_template.yaml``，便于人工
        审计与 ``tests/plobi/test_conductor_budget.py`` 断言。
 
-判定 L1：**profile name 是 ``default``** 且 **plobi_core 工具集启用**。
-L2-agenda / L3 通常有自己的 plobi profile（不在 ``default``），自然不会被误伤。
+判定指挥：**profile name 是 ``default``** 且 **plobi_core 工具集启用**。
+首席 / 客席通常有自己的 plobi profile（不在 ``default``），自然不会被误伤。
 
 钩子位置：``on_session_start`` —— brand-new 会话创建后第一回合开头跑一次。
 agent 在 kwargs 里传入（``agent/conversation_loop.py`` 修改后提供），其它
@@ -36,7 +36,7 @@ logger = logging.getLogger(__name__)
 # Constants
 # ---------------------------------------------------------------------------
 
-#: L1 总秘书压缩阈值的**上限**（任务书 §2：6–8 万 token 前切开）。
+#: 指挥压缩阈值的**上限**（任务书 §2：6–8 万 token 前切开）。
 #: 0.50 → 200K ctx 上 ~100K 触发；0.35 → ~70K 触发。
 #: 真源是 ``plugins/plobi-core/conductor_profile_template.yaml`` 的
 #: ``compression.threshold``（那条路径 ``agent/agent_init.py`` 才会读）；这个常量只在
@@ -44,13 +44,13 @@ logger = logging.getLogger(__name__)
 #: 不要与 ``ContextCompressor`` 默认 ``threshold_percent=0.50`` 混用。
 CONDUCTOR_COMPRESSION_THRESHOLD: float = 0.35
 
-#: L1 总秘书在 default profile 上对外暴露的工具集名。
+#: 指挥在 default profile 上对外暴露的工具集名。
 #: 与 ``plugins/plobi-core/__init__.py::TOOLSET`` 同名。
 CONDUCTOR_TOOLSET: str = "plobi_core"
 
-#: L1 默认 profile 名。``plobi_cli.agent_identity.get_active_profile_name`` 在
+#: 指挥默认 profile 名。``plobi_cli.agent_identity.get_active_profile_name`` 在
 #: ``PLOBI_HOME`` 是 ``~/.plobi`` 或 ``~/.plobi/profiles/default/`` 时
-#: 都返回这个字符串。L2/L3 用自定义 profile 名，自动豁免。
+#: 都返回这个字符串。首席/客席用自定义 profile 名，自动豁免。
 CONDUCTOR_PROFILE_NAME: str = "default"
 
 
@@ -115,10 +115,10 @@ def _profile_name(agent: Any) -> Optional[str]:
 
 
 def is_conductor_default_profile(agent: Any) -> bool:
-    """Return True iff ``agent`` 看起来是 default profile 上的 L1 总秘书。
+    """Return True iff ``agent`` 看起来是 default profile 上的指挥。
 
     判定纯读 agent 属性 + ``plobi_cli.agent_identity.get_active_profile_name``
-    回落；不引入新 import 风暴。L2-agenda / L3 通常在自定义 profile 上
+    回落；不引入新 import 风暴。日程首席 / 客席通常在自定义 profile 上
     （profile name != "default"），自动豁免。
     """
     if agent is None:
@@ -137,7 +137,7 @@ def is_conductor_default_profile(agent: Any) -> bool:
 
 
 def _disable_curators(agent: Any) -> None:
-    """关闭 L1 回合后的 **skill** curator，但保留记忆提醒。
+    """关闭指挥回合后的 **skill** curator，但保留记忆提醒。
 
     为什么分开（2026-11-19 用户核账）：这一函数原来把
     ``_memory_nudge_interval`` 与 ``_skill_nudge_interval`` 一起归零。后果是指挥
@@ -161,16 +161,16 @@ def _disable_curators(agent: Any) -> None:
 
 
 def _tighten_compressor(agent: Any) -> bool:
-    """把 L1 的 compressor 阈值改成 ``CONDUCTOR_COMPRESSION_THRESHOLD`` 并重算 threshold_tokens。
+    """把指挥的 compressor 阈值改成 ``CONDUCTOR_COMPRESSION_THRESHOLD`` 并重算 threshold_tokens。
 
     Returns True if applied, False if the compressor isn't there yet or
     the threshold can't be safely updated (e.g. the compressor is a mock
     stub without ``_compute_threshold_tokens``).
 
     实现要点：
-    * 不走 ``_effective_threshold_percent`` 的 75% 小窗兜底——L1 任务书 §2
+    * 不走 ``_effective_threshold_percent`` 的 75% 小窗兜底——指挥任务书 §2
       目标就是"6–8 万 token 前切开"，200K ctx 上必须用 0.35 不能再被
-      拉回 0.75；这是 L1 专用覆盖，不影响其它 profile。
+      拉回 0.75；这是指挥专用覆盖，不影响其它 profile。
     * 用 ``ContextCompressor._compute_threshold_tokens`` 重算 token 阈值
       （保留小窗 85% 兜底逻辑：0.35 × 200K ≈ 70K，正常路径不走 85%），
       保证 ``should_compress`` 立刻看到新值。
@@ -190,7 +190,7 @@ def _tighten_compressor(agent: Any) -> bool:
     context_length = int(getattr(compressor, "context_length", 0) or 0)
     if context_length <= 0:
         # Compressor 还没绑定模型——通常是构造顺序异常；不动它，留给后续
-        # ``update_model`` 自己用 0.50 默认值。L1 真正生效在第二回合。
+        # ``update_model`` 自己用 0.50 默认值。指挥真正生效在第二回合。
         return False
 
     max_tokens = getattr(compressor, "max_tokens", None)
@@ -210,11 +210,11 @@ def _tighten_compressor(agent: Any) -> bool:
         else float(CONDUCTOR_COMPRESSION_THRESHOLD)
     )
 
-    # L1 显式跳过 ``_effective_threshold_percent`` 的小窗 floor——
+    # 指挥显式跳过 ``_effective_threshold_percent`` 的小窗 floor——
     # 默认 0.75 跟任务书"6–8 万 token 前切开"目标冲突。
     compressor.threshold_percent = new_pct
     # _configured_threshold_percent 是 update_model() 切换窗口时回退基准。
-    # L1 在跨模型时也要保留 0.35，不能被旧 floor 拉回 0.50。
+    # 指挥在跨模型时也要保留 0.35，不能被旧 floor 拉回 0.50。
     try:
         compressor._configured_threshold_percent = new_pct
     except Exception:  # pragma: no cover - 防御
@@ -229,7 +229,7 @@ def _tighten_compressor(agent: Any) -> bool:
         return False
 
     logger.info(
-        "conductor_budget: tightened L1 compressor threshold to %.2f "
+        "conductor_budget: tightened conductor compressor threshold to %.2f "
         "(threshold_tokens=%d, context_length=%d, max_tokens=%s)",
         new_pct,
         int(getattr(compressor, "threshold_tokens", 0) or 0),
@@ -240,7 +240,7 @@ def _tighten_compressor(agent: Any) -> bool:
 
 
 def apply_conductor_budget(agent: Any) -> bool:
-    """Apply all L1 budget knobs to ``agent``. Returns True iff it was an L1 agent.
+    """Apply all conductor budget knobs to ``agent``. Returns True iff it was a conductor agent.
 
     Hook 调用入口。测试也可以直接调用，不必走 ``invoke_hook``。
     """
@@ -261,7 +261,7 @@ def on_session_start(**kwargs: Any) -> None:
     """``on_session_start`` plugin hook (WP-L1-BUDGET).
 
     Reads ``agent`` from kwargs (set by ``agent/conversation_loop.py``)
-    and applies L1 budget knobs. All other kwargs are accepted and ignored
+    and applies conductor budget knobs. All other kwargs are accepted and ignored
     so the hook remains compatible with the historical session_id/model/
     platform kwargs that older callers pass.
 
@@ -275,7 +275,7 @@ def on_session_start(**kwargs: Any) -> None:
     try:
         if apply_conductor_budget(agent):
             logger.info(
-                "conductor_budget: applied L1 default-profile knobs (curators off, "
+                "conductor_budget: applied conductor default-profile knobs (curators off, "
                 "compressor threshold=%.2f)",
                 CONDUCTOR_COMPRESSION_THRESHOLD,
             )

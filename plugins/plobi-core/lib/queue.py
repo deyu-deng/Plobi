@@ -125,8 +125,8 @@ class TaskQueue:
             meta=meta or {},
         )
         if requires_human(risk_level):
-            # 契约那张表里「人审 = 是」的格子（L1b / L2 / L3 / L4）一进来就挂着等批，
-            # 白天也不自己跑——原来那串 `startswith("L2"/"L3"/"L4")` 是同一件事的手抄版，
+            # 契约那张表里「人审 = 是」的格子（L1b / 首席 / 客席 / L4）一进来就挂着等批，
+            # 白天也不自己跑——原来那串 `startswith("首席"/"客席"/"L4")` 是同一件事的手抄版，
             # 少一格就多一个洞，所以改成照 `requires_human` 判。
             rec.status = TaskStatus.BLOCKED_AWAITING_HUMAN.value
             rec.awaiting_human = True

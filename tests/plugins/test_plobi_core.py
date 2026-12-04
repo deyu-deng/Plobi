@@ -176,7 +176,7 @@ def test_register_deep_tool_and_secretary_surface(ns):
     assert registered[2] == "ticket_report", registered
     # 裁定 222：第四枚是**旁路读口**，同样不是嘴——只 SELECT，不发提示词、
     # 不改票、不叫醒人。它也不挂 check_channel_available（名册空时票仍可能
-    # 来自 webhook／L2→L3，照样要能读），所以紧跟 ticket_report。
+    # 来自 webhook／首席→客席，照样要能读），所以紧跟 ticket_report。
     assert registered[3] == "tickets", registered
     # 裁定 224：第五枚是**旁路停口**——它会把自己那张票冻成 revoked，但同样
     # 不发提示词、不动别人的票，所以仍不是嘴。紧跟读口，也不挂

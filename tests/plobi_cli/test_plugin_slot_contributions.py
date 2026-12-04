@@ -281,3 +281,235 @@ class TestSlotsEndpoint:
 
         assert resp.status_code == 200
         assert resp.json()["contributions"] == []
+
+
+# ---------------------------------------------------------------------------
+# 真实的那一份：``plugins/plobi-agenda/plugin.yaml``
+#
+# 上面那些用例是构造出来的形状；这里钉的是**仓库里真有的那份声明**——
+# 端到端那条链（yaml → manifest → 贡献 → 屏上那一段）上任何一环把字段读歪，
+# 屏上就是空表单或者干脆没有「日程」这一项。
+# ---------------------------------------------------------------------------
+
+
+def _repo_agenda_manifest():
+    import pathlib
+
+    from plobi_cli.plugins import get_plugin_manager
+
+    plugin_dir = pathlib.Path(__file__).resolve().parents[2] / "plugins" / "plobi-agenda"
+    return get_plugin_manager()._parse_manifest(plugin_dir / "plugin.yaml", plugin_dir, "builtin", "")
+
+
+def test_the_agenda_plugin_declares_a_settings_section():
+    manifest = _repo_agenda_manifest()
+
+    assert manifest is not None
+    section = next(entry for entry in manifest.slots if entry.get("position") == "settings")
+
+    assert section["slot"] == "plobi-agenda"
+    # 前端只认 kind === 'section' 的那一族当一段（别的 kind 不进设置导航）。
+    assert section["kind"] == "section"
+    assert section["region"] == "sections"
+    assert section["icon"] == "calendar"
+    assert section["label"] == "日程"
+    assert section["order"] == 60
+
+
+def test_the_agenda_section_carries_the_two_knobs_the_plugin_reads(monkeypatch):
+    """屏上那一段要有真字段，不是空表单：两个键必须和插件自己读配置的地方对得上。"""
+    from plobi_cli import plugins
+
+    manifest = _repo_agenda_manifest()
+    fake = types.SimpleNamespace(
+        _plugins={"plobi-agenda": types.SimpleNamespace(manifest=manifest, enabled=True)},
+        _plugin_tool_names=set(),
+    )
+    monkeypatch.setattr(plugins, "get_plugin_manager", lambda: fake)
+
+    row = next(entry for entry in plugins.get_plugin_slot_contributions() if entry.get("position") == "settings")
+
+    assert row["providedBy"] == "plobi-agenda"
+    assert row["keys"] == [
+        "plugins.entries.plobi-agenda.inline_replies",
+        "plugins.entries.plobi-agenda.usage_hint",
+    ]
+
+    fields = plugins.get_plugin_config_fields()
+    assert fields[row["keys"][0]]["label"] == "消息里当场结账"
+    assert fields[row["keys"][0]]["type"] == "boolean"
+    assert fields[row["keys"][1]]["label"] == "格式不对时的回话"
+    assert fields[row["keys"][1]]["type"] == "string"
+
+
+def test_disabling_the_agenda_plugin_takes_its_section_away(monkeypatch):
+    """关掉那个开关 ⇒ 后端不再供这一段 ⇒ 导航里这一项跟着消失（不是留着点不开）。"""
+    from plobi_cli import plugins
+
+    manifest = _repo_agenda_manifest()
+    fake = types.SimpleNamespace(
+        _plugins={"plobi-agenda": types.SimpleNamespace(manifest=manifest, enabled=False)},
+        _plugin_tool_names=set(),
+    )
+    monkeypatch.setattr(plugins, "get_plugin_manager", lambda: fake)
+
+    assert plugins.get_plugin_slot_contributions() == []
+
+
+# ── 工作区页签（`workspace/tabs`，插件平台方案第四节 4.3 的 P0）────────────────
+# 协议层要说的三件事：**合写的位置要拆开**、**view 必须带出来**、**没有 view
+# 的那一条不许下发**（缺 view 的页签打开是一片白）。策略选的是"条目级忽略"：
+# 同一份 `slots:` 里其它声明照旧生效，只有这一条不下发。
+
+
+def _workspace_tab(**overrides):
+    """一条能用的工作区页签声明（覆盖项按需改）。"""
+    entry = {
+        "slot": "workspace/tabs/my-notes",
+        "id": "my-notes",
+        "position": "workspace/tabs",
+        "view": "plugin:my-thing/notes.html",
+        "label": "笔记",
+        "icon": "notebook",
+        "order": 30,
+    }
+    entry.update(overrides)
+    return entry
+
+
+def _contributions_for(slots, enabled=True, monkeypatch=None):
+    from plobi_cli import plugins
+
+    manifest = _manifest(slots=slots)
+    fake = types.SimpleNamespace(
+        _plugins={"my-thing": types.SimpleNamespace(manifest=manifest, enabled=enabled)},
+        _plugin_tool_names=set(),
+    )
+    monkeypatch.setattr(plugins, "get_plugin_manager", lambda: fake)
+    return plugins.get_plugin_slot_contributions()
+
+
+def test_a_workspace_tab_carries_its_view(monkeypatch):
+    """声明 `position: workspace/tabs` ＋ `view` ⇒ 拆成 `workspace` ＋ `tabs` 下发，
+    `view` / `label` / `icon` / `order` 一样不少（前端才拼得出一枚能打开的页签）。"""
+    out = _contributions_for([_workspace_tab()], monkeypatch=monkeypatch)
+
+    assert len(out) == 1
+    row = out[0]
+    assert row["slotId"] == "workspace/tabs/my-notes"
+    assert row["id"] == "my-notes"
+    # 合写不是位置名（前端那张位置表是封闭枚举）⇒ 后端先拆开再下发。
+    assert row["position"] == "workspace"
+    assert row["region"] == "tabs"
+    assert row["view"] == "plugin:my-thing/notes.html"
+    assert row["label"] == "笔记"
+    assert row["icon"] == "notebook"
+    assert row["order"] == 30
+    assert row["providedBy"] == "my-thing"
+
+
+def test_workspace_and_tabs_written_apart_are_recognised_too(monkeypatch):
+    """分开写 `position: workspace` ＋ `region: tabs` 也认（两种写法等价）。"""
+    out = _contributions_for(
+        [_workspace_tab(position="workspace", region="tabs")], monkeypatch=monkeypatch
+    )
+
+    assert len(out) == 1
+    assert out[0]["position"] == "workspace"
+    assert out[0]["region"] == "tabs"
+    assert out[0]["view"] == "plugin:my-thing/notes.html"
+
+
+def test_a_disabled_plugin_contributes_no_workspace_tab(monkeypatch):
+    """开关关掉（hub 那行 `runtime_status: disabled` ⇒ 装载器 `enabled=False`）⇒
+    这一枚页签**根本不下发**，不是下发了再让前端藏起来。"""
+    assert _contributions_for([_workspace_tab()], enabled=False, monkeypatch=monkeypatch) == []
+
+
+def test_a_workspace_tab_without_a_view_is_skipped(monkeypatch, caplog):
+    """缺 `view` 的那一条**不成立**：条目级忽略——同插件其它声明（侧栏那格）照旧下发，
+    日志里说清是哪个插件的哪一条、为什么（失败可见，不静默丢）。"""
+    out = _contributions_for(
+        [
+            _workspace_tab(view=None),
+            {"slot": "sidebar/top/my-thing", "id": "my-thing", "icon": "star", "label": "我的那一格"},
+        ],
+        monkeypatch=monkeypatch,
+    )
+
+    assert [row["slotId"] for row in out] == ["sidebar/top/my-thing"]
+    assert any("no usable view" in record.getMessage() for record in caplog.records), caplog.text
+
+
+@pytest.mark.parametrize(
+    "bad_view",
+    [
+        "../out-of-the-plugin.html",  # 爬出插件目录
+        "plugin:",  # 说了自带界面但没给目录名
+        "plugin:my-thing/",  # 目录里给了个空段
+        "/notes.html",  # 绝对路径（必须相对插件目录）
+        "notes file.html",  # 带空格
+        "notes.html ",  # 前后空格（不 trim，直接判不成立）
+        "plugin\\notes.html",  # 反斜杠
+    ],
+)
+def test_a_workspace_tab_with_an_unusable_view_is_skipped(bad_view, monkeypatch):
+    """`view` 不是随便一个字符串就算数：爬出目录、空目录名、绝对路径、带空格都不收。"""
+    out = _contributions_for([_workspace_tab(view=bad_view)], monkeypatch=monkeypatch)
+
+    assert out == []
+
+
+def test_the_hub_carries_the_workspace_tabs_a_plugin_declares(monkeypatch):
+    """插件一览（`/api/dashboard/plugins/hub`）那一行要能读到"我放了哪几枚页签"：
+    设置屏按插件卡片说话，光有全屏那一册 `/api/slots` 指不出是谁放的。"""
+    from plobi_cli import web_server
+
+    out = _contributions_for([_workspace_tab()], monkeypatch=monkeypatch)
+
+    monkeypatch.setattr("plobi_cli.plugins.get_plugin_slot_contributions", lambda: out)
+    grouped = web_server._workspace_tabs_by_plugin()
+
+    assert list(grouped) == ["my-thing"]
+    tab = grouped["my-thing"][0]
+    assert tab["id"] == "my-notes"
+    assert tab["slot_id"] == "workspace/tabs/my-notes"
+    assert tab["label"] == "笔记"
+    assert tab["icon"] == "notebook"
+    assert tab["view"] == "plugin:my-thing/notes.html"
+    assert tab["order"] == 30
+
+
+def test_the_workspace_tab_pilot_plugin_in_the_repo_declares_a_usable_tab():
+    """P1 试点插件（``plugins/plobi-hello``）是一份**真清单**，不是只在测试里捏的形状：
+    它必须能被装载器解析、`view` 必须过校验、它说的入口文件必须真的在。
+
+    这条用例只读清单与文件系统，不碰配置（`plugins.enabled`）——这正是"不装不启用也能
+    通过全部校验"：清单本身就是合法的，启不启用是别人的事。
+    """
+    from pathlib import Path
+
+    from plobi_cli.plugins import get_plugin_manager, workspace_tab_view_problem
+
+    plugin_dir = Path(__file__).resolve().parents[2] / "plugins" / "plobi-hello"
+
+    manifest = get_plugin_manager()._parse_manifest(plugin_dir / "plugin.yaml", plugin_dir, "bundled", "")
+
+    assert manifest is not None, "试点插件的 plugin.yaml 解析不出来"
+    assert manifest.name == "plobi-hello"
+
+    tabs = [slot for slot in manifest.slots if str(slot.get("slot", "")).startswith("workspace/tabs/")]
+    assert len(tabs) == 1, f"试点插件该声明且只该声明一枚工作区页签，实得 {manifest.slots}"
+
+    tab = tabs[0]
+    assert tab["slot"] == "workspace/tabs/hello"
+    assert tab["id"] == "hello"
+    # 图标/标题/顺序全来自清单，宿主一个都不写死（`order` 让它在宿主那几格之后）
+    assert tab["icon"] == "plug"
+    assert tab["label"] == "你好插件"
+    assert tab["order"] == 70
+    assert workspace_tab_view_problem(tab["view"]) == "", "试点插件的 view 过不了校验"
+
+    # `plugin:plobi-hello` 省略入口 ⇒ 入口由 `PLUGIN_UI_SUBDIR` 下的 `index.html` 兜底，
+    # 所以那个文件必须真的在，否则页签会开成一片空白。
+    assert (plugin_dir / "ui" / "index.html").is_file(), "试点插件声明了界面，却没有 ui/index.html"

@@ -211,3 +211,37 @@ class TestCapabilitiesEndpoint:
 
         assert resp.status_code == 200
         assert resp.json() == {"plugins": []}
+
+# ── 前端能力桥的镜像 ──────────────────────────────────────────────────────────
+
+
+def test_the_desktop_bridge_mirrors_the_closed_set():
+    """桌面端那座桥（``apps/desktop/src/app/shell/plugin-bridge.ts``）抄的是同一份闭集。
+
+    桥在前端做一次"请求 → 能力名"的映射；它认的能力名必须**与这里一模一样**，
+    否则两边口径就会分叉：后端不认的能力在桥那儿放行，或者后端能给的桥不认。
+    这一条同时钉住**分类表覆盖全部闭集**（只读 / 写两张表的并集＝闭集本身）。
+    """
+    import re
+    from pathlib import Path
+
+    bridge = Path(__file__).resolve().parents[2] / "apps/desktop/src/app/shell/plugin-bridge.ts"
+    if not bridge.exists():
+        import pytest
+
+        pytest.skip("desktop bridge not found")
+
+    source = bridge.read_text(encoding="utf-8")
+
+    def _names(const_name):
+        block = re.search(const_name + r"[^=]*=\s*[^\[\{]*[\[\{](.*?)[\]\}]", source, re.S)
+        assert block, const_name
+        return set(re.findall(r"'([a-z]+\.[a-z]+)'", block.group(1)))
+
+    mirrored = _names("PLUGIN_CLOSED_CAPABILITIES")
+    assert mirrored == set(PLUGIN_CAPABILITIES), mirrored ^ set(PLUGIN_CAPABILITIES)
+
+    read_only = _names("PLUGIN_READ_ONLY_CAPABILITIES")
+    writable = _names("PLUGIN_WRITE_CAPABILITIES")
+    assert read_only | writable == set(PLUGIN_CAPABILITIES)
+    assert read_only & writable == set()

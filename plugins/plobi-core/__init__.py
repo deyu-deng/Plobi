@@ -106,7 +106,7 @@ _DOMAIN_TOOLS: tuple = (
     ("edge_preview_latest", "edge", "preview", "latest", "取最新一条该自动打开的预览。",
      {}, None),
 
-    # ── 运维（L1 的日常职责）──
+    # ── 运维（指挥的日常职责）──
     ("ops_plan", "ops", "ops", "master_plan", "给今天排一份计划。",
      {"goal": _STR, "risk": _STR, "max_chars": {"type": "integer"}}, None),
     ("ops_summarize", "ops", "ops", "master_summarize", "把当前进展收成一段摘要。",
@@ -157,7 +157,7 @@ def register(ctx) -> None:
     # 裁定 216：ticket_report 是**旁路状态通道**，不是第三枚嘴——它不向任何
     # Agent 传提示词，只更新自己那张授权票的六态。因此不挂
     # check_channel_available（名册里一条可发的人都没有时，票仍可能来自
-    # webhook 或 L2→L3，状态照样要能报）。裁定 183 的两枚嘴一个字没动。
+    # webhook 或首席→客席，状态照样要能报）。裁定 183 的两枚嘴一个字没动。
     ctx.register_tool(
         name=CH.TICKET_REPORT_SCHEMA["name"],
         toolset="channel",
@@ -168,7 +168,7 @@ def register(ctx) -> None:
     )
 
     # 裁定 222：读口同样是旁路——只 SELECT，不发提示词、不改票，所以也不挂
-    # check_channel_available（名册空时票仍可能来自 webhook／L2→L3，照样要能读）。
+    # check_channel_available（名册空时票仍可能来自 webhook／首席→客席，照样要能读）。
     ctx.register_tool(
         name=CH.TICKETS_SCHEMA["name"],
         toolset="channel",
@@ -181,7 +181,7 @@ def register(ctx) -> None:
     # 裁定 224：停口同样是旁路——**会改状态**（把票冻成 revoked），但不向任何
     # Agent 发提示词、只动自己发起的那一张票。所以它跟 ticket_report 是同类，
     # 不是第三枚嘴；也不挂 check_channel_available（名册空时票仍可能来自
-    # webhook／L2→L3，照样要能撤）。
+    # webhook／首席→客席，照样要能撤）。
     ctx.register_tool(
         name=CH.TICKET_REVOKE_SCHEMA["name"],
         toolset="channel",
@@ -241,14 +241,14 @@ def register(ctx) -> None:
     # 判据坏/身份读不出都静默返回空，永不打断回合。
     from . import forced_report as _forced
     ctx.register_hook("pre_llm_call", _forced.on_pre_llm_call)
-    # WP-BE-13 / 裁定 21.1: pin §8.2's two frozen L1 utterances onto the
+    # WP-BE-13 / 裁定 21.1: pin §8.2's two frozen conductor utterances onto the
     # ``ask`` atom at the GUI/dashboard user-turn boundary (裁定 183 换了嘴：
     # 旧那 7 枚 intent 枚举全删，硬路由跟着指 ask，标签留在 hard_route 的表里).
     # (裁定 21.1 有效：软路由 2026-09-08 已失败，窄硬路由就是当前产品形态；
     #  任何 QA 验证需要软路由对照时，用临时分支，不许关交付钩子。)
     ctx.register_hook("pre_prompt_submit", HR.on_pre_prompt_submit)
-    # WP-L1-BUDGET: 在 brand-new session 第一回合开头收紧 L1 默认 profile 的
-    # 回合后 curator + 压缩阈值。handler 内部做 L1/L2 判定，非 L1 直接 return。
+    # WP-L1-BUDGET: 在 brand-new session 第一回合开头收紧指挥默认 profile 的
+    # 回合后 curator + 压缩阈值。handler 内部做指挥/首席判定，非指挥直接 return。
     from . import conductor_budget as _l1b
     ctx.register_hook("on_session_start", _l1b.on_session_start)
     logger.info(
@@ -256,7 +256,7 @@ def register(ctx) -> None:
         "tools (裁定 183 折掉了 plobi_secretary_ask / plobi_agent_ask / "
         "plobi_master_*，别再照旧名报数) + gateway hook "
         "+ §8.2 hard route"
-        " + L1 budget hook"
+        " + 指挥 budget hook"
     )
 
 

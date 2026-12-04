@@ -1,9 +1,9 @@
-"""§8.2 narrow hard route: two frozen L1 utterances → the one mouth that exists.
+"""§8.2 narrow hard route: two frozen conductor utterances → the one mouth that exists.
 
 WP-BE-13 / ARCH-RULINGS 2026-09-08 裁定 21.1 — 裁定 183 换嘴.
 
 The 2026-09-08 live-window acceptance proved SOUL soft routing is not enough:
-sentence ① (「明天的日常安排是什么」) produced **zero** tool calls and the L1
+sentence ① (「明天的日常安排是什么」) produced **zero** tool calls and the conductor
 secretary invented a schedule from memory (and falsely announced chatlog was
 down).  Sentence ② did reach the tool, so the tool itself is fine — only the
 routing decision is unreliable.  This module pins the *entry point* for
@@ -24,7 +24,7 @@ Scope discipline (裁定 21.1, and the task's 禁止 list):
 * There is **no keyword table**.  「明天几点开会？」 must NOT match — anything
   else that merely contains 明天 falls through to the model untouched, and no
   other user utterance is ever skipped/answered here.
-* Which L2 actually runs stays inside the mouth (name-list routing).  No agent
+* Which principal actually runs stays inside the mouth (name-list routing).  No agent
   id and no business name is written down here.
 * Anti-fabrication: the rewrite instructs the model to answer only from the
   answer it gets back, and to say merely "采集不通" when the turn fails
