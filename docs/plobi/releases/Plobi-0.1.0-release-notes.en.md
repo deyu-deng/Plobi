@@ -12,7 +12,7 @@ Installers are attached below, for 64-bit Windows only.
 - **Local AI gateway** — An OpenAI-compatible `/v1/chat/completions` endpoint on the local machine, adapting Cursor, Antigravity, WorkBuddy and Marvis behind one entry point. A conversation stays bound to the same account through `x-session-id`, and the gateway moves to the next source when one errors.
 - **Quota pool** — The backend probes every source and records one of three health states: usable, degraded or unavailable. Dispatch prefers a healthy source, marks a failing one and moves on. A readable balance is reported; an unreadable one leaves the field empty.
 - **Agenda** — Schedule entries are extracted from chat logs and wait in a pending confirmation before they are written to the calendar. The agenda is presented as a list board and a day timeline.
-- **Secretary and profiles** — The chief secretary handles the conversation and delegates; L2 profiles take on projects. The planner converts each profile's own weekly rhythm into a daily time budget.
+- **Secretary and profiles** — The chief secretary handles the conversation and delegates; 首席 profiles take on projects. The planner converts each profile's own weekly rhythm into a daily time budget.
 - **Sessions and memory** — Sessions are searchable with FTS5 full-text search, including Chinese substring matching. `/learn` and the background review turn proven approaches into reusable skills.
 - **Butler** — Five scheduled jobs: the morning report at 07:30, the message digest at 12:00, the quota warning at 08:00, the evening plan at 20:00 and the daily check-in at 21:30.
 

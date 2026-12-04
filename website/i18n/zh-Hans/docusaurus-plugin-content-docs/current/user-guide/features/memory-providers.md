@@ -287,7 +287,7 @@ echo "OPENVIKING_ENDPOINT=http://localhost:1933" >> ~/.plobi/.env
 ```
 
 **主要特性：**
-- 分层上下文加载：L0（约 100 tokens）→ L1（约 2k）→ L2（完整）
+- 分层上下文加载：L0（约 100 tokens）→ 指挥（约 2k）→ 首席（完整）
 - 会话提交时自动提取记忆（profile、偏好、实体、事件、案例、模式）
 - `viking://` URI 方案用于层级知识浏览
 

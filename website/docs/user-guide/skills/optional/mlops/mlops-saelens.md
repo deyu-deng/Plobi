@@ -76,7 +76,7 @@ Input Activation → Encoder → Sparse Features → Decoder → Reconstructed A
                  penalty                          loss
 ```
 
-**Loss Function**: `MSE(original, reconstructed) + L1_coefficient × L1(features)`
+**Loss Function**: `MSE(original, reconstructed) + L1_coefficient × 指挥(features)`
 
 ### Key Validation (Anthropic Research)
 
@@ -206,8 +206,8 @@ print(f"CE Loss Recovered: {trainer.metrics['ce_loss_score']}")
 ### Checklist
 - [ ] Choose target layer and hook point
 - [ ] Set expansion factor (d_sae = 4-16× d_model)
-- [ ] Tune L1 coefficient for desired sparsity
-- [ ] Enable L1 warm-up to prevent dead features
+- [ ] Tune 指挥 coefficient for desired sparsity
+- [ ] Enable 指挥 warm-up to prevent dead features
 - [ ] Monitor metrics during training (W&B)
 - [ ] Validate L0 and CE loss recovery
 - [ ] Check dead feature ratio
@@ -304,7 +304,7 @@ cfg = LanguageModelSAERunnerConfig(
     l1_warm_up_steps=0,  # Bad!
 )
 
-# RIGHT: Warm-up L1 penalty
+# RIGHT: Warm-up 指挥 penalty
 cfg = LanguageModelSAERunnerConfig(
     l1_coefficient=8e-5,
     l1_warm_up_steps=1000,  # Gradually increase
@@ -323,7 +323,7 @@ cfg = LanguageModelSAERunnerConfig(
 
 ### Issue: Features not interpretable
 ```python
-# Increase sparsity (higher L1)
+# Increase sparsity (higher 指挥)
 cfg = LanguageModelSAERunnerConfig(
     l1_coefficient=1e-4,  # Higher = sparser, more interpretable
 )
@@ -393,7 +393,7 @@ For detailed API documentation, tutorials, and advanced usage, see the `referenc
 
 | Architecture | Description | Use Case |
 |--------------|-------------|----------|
-| **Standard** | ReLU + L1 penalty | General purpose |
+| **Standard** | ReLU + 指挥 penalty | General purpose |
 | **Gated** | Learned gating mechanism | Better sparsity control |
 | **TopK** | Exactly K active features | Consistent sparsity |
 

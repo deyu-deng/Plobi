@@ -41,7 +41,7 @@ Read-only — no API key, no signing, no order placement.
 
 ## When to Use
 
-- User asks for Hyperliquid perp or spot market data, candles, funding, or L2 book
+- User asks for Hyperliquid perp or spot market data, candles, funding, or principal book
 - User wants to inspect a wallet's perp positions, spot balances, fills, or orders
 - User wants a post-trade review combining recent fills with market context
 - User wants to inspect builder-deployed perp dexs or HIP-3 markets

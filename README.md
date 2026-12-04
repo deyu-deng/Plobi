@@ -27,7 +27,7 @@ Plobi is a desktop AI agent that orchestrates your free-tier AI tools — Cursor
 
 ![Plobi main interface](docs/screenshots/plobi-screenshot-main.png)
 
-*The Plobi desktop console — talk to your L1 secretary, watch delegated agents, and review your agenda timeline in one place.*
+*The Plobi desktop console — talk to your conductor, watch principals and hired hands at work, and review your agenda timeline in one place.*
 
 ---
 
@@ -36,7 +36,7 @@ Plobi is a desktop AI agent that orchestrates your free-tier AI tools — Cursor
 Every AI tool gives away free quota, but using them all means constant context-switching. Plobi sits above them all:
 
 - **Unified quota awareness** — knows which tools have remaining quota and routes work accordingly
-- **Three-tier delegation** — a secretary (L1) dispatches to project agents (L2), which schedule execution bodies (L3) including external AI apps
+- **Four-role delegation** — a conductor (指挥) takes your one sentence and splits it; resident principals (首席) hold one domain each and can delegate further; hired hands (名手) bring their own model and tools to a single job; guest seats (客席) are the other AI apps already on your machine
 - **Local AI gateway** — aggregates desktop AI app quotas behind a single OpenAI-compatible endpoint
 - **Agenda & automation** — chatlog-driven schedule extraction, confirmation flow, cron-based digests and alerts
 - **Desktop-native** — Electron app with a three-pane console, not a terminal or a web tab
@@ -44,9 +44,10 @@ Every AI tool gives away free quota, but using them all means constant context-s
 ## Features
 
 ### Agent Orchestration
-- **L1 Secretary** — conversational front door, makes planning decisions, talks to you
-- **L2 Project Agents** — domain-specialized, own their context and sub-agent roster
-- **L3 Execution Bodies** — built-in tool agents, external AI apps (Cursor, Antigravity, WorkBuddy, Marvis, DevEco), and hardware HID devices
+- **Conductor** — the conversational front door: takes one sentence, splits it, and collects the results as one plain answer
+- **Principals** — resident owners of one domain each, carrying their own context and sub-agent roster; can delegate further down
+- **Hired hands** — temporary specialists bringing their own model and tools, hired for one job and released
+- **Guest seats** — the other AI apps on your machine (Cursor, Antigravity, WorkBuddy, Marvis, DevEco), lending their own skills from the side
 
 ### Quota Management
 - **Quota pool** — tracks health and remaining quota across API providers and desktop apps
@@ -67,7 +68,7 @@ Every AI tool gives away free quota, but using them all means constant context-s
 
 ### Desktop Console
 - Three-pane layout: agent roster · conversation · agenda timeline
-- L2 workbench per agent: sub-agent status, outsourced app sessions, files, board, artifacts
+- Principal workbench per agent: sub-agent status, outsourced app sessions, files, board, artifacts
 - Theme system with seed-color derivation and global density / radius tokens
 
 ## Tech Stack
@@ -147,7 +148,7 @@ export OPENAI_BASE_URL=https://api.example.com/v1
 ┌──────────────────────▼──────────────────────────┐
 │  Python Backend                                 │
 │  ┌─────────┐  ┌──────────┐  ┌───────────────┐  │
-│  │ L1 Sec. │→ │ L2 Agent │→ │ L3 Executors  │  │
+│  │Conductor│→ │Principal │→ │ Hand & Guest  │  │
 │  └─────────┘  └──────────┘  └───────┬───────┘  │
 │                                     │           │
 │  ┌─────────────┐  ┌────────────┐   │           │
@@ -171,7 +172,7 @@ export OPENAI_BASE_URL=https://api.example.com/v1
 ├── plobi/             # Plobi-specific modules
 │   ├── agenda/         # Agenda service & collectors
 │   ├── quota/          # Quota pool & source probes
-│   ├── delegation/     # L3 delegation guard
+│   ├── delegation/     # hand / guest delegation guard
 │   ├── butler/         # Scheduled reports & alerts
 │   └── collectors/     # Chatlog collection
 ├── plugins/            # Agent plugins (memory, platforms, etc.)

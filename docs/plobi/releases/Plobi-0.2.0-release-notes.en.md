@@ -2,7 +2,7 @@
 
 [中文](https://github.com/deyu-deng/Plobi/releases/tag/v0.2.0) | [English](https://github.com/deyu-deng/Plobi/releases/download/v0.2.0/Plobi-0.2.0-release-notes.en.md)
 
-v0.2.0 adds three capabilities that were missing: installable sources, per-agent tool switches, and an agenda the L1 secretary plans.
+v0.2.0 adds three capabilities that were missing: installable sources, per-agent tool switches, and an agenda the conductor secretary plans.
 
 Installers are attached below for Windows, macOS and Linux.
 
@@ -11,7 +11,7 @@ Installers are attached below for Windows, macOS and Linux.
 - **Sources area** — Settings gains a sources area. Every source carries its own icon and setup form, third-party source packs can be installed directly, and categories that are not installed are not shown.
 - **Per-agent tool switches** — The right rail can switch off skills, tool sets and MCP servers for each agent, on top of one shared global table. A roster row can already be given its own model on the backend; the model drop-down has not reached the interface yet.
 - **The rail carries agents only** — The profile management page, its command palette entries and its shortcuts are gone. All kinds of row in the left rail share one appearance, and the agenda keeps a single entry.
-- **L1 planning** — The 20:00 run lays out the next day's plan first and reads it out afterwards, and the job prompt takes effect from the first start of the backend. The plan can be changed in conversation, and finished lines can be ticked off in the interface.
+- **conductor planning** — The 20:00 run lays out the next day's plan first and reads it out afterwards, and the job prompt takes effect from the first start of the backend. The plan can be changed in conversation, and finished lines can be ticked off in the interface.
 - **Quota read-out** — A read-only quota report states whether each source is usable now and how much was used today. A remaining balance that cannot be read stays empty with its reason attached, and no estimate is substituted; the interface itself currently shows usability only.
 - **Network egress panel** — The egress path of outbound traffic is configurable in the interface and applies on save. Saving replaces the whole set, so a rule removed from the panel really disappears.
 - **Scheduled jobs name a recipient** — A job record carries the party that runs it, and it does not start when the field is missing or names an agent outside the roster.

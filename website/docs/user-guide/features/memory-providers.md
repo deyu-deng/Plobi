@@ -306,7 +306,7 @@ echo "OPENVIKING_API_KEY=..." >> ~/.plobi/.env
 ```
 
 **Key features:**
-- Tiered context loading: L0 (~100 tokens) → L1 (~2k) → L2 (full)
+- Tiered context loading: L0 (~100 tokens) → 指挥 (~2k) → 首席 (full)
 - Automatic memory extraction on session commit (profile, preferences, entities, events, cases, patterns)
 - `viking://` URI scheme for hierarchical knowledge browsing
 

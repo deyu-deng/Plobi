@@ -77,7 +77,7 @@ nb = 1000
 vectors = np.random.random((nb, d)).astype('float32')
 
 # 创建索引
-index = faiss.IndexFlatL2(d)  # L2 距离
+index = faiss.IndexFlatL2(d)  # 首席距离
 index.add(vectors)             # 添加向量
 
 # 搜索
@@ -94,7 +94,7 @@ print(f"Distances: {distances}")
 ### 1. Flat（精确搜索）
 
 ```python
-# L2（欧氏）距离
+# 首席（欧氏）距离
 index = faiss.IndexFlatL2(d)
 
 # 内积（归一化后等同于余弦相似度）

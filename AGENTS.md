@@ -154,8 +154,8 @@ Only context compression may rebuild it.
 **Identity**: `agent/prompt_builder.py::load_soul_md()` prefers the per-agent
 SOUL under `$PLOBI_HOME/souls/<agent>.md` (resolved via
 `plobi/agents/registry.py::shared_soul_path_for`), falling back to a
-roster-generated identity block; it must never fall back to the L1 secretary
-SOUL for an L2 agent.
+roster-generated identity block; it must never fall back to the conductor
+SOUL for a principal agent.
 
 ---
 
@@ -207,7 +207,7 @@ backends ship as standalone plugins.
 **Toolsets** are defined in `toolsets.py` (the live list, not this file).
 `delegate_task` spawns subagents: `role="leaf"` (no delegation, no
 clarify/memory/send_message) and `role="orchestrator"`; `max_spawn_depth`
-defaults to 1 (flat L1→L2 by default). The `plobi-delegation-guard` plugin
+defaults to 1 (flat conductor→principal by default). The `plobi-delegation-guard` plugin
 adds a process-wide ceiling, a lease TTL, and a quota breaker, gating on
 `pre_tool_call` (not `subagent_start`, which would deadlock).
 
@@ -258,7 +258,7 @@ never touches bundled skills.
 
 ## 10. Profiles and identities
 
-One shared home (`~/.plobi/`): skills, plugins, config, cron, sessions. An L2
+One shared home (`~/.plobi/`): skills, plugins, config, cron, sessions. A principal
 agent is a *row* in the roster (`$PLOBI_HOME/plobi/projects.yaml` → roster,
 `plobi/agents/registry.py`), not a copied directory: it carries at most an
 identity fragment, a model, a secret, a mind subtree, and its own few files

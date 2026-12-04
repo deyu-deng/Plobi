@@ -34,7 +34,7 @@ audit/ templates/ plans/ archive/ north_star/` 树，内容已整体迁到上面
 | ADR（含 0010 采集黑名单/隐私边界、0011 三层 Agent） | `Docs/adr/00xx-*.md`，现行结论看 `Docs/DECISIONS.md` §3 |
 | 代码实际实现了什么 | **读代码**（不再有逐模块清单；旧清单已因失真删除） |
 | 海报 / 原型 / 上游 PR 图 | `Docs/design/` 与 `Docs/reference/upstream-pr/`（2026-09-30 从仓外裸目录收进仓，仍不上云） |
-| Master profile 模板 | `profiles/master/config.yaml` 文件还在，但**裁定 6：不创建 `master` profile**——勿据此启用，L1 留在当前 profile |
+| Master profile 模板 | `profiles/master/config.yaml` 文件还在，但**裁定 6：不创建 `master` profile**——勿据此启用，指挥留在当前 profile |
 
 实现级细节（模块说明、运行手册）若确实要随代码走，可以新增在本目录，并在 `Docs/README.md` 挂一行；
 否则一律写到 `Docs/`。

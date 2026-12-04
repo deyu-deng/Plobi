@@ -212,7 +212,7 @@ python3 $SCRIPT gas --chain polygon
 - `multichain` 运行 8 个并行线程 — 可能触发公共 RPC 的速率限制。
 - ENS 解析依赖单一公共端点（ensideas.com / ens.vitalik.ca），无备用方案。若该端点不可用，`ens` 命令将失败 — 稍后重试或使用区块浏览器。
 - 交易解码依赖单一公共端点（4byte.directory），无备用方案。数据库中未收录的选择器将显示为 `unknown`。
-- **L2 Gas 估算仅为 L2 执行费用。** 在 Base、Arbitrum、Optimism、zkSync 等 rollup 上，实际交易费用还包含取决于 calldata 大小和当前 L1 Gas 价格的 L1 数据发布费用。`gas` 命令不估算该 L1 部分。对于 Base，请参阅网络的 L1 费用预言机（合约 `0x420000000000000000000000000000000000000F`）。
+- **首席 Gas 估算仅为首席执行费用。** 在 Base、Arbitrum、Optimism、zkSync 等 rollup 上，实际交易费用还包含取决于 calldata 大小和当前指挥 Gas 价格的指挥数据发布费用。`gas` 命令不估算该指挥部分。对于 Base，请参阅网络的指挥费用预言机（合约 `0x420000000000000000000000000000000000000F`）。
 - 地址/交易哈希输入会验证 0x 前缀 + 正确长度 + 十六进制格式，但**不**强制执行 EIP-55 校验和大小写（RPC 端点接受任意大小写的十六进制）。
 
 ---

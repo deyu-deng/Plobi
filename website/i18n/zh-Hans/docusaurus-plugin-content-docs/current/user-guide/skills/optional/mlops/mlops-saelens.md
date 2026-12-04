@@ -76,7 +76,7 @@ Input Activation → Encoder → Sparse Features → Decoder → Reconstructed A
                  penalty                          loss
 ```
 
-**损失函数**：`MSE(original, reconstructed) + L1_coefficient × L1(features)`
+**损失函数**：`MSE(original, reconstructed) + L1_coefficient × 指挥(features)`
 
 ### 关键验证（Anthropic 研究）
 
@@ -206,8 +206,8 @@ print(f"CE Loss Recovered: {trainer.metrics['ce_loss_score']}")
 ### 检查清单
 - [ ] 选择目标层和 hook 点
 - [ ] 设置扩展因子（d_sae = 4–16× d_model）
-- [ ] 调整 L1 系数以获得期望的稀疏度
-- [ ] 启用 L1 预热以防止特征死亡
+- [ ] 调整 指挥 系数以获得期望的稀疏度
+- [ ] 启用 指挥 预热以防止特征死亡
 - [ ] 训练期间监控指标（W&B）
 - [ ] 验证 L0 和 CE loss 恢复情况
 - [ ] 检查死亡特征比例
@@ -304,7 +304,7 @@ cfg = LanguageModelSAERunnerConfig(
     l1_warm_up_steps=0,  # 不推荐！
 )
 
-# 正确：预热 L1 惩罚
+# 正确：预热 指挥 惩罚
 cfg = LanguageModelSAERunnerConfig(
     l1_coefficient=8e-5,
     l1_warm_up_steps=1000,  # 逐步增加
@@ -323,7 +323,7 @@ cfg = LanguageModelSAERunnerConfig(
 
 ### 问题：特征不可解释
 ```python
-# 提高稀疏性（更高的 L1）
+# 提高稀疏性（更高的 指挥）
 cfg = LanguageModelSAERunnerConfig(
     l1_coefficient=1e-4,  # 越高 = 越稀疏，可解释性越强
 )
@@ -393,7 +393,7 @@ cfg = LanguageModelSAERunnerConfig(
 
 | 架构 | 描述 | 适用场景 |
 |--------------|-------------|----------|
-| **Standard** | ReLU + L1 惩罚 | 通用 |
+| **Standard** | ReLU + 指挥 惩罚 | 通用 |
 | **Gated** | 学习门控机制 | 更好的稀疏性控制 |
 | **TopK** | 恰好 K 个激活特征 | 一致的稀疏性 |
 
