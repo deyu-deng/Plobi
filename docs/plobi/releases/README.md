@@ -60,21 +60,28 @@ GitHub 的发布页正文没有语言切换控件（Markdown 不支持 tab）。
 
 ## 发版时怎么用
 
-桌面安装包是 CI 出的：推 tag 触发 `.github/workflows/release-desktop.yml`，那条流水线自己建
-Release 并挂三个平台的包。所以次序是**先推 tag 让流水线出包，再换正文**：
+**整条发版时序看仓外 `Docs/runbooks/release.md`（本文件上溯四层：`../../../../Docs/runbooks/release.md`）**（改号 → 两份说明 → 本地自检 → 合进 main →
+点名 commit → 出包 → 换正文 → 核资产）。本文件只管正文与附件这一半，别处不要另抄一套。
+
+桌面安装包是 CI 出的：`.github/workflows/release-one-click.yml` 点名**某一笔 commit**、等它的
+`test-suite` 绿、过就绪闸，再推**那一枚** tag，触发 `release-desktop.yml` 建 Release 并挂三个
+平台的包。所以次序是**先让流水线出包，再换正文**：
 
 ```bash
-# 1) 五处版本号先落成要发的号
-#    （plobi_cli/__init__.py、pyproject.toml、apps/desktop/package.json、
-#      acp_registry/agent.json、package-lock.json）
-# 2) 打 tag，只推这一枚（`--tags` 会把别人删掉的 tag 复活）
-git tag -a v0.3.0 <被测的那一笔> -m "Plobi v0.3.0 (2026.11.6)"
-git push origin v0.3.0
+# 1) 版本号**七处**由脚本改，别手改（旧文档写的"五处"早已不准，表在 release_readiness.PLACES）
+python scripts/plobi/bump_version.py 0.3.0 --date 2026-11-06
+python scripts/plobi/bump_version.py --check
+
+# 2) tag 不要手打：GitHub → Actions → Release (name the commit, gate, tag, verify)
+#    → Run workflow，填 version 与**那一笔 commit 的 SHA**，由流水线推 tag。
+#    `git push --tags` 禁用（会把别人删掉的 tag 复活）；手打 `git tag` 会绕过"这一笔 CI 必须绿"。
+
 # 3) 等流水线绿：Release 上已经有三个平台的安装包
 # 4) 换正文 + 挂英文附件
 gh release edit v0.3.0 --notes-file docs/plobi/releases/v0.3.0.md
 gh release upload v0.3.0 docs/plobi/releases/Plobi-0.3.0-release-notes.en.md
 # 5) 核：正文是中文、顶部中英互跳那行点得开、英文附件能下载、三平台安装包都在
+python scripts/plobi/verify_release_assets.py --tag v0.3.0
 ```
 
 `scripts/release.py` 能改正文、造 Python 产物，但它 **`--publish` 会自己建 Release**，跟流水线里

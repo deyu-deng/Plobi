@@ -13,7 +13,8 @@ jobs, and drives a real terminal and browser. Capability lives at the edges
 **Two things this repo is not.** It is single-owner — no external contributions,
 no PR triage, no contributor credit, no upstream sync (ruling R-043). The
 upstream open-source playbook (PR review flow, Discord, GitHub Actions gates,
-releases) does not apply here and is not repeated in this file.
+contributor credits) does not apply here and is not repeated in this file. **Release
+is the exception**: it has exactly one path of its own — see **§14 Release**.
 
 ---
 
@@ -302,3 +303,30 @@ change-detector test — delete it or convert it into an invariant.
 - **Project-level truth is outside this repo**: `../Docs/` holds requirements,
   specs, rulings, runbooks, progress (index: `../Docs/README.md`). Never create a
   second doc tree inside `Code/docs/`.
+
+---
+
+## 14. Release
+
+There is exactly one path, and it is not "tag and push". The runbook is
+`../Docs/runbooks/release.md` — read it before touching anything release-shaped.
+What matters when you are in a hurry:
+
+1. **Numbers come from one script.** `python scripts/plobi/bump_version.py <X.Y.Z> --date <YYYY-MM-DD>`
+   edits all seven places (`release_readiness.PLACES` is the only table); never hand-edit them.
+   `--check` verifies.
+2. **The gate is a script, not your reading.** `python scripts/plobi/release_readiness.py <X.Y.Z> --require-remote`
+   covers version / release date / both notes / remote tag collision. `CHANGELOG.md` is housekeeping —
+   it is **not** a gate, and a missing `[0.3.x]` section is not a release blocker.
+3. **Tag only through the pipeline.** `release-one-click.yml` takes a commit you name, waits for
+   *that commit*'s suite to go green, runs the gate, then pushes that one tag. `git push --tags` is
+   banned (it revives deleted tags); a hand-rolled `git tag` bypasses the green-commit check.
+4. **Two notes per version, written by hand**: `docs/plobi/releases/vX.Y.Z.md` and
+   `Plobi-X.Y.Z-release-notes.en.md`. Style, blocked words and the asset-name rule live in
+   `docs/plobi/releases/README.md`; the gate scans those two files only.
+5. **Frontend tests are not in any workflow.** `tsc -p . --noEmit`, `tsc -p tsconfig.electron.json --noEmit`
+   and `vitest run --environment jsdom` must be run locally, **with `export PATH="/opt/homebrew/bin:$PATH"`** —
+   the bundled node (Tencent Team ID + hardened runtime) cannot load the adhoc-signed rolldown binding.
+   A known-red baseline exists; before calling a red a regression, reproduce it on a clean `git worktree`.
+6. **Never `release.py --publish`.** It races the pipeline's `gh release create`, and the loser is
+   usually the run holding the installers.
