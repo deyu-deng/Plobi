@@ -3,7 +3,7 @@
 `02bdc9e6`（[WP-MIND-PENDING-VISIBLE] 会话身份显式带上）把渲染层带来的名册名
 写进了同一个槽，于是凡是桌面带 `agent` 的会话下一轮就是
 `'str' object has no attribute 'run_conversation'`（10-31 21:24 现读：课程 Agent
-全灭；L1 的 prompt 不带 agent 参数，所以活着——这也是为什么它没在第一轮就炸）。
+全灭；指挥的 prompt 不带 agent 参数，所以活着——这也是为什么它没在第一轮就炸）。
 
 这一档钉三件事：名字走 `agent_name_hint`；对象槽里躺着 str 的旧形状也认；
 对象本身不能被当成名字。
@@ -52,7 +52,7 @@ def test_object_in_the_agent_slot_is_never_read_as_a_name(monkeypatch):
         return ""
 
     monkeypatch.setattr(identity, "resolve_agent_name", fake_resolve, raising=False)
-    # 目录归属那一跳也拦下，保证返回的是空（= L1），而不是把对象当名字
+    # 目录归属那一跳也拦下，保证返回的是空（= 指挥），而不是把对象当名字
     monkeypatch.setattr("tui_gateway.server._agent_id_for_profile_home", lambda home: "", raising=False)
     monkeypatch.setattr(
         identity, "resolve_agent_for_path", lambda path: "", raising=False

@@ -8,7 +8,7 @@ sanitize/merge pass already coalesces consecutive user messages.
 
 R-092 (2026-10-15) adds the other half of the contract: the marker is
 **in-memory only**. It used to be persisted as a user row, which made it
-masquerade as something the user said inside L1's memory, re-billed on every
+masquerade as something the user said inside conductor's memory, re-billed on every
 turn, and became a second source of truth for "which leg is this chat on" —
 that fact belongs to ``session_model_usage`` and nowhere else.
 """
@@ -104,7 +104,7 @@ class TestAppendModelSwitchMarkerRole:
         assert marker["role"] == "user"
         assert session["history_version"] == 8
         # R-092: 这条通知**不落库**——落库就等于把它长在这页聊天里，
-        # 它在 L1 的记忆中冒充用户说的话，且每轮重新付一次 token。
+        # 它在指挥的记忆中冒充用户说的话，且每轮重新付一次 token。
         db.append_message.assert_not_called()
 
     def test_a_switch_writes_nothing_to_the_session_store_at_all(self) -> None:

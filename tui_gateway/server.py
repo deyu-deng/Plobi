@@ -42,7 +42,7 @@ from tui_gateway.transport import (
 logger = logging.getLogger(__name__)
 
 # 桌面与 TUI 是**人驱动**的面：这个进程里落库的 user 行就是人自己打的（`messages.asked_by`）。
-# 别的进程不这么写——L1 问分身起的子进程由 agent_ask 显式盖 `l1:<会话号>`，
+# 别的进程不这么写——指挥问分身起的子进程由 agent_ask 显式盖 `l1:<会话号>`，
 # cron / 消息网关不盖 ⇒ 读成 NULL，界面显示"这条没记发起方"。owner 不是默认值。
 os.environ.setdefault("PLOBI_ASKED_BY", "owner")
 
@@ -444,11 +444,17 @@ class _SlashWorker:
 
 
 def _load_busy_input_mode() -> str:
+    """忙时输入口径（三态）。缺省 ``queue``。
+
+    2026-12-03 改口径：以前缺省 ``interrupt``，桌面端忙时按 Enter 会**打断
+    当前这一轮并立刻发送**，而用户按 Enter 的本意几乎总是「排上」。缺省改成
+    排队后，按 Enter = 追加、等这一轮结束再发；想抢跑的人显式选 ``interrupt``。
+    """
     display = _load_cfg().get("display")
     if not isinstance(display, dict):
         display = {}
     raw = str(display.get("busy_input_mode", "") or "").strip().lower()
-    return raw if raw in {"queue", "steer", "interrupt"} else "interrupt"
+    return raw if raw in {"queue", "steer", "interrupt"} else "queue"
 
 
 def _notify_session_boundary(
@@ -1592,7 +1598,7 @@ def _start_agent_build(sid: str, session: dict) -> None:
         try:
             # 身份要在 **构造 AIAgent 之前** 进上下文：SOUL 是构造时读的
             # （``load_soul_md`` → ``_soul_agent_id`` → ``resolve_agent_slug``），
-            # 晚了就只能读到顶层那份 L1 秘书 SOUL。
+            # 晚了就只能读到顶层那份指挥秘书 SOUL。
             tokens = _set_session_context(
                 key, **_identity_kwargs(_session_agent_id(current))
             )
@@ -1925,7 +1931,7 @@ def _agent_id_for_profile_home(profile_home) -> str:
 
     与 console 的 ``_agent_id_for_profile`` 同语义：桌面侧传的是 profile
     （家名），归属列存的是名册 name——这一跳就是两者之间的桥。家目录路径只取
-    最后一段家名；名册读不了或查不到回空串（= L1），不猜。
+    最后一段家名；名册读不了或查不到回空串（= 指挥），不猜。
     """
     home = str(profile_home or "").strip()
     if not home:
@@ -1948,9 +1954,9 @@ def _agent_id_for_session(session: dict) -> str:
     """这条会话归谁：家名（旧口径）→ 显式 ``agent`` → 目录归属（现核的主路）。
 
     profile 退休之后 ``profile_home`` 是空的，桌面也没有把名册 name 单独塞进请求
-    ⇒ 身份一直落成 L1（现核 ``sessions.agent_id`` 全空、``memory/agents/`` 只有 l1）。
+    ⇒ 身份一直落成指挥（现核 ``sessions.agent_id`` 全空、``memory/agents/`` 只有 l1）。
     最后一跳用"会话所在目录"认人：进某个 Agent 时桌面已经把它的文件夹种成 cwd，
-    课程行本来就有 ``project_path``。认不出仍是空串（= L1），不猜。
+    课程行本来就有 ``project_path``。认不出仍是空串（= 指挥），不猜。
     """
     # `agent_name_hint` 是 prompt.submit 带的名册名（身份那一跳的正路）；
     # `session["agent"]` 槽里若躺着 str，是 02bdc9e6 之前形状的遗留，也认——
@@ -1999,7 +2005,7 @@ def _ensure_session_db_row(session: dict) -> None:
 
     WP-AGENT-SESSION-ATTRIBUTION（裁定 180）：桌面一个后端一个库——不再按
     session 的 ``profile_home`` 选库文件，恒写当前进程家（单后端后即顶层唯一
-    库）；归属走**行级** ``agent_id``（家名反查名册 name，空 = L1）。配置面
+    库）；归属走**行级** ``agent_id``（家名反查名册 name，空 = 指挥）。配置面
     早已是请求级（``_start_agent_build`` / 每 turn 的 contextvar rebind），
     这一格把落库面也改成请求级——文件级隔离（一家一库）自此退役。
     """
@@ -2302,7 +2308,7 @@ def _cwd_for_session_key(session_key: str) -> str:
 
 
 def _agent_id_from_row(row) -> str:
-    """会话行上的 ``agent_id`` 列；不是 dict / 不是 str 一律回空（= L1）。
+    """会话行上的 ``agent_id`` 列；不是 dict / 不是 str 一律回空（= 指挥）。
 
     只读不猜：resume 那条路手上就有行（``found``），不必再去读名册；测试把
     ``plobi_constants`` 整个 mock 掉时，行也可能是 Mock —— 这里挡掉，
@@ -2317,7 +2323,7 @@ def _agent_id_from_row(row) -> str:
 def _identity_kwargs(agent_id: str) -> dict:
     """把"这条会话归谁"装成 ``_set_session_context`` 的关键字——**空身份就不占位**。
 
-    ``set_session_vars`` 那边 ``None`` 与 ``""`` 同义（都是显式置空 = L1），所以
+    ``set_session_vars`` 那边 ``None`` 与 ``""`` 同义（都是显式置空 = 指挥），所以
     认不出是谁时压根不需要这个键；调用形状与改动前逐字一致，谁的替身都还认。
     """
     ident = (agent_id or "").strip()
@@ -2328,7 +2334,7 @@ def _session_agent_id(session: dict) -> str:
     """这条会话归谁——给"要读 SOUL / 要落记忆"的那几条路用。
 
     判据与写库那一格同一个（``_agent_id_for_session``：显式名册名 → profile
-    家名 → 会话目录归属），认不出回 ``""`` = L1，不猜。
+    家名 → 会话目录归属），认不出回 ``""`` = 指挥，不猜。
 
     **结果按会话缓存**：判据里要读名册（``load_registry`` → yaml 解析），每轮
     现算就是每轮一次文件读。缓存的键是三个输入本身（名册名提示、家、cwd）——
@@ -2348,7 +2354,7 @@ def _session_agent_id(session: dict) -> str:
         return cached[1]
     try:
         resolved = _agent_id_for_session(session)
-    except Exception:  # noqa: BLE001 - 认不出就是 L1，别让身份这一跳弄挂一个 turn
+    except Exception:  # noqa: BLE001 - 认不出就是指挥，别让身份这一跳弄挂一个 turn
         resolved = ""
     session["_agent_identity_cache"] = (key, resolved)
     return resolved
@@ -2366,12 +2372,12 @@ def _set_session_context(
     ``agent_id`` / ``session_id`` 是 11-18 补上的两个洞：``set_session_vars``
     对每个变量都是**无条件** ``.set()``，没传就是显式置空——于是桌面那条正路
     里 ``PLOBI_AGENT_ID`` 一直是 ``""``、``PLOBI_SESSION_ID`` 也一直是 ``""``。
-    后果不是"没身份"，而是**身份被说成 L1**：
+    后果不是"没身份"，而是**身份被说成指挥**：
 
     * ``plobi.agents.registry._active_agent_profile_name`` 读回空 ⇒ 每个会话都
-      按 L1 算，per-agent 的模型/工具集/记忆分持整条链落空；
+      按指挥算，per-agent 的模型/工具集/记忆分持整条链落空；
     * ``agent/prompt_builder._soul_agent_id`` → ``tools.memory_tool.resolve_agent_slug``
-      拿到 ``l1`` ⇒ 读**顶层那份 L1 秘书 SOUL** ⇒ Principal 那屏问「你是谁」，
+      拿到 ``l1`` ⇒ 读**顶层那份指挥秘书 SOUL** ⇒ Principal 那屏问「你是谁」，
       它答「我是你的 Plobi 总秘书」（10-31 现读；11-18 复核仍在）。
 
     **这一档自己不做身份解析**（不读名册、不碰 DB）：它被 resume / 后台任务等
@@ -2843,7 +2849,7 @@ def _append_model_switch_marker(session: dict | None, *, model: str, provider: s
         session["history_version"] = int(session.get("history_version", 0)) + 1
 
     # R-092 / 裁定 145 那一族的连带：**不落库**。
-    # 这条通知是给「正在跑的这一轮」看的，落库之后它就长在这页聊天里：它在 L1 的记忆中
+    # 这条通知是给「正在跑的这一轮」看的，落库之后它就长在这页聊天里：它在指挥的记忆中
     # 冒充用户说的话（08:58 实测连着 7 条 role=user），每轮重新进上下文、每轮付 token，
     # 而用户问「你现在哪条腿」时它读的是这条消息而不是状态面读数 —— 同一件事两个真源。
     # 真源只有一个：``session_model_usage``（按会话记 model / billing_provider / last_seen，
@@ -3220,7 +3226,7 @@ def _restart_slash_worker(sid: str, session: dict):
 
 def _persist_model_switch(result, session=None) -> None:
     # Agent 会话：选择记在**名册那一行**（这个 Agent 记住自己上次选的模型），
-    # 绝不写共享 config 的 ``model.default``——那一份是全局默认（L1 / flat 的），
+    # 绝不写共享 config 的 ``model.default``——那一份是全局默认（指挥 / flat 的），
     # 一个分身的选择把它刷掉等于「所有 Agent 一起换」（裁 166 后只有这一份配置，
     # _write_profile_model 的教训原样适用于这条腿）。读侧由
     # profile_config_overlay 读时叠，生效链与桌面「给这个 Agent 选主模型」同一条。
@@ -4352,7 +4358,7 @@ def _agent_cbs(sid: str) -> dict:
         "status_callback": lambda kind, text=None: _status_update(
             sid, str(kind), None if text is None else str(text)
         ),
-        # Credits/notice spine (L1): an AgentNotice fired by the agent becomes a
+        # Credits/notice spine (指挥): an AgentNotice fired by the agent becomes a
         # notification.show WS event; a recovery clear becomes notification.clear.
         # Snake_case payload to match the existing gateway-event convention.
         "notice_callback": lambda n: _emit(
@@ -4806,7 +4812,7 @@ def _preview_restart_callbacks(parent: str, task_id: str) -> dict:
 
 
 def _reset_session_agent(sid: str, session: dict) -> dict:
-    # /new 重建 agent 会重新读 SOUL —— 身份得跟着一起进来，否则重置一次就退回 L1。
+    # /new 重建 agent 会重新读 SOUL —— 身份得跟着一起进来，否则重置一次就退回指挥。
     tokens = _set_session_context(
         session["session_key"], **_identity_kwargs(_session_agent_id(session))
     )
@@ -6383,7 +6389,7 @@ def _(rid, params: dict) -> dict:
         messages = _history_to_messages(display_history)
         # resume 这条路上身份就在手边：行上那一列（``sessions.agent_id``）就是
         # 上一次落库的答案，不必再读名册。少了它，重开一个 Principal 的会话会
-        # 按顶层那份 L1 SOUL 重建 agent。
+        # 按顶层那份指挥 SOUL 重建 agent。
         tokens = _set_session_context(
             target, **_identity_kwargs(_agent_id_from_row(found))
         )
@@ -9001,7 +9007,7 @@ def _rewrite_prompt_submit_text(sid: str, text: Any) -> Any:
 
     Desktop and dashboard chat both reach the agent through this module's
     ``prompt.submit`` RPC (see ``tui_gateway/ws.py::handle_ws``), so this is the
-    single seam that covers an L1 user turn on every GUI surface.  The gateway
+    single seam that covers an conductor user turn on every GUI surface.  The gateway
     (chat platforms) has its own ``pre_gateway_dispatch`` seam and is
     deliberately not touched here.
 
@@ -9041,12 +9047,25 @@ def _reply_to_from_params(params: dict) -> List[str]:
     return normalize_reply_to(params.get("reply_to"))
 
 
+def _rich_body_from_params(params: dict) -> Optional[str]:
+    """桌面端发来的富文本正文（引用块原位，裁定 2026-12-03）。
+
+    这一格只给渲染用——喂模型的仍然是 ``text``（正文里已经把引用 chip 剥掉）。
+    空白等同没传，老客户端不带这个参数也不会变成空串落库。
+    """
+    raw = params.get("rich_body")
+    if not isinstance(raw, str):
+        return None
+    return raw if raw.strip() else None
+
+
 @method("prompt.submit")
 def _(rid, params: dict) -> dict:
     sid, text = params.get("session_id", ""), params.get("text", "")
     truncate_user_ordinal = params.get("truncate_before_user_ordinal")
     # 引用条（裁定 196 ④）：桌面把「在回哪一条」带过来，原样落到这条 user 消息上。
     reply_to = _reply_to_from_params(params)
+    rich_body = _rich_body_from_params(params)
     session, err = _sess_nowait(params, rid)
     if err:
         return err
@@ -9056,7 +9075,7 @@ def _(rid, params: dict) -> dict:
     # **活着的 AIAgent 对象**（`_make_agent` 写入、`_run_prompt_submit` 原样取用）；
     # 02bdc9e6 把名字写进同一个槽，凡是桌面带了 `agent` 的会话下一轮就
     # `'str' object has no attribute 'run_conversation'`（10-31 21:24 现读，
-    # 课程 Agent 全灭、L1 不带 agent 参数所以活着）。
+    # 课程 Agent 全灭、指挥不带 agent 参数所以活着）。
     agent_hint = str(params.get("agent") or "").strip()
     if agent_hint:
         try:
@@ -9143,7 +9162,7 @@ def _(rid, params: dict) -> dict:
                 session["running"] = False
                 _clear_inflight_turn(session)
                 return
-        _run_prompt_submit(rid, sid, session, text, reply_to=reply_to or None)
+        _run_prompt_submit(rid, sid, session, text, reply_to=reply_to or None, rich_body=rich_body)
 
     run_thread = threading.Thread(target=run_after_agent_ready, daemon=True)
     # Keep a handle so session.interrupt can tell a live turn from a stuck
@@ -9533,7 +9552,8 @@ def _start_notification_poller(sid: str, session: dict) -> threading.Event:
     return stop
 
 
-def _run_prompt_submit(rid, sid: str, session: dict, text: Any, reply_to: Optional[List[str]] = None) -> None:
+def _run_prompt_submit(rid, sid: str, session: dict, text: Any, reply_to: Optional[List[str]] = None,
+                       rich_body: Optional[str] = None) -> None:
     with session["history_lock"]:
         history = list(session["history"])
         history_version = int(session.get("history_version", 0))
@@ -9705,6 +9725,8 @@ def _run_prompt_submit(rid, sid: str, session: dict, text: Any, reply_to: Option
             }
             if reply_to:
                 run_kwargs["reply_to"] = reply_to
+            if rich_body:
+                run_kwargs["rich_body"] = rich_body
             try:
                 if "task_id" in inspect.signature(agent.run_conversation).parameters:
                     run_kwargs["task_id"] = session["session_key"]

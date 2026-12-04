@@ -857,7 +857,7 @@ CREATE TABLE IF NOT EXISTS sessions (
     rewind_count INTEGER NOT NULL DEFAULT 0,
     archived INTEGER NOT NULL DEFAULT 0,
     -- WP-AGENT-SESSION-ATTRIBUTION（裁定 180）：session 的 Agent 归属。桌面
-    -- 一个后端一个库（SINGLE-GATEWAY）后隔离从文件级改为行级——空串 = L1
+    -- 一个后端一个库（SINGLE-GATEWAY）后隔离从文件级改为行级——空串 = 指挥
     -- （总秘书不是名册行），非空 = 名册 name（Aura/agenda）。NOT NULL +
     -- DEFAULT '' 让存量行与「先建 bare row」的网关时序都不需要补写。
     agent_id TEXT NOT NULL DEFAULT '',
@@ -894,6 +894,7 @@ CREATE TABLE IF NOT EXISTS messages (
     asked_by TEXT,
     kind TEXT,
     reply_to TEXT,
+    rich_body TEXT,
     observed INTEGER DEFAULT 0,
     active INTEGER NOT NULL DEFAULT 1,
     compacted INTEGER NOT NULL DEFAULT 0
@@ -1931,7 +1932,7 @@ class SessionDB:
         no chat/thread to compare).
 
         ``agent_id`` is the session's Agent 归属（裁定 180 /
-        WP-AGENT-SESSION-ATTRIBUTION）：空串 = L1（总秘书不是名册行），非空 =
+        WP-AGENT-SESSION-ATTRIBUTION）：空串 = 指挥（总秘书不是名册行），非空 =
         名册 name。桌面一个后端一个库（SINGLE-GATEWAY）后隔离是行级的。冲突
         语义与其余字段**故意不同**：列是 ``NOT NULL DEFAULT ''``，裸 COALESCE
         会让先到的空归属永不让位（gateway bare row → agent 补身份的那一步
@@ -4001,10 +4002,10 @@ class SessionDB:
             where_clauses.append("s.archived = 0")
         # 行级归属（裁定 180 / 缺口 B）：单库总账上按 agent_id 圈定「这个 Agent
         # 的会话」。三个值三种意思，不许并成一个：``None`` = 不圈（跨 Agent 的全局
-        # 面）；**``''`` = L1 那一格**（总秘书的归属键就是空串——它不是"没带身份"，
+        # 面）；**``''`` = 指挥那一格**（总秘书的归属键就是空串——它不是"没带身份"，
         # 更不是全局）；其余 = 名册那一行的 name。把 ``''`` 当成"没传"过一次代价是
-        # 2026-11-05 那句「我和总秘书的对话又消失了」：L1 作用域读走了全库，
-        # 而名册里的 L1 行又把 ``default`` 抢成某个 Agent，两头同时落空。
+        # 2026-11-05 那句「我和总秘书的对话又消失了」：指挥作用域读走了全库，
+        # 而名册里的指挥行又把 ``default`` 抢成某个 Agent，两头同时落空。
         if agent_id is not None:
             where_clauses.append("s.agent_id = ?")
             params.append(agent_id)
@@ -4376,6 +4377,7 @@ class SessionDB:
         asked_by: Optional[str] = None,
         kind: Optional[str] = None,
         reply_to: Optional[Any] = None,
+        rich_body: Optional[str] = None,
         effect_disposition: Optional[str] = None,
         timestamp: Any = None,
     ) -> int:
@@ -4438,8 +4440,9 @@ class SessionDB:
                 """INSERT INTO messages (session_id, role, content, tool_call_id,
                    tool_calls, tool_name, effect_disposition, timestamp, token_count, finish_reason,
                    reasoning, reasoning_content, reasoning_details, codex_reasoning_items,
-                   codex_message_items, platform_message_id, observed, active, asked_by, kind, reply_to)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                   codex_message_items, platform_message_id, observed, active, asked_by, kind, reply_to,
+                   rich_body)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 (
                     session_id,
                     role,
@@ -4462,6 +4465,7 @@ class SessionDB:
                     asked_by,
                     kind,
                     reply_to_encoded,
+                    rich_body,
                 ),
             )
             msg_id = cursor.lastrowid
@@ -4538,8 +4542,9 @@ class SessionDB:
                 """INSERT INTO messages (session_id, role, content, tool_call_id,
                    tool_calls, tool_name, effect_disposition, timestamp, token_count, finish_reason,
                    reasoning, reasoning_content, reasoning_details, codex_reasoning_items,
-                   codex_message_items, platform_message_id, observed, active, asked_by, kind, reply_to)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                   codex_message_items, platform_message_id, observed, active, asked_by, kind, reply_to,
+                   rich_body)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 (
                     session_id,
                     role,
@@ -4562,6 +4567,7 @@ class SessionDB:
                     msg.get("asked_by"),
                     msg.get("kind"),
                     encode_reply_to(msg.get("reply_to")),
+                    msg.get("rich_body") or None,
                 ),
             )
             inserted += 1
@@ -5547,7 +5553,7 @@ class SessionDB:
             where_clauses.append(f"m.role IN ({role_placeholders})")
             params.extend(role_filter)
         # 行级归属（缺口 B）：FTS 也只在这个 Agent 的会话里搜；``None`` = 全库，
-        # ``''`` = L1 那一格（与 :meth:`list_sessions_rich` 同一套三值）。
+        # ``''`` = 指挥那一格（与 :meth:`list_sessions_rich` 同一套三值）。
         if agent_id is not None:
             where_clauses.append("s.agent_id = ?")
             params.append(agent_id)
@@ -5923,7 +5929,7 @@ class SessionDB:
         elif not include_archived:
             where_clauses.append("s.archived = 0")
         # 行级归属（缺口 B）：单库总账上圈定「这个 Agent 的」计数；``None`` = 不圈，
-        # ``''`` = L1 那一格（计数与列表必须同一套三值，否则侧栏显示一条、角标说零条）。
+        # ``''`` = 指挥那一格（计数与列表必须同一套三值，否则侧栏显示一条、角标说零条）。
         if agent_id is not None:
             where_clauses.append("s.agent_id = ?")
             params.append(agent_id)
@@ -5975,7 +5981,7 @@ class SessionDB:
         用户 10-21：「之前底座如果某一个会话在工作，他的抽屉还会有一个光条围绕
         旋转。很好看。」要做到这件事，左栏得知道**别的家**里哪个 Agent 正在跑——
         而 `$workingSessionIds`（桌面那个 atom）只装当前绑定的那一个 gateway 的
-        会话，L1 视图下根本看不见 L2。
+        会话，指挥视图下根本看不见首席。
 
         判据：这个 agent 名下有一条**没结束**的会话，且它最近一条消息落在
         ``within_seconds`` 之内。看消息时间而不是 ``started_at``——一段长对话
@@ -6019,7 +6025,7 @@ class SessionDB:
         aid = agent_id.strip() if agent_id is not None else None
         if aid is None:
             return None
-        # ``''`` 是**有意的**：L1 那一格的归属键就是空串（裁定 180），「点开秘书该
+        # ``''`` 是**有意的**：指挥那一格的归属键就是空串（裁定 180），「点开秘书该
         # 看到哪一条」与「say 投给秘书落哪一条」都得由这条判据答得出那一格。把空串
         # 当"没给归属"退成 None，界面就只会开一张空草稿（11-05 那句「我和总秘书的
         # 对话又消失了」的第二半原因）。
@@ -6350,7 +6356,7 @@ class SessionDB:
         """Return the count of empty, non-active, non-archived sessions.
 
         ``agent_id``（缺口 B）圈定「这个 Agent 的」空会话计数；``None`` = 全库，
-        ``''`` = L1 那一格。
+        ``''`` = 指挥那一格。
 
         "Empty" = ``message_count = 0`` AND the session has ended
         (``ended_at IS NOT NULL``) AND is not archived. The ``ended_at``
@@ -6421,7 +6427,7 @@ class SessionDB:
 
         def _do(conn):
             # 三值同一套判据（见 :meth:`list_sessions_rich`）：``None`` 才是"跨 Agent
-            # 全清"，``''`` 是 L1 那一格。写成 ``if agent_id:`` 的话，带 L1 作用域的
+            # 全清"，``''`` 是指挥那一格。写成 ``if agent_id:`` 的话，带指挥作用域的
             # 一次"删空会话"会替**所有** Agent 删——那条路 11-05 之前就开着。
             if agent_id is not None:
                 cursor = conn.execute(

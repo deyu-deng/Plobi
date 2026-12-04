@@ -1,6 +1,6 @@
 """`messages.asked_by` —— 谁发起的这条问（WP-L2-OUTSOURCE-ENTRY）。
 
-用户在 L2 的会话里要分得开"我自己打的"与"L1 代我问的"，所以这一格必须：
+用户在 首席 的会话里要分得开"我自己打的"与"指挥 代我问的"，所以这一格必须：
 写进去读得回、老库升级后是 NULL（不是空串也不是 owner）、改写的路不许把它抹掉、
 API 白名单放行它（不然字段躺在库里，界面永远看不见）。
 """
@@ -21,7 +21,7 @@ class TestRoundTrip:
     def test_owner_and_l1_both_come_back(self, db):
         db.create_session("s1", source="cli")
         db.append_message("s1", "user", "我自己打的", asked_by="owner")
-        db.append_message("s1", "user", "L1 代问的", asked_by="l1:sess-l1-42")
+        db.append_message("s1", "user", "指挥代问的", asked_by="l1:sess-l1-42")
 
         assert [m["asked_by"] for m in db.get_messages("s1")] == ["owner", "l1:sess-l1-42"]
 

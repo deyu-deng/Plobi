@@ -2469,7 +2469,7 @@ def test_ensure_session_db_row_persists_session_model_override(monkeypatch):
     assert row["model_config"]["provider"] == "openrouter"
     assert row["model_config"]["reasoning_config"] == {"effort": "high"}
     assert row["model_config"]["service_tier"] == "priority"
-    # 归属是**行级**的（裁定 180）：这条会话没带任何身份线索 ⇒ 落 L1（空串）。
+    # 归属是**行级**的（裁定 180）：这条会话没带任何身份线索 ⇒ 落指挥（空串）。
     assert row["agent_id"] == ""
 
 
@@ -4025,7 +4025,7 @@ def test_config_set_model_switches_agent_without_touching_env(monkeypatch):
         assert session["history"][-1]["role"] == "user"
         assert "changed to anthropic/claude-sonnet-4.6" in session["history"][-1]["content"]
         # 换腿通知**不落库**（R-092 / 裁定 145）：它只给正在跑的这一轮看，落库之后
-        # 它就长在这页聊天里，在 L1 的记忆里冒充用户说的话（08:58 实测连着 7 条
+        # 它就长在这页聊天里，在指挥的记忆里冒充用户说的话（08:58 实测连着 7 条
         # role=user）。真源只有 session_model_usage（状态面与账单都从它读）。
         assert db.messages == []
         # ...and the shared process env was NOT touched.

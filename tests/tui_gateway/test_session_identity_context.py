@@ -1,7 +1,7 @@
-"""会话上下文必须带上"这条会话归谁"，否则整条身份链被读成 L1。
+"""会话上下文必须带上"这条会话归谁"，否则整条身份链被读成指挥。
 
 现场（10-31 首现，11-18 复核仍在）：在某个 Principal 的屏上问「你是谁」，它答
-「我是你的 Plobi 总秘书」。不是模型抽风，是**上下文被写成 L1 了**：
+「我是你的 Plobi 总秘书」。不是模型抽风，是**上下文被写成指挥了**：
 
 ``_set_session_context`` 只传了 ``session_key``/``source``/``cwd``，而
 ``gateway.session_context.set_session_vars`` 对每个变量都是无条件 ``.set()``
@@ -11,9 +11,9 @@
   ContextVar（空）、再按会话行反推（``PLOBI_SESSION_ID`` 也是空）⇒ 一路空到底，
   回 ``"l1"``；
 * ``agent.prompt_builder._soul_agent_id`` 见 ``l1`` 就认定"这是指挥自己"，去读
-  **顶层那份 L1 秘书 SOUL** ⇒ Principal 当场自称总秘书；
+  **顶层那份指挥秘书 SOUL** ⇒ Principal 当场自称总秘书；
 * ``plobi.agents.registry._active_agent_profile_name`` 同样读空 ⇒ per-agent 的
-  模型/工具集/记忆分持全部按 L1 算。
+  模型/工具集/记忆分持全部按指挥算。
 
 这一档钉三件事：上下文里能带身份；身份从会话怎么认（含缓存）；**上下文这一档
 自己不去读名册**（resume/后台那些路径的测试把 ``plobi_constants`` 整个 mock 掉，
@@ -147,7 +147,7 @@ def test_session_identity_is_cached_and_self_invalidating(identity_double, monke
 
 
 def test_unresolvable_session_stays_conductor(identity_double, monkeypatch):
-    """认不出就是 L1——不猜，也不把上一条会话的身份带进来。"""
+    """认不出就是指挥——不猜，也不把上一条会话的身份带进来。"""
     from gateway.session_context import get_session_env
 
     monkeypatch.delenv("PLOBI_AGENT_ID", raising=False)
@@ -165,7 +165,7 @@ def test_unresolvable_session_stays_conductor(identity_double, monkeypatch):
 
 
 def test_agent_id_from_row_only_trusts_a_real_string():
-    """行上的 ``agent_id`` 只认真字符串；Mock/None/缺列一律空（= L1）。"""
+    """行上的 ``agent_id`` 只认真字符串；Mock/None/缺列一律空（= 指挥）。"""
     from unittest.mock import MagicMock
 
     assert server._agent_id_from_row({"agent_id": " Stithy "}) == "Stithy"

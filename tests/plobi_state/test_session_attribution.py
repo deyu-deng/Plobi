@@ -1,7 +1,7 @@
 """`sessions.agent_id` —— session 的 Agent 归属（WP-AGENT-SESSION-ATTRIBUTION / 裁定 180）。
 
 桌面一个后端一个库（SINGLE-GATEWAY）后，隔离从文件级（一家一库）改为**行级**。
-这一格必须：写进去读得回、老库升级后存量行是空串（= L1，不是 NULL 也不是
+这一格必须：写进去读得回、老库升级后存量行是空串（= 指挥，不是 NULL 也不是
 某个 agent）、upsert 两个方向都不串味（bare 先到后补赢 / 已有归属不被空
 调用覆盖）、热查询走索引。跨 profile 家的存量数据并入顶层库由一次性脚本
 `scripts/plobi/migrate_session_attribution.py` 负责，不进运行时迁移链。
@@ -55,7 +55,7 @@ class TestSchema:
     def test_legacy_db_upgrades_with_empty_default(self, tmp_path):
         """旧库（v20，无 agent_id 列）打开后：列被加上、存量行是空串。
 
-        空串 = L1（总秘书不是名册行）——不是 NULL（读路径 ``WHERE agent_id=?``
+        空串 = 指挥（总秘书不是名册行）——不是 NULL（读路径 ``WHERE agent_id=?``
         对 NULL 的行为与空串不同，混用会漏行），也不是哪个 agent 的名。
         """
         path = tmp_path / "state.db"
@@ -121,7 +121,7 @@ class TestUpsertAttribution:
         assert _agent_ids(tmp_path / "state.db")["s2"] == "Aura"
 
     def test_default_is_empty_l1(self, db, tmp_path):
-        """不传 agent_id = L1（空串）——与 SINGLE-GATEWAY §3.3 同口径。"""
+        """不传 agent_id = 指挥（空串）——与 SINGLE-GATEWAY §3.3 同口径。"""
         db.create_session("s3", "cli")
         assert _agent_ids(tmp_path / "state.db")["s3"] == ""
 
