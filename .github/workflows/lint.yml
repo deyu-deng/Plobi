@@ -1,4 +1,10 @@
-# Blocks regressions on ruff rules that the repo treats as hard gates.
+# Blocks regressions on the things the repo treats as hard gates.
+#
+# 本文件管两道闸，都不许红着进门：
+#   1. ruff PLW1514（Python 侧：open 必须写明编码）
+#   2. tsc --noEmit（前端侧：渲染层与主进程两套 tsconfig 都跑）
+# 两道闸的共同前提是「干净基线上本来就绿」。带存量债的检查不放这里 —— 那种检查
+# 要的是基线比对（见 test-suite.yml 与 ci/known-test-failures.yml），而不是硬闸。
 #
 # Currently the gate is PLW1514 (unspecified-encoding): the whole test suite
 # enforces "UTF-8-explicit opens" and this job is what stops a Windows-only
@@ -40,3 +46,34 @@ jobs:
           # PLW1514 is a preview rule in ruff 0.15.x; the CLI --select path
           # does not inherit preview from pyproject.toml, so pass --preview.
           ruff check . --select PLW1514 --preview
+
+  # 前端类型闸。为什么它必须存在：2026-12-04 之前的 CI 里没有一个 job 跑过 tsc，
+  # 而前端 344 个测试文件跑的只是运行时行为 —— 改了导出签名、删了一个字段、
+  # 把可选参数变成必填，只要没有测试碰到那一行，CI 就一路绿，直到打包时或用户
+  # 手点到才炸。tsc --noEmit 是唯一在提交时就管这件事的闸。
+  #
+  # 为什么可以直接设成硬闸（不像 eslint 要先清债）：2026-12-04 在干净 HEAD 上
+  # 实测 `tsc -p . --noEmit` 与 `tsc -p tsconfig.electron.json --noEmit` 两条
+  # 均 exit 0，零错误。没有存量债的闸不会一进门就红，也就不会被当成噪音忽略。
+  #
+  # 两套 tsconfig 必须都跑：渲染层走 tsconfig.json，主进程与 preload 走
+  # tsconfig.electron.json，只跑一套等于没管另一半。
+  typecheck:
+    name: tsc --noEmit (renderer + electron)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@0a44ba7841725637a19e28fa30b79a866c81b0a6  # v4.0.4
+        with:
+          node-version: "20"
+          cache: "npm"
+
+      - name: Install workspace deps
+        run: npm ci
+
+      - name: Typecheck renderer and electron
+        working-directory: apps/desktop
+        run: npm run typecheck
