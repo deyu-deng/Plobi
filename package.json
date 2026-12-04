@@ -20,7 +20,8 @@
     "audit:tui": "npm audit --workspace ui-tui",
     "audit:fix:root": "npm audit fix --workspaces=false",
     "audit:fix:web": "npm audit fix --workspace web",
-    "audit:fix:tui": "npm audit fix --workspace ui-tui"
+    "audit:fix:tui": "npm audit fix --workspace ui-tui",
+    "prepare": "husky"
   },
   "repository": {
     "type": "git",
@@ -36,7 +37,10 @@
     "agent-browser": "^0.38.2"
   },
   "devDependencies": {
-    "@types/react": "19.3.0"
+    "@commitlint/cli": "^21.3.0",
+    "@commitlint/config-conventional": "^21.3.0",
+    "@types/react": "19.3.0",
+    "husky": "^9.1.7"
   },
   "overrides": {
     "@univerjs/core": {
