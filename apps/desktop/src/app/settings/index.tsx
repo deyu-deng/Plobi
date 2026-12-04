@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom'
 
 import { SKILLS_MODES, type SkillsCounts, type SkillsMode, SkillsView } from '@/app/skills'
 import { SearchField } from '@/components/ui/search-field'
+import { SegmentedControl } from '@/components/ui/segmented-control'
 import { Tip } from '@/components/ui/tooltip'
 import { useI18n } from '@/i18n'
 import { triggerHaptic } from '@/lib/haptics'
@@ -21,7 +22,7 @@ import { AppearanceSettings } from './appearance-settings'
 import { ConfigSettings } from './config-settings'
 import { GatewaySettings } from './gateway-settings'
 import { KEYS_VIEWS, KeysSettings, type KeysView } from './keys-settings'
-import { buildSettingsNav } from './nav-tree'
+import { buildSettingsNav, type SettingsNavContext, settingsNavTabs } from './nav-tree'
 import { NetworkSettings } from './network-settings'
 import { NotificationsSettings } from './notifications-settings'
 import { OffloadSettings } from './offload-settings'
@@ -47,6 +48,7 @@ const HOST_SETTINGS_VIEWS: readonly SettingsViewId[] = [
   'notifications',
   'sessions',
   'offload',
+  'plugin-market',
   'sources',
   'capabilities',
   'plugins',
@@ -211,7 +213,8 @@ export function SettingsView({ onClose, onConfigSaved, onMainModelChanged }: Set
     return (t.settings.nav as unknown as Record<string, string>)[name] ?? name
   }
 
-  const navGroups: OverlayNavGroup[] = buildSettingsNav({
+  // 导航树与 tab 条共用同一份上下文：两边都从「当前视图」推，形状永远一致。
+  const navContext: SettingsNavContext = {
     activeView,
     counts: capabilityCounts,
     hasSection: id => sections.some(section => section.id === id),
@@ -221,7 +224,13 @@ export function SettingsView({ onClose, onConfigSaved, onMainModelChanged }: Set
     sectionIcon: id => sections.find(section => section.id === id)?.icon,
     setView: setActiveView,
     subs: { cview: capabilitiesView, gview: groupView, kview: keysView, pview: providerView }
-  })
+  }
+
+  const navGroups: OverlayNavGroup[] = buildSettingsNav(navContext)
+
+  // 章内子 tab（规格 §3）：只有当前这一章真的能开两格以上时才画；
+  // 落哪一格由**当前视图**推出来（`settingsNavTabs`），不另存状态。
+  const navTabStrip = settingsNavTabs(navContext)
 
   // 导航过滤那一格的查询词（Qoder 的设置导航顶上就有）。
   const [navQuery, setNavQuery] = useState('')
@@ -274,6 +283,15 @@ export function SettingsView({ onClose, onConfigSaved, onMainModelChanged }: Set
         />
 
         <OverlayMain className="px-0 pb-0">
+          {navTabStrip ? (
+            <div className="shrink-0 px-5 pb-3">
+              <SegmentedControl
+                onChange={id => navTabStrip.select(id)}
+                options={navTabStrip.tabs.map(tab => ({ id: tab.id, label: tab.label }))}
+                value={navTabStrip.activeId}
+              />
+            </div>
+          ) : null}
           {activeView === 'config:appearance' ? (
             <AppearanceSettings />
           ) : activeView === 'about' ? (
@@ -282,6 +300,13 @@ export function SettingsView({ onClose, onConfigSaved, onMainModelChanged }: Set
             <GatewaySettings />
           ) : activeView === 'network' ? (
             <NetworkSettings />
+          ) : activeView === 'config:plugins' ? (
+            // 「插件」这一段的内容不是键值表单（那是一张插件清单）⇒ 同一条 `config:` 通道
+            // 里按段 id 分给 `PluginsSettings`，导航与命令面板两条入口都落在同一页。
+            <PluginsSettings mode="installed" onOpenView={setActiveView} />
+          ) : activeView === 'plugin-market' ? (
+            // 「插件」章的第二格：市场页只做一件既有的事——按 identifier 装插件。
+            <PluginsSettings mode="market" onOpenView={setActiveView} />
           ) : activeView.startsWith('config:') ? (
             <ConfigSettings
               activeGroup={groupView}
@@ -306,7 +331,7 @@ export function SettingsView({ onClose, onConfigSaved, onMainModelChanged }: Set
           ) : activeView === 'offload' ? (
             <OffloadSettings />
           ) : activeView === 'plugins' ? (
-            <PluginsSettings />
+            <PluginsSettings mode="installed" onOpenView={setActiveView} />
           ) : activeView === 'capabilities' ? (
             <SkillsView embedded mode={capabilitiesView} onCountsChange={setCapabilityCounts} />
           ) : (

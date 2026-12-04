@@ -145,9 +145,9 @@ describe('ConfigSettings · memory 段', () => {
     const ids = Array.from(document.querySelectorAll('[id^="setting-field-"]')).map(node => node.id)
     expect(ids).toEqual(memoryFields.map(key => `setting-field-${key}`))
 
-    // 组名顺序：工作记忆 → 长时记忆 → 外脑 → 外部提供商（取自 en 目录；
+    // 组名顺序：短期上下文 → 长期档案 → 外脑 → 外部服务（取自 en 目录；
     // 取不到就不给抬头，所以这条同时守着「四语键真的存在」）。
-    const titles = ['Working memory', 'Long-term memory', 'Exocortex', 'External memory providers']
+    const titles = ['Short-term context', 'Long-term archive', 'Exocortex', 'External services']
 
     const rendered = Array.from(document.querySelectorAll('h2'))
       .map(node => node.textContent)

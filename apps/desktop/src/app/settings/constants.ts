@@ -1,15 +1,17 @@
 import {
-  Box,
   Brain,
+  Eye,
+  FolderOpen,
+  GitBranch,
   type IconComponent,
   Lock,
   MessageCircle,
   Mic,
   Monitor,
   Moon,
-  Palette,
+  SlidersHorizontal,
   Sun,
-  Wrench
+  Zap
 } from '@/lib/icons'
 import type { ThemeMode } from '@/themes/context'
 
@@ -517,14 +519,16 @@ export const FIELD_DESCRIPTIONS: Record<string, string> = defineFieldCopy({
  * `settings`／`sections` 区 ⇒ 屏上从注册表读（`use-settings-sections.ts`）。
  */
 export const SECTION_ICONS: Record<string, IconComponent> = {
-  advanced: Wrench,
-  appearance: Palette,
+  advanced: SlidersHorizontal,
+  appearance: Sun,
+  browser: Eye,
   chat: MessageCircle,
+  delegation: GitBranch,
   memory: Brain,
-  model: Box,
+  model: Zap,
   safety: Lock,
   voice: Mic,
-  workspace: Monitor
+  workspace: FolderOpen
 }
 
 export interface ModeOption {

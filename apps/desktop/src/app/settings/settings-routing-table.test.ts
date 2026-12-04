@@ -13,7 +13,7 @@ import { zh } from '@/i18n/zh'
  * are checked against each other here instead of trusting a hand-edited array.
  *
  * 2026-12-01（裁定 241）：导航不再是 `index.tsx` 里的手写数组，而是从
- * `nav-tree.ts` 那十章派生 ⇒ 这一格的名单换成读**那张表**，「加一格却进不去」
+ * `nav-tree.ts` 那十五章派生 ⇒ 这一格的名单换成读**那张表**，「加一格却进不去」
  * 的坏法照样拦得住，而且拦在真源上。
  */
 const source = readFileSync(resolve(import.meta.dirname ?? '', 'index.tsx'), 'utf-8')
@@ -44,24 +44,46 @@ describe('settings routing table', () => {
     expect(whitelisted).toContain('network')
   })
 
-  /** 十章＋页脚：章数、章名写法（单概念、不带「与」）、凭证章叫「提供方」，全部钉住。 */
-  it('keeps ten single-concept chapters with 提供方 as the credentials chapter', () => {
+  /** 十五章：章数、章名、顺序全部钉在规格 `settings-taxonomy.md` v2.0 §1 上。 */
+  it('keeps the fifteen chapters in spec order', () => {
     const chapterKeys = [...navTree.matchAll(/labelKey: '(nav\.chapter[A-Za-z]+)'/g)].map((m) => m[1])
 
-    expect(chapterKeys).toHaveLength(10)
+    expect(chapterKeys).toHaveLength(15)
 
+    const names = chapterKeys.map((key) => (zh.settings.nav as unknown as Record<string, string>)[key.slice('nav.'.length)])
+
+    expect(names).toEqual([
+      '模型',
+      '外观',
+      '显示',
+      '声音',
+      '运行环境',
+      '浏览器',
+      '安全',
+      '协作',
+      '记忆',
+      '能力',
+      '插件',
+      '自动化',
+      '连接',
+      '数据',
+      '关于'
+    ])
+  })
+
+  /** 章名写法：单概念、不带「与」、中文界面里不留英文原词。 */
+  it('keeps chapter names single-concept and translated', () => {
+    const chapterKeys = [...navTree.matchAll(/labelKey: '(nav\.chapter[A-Za-z]+)'/g)].map((m) => m[1])
     const names = chapterKeys.map((key) => (zh.settings.nav as unknown as Record<string, string>)[key.slice('nav.'.length)])
 
     for (const name of names) {
       expect(name, '章名不能空着').toBeTruthy()
-      expect(name, '章名不带「与」（裁定 241 第 2 条）').not.toContain('与')
+      expect(name, '章名不带「与」').not.toContain('与')
+      expect(name, '中文界面里不留英文原词').not.toMatch(/[A-Za-z]/)
     }
 
-    expect(names).toContain('提供方')
-    expect(names, '凭证章不许倒退叫「密钥」').not.toContain('密钥')
-    // 2026-12-01 20:5x：用户说的是「翻译成提供方」，不是禁用「密钥」这个词 ——
-    // 章名不许留英文原词，但业务词（API 密钥／工具密钥）照旧。
-    expect(names, '中文界面里不留 Provider 原词（规格 §2）').not.toContain('Provider')
+    // 「扩展」与「插件」是两章（规格 §1：插件统一管理处独立成章），不是一章两叫法。
+    expect(new Set(names).size).toBe(names.length)
   })
 
   /**
@@ -96,5 +118,34 @@ describe('settings routing table', () => {
     }
 
     expect(tabs).toContain('network')
+  })
+
+  /**
+   * 信源（`sources`）在 v2.3 由插件章迁进连接章，是章内第 4 格；插件章则自 v2.4 起按
+   * 「已安装 / 市场」两格分开。这条把两件事都钉在源码上：信源不许挪回插件章，
+   * 插件章的两个 tab 必须各自指到 `plugins` 与 `plugin-market` 两个节点。
+   */
+  it('keeps 信源 as the fourth connection slot and splits 插件 into installed and market', () => {
+    const pluginsChapter = navTree.slice(
+      navTree.indexOf("labelKey: 'nav.chapterPlugins'"),
+      navTree.indexOf("labelKey: 'nav.chapterAutomation'")
+    )
+
+    const connectionsChapter = navTree.slice(
+      navTree.indexOf("labelKey: 'nav.chapterConnections'"),
+      navTree.indexOf("labelKey: 'nav.chapterData'")
+    )
+
+    expect(pluginsChapter).toContain("id: 'plugins'")
+    expect(pluginsChapter).not.toContain('sources')
+    expect(pluginsChapter).toContain("labelKey: 'nav.pluginMarket'")
+    expect(pluginsChapter).toContain(
+      "{ id: 'installed', labelKey: 'nav.tabPluginsInstalled', nodeIds: ['plugins'] }"
+    )
+    expect(pluginsChapter).toContain("{ id: 'market', labelKey: 'nav.tabPluginsMarket', nodeIds: ['plugin-market'] }")
+
+    expect(connectionsChapter).toContain("id: 'sources'")
+    expect(connectionsChapter.indexOf("id: 'sources'")).toBeGreaterThan(connectionsChapter.indexOf("id: 'kview:settings'"))
+    expect(connectionsChapter).toContain("labelKey: 'nav.tabConnectionsCollectors', nodeIds: ['sources']")
   })
 })

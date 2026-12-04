@@ -58,7 +58,7 @@ interface LedgersPayload {
  *
  * 两个连续采纳数是两件事，别读成一个进度：
  * - 上面那三份记忆的 `streak` 来自 `TrustLedger`（L0：我汇报给你，你信不信，门槛 8）；
- * - 这里每类的 `streak` 来自 `consent.db`（L1：这类写入能不能不问就写，门槛 5）。
+ * - 这里每类的 `streak` 来自 `consent.db`（指挥：这类写入能不能不问就写，门槛 5）。
  * 它们各自的 `threshold` 由后端给，前端不硬编码任何一个数。
  */
 

@@ -29,6 +29,10 @@ export interface SettingsSection {
   view?: string
   /** 这一段的分组（宿主的形状契约：这一段怎么分块）。 */
   groups?: { titleKey: string; keys: string[] }[]
+  /** 这一段排第几（插件供的那一段靠它插进导航的既有次序里）。 */
+  order?: number
+  /** 这一段是谁供的：`builtin` 是宿主那 14 段，其余值来自插件声明。 */
+  providedBy?: string
   /** 这一段的图标（宿主的：那八段各自的，插件那一段是通用的）。 */
   icon: IconComponent
 }

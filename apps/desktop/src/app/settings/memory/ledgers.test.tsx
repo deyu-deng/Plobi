@@ -10,7 +10,7 @@
  *   （不是本地先删）。
  * - `GET /api/memory/boundary` → 熔断／每类连采／已生效政策／最近 trace。
  *   两个「连采」不是一回事：上面那行是 L0 汇报信任（门槛 8），下面每类是
- *   L1 写入信任（门槛 5，由后端给），所以断言里必须能分辨这两个数。
+ *   指挥写入信任（门槛 5，由后端给），所以断言里必须能分辨这两个数。
  *
  * 用户 11-19 21:2x 的两句是本档的判据来源：条目摊在行上「太丑」⇒ 折叠行进抽屉；
  * 「有些语言没有产品化」⇒ 四份记忆的名字由前端按 key 译，后端那个中文 `label`
@@ -271,7 +271,7 @@ describe('MemoryLedgers', () => {
   })
 
   it('切到英文/日文时四个名字跟着走，后端那四句中文 label 一个字都不上屏', async () => {
-    // L1 那份（agent 是 'l1'）才走到「没有绑定到某个 Agent」那一句。
+    // 指挥那份（agent 是 'l1'）才走到「没有绑定到某个 Agent」那一句。
     ;(window as unknown as { plobiDesktop: { api: unknown } }).plobiDesktop = {
       api: vi.fn(async ({ path }: { path: string }) =>
         path === '/api/memory/ledgers' ? { ...snapshot, agent: 'l1' } : boundary

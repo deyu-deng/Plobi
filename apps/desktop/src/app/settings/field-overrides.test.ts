@@ -56,9 +56,11 @@ describe('settings field overrides', () => {
     expect(sectionOverrideFor('appearance')).toBeUndefined()
   })
 
-  it('keeps ten chapter ids in the nav tree', () => {
-    expect(SETTINGS_CHAPTER_IDS).toHaveLength(10)
-    expect(SETTINGS_CHAPTER_IDS).toContain('providers')
+  it('keeps fifteen chapter ids in the nav tree', () => {
+    expect(SETTINGS_CHAPTER_IDS).toHaveLength(15)
+    // 凭证不再独占一章：账号与密钥都进「模型」章（规格 §7）。
+    expect(SETTINGS_CHAPTER_IDS).toContain('model')
+    expect(SETTINGS_CHAPTER_IDS).not.toContain('providers')
     expect(SETTINGS_CHAPTER_IDS).not.toContain('keys')
   })
 })

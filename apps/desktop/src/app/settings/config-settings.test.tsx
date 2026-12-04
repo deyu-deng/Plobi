@@ -156,7 +156,7 @@ describe('ConfigSettings · provider dropdown', () => {
     }
     backend.config = { delegation: { reasoning_effort: 'max' } }
 
-    await renderSection('advanced')
+    await renderSection('delegation')
 
     await waitFor(() => expect(triggerFor('delegation.reasoning_effort')).toBeTruthy())
     expect(triggerFor('delegation.reasoning_effort').textContent).toContain('Max')
