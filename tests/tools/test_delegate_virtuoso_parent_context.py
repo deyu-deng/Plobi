@@ -37,6 +37,7 @@ def _fake_agent():
         _current_api_request_id="req-1",
         _delegate_depth=0,
         clarify_callback=None,
+        _memory_manager=None,
         _dispatch_virtuoso=_dispatch_virtuoso,
     )
     return agent, seen
