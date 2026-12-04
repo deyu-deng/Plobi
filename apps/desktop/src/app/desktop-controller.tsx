@@ -56,7 +56,6 @@ import {
   toggleShellSwapped
 } from '../store/layout'
 import { respondToApprovalAction } from '../store/native-notifications'
-import { $paneOpen, setPaneOpen, togglePane } from '../store/panes'
 import { type PreviewTarget } from '../store/preview'
 import { $dirtyPreviewUrls } from '../store/preview-edit'
 import { $reviewOpen, closeReview, openReview } from '../store/review'
@@ -93,7 +92,7 @@ import {
 import { onSessionsChanged } from '../store/session-sync'
 import { openUpdatesWindow, startUpdatePoller, stopUpdatePoller } from '../store/updates'
 import { isSecondaryWindow } from '../store/windows'
-import { $workbenchFileOpenRequest } from '../store/workbench-tabs'
+import { $requestedWorkbenchTab, $workbenchFileOpenRequest } from '../store/workbench-tabs'
 
 import { fileUrl } from './agenda/detail'
 import { requestComposerFocus, requestComposerInsert } from './chat/composer/focus'
@@ -181,12 +180,15 @@ import { useOverlayRouting } from './shell/hooks/use-overlay-routing'
 import { useStatusSnapshot } from './shell/hooks/use-status-snapshot'
 import { useStatusbarItems } from './shell/hooks/use-statusbar-items'
 import { ModelMenuPanel } from './shell/model-menu-panel'
+import { workspaceTabDefsFor } from './shell/slot-registry'
+import { useSlotRegistry } from './shell/slot-registry-context'
 import type { StatusbarItem } from './shell/statusbar-controls'
 import { useSystemTools } from './shell/system-tools'
 import type { TitlebarTool } from './shell/titlebar-controls'
 import { useGroupRegistry } from './shell/use-group-registry'
 import { resolveWorkbenchAsideClass } from './shell/workbench-aside-class'
 import { UpdatesOverlay } from './updates-overlay'
+import { parsePluginView, viewRenderer } from './views'
 import { BrowserTabPanel } from './workbench/browser-tab'
 import { fileKindForPath } from './workbench/file-kind'
 import { LocalFilePreview } from './workbench/file-preview'
@@ -194,9 +196,6 @@ import { queryGenOfficeDirty } from './workbench/genoffice-dirty'
 import { requestGenOfficeClose } from './workbench/genoffice-sessions'
 import { isModelPath } from './workbench/model-paths'
 import { type RightRailTabDef, type RightRailTabId, RightRailWorkbench } from './workbench/right-rail'
-import { workspaceTabDefsFor } from './shell/slot-registry'
-import { useSlotRegistry } from './shell/slot-registry-context'
-import { viewRenderer } from './views'
 
 const AgendaView = lazy(async () => ({ default: (await import('./agenda')).AgendaView }))
 const AgentsView = lazy(async () => ({ default: (await import('./agents')).AgentsView }))
@@ -326,7 +325,6 @@ export function DesktopController() {
   const reviewOpen = useStore($reviewOpen)
   const fileBrowserOpen = useStore($fileBrowserOpen)
   const dirtyPreviewUrls = useStore($dirtyPreviewUrls)
-  const agendaPaneOpen = useStore($paneOpen('agenda-timeline'))
   const panesFlipped = useStore($panesFlipped)
   const sidebarOpen = useStore($sidebarOpen)
   // 对话卡 ↔ 右栏卡互换（用户 10-31 选的换法）：交换后右栏当主区、对话进右侧窄卡。
@@ -342,7 +340,7 @@ export function DesktopController() {
   const chatDrop = useCardDrop('chat', toggleShellSwapped)
   const railDrop = useCardDrop('rail', toggleShellSwapped)
   const profileScope = useStore($profileScope)
-  // WP-D: the L1 agenda rail reads the same single agenda store the full-screen
+  // WP-D: the conductor agenda rail reads the same single agenda store the full-screen
   // board renders; the controller subscribes so the base Pane can host it.
   const agendaEvents = useStore($agendaEvents)
   const agendaAvoidWindows = useStore($agendaAvoidWindows)
@@ -357,21 +355,21 @@ export function DesktopController() {
 
   const routedSessionId = routeSessionId(location.pathname)
   // WP-A: the secretary identity of the current route, a pure function of the
-  // pathname (L1 landing `/` ↔ a specific L2 `/agent/:id`). Only the left/right
+  // pathname (conductor landing `/` ↔ a specific principal `/agent/:id`). Only the left/right
   // rail CONTENT branches on it — the shell and center column don't.
   const level = useMemo(() => shellLevelForPath(location.pathname), [location.pathname])
   const routeToken = `${location.pathname}:${location.search}:${location.hash}`
   const routeTokenRef = useRef(routeToken)
   routeTokenRef.current = routeToken
   const getRouteToken = useCallback(() => routeTokenRef.current, [])
-  // Last non-agent profile L1 successfully bound to. Returning from L2 without
+  // Last non-agent profile conductor successfully bound to. Returning from principal without
   // `master` must restore this — otherwise "stayed" keeps the agent profile and
-  // the center resumes the L2 transcript under L1 chrome.
+  // the center resumes the principal transcript under conductor chrome.
   const l1GatewayProfileRef = useRef(normalizeProfileKey($scopeAgent.get() || 'default'))
-  // 上一屏是谁（L1 ↔ L2 切换时记一笔）。
+  // 上一屏是谁（指挥 ↔ 首席切换时记一笔）。
   // 回首席那一段要有进入态（用户 11-28 22:4x：「从首席界面返回指挥的时候没有
   // 加载态。总是标题变成：指挥，但是聊天内容还是上一个界面的。很久都没有变化。」）
-  // ⇒ **只有从 L2 回来才点亮**；冷启动直接落在首席时不该闪一下加载态。
+  // ⇒ **只有从首席回来才点亮**；冷启动直接落在首席时不该闪一下加载态。
   const previousLevelRef = useRef<ShellLevel | null>(null)
   // 记住"刚打开的那个聊天界面"（指挥 `/` 或某个首席 `/agent/:id`）：
   // 左栏那些页（知识库／日记／产物／消息／能力）左上角那枚退出键，靠它回到
@@ -401,7 +399,7 @@ export function DesktopController() {
     toggleCommandCenter
   } = useOverlayRouting()
 
-  // WP-A: L1/L2 and the legacy chat share one three-pane shell. `chatOpen` only
+  // WP-A: 指挥/首席 and the legacy chat share one three-pane shell. `chatOpen` only
   // covered `/new` + `/:sessionId`; widening it to the secretary routes keeps
   // the sidebar visible there too. Skills/messaging/artifacts are main-pane
   // pages (not overlays) — they keep the left rail so you can click out.
@@ -409,7 +407,7 @@ export function DesktopController() {
   const sidebarPaneOpen = conversationShellOpen || isShellPageView(currentView)
 
   // The secretary center's scope is a pure function of `level`. Memoized so the
-  // center `ChatSurface` re-keys its store without remounting across L1 ↔ L2
+  // center `ChatSurface` re-keys its store without remounting across conductor ↔ principal
   // navigation (WP-A acceptance: center + shell must not remount).
   const chatScope = useMemo(() => {
     if (level === 'l1') {
@@ -419,19 +417,19 @@ export function DesktopController() {
     return level ? agentScope(level.l2) : null
   }, [level])
 
-  // WP-D: §5.3 right-column allocation — the agenda timeline is the L1
-  // secretary rail (L2 has a workspace boundary instead); the file tree and
-  // terminal belong to the L2 workspace. One branch per rail slot, no overlap.
+  // WP-D: §5.3 right-column allocation — the agenda timeline is the conductor
+  // secretary rail (首席 has a workspace boundary instead); the file tree and
+  // terminal belong to the principal workspace. One branch per rail slot, no overlap.
   const isL2 = level !== 'l1' && level !== null
   // Preview rail must follow the secretary shell (real center ChatSurface),
   // never legacy `chatOpen` (`/:sessionId` / `/new`). Those paths briefly
-  // reported chat while the center was only a Navigate→L1, so a leftover
+  // reported chat while the center was only a Navigate→指挥, so a leftover
   // markdown tab stole the full main column (flash / stuck preview bug).
   const secretaryShellOpen = level !== null
   const activeAgentId = level && level !== 'l1' ? level.l2 : ''
 
   // 那一张卡（对话右上角这一族）的显隐与它跟着谁走：跟着**对话作用域**的那个
-  // Agent（L1 是总秘书，前端给的是作用域哨兵 `'l1'`，后端翻译成名册里那一行）。
+  // Agent（指挥是总秘书，前端给的是作用域哨兵 `'l1'`，后端翻译成名册里那一行）。
   const monitorVisible = useStore($monitorSlotVisible)
   const monitorPinned = useStore($monitorPinned)
   const dossierAgentId = chatScope?.kind === 'agent' ? chatScope.id : 'l1'
@@ -463,12 +461,12 @@ export function DesktopController() {
 
   // 终端页签按 Agent 分家（10-31）：把当前路由的 Agent 身份写进 store。
   // 归属键只认这个值，不认会话 id —— 一个 Agent 一张嘴、一套页签；同一个
-  // Agent 的多轮对话共用同一套。L1 / 裸聊归一成 'l1'。
+  // Agent 的多轮对话共用同一套。指挥 / 裸聊归一成 'l1'。
   useEffect(() => {
     setAgentScope(activeAgentId || 'l1')
   }, [activeAgentId])
 
-  // The L1 rail owns the agenda poll; every other route leaves the store cold
+  // The conductor rail owns the agenda poll; every other route leaves the store cold
   // (`enabled: false` → no seed, no 8s interval).
   useAgendaTimeline(level !== null)
   const [agendaAdding, setAgendaAdding] = useState(false)
@@ -489,18 +487,21 @@ export function DesktopController() {
 
   // 工作区页签：**从 slot 声明表派生**（裁定 239）——内置那几格是出厂预装的插件，
   // 插件带来的页签**自动出现**（用户 11-25 19:5x 拍定，与 DSH 的做法一致）。
-  // 一张顺序 ＋ 按壳过滤：L1 那一排是 L2 的子序列，不必给每个壳各写一份清单。
+  // 一张顺序 ＋ 按壳过滤：指挥那一排是首席的子序列，不必给每个壳各写一份清单。
   // **全应用一册**（`slot-registry-context.tsx` 拉那一次 `/api/slots` ＋ 配置里的
   // `slots.removed`）——侧边栏与对话卡那一列读的是同一册。
   const slotRegistry = useSlotRegistry()
+
   const l1TabDefs = useMemo(
     () => workspaceTabDefsFor(slotRegistry, 'l1', t),
     [slotRegistry, t]
   )
+
   const l2TabDefs = useMemo(
     () => workspaceTabDefsFor(slotRegistry, 'l2', t),
     [slotRegistry, t]
   )
+
   const workbenchTabDefsById = useMemo(
     () => new Map([...l1TabDefs, ...l2TabDefs].map(def => [def.id, def])),
     [l1TabDefs, l2TabDefs]
@@ -508,20 +509,48 @@ export function DesktopController() {
 
   // 插件页签的内容：**宿主按它声明的 view 把应用里的那一页真的渲染出来**
   // （不是一个占位——知识库是这块的样板，见 app/views.ts）。
+  //
+  // 顺带记下**哪几枚是插件自带界面**（`plugin:<目录>[/<入口>]`）：那几枚的内容是一个
+  // 独立 origin 的 iframe（`PluginFrame`），一旦挂上就一直吃内存 ⇒ 交给右栏那层按
+  // 「打开才实例化、切走就销毁」处理（`mountOnlyWhenActive`）。宿主的页签与
+  // 落到宿主 view 的页签**不在**这个名单里，行为一个字节都不变。
+  //
+  // **策略是"卸载"，不是"保留但隐藏"**（P1 定死，理由三条）：
+  // 1. 隐藏（`display:none`）只省了绘制，iframe 里的文档、脚本、定时器、postMessage
+  //    通道全都还活着——一个插件页面偷偷 `setInterval` 就一直在烧 CPU，宿主拿它没辙
+  //    （跨源，读不到里面）；
+  // 2. 卸载才真的把内存还回去：插件界面是独立渲染进程，关掉即回收；
+  // 3. 重新打开的代价可控：本地协议读一个 html 是毫秒级（`plobi-plugin://` 走
+  //    `protocol.handle`，不走网络），比常驻一堆不可见的插件页面便宜得多。
+  // 代价写在这里，别当没发生：切走再切回会**重新加载**，插件页面自己的临时状态
+  // （输入框里的半句话、滚动位置）会丢——所以 P2 的能力桥里 `storage.get/set` 是
+  // 必需项，插件要保住状态得自己往那儿存。
   const pluginTabContents = useMemo(() => {
     const out: Record<string, ReactNode> = {}
+    const framedTabs: string[] = []
+
     for (const slot of slotRegistry.slotsFor('workspace', 'tabs')) {
       const content = slotRegistry.contentFor('workspace', 'tabs', slot.id)
+
       if (!content || content.providedBy === 'builtin') {
         continue
       }
+
       const view = content.view ?? (typeof slot.props.view === 'string' ? slot.props.view : undefined)
       const Renderer = view ? viewRenderer(view) : undefined
-      if (Renderer) {
+
+      if (Renderer && view) {
         out[content.id] = <Renderer />
+
+        // 名单只收**真的解析成插件目录**的那几枚（形状写错的 `plugin:` view 根本
+        // 渲染不出来，也就不用替它安排销毁）。
+        if (parsePluginView(view)) {
+          framedTabs.push(content.id)
+        }
       }
     }
-    return out
+
+    return { contents: out, framedTabs }
   }, [slotRegistry])
 
   const isL1Workbench = level === 'l1'
@@ -533,8 +562,8 @@ export function DesktopController() {
   const activeWorkbenchTab = isL1Workbench ? l1Active : l2Active
   const workbenchFileTabOpen = Boolean(activeWorkbenchTab?.startsWith('file:'))
 
-  // 文件页签两条腿共用一张 `openFiles` 表，但各自的标签栏是分开的（L1 是
-  // agendaWorkbench，L2 是 filesWorkbench）。所以「开一个文件」要按当前腿写进
+  // 文件页签两条腿共用一张 `openFiles` 表，但各自的标签栏是分开的（指挥是
+  // agendaWorkbench，首席是 filesWorkbench）。所以「开一个文件」要按当前腿写进
   // 对应的 tab 列表，否则页签会落到另一条腿的栏里、或者干脆不显示。
   const openFileTab = useCallback(
     (target: PreviewTarget, titleOverride?: string) => {
@@ -554,7 +583,7 @@ export function DesktopController() {
       if (isL1Workbench) {
         setL1Tabs(tabs => (tabs.includes(id) ? tabs : [...tabs, id]))
         setL1Active(id)
-        setPaneOpen('agenda-timeline', true)
+        setFileBrowserOpen(true)
 
         return
       }
@@ -582,7 +611,34 @@ export function DesktopController() {
     [openFileTab]
   )
 
-  // 附件点了在当前右栏开一个页签看内容（用户 10-31）。L1 的标签栏现在也收文件
+  // 「切到**某一格**页签」的请求（命令面板那颗信箱）：插件贡献的页签落在竖壳还是横壳、
+  // 由声明表里的 `shells` 决定，命令面板不知道这层分工 ⇒ 这里按 defs 自己分流写页签。
+  // 清了信箱之后用户再手动切走，不会被这颗值拽回来。
+  useEffect(
+    () =>
+      $requestedWorkbenchTab.subscribe(id => {
+        if (!id) {
+          return
+        }
+
+        const tab = id as RightRailTabId
+        const inL1 = l1TabDefs.some(def => def.id === tab)
+        const inL2 = l2TabDefs.some(def => def.id === tab)
+
+        if (inL1 && (isL1Workbench || !inL2)) {
+          setL1Tabs(tabs => (tabs.includes(tab) ? tabs : [...tabs, tab]))
+          setL1Active(tab)
+        } else if (inL2) {
+          setL2Tabs(tabs => (tabs.includes(tab) ? tabs : [...tabs, tab]))
+          setL2Active(tab)
+        }
+
+        $requestedWorkbenchTab.set(null)
+      }),
+    [isL1Workbench, l1TabDefs, l2TabDefs]
+  )
+
+  // 附件点了在当前右栏开一个页签看内容（用户 10-31）。指挥的标签栏现在也收文件
   // 页签了（`openFileTab` 按腿分流），所以两条腿走同一条路。
   const openAgendaAttachment = useCallback(
     (attachment: { name: string; path: string }) => {
@@ -621,7 +677,7 @@ export function DesktopController() {
       if (isL1Workbench) {
         setL1Tabs(tabs => (tabs.includes(tab) ? tabs : [...tabs, tab]))
         setL1Active(tab)
-        setPaneOpen('agenda-timeline', true)
+        setFileBrowserOpen(true)
       } else {
         setL2Tabs(tabs => (tabs.includes(tab) ? tabs : [...tabs, tab]))
         setL2Active(tab)
@@ -805,7 +861,7 @@ export function DesktopController() {
       if (isL1Workbench) {
         setL1Tabs(tabs => (tabs.includes('terminal') ? tabs : [...tabs, 'terminal']))
         setL1Active('terminal')
-        setPaneOpen('agenda-timeline', true)
+        setFileBrowserOpen(true)
       } else {
         setL2Tabs(tabs => (tabs.includes('terminal') ? tabs : [...tabs, 'terminal']))
         setL2Active('terminal')
@@ -836,7 +892,7 @@ export function DesktopController() {
     }
   }, [level, terminalTakeover])
 
-  // Ctrl+G still drives `$reviewOpen`; the L2 workbench follows it and opens the
+  // Ctrl+G still drives `$reviewOpen`; the principal workbench follows it and opens the
   // same rail column instead of a second Pane.
   useEffect(() => {
     if (!isL2 || !reviewOpen || !agentCwd.trim()) {
@@ -857,7 +913,7 @@ export function DesktopController() {
   }, [isL2, reviewOpen])
 
   // An Agent with no bound folder has no repo to review; keep the tab out of
-  // the strip instead of letting it read the L1 remembered workspace.
+  // the strip instead of letting it read the conductor remembered workspace.
   useEffect(() => {
     if (!isL2 || agentCwd.trim()) {
       return
@@ -867,7 +923,7 @@ export function DesktopController() {
     setL2Active(active => (active === 'review' ? 'files' : active))
   }, [agentCwd, isL2])
 
-  // The L2 workbench is the counterpart of Qoder's right rail: show it once on
+  // The principal workbench is the counterpart of Qoder's right rail: show it once on
   // entering a workspace instead of hiding the tabs behind Ctrl+J.
   const l2WorkbenchAutoOpened = useRef(false)
   useEffect(() => {
@@ -927,7 +983,7 @@ export function DesktopController() {
     }
   }, [l1Active, l1Tabs])
 
-  // L1 的标签栏也收文件页签（用户 10-31：日程附件点开就在这一栏看内容）。
+  // 指挥的标签栏也收文件页签（用户 10-31：日程附件点开就在这一栏看内容）。
   const l1OpenTabDefs = l1Tabs
     .map(id => workbenchTabDefsById.get(id) ?? openFiles[id]?.def)
     .filter((def): def is RightRailTabDef => Boolean(def))
@@ -1483,9 +1539,9 @@ export function DesktopController() {
   refreshSessionsRef.current = refreshSessions
 
   // WP-C: bind the live gateway + transcript to the secretary identity of the
-  // current route so L1 and L2 never share one conversation (ARCH-RULINGS 裁定
-  // 1/3). L1 → master when that profile exists; L2 → the agent's profile + its
-  // latest session (or a fresh in-place draft). Re-runs on every L1↔L2 switch.
+  // current route so conductor and principal never share one conversation (ARCH-RULINGS 裁定
+  // 1/3). 指挥 → master when that profile exists; 首席 → the agent's profile + its
+  // latest session (or a fresh in-place draft). Re-runs on every conductor↔principal switch.
   // Uses resumeSessionRef so identity churn on the callback does not re-bind
   // mid-conversation.
   useEffect(() => {
@@ -1495,7 +1551,7 @@ export function DesktopController() {
 
     let cancelled = false
 
-    // 上一屏是谁：只有**从 L2 回来**才点亮回首席那一段的进入态（冷启动落在
+    // 上一屏是谁：只有**从首席回来**才点亮回首席那一段的进入态（冷启动落在
     // 首席时不该闪一下加载态）。
     const cameFromL2 = previousLevelRef.current !== null && previousLevelRef.current !== 'l1'
 
@@ -1505,31 +1561,33 @@ export function DesktopController() {
       if (level === 'l1') {
         // 回首席也要有进入态（用户 11-28 22:4x：「从首席界面返回指挥的时候没有
         // 加载态。总是标题变成：指挥，但是聊天内容还是上一个界面的。很久都没有
-        // 变化。」）——**病根**：进 L2 点亮进入态、回 L1 不点亮 ⇒ 下面那段 await
+        // 变化。」）——**病根**：进首席点亮进入态、回指挥不点亮 ⇒ 下面那段 await
         // （换网关 → 刷新会话 → resume 总秘书那张嘴）期间，中间栏一直显示上一个
-        // L2 的转录，而标题已经跟着 `level` 变成「指挥」了 ⇒ 看着像卡住。
+        // 首席的转录，而标题已经跟着 `level` 变成「指挥」了 ⇒ 看着像卡住。
         //
-        // 与进 L2 **同形**（都是"换一张嘴"）：复用同一台状态机，不另起一套。
+        // 与进首席 **同形**（都是"换一张嘴"）：复用同一台状态机，不另起一套。
         if (cameFromL2) {
           $agentEnter.set(beginReturningToChief(t.console.chiefSecretary))
         }
 
-        // 回 L1 就离开 Agent 作用域：右栏回到 L1 自己的工作目录（remembered /
+        // 回指挥就离开 Agent 作用域：右栏回到指挥自己的工作目录（remembered /
         // 配置的默认目录），而不是停在刚才那个 Agent 的文件夹里。
         releaseAgentCwd()
+
         // 「下一次新聊天去哪」的显式意图也必须跟着离开 Agent 作用域（2026-12-01
         // 用户报：回指挥后每条发言都被登记到 Resonote 名下、指挥的对话每次都被
         // 清成新对话）。`$newChatProfile` 旧语义是「只由用户显式切 profile 写入、
-        // 由 New Session 快捷键清空」——从侧栏进过一次 L2 之后它就永久黏住那个
-        // profile，而回 L1 只换网关（`$scopeAgent`）不碰它。于是
+        // 由 New Session 快捷键清空」——从侧栏进过一次首席之后它就永久黏住那个
+        // profile，而回指挥只换网关（`$scopeAgent`）不碰它。于是
         // `createBackendSessionForSend` 里 `$newChatProfile ?? $scopeAgent` 取到
-        // 的是上一个 Agent ⇒ 会话 agent_id = L2 名、cwd = 那个项目、人设也是它；
-        // 而回 L1 侧栏按 L1 格（agent_id 空串）捞会话永远捞不到 ⇒ 每次都
+        // 的是上一个 Agent ⇒ 会话 agent_id = 首席名、cwd = 那个项目、人设也是它；
+        // 而回指挥侧栏按指挥格（agent_id 空串）捞会话永远捞不到 ⇒ 每次都
         // `prepareFreshDraftInPlace()`，读作「对话被清空」。清成 null 后回落到
-        // `$scopeAgent`，即刚刚归位好的 L1 home。
+        // `$scopeAgent`，即刚刚归位好的指挥 home。
         if (l1ForgetsNewChatProfile(level)) {
           $newChatProfile.set(null)
         }
+
         await refreshConsoleAgents()
 
         if (cancelled) {
@@ -1549,7 +1607,7 @@ export function DesktopController() {
         // 裁定 6: no `master` profile → stay on the current gateway. Never
         // `ensureGatewayProfile('master')` for a missing profile (WP-G3).
         // Either way we MUST still bind a session for the active profile —
-        // returning early left a stale L2 runtime id in the center while the
+        // returning early left a stale principal runtime id in the center while the
         // sidebar showed "No sessions yet", so the next send 404'd.
         let masterBound: 'bound-master' | 'stayed'
 
@@ -1571,12 +1629,12 @@ export function DesktopController() {
         if (masterBound === 'bound-master') {
           profileForSessions = 'master'
         } else {
-          // After L2 the live gateway is often still on the agent profile.
-          // Resolve back to the L1 home (remembered default/custom) before
-          // picking the mainline — otherwise the center keeps the L2 chat.
-          // L2 的作用域键是**名册 name**（身份键那一族），不是名册响应里那一格
+          // After principal the live gateway is often still on the agent profile.
+          // Resolve back to the conductor home (remembered default/custom) before
+          // picking the mainline — otherwise the center keeps the principal chat.
+          // 首席的作用域键是**名册 name**（身份键那一族），不是名册响应里那一格
           // `profile`——它 11-06 起后端不再给（`5fbafaa1`）⇒ 恒空 ⇒ 这一份集合会
-          // 恒空 ⇒ 「当前在跟哪个 Agent 说话」判不出来 ⇒ L1 归位判据失灵。
+          // 恒空 ⇒ 「当前在跟哪个 Agent 说话」判不出来 ⇒ 指挥归位判据失灵。
           const agentProfiles = $consoleAgents
             .get()
             .map(agent => (agent.id || '').trim())
@@ -1649,7 +1707,7 @@ export function DesktopController() {
       //
       // ⚠️ 以前这里取的是名册响应里那一格 `profile`：11-06 已被 `5fbafaa1`
       // （`WP-PROFILE-CANCEL`）从响应里删掉了 ⇒ 取到的是**恒空串** ⇒ 下面那道
-      // 「没有 profile ⇒ 数据条目」的门**恒真** ⇒ 每个 L2 都开一张空草稿、
+      // 「没有 profile ⇒ 数据条目」的门**恒真** ⇒ 每个首席都开一张空草稿、
       // **从不 resume 自己那条会话** ⇒ 对话一换界面就消失（用户 11-10 23:02 报）。
       // 派生 slug 与其翻译表 2026-11-16 已整层删除——名册行自己的 `id`
       // （`<role>-<name>` 门牌）就是那个身份键，桌面不必再算别的。
@@ -1679,7 +1737,7 @@ export function DesktopController() {
       // Mount the agent's bound folder for the right-rail file tree.
       //
       // 2026-10-21 用户报「不管进什么 Agent，右边的目录都是 Aura 的」——两条
-      // 一起修：① 这里改成 `setAgentCwd`（作用域绑定，不写 L1 的 remembered，
+      // 一起修：① 这里改成 `setAgentCwd`（作用域绑定，不写指挥的 remembered，
       // 且让 `refreshPlobiConfig` 不许再用 `terminal.cwd` 盖它）；② 概览失败
       // 时**显式清空**，不再"保留不动"——上一版注释写的是"left untouched"，
       // 结果就是继承上一个 Agent（通常是 Aura）的目录，看起来像"目录不跟着走"。
@@ -1698,7 +1756,7 @@ export function DesktopController() {
       // `session.create`'s `profile` param for WS) — one backend serves every
       // agent (SINGLE-GATEWAY §3.3/§3.5). Do NOT gate the bind on `$profiles`
       // (the user-facing list from GET /api/profiles): agent identities are never
-      // in that list, so the old gate silently skipped the bind and the first L2
+      // in that list, so the old gate silently skipped the bind and the first principal
       // message landed on the PRIMARY backend instead of the agent's. Bind
       // unconditionally; the registry is the source of truth.
       const previousProfile = $scopeAgent.get()
@@ -1723,8 +1781,8 @@ export function DesktopController() {
         return
       }
 
-      // Refresh L1 home from the scope we're leaving when it is still an L1
-      // scope; keep the remembered home when hopping L2→L2 (agent→agent).
+      // Refresh conductor home from the scope we're leaving when it is still an conductor
+      // scope; keep the remembered home when hopping principal→principal (agent→agent).
       l1GatewayProfileRef.current = resolveL1HomeProfile({
         activeProfile: previousProfile,
         agentProfiles: $consoleAgents
@@ -1739,7 +1797,7 @@ export function DesktopController() {
       } catch {
         $agentEnter.set(enterFailure('spawn'))
         await ensureGatewayProfile(previousProfile).catch(() => undefined)
-        // 没绑上就回到 L1 那一屏，cwd 也跟着回 L1——别让它停在半路的 Agent 目录。
+        // 没绑上就回到指挥那一屏，cwd 也跟着回指挥——别让它停在半路的 Agent 目录。
         releaseAgentCwd()
         prepareFreshDraftInPlace()
 
@@ -1749,7 +1807,7 @@ export function DesktopController() {
       // `ensureGatewayProfile` activates the secondary socket even when the pool
       // backend is unreachable (it schedules a reconnect and leaves the gateway
       // connecting/closed). Verify the bind actually opened before trusting it —
-      // otherwise the shell strands on a dead socket and L2 looks "unenterable".
+      // otherwise the shell strands on a dead socket and principal looks "unenterable".
       // Revert to the prior profile and show an empty draft so `/agent/:id`
       // stays reachable.
       if ($gatewayState.get() !== 'open') {
@@ -1766,7 +1824,7 @@ export function DesktopController() {
       }
 
       // Profile swap updates `$profileScope` immediately; refresh using the
-      // live atom so N3's injected L2 session is in `$sessions` before resume.
+      // live atom so N3's injected principal session is in `$sessions` before resume.
       await refreshSessionsRef.current().catch(() => undefined)
 
       if (cancelled) {
@@ -2028,17 +2086,17 @@ export function DesktopController() {
     </>
   )
 
-  // WP-A: the L1/L2 center reuses the base Thread + ChatBar through the
+  // WP-A: the conductor/principal center reuses the base Thread + ChatBar through the
   // console's `ChatSurface`. WP-C wires its submit to the REAL gateway
-  // (`submitText` / `cancelRun`) so the L1 center streams through the base
+  // (`submitText` / `cancelRun`) so the conductor center streams through the base
   // session store — no mock transport, no `POST /api/chat` (裁定 2).
   // A null level (unknown path) bounces home like the old catch-all. The wrapper
   // provides the same titlebar clearance ConsoleHome's root used.
-  // Stable component type (not a useMemo'd element) so L1↔L2 and model-picker
+  // Stable component type (not a useMemo'd element) so conductor↔principal and model-picker
   // updates do not remount the center pane.
 
   // WP-E: the legacy pure-chat routes (`/new`, `/:sessionId`) are gone — every
-  // conversation lives in the L1 or L2 secretary shell now. Any navigate() to
+  // conversation lives in the conductor or principal secretary shell now. Any navigate() to
   // the old routes falls through to the `*` secretary route below (null level →
   // bounced home), and `/console` still redirects to `/` (WP-A).
   const sidebarSide = panesFlipped ? 'right' : 'left'
@@ -2133,35 +2191,36 @@ export function DesktopController() {
     </>
   )
 
-  // 右栏内容抽成变量：正常时住在右侧 Pane 里，互换后同一块进 PaneMain（主区）。
+  // WP-TWO-CARDS: 右栏开关现在就是「工作面卡」这一个开关（指挥/首席共用）——
+  // 因为指挥的议程与首席的文件本来就是同一张卡里的不同页签，不再是两条轨。
   const shellRightRail =
-    level === 'l1'
-      ? { open: agendaPaneOpen, toggle: () => togglePane('agenda-timeline') }
-      : level !== null
-        ? {
-            open: fileBrowserOpen,
-            toggle: () => {
-              if (fileBrowserOpen) {
-                setFileBrowserOpen(false)
+    level !== null
+      ? {
+          open: fileBrowserOpen,
+          toggle: () => {
+            if (fileBrowserOpen) {
+              setFileBrowserOpen(false)
 
-                return
-              }
+              return
+            }
 
+            if (level !== 'l1') {
               if (l2Tabs.length === 0) {
                 setL2Tabs(['files'])
                 setL2Active('files')
               } else if (l2Active === null) {
                 setL2Active(l2Tabs[0])
               }
-
-              setFileBrowserOpen(true)
             }
+
+            setFileBrowserOpen(true)
           }
-        : undefined
+        }
+      : undefined
 
   // 最外侧那张大卡（用户 10-31：「两个符号时刻在最靠窗口边的卡片上面」）：
   // 正常态=工作面侧卡；互换态=对话侧卡；聚焦时=只剩的那张。
-  const workbenchSideOpen = level === 'l1' ? agendaPaneOpen : fileBrowserOpen
+  const workbenchSideOpen = level !== null && fileBrowserOpen
   const workbenchIsEdge = focusWorkbench || (!swapped && !focusChat && workbenchSideOpen)
   const chatIsEdge = !workbenchIsEdge
 
@@ -2216,12 +2275,13 @@ export function DesktopController() {
           notes: activeAgentId ? <AgentNotesList agentId={activeAgentId} /> : null,
           review: workbenchReviewContent,
           terminal: isL1Workbench ? null : <TerminalPaneChrome />,
-          ...pluginTabContents,
+          ...pluginTabContents.contents,
           ...fileTabContents
         }}
         dragHandleProps={!focusWorkbench ? cardDragProps('rail') : undefined}
         edgeControls={workbenchIsEdge ? workbenchEdgeControls : undefined}
         labels={t.workbench}
+        mountOnlyWhenActive={pluginTabContents.framedTabs}
         onTabChange={handleWorkbenchTabChange}
         onTabClose={handleWorkbenchTabClose}
         onTabOpen={handleWorkbenchTabOpen}
@@ -2230,32 +2290,10 @@ export function DesktopController() {
     </aside>
   )
 
-  const fileBrowserPane = (
-    <Pane
-      defaultOpen={false}
-      // WP-D: the file tree is the L2 workspace rail (§5.3). The workbench owns
-      // the tabs here too; this column opens through Ctrl+J / review selection.
-      // 焦点态（只显示这一张卡）里这条轨**照旧渲染**，只是被收成 0 宽
-      // （`disabled`：track→0、aria-hidden，不写 store）—— 列数不变，列宽才能过渡。
-      disabled={!isL2 || railFocused}
-      forceCollapsed={narrowViewport}
-      id="file-browser"
-      key="file-browser"
-      minWidth={FILE_BROWSER_MIN_WIDTH}
-      resizable
-      side={railSide}
-      width={FILE_BROWSER_DEFAULT_WIDTH}
-    >
-      <div
-        className="flex h-full min-h-0 flex-col"
-        data-shell-card-drop={railDrop.over ? '' : undefined}
-        {...railDrop.dropProps}
-      >
-        {/* 工作面卡被提升进主区时，这一条轨里的那份要让位——同一张卡不能渲染两份。 */}
-        {focusWorkbench && level !== 'l1' ? null : filesWorkbench}
-      </div>
-    </Pane>
-  )
+  // WP-TWO-CARDS: 这里原来是一条「只在首席出现」的文件轨。议程/文件两条轨的内容
+  // 现在都收进了同一张工作面卡（`railCard`，按 level 自己切页签），承载它的 Pane
+  // 改名叫 `workbenchCardPane`、定义挪到 `railCard` 之后（卡在 Pane 里寻址，
+  // 放前面会踩 const 的 TDZ）。
 
   // Agent Capabilities rail（全局真源 + per-agent 开关，2026-10-19 用户裁定）：
   // 右栏这块 per-agent Capabilities 面板 2026-10-20 已按用户裁定拆掉：
@@ -2264,10 +2302,10 @@ export function DesktopController() {
   // 而且它列的本来就是全局清单，不是「这个 Agent 关掉了哪些」。
 
 
-  // WP-D: the L1 secretary rail, rebuilt on the base Pane system. Same agenda
+  // WP-D: the conductor secretary rail, rebuilt on the base Pane system. Same agenda
   // store and same four states the old console `RightRail` rendered — only the
   // chrome moved from a hand-rolled aside to the shell's right rail. This Pane
-  // is L1-only; L2 gets the same `agendaTabContent` inside its own workbench.
+  // is conductor-only; principal gets the same `agendaTabContent` inside its own workbench.
   const agendaWorkbench = (
     <aside aria-label={t.workbench.aria} className={workbenchAsideClasses}>
       <RightRailWorkbench
@@ -2278,13 +2316,14 @@ export function DesktopController() {
           browser: <BrowserTabPanel labels={t.workbench.browser} />,
           files: null,
           terminal: isL1Workbench ? <TerminalPaneChrome /> : null,
-          ...pluginTabContents,
-          // 文件页签（日程附件点开的那种）。内容和 L2 那份是同一张 `fileTabContents`。
+          ...pluginTabContents.contents,
+          // 文件页签（日程附件点开的那种）。内容和首席那份是同一张 `fileTabContents`。
           ...fileTabContents
         }}
         dragHandleProps={!focusWorkbench ? cardDragProps('rail') : undefined}
         edgeControls={workbenchIsEdge ? workbenchEdgeControls : undefined}
         labels={t.workbench}
+        mountOnlyWhenActive={pluginTabContents.framedTabs}
         onTabChange={handleWorkbenchTabChange}
         onTabClose={handleWorkbenchTabClose}
         onTabOpen={handleWorkbenchTabOpen}
@@ -2293,37 +2332,16 @@ export function DesktopController() {
     </aside>
   )
 
-  const agendaTimelinePane = (
-    <Pane
-      defaultOpen
-      // 同上：焦点态里照旧渲染、只收成 0 宽（列数不变 ⇒ 列宽过渡成立）。
-      disabled={level !== 'l1' || railFocused}
-      divider
-      forceCollapsed={narrowViewport}
-      id="agenda-timeline"
-      key="agenda-timeline"
-      minWidth={FILE_BROWSER_MIN_WIDTH}
-      resizable
-      side={railSide}
-      width={FILE_BROWSER_DEFAULT_WIDTH}
-    >
-      <div
-        className="flex h-full min-h-0 flex-col"
-        data-shell-card-drop={railDrop.over ? '' : undefined}
-        {...railDrop.dropProps}
-      >
-        {/* 同上：被提升进主区的那份不在这里了。 */}
-        {focusWorkbench && level === 'l1' ? null : agendaWorkbench}
-      </div>
-    </Pane>
-  )
+  // WP-TWO-CARDS: 这里原来是指挥的议程轨。它和文件轨合成了同一张工作面卡，
+  // 内容由 `railCard` 按 level 切换（agendaWorkbench / filesWorkbench），
+  // 不再单独占一列。
 
-  // 右栏开关：L1 是日程栏，L2 是工作台；对话卡抬头与顶栏重开共用这一份。
+  // 右栏开关：指挥是日程栏，首席是工作台；对话卡抬头与顶栏重开共用这一份。
   const chatRoutes = (
     <Routes>
-      {/* WP-A/E: `/` (L1), `/agent/:id` (L2) and `/console` all fall through
+      {/* WP-A/E: `/` (指挥), `/agent/:id` (首席) and `/console` all fall through
           to the single `*` secretary route below, so the center
-          `ChatSurface` stays mounted across L1 ↔ L2 switches (only the
+          `ChatSurface` stays mounted across conductor ↔ principal switches (only the
           left/right rail content changes). The legacy `/new` + `/:sessionId`
           pure-chat routes were removed (WP-E) — stray navigations to them
           land on `*` with a null level and bounce home. */}
@@ -2459,6 +2477,27 @@ export function DesktopController() {
     </div>
   )
 
+  // WP-TWO-CARDS: 承载工作面卡的唯一一条 Pane。议程（指挥）与文件（首席）两条轨的内容
+  // 都在这张卡内部（`railCard` 按 level 切页签），外面不再有第二条轨。
+  // 它和对话卡平级：各占一张 Pane、各自能拖宽；焦点态里被提升进主区的是同一张卡，
+  // 所以这一列要让位（同一张卡不能渲染两份），照旧只收成 0 宽、不卸载 ——
+  // 列数不变，列宽才能过渡。
+  const workbenchCardPane = (
+    <Pane
+      defaultOpen
+      disabled={level === null || !fileBrowserOpen || railFocused}
+      forceCollapsed={narrowViewport}
+      id="file-browser"
+      key="file-browser"
+      minWidth={FILE_BROWSER_MIN_WIDTH}
+      resizable
+      side={railSide}
+      width={FILE_BROWSER_DEFAULT_WIDTH}
+    >
+      {focusWorkbench ? null : railCard}
+    </Pane>
+  )
+
   // 互换后对话卡落到右侧栏原来的位置，宽度与右栏同量级但给到能读宽度、可拖。
   const chatPane = (
     <Pane defaultOpen id="chat-pane" key="chat-pane" minWidth={360} resizable side="right" width="42rem">
@@ -2468,22 +2507,18 @@ export function DesktopController() {
 
   // PaneShell 只收**直接子元素**（Children.forEach 不钻 Fragment）：这一组必须平铺成数组，
   // 用 <>…</> 包起来的话 Pane 收不到槽位、就整块不渲染（10-31 自测：右栏与对话窄卡都消失）。
-  // 焦点态（只显示这一张卡）**不卸载右栏那两条轨**，只把它们收成 0 宽。
+  // 焦点态（只显示这一张卡）**不卸载另一张卡**，只把它收成 0 宽。
   // 列**个数**一变，`grid-template-columns` 就无从插值 ⇒ 卡片只能硬跳（11-10 现场：
   // 最大化一点动静都没有）；列数不变时，那条 px 轨道可以从 320px 过渡到 0px ⇒ 卡片是「长大」的。
-  const railPanes = [
-    panesFlipped ? fileBrowserPane : null,
-    agendaTimelinePane,
-    panesFlipped ? null : fileBrowserPane
-  ]
-
-  const shellPanes = focusChat
-    ? [<PaneMain key="main">{chatCard}</PaneMain>, ...railPanes]
-    : focusWorkbench
-      ? [<PaneMain key="main">{railCard}</PaneMain>, ...railPanes]
-      : swapped
-        ? [<PaneMain key="main">{railCard}</PaneMain>, chatPane]
-        : [<PaneMain key="main">{chatCard}</PaneMain>, ...railPanes]
+  // WP-TWO-CARDS: 桌面上永远只有两张卡 —— 对话卡与工作面卡，地位平等。
+  // 默认（无焦点、未互换）即两张并排：对话卡在主区，工作面卡是一条可拖宽的列；
+  // 互换后两者对调。焦点态只把其中一张放大进主区，另一张照旧渲染、收成 0 宽。
+  // 原来那条 `normal` 分支（主区卡 + 一条可折叠右栏轨）已经删掉 —— 那正是要收敛掉的旧结构。
+  const shellPanes = focusWorkbench
+    ? [<PaneMain key="main">{railCard}</PaneMain>, workbenchCardPane]
+    : swapped
+      ? [<PaneMain key="main">{railCard}</PaneMain>, chatPane]
+      : [<PaneMain key="main">{chatCard}</PaneMain>, workbenchCardPane]
 
   // 左栏也是一条 Pane：换边后它必须排在同侧最后（最外一列），否则会掉进对话和工作面中间
   // ——10-31 第二张截图那个 bug。正常态它排最前。
@@ -2512,7 +2547,7 @@ export function DesktopController() {
       overlays={overlays}
       titlebarTools={titlebarToolGroups.flat.right}
     >
-      {/* 顺序即列序：正常态 sidebar | main | 右栏卡；换边后整条镜像，侧边栏排同侧最后 */}
+      {/* 顺序即列序：正常态 sidebar | 对话卡 | 工作面卡；换边后整条镜像，侧边栏排同侧最后 */}
       {orderedPanes}
     </AppShell>
   )

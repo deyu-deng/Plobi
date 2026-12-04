@@ -218,7 +218,7 @@ describe('fetchAgents (WP-BE-1)', () => {
     }
   })
 
-  it('returns an empty array when the registry holds no L2 rows', async () => {
+  it('returns an empty array when the registry holds no principal rows', async () => {
     const restore = stubPlobiDesktop(vi.fn().mockResolvedValue({ data: [], ok: true }))
 
     try {

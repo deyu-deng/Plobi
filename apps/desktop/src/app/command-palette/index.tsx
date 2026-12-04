@@ -7,11 +7,10 @@ import { useNavigate } from 'react-router-dom'
 import { HUD_HEADING, HUD_ITEM, HUD_POSITION, HUD_SURFACE, HUD_TEXT } from '@/app/floating-hud'
 import { setTerminalTakeover } from '@/app/right-sidebar/store'
 import { resolveSlotLabel } from '@/app/shell/slot-labels'
-import { jumpTargetsFor } from '@/app/shell/slot-registry'
+import { jumpTargetsFor, workspaceTabJumpTargetsFor } from '@/app/shell/slot-registry'
 import { useSlotRegistry } from '@/app/shell/slot-registry-context'
 import { Command, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
 import { KbdCombo } from '@/components/ui/kbd'
-import { getPlobiConfigRecord, listAllProfileSessions } from '@/plobi'
 import { useI18n } from '@/i18n'
 import { sessionTitle } from '@/lib/chat-runtime'
 import {
@@ -45,6 +44,7 @@ import {
 } from '@/lib/icons'
 import { normalize } from '@/lib/text'
 import { cn } from '@/lib/utils'
+import { getPlobiConfigRecord, listAllProfileSessions } from '@/plobi'
 import { $repoWorktrees } from '@/store/coding-status'
 import {
   $commandPaletteOpen,
@@ -54,10 +54,11 @@ import {
 } from '@/store/command-palette'
 import { $bindings } from '@/store/keybinds'
 import { openPetGenerate } from '@/store/pet-generate'
-import { requestFreshSession } from '@/store/scope'
 import { requestStartWorkSession } from '@/store/projects'
+import { requestFreshSession } from '@/store/scope'
 import { runGatewayRestart } from '@/store/system-actions'
 import { applyBackendUpdate } from '@/store/updates'
+import { requestWorkbenchTab } from '@/store/workbench-tabs'
 import { luminance } from '@/themes/color'
 import { type ThemeMode, useTheme } from '@/themes/context'
 import { isUserTheme, resolveTheme } from '@/themes/user-themes'
@@ -71,7 +72,7 @@ import {
 import { FIELD_LABELS } from '../settings/constants'
 import { fieldCopyForSchemaKey } from '../settings/field-copy'
 import { prettyName } from '../settings/helpers'
-import { useSettingsSections, type SettingsSection } from '../settings/use-settings-sections'
+import { type SettingsSection, useSettingsSections } from '../settings/use-settings-sections'
 
 import { MarketplaceThemePage } from './marketplace-theme-page'
 import { NAV_FALLBACK_ICON, NAV_ICONS } from './nav-extras'
@@ -351,6 +352,11 @@ export function CommandPalette() {
   const slotRegistry = useSlotRegistry()
   const jumpTargets = useMemo(() => jumpTargetsFor(slotRegistry), [slotRegistry])
 
+  // 「切到某一格**页签**」那份清单（用户 12-04）：与工作区页签**同一册声明表**派生 ⇒ 插件
+  // 带来的页签自动出现在这一列里，关掉的插件一格都不出现（`contentFor` 已按
+  // `disabledPlugins` 那一口径滤过，这里不再滤第二遍）。
+  const workspaceTabTargets = useMemo(() => workspaceTabJumpTargetsFor(slotRegistry), [slotRegistry])
+
   // Step up one nested page (or back to the root list), clearing the filter so
   // the parent page doesn't reopen mid-search.
   const goBack = useCallback(() => {
@@ -435,6 +441,15 @@ export function CommandPalette() {
             keywords: target.keywords,
             label: resolveSlotLabel(t, target.labelKey) ?? target.label ?? target.id,
             run: go(target.route)
+          })),
+          // 页签那几枚不换页（工作区那几格是**面板**、没有 route）：往信箱里写一个页签 id，
+          // 由 `desktop-controller.tsx` 落成「切过去 ＋ 必要时插进标签栏」。
+          ...workspaceTabTargets.map(target => ({
+            icon: NAV_ICONS[target.tabId] ?? NAV_FALLBACK_ICON,
+            id: `tab-${target.id}`,
+            keywords: target.keywords,
+            label: resolveSlotLabel(t, target.labelKey) ?? target.label ?? target.tabId,
+            run: () => requestWorkbenchTab(target.tabId)
           }))
         ]
       },
@@ -535,7 +550,7 @@ export function CommandPalette() {
         ]
       }
     ]
-  }, [go, jumpTargets, settingsSectionLabel, t, worktrees])
+  }, [go, jumpTargets, sections, settingsSectionLabel, t, worktrees, workspaceTabTargets])
 
   // The long, granular lists (settings fields, API keys, MCP servers, archived
   // chats) only surface once the user types — otherwise they'd bury the
@@ -692,6 +707,7 @@ export function CommandPalette() {
     mcpServers,
     resolvedMode,
     search,
+    sections,
     sessions,
     setMode,
     setTheme,

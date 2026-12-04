@@ -1,5 +1,5 @@
 /**
- * Console API layer — the ONLY module the L1 console talks to for data.
+ * Console API layer — the ONLY module the conductor console talks to for data.
  *
  * Backend wiring is meant to replace this file's implementations and nothing
  * else: every endpoint below mirrors the hard-frozen contract in
@@ -8,9 +8,9 @@
  *
  * Current state per endpoint:
  * - `/api/agents` — LIVE (`GET /api/agents`, WP-BE-1). The backend seeds the
- *   agenda L2 into the registry at startup, so an empty answer here really does
- *   mean "no L2 registered yet" and the rail shows its empty state.
- *   The L1 center does NOT use a console chat endpoint at all: per
+ *   agenda principal into the registry at startup, so an empty answer here really does
+ *   mean "no principal registered yet" and the rail shows its empty state.
+ *   The conductor center does NOT use a console chat endpoint at all: per
  *   ARCH-RULINGS 2026-09-02 裁定 2 there is deliberately no `POST /api/chat`
  *   here — the center reuses the base session store + gateway path (the same
  *   `submitText` / `$messages` the full-screen chat uses).
@@ -116,7 +116,7 @@ export async function fetchAgents(options: { includeL1?: boolean } = {}): Promis
   return rows
 }
 
-/** §5 POST /api/agents — human-created project L2 (裁定 18). */
+/** §5 POST /api/agents — human-created project principal (裁定 18). */
 export async function createAgent(req: AgentCreateRequest): Promise<Agent> {
   const payload = await window.plobiDesktop.api<unknown>({
     body: req,
@@ -323,7 +323,7 @@ export async function fetchAllAgendaEvents(): Promise<AgendaEvent[]> {
  *
  * Write-back: the shared `$agendaEvents` store (the SAME one the right rail and
  * full-screen board render) is updated in place, so confirming/dismissing a
- * card in the L1 center column immediately reflects in the rail without waiting
+ * card in the conductor center column immediately reflects in the rail without waiting
  * for the next poll (U5-seg1). Mirrors `AgendaView.handleConfirm/ Dismiss`.
  */
 function isDeletedReply(value: unknown): value is { deleted: true; id: string } {
@@ -353,7 +353,7 @@ export async function confirmAgendaEventAction(
   return { ok: true }
 }
 
-// --- §5 endpoints (U4, S2 L2 workbench) ------------------------------------
+// --- §5 endpoints (U4, S2 首席 workbench) ------------------------------------
 // All mocked: the backend's agent/:id surface (subagents / outsourced / files
 // / board / artifacts) is not built yet. Mock data is keyed by agent id; an
 // unknown id rejects so the workbench can show its error state.
@@ -504,7 +504,7 @@ export async function getAgentNotes(agentId: string): Promise<AgentNotesView> {
 }
 
 /**
- * Work log for one L3 sub-agent (spec §6: "点击 → 跳转该子 Agent 的工作日志").
+ * Work log for one guest sub-agent (spec §6: "点击 → 跳转该子 Agent 的工作日志").
  *
  * [WAIT-BACKEND] spec §5 has no endpoint for this. Mocked locally so the
  * click-through interaction the spec hard-freezes actually exists; swap the

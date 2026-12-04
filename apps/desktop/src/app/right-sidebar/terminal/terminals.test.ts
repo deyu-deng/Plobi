@@ -36,7 +36,7 @@ describe('terminal store persistence', () => {
 
     const { $activeTerminalId, $terminals } = await loadTerminalStore()
 
-    // A pre-scope archive belonged to the L1 window — folded there, not dropped.
+    // A pre-scope archive belonged to the conductor window — folded there, not dropped.
     expect($activeTerminalId.get()).toBe('term-two')
     expect($terminals.get()).toEqual([
       {

@@ -37,12 +37,42 @@ export interface SlotContribution {
   icon?: string
   label?: string
   route?: string
-  providedBy?: string
+  /**
+   * 这一格显示应用的哪一页。
+   *
+   * 两种写法：宿主那张 view 表里的名字（`notes`／`diary`／`knowledge`…），
+   * 或**插件自带界面**的 `plugin:<插件目录名>[/<入口>]`（`plobi-plugin://` 那套）。
+   * 工作区页签（`workspace/tabs`）必须有它——没有 view 的页签打开是一片白，
+   * 后端在这一层就把那条声明忽略掉（`plobi_cli/plugins.py`）。
+   */
+  view?: string
+  /**
+   * 插件**自己新增**一格时给的位置／区域（填宿主声明过的 slot 时不填）。
+   *
+   * 后端已经把声明里的合写 `position: workspace/tabs` 拆成 `workspace` ＋ `tabs`
+   * 再下发；这里按字符串收，由 `slot-registry.ts` 的 `normalizeContribution`
+   * 收窄成封闭枚举（不认识的位置名就丢掉，不硬塞）。
+   */
+  position?: string
+  region?: string
+  kind?: string
+  /** 同一块区域里的先后（不给就排在后面）。 */
+  order?: number
+  /** 点的动作（`toggle` 那一族；工作区页签不用它）。 */
+  action?: string
+  /** 声明里的形状意图（原样收下，由声明表翻成真值）。 */
+  shape?: Record<string, unknown>
+  /** 在哪些壳里出现（`l1`／`l2`）；不给就两个壳都有。 */
+  shells?: string[]
+  /** 命令面板那一列的搜索词。 */
+  keywords?: string[]
   /**
    * 设置屏那一族（用户 11-25 23:3x：一段＝一组配置字段）：这一段显示哪几个
    * 配置字段（完整的配置键，如 `plugins.entries.my-plugin.api_key`）。
    */
   keys?: string[]
+  /** 谁提供的（`builtin`＝出厂预装；其余是插件的 `key`）。 */
+  providedBy?: string
 }
 
 export interface SlotContributionsResponse {
@@ -378,7 +408,7 @@ export interface PaginatedSessions {
   sessions: SessionInfo[]
   total: number
   /** Listable conversation count per **agent** (children excluded), keyed by
-   *  roster `name`; the L1 bucket is `default`. Lets the sidebar scope its
+   *  roster `name`; the conductor bucket is `default`. Lets the sidebar scope its
    *  "Load more" footer to the active agent instead of the global total.
    *  Present only on `/api/agents/sessions`. */
   agent_totals?: Record<string, number>
@@ -446,16 +476,16 @@ export interface SessionInfo {
   handoff_state?: null | string
   handoff_error?: null | string
   /** Owning **agent** — the roster `name`, i.e. `sessions.agent_id` in the
-   *  ledger. Empty string = L1 (总秘书) / unowned: that is the schema's own
+   *  ledger. Empty string = 指挥 (总秘书) / unowned: that is the schema's own
    *  convention (缺口 B), so "no owner" is never `undefined` here. Written by
    *  the backend on every list response; the desktop keys all ownership
-   *  decisions (sidebar nesting, L1 bypass sweep, scope hand-offs) off it. */
+   *  decisions (sidebar nesting, 指挥 bypass sweep, scope hand-offs) off it. */
   agent_id: string
   /** @deprecated 旧的归属标签（家名 → 后来是名册 name）。2026-11-05 起归属键
    *  一律读 {@link agent_id}；这个字段只剩「随响应回来什么就留着什么」的兼容
    *  用途，**不要再拿它做判断**。 */
   profile?: string
-  /** @deprecated 由 {@link profile} 派生，随它一起废弃。L1 判据改用
+  /** @deprecated 由 {@link profile} 派生，随它一起废弃。指挥判据改用
    *  `agent_id === ''`。 */
   is_default_profile?: boolean
 }
@@ -476,6 +506,8 @@ export interface SessionMessage {
    * 早于多锚点的旧行是**裸 id**（`"12"`）⇒ 两种都得认。
    */
   reply_to?: null | string | string[]
+  /** 富文本正文（裁定 2026-12-03）：发出去那一刻带 chip 的原文，只给渲染用。 */
+  rich_body?: null | string
   text?: unknown
   timestamp?: number
   tool_call_id?: null | string

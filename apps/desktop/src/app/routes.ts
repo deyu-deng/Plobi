@@ -1,7 +1,7 @@
 export const SESSION_ROUTE_PREFIX = '/'
 /**
- * S1 L1 console — the cold-start landing route (spec §3.5 "落地路由反转").
- * The pre-U6 chat home is no longer `/`; it moved to the L2 workbench
+ * S1 指挥 console — the cold-start landing route (spec §3.5 "落地路由反转").
+ * The pre-U6 chat home is no longer `/`; it moved to the principal workbench
  * (`/agent/:id`) and its fresh-draft form to `NEW_CHAT_ROUTE`.
  */
 export const HOME_ROUTE = '/'
@@ -82,7 +82,7 @@ const RESERVED_PATHS: ReadonlySet<string> = new Set(APP_ROUTES.map(route => rout
 // bleed over the overlay (they sit at a higher z-index than the overlay card).
 //
 // `console` and `agent` are deliberately NOT overlays any more (U6, spec §3.5):
-// the three-column console is the cold-start landing and the L2 workbench is a
+// the three-column console is the cold-start landing and the principal workbench is a
 // first-class route, both rendered in the shell's main pane like the old chat
 // home was.
 export const OVERLAY_VIEWS: ReadonlySet<AppView> = new Set([
@@ -112,7 +112,7 @@ export function isNewChatRoute(pathname: string): boolean {
   return pathname === NEW_CHAT_ROUTE
 }
 
-// S2 L2 workbench lives at `/agent/:id` (spec §6). `routes.ts` has only flat
+// S2 首席 workbench lives at `/agent/:id` (spec §6). `routes.ts` has only flat
 // exact-match routes, so the parameterised agent route is matched separately
 // here rather than added to `APP_ROUTES`.
 const AGENT_ROUTE_PREFIX = '/agent/'
@@ -141,7 +141,7 @@ export function agentRoute(id: string): string {
 /**
  * The secretary identity of a route (ARCH-UI-MASTER §4.3 / TASK WP-A):
  *   `'l1'`        → the master secretary (landing `/`)
- *   `{ l2: id }`  → a specialist L2 secretary (`/agent/:id`)
+ *   `{ l2: id }`  → a specialist principal secretary (`/agent/:id`)
  *   `null`        → the original session chat (no secretary identity)
  *
  * The shell and center column never branch on this — only the left/right rail
@@ -167,8 +167,8 @@ export function shellLevelForPath(pathname: string): ShellLevel | null {
 /**
  * 裁定 40 (WP-L1-CHROME): the git branch/worktree strip above the composer
  * (`CodingStatusRow`) is a **workshop** affordance — 「New branch」, 「34 40 6038
- * changed」. The chief secretary is not a labourer, so L1 never shows it at its
- * mouth. Project L2 workbenches keep it (`/agent/:id`), and so does the
+ * changed」. The chief secretary is not a labourer, so conductor never shows it at its
+ * mouth. Project principal workbenches keep it (`/agent/:id`), and so does the
  * original session chat (`level === null`).
  *
  * Pure predicate so the rule is testable without rendering the composer.
@@ -189,7 +189,7 @@ export function pathnameFromRouteToken(routeToken: string): string {
 
 /**
  * Whether creating/opening a session should rewrite the URL to `/:sessionId`.
- * L1 (`/`) and L2 (`/agent/:id`) shells must stay put — WP-E removed pure-chat
+ * conductor (`/`) and principal (`/agent/:id`) shells must stay put — WP-E removed pure-chat
  * hosting; navigating off them nulls `shellLevel` and bounces to home.
  */
 export function shouldSyncSessionUrl(pathname: string): boolean {
@@ -216,7 +216,7 @@ export function appViewForPath(pathname: string): AppView {
   }
 
   // WP-E: `/new` and `/:sessionId` no longer host a chat shell — the catch-all
-  // bounces them to L1. Still parse `routeSessionId` for deep links, but do
+  // bounces them to conductor. Still parse `routeSessionId` for deep links, but do
   // NOT report `chat` or rails gated on `chatOpen` briefly enable against an
   // empty center (full-bleed leftover file-preview flash).
   if (isNewChatRoute(pathname) || routeSessionId(pathname)) {

@@ -522,6 +522,118 @@ export function getPlobiPluginCapabilities(): Promise<PluginCapabilitiesResponse
 }
 
 /**
+ * 装着的插件**一览**（`GET /api/dashboard/plugins` 那一份）。
+ *
+ * 这是插件页要的那张表：名字、版本、说明、来源、有没有在跑、是不是实验性。
+ * 除了 `/api/plugin-capabilities`（能力面）之外，插件页还需要「它在不在、能不能关」
+ * 这几件事——那些只在清单接口里。
+ */
+export interface PluginHubRow {
+  name: string
+  version: string
+  description: string
+  /** 从哪来：`bundled`（随包）／`user`（装进来的）／`git`／`project`。 */
+  source: string
+  /** 后端算过的状态：`enabled` 开着／`disabled` 用户关掉／`inactive` 没启用过。 */
+  runtime_status?: string
+  /** 声明了 `experimental: true` 的还在试。 */
+  experimental?: boolean
+  /** 插件目录（关掉／打开时按名字寻址，不是按它）。 */
+  path?: string
+  /** 带 Web 控制台面板（和设置页无关，原样收着）。 */
+  has_dashboard_manifest?: boolean
+  /** 装进来的才能删／更新。 */
+  can_remove?: boolean
+  /** 它要的工具还没授权（行上给一句提示）。 */
+  auth_required?: boolean
+  auth_command?: string
+  /** 插件在仓库/插件目录里的键（分类目录下的带路径，如 `model-providers/anthropic`）。 */
+  key?: string
+  /** manifest 自己说的种类：`standalone`／`platform`／`model-provider`。 */
+  kind?: string
+  /**
+   * 卡片上那一枚图标的名字（manifest 的 `icon`，没有就取它声明的第一格 slot 的 `icon`）。
+   *
+   * 多数插件没写，卡片按名字首字母兜底，所以这里是**可缺**的。
+   */
+  icon?: string
+  /**
+   * 这一行插件往**工作区页签**里放的那几格（`plugin.yaml` 的
+   * `position: workspace/tabs`）。
+   *
+   * 与 `/api/slots` 那份全屏清单同一个源：那边回答"工作区该有哪几页"，
+   * 这边回答"**这个插件**放了哪几页、页签打开看哪个界面（`view`）"。
+   * 缺 `view` 的那条后端已经丢掉了，所以收进来的每一条都带 `view`。
+   */
+  workspace_tabs?: PluginHubWorkspaceTab[]
+}
+
+/**
+ * 插件贡献的一枚工作区页签（`plugin.yaml`：`position: workspace/tabs` 那一条）。
+ *
+ * `view` 的写法与 `SlotContribution.view` 一致：宿主 view 表里的名字
+ * （`notes`／`diary`／`knowledge`…）或插件自带界面的
+ * `plugin:<插件目录名>[/<入口>]`。
+ */
+export interface PluginHubWorkspaceTab {
+  /** 页签短名（`slots:` 那一条的 `id`）。 */
+  id?: string
+  /** 声明里填的 slot 全名（`workspace/tabs/<id>`）。 */
+  slot_id?: string
+  label?: string
+  icon?: string
+  /** 打开这枚页签看哪一页（后端已校验过，不会为空）。 */
+  view?: string
+  /** 同一排里的先后（不给就排在后面）。 */
+  order?: number
+}
+
+export interface PluginHubResponse {
+  plugins?: PluginHubRow[]
+  orphan_dashboard_plugins?: unknown[]
+}
+
+/** 读插件一览（`/api/dashboard/plugins/hub`：agent 插件＋面板插件元数据）。 */
+export function getPlobiPluginHub(): Promise<PluginHubResponse> {
+  return window.plobiDesktop.api<PluginHubResponse>({
+    ...profileScoped(),
+    path: '/api/dashboard/plugins/hub'
+  })
+}
+
+/** 重新扫一遍插件目录（顶上那个刷新）。 */
+export function rescanPlobiPlugins(): Promise<{ ok?: boolean; count?: number }> {
+  return window.plobiDesktop.api<{ ok?: boolean; count?: number }>({
+    ...profileScoped(),
+    path: '/api/dashboard/plugins/rescan'
+  })
+}
+
+/** 从 git 仓库或本地包装一个第三方插件（装上即启用，与后端默认一致）。 */
+export function installPlobiPlugin(
+  identifier: string
+): Promise<{ ok?: boolean; name?: string; error?: string }> {
+  return window.plobiDesktop.api<{ ok?: boolean; name?: string; error?: string }>({
+    ...profileScoped(),
+    path: '/api/dashboard/agent-plugins/install',
+    method: 'POST',
+    body: { identifier, force: false, enable: true }
+  })
+}
+
+/** 打开／关掉一个插件（`plugins.enabled` 那两套集合落盘）。 */
+export function setPlobiPluginEnabled(
+  name: string,
+  enabled: boolean
+): Promise<{ ok?: boolean }> {
+  return window.plobiDesktop.api<{ ok?: boolean }>({
+    ...profileScoped(),
+    path: `/api/dashboard/agent-plugins/${encodeURIComponent(name)}/${enabled ? 'enable' : 'disable'}`,
+    method: 'POST'
+  })
+}
+
+/**
  * 用户**点头**（或撤销）一项能力 ⇒ 落盘。
  *
  * 这条调用就是「**用户点了一下**」的那一下 ⇒ 运行期追加能力**必须走它**（插件自己
@@ -958,7 +1070,7 @@ export function getToolsetsForAgent(agent: string): Promise<ToolsetInfo[]> {
 }
 
 /** 全局 mcp_servers 名单（唯一真源）。显式**不带** profile override——ambient
- *  scope 会跟着 $scopeAgent 走，进 L2 时可能指到 Agent 家（空壳），
+ *  scope 会跟着 $scopeAgent 走，进首席时可能指到 Agent 家（空壳），
  *  全局名单必须恒读顶层 config。`enabled: false` 是全局运行时闸（同 CLI）。 */
 export function getGlobalMcpServers(): Promise<Record<string, Record<string, unknown>>> {
   return window.plobiDesktop

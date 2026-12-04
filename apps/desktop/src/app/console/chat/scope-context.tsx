@@ -14,7 +14,7 @@
  *   keeping this module free of any send-side mock.
  * - `modelMenuContent` is the live model.options dropdown the status-bar /
  *   composer pill used to host; without it the pill falls back to the full
- *   picker dialog (the L1/L2 regression the QA caught).
+ *   picker dialog (the conductor/principal regression the QA caught).
  * - the attach surface (`composer` prop) is the controller's ONE
  *   `useComposerActions` instance, injected through here so the "+" menu items,
  *   image paste and Finder drops reach the base upload pipeline.

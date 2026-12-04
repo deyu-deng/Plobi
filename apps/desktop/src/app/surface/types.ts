@@ -18,7 +18,7 @@ export interface SurfaceDocPage extends SurfaceDocMeta {
  * 档案本体（`dossier.json`）里的一个阶段——进度条上的一个节点。
  *
  * 11-09 起档案从 md 退役为结构化记录（WP-DOSSIER-SHAPE）：目标／状况／阶段都在
- * 那一份里，屏上这张卡与喂给 L1 的现状摘要读的是**同一份数据**。
+ * 那一份里，屏上这张卡与喂给指挥的现状摘要读的是**同一份数据**。
  *
  * 11-19 起它同时是那份「粗节点」清单上的一条（WP-FIVE-DOSSIERS）：`due` ＝
  * 大概什么时候，`kind` ＝ 节点性质（里程碑／阶段／硬截止／重复）。

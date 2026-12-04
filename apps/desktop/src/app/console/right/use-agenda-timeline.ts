@@ -149,7 +149,7 @@ export async function refreshAgendaTimeline(): Promise<void> {
   await refresh()
 }
 
-/** L1 right rail should refetch as soon as a turn settles, not wait for the 8s poll. */
+/** 指挥 right rail should refetch as soon as a turn settles, not wait for the 8s poll. */
 export function shouldRefreshAgendaOnBusyChange(previousBusy: boolean, nextBusy: boolean): boolean {
   return previousBusy && !nextBusy
 }
@@ -331,7 +331,7 @@ export function useAgendaRailWeekCounts(dateKey: string, seedEvents: AgendaEvent
 
 /**
  * Poll/seed the agenda store only while the consumer is actually mounted as
- * the L1 right rail (WP-D). `enabled: false` (L2, legacy chat, full-pane
+ * the conductor right rail (WP-D). `enabled: false` (principal, legacy chat, full-pane
  * views) leaves the store untouched — no seed, no interval — so a non-secretary
  * route never keeps an 8s network loop alive.
  *

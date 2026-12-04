@@ -30,7 +30,7 @@ export function RailEventDetail({
 }: {
   event: AgendaEvent
   onBack: () => void
-  /** 点附件：调用方在当前右栏新开页签（L1 走预览页签，L2 走文件页签）。 */
+  /** 点附件：调用方在当前右栏新开页签（指挥走预览页签，首席走文件页签）。 */
   onOpenAttachment?: (attachment: AgendaAttachment) => void
 }) {
   const { t } = useI18n()

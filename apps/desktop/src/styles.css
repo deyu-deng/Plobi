@@ -2150,6 +2150,76 @@ code {
   overflow: hidden;
 }
 
+/* WP-TWO-CARDS 接缝：两卡之间不再留 1px 画布缝（gap 归零），
+   分隔线由**卡自身的 1px 边框**说话：紧贴主卡的那张侧卡放弃内侧描边，
+   主卡只在「侧卡在场」时放弃内侧圆角，否则两个圆角之间会各漏一个画布三角。
+   线始终属于主卡 ⇒ 焦点态侧卡收成 0 宽（data-pane-open='false'）时不会残留第二条线，
+   主卡自己四角也恢复圆润。颜色仍走 --dl-card-line（明暗主题各自取值），不新增硬编码色值。 */
+.shell-cards [data-pane-shell] {
+  gap: 0;
+}
+
+/* 左栏是坐在画布上的透明栏，不参与接缝：把它那 1px 让回来，别和卡粘成一片 */
+.shell-cards
+  [data-pane-shell]
+  > [data-pane-id='chat-sidebar'][data-pane-side='left']:not([data-pane-hover-reveal]) {
+  margin-right: var(--dl-shell-gap);
+}
+
+.shell-cards
+  [data-pane-shell]
+  > [data-pane-id='chat-sidebar'][data-pane-side='right']:not([data-pane-hover-reveal]) {
+  margin-left: var(--dl-shell-gap);
+}
+
+/* 侧卡（工作面卡 / 互换后的对话卡）：接缝侧圆角归零，那条线由**侧卡自己的内侧边框**画。
+   线画在侧卡身上而不是主卡身上，是因为外阴影永远画在元素自己的边框之下 ⇒
+   侧卡投在主卡上的阴影压不住这条线，明暗主题下都能看见。主卡同侧同时不描边，
+   两卡贴合处就只剩这 1px，不会凑成 2px 双线。 */
+.shell-cards [data-pane-shell] > [data-pane-id='file-browser'][data-pane-side='right'],
+.shell-cards [data-pane-shell] > [data-pane-id='chat-pane'][data-pane-side='right'] {
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+
+.shell-cards [data-pane-shell] > [data-pane-id='file-browser'][data-pane-side='left'],
+.shell-cards [data-pane-shell] > [data-pane-id='chat-pane'][data-pane-side='left'] {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+/* 侧卡被收成 0 宽（焦点态 disabled / 手动收起）时彻底不画边：0 宽的盒子只剩两条
+   1px 竖边，正是焦点态那条"多余的线"。此时接缝交回主卡自己的边框。 */
+.shell-cards [data-pane-shell] > [data-pane-id='file-browser'][data-pane-open='false'],
+.shell-cards [data-pane-shell] > [data-pane-id='chat-pane'][data-pane-open='false'] {
+  border-width: 0;
+  box-shadow: none;
+}
+
+/* 主卡：侧卡在场（open）时让出接缝侧 —— 不描边、圆角归零（线由侧卡画）。
+   侧卡收起 / 焦点态下 :has 不成立，主卡自动恢复四边完整、四角圆润。 */
+.shell-cards
+  [data-pane-shell]:has(> [data-pane-id='file-browser'][data-pane-side='right'][data-pane-open='true'])
+  > [data-pane-main='true'],
+.shell-cards
+  [data-pane-shell]:has(> [data-pane-id='chat-pane'][data-pane-side='right'][data-pane-open='true'])
+  > [data-pane-main='true'] {
+  border-right-width: 0;
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.shell-cards
+  [data-pane-shell]:has(> [data-pane-id='file-browser'][data-pane-side='left'][data-pane-open='true'])
+  > [data-pane-main='true'],
+.shell-cards
+  [data-pane-shell]:has(> [data-pane-id='chat-pane'][data-pane-side='left'][data-pane-open='true'])
+  > [data-pane-main='true'] {
+  border-left-width: 0;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+
 /* 右栏里的 aside 不再自己描边/内高光；顶栏留白也由卡本身让过（preview 那格是内联样式，只能 !important） */
 .shell-cards [data-pane-id='preview'] aside,
 .shell-cards [data-pane-id='agenda-timeline'] aside,
@@ -2219,22 +2289,26 @@ code {
   bottom: auto;
   width: 100%;
   max-width: none;
-  height: 26px;
+  /* 高度由里面那一格撑开：格子尺寸的唯一真源是 slot-registry 的 RAIL_STATUS_ITEM_FRAME
+     （= SLOT_SIZE_TOKENS.sm / SLOT_RADIUS_TOKENS.sm），这里不再写死 26px。 */
+  height: auto;
   z-index: auto;
 }
 
+/* 12-03：底栏一格＝宿主统一尺寸（28×28 / 圆角 6px，此前是 24×22 / 4px，与收起条那一枚
+   28×28 / 6px 并存、靠手工对齐）。变量由 statusbar-controls.tsx 从 TS 令牌注入。 */
 [data-slot='statusbar'][data-dock] [data-dock-item] {
   display: inline-flex;
-  width: 24px;
-  height: 22px;
-  min-width: 24px;
+  width: var(--rail-status-item-size, 28px);
+  height: var(--rail-status-item-size, 28px);
+  min-width: var(--rail-status-item-size, 28px);
   flex: 0 0 auto;
   align-items: center;
   justify-content: center;
   gap: 0;
   padding: 0;
   border: 0;
-  border-radius: 4px;
+  border-radius: var(--rail-status-item-radius, 6px);
   background: transparent;
   color: var(--theme-foreground, var(--dl-text-secondary, #525252));
   opacity: 0.72;

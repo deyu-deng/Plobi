@@ -14,7 +14,12 @@ import { describe, expect, it } from 'vitest'
 import { zh } from '@/i18n/zh'
 
 import { resolveSlotLabel } from '../shell/slot-labels'
-import { createSlotRegistry, jumpTargetsFor, type SlotContribution } from '../shell/slot-registry'
+import {
+  createSlotRegistry,
+  jumpTargetsFor,
+  type SlotContribution,
+  workspaceTabJumpTargetsFor
+} from '../shell/slot-registry'
 
 /** 插件往左栏上面那排加的一格（声明式：插件**不在界面上执行代码**）。 */
 const PLUGIN_TARGET: SlotContribution = {
@@ -44,7 +49,8 @@ describe('命令面板「跳到某一处」：清单由声明表说了算', () =
       'agenda',
       'cron',
       'command-center',
-      'settings',
+      // 宿主固定件改用 `system:` 前缀，避开与插件 id 撞名。
+      'system:settings',
       'starmap',
       'agents'
     ])
@@ -105,5 +111,83 @@ describe('命令面板「跳到某一处」：清单由声明表说了算', () =
 
     expect(skills?.action).toBe('nav.skills')
     expect(skills?.keywords).toContain('mcp')
+  })
+})
+
+/**
+ * 第二列「切到某一格**页签**」（用户 12-04）：同样从声明表派生。
+ *
+ * 与上一列的分工：那边是「跳到某一**页**」（得带 `route`），这边是「切到某一**格页签**」
+ * ——工作区那几枚是**面板**、没有 route，靠 `view` 落到插件自己的界面。命令面板把它翻成
+ * `tab-<target.id>` 一条动作，所以这里钉的就是那半截 id 的**唯一性**。
+ */
+function pluginTab(plugin: string, over: Partial<SlotContribution> = {}): SlotContribution {
+  return {
+    slotId: `workspace/tabs/${over.id ?? 'board'}`,
+    position: 'workspace',
+    region: 'tabs',
+    kind: 'entry-row',
+    id: 'board',
+    icon: 'plug',
+    label: `${plugin} 的板`,
+    view: `plugin:${plugin}`,
+    providedBy: plugin,
+    ...over
+  }
+}
+
+function tabTargets(contributions: SlotContribution[] = [], disabledPlugins: string[] = []) {
+  return workspaceTabJumpTargetsFor(createSlotRegistry({ contributions, disabledPlugins }))
+}
+
+describe('命令面板「切到某一格页签」：清单同样由声明表说了算', () => {
+  it('每一枚页签一条；顺序＝声明顺序；插件带来的那一枚自动出现', () => {
+    const targets = tabTargets([pluginTab('plobi-hello')])
+
+    // 宿主那六枚照旧（页签是面板、没有 route，所以**不在**「跳到某一处」那一列里）。
+    expect(targets.map(target => target.tabId)).toEqual([
+      'files',
+      'agenda',
+      'review',
+      'browser',
+      'terminal',
+      'notes',
+      'board'
+    ])
+    // 宿主那几枚 id 就是页签 id（`builtin` 不加后缀）。
+    expect(targets[0]?.id).toBe('files')
+    const mine = targets.find(target => target.tabId === 'board')
+
+    expect(mine?.id).toBe('board@plobi-hello')
+    expect(mine?.label).toBe('plobi-hello 的板')
+    // 搜索词是声明说了算：插件那一格搜得到自己那几样。
+    expect(mine?.keywords).toEqual(expect.arrayContaining(['tab', 'workspace', 'board', 'plobi-hello']))
+  })
+
+  it('**两个插件放同名页签时 id 不撞**（命令 id 靠 `@<providedBy>` 分开，不用硬编码插件名）', () => {
+    const targets = tabTargets([
+      pluginTab('plobi-hello', { slotId: 'workspace/tabs/hello-board' }),
+      pluginTab('disk-cleanup', { slotId: 'workspace/tabs/cleanup-board' })
+    ])
+
+    const mine = targets.filter(target => target.tabId === 'board')
+
+    // 两格页签**同名**（都叫 `board`，命令上看起来一模一样）——所以只能靠 `providedBy` 区分，
+    // 不能拿插件名去拼、也不能指望页签 id 自己错开。
+    expect(mine).toHaveLength(2)
+    expect(mine.map(target => target.providedBy)).toEqual(['plobi-hello', 'disk-cleanup'])
+    expect(mine.map(target => target.id)).toEqual(['board@plobi-hello', 'board@disk-cleanup'])
+    // 命令 id 是 `tab-<id>` ⇒ 一整列里没有重复的那一条。
+    const ids = targets.map(target => `tab-${target.id}`)
+
+    expect(new Set(ids).size).toBe(ids.length)
+  })
+
+  it('**关掉的插件那一格不在这一列里**（沿用 `disabledPlugins` 那一口径）', () => {
+    const targets = tabTargets([pluginTab('plobi-hello')], ['plobi-hello'])
+
+    expect(targets.map(target => target.tabId)).not.toContain('board')
+    // 宿主那六枚一个不少。
+    expect(targets.map(target => target.tabId)).toContain('files')
   })
 })

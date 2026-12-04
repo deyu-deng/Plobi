@@ -1,5 +1,5 @@
 /**
- * L1 console domain types.
+ * 指挥 console domain types.
  *
  * Shapes follow the hard-frozen public API contract in
  * `Docs/specs/console-ui.md` §5 (response envelope `{ ok, data }`) and
@@ -30,8 +30,8 @@ export const AGENT_STATUSES: readonly AgentStatus[] = [
 ]
 
 /**
- * §5 POST /api/agents — human-created L2 (配备).
- * L1 still must not auto-spawn except one agenda L2 (S2).
+ * §5 POST /api/agents — human-created principal (配备).
+ * conductor still must not auto-spawn except one agenda principal (S2).
  */
 export interface AgentCreateRequest {
   /** Registry id / default profile name, e.g. `plobi-code`. */
@@ -82,10 +82,10 @@ export interface AgentCreateRequest {
   color?: string
 }
 
-/** §5 GET /api/agents — one row per L2 worker. */
+/** §5 GET /api/agents — one row per principal worker. */
 export interface Agent {
   /**
-   * R-072：L1 的 `plobi_agent_ask` 问不问得到这一行（嘴的判据，不是点击的
+   * R-072：指挥的 `plobi_agent_ask` 问不问得到这一行（嘴的判据，不是点击的
    * 判据——日程秘书走 secretary_ask，所以 agenda 行 askable=false 却点得动）。
    * 左栏可不可点看 `navigable`，不看这个。
    */
@@ -100,21 +100,21 @@ export interface Agent {
    * 身份键 = 这一行的 `id`（名册 name）。
    *
    * 11-05 起（裁 178 乙案「名册行即身份」＋裁 180 单库 `sessions.agent_id`）：桌面进
-   * 一个 L2 要 resume 它自己那条会话，靠的是这个身份键随请求带下去（REST 走
+   * 一个首席要 resume 它自己那条会话，靠的是这个身份键随请求带下去（REST 走
    * `X-Plobi-Agent` 头／非 ASCII 退到 `?profile=`，WS 走 `session.create` 的
    * `profile` 参数），后端按名册行解析。
    *
    * ⚠️ 曾经还有一格 `profile`（家名／派生 slug）：后端 11-06 把它从响应里删掉了
-   * （`5fbafaa1`），桌面那几处读它的地方没跟着改 ⇒ 身份恒空 ⇒ 每个 L2 都开一张
+   * （`5fbafaa1`），桌面那几处读它的地方没跟着改 ⇒ 身份恒空 ⇒ 每个首席都开一张
    * 空草稿、从不 resume ⇒ 对话一换界面就消失（用户 11-10 23:02 报，
    * `WP-L2-MOUTH-RESUME`）。那一格**不再声明**——留一个恒空的字段就是下一次复发
    * 的入口。
    */
   id: string
   /**
-   * 名册 role（用户 11-05：L1 也进名册，和五类 L2 分开标、地位平等）。
+   * 名册 role（用户 11-05：指挥也进名册，和五类首席分开标、地位平等）。
    * `conductor` = 主界面本体那一行；`principal` = 智能体名单（五类 category 一律挂这一档）。
-   * 左栏名单只画 L2，能力页靠它认出「这一行是 L1 自己」，不再靠 profile 猜。
+   * 左栏名单只画首席，能力页靠它认出「这一行是指挥自己」，不再靠 profile 猜。
    */
   role?: string
   /**
@@ -157,7 +157,7 @@ export interface Agent {
   projectPaths?: string[]
   /**
    * 这个 Agent 现在手上真有活（后端按总账算：名下有一条没结束、且 5 分钟内
-   * 有消息的会话）。**跨家**的——所以 L1 视图里也能看见某个 L2 正在跑。
+   * 有消息的会话）。**跨家**的——所以指挥视图里也能看见某个首席正在跑。
    * 左栏据此在 Agent 行上转那条 `arc-border` 光条。
    */
   working?: boolean
@@ -187,7 +187,7 @@ export interface AgentOverview {
   todayCostUsd: number
   todayTokens: number
   /**
-   * R-013 (裁定 20): the folder this L2 agent is bound to (backend
+   * R-013 (裁定 20): the folder this principal agent is bound to (backend
    * `project_path`). Absent/empty for butler-type agents with no project —
    * the file tree must stay empty then, never inherit the previous cwd.
    */
@@ -212,7 +212,7 @@ export interface AgentTask {
   result: AgentTaskResult
 }
 
-/** §5 GET /api/agents/:id/subagents — an L3 child agent (spec §6 left rail). */
+/** §5 GET /api/agents/:id/subagents — an guest child agent (spec §6 left rail). */
 export interface AgentSubagent {
   id: string
   name: string
@@ -220,7 +220,7 @@ export interface AgentSubagent {
 }
 
 /**
- * §5 GET /api/agents/:id/outsourced — an external app the L2 delegates work
+ * §5 GET /api/agents/:id/outsourced — an external app the principal delegates work
  * to (spec §6 left rail). Clicking a session jumps to that app's conversation.
  */
 export interface OutsourcedApp {
@@ -240,7 +240,7 @@ export interface OutsourcedSession {
 }
 
 /**
- * §6 work log: clicking an L3 sub-agent opens its log. The endpoint is not in
+ * §6 work log: clicking an guest sub-agent opens its log. The endpoint is not in
  * §5 yet — see the [WAIT-BACKEND] note on `getAgentSubagentLog`.
  */
 export interface AgentSubagentLog {
@@ -285,9 +285,9 @@ export interface Artifact {
 }
 
 /**
- * L2 model name for mock data. Single source of truth so the model name
+ * 首席 model name for mock data. Single source of truth so the model name
  * is not duplicated across mock data + test fixtures. ADR-0011 specifies
- * L2 uses "便宜模型或 bezel 聚合额度"; the actual default is in backend
+ * 首席 uses "便宜模型或 bezel 聚合额度"; the actual default is in backend
  * config, this constant only governs mock/test data.
  */
 export const MOCK_L2_MODEL = 'deepseek/deepseek-chat'

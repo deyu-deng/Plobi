@@ -1,5 +1,5 @@
 /**
- * Agenda timeline (U3, spec §3.3) — the L1 right rail's day view (R-009 / R-020 / R-031.1).
+ * Agenda timeline (U3, spec §3.3) — the conductor right rail's day view (R-009 / R-020 / R-031.1).
  *
  * Rendered as a **vertical day axis**: hour ticks from 08:00 to 23:00 (widened
  * when the day holds anything outside that window). Each block sits between

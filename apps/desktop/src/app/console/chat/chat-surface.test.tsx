@@ -49,21 +49,21 @@ describe('ChatSurface (spec §3.6: one conversation component)', () => {
     setGatewayState('idle')
   })
 
-  it('renders one transcript + composer for the L1 scope', () => {
+  it('renders one transcript + composer for the conductor scope', () => {
     renderSurface(<ChatSurface scope={L1_SCOPE} />)
 
     expect(screen.getByTestId('thread')).toBeTruthy()
     expect(screen.getByRole('textbox', { name: 'Message' })).toBeTruthy()
   })
 
-  it('renders the SAME surface for an L2 scope, only the copy differs', () => {
+  it('renders the SAME surface for an principal scope, only the copy differs', () => {
     renderSurface(<ChatSurface scope={agentScope('x')} />)
 
     expect(screen.getByTestId('thread')).toBeTruthy()
     expect(screen.getByRole('textbox', { name: 'Message' })).toBeTruthy()
   })
 
-  it('forwards a real submit through the injected submit prop (L1)', async () => {
+  it('forwards a real submit through the injected submit prop (指挥)', async () => {
     const submit = vi.fn().mockResolvedValue(true)
 
     renderSurface(<ChatSurface scope={L1_SCOPE} submit={submit} />)
@@ -97,7 +97,7 @@ describe('ChatSurface (spec §3.6: one conversation component)', () => {
     )
   })
 
-  it('exposes an accessible Send control once the L2 composer has text', async () => {
+  it('exposes an accessible Send control once the principal composer has text', async () => {
     renderSurface(<ChatSurface scope={agentScope('simulation')} />)
 
     const editor = screen.getByRole('textbox', { name: 'Message' })
@@ -107,7 +107,7 @@ describe('ChatSurface (spec §3.6: one conversation component)', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Send' })).toBeTruthy())
   })
 
-  it('forwards a real submit through the injected submit prop (L2 workbench)', async () => {
+  it('forwards a real submit through the injected submit prop (首席 workbench)', async () => {
     const submit = vi.fn().mockResolvedValue(true)
 
     renderSurface(<ChatSurface scope={agentScope('x')} submit={submit} />)

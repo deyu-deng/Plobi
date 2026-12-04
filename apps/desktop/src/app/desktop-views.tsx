@@ -12,7 +12,7 @@ import type { CardEdgeControls } from './shell/card-edge-controls'
 import { ChatTopBar } from './shell/chat-top-bar'
 
 /**
- * Secretary (L1) center pane. Mounted by DesktopController on the catch-all
+ * Secretary (指挥) center pane. Mounted by DesktopController on the catch-all
  * route. Redirects home when no chat scope is bound (open full board bounce).
  */
 export function SecretaryCenterPane({
@@ -79,7 +79,7 @@ export function SecretaryCenterPane({
 }
 
 /** WP-E: `/sessions/:sessionId` (legacy deep link) — the session route itself is
- *  gone, so land on the L1 shell instead of a dead session hop. */
+ *  gone, so land on the conductor shell instead of a dead session hop. */
 export function LegacySessionRedirect() {
   return <Navigate replace to={HOME_ROUTE} />
 }

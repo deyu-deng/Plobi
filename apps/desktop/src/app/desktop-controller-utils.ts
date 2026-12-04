@@ -6,7 +6,7 @@ import { normalizeProfileKey } from '@/store/scope'
 import type { ShellLevel } from './routes'
 
 /**
- * L2 那一行在名册里的样子（`console/types.ts::Agent` 的一个子集）。
+ * 首席那一行在名册里的样子（`console/types.ts::Agent` 的一个子集）。
  *
  * 身份键取名册 name（名册行即身份，裁定 178 乙案＋裁定 180 单库 `sessions.agent_id`
  * ＋`WP-AGENT-SINGLE-GATEWAY` §3.4「身份是请求属性」）。
@@ -18,7 +18,7 @@ export interface L2RosterRow {
 }
 
 /**
- * L2 的身份键：**名册那一行的 name**。
+ * 首席的身份键：**名册那一行的 name**。
  *
  * 2026-11-05 起（裁 178 乙案「名册行即身份」＋裁 180「单库 ＋ `sessions.agent_id`
  * ＝名册 name」＋SINGLE-GATEWAY §3.4「身份是请求属性，不是进程属性」）：桌面把它随
@@ -26,7 +26,7 @@ export interface L2RosterRow {
  * `session.create` 的 `profile` 参数），后端按名册行解析，落到 `sessions.agent_id`。
  *
  * ⚠️ **不许再从名册响应里那一格 `profile` 取身份**：它 11-06 已经被
- * `5fbafaa1`（`WP-PROFILE-CANCEL`）从响应里删掉了 ⇒ 取到的是恒空串 ⇒ 每个 L2 都
+ * `5fbafaa1`（`WP-PROFILE-CANCEL`）从响应里删掉了 ⇒ 取到的是恒空串 ⇒ 每个首席都
  * 落进「数据条目」分支、永远开一张空草稿、**从不 resume** ⇒ 对话一换界面就消失
  * （用户 11-10 23:02 报）。派生 slug 与其翻译表在 2026-11-16 已经整层删除——
  * 名册行自己的 `id`（= `<role>-<name>` 门牌）就是那个身份键，桌面不必再算别的。
@@ -76,7 +76,7 @@ export function profileListHasMaster(profiles: Array<{ name: string }>): boolean
 }
 
 /**
- * L1 may point the live gateway at `master` only when that profile exists
+ * 指挥 may point the live gateway at `master` only when that profile exists
  * (ARCH-RULINGS 2026-09-04 裁定 6). Missing `master` must leave the current
  * profile and socket alone — never `ensureGatewayProfile('master')`.
  */
@@ -93,7 +93,7 @@ export async function bindL1GatewayIfMasterExists(options: {
   return 'bound-master'
 }
 
-/** Match an L2 overview session id against the desktop's known session list (N3). */
+/** Match an principal overview session id against the desktop's known session list (N3). */
 export function findKnownOverviewSession<T extends { id: string; _lineage_root_id?: null | string }>(
   sessions: T[],
   sessionId: string
@@ -108,10 +108,10 @@ export function findKnownOverviewSession<T extends { id: string; _lineage_root_i
 }
 
 /**
- * Latest non-lineage session owned by one agent (L1 bind after 裁定 6).
+ * Latest non-lineage session owned by one agent (指挥 bind after 裁定 6).
  * Prefers tip sessions (`!_lineage_root_id`); falls back to any row on that owner.
  *
- * 2026-11-05 起归属键是行级 `agent_id`（名册 name，L1＝空串），比较前两侧都过
+ * 2026-11-05 起归属键是行级 `agent_id`（名册 name，指挥＝空串），比较前两侧都过
  * {@link normalizeAgentKey}（空串折成 `default`）——传进来的仍是调用方那份
  * 作用域键（`default` / 名册 name），只是不再读 `profile` 标签。
  */
@@ -174,7 +174,7 @@ export function writeL1MainSessionId(profile: string, id: null | string): void {
 }
 
 /**
- * 「重新开始」 retires the transcript this profile's mouth points at. Every L1
+ * 「重新开始」 retires the transcript this profile's mouth points at. Every conductor
  * bind prefers the remembered mainline over "latest" (`pickL1MainSession`), so
  * leaving it set hands the retired conversation back on the next re-bind. The
  * next message re-seeds it from the session it creates.
@@ -201,10 +201,10 @@ export function restartsMouthInPlace(level: null | ShellLevel): boolean {
  *
  * `$newChatProfile` 是「用户显式选定的去向」（侧栏点 profile / `+` 新建），
  * 语义上属于**那一屏**的意图。而它唯一的自动清空点一直只有 New Session 快捷键
- * ——于是「从侧栏进过一次 L2」之后它就永久黏着那个 profile；回 L1 只换网关
+ * ——于是「从侧栏进过一次首席」之后它就永久黏着那个 profile；回指挥只换网关
  * （`$scopeAgent`）不碰它，下一次 `createBackendSessionForSend` 取
- * `$newChatProfile ?? $scopeAgent` 就取到上一个 Agent ⇒ 会话 `agent_id`＝L2 名、
- * `cwd`＝那个项目、人设也是它，而 L1 侧栏按 L1 格（`agent_id` 空串）永远捞不到
+ * `$newChatProfile ?? $scopeAgent` 就取到上一个 Agent ⇒ 会话 `agent_id`＝首席名、
+ * `cwd`＝那个项目、人设也是它，而指挥侧栏按指挥格（`agent_id` 空串）永远捞不到
  * ⇒ 每次都 `prepareFreshDraftInPlace()`，读作「对话被清空」（2026-12-01 用户报）。
  *
  * 纯谓词，好让「换屏要丢掉显式意图」这条**跨屏状态机**能脱离 2499 行的装配组件
@@ -218,7 +218,7 @@ export function l1ForgetsNewChatProfile(level: null | ShellLevel): boolean {
  * Never use description / model as identity.
  *
  * 2026-11-15：这里原来装着一张内置角色短名表（`agenda` / `agenda-secretary` /
- * `secretary-agenda` → 「日程秘书」）。产品不再替用户预设任何 L2，日程只是名册上
+ * `secretary-agenda` → 「日程秘书」）。产品不再替用户预设任何首席，日程只是名册上
  * category=butler 的一行，短名该由那行的 display_name / name 决定——硬编码别名会
  * 让用户自己的行顶着别人的名字（镜像 `plobi/console/router.py` `_AGENT_SHORT_NAMES`，
  * 那边同样已清空）。
@@ -239,7 +239,7 @@ export function secretaryShortName(agentId: string, fallbackName?: string): stri
 }
 
 /**
- * Shell identity copy (裁定 16): L1 = 总秘书, L2 = short name.
+ * Shell identity copy (裁定 16): 指挥 = 总秘书, 首席 = short name.
  * Derived only from ShellLevel (+ optional agent list). Model / profile / session
  * title must not change this string.
  */
@@ -257,7 +257,7 @@ export function secretaryShellLabel(
   return chiefSecretary
 }
 
-/** Prefer the remembered L1 mainline; otherwise the latest tip on that profile. */
+/** Prefer the remembered conductor mainline; otherwise the latest tip on that profile. */
 export function pickL1MainSession<
   T extends { id: string; agent_id?: null | string; _lineage_root_id?: null | string; started_at?: null | number }
 >(sessions: T[], profile: string, rememberedId?: null | string): T | undefined {
@@ -278,11 +278,11 @@ export function pickL1MainSession<
 }
 
 /**
- * Every L1-home local session except the kept mainline. Cron / messaging /
+ * Every conductor-home local session except the kept mainline. Cron / messaging /
  * subagent / agent-owned threads are left alone — those are not "bypass chats".
  * Without a mainline to keep, nothing counts as a bypass: see the guard below.
  *
- * 2026-11-05：L1 判据从「`profile` 标签等于 L1 那份家」改成 **`agent_id` 为空串**
+ * 2026-11-05：指挥判据从「`profile` 标签等于指挥那份家」改成 **`agent_id` 为空串**
  * （schema 约定，缺口 B）。这一条同时替掉了旧的 `agentProfiles` 白名单兜底——
  * 归属非空就一定是某个 Agent 的会话，不必再拿家名集合去比。
  */
@@ -292,14 +292,14 @@ export function collectL1BypassSessionIds(
     /** 名册里存在的 Agent 名。归属非空的行本就跳过，留着只为调用方语义自证。 */
     agentNames?: Iterable<string>
     keepId?: null | string
-    /** 这次要扫的是哪一份 L1（`default`）。判据已不看它，仅供调用方自证。 */
+    /** 这次要扫的是哪一份指挥（`default`）。判据已不看它，仅供调用方自证。 */
     profile?: string
   }
 ): string[] {
   const keep = (options.keepId || '').trim()
 
   // Returning every sibling when `keep` is empty is what ate a 63-message
-  // transcript on 2026-10-07 (R-078): the sweep ran while L1 was still a fresh
+  // transcript on 2026-10-07 (R-078): the sweep ran while conductor was still a fresh
   // draft, so there was no mainline and the whole profile went with it.
   if (!keep) {
     return []
@@ -312,7 +312,7 @@ export function collectL1BypassSessionIds(
       continue
     }
 
-    // L1 判据：归属键为空串。非空＝那个 Agent 的会话，归它折叠，永不当旁路清掉。
+    // 指挥判据：归属键为空串。非空＝那个 Agent 的会话，归它折叠，永不当旁路清掉。
     if (sessionAgentId(session)) {
       continue
     }
@@ -324,12 +324,12 @@ export function collectL1BypassSessionIds(
 }
 
 /**
- * Archive the L1 bypass sessions — never delete them. Session lists default to
+ * Archive the conductor bypass sessions — never delete them. Session lists default to
  * `archived=exclude`, so the rail still shows one mouth while the transcripts stay
- * in the DB (裁定 6 / R-078: 会话是 L1 的短时记忆，不许清空).
+ * in the DB (裁定 6 / R-078: 会话是指挥的短时记忆，不许清空).
  *
  * Failures are collected, not thrown: a session that did not archive stays visible,
- * which is the safe direction, and the next L1 entry retries it.
+ * which is the safe direction, and the next conductor entry retries it.
  */
 export async function archiveL1BypassSessions(
   ids: ReadonlyArray<string>,
@@ -351,12 +351,12 @@ export async function archiveL1BypassSessions(
 }
 
 /**
- * Profile to bind when L1 returns without a `master` profile (裁定 6).
+ * Profile to bind when conductor returns without a `master` profile (裁定 6).
  *
- * After an L2 visit the live gateway is often still on the agent profile. If we
- * "stay" there, `pickL1MainSession` resumes the L2 transcript under L1 chrome
- * (返回总秘书 → center still looks like the agent). Prefer a remembered L1
- * home; never treat a known agent profile as L1 home.
+ * After an principal visit the live gateway is often still on the agent profile. If we
+ * "stay" there, `pickL1MainSession` resumes the principal transcript under conductor chrome
+ * (返回总秘书 → center still looks like the agent). Prefer a remembered conductor
+ * home; never treat a known agent profile as conductor home.
  */
 export function resolveL1HomeProfile(options: {
   activeProfile?: null | string

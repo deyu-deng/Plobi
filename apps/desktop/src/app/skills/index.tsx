@@ -254,7 +254,7 @@ export function SkillsView({
   }, [search])
 
   const consoleAgents = useStore($consoleAgents)
-  // L1 那一行不在左栏名单里（用户 11-05：名册分开标、地位平等），能力页要按 id
+  // 指挥那一行不在左栏名单里（用户 11-05：名册分开标、地位平等），能力页要按 id
   // 把它的名字认出来，所以单独取一份。
   const l1Agent = useStore($consoleL1Agent)
 

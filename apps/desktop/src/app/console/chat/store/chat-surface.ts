@@ -1,7 +1,7 @@
 /**
  * Console agenda-propose helper (spec §3.6 shared pending-event card).
  *
- * The console's L1/L2 conversation no longer lives in a console-local store:
+ * The console's conductor/principal conversation no longer lives in a console-local store:
  * per ARCH-RULINGS 2026-09-02 the center reuses the base session store + gateway
  * path (the same `$messages` / `submitText` the full-screen chat uses), so there
  * is no scope-keyed message map, no `sendChat`, and no mock transport here.
@@ -20,7 +20,7 @@ export const AGENDA_PROPOSE_TOOL = 'agenda_propose'
 /**
  * Build the pending-event card message part (spec §3.6). The card is a SHARED
  * message-card type dispatched by the base `message-parts.tsx` from the tool
- * call part — the single `ChatSurface` renders it identically for L1 and L2.
+ * call part — the single `ChatSurface` renders it identically for conductor and principal.
  */
 export function proposePart(event: AgendaEvent): ChatMessagePart {
   // `AgendaEvent` is a concrete interface, not a JSON index-signature record,

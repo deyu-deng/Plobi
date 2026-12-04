@@ -13,7 +13,7 @@ import { L1_SCOPE } from './scope'
 import { ScopeChatContext, type ScopeComposerActions } from './scope-context'
 
 /**
- * Guards the L1/L2 attach surface. The composer's "+" button is gated only on
+ * Guards the conductor/principal attach surface. The composer's "+" button is gated only on
  * `state.tools.enabled` (`chat/composer/context-menu.tsx:54`), which the console
  * hardcodes true — but EVERY item inside it is gated on its own callback
  * (`:67-82`), and a pasted image is only attached when `onAttachImageBlob` is

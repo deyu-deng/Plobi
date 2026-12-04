@@ -30,7 +30,7 @@ export interface TerminalEntry {
    *  background process (`terminal(background=true)`), keyed by `procId`. */
   kind: 'user' | 'agent'
   procId?: string
-  /** Owning Agent scope (`'l1'` or an L2 roster id). Plobi has no "session"
+  /** Owning Agent scope (`'l1'` or an principal roster id). Plobi has no "session"
    *  concept — one Agent is one mouth — so the tab strip is partitioned by
    *  Agent, not by conversation: every tab belongs to exactly one mouth, and
    *  switching Agents swaps the strip while all PTYs stay alive. */
@@ -72,7 +72,7 @@ function sanitizePersistedTerminal(value: unknown): PersistedTerminalEntry | nul
   const cwd = typeof record.cwd === 'string' ? record.cwd : ''
   const reviveBuffer = typeof record.reviveBuffer === 'string' ? record.reviveBuffer : undefined
   // Archives written before tabs were partitioned by Agent carry no scope —
-  // they all belonged to the L1 window, so fold them there instead of dropping.
+  // they all belonged to the conductor window, so fold them there instead of dropping.
   const scope = typeof record.scope === 'string' && record.scope.trim() ? record.scope.trim() : L1_SCOPE
 
   if (!id) {

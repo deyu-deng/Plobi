@@ -12,7 +12,7 @@ import type { ModelOptionProvider } from '@/types/plobi'
 /**
  * 专家卡片底部那条模型选择（用户 11-04）。
  *
- * 「专家的也应该有模型选择框。可以使用和 L2 Agent 不同的模型」——所以这条挂在
+ * 「专家的也应该有模型选择框。可以使用和首席 Agent 不同的模型」——所以这条挂在
  * **角色**上，不是挂在某一次会话上：选完存进 `virtuosos/roles.json`，这个角色以后
  * 每次出场都用它。清空就是回到继承父 Agent（与普通子代理同一条默认）。
  *
@@ -40,7 +40,7 @@ export function VirtuosoModelBar({ role }: { role: string }) {
 
       setModel(row?.model ?? null)
     } catch {
-      // 读不到就当没配：显示「跟随 L2」，不让这一条把卡片打红。
+      // 读不到就当没配：显示「跟随首席」，不让这一条把卡片打红。
       setModel(null)
     }
   }, [role])

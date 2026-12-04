@@ -2,8 +2,8 @@
  * ChatSurface scope — the ONLY thing that differs between the two places the
  * console shell renders a conversation (spec §3.6: one Shell, one ChatSurface).
  *
- * - S1 center, the L1 secretary  → `{ kind: 'l1' }`
- * - S2 center, an L2 workbench   → `{ kind: 'agent', id }`
+ * - S1 center, the conductor secretary  → `{ kind: 'l1' }`
+ * - S2 center, an principal workbench   → `{ kind: 'agent', id }`
  *
  * One scope value plays two roles, so they can never drift apart:
  * - store key   via `chatScopeKey` (conversations never cross-contaminate)

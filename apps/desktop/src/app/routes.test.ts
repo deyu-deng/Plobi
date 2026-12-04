@@ -21,7 +21,7 @@ import {
 } from './routes'
 
 // U6 (spec §3.5): the S1 three-column console is the cold-start landing and
-// the old chat home became the L2 workbench at `/agent/:id`. These assertions
+// the old chat home became the principal workbench at `/agent/:id`. These assertions
 // pin that inversion so a future route edit cannot silently flip it back.
 describe('routes (U6 landing inversion)', () => {
   it('lands on the console at /', () => {
@@ -33,7 +33,7 @@ describe('routes (U6 landing inversion)', () => {
     expect(appViewForPath(CONSOLE_ROUTE)).toBe('console')
   })
 
-  it('routes /agent/:id to the L2 workbench', () => {
+  it('routes /agent/:id to the principal workbench', () => {
     expect(appViewForPath('/agent/agenda-secretary')).toBe('agent')
     expect(isAgentRoute('/agent/agenda-secretary')).toBe(true)
     expect(agentRouteId('/agent/agenda-secretary')).toBe('agenda-secretary')
@@ -55,7 +55,7 @@ describe('routes (U6 landing inversion)', () => {
   it('parses session deep links but does not enable the legacy chat shell view', () => {
     expect(routeSessionId('/sess-123')).toBe('sess-123')
     // WP-E: reporting `chat` here re-enabled the preview rail on an empty
-    // center (Navigate→L1), causing a full-bleed markdown flash.
+    // center (Navigate→指挥), causing a full-bleed markdown flash.
     expect(appViewForPath('/sess-123')).toBe('console')
   })
 
@@ -102,7 +102,7 @@ describe('routes (U6 landing inversion)', () => {
     expect(isShellPageView('console')).toBe(false)
   })
 
-  it('does not sync session URLs on L1/L2 secretary shells (WP-E)', () => {
+  it('does not sync session URLs on conductor/principal secretary shells (WP-E)', () => {
     expect(shouldSyncSessionUrl('/')).toBe(false)
     expect(shouldSyncSessionUrl('/agent/simulation')).toBe(false)
     expect(shouldSyncSessionUrl('/new')).toBe(true)
@@ -113,16 +113,16 @@ describe('routes (U6 landing inversion)', () => {
 })
 
 // 裁定 40 (WP-L1-CHROME): the chief secretary is not a labourer — no git
-// branch/worktree strip above its mouth. The project L2 workbench keeps it, and
+// branch/worktree strip above its mouth. The project principal workbench keeps it, and
 // so does the original session chat.
 describe('showsComposerCodingRow (WP-L1-CHROME, 裁定 40)', () => {
-  it('hides the coding strip on L1 (总秘书)', () => {
+  it('hides the coding strip on conductor (总秘书)', () => {
     expect(showsComposerCodingRow(shellLevelForPath('/'))).toBe(false)
     expect(showsComposerCodingRow(shellLevelForPath('/console'))).toBe(false)
     expect(showsComposerCodingRow('l1')).toBe(false)
   })
 
-  it('keeps it on an L2 project workbench', () => {
+  it('keeps it on an principal project workbench', () => {
     expect(showsComposerCodingRow(shellLevelForPath('/agent/agenda'))).toBe(true)
     expect(showsComposerCodingRow({ l2: 'agenda' })).toBe(true)
   })

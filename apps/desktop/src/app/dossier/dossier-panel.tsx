@@ -24,7 +24,7 @@ import { DossierStageBar } from './dossier-stage-bar'
  * 全在 `app/shell/monitor-region.tsx`，入口在 `monitor-entry-button.tsx`。
  *
  * **卡里四段**（用户 11-09 定的，自上而下）：
- *   ① 项目当前状况：一段话（与「记忆系统喂给 L1 的各 L2 现状摘要」**同一份数据**）
+ *   ① 项目当前状况：一段话（与「记忆系统喂给指挥的各首席现状摘要」**同一份数据**）
  *   ② 目标：进度条右上角一枚矢量图标，hover 出目标详情
  *   ③ 阶段进度条：一个节点 ＝ 一个阶段，hover 出该阶段详情
  *   ④ 进度视窗：按日期切换的每日清单（人和 Agent 都能标完成）
@@ -127,7 +127,7 @@ export function DossierFace({ agentId }: { agentId: string }) {
 
   return (
     <>
-      {/* ① 项目当前状况：一段话（与喂给 L1 的那份摘要是同一份数据） */}
+      {/* ① 项目当前状况：一段话（与喂给指挥的那份摘要是同一份数据） */}
       <div className="rounded-lg bg-(--ui-control-hover-background)/45 px-2.5 py-2">
         <div className="flex items-center gap-1.5 text-xs text-(--ui-text-tertiary)">
           <MonitorIcon>

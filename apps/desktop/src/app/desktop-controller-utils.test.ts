@@ -81,7 +81,7 @@ describe('bindL1GatewayIfMasterExists (WP-G3 / 裁定 6)', () => {
   })
 })
 
-describe('findLatestSessionForProfile (P0-1 L1 bind)', () => {
+describe('findLatestSessionForProfile (P0-1 指挥 bind)', () => {
   it('prefers tip sessions on the profile, newest first', () => {
     const rows = [
       { id: 'old', agent_id: '', started_at: 1 },
@@ -107,7 +107,7 @@ describe('findLatestSessionForProfile (P0-1 L1 bind)', () => {
 })
 
 describe('secretaryShellLabel (WP-G8 / 裁定 13+16)', () => {
-  it('labels L1 as the chief secretary', () => {
+  it('labels conductor as the chief secretary', () => {
     expect(secretaryShellLabel('l1', '总秘书')).toBe('总秘书')
   })
 
@@ -116,7 +116,7 @@ describe('secretaryShellLabel (WP-G8 / 裁定 13+16)', () => {
     expect(secretaryShellLabel({ l2: 'agenda' }, '总秘书')).toBe('agenda')
   })
 
-  it('never falls back to 总秘书 on an L2 route', () => {
+  it('never falls back to 总秘书 on an principal route', () => {
     expect(secretaryShellLabel({ l2: 'custom-l2' }, '总秘书')).toBe('custom-l2')
   })
 
@@ -218,7 +218,7 @@ describe('pickL1Mouth (one mouth, always the newest real conversation)', () => {
   })
 })
 
-// 裁定 69 「重新开始」: the L1 bind reads exactly
+// 裁定 69 「重新开始」: the conductor bind reads exactly
 // `pickL1MainSession(sessions, profile, readL1MainSessionId(profile))`, so the
 // pointer is the only thing that pins the mouth to a transcript. A reset that
 // leaves it set hands the retired conversation straight back.
@@ -268,10 +268,10 @@ describe('restartsMouthInPlace (restart this mouth)', () => {
   })
 })
 
-describe('resolveL1HomeProfile (L2→L1 center stale)', () => {
+describe('resolveL1HomeProfile (首席→指挥 center stale)', () => {
   const agents = ['agenda', 'l2-agenda', 'simulation']
 
-  it('keeps a remembered default home after an L2 agent profile is active', () => {
+  it('keeps a remembered default home after an principal agent profile is active', () => {
     expect(
       resolveL1HomeProfile({
         activeProfile: 'agenda',
@@ -304,7 +304,7 @@ describe('resolveL1HomeProfile (L2→L1 center stale)', () => {
 
 describe('collectL1BypassSessionIds', () => {
   it('keeps the mainline and drops other sessions whose agent_id is empty', () => {
-    // 2026-11-05：判据是 `agent_id` 空串（L1 无主行），不再是 `profile` 标签。
+    // 2026-11-05：判据是 `agent_id` 空串（指挥无主行），不再是 `profile` 标签。
     const rows = [
       { agent_id: '', id: 'main' },
       { agent_id: '', id: 'old' },
@@ -320,9 +320,9 @@ describe('collectL1BypassSessionIds', () => {
     ).toEqual(['old'])
   })
 
-  it('never treats a roster-less owner as L1 (orphan rows stay put)', () => {
+  it('never treats a roster-less owner as conductor (orphan rows stay put)', () => {
     // 孤儿归属（agent_id 非空但名册查不到）依旧归那个 Agent 折叠，绝不进旁路清单——
-    // 否则一次 L1 入口就会把别人家的对话归档掉。
+    // 否则一次指挥入口就会把别人家的对话归档掉。
     const rows = [
       { agent_id: '', id: 'main' },
       { agent_id: 'ghost-owner', id: 'orphan' }
@@ -379,10 +379,10 @@ describe('archiveL1BypassSessions', () => {
 })
 
 /**
- * WP-L2-MOUTH-RESUME：L2 的身份键与「不可点」判据。
+ * WP-L2-MOUTH-RESUME：首席 的身份键与「不可点」判据。
  *
  * 钉的是**回归**：`5fbafaa1`（`WP-PROFILE-CANCEL`，11-06 21:07）把名册响应里那一格
- * `profile` 删掉了，桌面总控那三处读它的地方没跟着改 ⇒ 身份取到恒空串 ⇒ 每个 L2
+ * `profile` 删掉了，桌面总控那三处读它的地方没跟着改 ⇒ 身份取到恒空串 ⇒ 每个首席
  * 都落进「数据条目」分支、永远开一张空草稿、**从不 resume** ⇒ 对话一换界面就消失
  * （用户 11-10 23:02 报）。
  */
@@ -420,7 +420,7 @@ describe('l1ForgetsNewChatProfile', () => {
     expect(l1ForgetsNewChatProfile(shellLevelForPath('/'))).toBe(true)
     expect(l1ForgetsNewChatProfile(shellLevelForPath('/console'))).toBe(true)
   })
-  it('还在 L2 ⇒ 别动用户显式选的那一屏的意图', () => {
+  it('还在首席 ⇒ 别动用户显式选的那一屏的意图', () => {
     expect(l1ForgetsNewChatProfile(shellLevelForPath('/agent/resonote'))).toBe(false)
   })
   it('裸聊（没有首席身份的那条路由）⇒ 不归这段管', () => {

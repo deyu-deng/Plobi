@@ -28,11 +28,77 @@ import { PluginFrame } from './shell/plugin-frame'
  * 出来，浮层页与页签共用）——那是壳级的一刀，见 `Docs/specs/shell-slots.md`。
  * 这一层先把"view → 组件"的对应表立起来，插件自己带前端组件时往同一张表里注册就行。
  */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
+// 这些组件各自带自己的 props，壳只能把它们当"任意组件"装，类型不做约束。
 export type ViewRenderer = ComponentType<any>
 
-/** 插件自己的界面那个 view 的前缀（``plugin:<插件目录名>``）。 */
+/** 插件自己的界面那个 view 的前缀（``plugin:<插件目录名>[/<入口>]``）。 */
 export const PLUGIN_VIEW_PREFIX = 'plugin:'
+
+/**
+ * 一个 ``plugin:`` view 解析出来的落点（**目录名 + 相对入口**）。
+ *
+ * ``entry`` 省略 ⇒ 交给 `PluginFrame` 自己的默认值（`index.html`），这里**不重复写**
+ * 一遍入口名：入口默认名与 UI 子目录名都只有一个真值来源——`app/shell/plugin-frame.tsx`
+ * 的 `entry = 'index.html'` 与 `electron/plugin-protocol.ts` 的 `PLUGIN_UI_SUBDIR`。
+ */
+export interface PluginViewTarget {
+  /** 插件目录名（**单段**：协议那侧 `findPluginUiRoot` 不认带斜杠的目录名）。 */
+  dir: string
+  /** 相对 `ui/` 的入口文件（可多段，如 `panels/board.html`）；省略＝默认入口。 */
+  entry?: string
+}
+
+/**
+ * 把 ``plugin:<目录>[/<入口>]`` 解析成落点（不是这个形状就返回 `null`）。
+ *
+ * 真值表（与后端 `workspace_tab_view_problem` 同一套规矩，前端再拦一道是因为
+ * 声明可能来自用户手写的 manifest，不能只信后端那一遍）：
+ *
+ * | view | 结果 |
+ * | --- | --- |
+ * | `plugin:hello` | `{ dir: 'hello' }`（入口取默认 `index.html`） |
+ * | `plugin:hello/index.html` | `{ dir: 'hello', entry: 'index.html' }` |
+ * | `plugin:hello/panels/board.html` | `{ dir: 'hello', entry: 'panels/board.html' }` |
+ * | `plugin:` / `plugin:/x` / `plugin:hello/` | `null`（目录名或路径段为空） |
+ * | `plugin:../x` / `plugin:hello/../y` | `null`（跑出插件目录） |
+ * | `plugin:hello\\x` | `null`（反斜杠） |
+ * | `plugin:hello/a b.html` | `null`（空格） |
+ * | `plugin:hello#/board` | `null`（**没有 `#` 路由**，见下） |
+ * | 非 `plugin:` 开头 | `null`（那是宿主 view 名，走 `VIEW_RENDERERS`） |
+ *
+ * **`plugin:` 与 `plugin:#路由` 的取舍**：只有前者。URL 里 `#` 之后的那一段**永远
+ * 到不了** `plobi-plugin://` 的 handler（`request.url` 的 path 不含 hash，Chromium
+ * 也不把它发给自定义 scheme 的 handler），所以 `plugin:hello#/board` 既指不到文件、
+ * 又给不出任何信息——插件要做页内路由，自己在 `ui/` 里用 hash/history 解决，宿主这一层
+ * 只认"哪个文件"。
+ */
+export function parsePluginView(view: string): PluginViewTarget | null {
+  if (!view.startsWith(PLUGIN_VIEW_PREFIX)) {
+    return null
+  }
+
+  const rest = view.slice(PLUGIN_VIEW_PREFIX.length).trim()
+
+  if (!rest || rest.includes('..') || rest.includes('\\') || rest.includes('#')) {
+    return null
+  }
+
+  if (/\s/.test(rest)) {
+    return null
+  }
+
+  const [dir, ...entrySegments] = rest.split('/')
+
+  if (!dir || dir === '.') {
+    return null
+  }
+
+  if (entrySegments.some(segment => !segment || segment === '.' || segment === '..')) {
+    return null
+  }
+
+  return entrySegments.length > 0 ? { dir, entry: entrySegments.join('/') } : { dir }
+}
 
 /**
  * 这里放**不带 props 就能渲染**的那些。
@@ -52,18 +118,33 @@ const VIEW_RENDERERS: Record<string, ViewRenderer> = {
   'mind-pending': MindPendingFace
 }
 
-/** 一个 view 的渲染器（没有就是没有——插件声明了一个宿主没有的 view ⇒ 那一格不渲染）。 */
+/**
+ * 一个 view 的渲染器（没有就是没有——插件声明了一个宿主没有的 view ⇒ 那一格不渲染）。
+ *
+ * **命名空间的优先级**（P1 定死，不随声明变）：
+ *
+ * 1. `plugin:` 是**保留前缀**，只可能指向"插件自己的 `ui/` 产物"，宿主表里查不到它，
+ *    插件也没法用某个名字把它盖掉（P1 不提供"插件注册 view"的接口）；
+ * 2. 其余名字一律在 `VIEW_RENDERERS` 里查——所以插件如果写了个跟宿主同名的 view
+ *    （如 `knowledge`），渲染的**是宿主那一页**，不是插件的。这不是"冲突需要裁决"，
+ *    而是两个命名空间互斥：插件只能**引用**宿主已有的页，不能**定义**新名字。
+ */
 export function viewRenderer(view: string): ViewRenderer | undefined {
-  // 插件自己的界面（深档机制第三刀）：`plugin:<插件目录名>` ⇒ 那个插件的 `ui/` 产物
-  // 跑在**独立 origin** 的 iframe 里（`plobi-plugin://`）⇒ 碰不到宿主 DOM 与内存。
+  // 插件自己的界面（深档机制第三刀）：`plugin:<插件目录名>[/<入口>]` ⇒ 那个插件的
+  // `ui/` 产物跑在**独立 origin** 的 iframe 里（`plobi-plugin://`）⇒ 碰不到宿主 DOM
+  // 与内存。入口省略时由 `PluginFrame` 补默认值，这里不写死文件名。
+  const pluginView = parsePluginView(view)
+
+  if (pluginView) {
+    const { dir, entry } = pluginView
+
+    return () => createElement(PluginFrame, { dir, entry, title: dir })
+  }
+
   if (view.startsWith(PLUGIN_VIEW_PREFIX)) {
-    const dir = view.slice(PLUGIN_VIEW_PREFIX.length).trim()
-
-    if (!dir || dir.includes('/') || dir.includes('\\')) {
-      return undefined
-    }
-
-    return () => createElement(PluginFrame, { dir, title: dir })
+    // `plugin:` 前缀但形状不合法（空目录、`..`、`#`、空格…）⇒ 不渲染，别退回宿主表
+    // 去猜一个同名页（那会让一枚写错的页签显示成完全不相干的东西）。
+    return undefined
   }
 
   return VIEW_RENDERERS[view]

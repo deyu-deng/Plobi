@@ -51,7 +51,7 @@ export function useScopeSync({
 
   // 裁定 44:「一个 Agent 一张嘴」— the composer's model/provider stickiness is an
   // attribute of the person you're talking to, not of this window. `chatScope` is
-  // memoized on the route, so this runs on mount and on every L1 ↔ L2 / L2 ↔ L2
+  // memoized on the route, so this runs on mount and on every conductor ↔ principal / principal ↔ principal
   // switch. `refreshCurrentModel` first re-points the persistence cell at that
   // scope (and re-hydrates the pill from it, so leaving a project restores the
   // secretary's own last pick), then: `force` for an agent = that agent's cell

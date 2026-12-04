@@ -7,7 +7,7 @@ export interface TimelineAvoidBand {
 }
 
 /**
- * Day-axis layout for the L1 right-rail agenda timeline (R-009 / R-020 / R-031.1).
+ * Day-axis layout for the conductor right-rail agenda timeline (R-009 / R-020 / R-031.1).
  *
  * Pure math, no React and no i18n — `timeline.tsx` renders exactly what this
  * returns, and the vitest suite pins the arithmetic (hour span, block height,

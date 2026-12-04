@@ -12,7 +12,7 @@
  *                    uses), wired to the BASE session store via `ScopeChatContext`
  *                    (`./scope-context`) through the shared `ChatContext` seam
  * - message cards  → dispatched by the base `message-parts.tsx`, so the
- *                    pending-event card renders identically for L1 and L2
+ *                    pending-event card renders identically for conductor and principal
  *
  * Per ARCH-RULINGS 2026-09-02 the conversation is the base session store
  * (`$messages` / `$busy`), and `submit` / `cancel` are injected by the shell
@@ -21,7 +21,7 @@
  *
  * `scope` identity MUST stay stable for a given conversation: wrappers memoize
  * it on the agent id (or pass the `L1_SCOPE` constant). The center pane stays
- * mounted across L1 ↔ L2; the live session store swaps the transcript.
+ * mounted across conductor ↔ principal; the live session store swaps the transcript.
  */
 
 import { AssistantRuntimeProvider } from '@assistant-ui/react'
