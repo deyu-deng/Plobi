@@ -53,7 +53,7 @@ SAFE_PREFIXES: tuple[str, ...] = (
     # ``Dossiers/projects/Plobi`` 一家，其余 11 个项目与整个 ``Dossiers/research``
     # 的写在 ``safe_target`` 就抛 ``UnsafeMindPath``，而 writer 按 skip 记账、
     # 屏上看不见，这就是档案停在 09-28 的机械原因）。
-    # 这一格宽的是**路径**，不是**权限**：写仍过 L1 那道闸（裁 199），日记／画像／删除永不自动。
+    # 这一格宽的是**路径**，不是**权限**：写仍过指挥那道闸（裁 199），日记／画像／删除永不自动。
     "Dossiers/projects",
     "Dossiers/research",
     "Dossiers/courses",

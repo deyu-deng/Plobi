@@ -1,7 +1,7 @@
-"""专家腿派发前预授权票 ＋ 桌面放行/撤销入口（WP-L3-TICKET-MANDATE 收口刀）。
+"""专家腿派发前预授权票 ＋ 桌面放行/撤销入口（WP-客席-TICKET-MANDATE 收口刀）。
 
-裁定 215：L2 主动调 ``delegate_task`` 视为已放行 ⇒ 票直接 active；
-外部不可信事件走 webhook 的 observe 门，人点放行才送进 L1 那一屏。
+裁定 215：首席主动调 ``delegate_task`` 视为已放行 ⇒ 票直接 active；
+外部不可信事件走 webhook 的 observe 门，人点放行才送进指挥那一屏。
 """
 from __future__ import annotations
 

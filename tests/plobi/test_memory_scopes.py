@@ -1,4 +1,4 @@
-"""Three-part memory shape (裁定 181): GLOBAL + per-agent + USER, plus the L1 digest.
+"""Three-part memory shape (裁定 181): GLOBAL + per-agent + USER, plus the conductor digest.
 
 These are the 判据 of 任务书第 2 步 (``Docs/tasks/wp-profile-cancel-all-task.md``),
 each pinned to a runnable assertion:
@@ -6,7 +6,7 @@ each pinned to a runnable assertion:
   ① 两个 Agent 各写一条，互相读不到对方那份，但都读得到 GLOBAL.md
   ② 晋升要人批：未批的候选不进 GLOBAL.md，dry-run 产物带 sha256
   ③ 注入合计等于三份之和（走真正的 system-prompt 消费方，不止测函数）
-  ④ L1 读得到各 Agent 的 STATUS 摘要，读不到任何 Agent 的 MEMORY.md 全文
+  ④ conductor 读得到各 Agent 的 STATUS 摘要，读不到任何 Agent 的 MEMORY.md 全文
   ⑤ 三份上限来自三个配置键；读路径不再按分身家解析
 
 Everything runs against a temp ``PLOBI_HOME`` through the code's own resolvers —
@@ -287,7 +287,7 @@ def test_injected_memory_block_equals_the_three_parts(mem_root):
     own_part = reloaded._render_block("memory", reloaded.memory_entries)
     injected = reloaded.format_for_system_prompt("memory")
 
-    # 合计＝全局 + 本 Agent（不多不少；L2 自己那份 STATUS 不并进注入）
+    # 合计＝全局 + 本 Agent（不多不少；首席自己那份 STATUS 不并进注入）
     assert injected == f"{global_part}\n\n{own_part}"
     assert len(injected) == len(global_part) + len(own_part) + 2
     assert "我这几天的近况" not in injected
@@ -299,7 +299,7 @@ def test_injected_memory_block_equals_the_three_parts(mem_root):
 
 
 # --------------------------------------------------------------------------- #
-# ④ L1 读 STATUS 摘要，绝不读任何 Agent 的 MEMORY.md 全文（钉住这一条）
+# ④ 指挥读 STATUS 摘要，绝不读任何 Agent 的 MEMORY.md 全文（钉住这一条）
 # --------------------------------------------------------------------------- #
 
 def test_l1_reads_status_digests_never_other_agents_memory(mem_root):
@@ -316,7 +316,7 @@ def test_l1_reads_status_digests_never_other_agents_memory(mem_root):
     assert "aura 现在在做那一块课表" in block
     assert "l2-course-ee 现在在做那一块课表" in block
     for marker in markers.values():
-        assert marker not in block, f"L1 读到了某个 Agent 的 MEMORY.md 全文：{marker}"
+        assert marker not in block, f"指挥读到了某个 Agent 的 MEMORY.md 全文：{marker}"
     # 而每个 Agent 自己当然读得到自己那份
     assert markers["aura"] in (_store_for("aura").format_for_system_prompt("memory") or "")
 
@@ -334,11 +334,11 @@ def test_l1_status_digest_is_capped_by_its_own_budget(mem_root):
 
 def test_l1_does_not_read_its_own_status_back_at_itself(mem_root):
     store = _store_for(mt.conductor_slug())
-    store.add("status", "L1 自己的近况")
-    store.add("memory", "L1 自己的记忆")
+    store.add("status", "指挥自己的近况")
+    store.add("memory", "指挥自己的记忆")
     block = _store_for(mt.conductor_slug()).format_for_system_prompt("memory") or ""
-    assert "L1 自己的记忆" in block
-    assert "L1 自己的近况" not in block
+    assert "指挥自己的记忆" in block
+    assert "指挥自己的近况" not in block
 
 
 # --------------------------------------------------------------------------- #
@@ -430,7 +430,7 @@ def test_default_config_declares_the_three_keys():
 
 
 def test_slug_resolution_prefers_the_roster_identity(mem_root, monkeypatch):
-    """身份来自名册行（``PLOBI_AGENT_ID``），空串＝L1 —— 与裁定 180 的 agent_id 同口径。"""
+    """身份来自名册行（``PLOBI_AGENT_ID``），空串＝指挥 —— 与裁定 180 的 agent_id 同口径。"""
     monkeypatch.setenv("PLOBI_AGENT_ID", "Aura")
     assert mt.resolve_agent_slug() == "aura"
     monkeypatch.setenv("PLOBI_AGENT_ID", "")

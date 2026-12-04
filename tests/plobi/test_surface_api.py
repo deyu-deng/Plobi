@@ -136,7 +136,7 @@ def test_roster_failure_is_503(monkeypatch, tmp_path):
 
 @pytest.fixture()
 def l1_scope_live(monkeypatch, tmp_path):
-    """名册里有 L1 那一行（``role=conductor``）时的档案读面。"""
+    """名册里有指挥那一行（``role=conductor``）时的档案读面。"""
     mind = tmp_path / "mind"
     surface = tmp_path / "surface"
     mind.mkdir(parents=True)
@@ -158,7 +158,7 @@ def l1_scope_live(monkeypatch, tmp_path):
 
 
 def test_l1_scope_resolves_to_the_roster_row(l1_scope_live):
-    """``'l1'`` 是作用域哨兵，**不是**名册 id：档案读面要把它翻译成 L1 那一行。
+    """``'l1'`` 是作用域哨兵，**不是**名册 id：档案读面要把它翻译成指挥那一行。
 
     不翻译的话档案卡去要 ``/api/surface/agents/l1`` ⇒ 404「agent 'l1' is not
     registered」——那正是用户 11-08 16:4x 问「档案的图标怎么还没有出现」的另一半。
@@ -171,7 +171,7 @@ def test_l1_scope_resolves_to_the_roster_row(l1_scope_live):
 
 
 def test_l1_scope_without_a_roster_row_is_404(l1_scope_live, tmp_path):
-    """名册里没有 L1 那一行 ⇒ 照旧 404，不许瞎猜一个 id 出来。"""
+    """名册里没有指挥那一行 ⇒ 照旧 404，不许瞎猜一个 id 出来。"""
     (tmp_path / "projects.yaml").write_text(
         "version: 1\nagents:\n  Aura:\n    role: principal\n", encoding="utf-8"
     )

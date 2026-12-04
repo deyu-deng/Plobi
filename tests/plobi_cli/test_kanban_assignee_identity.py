@@ -65,7 +65,7 @@ def test_assignable_agents_come_from_the_roster_not_from_disk(roster_home):
     names = kb.list_assignable_agents()
 
     assert {"Aura", "大学物理（甲）Ⅱ", "agenda"} <= set(names)
-    assert "default" in names          # L1 那一份存储仍在（老形状兼容）
+    assert "default" in names          # 指挥那一份存储仍在（老形状兼容）
     assert len(names) >= 3             # 盘上 0 具家的时候，从前这里只剩 1 项
 
 

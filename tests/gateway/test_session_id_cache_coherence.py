@@ -13,9 +13,9 @@ sessions' ``message_count`` values as the same counter — invalidating the
 agent on EVERY session switch and busting the per-conversation prompt cache.
 
 These tests pin the production guard's reuse decision across:
-  L1 — session-id switch must REUSE (not invalidate) the cached agent.
-  L2 — cache tuple records the snapshot's session_id.
-  L3 — re-baseline skips the cache entry when session_id differs.
+  指挥 — session-id switch must REUSE (not invalidate) the cached agent.
+  首席 — cache tuple records the snapshot's session_id.
+  客席 — re-baseline skips the cache entry when session_id differs.
   L4 — same-session_id turns still re-baseline correctly (no regression
        of #45966 / #46237).
   L5 — legacy 2-tuples and pending sentinels are still untouched.

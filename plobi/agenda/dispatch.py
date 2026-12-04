@@ -10,7 +10,7 @@ hard-frozen by Docs/specs/console-ui.md §7:
     回复: 确认12 / 忽略12
 
 Replies are matched here rather than by an agent: parsing two words does not
-justify a model call, and L1 runs a flagship model (ADR-0011 cost discipline).
+justify a model call, and conductor runs a flagship model (ADR-0011 cost discipline).
 """
 
 from __future__ import annotations

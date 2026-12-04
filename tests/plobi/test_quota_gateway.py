@@ -138,7 +138,7 @@ def test_picks_tool_capable_model_deterministically():
     # a sessionful adapter is worth as much as a tool-capable one
     assert sources["cursor"]["model"] == "cursor/auto"
     # stable across calls — a source that silently changes model would move the
-    # L2 loop's context between two reads
+    # 首席 loop's context between two reads
     again, _ = sources_from_catalog(APP_CATALOG, base_url="http://h/v1", api_key="k")
     assert again["antigravity"]["model"] == sources["antigravity"]["model"]
 

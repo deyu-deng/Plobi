@@ -1,9 +1,9 @@
-"""Global concurrency guard for L3 delegation (B4).
+"""Global concurrency guard for guest delegation (B4).
 
 Core ``delegate_task`` already caps a *single call* with
 ``max_concurrent_children`` (its ThreadPoolExecutor queues the overflow). What
-core has no notion of is a process-wide ceiling: how many L3 children may run
-at once across every L2 and every call. That is what this guard adds, plus a
+core has no notion of is a process-wide ceiling: how many guest children may run
+at once across every principal and every call. That is what this guard adds, plus a
 bounded FIFO wait so overflow queues instead of failing outright.
 
 Why the gate lives on ``pre_tool_call`` and not ``subagent_start``:
@@ -14,7 +14,7 @@ that only a *running* child can release — a guaranteed self-deadlock.
 ``pre_tool_call`` fires before the call runs at all, so waiting there is safe.
 
 Deliberately NOT a count limit: a request for more children than the cap is
-never rejected for being large (L2 delegation count stays uncapped by ruling).
+never rejected for being large (principal delegation count stays uncapped by ruling).
 It takes every slot the cap allows and lets core's own batch queue absorb the
 remainder.
 """

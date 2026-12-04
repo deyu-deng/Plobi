@@ -1,9 +1,9 @@
-"""C6 每日回访：确定性选题 → L2 起草 → 看板卡 + 钉钉推送。
+"""C6 每日回访：确定性选题 → 首席起草 → 看板卡 + 钉钉推送。
 
 设计真源：``Docs/DESIGN-M2-ROUTINE-ANCHORS-proposal.md`` §7。四类选题全部是
-确定性 diff（events 台账 / 计划状态 / pace 项目推进 / 改动率），零 LLM；L2
+确定性 diff（events 台账 / 计划状态 / pace 项目推进 / 改动率），零 LLM；首席
 便宜模型只负责把差异起草成 ≤3 个问题（走 B3 :class:`QuotaAwareCompleter`，
-永不打 L1），且每个问题必须带 evidence——没有 evidence 的问题丢弃，起草
+永不打指挥），且每个问题必须带 evidence——没有 evidence 的问题丢弃，起草
 失败时回落到确定性模板问题（依旧带 evidence）。
 
 不变式（§7.2）：问题必须 evidence 驱动；每天最多一条卡；同一差异 72h 内不
@@ -228,7 +228,7 @@ def _fallback_questions(topics: list[dict], *, max_questions: int) -> list[dict]
 
 
 def _parse_draft(raw: str, topics: list[dict], *, max_questions: int) -> list[dict]:
-    """解析 L2 起草输出；无 evidence 标记的问题丢弃。"""
+    """解析首席起草输出；无 evidence 标记的问题丢弃。"""
     known_keys = {topic["key"]: topic for topic in topics}
     questions: list[dict] = []
     for line in raw.splitlines():
@@ -261,7 +261,7 @@ def draft_questions(
     pool=None,
     send=None,
 ) -> tuple[list[dict], str]:
-    """L2 便宜模型起草；失败回落确定性模板。返回 (questions, drafter)。"""
+    """首席便宜模型起草；失败回落确定性模板。返回 (questions, drafter)。"""
     if not topics:
         return [], "none"
     fallback = _fallback_questions(topics, max_questions=max_questions)
@@ -282,7 +282,7 @@ def draft_questions(
             return fallback, "fallback:no_evidence_in_draft"
         return parsed, "l2"
     except Exception as exc:  # 额度源全挂/依赖缺失都不能挡住回访卡
-        logger.warning("checkin: L2 drafting failed: %s", exc)
+        logger.warning("checkin: 首席 drafting failed: %s", exc)
         return fallback, "fallback:error"
 
 
@@ -376,7 +376,7 @@ def build_checkin(
 
 
 def _current_config_snapshot(conn) -> dict:
-    """节奏现值——起草时给 L2 的“当前配置”上下文。"""
+    """节奏现值——起草时给首席的“当前配置”上下文。"""
     try:
         from .planning import paced_projects
 
@@ -423,7 +423,7 @@ def archive_free_text(
 ) -> bool:
     """把用户自由文本回复原文追加进 Mind 该日 digest（AI 写入根，append）。
 
-    本期不做自由文本解析——原文存档，供 L2/后续机制消化。
+    本期不做自由文本解析——原文存档，供首席/后续机制消化。
     """
     from plobi.mind import AI_WRITE_ROOT, get_writer
 

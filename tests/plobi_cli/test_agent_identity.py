@@ -1630,7 +1630,7 @@ def test_clone_subdir_files_carry_no_memory_ledgers():
 def test_clone_config_does_not_copy_memory_files(profile_env):
     default_home = profile_env / ".plobi"
     (default_home / "memories").mkdir(exist_ok=True)
-    (default_home / "memories" / "MEMORY.md").write_text("I am the L1 secretary")
+    (default_home / "memories" / "MEMORY.md").write_text("I am the conductor secretary")
     (default_home / "memories" / "USER.md").write_text("User facts")
 
     profile_dir = create_profile("coder", clone_config=True, no_alias=True)

@@ -16,4 +16,4 @@ metadata:
 1. `plobi` `area=ops` `action=domain_list` kind=butler.
 2. Enqueue with domain default_risk via `area=task` `action=enqueue`.
 3. Prefer existing Plobi/Mind integrations for mail/calendar when present.
-4. Destructive disk ops need approval (L2+).
+4. Destructive disk ops need approval (首席+).

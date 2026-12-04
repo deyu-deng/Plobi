@@ -2,7 +2,7 @@
 
 改之前的实况（现核）：``lib/risk.py`` 只有 5 级；``L1a_organize`` / ``L1b_destructive_local``
 在代码里 0 命中，``RiskLevel.parse("L1b_destructive_local")`` 直接抛 ``ValueError``；
-``can_run_at_night(allow_l1=True)`` 把**整格** L1 放过夜——里面含着删文件、改开机项、
+``can_run_at_night(allow_l1=True)`` 把**整格** 指挥 放过夜——里面含着删文件、改开机项、
 装卸软件、改 ``.env``、``git push``。这三份文件在改之前**一条测试都没有**，所以本档每条
 都写成会红的断言，不是把现状描一遍。
 
@@ -109,7 +109,7 @@ def test_the_legacy_value_still_parses_and_lands_on_l1a(risk, legacy):
 
 @pytest.mark.parametrize("undeclared", [None, "", "   ", "L1", "l1", "L1"])
 def test_undeclared_risk_lands_on_the_heavy_level_not_the_free_one(risk, undeclared):
-    """「裸 ``L1`` 落到哪一级」必须钉死：没说是轻是重，就按重的挂起等人批。"""
+    """「裸 ``指挥`` 落到哪一级」必须钉死：没说是轻是重，就按重的挂起等人批。"""
     assert risk.RiskLevel.parse(undeclared) is risk.RiskLevel.L1B_DESTRUCTIVE_LOCAL
 
 
@@ -146,7 +146,7 @@ def test_no_knob_releases_the_destructive_level_at_night(risk):
 
 
 def test_the_old_permissive_param_name_fails_loudly(risk):
-    """照旧写 ``allow_l1=...`` 要 TypeError，而不是悄悄沿用「整格 L1 过夜」的旧语义。"""
+    """照旧写 ``allow_l1=...`` 要 TypeError，而不是悄悄沿用「整格指挥过夜」的旧语义。"""
     with pytest.raises(TypeError):
         risk.can_run_at_night(risk.RiskLevel.L1A_ORGANIZE, allow_l1=True)  # type: ignore[call-arg]
 

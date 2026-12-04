@@ -5,7 +5,7 @@
 代码本来就有"同一个值只喊一次"，但那只挡得住同一进程——`_unknown_agent_owner_warned`
 是模块级 set，进程一重启就空了，于是一个 11-25 就删掉的 Agent 每次开机都再喊一遍。
 
-它降级到 L1 本身是对的（会话照常能用），所以这不是故障而是兼容路径，级别应当是
+它降级到指挥本身是对的（会话照常能用），所以这不是故障而是兼容路径，级别应当是
 INFO；消息里则要给出人能动手的那句话。这两件事都要钉住。
 """
 
@@ -61,7 +61,7 @@ def test_orphan_notice_says_what_the_reader_can_do(caplog) -> None:
     web_server._session_owner({"id": "chan_orphan", "agent_id": _ORPHAN}, set())
 
     message = _orphan_records(caplog)[0].getMessage()
-    assert "showing it as L1" in message
+    assert "showing it as conductor" in message
     assert "recreate that Agent" in message
 
 
@@ -86,7 +86,7 @@ def test_known_owner_passes_through_untouched(caplog) -> None:
 
 
 def test_blank_owner_stays_l1(caplog) -> None:
-    """空串本来就是 L1，不是孤儿，不该因此被记一笔。"""
+    """空串本来就是指挥，不是孤儿，不该因此被记一笔。"""
     caplog.set_level(logging.DEBUG, logger=web_server._log.name)
 
     assert web_server._session_owner({"id": "chan_l1", "agent_id": ""}, {"x"}) == ""

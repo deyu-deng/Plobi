@@ -168,7 +168,7 @@ def test_consecutive_dismissed_counts_run(env):
         conn.close()
 
 
-# ── 起草：L2 带 evidence，无 evidence 丢弃 ───────────────────────────────────
+# ── 起草：首席带 evidence，无 evidence 丢弃 ───────────────────────────────────
 
 
 def _one_topic():
@@ -195,7 +195,7 @@ class _FakePool:
         # No-op, mirroring the real QuotaPool contract introduced by
         # 2ae490c4 [WP-BEZEL-DERIVE]: route.py calls pool.refresh_gateway()
         # (catalog read) before resolve()/each attempt and ignores the return.
-        # The fixture must keep pace with the real pool or the L2-draft tests
+        # The fixture must keep pace with the real pool or the principal-draft tests
         # fall into checkin.py's broad except and surface as fallback:error.
         pass
 

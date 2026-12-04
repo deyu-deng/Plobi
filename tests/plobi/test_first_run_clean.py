@@ -1,12 +1,12 @@
 """首装干净（裁定 211 · WP-FIRST-RUN-CLEAN）。
 
-产品的形状：**装上就有一个 L1，零 L2，零定时任务**。能力来自**工具**
+产品的形状：**装上就有一个指挥，零首席，零定时任务**。能力来自**工具**
 （`agenda_read`／`agenda_write` 早就在 `_PLOBI_CORE_TOOLS` 里，所有角色都有），
-不来自多造一个角色；角色只有两种人能建——用户（控制台／CLI）与 L1（按需，另一刀）。
+不来自多造一个角色；角色只有两种人能建——用户（控制台／CLI）与指挥（按需，另一刀）。
 
 这一档钉的是**两件事**：
 1. **启动路径不写任何 Agent 行**——空家起一次后端，名册里零行（原来会多一行
-   `agenda`，那是产品替用户造的 L2）。
+   `agenda`，那是产品替用户造的首席）。
 2. **启动路径不写任何定时任务**——家里没有作业。
 
 2026-11-15：原来还钉着「归档＝退役、不占槽」与「要回来是复活不是另建一条」两条，
@@ -31,7 +31,7 @@ def test_boot_writes_no_agent_row_into_the_roster(tmp_path, monkeypatch):
 
     旧形状：lifespan startup 里那句 ``_seed_agenda_agent()`` 无条件往
     ``$PLOBI_HOME/plobi/projects.yaml`` 写一行 ``agenda`` ⇒ 每个新用户都收到
-    一条自己没要的 L2。
+    一条自己没要的首席。
     """
     import plobi.agents.registry as registry_mod
     from plobi_cli import web_server

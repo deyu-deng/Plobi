@@ -133,7 +133,7 @@ class TestTheEventRowsStaySeparate:
         blocks = [r for r in rows if r["evidence"].get("planner") == "l1"]
 
         assert len(classes) == 3 and len(blocks) == 4
-        # 课表行来自材料，不是秘书排的（不许"交给 L1 自己想"）：它不带 planner=l1 那种署名
+        # 课表行来自材料，不是秘书排的（不许"交给指挥自己想"）：它不带 planner=l1 那种署名
         assert all("planner" not in r["evidence"] for r in classes)
 
 

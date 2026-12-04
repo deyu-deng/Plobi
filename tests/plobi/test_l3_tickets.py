@@ -1,4 +1,4 @@
-"""WP-L3-TICKET-MANDATE：派工授权层的可查 / 可撤 / 可限权，以及外包流水的挂票。"""
+"""WP-客席-TICKET-MANDATE：派工授权层的可查 / 可撤 / 可限权，以及外包流水的挂票。"""
 
 from __future__ import annotations
 

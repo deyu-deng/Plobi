@@ -3,18 +3,18 @@
 Turns the cost discipline in docs/adr/0011-three-tier-agents-and-model-routing.md
 into something the code can enforce:
 
-- **L1** runs the best available model (currently Kimi K3) and only ever
+- **conductor** runs the best available model (currently Kimi K3) and only ever
   statuses, decides, delegates. It must never be pointed at a free-tier GUI
-  surface, and never at the same model as L2 (that would mean the expensive
+  surface, and never at the same model as principal (that would mean the expensive
   model is doing clerical work).
-- **L2** runs cheap models or aggregated quota and does the per-message
+- **principal** runs cheap models or aggregated quota and does the per-message
   classification, extraction and tool loops.
-- **L3** is *not* a role in this table. Temporary virtuosos and offloaded
+- **guest** is *not* a role in this table. Temporary virtuosos and offloaded
   external AI software are full agents with their own models, tool loops and
   the ability to spawn ordinary sub-agents (11-04 ruling; see
   ``plobi/delegation/virtuoso_roles.py`` and ``agent/external_offload.py``).
   Their models are chosen per virtuoso role / per external software, never here.
-  Pico HID / ``computer_use`` are input channels, not a definition of L3.
+  Pico HID / ``computer_use`` are input channels, not a definition of guest.
 
 Config: ``$PLOBI_HOME/plobi/models.json`` (ids only; API keys stay in env,
 per AGENTS.md).
@@ -56,19 +56,19 @@ PRINCIPAL = "principal"   # 首席（五类 category 一律挂这一档）
 KNOWN_ROLES = (CONDUCTOR, PRINCIPAL)
 
 # ``bezel`` is the local OpenAI-compatible gateway (WorkBuddy / OpenCode quota
-# and friends behind one loopback endpoint). L2 generation goes through bezel
+# and friends behind one loopback endpoint). 首席 generation goes through bezel
 # model ids like ``workbuddy/deepseek-v4.1-flash``; the first path segment names
 # the software that actually serves the leg — that is the picker's provider row,
 # and :attr:`ModelRoute.display_model` is the model row.
 #
-# 2026-11-14 用户裁定：**不存在 L2 三角色**。名册里的五类 L2（projects /
+# 2026-11-14 用户裁定：**不存在首席三角色**。名册里的五类首席（projects /
 # butler / events / research / courses）是平行的，role 一律是 ``PRINCIPAL``，
-# 各自的模型覆盖写在名册行上（裁 42），所以这里只有一格 L2 默认。
+# 各自的模型覆盖写在名册行上（裁 42），所以这里只有一格首席默认。
 # 2026-11-15 收口：``l2_agenda`` / ``l2_planner`` 一并退场。日程不是特权角色，
-# 它是名册上 category=butler 的普通一行；「三档 L2」更是不存在的结构。
+# 它是名册上 category=butler 的普通一行；「三档首席」更是不存在的结构。
 # 从此这张表只有两格：一个指挥、一个首席。
 #
-# The gateway is a model/provider route for L2 generation — it is not an L3
+# The gateway is a model/provider route for principal generation — it is not an guest
 # agent (ruling 205). Direct ``deepseek`` API routes are retired.
 DEFAULT_ROUTES: dict[str, dict[str, str]] = {
     CONDUCTOR: {"provider": "moonshot", "model": "kimi-k3"},
@@ -76,7 +76,7 @@ DEFAULT_ROUTES: dict[str, dict[str, str]] = {
 }
 
 # 2026-11-15：读侧迁移代码全部退场。上一刀为网关旧机器标识 → ``bezel``、假模型 id
-# ``workbuddy/deepseek-chat``、「三档 L2」的 ``l2_planner`` 各留了一张兼容表；用户裁定
+# ``workbuddy/deepseek-chat``、「三档首席」的 ``l2_planner`` 各留了一张兼容表；用户裁定
 # 「内测版没有用户，不用管老配置文件，不接受为兼容付代价」——所以三张表连同
 # :func:`_migrated_provider` 一起删掉。写侧本来就只出新值，读侧不再替旧值兜底。
 # 2026-11-19 再收一刀：最老那两代机器标识连同读侧兼容壳一并剔除（不留任何识别路径）。
@@ -291,7 +291,7 @@ class ModelRouter:
                 continue
             if route.qualified == l1.qualified:
                 problems.append(
-                    f"{role} shares L1's model ({route.qualified}); the expensive "
+                    f"{role} shares conductor's model ({route.qualified}); the expensive "
                     "model would end up doing per-message work"
                 )
 

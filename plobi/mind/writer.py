@@ -1,8 +1,8 @@
 """Serialized, model-free writer for the Mind surface.
 
-Why it exists: L2 agents read Mind directly (cheap) but must not write it
+Why it exists: principal agents read Mind directly (cheap) but must not write it
 concurrently — parallel commits into one git repo trip Mind's verifier. Routing
-writes through L1 would serialize them too, but at flagship-model token prices;
+writes through conductor would serialize them too, but at flagship-model token prices;
 this daemon does the same job for the cost of a lock (ADR-0011).
 
 Deliberately dumb: it takes text and a relative path. It never calls a model,

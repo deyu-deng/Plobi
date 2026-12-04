@@ -399,7 +399,7 @@ def test_l1_route_is_rejected_and_confirm_degrades_to_none(tmp_path, _pool):
     )
     report = pipeline.run_once()
 
-    # L1 那一路被拒 ⇒ 拿不到一个候选，但这条消息本身还是进了池（全量进池）。
+    # 指挥那一路被拒 ⇒ 拿不到一个候选，但这条消息本身还是进了池（全量进池）。
     assert report.created
     rows = _pooled(_pool)
     assert len(rows) == 1 and rows[0]["kind"] == "message"

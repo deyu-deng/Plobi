@@ -1,10 +1,10 @@
 """WP-L2-DIET-REGISTRY（C 刀）：diet 真源搬进名册行 + 身份通道认 PLOBI_AGENT_ID。
 
-钉住的不变量（防的是这次事故复发：B 刀让 L2 不带 `-p` 起来之后，per-agent
-配置整条链对 L2 失效——`agent_config_overlay` 开头「共享根即空」那道门把
+钉住的不变量（防的是这次事故复发：B 刀让 首席 不带 `-p` 起来之后，per-agent
+配置整条链对 首席 失效——`agent_config_overlay` 开头「共享根即空」那道门把
 模型 / cwd / 工具集黑名单一起关在门外）：
 
-1. 身份通道：`PLOBI_AGENT_ID` 优先，家在 profiles/ 下回退，都不是 ⇒ 空（L1）。
+1. 身份通道：`PLOBI_AGENT_ID` 优先，家在 profiles/ 下回退，都不是 ⇒ 空（指挥）。
 2. 查找：`PLOBI_AGENT_ID` 带的是名册 **name**，不一定是 profile 名。
 3. overlay 的门：共享根 + 有身份 ⇒ 照给覆盖（这是本刀的核心修复）。
 4. diet 真源：`diet_entry_toolsets` 写名册行 `disabled_toolsets`，幂等、只追加。
@@ -37,7 +37,7 @@ def _entry(**kw) -> AgentEntry:
 
 
 def test_agent_id_is_the_identity_channel(monkeypatch):
-    """B 刀之后 L2 不带 -p 起来，PLOBI_HOME 是共享根——身份只能来自 AGENT_ID。"""
+    """B 刀之后首席不带 -p 起来，PLOBI_HOME 是共享根——身份只能来自 AGENT_ID。"""
     monkeypatch.setenv("PLOBI_AGENT_ID", "Stithy")
     assert _active_agent_profile_name() == "Stithy"
 
@@ -50,7 +50,7 @@ def test_agent_id_survives_a_shared_root_home(monkeypatch, tmp_path):
 
 
 def test_flat_process_without_agent_id_has_no_identity(monkeypatch, tmp_path):
-    """L1 / flat：没有 AGENT_ID、家也不在 profiles/ 下 ⇒ ''（逐字旧行为）。"""
+    """指挥 / flat：没有 AGENT_ID、家也不在 profiles/ 下 ⇒ ''（逐字旧行为）。"""
     monkeypatch.delenv("PLOBI_AGENT_ID", raising=False)
     monkeypatch.setenv("PLOBI_HOME", str(tmp_path))
     assert _active_agent_profile_name() == ""
@@ -91,7 +91,7 @@ def test_overlay_gate_no_longer_shuts_the_shared_root_out(monkeypatch, tmp_path)
     """本刀的核心：家就是共享根、但带着 AGENT_ID ⇒ 覆盖照给。
 
     旧代码在这里 `if home == get_shared_plobi_root(): return {}` —— 那一行
-    把 B 刀之后所有 L2 的模型 / cwd / 工具集黑名单一起关在门外。
+    把 B 刀之后所有首席的模型 / cwd / 工具集黑名单一起关在门外。
     """
     monkeypatch.setenv("PLOBI_AGENT_ID", "Stithy")
     monkeypatch.setenv("PLOBI_HOME", str(tmp_path))

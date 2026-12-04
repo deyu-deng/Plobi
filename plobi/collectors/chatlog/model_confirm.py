@@ -2,7 +2,7 @@
 
 The heuristic confirmer (``confirm.py``) refuses any message it cannot pin to a
 real calendar day, because a bare clock ("三点见") is genuinely ambiguous. Those
-land as ``unresolved`` today. This module spends a cheap L2 call on them.
+land as ``unresolved`` today. This module spends a cheap principal call on them.
 
 Two contracts it must not break:
 
@@ -12,7 +12,7 @@ The single narrow opening (WP-EXTRACT-CONTEXT) is the ±1 neighbour snippet,
 which is needed to read "明天/下午/约一下" correctly and is capped by
 ``rules.snippet`` just like the message itself.
 
-**Cost (ADR-0011)** — this is L2 work. The route is resolved through
+**Cost (ADR-0011)** — this is principal work. The route is resolved through
 :mod:`plobi.routing` and the secretary's model is rejected outright; wiring the
 flagship here would put it back in the per-message loop ADR-0011 exists to end.
 
@@ -299,7 +299,7 @@ def _to_candidate(
 
 
 class ModelConfirmer:
-    """Resolve the messages the heuristic refused, using a cheap L2 model.
+    """Resolve the messages the heuristic refused, using a cheap principal model.
 
     Every failure path returns ``None`` so the pipeline keeps counting the
     message as ``unresolved`` instead of inventing a schedule entry.
@@ -321,7 +321,7 @@ class ModelConfirmer:
     def route(self) -> ModelRoute:
         """The model route this confirmer will use.
 
-        Raises :class:`RoutingError` when the role is L1 — that would violate
+        Raises :class:`RoutingError` when the role is conductor — that would violate
         ADR-0011 and is an operator mistake, so it fails loudly rather than
         silently degrading.
 
@@ -334,7 +334,7 @@ class ModelConfirmer:
         if router.is_l1(self._role):
             raise RoutingError(
                 f"{self._role} is the secretary; ADR-0011 forbids routing "
-                "per-message confirmation through L1"
+                "per-message confirmation through conductor"
             )
         return router.resolve(self._role)
 

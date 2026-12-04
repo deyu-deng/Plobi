@@ -590,7 +590,7 @@ def test_a_user_delivery_also_lands_in_the_agents_own_window(window_home, monkey
     rows = db.get_messages("sess-window")
     assert rows[-1]["role"] == "assistant", "回答先落回它自己的窗口"
     assert rows[-1]["content"] == "做完了吗"
-    assert copied == [], "用户 10-28：不再往 L1 抄正文（总秘书不该复述日程秘书的话）"
+    assert copied == [], "用户 10-28：不再往指挥抄正文（总秘书不该复述日程秘书的话）"
     assert notified and notified[0]["session_id"] == "sess-window", (
         "只提醒，且点通知跳到那个 Agent"
     )

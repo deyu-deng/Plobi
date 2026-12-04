@@ -166,7 +166,7 @@ def _record_consent(plan, action: str, pending_id: str) -> None:
     """一次表态落一条不可变事件（规格 §3.1／§5.2，P1 信号层）。
 
     **与 ``TrustLedger`` 并存、不替代**：那是门槛的当前值（会归零），这是发生过什么
-    （只追加）。采纳与驳回**走同一本账**——这正是 P0 修掉的「采纳记 L0、驳回记 L1」
+    （只追加）。采纳与驳回**走同一本账**——这正是 P0 修掉的「采纳记 L0、驳回记 指挥」
     那类错位在流水层面的对称律。
 
     记账失败不许让批准本身失败（沿用 ``_remember_l0_decision`` 的口径），但**要留日志**：
@@ -228,10 +228,10 @@ def _apply_one(subsystem: str, rec, memory_store):
                 writer=MindWriter(require_approval=False),
             )
             if report.ok:
-                # WP-MIND-PENDING-CONTENT：写脑的采纳要记在 L1 那一格上。
+                # WP-MIND-PENDING-CONTENT：写脑的采纳要记在指挥那一格上。
                 # 原先一律走 _remember_l0_decision（source="l0"），而驳回 mind_plan
-                # 走的是 L1.record_rejection（source="l1"）——采纳永远攒不到 streak，
-                # 门槛只降不升。两本账分开：这里只补 L1，L0/note_manage 那两支一个字不动。
+                # 走的是指挥.record_rejection（source="l1"）——采纳永远攒不到 streak，
+                # 门槛只降不升。两本账分开：这里只补 指挥，L0/note_manage 那两支一个字不动。
                 try:
                     from plobi.mind.proposal import TrustLedger, category_of
 

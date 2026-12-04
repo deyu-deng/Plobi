@@ -1,4 +1,4 @@
-"""WP-L3-TICKET-MANDATE：人优先槽位（Super-agent「永远留一个槽给人」）。"""
+"""WP-客席-TICKET-MANDATE：人优先槽位（Super-agent「永远留一个槽给人」）。"""
 
 from __future__ import annotations
 

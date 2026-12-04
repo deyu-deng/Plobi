@@ -37,7 +37,7 @@ def resolve_agent_for_path(path: str) -> str:
     为什么靠目录：桌面"进某个 Agent"那一下已经把它自己的工作目录种进会话（`$currentCwd`），
     而 profile 家名那一跳随 profile 退休断了 ⇒ 用目录当身份线索不需要任何前端改动，
     课程那些行本来就有 ``project_path=D:/Cloud/Courses/<学期-课名>``。
-    认不出（没有一行的目录是这个路径的前缀）回空串，调用方按 L1 处理——**不猜**。
+    认不出（没有一行的目录是这个路径的前缀）回空串，调用方按指挥处理——**不猜**。
     """
     target = str(path or "").strip()
     if not target:

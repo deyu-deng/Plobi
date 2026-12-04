@@ -1,6 +1,6 @@
 """The Mind project tree a project 分身 is supposed to come with.
 
-用户 2026-10-06 的要求（R-013 扩写）：「每创建一个 project 类型的 L2 agent，mind 里面
+用户 2026-10-06 的要求（R-013 扩写）：「每创建一个 project 类型的首席 agent，mind 里面
 要自动创建对应的文件夹和相关文件。如果有出现重名的就直接禁止创建。」这里只负责「建」
 的那一半——照 ``Dossiers/projects/`` 里活项目的形状生成目录 + 两件套；「禁止重名」的判据
 在 :func:`plobi.agents.registry.registration_blocker`，两处不许各写一套。
@@ -41,7 +41,7 @@ from plobi.human.dossier_profile import PROFILE_FILENAME, DossierProfile, Stage
 from .paths import real_target, resolve_root
 
 PROJECTS_RELATIVE = "Dossiers/projects"
-# The L2 categories are the human surface's folders (``Docs/specs/memory-adapter.md``
+# The principal categories are the human surface's folders (``Docs/specs/memory-adapter.md``
 # §12.3), so a project tree lives under ``Dossiers/<category>``. Names come from
 # ``registry.AGENT_CATEGORIES``; an unknown category falls back to ``projects``
 # rather than inventing a sixth folder.
@@ -65,7 +65,7 @@ _CATEGORY_TO_PLAN_META: dict[str, tuple[str, str]] = {
 
 
 def tree_root_for(category: str) -> str:
-    """Which ``Dossiers/<folder>`` a project tree of this L2 category lives in."""
+    """Which ``Dossiers/<folder>`` a project tree of this principal category lives in."""
     candidate = f"Dossiers/{(category or '').strip().lower()}"
     return candidate if candidate in TREE_ROOT_RELATIVES else PROJECTS_RELATIVE
 
@@ -235,7 +235,7 @@ def ensure_project_tree(
 ) -> ProjectTreeWrite:
     """在 ``<HUMAN_ROOT>/dossiers/<分类>/<目录名>`` 建出两件套，返回这次写了什么。
 
-    分类文件夹就是 L2 那五栏（:data:`TREE_ROOT_RELATIVES`），所以 ``category=research``
+    分类文件夹就是首席那五栏（:data:`TREE_ROOT_RELATIVES`），所以 ``category=research``
     的项目落在 ``Dossiers/research/``，不再一律挤进 ``Dossiers/projects/``。
 
     规则：盘上任何分类文件夹里已经有这棵树（带 ``dossier.json``）就**只认领**，哪怕注册表那一格

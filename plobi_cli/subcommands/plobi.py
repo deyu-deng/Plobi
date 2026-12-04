@@ -1,6 +1,6 @@
 """``plobi plobi`` subcommand parser.
 
-B2: L2 常驻 Agent 注册表 —— ``plobi agents list / register / spawn``。
+B2: 首席常驻 Agent 注册表 —— ``plobi agents list / register / spawn``。
 Handler 由 main.py 注入（``cmd_plobi``），薄壳转发到 plobi.agents.cli。
 """
 
@@ -15,7 +15,7 @@ def build_plobi_parser(subparsers, *, cmd_plobi: Callable) -> None:
         "plobi",
         help="Plobi-native ops — resident agents and model routing",
         description=(
-            "Plobi-native operations. Currently: the L2 resident agent "
+            "Plobi-native operations. Currently: the principal resident agent "
             "registry (B2) — one roster row per project, "
             "role→model routing from config, independent sessions."
         ),
@@ -23,13 +23,13 @@ def build_plobi_parser(subparsers, *, cmd_plobi: Callable) -> None:
     plobi_subparsers = plobi_parser.add_subparsers(dest="plobi_action")
 
     # ------------------------------------------------------------------ #
-    # plobi agents — L2 resident registry
+    # plobi agents — 首席 resident registry
     # ------------------------------------------------------------------ #
     agents_parser = plobi_subparsers.add_parser(
         "agents",
-        help="L2 resident agent registry (B2)",
+        help="首席 resident agent registry (B2)",
         description=(
-            "Manage the L2 resident agent registry: one roster row "
+            "Manage the principal resident agent registry: one roster row "
             "per project, role→model routing (ADR-0011), independent "
             "sessions. Registry lives at $PLOBI_HOME/plobi/projects.yaml."
         ),

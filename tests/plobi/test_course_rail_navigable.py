@@ -20,7 +20,7 @@ This file pins the contract that closes it:
    non-navigable — that row genuinely has no runtime to bind, and pretending
    otherwise is what produced the 2026-10-13 restart-loop bug.
 3. Askability follows the same identity: a row with a slug is askable like any
-   other L2, so 派活/提问 paths see courses and projects identically.
+   other principal, so 派活/提问 paths see courses and projects identically.
 
 Isolation: every test runs against a temp ``PLOBI_HOME`` + temp roster file.
 Nothing here may read or write the real ``~/.plobi`` — the navigability probe

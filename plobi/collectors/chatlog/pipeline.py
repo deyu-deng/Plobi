@@ -319,7 +319,7 @@ class ChatlogPipeline:
         return report
 
     def _default_confirmer(self) -> Confirmer:
-        """Heuristic first, L2 model for the remainder.
+        """Heuristic first, 首席 model for the remainder.
 
         The ordering is the cost + privacy discipline (a message the heuristic
         can pin never leaves the machine). Construction is deliberately lazy and
@@ -327,7 +327,7 @@ class ChatlogPipeline:
         we degrade to the heuristic alone rather than refusing to start. When the
         model path is reached but has no usable source it returns ``None``, so
         the message simply stays ``unresolved`` — never a made-up 9:00.
-        L1 is never involved (``ModelConfirmer.route`` enforces it).
+        指挥 is never involved (``ModelConfirmer.route`` enforces it).
         """
         heuristic = HeuristicConfirmer(tier_of=self.config.tier_of)
         try:
@@ -738,7 +738,7 @@ class ChatlogPipeline:
 class ChatlogDead(RuntimeError):
     """Dead door: chatlog is down or consecutively failing.
 
-    §8.2 Z4 — L1 must say collection is unreachable. Never return an empty
+    §8.2 Z4 — 指挥 must say collection is unreachable. Never return an empty
     successful agenda as if the sweep ran.
 
     ``state`` / ``detail`` exist because the executor reads them verbatim
@@ -777,7 +777,7 @@ def _event_brief(event) -> dict:
 
 
 def agenda_window_summary(service=None, *, now: Optional[datetime] = None) -> dict:
-    """Structured today + tomorrow events for L1 to turn into speech (Q1).
+    """Structured today + tomorrow events for conductor to turn into speech (Q1).
 
     Zero chat API — this is a SQLite read through :class:`AgendaService`.
     """
@@ -829,7 +829,7 @@ def refresh_agenda(
     report = pipe.run_once()
     summary = agenda_window_summary(pipe.service, now=now)
     # One-shot widening (WP-M1-COLLECT-CLOSE): an empty today+tomorrow board gets
-    # a single 3-day lookback sweep before L1 reports an honest zero. Boards that
+    # a single 3-day lookback sweep before conductor reports an honest zero. Boards that
     # already show events are left alone so a routine ask never pays 3 days × all
     # talkers. 裁定 109 一：这里原先还挂着 `review_done()` 当第二个采集前置
     # （"没审过就不加宽"），那道闸已随首启审查一起退役。

@@ -1,6 +1,6 @@
 """Quota sources (B3): cheap API + bezel aggregation.
 
-A ``QuotaSource`` is one thing the L2 loop can spend against. It implements B4's
+A ``QuotaSource`` is one thing the principal loop can spend against. It implements B4's
 ``QuotaProvider`` protocol (``name`` + ``remaining_usd()``), so the same object
 can be handed to ``QuotaCircuit.register()``. It adds what B4 deliberately left
 out — a health probe — because bezel's GUI quotas have **no dollar balance** to

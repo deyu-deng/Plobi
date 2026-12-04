@@ -1,4 +1,4 @@
-"""外部会话（WP-EXTERNAL-SESSIONS）：自动发现、L2 过滤、读、说。
+"""外部会话（WP-EXTERNAL-SESSIONS）：自动发现、首席过滤、读、说。
 
 全部用 tmp 里的假家目录，不碰这台机器上真的会话（真机读数在验收里另做）。
 """
@@ -21,7 +21,7 @@ from plobi.delegation import external_sessions as es  # noqa: E402
 
 @pytest.fixture
 def homes(tmp_path, monkeypatch):
-    """各家各自的根 + 一个钉住的 PLOBI_HOME（L2 标记写在那里）。"""
+    """各家各自的根 + 一个钉住的 PLOBI_HOME（首席标记写在那里）。"""
     qoder = tmp_path / "qoder"
     codebuddy = tmp_path / "codebuddy"
     marvis = tmp_path / "marvis"

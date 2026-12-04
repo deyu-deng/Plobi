@@ -7540,7 +7540,7 @@ def _rotate_worker_log(
 
 
 # ``plobi`` argv resolution lives in the shared ``plobi_cli.plobi_bin`` helper
-# so that other child-spawning surfaces (e.g. the L1 secretary's
+# so that other child-spawning surfaces (e.g. the conductor secretary's
 # ``plobi_agent_ask`` tool) reuse the exact same recipe instead of copying it a
 # third time. This alias keeps the dispatcher's call site — and the tests that
 # monkeypatch ``kanban_db._resolve_plobi_argv`` — working unchanged.

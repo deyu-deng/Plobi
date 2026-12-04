@@ -1,4 +1,4 @@
-"""WP-MEMORY-LAYERING — the L1 gate: plan + sha256 + a decision bound to an object.
+"""WP-MEMORY-LAYERING — the conductor gate: plan + sha256 + a decision bound to an object.
 
 Six cases, each one a rule that must not be re-decided by whoever implements the
 next layer on top:

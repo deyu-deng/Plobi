@@ -11,7 +11,7 @@
    - title, topic, tags JSONB, belongs JSONB, relates JSONB
    - updated, chars, excerpt
 
-2. **agent_dossiers** - L2 Agent 标准档案
+2. **agent_dossiers** - 首席 Agent 标准档案
    - agent_id: 主键（如 "python-secrets", "microeconomics"）
    - plan_content, progress_content（正文内容）
    - milestones_total, milestones_done
@@ -160,7 +160,7 @@ def init_db(conn: sqlite3.Connection) -> None:
         CREATE INDEX IF NOT EXISTS idx_vault_notes_topic ON vault_notes(topic);
         CREATE INDEX IF NOT EXISTS idx_vault_notes_updated ON vault_notes(updated);
         
-        -- agent_dossiers: L2 Agent 档案（**镜像**：真源是档案本体 dossier.json）
+        -- agent_dossiers: 首席 Agent 档案（**镜像**：真源是档案本体 dossier.json）
         CREATE TABLE IF NOT EXISTS agent_dossiers (
             agent_id          TEXT PRIMARY KEY,
             plan_content      TEXT,

@@ -1,4 +1,4 @@
-"""Notes index for the L2 sidebar (WP-MIND-NOTES-VIEW).
+"""Notes index for the principal sidebar (WP-MIND-NOTES-VIEW).
 
 A note lives where the *human* put it and belongs to a project or course only by
 label, so this module never moves or copies anything: it reads frontmatter and
@@ -165,7 +165,7 @@ def agent_aliases(entry: Any) -> tuple[str, ...]:
     return tuple(dict.fromkeys(c for c in candidates if c))
 
 
-# Every L2 category folder a tree may live in, as logical paths. Listing only
+# Every principal category folder a tree may live in, as logical paths. Listing only
 # ``Dossiers/projects`` would silently make ``research/SRTP`` — and after the move any
 # course, butler or event tree — an "owner nobody registered", which the sidebar
 # reports as a dangling ``belongs:`` tag instead of a note list. Same list the

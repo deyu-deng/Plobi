@@ -711,7 +711,7 @@ def verdict(report: dict[str, Any], *, min_usd: Optional[float] = None) -> dict[
 
 
 def exit_code(decision: dict[str, Any]) -> int:
-    """把判断压成一个退出码，好让定时作业与 L2 用 `terminal` 直接读，不必新增核心工具。
+    """把判断压成一个退出码，好让定时作业与首席用 `terminal` 直接读，不必新增核心工具。
 
     0 = 有腿可用；1 = 这次没读数（该再探，不该据此停工）；2 = 确认一条腿都不能用（停工那一档）。
     """

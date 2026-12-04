@@ -177,7 +177,7 @@ def _profile_block(root: Path, *, include_persona: bool = True, current: str = "
     走到哪儿了；三样（目标／现状／阶段）都出自同一份 ``dossier.json``。
 
     ``include_persona=False`` 时只取档案段、跳过用户画像段：画像已由稳定记忆段
-    USER PROFILE 承载，两处同时注入构成同源双份（L1 注入审计 P4，2533 字符重叠）。
+    USER PROFILE 承载，两处同时注入构成同源双份（指挥注入审计 P4，2533 字符重叠）。
     """
     from plobi.mind.reader import CATEGORY_LABELS, MindReader
 
@@ -348,7 +348,7 @@ class MindProvider(MemoryProvider):
         ``note``／``diary``／``dossier`` 三个门类 ⇒ **provider 只管脑页**，而人读面
         不再跟着「换个记忆服务就一起没了」。
 
-        写文件的那几把一律走 :class:`MindWriter`，因此过 L1 那道闸：这台
+        写文件的那几把一律走 :class:`MindWriter`，因此过指挥那道闸：这台
         ``mind_write_auto_approve`` 关着时落不了盘，就照实回「已进待批 + id」。
         """
         return [
@@ -681,7 +681,7 @@ class MindProvider(MemoryProvider):
 
         旧腿写 ``Mind/raw/chat-logs/digested/<日期>/<会话>-digest.md``。它和 turn note 同一个病：
         正本在 ``state.db``，脑仓不该收第二份拷贝，而且现核也没有任何读侧。
-        digest 这件事本身没有作废——它的归宿是 L1 那道闸（计划＋sha256＋你点头）之后进正典，
+        digest 这件事本身没有作废——它的归宿是指挥那道闸（计划＋sha256＋你点头）之后进正典，
         归 ``WP-MEMORY-LAYERING``。:func:`_render_digest` 因此保留给那一刀，别当死代码删掉。
         """
         return None
@@ -695,7 +695,7 @@ class MindProvider(MemoryProvider):
         content: str,
         metadata: Optional[Dict[str, Any]] = None,
     ) -> None:
-        """Mirror Plobi MEMORY.md/USER.md writes into the brain (L2 canon).
+        """Mirror Plobi MEMORY.md/USER.md writes into the brain (首席 canon).
 
         - ``remove`` actions never delete from the second brain (log only).
         - concept/entity/source-kind metadata routes to ``Mind/wiki/concepts/``

@@ -85,7 +85,7 @@ async def get_surface_agent(name: str):
     """
     from plobi.human.agent_dossier import read_agent as fs_read_agent, resolve_dossier_id
 
-    # **作用域哨兵先翻译成名册 id**（桌面那边 L1 的哨兵是 ``'l1'``，名册里 L1
+    # **作用域哨兵先翻译成名册 id**（桌面那边指挥的哨兵是 ``'l1'``，名册里指挥
     # 那一行的 name 是 ``secretary``）：两条腿都用同一个 id，否则档案卡去要
     # ``/api/surface/agents/l1`` ⇒ 404「agent 'l1' is not registered」。
     name = resolve_dossier_id(name)
@@ -143,7 +143,7 @@ async def get_surface_agent_tasks(name: str):
         tasks_path,
     )
 
-    # **作用域哨兵先翻译成名册 id**（桌面那边 L1 的哨兵是 ``'l1'``，名册里 L1
+    # **作用域哨兵先翻译成名册 id**（桌面那边指挥的哨兵是 ``'l1'``，名册里指挥
     # 那一行的 name 是 ``secretary``）：档案跟着 Agent 走，不翻译就去查 ``'l1'``
     # ⇒ 404「agent 'l1' is not registered」。
     name = resolve_dossier_id(name)

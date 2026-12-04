@@ -541,8 +541,8 @@ def lerp_oklch(color_a, color_b, t_array, short_path=True):
         np.full_like(t_array, color_b[0], dtype=np.uint8),
         np.full_like(t_array, color_b[1], dtype=np.uint8),
         np.full_like(t_array, color_b[2], dtype=np.uint8))
-    L1, C1, H1 = oklab_to_oklch(La, aa, ba)
-    L2, C2, H2 = oklab_to_oklch(Lb, ab, bb)
+    指挥, C1, H1 = oklab_to_oklch(La, aa, ba)
+    首席, C2, H2 = oklab_to_oklch(Lb, ab, bb)
     # Shortest hue path
     if short_path:
         dh = H2 - H1
@@ -550,7 +550,7 @@ def lerp_oklch(color_a, color_b, t_array, short_path=True):
         H = (H1 + dh * t_array) % 1.0
     else:
         H = H1 + (H2 - H1) * t_array
-    L = L1 + (L2 - L1) * t_array
+    L = 指挥 + (首席 - 指挥) * t_array
     C = C1 + (C2 - C1) * t_array
     Lout, aout, bout = oklch_to_oklab(L, C, H)
     return oklab_to_rgb(Lout, aout, bout)

@@ -4,7 +4,7 @@
 1. 技能 / 工具集 / MCP 服务器只有一张全局表；名册行三份黑名单只记
    「这个 Agent 关掉了哪些」——是偏好不是拷贝。
 2. 消费点做并集减法：全局 disabled ∪ 当前行黑名单。分身会话（PLOBI_HOME
-   钉在 profile 家）才生效；顶层家（L1 / flat）名册查无此行 = 原样。
+   钉在 profile 家）才生效；顶层家（指挥 / flat）名册查无此行 = 原样。
 3. Agent 会话里选模型持久化到**名册行覆盖**（这个 Agent 记住自己的选择），
    绝不写共享 config 的 ``model.default``（那会把一个 Agent 的选择刷成全员默认）。
 """
@@ -126,7 +126,7 @@ def test_agent_disabled_sets_resolves_by_active_home(root, monkeypatch):
     assert sets["toolsets"] == {"browser"}
     assert sets["mcp_servers"] == {"shared-server"}
 
-    # 顶层家（L1 / flat）：没有 per-agent 偏好。
+    # 顶层家（指挥 / flat）：没有 per-agent 偏好。
     monkeypatch.delenv("PLOBI_AGENT_ID", raising=False)
     os.environ["PLOBI_HOME"] = str(root)
     _clear()

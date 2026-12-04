@@ -1,6 +1,6 @@
-"""L2 wiring (B3): route the L2 loop through the quota pool.
+"""principal wiring (B3): route the principal loop through the quota pool.
 
-``ModelConfirmer`` (and any future L2 call site) currently spends against a
+``ModelConfirmer`` (and any future principal call site) currently spends against a
 single ``PLOBI_PRINCIPAL_CHAT_URL`` endpoint. B3 makes that spend *source-aware*:
 
 - :func:`resolve_principal_endpoint` returns the endpoint of the source the pool picks

@@ -176,13 +176,13 @@ def _warm_gateway_module() -> None:
 
 
 def _apply_conductor_form() -> None:
-    """Put the default profile into L1 secretary shape before serving a turn.
+    """Put the default profile into conductor secretary shape before serving a turn.
 
     The shape itself lives in :func:`plobi.agents.registry.ensure_conductor_form`;
     what belongs here is *when* it happens. ``plobi-north-star`` is opt-in, and the
-    only code that used to narrow L1 / write its SOUL fence ran from that plugin's
+    only code that used to narrow conductor / write its SOUL fence ran from that plugin's
     ``register()`` — so on a home that never opted in, nothing was ever going to
-    make L1 a secretary. A failed pass must not take the backend down; the plugin
+    make conductor a secretary. A failed pass must not take the backend down; the plugin
     re-applies it on every load.
     """
     try:
@@ -214,11 +214,11 @@ async def _lifespan(app: "FastAPI"):
     # event loop during lifespan startup — see _get_event_state's docstring.
     app.state.chat_argv_lock = asyncio.Lock()
 
-    # Synchronous, before `yield`: L1 answers the very first desktop turn, so its
+    # Synchronous, before `yield`: 指挥 answers the very first desktop turn, so its
     # narrow toolsets + secretary SOUL fence have to be on disk before it does.
-    # 裁定 211：**启动路径不替用户写任何 Agent 行**——首装只有一个 L1、零 L2。
+    # 裁定 211：**启动路径不替用户写任何 Agent 行**——首装只有一个指挥、零首席。
     # （原来这里有一句 ``_seed_agenda_agent()``，它无条件往名册写一行 ``agenda``，
-    # 于是每个新用户都收到一条自己没要的 L2；那条函数与它的调用已一并删掉。）
+    # 于是每个新用户都收到一条自己没要的首席；那条函数与它的调用已一并删掉。）
     _apply_conductor_form()
 
     # Fire plobi_cli.gateway import into a background thread so the event
@@ -369,13 +369,13 @@ from plobi.collectors.chatlog.collect_api import router as _collect_router  # no
 
 app.include_router(_collect_router, prefix="/api/collect", tags=["chatlog-collect"])
 
-# Console read API (WP-BE-1): the L1/L2 three-pane data surface — agent rows,
-# their L3 children and the S2 status card. Contract: ui-l1-console-spec §5.
+# Console read API (WP-BE-1): the conductor/principal three-pane data surface — agent rows,
+# their guest children and the S2 status card. Contract: ui-l1-console-spec §5.
 from plobi.console.router import router as _console_router  # noqa: E402
 
 app.include_router(_console_router, prefix="/api", tags=["console"])
 
-# Surface dossier (WP-VAULT-AGENTS-VIEW): one page per L2 agent — the roster row
+# Surface dossier (WP-VAULT-AGENTS-VIEW): one page per principal agent — the roster row
 # plus its two or three standard documents, read-only. Kept in its own module so
 # the console module stays the projection of §5 and nothing else.
 from plobi.human.surface_api import router as _surface_router  # noqa: E402
@@ -4484,7 +4484,7 @@ def get_sessions(
                 # with the API-level _strip_session_list_rows below).
                 compact_rows=not full,
                 # 缺口 B：单库总账上行级圈定「这个 Agent 的」会话（家名 → 名册
-                # name）；'' = 不过滤（flat / L1 全量视图，历史行为）。
+                # name）；'' = 不过滤（flat / 指挥全量视图，历史行为）。
                 agent_id=_agent_scope_key(profile),
             )
             total = db.session_count(
@@ -4504,7 +4504,7 @@ def get_sessions(
                     and (now - s.get("last_active", s.get("started_at", 0))) < 300
                 )
                 # 2026-11-06（profile 连根拔 · 收尾）：会话行不再带 `profile` /
-                # `is_default_profile`。归属键只有 `agent_id`（空串＝L1），
+                # `is_default_profile`。归属键只有 `agent_id`（空串＝指挥），
                 # 前端 `resolveScopedSessions` 只认它。
                 # SQLite stores the flag as 0/1; expose a real JSON boolean.
                 s["archived"] = bool(s.get("archived"))
@@ -4579,7 +4579,7 @@ def _sessions_for_scope(
     一份总账（:func:`_open_session_db_for_profile` 恒开它）。家名在这条路上
     的作用退化成**行级圈定**——:func:`_agent_id_for_profile` 把家名换成名册
     name，交给查询方法的 ``agent_id``；``all`` 读全库，每行按归属 Agent 打
-    家名（L1 行 = ``default``）。与 ``/api/sessions`` 是同一条路。
+    家名（指挥行 = ``default``）。与 ``/api/sessions`` 是同一条路。
 
     2026-10-21 修：这个端点曾是六端点切总账时**漏掉的那一个**，而桌面侧栏
     （``use-session-list-actions`` 的 refreshSessions）走的正是它——于是在
@@ -4616,7 +4616,7 @@ def _sessions_for_scope(
     # page. Capped so a huge ledger can't blow up the response.
     per_page = min(max(limit + offset, limit), 500)
 
-    # 行级圈定：家名 → 名册 name；'all' / L1 / 查不到 → None = 全库。
+    # 行级圈定：家名 → 名册 name；'all' / 指挥 / 查不到 → None = 全库。
     agent_id = _agent_scope_key(scoped)
 
     db = _open_session_db_for_profile(scoped or None)
@@ -4653,11 +4653,11 @@ def _sessions_for_scope(
 
         def _tag(s: dict) -> None:
             # **永远按归属打**（2026-10-21 现核）：这一格曾经在「具体作用域」下
-            # 把整页都打上 `profile_name` —— L1 作用域因此把 Agent 的会话也标成
-            # `default`，而桌面的 L1 旁路清理（`collectL1BypassSessionIds`）只按
-            # 这个标签认「是不是我这一家的旁路会话」⇒ **Agent 的对话被当成 L1
+            # 把整页都打上 `profile_name` —— 指挥作用域因此把 Agent 的会话也标成
+            # `default`，而桌面的指挥旁路清理（`collectL1BypassSessionIds`）只按
+            # 这个标签认「是不是我这一家的旁路会话」⇒ **Agent 的对话被当成指挥
             # 旁路顺手归档了**（库里有实例：`chan_…` 14 条消息、archived=1）。
-            # 按归属打就对了：L1 行（agent_id 空串）= default，Agent 行 = 名册 name。
+            # 按归属打就对了：指挥行（agent_id 空串）= default，Agent 行 = 名册 name。
             owner = _session_owner(s, roster_name_set)
             s["agent_id"] = owner
             # 旧键本批保留（桌面老版本还在读），**值已改成名册 name**；
@@ -4677,8 +4677,8 @@ def _sessions_for_scope(
 
         # agent_totals：具体作用域 = 那一个 Agent 的数；'all' = 按 **名册 name**
         # 分组数（2026-11-05 起 key 不再是 profile 家名）。
-        # 名册里有身份的 Agent 逐个索引计数（有界）；L1 与任何孤儿归属并进
-        # 'default' 那一格（agent_id 空串 = L1，见 schema 注释）。
+        # 名册里有身份的 Agent 逐个索引计数（有界）；指挥与任何孤儿归属并进
+        # 'default' 那一格（agent_id 空串 = 指挥，见 schema 注释）。
         if profile_name:
             agent_totals = {agent_id or profile_name: total}
         else:
@@ -4723,7 +4723,7 @@ def _agent_roster_names() -> list[str]:
 
     2026-11-05（profile 连根拔 · 后端批）：这段枚举过去借 :func:`_agent_home_names`
     取键，而那张表按 ``profile_name`` 过滤——派生不出 slug 的行
-    （``profile_name == ""``）会话就会被算进 ``default`` 那一格，把 L1
+    （``profile_name == ""``）会话就会被算进 ``default`` 那一格，把指挥
     的数字抬高。产品面既然只认名册 name，枚举就直接读名册，不再借道 slug。
     """
     try:
@@ -4744,7 +4744,7 @@ def _agent_home_names() -> dict:
 
     总账的 ``sessions.agent_id`` 存的是名册 name，而桌面与 cron 那几处认的是
     家目录名——这一张表就是两者之间的反表（与 ``_agent_id_for_profile`` 正相反）。
-    注册表读不到时返回空表：调用方按「全是 L1」处理，不猜。
+    注册表读不到时返回空表：调用方按「全是指挥」处理，不猜。
     """
     try:
         from plobi.agents.registry import AgentRegistry
@@ -6385,13 +6385,13 @@ async def set_model_assignment(body: ModelAssignment, profile: Optional[str] = N
 
 
 def _agent_roster_name(target: str) -> str:
-    """这个作用域是不是名册上的一个 L2 Agent；是 ⇒ 给它的**名册 name**。
+    """这个作用域是不是名册上的一个首席 Agent；是 ⇒ 给它的**名册 name**。
 
     空作用域 / 查无此行 ⇒ 空串（不是 Agent ⇒ 落回那唯一一份共享配置）。
 
-    `default` 与 L1 秘书那一行**故意不算**：总秘书的主模型就是**这台机器**的主模型
+    `default` 与指挥秘书那一行**故意不算**：总秘书的主模型就是**这台机器**的主模型
     （它没有"自己那一份"这回事），把它路由到名册行会让"换秘书的模型"变成
-    "只换总秘书的模型"，而总秘书本来就是 L1。
+    "只换总秘书的模型"，而总秘书本来就是指挥。
     """
     raw = str(target or "").strip()
     if not raw or raw.casefold() == "default":
@@ -10515,7 +10515,7 @@ async def get_session_stats(profile: Optional[str] = None):
 def _agent_id_for_profile(profile: Optional[str]) -> str:
     """作用域 → **名册那一行的 name**（身份语义，给 `_agent_tool_row` 那种反查用）；查不到 → ''。
 
-    这一只**不是**行级圈定键——那一只看 :func:`_agent_scope_key`（L1 是空串那一格，
+    这一只**不是**行级圈定键——那一只看 :func:`_agent_scope_key`（指挥是空串那一格，
     不是"不圈"）。
 
     2026-11-16（i18n 定名刀）：家名与门牌已经合成一个东西（``<role>-<name>``），
@@ -10537,11 +10537,11 @@ def _agent_id_for_profile(profile: Optional[str]) -> str:
 
 
 def _agent_scope_key(profile: Optional[str]) -> Optional[str]:
-    """作用域 → 总账的行级键：``None`` 不圈 / ``''`` = **L1 那一格** / 其余 = 名册 name。
+    """作用域 → 总账的行级键：``None`` 不圈 / ``''`` = **指挥那一格** / 其余 = 名册 name。
 
     判据只有一份，在 :func:`plobi.agents.registry.agent_id_for_scope`。**调用点不许再
-    补一句 ``or None``**——那一句把 L1 与"全局"并成一件事：秘书的会话列表读成整库，
-    而带 L1 作用域的一次「删空会话」会替所有 Agent 删（2026-11-05 现核：名册进了 L1
+    补一句 ``or None``**——那一句把指挥与"全局"并成一件事：秘书的会话列表读成整库，
+    而带指挥作用域的一次「删空会话」会替所有 Agent 删（2026-11-05 现核：名册进了指挥
     行之后 ``default`` 被翻成 ``secretary``，圈出 0 行，两头同时落空）。
     """
     from plobi.agents.registry import agent_id_for_scope
@@ -11321,15 +11321,15 @@ def _scope_name_for_read(profile: Optional[str]) -> str:
     那句 ``Profile 'srtp' does not exist.`` 正是这么来的（作用域是名册行的 ``profile_name``，
     家没了、名册行还在）。
 
-    三个都算数的：``default``（L1 那个伪作用域）· 名册里查得到的行 · 家**还在**盘上的
+    三个都算数的：``default``（指挥那个伪作用域）· 名册里查得到的行 · 家**还在**盘上的
     （``coder`` 那具空壳还在，别人正按老口径用它）。三样都不沾 ⇒ 404，与从前同一句话。
     """
     import plobi_cli.agent_identity as profiles_mod
 
     raw = (profile or "default").strip() or "default"
     canon = profiles_mod.normalize_profile_name(raw)
-    # L1 那个伪作用域先短路：名册里 ``secretary`` 那一行的 slug 恰好就叫
-    # ``default``，先问名册就会被它抢走，L1 一夜之间变成某个 Agent 的家。
+    # 指挥那个伪作用域先短路：名册里 ``secretary`` 那一行的 slug 恰好就叫
+    # ``default``，先问名册就会被它抢走，指挥一夜之间变成某个 Agent 的家。
     if canon == "default":
         return canon
     # 2026-11-05（profile 连根拔）：作用域从今往后传的是**名册 name**，它可以是
@@ -11350,10 +11350,10 @@ def _scope_name_for_read(profile: Optional[str]) -> str:
 
 
 def _session_owner(s: dict, roster_names: set[str]) -> str:
-    """会话行的归属键归一：名册 name 原样，空串＝L1；孤儿归属降级成 L1 并记一次。
+    """会话行的归属键归一：名册 name 原样，空串＝指挥；孤儿归属降级成指挥并记一次。
 
     Batch 2a §3 的防御：库里的归属键应当恒是名册 name 或空串，但「应当」不是
-    保证——名册行被删、旧库被拷进来都会留下孤儿归属。这时按 **L1** 处理并留
+    保证——名册行被删、旧库被拷进来都会留下孤儿归属。这时按 **指挥** 处理并留
     一行记录（同一个值只记一次，免得刷穿日志），不许静默把它挂到一个已经
     不存在的 Agent 上，也不许拿它去猜另一个名字。
 
@@ -11370,7 +11370,7 @@ def _session_owner(s: dict, roster_names: set[str]) -> str:
             _unknown_agent_owner_warned.add(owner)
             _log.info(
                 "session %s carries agent_id=%r which is no longer in the roster; "
-                "showing it as L1 (recreate that Agent to reattach it, or delete the session)",
+                "showing it as conductor (recreate that Agent to reattach it, or delete the session)",
                 s.get("id"),
                 owner,
             )
@@ -14212,15 +14212,15 @@ def _agent_scope_name(name: str) -> str:
     名册 name，再交给与 ``/api/profiles/...`` 同一套实现——
     :func:`_resolve_profile_dir` 与 :func:`_shared_soul_path_for` 的键都是名册
     name，后者决定 ``souls/<名册 name>.md`` 的落点：**换成 slug 就找不到自己那份
-    SOUL，静默回落 L1 秘书**（10-31 那次分身自称总秘书的同类事故）。
+    SOUL，静默回落指挥秘书**（10-31 那次分身自称总秘书的同类事故）。
     翻不回来就原样往下走（``default`` 没有名册行，落共享根那份 SOUL.md）。
     """
     raw = str(name or "").strip()
     if not raw:
         return raw
-    # ``default`` 是 L1 的语义键（没有名册行，落共享根那份 SOUL.md），必须先短路：
+    # ``default`` 是指挥的语义键（没有名册行，落共享根那份 SOUL.md），必须先短路：
     # 名册里秘书那行的派生 slug 恰好也叫 ``default``（slug 表 ``secretary: default``），
-    # 交给下面的反查会把 L1 翻成秘书行，读错人设。
+    # 交给下面的反查会把指挥翻成秘书行，读错人设。
     if raw.casefold() == "default":
         return "default"
     try:
@@ -18264,6 +18264,52 @@ def _strip_dashboard_manifest(p: Dict[str, Any]) -> Dict[str, Any]:
     return {k: v for k, v in p.items() if not k.startswith("_")}
 
 
+def _workspace_tabs_by_plugin() -> Dict[str, List[Dict[str, Any]]]:
+    """插件声明的工作区页签（`workspace/tabs`）按「谁供的」归拢。
+
+    为什么 hub 要带上这一份：`/api/slots` 那份贡献清单是**全屏共用**的一册，
+    设置屏的插件卡片要回答的是"**这一个**插件往工作区放了几个页签、页签指向哪个
+    界面"——只有 hub 这一行知道自己在说哪个插件。所以这里把贡献清单按
+    `providedBy` 分组，跟着行一起下发（`workspace_tabs`）。
+
+    取不到就返回空表：插件这一屏照常列（页签那一段空着），不能因为
+    插件装载器抖一下就整张表 500。
+    """
+    grouped: Dict[str, List[Dict[str, Any]]] = {}
+    try:
+        from plobi_cli.plugins import get_plugin_slot_contributions
+
+        contributions = get_plugin_slot_contributions()
+    except Exception as exc:  # noqa: BLE001 - 插件装载器坏了不该带崩插件屏
+        _log.warning("workspace tabs unavailable: %s", exc)
+        return grouped
+
+    for row in contributions:
+        # 只收**工作区页签**那一族（后端已把合写 `workspace/tabs` 拆成两段）。
+        if str(row.get("position") or "") != "workspace":
+            continue
+        if str(row.get("region") or "") != "tabs":
+            continue
+        owner = str(row.get("providedBy") or "")
+        if not owner:
+            continue
+        tab: Dict[str, Any] = {
+            "id": row.get("id"),
+            "slot_id": row.get("slotId"),
+            "label": row.get("label"),
+            "icon": row.get("icon"),
+            "view": row.get("view"),
+        }
+        order = row.get("order")
+        if isinstance(order, int) and not isinstance(order, bool):
+            tab["order"] = order
+        grouped.setdefault(owner, []).append(tab)
+
+    for tabs in grouped.values():
+        tabs.sort(key=lambda t: (t.get("order") is None, t.get("order") or 0))
+    return grouped
+
+
 def _merged_plugins_hub() -> Dict[str, Any]:
     """Agent discovery + dashboard manifests + optional provider picker metadata."""
     from plobi_cli.plugins_cmd import (
@@ -18278,6 +18324,10 @@ def _merged_plugins_hub() -> Dict[str, Any]:
 
     dashboard_list = _get_dashboard_plugins()
     dash_by_name = {str(p["name"]): p for p in dashboard_list}
+
+    # 每个插件往工作区放了哪几个页签（不在 hub 里就只剩 `/api/slots` 那一册全屏清单，
+    # 插件卡片没法说清"是你这一行放的"）。
+    workspace_tabs = _workspace_tabs_by_plugin()
 
     disabled_set = _get_disabled_set()
     enabled_set = _get_enabled_set()
@@ -18349,6 +18399,30 @@ def _merged_plugins_hub() -> Dict[str, Any]:
             "auth_required": auth_required,
             "auth_command": auth_command,
             "user_hidden": name in hidden_plugins,
+            # 插件自己声明「还在试」（plugin.yaml: experimental: true）⇒
+            # 设置屏插件页把它分到「实验性」那一区并挂蓝标。
+            "experimental": manifest_data.get("experimental") is True,
+            # 设置页按「内置」与「官方预置」分区：分类目录下的（
+            # `model-providers/*`、`platforms/*`）带路径 key，顶层单插件只有名字；
+            # `kind` 是 manifest 自己说的（standalone / platform / model-provider）。
+            "key": key,
+            "kind": manifest_data.get("kind") or "standalone",
+            # 卡片上那一枚图标：manifest 顶层没写就退到它声明过的第一格 slot 的 icon。
+            # 多数插件两个都没有，前端按名字首字母兜底（不为了图标去批量改 yaml）。
+            "icon": manifest_data.get("icon")
+            or next(
+                (
+                    slot.get("icon")
+                    for slot in manifest_data.get("slots") or []
+                    if isinstance(slot, dict) and slot.get("icon")
+                ),
+                None,
+            ),
+            # 这一行插件往**工作区页签**里放的那几格（`plugin.yaml` 的
+            # `position: workspace/tabs` ＋ `view`）。给的键与运行时那侧的
+            # `providedBy` 对齐：分类目录下的是路径键（`model-providers/x`），
+            # 顶层单插件只有名字，两个都查一遍（别为了取一份清单去假设一种写法）。
+            "workspace_tabs": workspace_tabs.get(key or name, []) + workspace_tabs.get(name, []),
         })
 
     agent_names = {r["name"] for r in rows}

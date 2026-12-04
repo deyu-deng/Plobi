@@ -1,6 +1,6 @@
 """Cross-process write lock for the Mind vault.
 
-L2 agents run as separate processes, so an in-process mutex is not enough:
+首席 agents run as separate processes, so an in-process mutex is not enough:
 two of them committing to the same git repo at once is exactly the failure
 ADR-0011 sends through a serial writer. Implemented with atomic file creation
 so it works identically on Windows and POSIX without extra dependencies.

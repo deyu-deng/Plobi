@@ -1,4 +1,4 @@
-"""R-012/R-013: L2 agent taxonomy + lifecycle (裁定 19).
+"""R-012/R-013: principal agent taxonomy + lifecycle (裁定 19).
 
 Covers:
 
@@ -11,7 +11,7 @@ Covers:
 * Backward compat: a legacy ``projects.yaml`` row without ``category`` loads
   as ``butler`` (no migration required).
 
-Discipline: events vocab untouched; ADR-0011 L1≠L2 stays green; no new L1
+Discipline: events vocab untouched; ADR-0011 conductor≠principal stays green; no new conductor
 tools. All lifecycle ops go through the API (裁定 19).
 """
 
@@ -369,7 +369,7 @@ def test_create_agent_routes_name_to_display_name_not_description(client, _isola
         "category": "projects",
         "role": "principal",
         "name": "Aura",
-        "description": "节奏感知的项目 L2",
+        "description": "节奏感知的项目首席",
     }
     resp = client.post("/api/agents", json=body)
     assert resp.status_code == 200, resp.text
@@ -381,7 +381,7 @@ def test_create_agent_routes_name_to_display_name_not_description(client, _isola
 
     entry = reg.get("aura")
     assert entry.display_name == "Aura"
-    assert entry.description == "节奏感知的项目 L2"
+    assert entry.description == "节奏感知的项目首席"
 
 
 def test_get_agents_returns_human_name_not_slug(client, _isolated_state, monkeypatch):
@@ -502,7 +502,7 @@ def test_course_row_without_a_slug_is_data_not_a_worker():
     **2026-11-15（用户裁定）**：原来这条是钉第三个 role 值（``l2_course``）的；那一值
     已物理删除，「有没有身份」只剩一条判据——名字派生得出 slug 吗。这四条后果跟着
     换成挂在那条判据上：课程条目进名册是为了让作业有名有姓，**不是为了多一个手下**：
-    ① 不带 pace ⇒ 不进推进池；② 派生不出 slug ⇒ 不是可问的 L2，且话术说清为什么；
+    ① 不带 pace ⇒ 不进推进池；② 派生不出 slug ⇒ 不是可问的首席，且话术说清为什么；
     ③ 身份为空 ⇒ 不配 model 路由（三个调用点各自兜住，见
     ``plobi/routing/models.py`` 那段注释）；④ 品类 ``courses`` 在 ``UNBOUND_CATEGORIES`` 里
     ⇒ 不会被塞一个默认目录（这台 ``D:\\Cloud`` 是百度网盘，绑过去就是黑洞）。

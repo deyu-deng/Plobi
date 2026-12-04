@@ -639,7 +639,7 @@ def _resolve_cron_recipient(job: dict):
     所以这里解析的是**名字**，不是家目录，也不许新增任何按分身复制的东西。
 
     名册解析放在执行这一侧而不是 ``cron/jobs.py``：记录层只存那个名字，
-    ``plobi.agents.registry`` 是产品层的账本，底座不该认识它（W1：L1 不吞脏上下文）。
+    ``plobi.agents.registry`` 是产品层的账本，底座不该认识它（W1：指挥不吞脏上下文）。
     """
     name = str(job.get("recipient") or "").strip()
     if not name:
@@ -1723,8 +1723,8 @@ def _deliver_result(
         if deliver_value == "local":
             return window_error
         if deliver_value == "user":
-            # 用户 10-28：「总秘书不用把日程秘书的话重复一遍」——**不再往 L1 抄一份正文**
-            # （那会占着「我」的右侧位置，L1 还会照着复述一遍）。只提醒他一声，
+            # 用户 10-28：「总秘书不用把日程秘书的话重复一遍」——**不再往指挥抄一份正文**
+            # （那会占着「我」的右侧位置，指挥还会照着复述一遍）。只提醒他一声，
             # 点通知直接跳到那个 Agent 的那一屏。
             from plobi_user_inbox import notify_user
 

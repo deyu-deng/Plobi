@@ -1,10 +1,10 @@
-"""WP-AGENT-SOUL-SHARED —— L2 身份的承载从「一整个家」搬到共享层一份。
+"""WP-AGENT-SOUL-SHARED —— 首席身份的承载从「一整个家」搬到共享层一份。
 
 **为什么有这一刀**（侦察结论，不是猜的）：`spawn()` 四件事里
 `_write_profile_models` 早已只写共享层（`profile_dir` 参数是摆设），真正还靠
 「家」承重的只剩**身份**——写侧 `ensure_principal_identity_soul` 写 `home/SOUL.md`，
 读侧 `agent/prompt_builder.load_soul_md()` 只读 `get_plobi_home()/SOUL.md`。
-若先做「spawn 不再建家」，24 个 L2 会一起丢掉身份（系统提示里那个身份槽直接空掉）。
+若先做「spawn 不再建家」，24 个首席会一起丢掉身份（系统提示里那个身份槽直接空掉）。
 所以顺序只能是：**A 身份搬家 → B 不再建家 → C 工具集 diet**。
 
 **落点**：共享层下 `souls/<名册 name>.md`（`get_shared_plobi_root()`，与
@@ -60,7 +60,7 @@ def test_l2_identity_lands_in_the_shared_layer(soul_home):
 
 
 def test_read_side_prefers_the_shared_copy_when_agent_id_is_set(soul_home, monkeypatch):
-    """读侧：有 `PLOBI_AGENT_ID` ⇒ 读到共享层那一份（L2 的身份）。"""
+    """读侧：有 `PLOBI_AGENT_ID` ⇒ 读到共享层那一份（首席的身份）。"""
     ensure_principal_identity_soul(_entry())
 
     # 顶层另放一份**不同**的内容：读侧若走错路就会被它糊弄过去。
@@ -123,7 +123,7 @@ def test_writing_twice_is_a_noop(soul_home):
 
 
 def test_l1_row_is_never_written(soul_home):
-    """L1 / default 不写（既有契约：那份是顶层模板的事，不是这一刀的）。"""
+    """指挥 / default 不写（既有契约：那份是顶层模板的事，不是这一刀的）。"""
     assert ensure_principal_identity_soul(_entry(name="Plobi", role="conductor")) is False
     assert not shared_soul_path_for("Plobi").exists()
 
@@ -144,7 +144,7 @@ def test_boot_refresh_rewrites_old_fences_without_touching_the_persona(
 ):
     """契约改版后，已经在盘上的分身不会自己更新（身份只在 spawn 时落盘）。
 
-    用户 10-31 报「L2 第一反应也是自己干活」，改的是身份围栏；若只有新建的
+    用户 10-31 报「首席第一反应也是自己干活」，改的是身份围栏；若只有新建的
     Agent 吃到新契约，24 个老分身照旧——所以启动要过一遍。判据：旧围栏整段换成
     新版，围栏外的人设一个字不动，第二遍不再写盘。
     """
@@ -166,7 +166,7 @@ def test_boot_refresh_rewrites_old_fences_without_touching_the_persona(
     persona = "- 说话短，先给结论。"
     path.write_text(
         f"{persona}\n\n{PRINCIPAL_SOUL_BEGIN}\n## 旧版身份段\n"
-        f"- 派工、日程入口、跨项目统筹归 L1。\n{PRINCIPAL_SOUL_END}\n",
+        f"- 派工、日程入口、跨项目统筹归指挥。\n{PRINCIPAL_SOUL_END}\n",
         encoding="utf-8",
     )
 
@@ -196,7 +196,7 @@ def test_a_name_that_slugifies_differently_still_reads_its_own_soul(
 
     读侧拿的是**记忆那颗 slug**（`resolve_agent_slug` 把全角括号换成 '-'），
     再用它去算 `souls/<名字>.md` 的文件名——名字一变形就算不出自己那份，
-    于是静默回落到顶层那份 **L1 秘书 SOUL**，分身当场自称总秘书。
+    于是静默回落到顶层那份 **指挥秘书 SOUL**，分身当场自称总秘书。
     `45b9081d` 修的是 ASCII 名（slug 与名字只差大小写，这台盘不敏感）；
     名字里带全角括号/罗马数字的那五门课还在踩这一脚。
     """
@@ -210,7 +210,7 @@ def test_a_name_that_slugifies_differently_still_reads_its_own_soul(
 
     entry = AgentEntry(name=name, role="principal", category="courses")
     assert ensure_principal_identity_soul(entry) is True
-    (soul_home / "SOUL.md").write_text("L1-SECRETARY-SOUL", encoding="utf-8")
+    (soul_home / "SOUL.md").write_text("指挥-SECRETARY-SOUL", encoding="utf-8")
 
     from tools.memory_tool import resolve_agent_slug
 
@@ -226,15 +226,15 @@ def test_a_name_that_slugifies_differently_still_reads_its_own_soul(
 
     got = load_soul_md() or ""
     assert "PLOBI_PRINCIPAL_IDENTITY" in got, got[:160]
-    assert "L1-SECRETARY-SOUL" not in got
+    assert "指挥-SECRETARY-SOUL" not in got
 
 
 def test_an_unresolvable_identity_never_borrows_the_conductor_soul(
     soul_home, tmp_path, monkeypatch
 ):
-    """认不出是哪一行 ⇒ 宁可不给身份，也不许把 L1 的秘书合同印到分身身上。"""
+    """认不出是哪一行 ⇒ 宁可不给身份，也不许把指挥的秘书合同印到分身身上。"""
     _roster(tmp_path, monkeypatch, "version: 1\nagents: {}\n")
-    (soul_home / "SOUL.md").write_text("L1-SECRETARY-SOUL", encoding="utf-8")
+    (soul_home / "SOUL.md").write_text("指挥-SECRETARY-SOUL", encoding="utf-8")
 
     monkeypatch.delenv("PLOBI_AGENT_ID", raising=False)
     monkeypatch.setattr(

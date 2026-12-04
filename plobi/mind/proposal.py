@@ -1,7 +1,7 @@
-"""L1 — nothing reaches the brain without a plan, a hash, and a decision.
+"""指挥 — nothing reaches the brain without a plan, a hash, and a decision.
 
 The contract this module exists to enforce (Docs/specs/memory-adapter.md §10.2):
-L0 working memory and L2 canon are separated by an L1 that carries *计划 + 哈希 + 点头*.
+L0 working memory and 首席 canon are separated by an 指挥 that carries *计划 + 哈希 + 点头*.
 Two properties matter more than the feature itself:
 
 - **an approval is bound to the object it was granted against**. The approval hash

@@ -7,7 +7,7 @@
 
 这一档钉的是分流的判据：
 
-  ① 作用域指向名册上的一个 L2 Agent ⇒ 主模型写**名册那一行**，共享那份**一个字不动**；
+  ① 作用域指向名册上的一个首席 Agent ⇒ 主模型写**名册那一行**，共享那份**一个字不动**；
   ② 没有作用域 ⇒ 写共享那一份（那才是"这台机器的主模型"）；
   ③ 作用域认不出 ⇒ 404，且不落盘；
   ④ 自定义端点（带 base_url / api_key）是**这台机器**的 ⇒ 名册行放不下，整笔仍走共享；
@@ -168,7 +168,7 @@ class TestPerAgentMainModel:
 
 class TestL1IsNotPerAgent:
     def test_default_scope_stays_shared(self, client, shared_home):
-        """`default` 是 L1／全局那一格 ⇒ 它的主模型就是这台机器的主模型。"""
+        """`default` 是指挥／全局那一格 ⇒ 它的主模型就是这台机器的主模型。"""
         home = shared_home["home"]
 
         resp = _post_main(

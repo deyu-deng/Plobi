@@ -1,7 +1,7 @@
 """Plobi-owned quota source pool configuration (B3: quota source management).
 
 额度池 = 便宜 API（zhipu air 档）+ 桌面端免费额度（经本地网关）。
-L1 按策略挑源（便宜优先、网关兜底）；L2 在源失效时自动切换。
+指挥按策略挑源（便宜优先、网关兜底）；首席在源失效时自动切换。
 
 **桌面端那一半的清单不在这里**：按裁定 46，"有哪些软件在供额度"的唯一真源是网关自己
 的 ``GET /v1/models``，由 :mod:`plobi.quota.gateway` 派生。本文件只留两类东西：

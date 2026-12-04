@@ -1,7 +1,7 @@
-"""B2: L2 常驻 Agent 注册表。
+"""B2: 首席常驻 Agent 注册表。
 
 每项目一个常驻 profile（底座 profiles 机制）；角色→模型路由配置化；
-独立会话；L2 直读 Mind 项目子树。
+独立会话；首席直读 Mind 项目子树。
 
 注册表持久化在 ``$PLOBI_HOME/plobi/projects.yaml``（profile-safe：一律走
 ``get_plobi_home()``，不写死盘符）。格式::
@@ -14,7 +14,7 @@
         category: projects          # 左栏五类之一
         provider: deepseek          # 可选覆盖默认路由；省略 = 用 DEFAULT_ROUTES
         model: deepseek-chat
-        mind_subtree: Dossiers/projects/Plobi   # 相对人读面根（L2 直读）
+        mind_subtree: Dossiers/projects/Plobi   # 相对人读面根（首席直读）
         skills: [morning-report, message-digest]
         description: 项目分身
 
@@ -23,7 +23,7 @@
 
 ``spawn`` 做三件事：接好共享层那一份（:meth:`AgentRegistry._ensure_shared_layer`，**不再建分身家**，见 WP-REGISTRY-NO-HOME）、
 把该 agent 的模型路由写进 profile 的 ``plobi/models.json``（ADR-0011 断言绿）、
-输出启动命令。路由断言 ``ModelRouter.assert_valid()`` 保证 L1≠L2 模型。
+输出启动命令。路由断言 ``ModelRouter.assert_valid()`` 保证指挥≠首席模型。
 """
 
 from __future__ import annotations
@@ -87,7 +87,7 @@ class RegistryError(ValueError):
 #
 # 同名由 ``role-`` 前缀隔离：Conductor 与 Principal 可以都叫 Plobi，分别是
 # ``conductor-plobi`` 与 ``principal-plobi``。裸 ``plobi`` 永不成为门牌，
-# 所以旧版那六条保留名与 ``default`` 的 L1 特例一起作废。
+# 所以旧版那六条保留名与 ``default`` 的指挥特例一起作废。
 
 #: 门牌形状：纯 ASCII 小写，字母数字起头，``-`` / ``_`` 连接，最长 64。
 #: 不含中文是**有意**的——旧版把中文塞进正则、又用 ``isascii()`` 提前拦掉，
@@ -146,9 +146,9 @@ def explain_agent_id(name: str, role: str = "principal") -> str:
 
 
 
-# R-012: L2 agent taxonomy. ``butler`` is the default so legacy rows
+# R-012: 首席 agent taxonomy. ``butler`` is the default so legacy rows
 # (no category key) fold into the catch-all — no migration required.
-# ``courses`` 是裁定 121 二那一格（用户拍「新建一个 L2 品类 Courses，把课程放进去」）：
+# ``courses`` 是裁定 121 二那一格（用户拍「新建一个首席品类 Courses，把课程放进去」）：
 # 学在浙大的作业要排进写作业时间， planner 的项目关联靠的是名册里的条目，
 # 而这份名册以前只有代码项目 ⇒ 课程以前无处可挂。**品类是代码，条目是数据**：
 # 这一格只是让 ``category: courses`` 过校验，往 ``projects.yaml`` 里写课程条目是用户的数据动作。
@@ -423,7 +423,7 @@ def _normalize_project_paths(raw: object, primary: str) -> tuple[str, ...]:
 
 @dataclass(frozen=True)
 class AgentEntry:
-    """注册表里一个常驻 L2 agent 的描述。"""
+    """注册表里一个常驻首席 agent 的描述。"""
 
     name: str
     role: str = "principal"
@@ -434,7 +434,7 @@ class AgentEntry:
     # ``save()`` 会把那一行键自然抹掉（数据不用手改）。
     provider: str = ""  # 可选覆盖；空 = 默认路由
     model: str = ""  # 可选覆盖；空 = 默认路由
-    mind_subtree: str = ""  # 相对 MIND_ROOT 的项目子树（L2 直读）
+    mind_subtree: str = ""  # 相对 MIND_ROOT 的项目子树（首席直读）
     # ⚠ **这一格退役了**（2026-11-15，`WP-AGENT-CAPABILITIES`）：它原是正面清单
     # 「这个 Agent 会哪些技能」，来自 `WP-AGENT-GLOBAL-TOOL-SOURCE`（那把刀定的口径是
     # 「全局真源 ＋ per-agent 开关」）。但 2026-10-19 口径改成**减法**之后，正面那一格
@@ -532,7 +532,7 @@ class AgentEntry:
         ``role-`` 前缀解决同名：Conductor 与 Principal 可以都叫 Plobi，两条记录
         分别是 ``conductor-plobi`` 与 ``principal-plobi``，天然隔离。副作用是保留名
         闸整条作废——裸 ``plobi`` 永不成为门牌，``_RUNTIME_SLUG_RESERVED`` 与
-        ``default`` 的 L1 特例一起删掉。
+        ``default`` 的指挥特例一起删掉。
 
         回空串语义不变：**没有可路由身份**（不抛异常、不 400），
         ``agent_askability`` / ``agent_navigability`` 据此判定护栏。存量里仍是中文的
@@ -939,7 +939,7 @@ class AgentRegistry:
         # 不是替用户改他的数据）。
         # 2b-1 风险②的 ``default`` 保留名拦截已在 2026-11-16 随门牌方案一起作废：
         # 门牌是 ``<role>-<name>``，叫 ``default`` 的行拿到的是 ``principal-default``，
-        # 与 L1 那个空串桶（桌面侧 → ``default``）不再撞车，没有可合并的会话了。
+        # 与指挥那个空串桶（桌面侧 → ``default``）不再撞车，没有可合并的会话了。
 
         if entry.name not in self.agents:
             twin = self.find_case_twin(entry.name)
@@ -1057,10 +1057,10 @@ class AgentRegistry:
         )
 
     def route_problems_for(self, entry: AgentEntry) -> list[str]:
-        """ADR-0011 那条 L1≠L2 的断言也要吃**这一行**的生效值。
+        """ADR-0011 那条指挥≠首席的断言也要吃**这一行**的生效值。
 
         折进类表的那个做法顺带让这个 guard 看见了错的东西；拆开之后 guard 不能跟着变瞎，
-        所以这里补一格：拿 :meth:`route_for` 的值与 L1 比，同一条 qualified 就是不绿。
+        所以这里补一格：拿 :meth:`route_for` 的值与指挥比，同一条 qualified 就是不绿。
         """
         try:
             l1 = self.router().resolve(CONDUCTOR_ROLE)
@@ -1074,9 +1074,9 @@ class AgentRegistry:
             return []
         if route.qualified == l1.qualified:
             # 话术跟着 :meth:`plobi.routing.ModelRouter.violations` 走，不留第二种说法：
-            # 那条说的就是 ``"<role> shares L1's model (...)"``。
+            # 那条说的就是 ``"<role> shares conductor's model (...)"``。
             return [
-                f"{entry.role} shares L1's model ({route.qualified}) "
+                f"{entry.role} shares conductor's model ({route.qualified}) "
                 f"— {entry.name} 这一行自己选的，不是整类（裁 172）；"
                 "the expensive model would end up doing per-message work"
             ]
@@ -1091,7 +1091,7 @@ class AgentRegistry:
         """
         try:
             problems = self.router().violations()
-        except Exception as exc:  # 兜底：缺 L1 等异常当问题上报
+        except Exception as exc:  # 兜底：缺指挥等异常当问题上报
             return [f"routing check failed: {exc}"]
         for entry in self.entries():
             problems = problems + self.route_problems_for(entry)
@@ -1109,7 +1109,7 @@ class AgentRegistry:
            写进共享层 `souls/<name>.md`（A 刀），密钥走
            :func:`apply_secret_overrides` 注入子进程环境。
         2. 把该 agent 的路由写进**共享层那一份** ``plobi/models.json``（裁 166 决定一）。
-        3. ADR-0011 断言（L1≠L2 模型）必须绿，否则抛 RegistryError。
+        3. ADR-0011 断言（指挥≠首席模型）必须绿，否则抛 RegistryError。
         4. 返回 dict：profile 路径、启动命令、routing 断言。
 
         分身家**不写任何配置节**：模型与工作目录由名册那一行在读时叠
@@ -1138,7 +1138,7 @@ class AgentRegistry:
             ensure_principal_identity_soul(entry)
         except Exception as exc:
             logger.warning(
-                "plobi: L2 identity SOUL not written for %s: %s", entry.name, exc
+                "plobi: 首席 identity SOUL not written for %s: %s", entry.name, exc
             )
 
         # 1) 共享层那一份 models.json（ADRD-0011 断言基于它）
@@ -1259,10 +1259,10 @@ def agent_id_blocker(entry: AgentEntry) -> str:
 # 「这一条现在问得到吗」——名册与 Agent 之间那枚嘴共用的唯一判据（R-072）
 # ---------------------------------------------------------------------------
 
-#: 只有项目分身接受当面提问。日程 L2 有它自己的沟通路（``say`` / ``ask``，裁定 183），
+#: 只有项目分身接受当面提问。日程首席有它自己的沟通路（``say`` / ``ask``，裁定 183），
 #: default profile 是提问的那一个。判据看的是**角色**不是名字——``agenda`` 不是
 #: 因为叫 ``agenda`` 被排除，任何非项目角色都同样走不到这条路上（裁定 69：
-#: 日程秘书与其他 L2 地位平等，两边都不给它开后门、也不给它挂特殊牌子）。
+#: 日程秘书与其他首席地位平等，两边都不给它开后门、也不给它挂特殊牌子）。
 ASKABLE_ROLE = "principal"
 
 
@@ -1284,7 +1284,7 @@ def has_agent_identity(entry: AgentEntry) -> bool:
 
 
 def agent_askability(entry: AgentEntry) -> "tuple[bool, str]":
-    """L1 现在能不能用 ``ask`` 问到这一条；问不到就给一句原因。
+    """指挥现在能不能用 ``ask`` 问到这一条；问不到就给一句原因。
 
     只看结构性事实，不看任何一句文本：归档 / 这一行有没有角色路由
     （:func:`has_agent_identity`，裁 192：身份就是名册这一行，不看盘）/ profile 名建不建得出来
@@ -1293,7 +1293,7 @@ def agent_askability(entry: AgentEntry) -> "tuple[bool, str]":
     两边各判一次，秘书就只能靠试（R-072）。
 
     **不再探盘**：`profiles/<name>` 在裁 178 乙案里本来就要消失，把"问得到"绑在目录存在上，
-    会让一次数据搬家把 L1 的名单清空（10-23 11:36 发生过）。
+    会让一次数据搬家把指挥的名单清空（10-23 11:36 发生过）。
     """
     if entry.archived:
         return False, "这一条已经归档，问不到它。"
@@ -1531,7 +1531,7 @@ def identity_name_in_entries(entries, key: str | None) -> str:
     「文件变了才重读」的缓存，这里再 parse 一遍 yaml 等于把每次请求的钱翻倍）。
 
     判据只有一条：认得出就回那一行的 ``name``，认不出就回空串——空串的含义是
-    「没带身份」或「名册里真没这一行」，**不是**「这是 L1」。谁把它当 L1 用，
+    「没带身份」或「名册里真没这一行」，**不是**「这是指挥」。谁把它当指挥用，
     谁就得在调用点上明说（console 那一跳的注释就写了这件事）。
     """
     raw = (key or "").strip()
@@ -1567,16 +1567,16 @@ def agent_id_for_scope(scope: str | None, *, entries=None) -> Optional[str]:
     """作用域／身份 → 总账的行级键 ``sessions.agent_id``。三个返回值三种意思。
 
     * ``None`` —— **不圈行**：作用域是 ``all``（跨 Agent 的全局面），或名册里认不出这写法。
-    * ``''``   —— **L1 那一格**。裁定 180 把秘书的归属键定成空串；名册里 L1 那一行
+    * ``''``   —— **指挥那一格**。裁定 180 把秘书的归属键定成空串；名册里指挥那一行
       （``role=conductor``，这台它的 slug 恰好叫 ``default``）**不是**另一个键，
       它是同一格的另一种写法。**没带作用域也是这一格**——与 SINGLE-GATEWAY §3.4
-      「空 = 进程默认身份（L1 总秘书）」同形，桌面刻意不维护第二种"没说"的状态。
-    * 其余     —— 名册那一行的 ``name``（L2 的行级键）。
+      「空 = 进程默认身份（指挥）」同形，桌面刻意不维护第二种"没说"的状态。
+    * 其余     —— 名册那一行的 ``name``（首席的行级键）。
 
     为什么单独立一只口：2026-11-05 那次「我和总秘书的对话又消失了」是两个错叠在
-    一起——① 读面把解析结果 ``or None``，于是 L1 与"全局"成了同一件事；② 名册进了
-    L1 行之后 ``default`` 被翻成 ``secretary``，圈出来 0 行（真库现读：不圈 193 行、
-    按 ``secretary`` 圈 0 行、按空串圈才是秘书那一格）。**L1 不代表全局**，所以这件事
+    一起——① 读面把解析结果 ``or None``，于是指挥与"全局"成了同一件事；② 名册进了
+    指挥行之后 ``default`` 被翻成 ``secretary``，圈出来 0 行（真库现读：不圈 193 行、
+    按 ``secretary`` 圈 0 行、按空串圈才是秘书那一格）。**指挥不代表全局**，所以这件事
     要在一只口里判一次，不许每个读面各自猜。
     """
     raw = (scope or "").strip()
@@ -1757,7 +1757,7 @@ def _active_agent_profile_name() -> str:
 
     身份通道（2026-10-24 C 刀起，裁定 180 的行级身份）：
 
-    1. **``PLOBI_AGENT_ID`` 优先**——B 刀（WP-REGISTRY-NO-HOME）之后 L2 分身
+    1. **``PLOBI_AGENT_ID`` 优先**——B 刀（WP-REGISTRY-NO-HOME）之后首席分身
        不带 ``-p`` 起来，``PLOBI_HOME`` 是**共享层 root**，家那条判据对它永远
        为假 ⇒ per-agent 的模型 / cwd / 工具集黑名单整条链失效（连
        ``agent_config_overlay`` 开头那道「共享根即空」的门都过不去）。
@@ -1765,7 +1765,7 @@ def _active_agent_profile_name() -> str:
        :func:`plobi.agents.registry` 的调用方（``build_child_command``）注入。
     2. 回退到家：``PLOBI_HOME`` 在 ``profiles/`` 底下 = 老形状的分身会话
        （装机链上还有这种进程，回退保证它们逐字不变）。
-    3. 都不是 ⇒ ''（L1 / flat，没有 per-agent 偏好可言）。
+    3. 都不是 ⇒ ''（指挥 / flat，没有 per-agent 偏好可言）。
     """
     agent_id = (os.environ.get("PLOBI_AGENT_ID") or "").strip()
     if agent_id:
@@ -1947,7 +1947,7 @@ def _project_is_skipped(front: dict[str, str]) -> bool:
 
 
 def _project_category(front: dict[str, str], default: str = "projects") -> str:
-    """Map a project's INDEX ``group`` to an L2 ``category``.
+    """Map a project's INDEX ``group`` to an principal ``category``.
 
     Only ``group=research`` flips to ``research``; everything else stays in
     the default catch-all. Never invents a new grade — unknown groups fold
@@ -2006,7 +2006,7 @@ def _is_placeholder_project_description(description: str) -> bool:
 def _mind_project_trees(root: Path) -> list[tuple[str, Path]]:
     """每棵项目树连同它所在的分类文件夹（``(逻辑相对路径, 目录)``）。
 
-    树住在哪个文件夹由 L2 分类决定，见 :mod:`plobi.mind.project_tree`——所以扫描面是那
+    树住在哪个文件夹由首席分类决定，见 :mod:`plobi.mind.project_tree`——所以扫描面是那
     五个分类文件夹，不是只有 ``projects/``。只扫一个会读不到搬了家的树（``research/SRTP``
     先前就在这轮扫描里隐形），而立项那条腿又照旧名册指针在 ``projects/`` 里凭空建了同名
     空树（2026-10-16 08:35），两边从此对不上。
@@ -2030,7 +2030,7 @@ def ensure_mind_project_agents(
     *,
     mind_root: Path | str | None = None,
 ) -> "tuple[AgentRegistry, list[str]]":
-    """Seed every active Mind project into the L2 registry.
+    """Seed every active Mind project into the principal registry.
 
     Walks the category folders (``_mind_project_trees``) one level deep. Skips
     the system-self project (``Mind``), any directory without a dossier profile
@@ -2106,7 +2106,7 @@ def ensure_mind_project_agents(
                 patched = _replace(patched, role="principal")
             if patched is not existing:
                 reg.upsert(patched)
-            # WP-L2-DIET / 裁定 33.3: 已有未归档的项目 L2 也要减肥——不能只
+            # WP-L2-DIET / 裁定 33.3: 已有未归档的项目 首席 也要减肥——不能只
             # 靠新 spawn 把清单清掉，旧 profile 留着 terminal 一样会偷开
             # shell。profile 不存在时静默跳过（注册表先行、profile 稍后
             # 落地的过渡期）。
@@ -2290,7 +2290,7 @@ def bezel_api_key() -> str:
 
 MASTER_TOOLSET_NAME = "plobi_core"
 
-# WP-BE-9 / 裁定 12：L1 中收（可逆）。拿掉 terminal / 跑命令类 / 会话搜索；
+# WP-BE-9 / 裁定 12：指挥中收（可逆）。拿掉 terminal / 跑命令类 / 会话搜索；
 # clarify 保留。改 platform_toolsets 列表即可加回，不删插件代码。
 # 裁定 49 收回「收工具」：这张名单是**默认不给**，不是**不许有**——用户在产品里
 # 勾上的名字活得过中收（``_explicit_toolset_optins`` → ``mid_narrow_toolset_names``
@@ -2315,7 +2315,7 @@ def _is_full_plobi_composite(name: str) -> bool:
 
 
 # 中收默认名单（对齐 docs/plobi/profiles/master/config.yaml，略宽于「只剩一个」）。
-# ``memory`` 既不在这里、也不在禁单里（裁定 49）：默认不铺给 L1，可 profile 一旦
+# ``memory`` 既不在这里、也不在禁单里（裁定 49）：默认不铺给指挥，可 profile 一旦
 # 携带它（含用户在产品里勾上），``mid_narrow_toolset_names`` 就当 extras 留着。
 CONDUCTOR_MID_TOOLSETS: tuple[str, ...] = (
     "web",
@@ -2333,7 +2333,7 @@ CONDUCTOR_SOUL_BEGIN = ":::PLOBI_CONDUCTOR_ASK_ROUTING:::"
 CONDUCTOR_SOUL_END = ":::PLOBI_CONDUCTOR_ASK_END:::"
 CONDUCTOR_SOUL_LEGACY_BEGIN = "<!-- PLOBI_CONDUCTOR_ROUTING -->"
 CONDUCTOR_SOUL_LEGACY_END = "<!-- /PLOBI_CONDUCTOR_ROUTING -->"
-# L2 counterpart: same colon-fence style (no HTML comments — the threat scanner
+# 首席 counterpart: same colon-fence style (no HTML comments — the threat scanner
 # flags them, see the comment above). Rendered per agent by
 # :func:`build_principal_identity_soul_block`, never shared between 分身.
 PRINCIPAL_SOUL_BEGIN = ":::PLOBI_PRINCIPAL_IDENTITY:::"
@@ -2346,10 +2346,10 @@ _SOUL_BOILERPLATE_HEADS = (
     "You are Plobi Agent",
     "# Plobi Agent Persona",
 )
-#: L1 那份 SOUL 合同（两道围栏以内）的唯一真源 = 这个模板文件。改口令就在
+#: 指挥那份 SOUL 合同（两道围栏以内）的唯一真源 = 这个模板文件。改口令就在
 #: 这儿改；它不是运行时打补丁——后端启动时 :func:`ensure_conductor_routing_soul`
 #: 只把 ``SOUL.md`` 里**围栏以内**那一段整段换成它的内容，围栏以外用户自己写的
-#: 人设一个字都不碰（同一个文件里也不许再有第二段 L1 合同，见那道 strip）。
+#: 人设一个字都不碰（同一个文件里也不许再有第二段指挥合同，见那道 strip）。
 CONDUCTOR_SOUL_TEMPLATE_PATH = (
     Path(__file__).resolve().parents[2]
     / "plugins"
@@ -2359,7 +2359,7 @@ CONDUCTOR_SOUL_TEMPLATE_PATH = (
 
 
 def load_conductor_soul_template() -> str:
-    r"""Parse :data:`CONDUCTOR_SOUL_TEMPLATE_PATH` — the one L1 secretary SOUL template.
+    r"""Parse :data:`CONDUCTOR_SOUL_TEMPLATE_PATH` — the one conductor secretary SOUL template.
 
     Same shape as :func:`load_conductor_profile_template`: the template file is the
     source, the runtime ``SOUL.md`` is what it lands into. Fail loud here —
@@ -2371,11 +2371,11 @@ def load_conductor_soul_template() -> str:
     text = CONDUCTOR_SOUL_TEMPLATE_PATH.read_text(encoding="utf-8-sig").replace("\r\n", "\n").strip()
     if text.count(CONDUCTOR_SOUL_BEGIN) != 1 or text.count(CONDUCTOR_SOUL_END) != 1:
         raise RegistryError(
-            f"{CONDUCTOR_SOUL_TEMPLATE_PATH}: L1 SOUL 模板必须有且只有一对围栏"
+            f"{CONDUCTOR_SOUL_TEMPLATE_PATH}: 指挥 SOUL 模板必须有且只有一对围栏"
             f"（{CONDUCTOR_SOUL_BEGIN} / {CONDUCTOR_SOUL_END}）"
         )
     if text.index(CONDUCTOR_SOUL_BEGIN) > text.index(CONDUCTOR_SOUL_END):
-        raise RegistryError(f"{CONDUCTOR_SOUL_TEMPLATE_PATH}: L1 SOUL 模板的两道围栏顺序反了")
+        raise RegistryError(f"{CONDUCTOR_SOUL_TEMPLATE_PATH}: 指挥 SOUL 模板的两道围栏顺序反了")
     return text + "\n"
 
 
@@ -2393,7 +2393,7 @@ def _conductor_soul_fence_pairs() -> tuple[tuple[str, str], ...]:
 
 
 def _principal_soul_fence_pairs() -> tuple[tuple[str, str], ...]:
-    """The L2 identity fence (colon style, same reason as L1's)."""
+    """The principal identity fence (colon style, same reason as conductor's)."""
     return ((PRINCIPAL_SOUL_BEGIN, PRINCIPAL_SOUL_END),)
 
 
@@ -2418,17 +2418,17 @@ def _strip_soul_spans(text: str, pairs: tuple[tuple[str, str], ...]) -> str:
 
 
 def _strip_conductor_soul_spans(text: str) -> str:
-    """Remove every known L1 routing fence (old HTML or current colon markers)."""
+    """Remove every known conductor routing fence (old HTML or current colon markers)."""
     return _strip_soul_spans(text, _conductor_soul_fence_pairs())
 
 
 def _strip_principal_soul_spans(text: str) -> str:
-    """Remove every L2 identity fence from ``text``."""
+    """Remove every principal identity fence from ``text``."""
     return _strip_soul_spans(text, _principal_soul_fence_pairs())
 
 
 def mid_narrow_toolset_names(names: list[str] | None, keep=()) -> list[str]:
-    """Rewrite a toolset name list for L1 mid-narrow (reversible).
+    """Rewrite a toolset name list for conductor mid-narrow (reversible).
 
     ``keep`` is the same explicit user opt-in escape hatch as
     :func:`_filter_principal_toolsets` (both passes share the discriminator in
@@ -2522,10 +2522,10 @@ def apply_conductor_mid_toolsets(config: dict) -> bool:
     return changed
 
 
-# WP-L2-DIET / 裁定 33.3：项目 L2（不是 L2-agenda）必须没有 terminal /
-# 跑命令 / 截屏 / 会话搜索，也不带 plobi-* 复合工具集。L1 的中收逻辑把
+# WP-L2-DIET / 裁定 33.3：项目 首席（不是 日程首席）必须没有 terminal /
+# 跑命令 / 截屏 / 会话搜索，也不带 plobi-* 复合工具集。指挥的中收逻辑把
 # ``plobi-cli`` / ``terminal`` / ``session_search`` 都视为污染源；这里
-# 复用同一份口径，删掉得彻底——留 terminal 是把 L2 重新变回工人。
+# 复用同一份口径，删掉得彻底——留 terminal 是把首席重新变回工人。
 PRINCIPAL_DROP_TOOLSETS = frozenset(
     {
         "terminal",
@@ -2574,7 +2574,7 @@ def _explicit_toolset_optins(platform_names, baseline_names) -> set:
     so a re-run cannot silently revert it.
 
     ``baseline_names`` must be an *authored enumeration* — the caller decides
-    what counts (the diet reads the raw profile file; the L1 pass refuses to use
+    what counts (the diet reads the raw profile file; the conductor pass refuses to use
     ``DEFAULT_CONFIG``'s composite fallback, which proves nothing).
     """
     return set(platform_names) - set(baseline_names)
@@ -2583,7 +2583,7 @@ def _explicit_toolset_optins(platform_names, baseline_names) -> set:
 def apply_principal_diet(profile_dir: Path | str | None) -> bool:
     """**清理工具**（2026-10-24 C 刀起，不再是真源）：strip terminal /
     computer_use / code_execution / session_search + every ``plobi-*``
-    composite from a project L2 profile's ``config.yaml``。
+    composite from a project principal profile's ``config.yaml``。
 
     ⚠️ 真源已搬进**名册行的 ``disabled_toolsets``**（:func:`diet_entry_toolsets`，
     读侧经 :func:`profile_config_overlay` 叠 ``agent.disabled_toolsets``）。本函数
@@ -2658,7 +2658,7 @@ def apply_principal_diet(profile_dir: Path | str | None) -> bool:
 
 
 def shared_skills_root() -> Path:
-    """The one skill root every L2 分身 reads (裁定 42 §42.2 共享层).
+    """The one skill root every principal 分身 reads (裁定 42 §42.2 共享层).
 
     Anchored to the **default** profile home, not to the active ``PLOBI_HOME``:
     ``spawn`` may itself run inside a profile, and a 分身 must not inherit
@@ -2809,14 +2809,14 @@ def _diet_existing_principal(entry: "AgentEntry") -> None:
 def ensure_conductor_routing_soul(*, home: Path | str | None = None) -> bool:
     """Upsert soft-routing instructions into the active profile ``SOUL.md``.
 
-    L1 and L2 contracts are mutually exclusive: writing the L1 block also drops
-    any L2 identity fence in the same file (see :func:`ensure_principal_identity_soul`).
+    conductor and principal contracts are mutually exclusive: writing the conductor block also drops
+    any principal identity fence in the same file (see :func:`ensure_principal_identity_soul`).
     """
     from plobi_constants import get_plobi_home
 
     soul_path = Path(home) / "SOUL.md" if home is not None else get_plobi_home() / "SOUL.md"
     if not soul_path.parent.is_dir():
-        # 家目录都还没落地就没有 L1 可写：为了一份 SOUL.md 把 profile 建出来是
+        # 家目录都还没落地就没有指挥可写：为了一份 SOUL.md 把 profile 建出来是
         # 第二真源（同 :func:`ensure_principal_identity_soul` 的判据），交给播种方跳过。
         return False
     existing = ""
@@ -2831,11 +2831,11 @@ def ensure_conductor_routing_soul(*, home: Path | str | None = None) -> bool:
 
 
 def strip_conductor_routing_soul(*, home: Path | str | None = None) -> bool:
-    """Drop the L1 secretary contract from a **non-default** profile's SOUL.md.
+    """Drop the conductor secretary contract from a **non-default** profile's SOUL.md.
 
-    ``--clone`` copies the root ``SOUL.md`` whole, L1 fence included, and the
-    root file is an **L1-only** contract — its first line declares 「你是本机
-    Plobi 总秘书（L1）」. A 分身 carrying it claims to be the secretary (the
+    ``--clone`` copies the root ``SOUL.md`` whole, conductor fence included, and the
+    root file is an **conductor-only** contract — its first line declares 「你是本机
+    Plobi 总秘书（conductor）」. A 分身 carrying it claims to be the secretary (the
     ``profiles/l2-agenda`` clone; ``Docs/ARCH-RULINGS_2026-09-08.md`` §6(a)).
     Whatever identity survives the strip is left alone. Idempotent.
     """
@@ -2892,7 +2892,7 @@ def build_principal_identity_soul_block(
 
     * 裁定 45 — 内部字段值不进提示词。``id`` / ``role`` / ``principal`` 这类词
       模型会原样念给用户听（实测已经发作过），用户听不懂也不该听见。
-    * 裁定 220／223 — ``L1 / L2 / L3`` 是**内部代号**：只留在档案、WP 名与
+    * 裁定 220／223 — ``指挥 / 首席 / 客席`` 是**内部代号**：只留在档案、WP 名与
       代码标识符里；进模型的自称一律用四个角色名（指挥／首席／名手／客席）。
     * 这一段是**分工**，不是整个人。围栏之外那份人设才是这个人说话的样子，
       生成器一个字都不碰它；``persona_written`` 只决定最后一条怎么说。
@@ -2906,7 +2906,7 @@ def build_principal_identity_soul_block(
         "## 你负责的这一摊（WP-L2-IDENTITY，硬规则，不可绕过）",
         "",
         f"- 你是 **{who}**。用户这么叫你，你就这么自称；这个名字之外没有别的身份等着你认领。",
-        "- 你的**角色**叫**首席**：管这一摊、能再请**名手**或**客席**；统筹全局那位叫**指挥**。这四个是角色名，不是等级，也不是要你改掉上面那个名字；对用户说话只用这四个词，不说 `L1 / L2 / L3` 这类内部代号（裁定 220／223）。",
+        "- 你的**角色**叫**首席**：管这一摊、能再请**名手**或**客席**；统筹全局那位叫**指挥**。这四个是角色名，不是等级，也不是要你改掉上面那个名字；对用户说话只用这四个词，不说 `指挥 / 首席 / 客席` 这类内部代号（裁定 220／223）。",
     ]
     if entry.project_path:
         # 裁定 42.1：注册表里那 12 条 ``project_path`` 还是报废 Windows 机的路径。
@@ -2939,9 +2939,9 @@ def build_principal_identity_soul_block(
         lines.append(
             "- 这个项目到底在做什么，目前没有人写下来。别拿任何一句现成的模板话当用途：先读你自己那棵树，读不出来就问用户一句，他说了你记下来。"
         )
-    # 用户 10-31：「L1 和 L2 干活第一反应都不是统筹，而是自己干活」。北星 §4 的原话
-    # 是「L2 是统筹者，不是独力干将」——这一句以前只在文档里，围栏里只有「你手上只有
-    # 这一个项目」和「统筹归 L1」，于是一个项目 Agent 读到的岗位是干活的。
+    # 用户 10-31：「指挥和首席干活第一反应都不是统筹，而是自己干活」。北星 §4 的原话
+    # 是「首席是统筹者，不是独力干将」——这一句以前只在文档里，围栏里只有「你手上只有
+    # 这一个项目」和「统筹归指挥」，于是一个项目 Agent 读到的岗位是干活的。
     lines.append(
         "- **你是这一摊的统筹者**：拿到一件事先拆开，能派出去的就派——"
         "整理文件、查网页、操作软件/电脑这类活优先交给即用即丢的专家（`delegate_task`"
@@ -2988,8 +2988,8 @@ def build_principal_identity_soul_block(
         "装/跑/修软件填 `software`、系统与窗口操作填 `computer`。只有**不属于这四类**的"
         "杂活才不带 virtuoso——那种是普通子智能体，日志进底栏那一格，不会出现在「专家」抽屉里。"
     )
-    # 外部会话：规则只能按目录与标题判，判不准的会停在「未判」。让 L2 主动收口，
-    # 别让用户自己去一条条点（用户 11-04：目录相同肯定是有关的，剩下交给 L2 判）。
+    # 外部会话：规则只能按目录与标题判，判不准的会停在「未判」。让首席主动收口，
+    # 别让用户自己去一条条点（用户 11-04：目录相同肯定是有关的，剩下交给首席判）。
     lines.append(
         "- 本机别的 AI 软件里的会话，扫描时每条都带一个判断：**工作目录或标题点到你的直接算有关**，"
         "剩下的停在「未判」。未判的用 `external_sessions_scan` 扫一遍，读标题与项目判一次，"
@@ -3053,12 +3053,12 @@ def identity_name_for_key(key: str | None) -> str:
     （``tools.memory_tool.resolve_agent_slug`` 会把「（）」这类字符换成 '-'）、
     profile 家名（``l2-course-*``），以及 ``souls/`` 里那个身份文件名。读侧
     （``agent/prompt_builder.load_soul_md``）以前只拿 slug 去算文件名——名字一
-    变形就算不出自己那份，于是静默回落到顶层那份 **L1 秘书 SOUL**，分身当场
+    变形就算不出自己那份，于是静默回落到顶层那份 **指挥秘书 SOUL**，分身当场
     自称总秘书（10-31 现读：名册 24 行里有 5 行中招，全是名字带全角括号或
     罗马数字的课程行）。
 
     判据：**认得出就翻回那一行的 name**，认不出就回空串（调用方据此不给身份，
-    而不是去拿 L1 那份）。
+    而不是去拿指挥那份）。
     """
     raw = (key or "").strip()
     if not raw:
@@ -3113,7 +3113,7 @@ def ensure_principal_identity_soul(
     其余契约不变：Shape copied from
     :func:`ensure_conductor_routing_soul`: strip the known fences, then
     append; the two contracts never coexist in one file. No-op when the content
-    already matches, and never written onto the default (L1) profile.
+    already matches, and never written onto the default (指挥) profile.
 
     裁定 42 §42.2 第 6 项 reserves a per-project 人设片段, and that fragment lives
     in this same file **outside** the fence. Only this function's own fence is
@@ -3159,10 +3159,10 @@ def ensure_principal_identity_soul(
 
 
 # ---------------------------------------------------------------------------
-# WP-L1-SECRETARY-FORM — one definition of "L1 秘书形态", applied from two doors
+# WP-L1-SECRETARY-FORM — one definition of "指挥 秘书形态", applied from two doors
 # ---------------------------------------------------------------------------
 
-#: The only L1 default-profile template in the repo. Its own comment says the
+#: The only conductor default-profile template in the repo. Its own comment says the
 #: runtime config.yaml is not the deliverable — the point of reading it here is
 #: that *nothing used to*: the file existed, the budget hook only touched a live
 #: agent, and the plugin that would have persisted these knobs never loaded
@@ -3180,7 +3180,7 @@ def load_conductor_profile_template() -> dict:
 
 
 def _merge_conductor_profile_template(config: dict) -> bool:
-    """Deep-merge the L1 template into ``config`` in place; True when it changed.
+    """Deep-merge the conductor template into ``config`` in place; True when it changed.
 
     Merged rather than assigned so every key the user already wrote — model
     routing, credentials, his own ``compression`` tuning — survives the boot.
@@ -3223,7 +3223,7 @@ def _enable_north_star_plugin(config: dict) -> bool:
 
 
 def _apply_conductor_config(config: dict) -> bool:
-    """Fold one config dict into L1 secretary shape. True when anything changed.
+    """Fold one config dict into conductor secretary shape. True when anything changed.
 
     One body, two callers (:func:`ensure_north_star_toolset` and
     :func:`ensure_conductor_form`) so the plugin path and the boot path
@@ -3236,18 +3236,18 @@ def _apply_conductor_config(config: dict) -> bool:
 
 
 def refresh_principal_identity_souls() -> int:
-    """按**当前**契约重渲染名册里每个未归档 L2 的身份围栏，返回改写了几份。
+    """按**当前**契约重渲染名册里每个未归档首席的身份围栏，返回改写了几份。
 
     身份块只在 ``spawn()`` 时落盘（:func:`ensure_principal_identity_soul`），所以契约
     改版以后，已经在盘上的分身不会自己更新。桌面 / 网关每次启动过一遍，新契约
-    才不会只对以后新建的 Agent 生效（用户 10-31：「L1 和 L2 干活第一反应都不是
+    才不会只对以后新建的 Agent 生效（用户 10-31：「指挥和首席干活第一反应都不是
     统筹，而是自己干活」——改的正是这段围栏）。只动围栏以内：围栏外人写的人设
     一个字不碰，内容没变就不写盘（幂等）。
     """
     try:
         registry = load_registry()
     except Exception as exc:
-        logger.debug("plobi: L2 identity refresh skipped (registry): %s", exc)
+        logger.debug("plobi: 首席 identity refresh skipped (registry): %s", exc)
         return 0
     updated = 0
     for entry in list(registry.agents.values()):
@@ -3258,24 +3258,24 @@ def refresh_principal_identity_souls() -> int:
                 updated += 1
         except Exception as exc:
             logger.debug(
-                "plobi: L2 identity refresh skipped for %s: %s", entry.name, exc
+                "plobi: 首席 identity refresh skipped for %s: %s", entry.name, exc
             )
     return updated
 
 
 def ensure_conductor_form() -> bool:
-    """Give the **default profile** its L1 secretary shape, inside its own home.
+    """Give the **default profile** its conductor secretary shape, inside its own home.
 
     Boot-time bootstrap for a chicken-and-egg: ``plobi-core`` is a bundled
     plugin and therefore opt-in, so a home that never listed it runs no
-    ``register()`` — and ``register()`` is the only thing that ever narrowed L1's
+    ``register()`` — and ``register()`` is the only thing that ever narrowed conductor's
     toolsets, applied the profile template, or wrote the SOUL fence. Such a
     machine gets a generalist holding ``terminal`` and no dispatch entry, which
-    is exactly what was measured. Never creates a profile (裁定 6: L1 *is* the
+    is exactly what was measured. Never creates a profile (裁定 6: conductor *is* the
     default profile, not a ``master`` one), never writes outside a home that
     already exists, and returns False once the shape is in place.
 
-    It also refreshes every L2 identity fence (:func:`refresh_principal_identity_souls`)
+    It also refreshes every principal identity fence (:func:`refresh_principal_identity_souls`)
     for the same reason one level down: those fences are written at spawn time,
     so a contract change would otherwise never reach an agent that already
     exists.
@@ -3285,7 +3285,7 @@ def ensure_conductor_form() -> bool:
     from plobi_constants import get_plobi_home
 
     if get_active_profile_name() != "default":
-        # 后端跑在某个分身的家目录里：L1 那把椅子不在这，写它就是把总秘书合同印到
+        # 后端跑在某个分身的家目录里：指挥那把椅子不在这，写它就是把总秘书合同印到
         # 分身身上（裁定 42 §6(b)）。``ensure_north_star_toolset`` 同口径。
         return False
     if not get_plobi_home().is_dir():
@@ -3302,7 +3302,7 @@ def ensure_north_star_toolset(*, save: bool = True) -> dict:
     """Open ``plobi_core`` on the **active** profile (usually default).
 
     Does not create a ``master`` profile (裁定 6). WP-BE-9 also mid-narrows
-    L1 toolsets (drop terminal / session_search / command runners) and upserts
+    指挥 toolsets (drop terminal / session_search / command runners) and upserts
     soft-routing SOUL instructions. Idempotent and reversible via config lists.
 
     Reachable only once the plugin is enabled, which is why the boot-time door
@@ -3317,10 +3317,10 @@ def ensure_north_star_toolset(*, save: bool = True) -> dict:
     if changed and save:
         save_config(config)
     try:
-        # 裁定 42 §42.2 / §6(b): default profile 是唯一 L1 总秘书的座位。这道闸之
+        # 裁定 42 §42.2 / §6(b): default profile 是唯一指挥的座位。这道闸之
         # 前任何 profile 只要启用本插件就被永久盖成总秘书（l2-agenda 那份 --clone
         # 的 SOUL 就是已经发作的实例）。非 default profile 不仅要跳过写入，还要把
-        # 已经印上去的 L1 合同纠掉。判据与
+        # 已经印上去的指挥合同纠掉。判据与
         # ``plugins/plobi-core/conductor_budget.py:115 is_conductor_default_profile()``
         # 同源（get_active_profile_name() == CONDUCTOR_PROFILE_NAME），只是没有 agent 实例。
         from plobi_cli.agent_identity import get_active_profile_name
@@ -3330,7 +3330,7 @@ def ensure_north_star_toolset(*, save: bool = True) -> dict:
         else:
             strip_conductor_routing_soul()
     except Exception:
-        logger.debug("plobi: L1 secretary SOUL routing upsert skipped", exc_info=True)
+        logger.debug("plobi: 指挥 secretary SOUL routing upsert skipped", exc_info=True)
     return config
 
 

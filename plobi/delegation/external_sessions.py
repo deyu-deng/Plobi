@@ -1,7 +1,7 @@
-"""外部软件自己的会话：自动发现、按 L2 归属过滤、读得到、说得上话（WP-EXTERNAL-SESSIONS）。
+"""外部软件自己的会话：自动发现、按首席归属过滤、读得到、说得上话（WP-EXTERNAL-SESSIONS）。
 
-用户 10-27 要的是「L2 拥有和用户一样的会话列表」：自动认出本机上各家 AI 软件的对话，
-由 L2 自己判断哪条与它有关，然后在左栏按应用分组展开。
+用户 10-27 要的是「首席拥有和用户一样的会话列表」：自动认出本机上各家 AI 软件的对话，
+由首席自己判断哪条与它有关，然后在左栏按应用分组展开。
 
 **只在 Plobi 这一侧做**：Qoder 桌面 App 的索引是另一套，实测不认 CLI 写的会话，
 所以不假装能驱动它的窗口。
@@ -28,13 +28,13 @@
 
 - **Marvis 不记这条会话在哪个目录**：库里（``conversations.metadata``／``messages.metadata``／
   工具调用参数）三处都没有工作目录这一格，AppData 下那圈目录里也只有产物 ⇒ ``project`` 留空，
-  归属留给 L2 按标题判（``related=None``＝待判断），**不从产物名反推**（那是猜）。
+  归属留给首席按标题判（``related=None``＝待判断），**不从产物名反推**（那是猜）。
 - **Cursor 在这台机器上没留下可读的对话** ⇒ 来源那一格照实写「没留下」，不假装读得到。
 
 三条判据：
 
 - 发现：扫每家的固定根目录，不扫盘；项目路径只从会话自己的记录里读，或从名册登记里比。
-- 过滤：L2 的三个来源依次是「它自己标过的（sidecar）」→「项目目录命中」→「标题里点到它的名字」；
+- 过滤：首席的三个来源依次是「它自己标过的（sidecar）」→「项目目录命中」→「标题里点到它的名字」；
   会话自己写明在**别的目录**的记 ``related=False``（这是筛完，不是待判），
   只有连目录都没有（如 Marvis）的才留 ``None``（待判断），不冒充「不相关」。
 - 说：``qodercli --resume <id> -p <text>`` —— 这条旗标实测过（10-23、10-27 各一次真回话）。
@@ -1075,7 +1075,7 @@ def session_sources() -> list[dict[str, Any]]:
 
 # ── Plobi 侧的会话账本：改名 / 置顶 / 归档 / 删除（回收站）────────────────
 #
-# 用户 10-28 拍：L2 要像他一样「支配」这些对话。账本只放**我们这一侧**——
+# 用户 10-28 拍：首席要像他一样「支配」这些对话。账本只放**我们这一侧**——
 # Qoder 桌面 App 的索引是另一套（实测不认 CLI 写的会话），所以名字只在 Plobi 里生效。
 # 删除是**搬家**，永远不 rm：搬到 `$PLOBI_HOME/external_sessions/trash/…`，账本记原路径，可恢复。
 
@@ -1314,7 +1314,7 @@ def restore_entry(agent: str, vendor: str, session_id: str) -> dict[str, Any]:
 # ── 「这条会话归谁」：账本顶层的 `_owners` 段（WP-EXTERNAL-THREAD-OWNER §2.1）──
 #
 # 用户 11-22 拍：**归属由 Principal 自己判**，不靠代码猜标题（「毕竟有些会话看标题
-# 是看不出来的」）。于是账本里长出**一份归属名单**：一条会话可以同时记在几个 L2 名下
+# 是看不出来的」）。于是账本里长出**一份归属名单**：一条会话可以同时记在几个首席名下
 # （用户 11-22 二次拍板：「其实我觉得一个会话可以多归属的。没必要限制单归属」——
 # 前半程聊建模、后半程说写稿的活，硬塞给一个人就是失真），改归属就是改这份名单。
 # 与 `relevance.json` 的关系是**并列不是替换**——那边是「每个 Agent 各记一条与它有关
@@ -1324,7 +1324,7 @@ def restore_entry(agent: str, vendor: str, session_id: str) -> dict[str, Any]:
 # 四个语义**必须分得开**（这一笔的要害）：
 #   * **没有这条记录** ⇒ 没人判过 ⇒ 走老那条四层判链，行为与今天一个字不差；
 #   * **`owners=[]`**  ⇒ 判过了、明确无主／待重判 ⇒ `related=None`；
-#   * **`owners=["A"]`** ⇒ A 得 True，**其余所有 L2 得 False**（判过就是判过）；
+#   * **`owners=["A"]`** ⇒ A 得 True，**其余所有首席得 False**（判过就是判过）；
 #   * **`owners=["A","B"]`** ⇒ A、B 都得 True，其余得 False。
 #
 # **兼容早期单值形**：读到字符串形 `owner` ⇒ 当 `[owner]` 用；`owner=""` ⇒ 当 `[]` 用。
@@ -1337,7 +1337,7 @@ OWNERS_KEY = "_owners"
 #: 软约束（**只提示、不拦截**，用户明确说不是受控词表）：语义标签的建议词表。
 PURPOSE_HINTS = ("建模仿真", "代码改动", "资料调研", "文档写作", "数据处理", "排障诊断", "其他")
 #: 软约束：会话名的建议形状与长度（只进 `notes`，绝不写成 400）。
-TITLE_SHAPE_HINT = "[<L2 名>] <这件事>"
+TITLE_SHAPE_HINT = "[<首席名>] <这件事>"
 TITLE_SOFT_LIMIT = 40
 
 
@@ -1357,7 +1357,7 @@ def owners_snapshot() -> dict[str, Any]:
 
 
 def roster_names() -> Optional[set[str]]:
-    """名册上**现在还在**的 L2 名单。
+    """名册上**现在还在**的首席名单。
 
     返回 `None` ＝ 名册读不出来（工具外面那一层没起来？）——这与「名册里一个人都没有」
     是两句不同的话：前者不能拿来做拒绝依据（会把所有人的判断全打回去），后者可以。
@@ -1383,7 +1383,7 @@ def normalize_owners(raw: Any) -> list[str]:
     """把参数／记录里那一格读成**名单**（用户 11-22：一条会话可以多归属）。
 
     * 数组 ⇒ 原样（去掉空串与重复，保序）；
-    * 字符串 ⇒ 当**一个人**（兼容早期的单值形 `owner="某 L2"`），空串 ⇒ `[]`；
+    * 字符串 ⇒ 当**一个人**（兼容早期的单值形 `owner="某首席"`），空串 ⇒ `[]`；
     * 什么都没有 ⇒ `[]`。
     """
     if isinstance(raw, str):
@@ -1419,7 +1419,7 @@ def _owner_verdict(
     （名单里的人名册里已经查不到 ⇒ 按无主处理，**不许**当 False 把会话藏起来）。
 
     **名单语义**（§2.1）：我在名单里 ⇒ True；我不在 ⇒ False；名单是空的 ⇒ None。
-    名单里查不到的人**逐个剔掉**（那个 L2 改名／删了），全剔光了按 `[]` 处理并报 `owner-gone`。
+    名单里查不到的人**逐个剔掉**（那个首席改名／删了），全剔光了按 `[]` 处理并报 `owner-gone`。
     """
     if not isinstance(record, dict):
         return None, "none"
@@ -1554,7 +1554,7 @@ def _dedupe(items: Sequence[str]) -> list[str]:
 
 
 def sessions_overview(agent_name: str = "") -> dict[str, Any]:
-    """**通览全量候选**（L1 判归属时的那一屏）：不按某个人过滤，每条都带它归谁。
+    """**通览全量候选**（指挥判归属时的那一屏）：不按某个人过滤，每条都带它归谁。
 
     与 `sessions_for_agent` 的差别只有两点：① 不筛 `related`；② 每条多两格
     `owners`（名单）／`purpose`——要一条条判，看的正是这两格。
@@ -1600,7 +1600,7 @@ def sessions_overview(agent_name: str = "") -> dict[str, Any]:
     }
 
 
-# ── L2 的归属过滤 ─────────────────────────────────────────────────────────
+# ── 首席的归属过滤 ─────────────────────────────────────────────────────────
 
 def _marks_file() -> Path:
     from plobi_constants import get_plobi_home
@@ -1621,7 +1621,7 @@ def load_marks(agent: str) -> dict[str, bool]:
 
 
 def mark_sessions(agent: str, items: Iterable[dict[str, Any]]) -> int:
-    """L2 自己的判断落进 sidecar（atomic replace）。返回写进几条。"""
+    """首席自己的判断落进 sidecar（atomic replace）。返回写进几条。"""
     path = _marks_file()
     try:
         payload = json.loads(path.read_text(encoding="utf-8"))
@@ -1740,7 +1740,7 @@ def _related(
     if owner is not None:
         mine = str(getattr(entry, "name", "") or "")
         if not owner:
-            return None, "plobi"        # 是我们派的，但不知道是谁派的 ⇒ 留给 L2 判
+            return None, "plobi"        # 是我们派的，但不知道是谁派的 ⇒ 留给首席判
         if owner == mine:
             return True, "plobi"        # 就是它派的 ⇒ 它自己的活
         return None, "plobi-other"      # 别的 agent 派的 ⇒ 不是「无关」，是待判断
@@ -1758,7 +1758,7 @@ def _related(
             return True, "title"
 
     # 会话自己写明在哪个目录，而这个 Agent 的目录是另一处 ⇒ 不是它的活，不必留给人再判一遍。
-    # 没有目录（Marvis）或 Agent 没登记目录的，仍然留给 L2 判。
+    # 没有目录（Marvis）或 Agent 没登记目录的，仍然留给首席判。
     if project and project_paths:
         return False, "path-miss"
 

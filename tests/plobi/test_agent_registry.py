@@ -1,4 +1,4 @@
-"""B2: L2 常驻 Agent 注册表 — registry round-trip / routing 断言 / spawn。
+"""B2: 首席常驻 Agent 注册表 — registry round-trip / routing 断言 / spawn。
 
 注册表 = $PLOBI_HOME/plobi/projects.yaml（profile-safe）；spawn 落地 profile
 （复用 plobi_cli.agent_identity.create_profile）+ 把路由写进**共享层那一份**
@@ -282,7 +282,7 @@ def test_missing_profile_field_falls_back_to_name(home):
 
 
 # ---------------------------------------------------------------------------
-# routing 断言（ADR-0011：L1≠L2，L1 不得 GUI-only）
+# routing 断言（ADR-0011：指挥≠首席，指挥不得 GUI-only）
 # ---------------------------------------------------------------------------
 
 
@@ -298,7 +298,7 @@ def test_l2_sharing_l1_model_is_flagged(home):
     reg.upsert(_entry(name="conductor-secretary", role="conductor", provider="moonshot", model="kimi-k3"))
     reg.upsert(_entry(name="principal-bad", role="principal", provider="moonshot", model="kimi-k3"))
     problems = reg.routing_problems()
-    assert any("shares L1" in p for p in problems)
+    assert any("shares conductor" in p for p in problems)
 
 
 def test_upsert_removes_and_round_trips(home):
@@ -379,7 +379,7 @@ def test_spawn_creates_profile_and_models(spawn_env):
     assert models["roles"]["principal"]["model"] == "workbuddy/deepseek-v4.1-flash"
     agenda_route = reg.route_for(reg.get("principal-agenda"))
     assert (agenda_route.provider, agenda_route.model) == ("deepseek", "deepseek-chat")
-    # ADR-0011：那张唯一的表断言绿（L1≠L2）
+    # ADR-0011：那张唯一的表断言绿（指挥≠首席）
     assert ModelRouter.load(shared).violations() == []
     # 判据①：这个（预建的）家不许带路由表复印件
     assert not (profile_dir / "plobi" / "models.json").exists(), "spawn 又把整张表复印进了分身家"
@@ -394,7 +394,7 @@ def test_spawn_creates_profile_and_models(spawn_env):
 
 def test_spawn_routing_violation_aborts(spawn_env):
     reg = AgentRegistry.load()
-    # L1 缺失 → spawn 时 profile 路由表断言失败
+    # 指挥缺失 → spawn 时 profile 路由表断言失败
     reg.upsert(_entry(name="principal-agenda", role="principal", provider="moonshot", model="kimi-k3"))
     reg.save()
 
@@ -930,7 +930,7 @@ def test_agent_id_requires_its_own_role_prefix():
     """门牌就是 name 自己，但必须带着自己那条职级前缀。
 
     2026-11-16（i18n 定名刀）：slug 派生层与保留名闸一起删除。``Default``
-    不再需要特批——它是 ``principal-default``，跟 L1 那枚 ``default`` 不是一把门牌。
+    不再需要特批——它是 ``principal-default``，跟指挥那枚 ``default`` 不是一把门牌。
     前缀是「Conductor 与 Principal 允许同名」的唯一隔离依据，所以读侧必须强制。
     """
     assert AgentEntry(name="principal-aura", role="principal").agent_id == "principal-aura"

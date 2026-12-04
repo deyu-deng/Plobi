@@ -1,7 +1,7 @@
 """完成态（`WP-PLAN-COMPLETION-ACK`）：写完的作业不许第二天又被排进来。
 
 现核铁证是同一条 DDL 连排五天。计划层 10-22 退役后，完成态的真源仍是
-`events.completed_at`，排程由 L1 交提案、过闸后直接写 events。两条测试，负例优先：
+`events.completed_at`，排程由指挥交提案、过闸后直接写 events。两条测试，负例优先：
 
 1. **标完成 → 重跑当晚那一发**：那一条必须从材料里消失（因此提案里也不再出现），
    **且不许别的作业被挪进它的位置**。
@@ -42,7 +42,7 @@ def _ddl(connection, uid: str, title: str) -> str:
 
 
 def _planned_titles(connection, day: date, titles: set[str]) -> set[str]:
-    """让假 L1 按**材料里现有的**作业交提案；返回真正落成 events 的标题。"""
+    """让假指挥按**材料里现有的**作业交提案；返回真正落成 events 的标题。"""
     def proposal(_conn, for_date):
         materials = llm_planning.plan_materials(_conn, for_date)
         wanted = [row for row in materials["deadlines"] if row["title"] in titles]

@@ -182,7 +182,7 @@ def test_editing_an_unregistered_agent_is_404(client):
 #
 # 「之前底座如果某一个会话在工作。他的抽屉还会有一个光条围绕旋转。很好看。」
 # 左栏要转那条光条，就得知道**别的家**里谁在干活——桌面那个
-# `$workingSessionIds` 只装当前 gateway 的会话，L1 视图下看不见 L2。所以判据
+# `$workingSessionIds` 只装当前 gateway 的会话，指挥视图下看不见首席。所以判据
 # 放在后端、按总账算，随行透出 `working`。
 
 

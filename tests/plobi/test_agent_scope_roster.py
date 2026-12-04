@@ -150,7 +150,7 @@ def test_endpoint_still_404s_for_an_unknown_scope(client, roster):
 
 
 def test_default_scope_is_unchanged(roster):
-    """④ ``default`` 是 L1 那个伪作用域，永远算数。"""
+    """④ ``default`` 是指挥那个伪作用域，永远算数。"""
     assert _scope("default") == "default"
     assert _scope(None) == "default"
 

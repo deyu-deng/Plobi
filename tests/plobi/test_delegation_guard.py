@@ -1,4 +1,4 @@
-"""B4 — L3 delegation guard tests.
+"""B4 — 客席 delegation guard tests.
 
 Covers the three behaviours that matter: the process-wide concurrency ceiling
 (overflow queues, then degrades), the quota breaker seam, and the subagent

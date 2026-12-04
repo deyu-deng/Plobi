@@ -1,16 +1,16 @@
-"""R-090 / 裁定 143② —— 一门课要成为「有嘴可问」的 L2，而不是名册里点不动的一行。
+"""R-090 / 裁定 143② —— 一门课要成为「有嘴可问」的首席，而不是名册里点不动的一行。
 
-用户 10-15 的原话就是判据：「**课程Agent还是不能点击**」「**每门课一个 L2 Agent**」。
+用户 10-15 的原话就是判据：「**课程Agent还是不能点击**」「**每门课一个首席 Agent**」。
 触发它的实况有两层：名册里 5 条课程条目的 ``profile_name`` 全为空 ⇒ 桌面前端
 ``isNavigableAgent``（只看 profile 非空）把它们整栏锁死；而 ``plobi_agent_ask`` 的名单
 按 ``ASKABLE_ROLE`` 筛，派生不出 slug 的行（当年那个「课程数据条目」形状）不在里面
-⇒ L1 也问不到（裁定 145①(b) 却要求「那一摊必须派」）。
+⇒ 指挥也问不到（裁定 145①(b) 却要求「那一摊必须派」）。
 
 钉的是**设计里那条路**（``plobi/routing/models.py:35-40`` 自己写的：真要给它一个运行时，
 就把角色改成 ``principal``），不是新造标志位：
 
 * 一条 ``category: courses`` 的记录，**声明了** ``profile`` 就同时得到：非空
-  ``profile_name``（前端可点）、在 ``ASKABLE_ROLE`` 里（L1 可问）、该角色有模型路由
+  ``profile_name``（前端可点）、在 ``ASKABLE_ROLE`` 里（指挥可问）、该角色有模型路由
   （真能跑）——三件事必须一起成立，缺一条就是二等公民；
 * **没声明** profile 的记录，``profile_name`` 必须继续回空串：那正是
   ``WP-DESKTOP-POOL-GHOST-PROFILE`` 修掉的形状（空 profile 冒充一格 profile ⇒
@@ -81,7 +81,7 @@ def test_an_unregistered_course_name_keeps_profile_name_empty():
 
 
 def test_course_role_is_the_one_the_ask_list_and_router_both_accept():
-    """可问性与路由必须一起成立：L1 问得到、且那个角色解析得到模型。"""
+    """可问性与路由必须一起成立：指挥问得到、且那个角色解析得到模型。"""
     entry = _course_entry()
 
     assert entry.role == ASKABLE_ROLE
@@ -92,7 +92,7 @@ def test_course_role_is_the_one_the_ask_list_and_router_both_accept():
 def test_a_missing_home_no_longer_changes_askability(tmp_path, monkeypatch):
     """裁定 192（10-23）：家不在家在盘上，**不再**改变可问性。
 
-    原来这一条钉的是「家没落地时要指『去登记/新建一次』」；那把尺把 L1 的名单绑在
+    原来这一条钉的是「家没落地时要指『去登记/新建一次』」；那把尺把指挥的名单绑在
     `profiles/<name>` 存在上，10-23 11:36 一次整屋搬家因此把 24 行左栏全打成点不动。
     现在身份只看名册这一行（角色有没有路由 + registered 那一格章）。
     """

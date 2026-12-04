@@ -85,7 +85,7 @@ def test_agents_empty_registry_is_ok_envelope(client):
 
 
 def test_l1_is_not_in_the_default_roster(client, _isolated_state):
-    """L1 不在左栏那份「智能体」名单里（它只有主界面本体一个入口）。"""
+    """指挥不在左栏那份「智能体」名单里（它只有主界面本体一个入口）。"""
     register(_isolated_state, agenda=AGENDA, secretary=SECRETARY)
 
     ids = [row["id"] for row in client.get("/api/agents").json()["data"]]
@@ -94,7 +94,7 @@ def test_l1_is_not_in_the_default_roster(client, _isolated_state):
 
 
 def test_l1_joins_the_roster_when_asked_and_keeps_its_own_role(client, _isolated_state):
-    """include_l1=1 时 L1 也在册：role 与五类 L2 分开标，但地位平等（同一份行形状）。"""
+    """include_l1=1 时指挥也在册：role 与五类首席分开标，但地位平等（同一份行形状）。"""
     register(_isolated_state, agenda=AGENDA, secretary=SECRETARY)
 
     rows = client.get("/api/agents?include_l1=1").json()["data"]
@@ -103,7 +103,7 @@ def test_l1_joins_the_roster_when_asked_and_keeps_its_own_role(client, _isolated
     assert set(by_id) == {"agenda", "secretary"}
     assert by_id["secretary"]["role"] == "conductor"
     assert by_id["agenda"]["role"] == "principal"
-    # 平等 = 同一套键，不是「L1 少几格」。
+    # 平等 = 同一套键，不是「指挥少几格」。
     # 两行形状一致，唯一合法差异是「不可问的理由」——它只挂在不可问的行上。
     assert set(by_id["secretary"]) - set(by_id["agenda"]) == {"notAskableReason"}
     assert set(by_id["agenda"]) - set(by_id["secretary"]) == set()
@@ -123,8 +123,8 @@ def test_agents_shape_matches_typescript_contract(client, _isolated_state):
         # 2026-11-16（i18n 定名刀）：displayNameEn 是**同一个名字的英文写法**，不是
         # 第二份身份；行上恒带（没有英文名就是空串），英文界面靠它显名、缺了回退 name。
         "displayNameEn",
-        # 11-05（用户）：名册 role 随行透出——L1 与五类 L2 分开标、但地位平等，
-        # 前端靠它认出「这一行是 L1 自己」，不再拿 profile 反查。
+        # 11-05（用户）：名册 role 随行透出——指挥与五类首席分开标、但地位平等，
+        # 前端靠它认出「这一行是指挥自己」，不再拿 profile 反查。
         "role",
         "icon", "color",
         "disabledSkills", "disabledToolsets", "disabledMcpServers",
@@ -139,7 +139,7 @@ def test_agents_shape_matches_typescript_contract(client, _isolated_state):
     assert row["id"] == "agenda"
     # 2026-11-15：短名表随日程秘书单例一起删了，没有 displayName 就回 id。
     assert row["name"] == "agenda"
-    assert row["status"] == "idle"  # no L3 children in flight
+    assert row["status"] == "idle"  # no guest children in flight
     # ADR-0011 default route（deepseek-chat 已退役）。11-2x 起网关那 22 家软件各自就是
     # provider，模型 id 也叫 `<软件>/<模型>`：`qualified` 不再把同名前缀补第二遍，否则
     # 行上是 `workbuddy/workbuddy/...`，`splitQualified` 切完还剩半截前缀进 UI。
@@ -159,7 +159,7 @@ def test_agents_shape_matches_typescript_contract(client, _isolated_state):
 
 
 def test_agents_excludes_conductor(client, _isolated_state):
-    """§3.1: the left rail lists L2s; L1 is the shell, not a row."""
+    """§3.1: the left rail lists L2s; 指挥 is the shell, not a row."""
     register(_isolated_state, agenda=AGENDA, secretary=SECRETARY)
     ids = [row["id"] for row in client.get("/api/agents").json()["data"]]
     assert ids == ["agenda"]
@@ -205,7 +205,7 @@ def test_agents_honours_registry_model_override(client, _isolated_state):
 
 
 # --------------------------------------------------------------------------- #
-# POST /api/agents (WP-L2-BE — human L2 配备)
+# POST /api/agents (WP-L2-BE — human 首席 配备)
 # --------------------------------------------------------------------------- #
 
 
@@ -221,7 +221,7 @@ def _stub_spawn(registry, monkeypatch):
 
 
 def test_post_principal_appears_in_list(client, _isolated_state, monkeypatch):
-    """Human-created project L2 is saved and then visible on GET /api/agents."""
+    """Human-created project principal is saved and then visible on GET /api/agents."""
     calls = _stub_spawn(_isolated_state, monkeypatch)
     response = client.post(
         "/api/agents", json={"id": "plobi-code", "category": "projects"}
@@ -240,8 +240,8 @@ def test_post_principal_appears_in_list(client, _isolated_state, monkeypatch):
         # 2026-11-16（i18n 定名刀）：displayNameEn 是**同一个名字的英文写法**，不是
         # 第二份身份；行上恒带（没有英文名就是空串），英文界面靠它显名、缺了回退 name。
         "displayNameEn",
-        # 11-05（用户）：名册 role 随行透出——L1 与五类 L2 分开标、但地位平等，
-        # 前端靠它认出「这一行是 L1 自己」，不再拿 profile 反查。
+        # 11-05（用户）：名册 role 随行透出——指挥与五类首席分开标、但地位平等，
+        # 前端靠它认出「这一行是指挥自己」，不再拿 profile 反查。
         "role",
         "icon", "color",
         "disabledSkills", "disabledToolsets", "disabledMcpServers",
@@ -365,7 +365,7 @@ def test_post_invalid_category_is_400(client, _isolated_state, monkeypatch):
 
 def test_post_existing_name_does_not_spawn_second(client, _isolated_state, monkeypatch):
     """同名再来一次＝复用那一行（幂等），不再 spawn 第二个。"""
-    """S2: an id that is already the agenda L2 is returned as-is, no respawn."""
+    """S2: an id that is already the agenda principal is returned as-is, no respawn."""
     register(_isolated_state, agenda=AGENDA)
     calls = _stub_spawn(_isolated_state, monkeypatch)
     response = client.post(
@@ -381,7 +381,7 @@ def test_post_existing_name_does_not_spawn_second(client, _isolated_state, monke
 
 
 def test_a_second_agent_in_the_same_category_is_allowed(client, _isolated_state, monkeypatch):
-    """2026-11-15：原来这条钉的是「agenda L2 already exists」那道 409 唯一性门——
+    """2026-11-15：原来这条钉的是「agenda principal already exists」那道 409 唯一性门——
     日程秘书曾是产品内置的单例角色，全系统只许有一行。角色不再有坑位之后，同类
     两行就是两行，只有重名（``registration_blocker``）才拒。
     """
@@ -400,7 +400,7 @@ def test_a_second_agent_in_the_same_category_is_allowed(client, _isolated_state,
 
 
 # --------------------------------------------------------------------------- #
-# status derivation from live L3 children (B4 tracker)
+# status derivation from live guest children (B4 tracker)
 # --------------------------------------------------------------------------- #
 
 
@@ -495,7 +495,7 @@ def test_overview_404_for_unknown_agent(client, _isolated_state):
 
 
 def test_overview_404_for_conductor(client, _isolated_state):
-    """L1 is not an L2 row, so it has no S2 workbench card either."""
+    """conductor is not an principal row, so it has no S2 workbench card either."""
     register(_isolated_state, secretary=SECRETARY)
     assert client.get("/api/agents/secretary/overview").status_code == 404
 
@@ -757,7 +757,7 @@ def test_quota_summary_envelope(client, monkeypatch, tmp_path):
 
 
 def test_quota_summary_today_usd_sums_usage_db(client, _isolated_state, monkeypatch, tmp_path):
-    """L1 视角（不带身份）的 todayUsd = agent_id 空串那些会话今日合计。"""
+    """指挥视角（不带身份）的 todayUsd = agent_id 空串那些会话今日合计。"""
     monkeypatch.setattr(console_router, "get_quota_pool", lambda: _StubPool([]))
     register(_isolated_state, agenda=AGENDA)
     _attributed_db(
@@ -780,13 +780,13 @@ def test_quota_summary_today_usd_follows_request_identity(client, _isolated_stat
 
     桌面一个进程服务所有 Agent（裁定 168 运行时那一半）：``X-Plobi-Agent``
     header 带身份（profile 名），``todayUsd`` 按反查出的名册 name 聚合该
-    agent 会话的 usage（裁定 180 行级归属）。回归面 = 不带身份时看 L1
-    （agent_id 空串）那份——与「agent 空 = L1」同口径。
+    agent 会话的 usage（裁定 180 行级归属）。回归面 = 不带身份时看指挥
+    （agent_id 空串）那份——与「agent 空 = 指挥」同口径。
 
     身份写法的口径（2026-11-05 之后）：``profile:`` 键在 ``AgentEntry`` 里
     降级为**派生**，一个 Agent 的身份就是它名册行的 ``name``（这行是
     ``physics``）；``l2-physics`` 这类旧家名不再作身份键，认不出即「不圈」
-    ——末条断言把这件事钉成显式的，而不是让它悄悄落进 L1 那一格。
+    ——末条断言把这件事钉成显式的，而不是让它悄悄落进指挥那一格。
     """
     monkeypatch.setattr(console_router, "get_quota_pool", lambda: _StubPool([]))
     register(
@@ -798,8 +798,8 @@ def test_quota_summary_today_usd_follows_request_identity(client, _isolated_stat
         tmp_path,
         monkeypatch,
         [
-            ("s-l1", "", 1.0, 5),          # L1 的账
-            ("s-physics", "physics", 0.25, 2),  # 课程 L2 的账
+            ("s-l1", "", 1.0, 5),          # 指挥的账
+            ("s-physics", "physics", 0.25, 2),  # 课程首席的账
         ],
     )
 
@@ -808,11 +808,11 @@ def test_quota_summary_today_usd_follows_request_identity(client, _isolated_stat
     ).json()
     assert body["data"]["todayUsd"] == 0.25
 
-    # 不带身份 = L1（agent_id 空串）那份，不是全表、不是主后端那份
+    # 不带身份 = 指挥（agent_id 空串）那份，不是全表、不是主后端那份
     plain = client.get("/api/quota/summary").json()
     assert plain["data"]["todayUsd"] == 1.0
 
-    # 旧家名已不是身份键：认不出 → 不圈（全表）。**不是**悄悄落到 L1 那一格
+    # 旧家名已不是身份键：认不出 → 不圈（全表）。**不是**悄悄落到指挥那一格
     # ——两种错（认成全局 / 认成秘书）里，前者至少看得出来。
     legacy = client.get(
         "/api/quota/summary", headers={"X-Plobi-Agent": "l2-physics"}
@@ -842,7 +842,7 @@ def test_quota_summary_query_profile_is_remote_fallback(client, _isolated_state,
 
 
 def test_agent_id_for_profile_maps_roster_rows(_isolated_state):
-    """身份两种写法都翻回**同一行**；L1 那一格翻回空串，不是"不圈"。"""
+    """身份两种写法都翻回**同一行**；指挥那一格翻回空串，不是"不圈"。"""
     register(
         _isolated_state,
         agenda=AGENDA,
@@ -852,17 +852,17 @@ def test_agent_id_for_profile_maps_roster_rows(_isolated_state):
     assert console_router._agent_id_for_profile("agenda") == "agenda"
     assert console_router._agent_id_for_profile("physics") == "physics"
     # 2026-11-16（i18n 定名刀）：slug 层删除，旧 ``l2-`` 门牌不认、也没有重定向。
-    # 这一只认不出就回空串；「L1 那一格 vs 不圈」的区分在 ``_agent_scope_key``。
+    # 这一只认不出就回空串；「指挥那一格 vs 不圈」的区分在 ``_agent_scope_key``。
     assert console_router._agent_id_for_profile("l2-agenda") is None
     assert console_router._agent_id_for_profile("l2-physics") is None
     assert console_router._agent_id_for_profile("Agenda") is None
-    # 裁定 180：秘书在总账里的归属键是**空串**。名册里的 L1 行（slug 是 default）
+    # 裁定 180：秘书在总账里的归属键是**空串**。名册里的指挥行（slug 是 default）
     # 是同一格的另一种写法——把它翻成 `secretary` 就等于圈出 0 行（11-05 那次
     # 「我和总秘书的对话又消失了」）。
     assert console_router._agent_id_for_profile("secretary") == ""
     # 2026-11-16：``default`` 是旧 slug 层的写法，跟着 slug 一起没了 ⇒ 认不出。
     assert console_router._agent_id_for_profile("default") is None
-    # 旧家名 ``master`` 随 profile 一起退役：认不出 ⇒ 不圈（None），不要当成 L1。
+    # 旧家名 ``master`` 随 profile 一起退役：认不出 ⇒ 不圈（None），不要当成指挥。
     assert console_router._agent_id_for_profile("master") is None
     assert console_router._agent_id_for_profile("") == ""
     # 全局与"没带身份"是两件事
@@ -877,9 +877,9 @@ def test_an_identity_written_as_the_roster_name_is_not_read_as_l1(
 
     11-05 这台：名册 25 行里 11 行的身份是中文课程名，`sessions.agent_id` 存的就是它
     （总账没有「家名」那一列）。而 console 这一跳曾自己写了一遍只比 `profile_name` 的
-    循环 ⇒ 名册 name 一律回空串＝L1，那一行的消费被并进秘书那份；桌面那头因为 HTTP 头
+    循环 ⇒ 名册 name 一律回空串＝指挥，那一行的消费被并进秘书那份；桌面那头因为 HTTP 头
     只许 latin-1，中文身份还得退到 `?profile=`（另一条会话在飞的补丁），退过去照样
-    解析不出这一行。认不出是一回事，认错了当成 L1 是另一回事。
+    解析不出这一行。认不出是一回事，认错了当成指挥是另一回事。
     """
     monkeypatch.setattr(console_router, "get_quota_pool", lambda: _StubPool([]))
     register(
@@ -894,14 +894,14 @@ def test_an_identity_written_as_the_roster_name_is_not_read_as_l1(
     )
 
     assert console_router._agent_id_for_profile("电工电子学") == "电工电子学"
-    # 2026-11-16：旧 slug 别名随 slug 层消失，认不出 ⇒ None（不圈，也不当 L1）。
+    # 2026-11-16：旧 slug 别名随 slug 层消失，认不出 ⇒ None（不圈，也不当指挥）。
     assert console_router._agent_id_for_profile("l2-course-ee") is None
 
     assert client.get("/api/quota/summary?profile=电工电子学").json()["data"]["todayUsd"] == 0.5
     # 中文身份只能走 ``?profile=``：HTTP 头只许 latin-1，中文过不去（老注释已写明）。
     # 这条腿在新模型下没有别的写法。
 
-    # 不带身份才是 L1 那份
+    # 不带身份才是指挥那份
     assert client.get("/api/quota/summary").json()["data"]["todayUsd"] == 1.0
 
 
@@ -933,7 +933,7 @@ def test_request_profile_precedence_header_over_query():
 
 
 def test_today_usd_agent_filter_matches_only_that_agent(tmp_path):
-    """today_usd(agent_id=…) 只聚合该 agent 会话的 usage；空串 = L1；None = 全表。"""
+    """today_usd(agent_id=…) 只聚合该 agent 会话的 usage；空串 = 指挥；None = 全表。"""
     from plobi_state import SessionDB
 
     db = tmp_path / "state.db"
@@ -1007,7 +1007,7 @@ def test_agenda_routes_still_mounted():
 def _stub_agent_materialisation(monkeypatch) -> dict[str, list[str]]:
     """Record — never run — the two writes that build a profile on disk.
 
-    ``spawn`` clones a whole profile home and the L2 toolset pass writes inside
+    ``spawn`` clones a whole profile home and the principal toolset pass writes inside
     it. Both are the secretary's promise when it lands a 日程, not a backend's,
     and a startup test cannot assert "neither happened" against the real
     functions, so they are watched instead.
@@ -1029,12 +1029,12 @@ def _stub_agent_materialisation(monkeypatch) -> dict[str, list[str]]:
 
 
 def test_startup_registers_no_agent_row_at_all(_isolated_state, monkeypatch):
-    """首装：后端不许替用户写任何 Agent 行——**只有一个 L1、零 L2**。
+    """首装：后端不许替用户写任何 Agent 行——**只有一个指挥、零首席**。
 
     旧形状：lifespan startup 里那句 ``_seed_agenda_agent()`` 无条件往
-    ``projects.yaml`` 写一行 ``agenda`` ⇒ 每个新用户都收到一条自己没要的 L2
-    （用户 11-07：「按道理初次下载这个软件应该是一个 L2 Agent 都没有的。只有一个 L1。」）。
-    裁定 211 把那句删了：名册里有什么，只由用户（控制台／CLI）或 L1（按需）决定；
+    ``projects.yaml`` 写一行 ``agenda`` ⇒ 每个新用户都收到一条自己没要的首席
+    （用户 11-07：「按道理初次下载这个软件应该是一个首席 Agent 都没有的。只有一个指挥。」）。
+    裁定 211 把那句删了：名册里有什么，只由用户（控制台／CLI）或指挥（按需）决定；
     能力来自**工具**（``agenda_read``／``agenda_write`` 所有角色都有），不来自多造一个角色。
     顺带钉住：启动也不许顺手建 ``profiles/l2-agenda`` 那个空家。
     """
@@ -1053,12 +1053,12 @@ def test_startup_registers_no_agent_row_at_all(_isolated_state, monkeypatch):
 def test_startup_puts_the_default_home_into_conductor_shape(
     _isolated_state, monkeypatch, tmp_path
 ):
-    """Boot flips a never-opted-in home into L1 秘书形态, in place, with no new profile.
+    """Boot flips a never-opted-in home into conductor 秘书形态, in place, with no new profile.
 
     ``plobi-core`` is a bundled plugin and therefore opt-in, and the only
-    code that narrowed L1 / wrote its SOUL fence ran from that plugin's
+    code that narrowed conductor / wrote its SOUL fence ran from that plugin's
     ``register()`` — so the shape was unreachable on exactly the machines that
-    needed it (measured: L1 called ``terminal`` and never dispatched). The
+    needed it (measured: conductor called ``terminal`` and never dispatched). The
     desktop backend is where that has to break, and breaking it must not buy
     visibility with a fresh profile home.
     """
@@ -1076,7 +1076,7 @@ def test_startup_puts_the_default_home_into_conductor_shape(
     with TestClient(web_server.app):
         rows = console_router.list_agents()
 
-    # 裁定 211：首装只有一个 L1、零 L2 —— 名册里一行都没有。
+    # 裁定 211：首装只有一个指挥、零首席 —— 名册里一行都没有。
     assert [row["id"] for row in rows] == []
     cfg = yaml.safe_load((home / "config.yaml").read_text(encoding="utf-8"))
     assert "plobi-core" in cfg["plugins"]["enabled"]
@@ -1110,7 +1110,7 @@ def test_conductor_shape_failure_does_not_break_startup(_isolated_state, monkeyp
             response = test_client.get("/api/agents")
 
     assert response.status_code == 200
-    # 文案随 web_server 那一侧统一改名（"L1 secretary shape" → "Conductor shape skipped"），
+    # 文案随 web_server 那一侧统一改名（"指挥 secretary shape" → "Conductor shape skipped"），
     # 判据本身没变：shape 那一步炸了只留一条 warning，启动照走。
     assert any(
         "Conductor shape skipped" in record.getMessage() for record in caplog.records

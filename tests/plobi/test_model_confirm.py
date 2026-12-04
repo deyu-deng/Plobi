@@ -3,7 +3,7 @@
 These tests exist to keep two contracts honest:
 
 - ADR-0010 — only the clipped snippet reaches the model, never the raw message.
-- ADR-0011 — confirmation is L2 work; the L1 flagship is rejected.
+- ADR-0011 — confirmation is principal work; the conductor flagship is rejected.
 """
 
 from __future__ import annotations

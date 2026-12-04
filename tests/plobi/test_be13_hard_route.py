@@ -1,6 +1,6 @@
 """WP-BE-13 — §8.2 narrow hard route (ARCH-RULINGS 2026-09-08 裁定 21.1, 裁定 183 换嘴).
 
-Two frozen L1 utterances must be handed to the agenda secretary via ``ask``;
+Two frozen conductor utterances must be handed to the agenda secretary via ``ask``;
 everything else (including any other sentence that merely contains 明天) must
 reach the model untouched.
 

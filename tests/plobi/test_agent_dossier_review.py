@@ -2,7 +2,7 @@
 
 三条线：
   1. prompt 与白名单——教的能力必须真存在（P6），且只碰自己那份 dossier；
-  2. 触发计数——每 N 轮一次、只对该位（拿到 dossier 工具）生效、L1 不进；
+  2. 触发计数——每 N 轮一次、只对该位（拿到 dossier 工具）生效、指挥不进；
   3. 隔离——fork 不写用户会话、不压缩、白名单只放 dossier 五把。
 
 只测行为，不快照整段 prompt（避免 change-detector 假红）。
@@ -142,7 +142,7 @@ def test_dossier_review_skips_agent_without_dossier_tool(monkeypatch):
     monkeypatch.setattr(dr, "spawn_dossier_review", lambda a, m: calls.append(1))
     a = _stub_agent(has_dossier=False, interval=1)
     _run_finalize(a)
-    assert not calls  # L1 指挥拿不到 dossier 工具，绝不 fork
+    assert not calls  # 指挥指挥拿不到 dossier 工具，绝不 fork
 
 
 def test_dossier_review_disabled_when_interval_zero(monkeypatch):

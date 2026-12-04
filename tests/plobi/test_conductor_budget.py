@@ -1,12 +1,12 @@
-"""WP-L1-BUDGET — L1 总秘书"这期完了"不再 40 秒空转 + 10 万 token 提前切。
+"""WP-L1-BUDGET — 指挥"这期完了"不再 40 秒空转 + 10 万 token 提前切。
 
-P0-1: ``plugins/plobi-core/conductor_budget.py::on_session_start`` 在 L1
+P0-1: ``plugins/plobi-core/conductor_budget.py::on_session_start`` 在 指挥
        default profile 上把 ``_memory_nudge_interval`` / ``_skill_nudge_interval``
        置 0，间接关掉 ``agent/turn_finalizer.py`` 末尾的
-       ``_spawn_background_review`` 调用。L2/L3 / 自定义 profile 不被误伤。
+       ``_spawn_background_review`` 调用。首席/客席 / 自定义 profile 不被误伤。
 
 P0-2: ``plugins/plobi-core/conductor_profile_template.yaml`` 是仓库内唯一
-       L1 默认 profile 模板（任务书 §2 的"profile/config 模板"），显式写
+       指挥 默认 profile 模板（任务书 §2 的"profile/config 模板"），显式写
        ``context.compressor.threshold_percent: 0.35``。hook 在运行时同步把
        ``agent.context_compressor.threshold_percent`` 改成 0.35 并重算
        ``threshold_tokens``。
@@ -102,8 +102,8 @@ class _FakeAgent:
     """Bare-bones stand-in for ``AIAgent`` covering what ``conductor_budget`` touches.
 
     The hook only reads:
-      * ``profile`` / ``profile_name`` (L1 detection)
-      * ``enabled_toolsets`` / ``valid_tool_names`` (L1 toolset check)
+      * ``profile`` / ``profile_name`` (指挥 detection)
+      * ``enabled_toolsets`` / ``valid_tool_names`` (指挥 toolset check)
       * ``_memory_nudge_interval`` / ``_skill_nudge_interval`` (to zero out)
       * ``context_compressor`` (to tighten threshold)
 
@@ -144,13 +144,13 @@ class _FakeCompressor:
         self._configured_threshold_percent = 0.50
 
 
-# ─── P0-1: L1 curator disable ───────────────────────────────────────────────
+# ─── P0-1: 指挥 curator disable ───────────────────────────────────────────────
 
 
 def test_north_star_hook_keeps_the_memory_nudge_and_only_stops_the_skill_curator(
     conductor_budget,
 ):
-    """L1 default profile + north-star toolset → **只关 skill curator**。
+    """指挥 default profile + north-star toolset → **只关 skill curator**。
 
     2026-11-19 用户核账：这一函数原先把记忆提醒也归零，于是指挥（桌面主会话）
     永远收不到「把这一轮学到的东西收进记忆」那一句，310 条会话里 memory 工具
@@ -176,11 +176,11 @@ def test_north_star_hook_keeps_the_memory_nudge_and_only_stops_the_skill_curator
 
 
 def test_north_star_hook_does_not_touch_l2(conductor_budget):
-    """L2-agenda / 自定义 profile → nudge intervals 不动。
+    """日程首席 / 自定义 profile → nudge intervals 不动。
 
-    L2 通常有自己的 plobi profile（不在 ``default`` 上），自动豁免；这里
+    首席通常有自己的 plobi profile（不在 ``default`` 上），自动豁免；这里
     还多覆盖一个"profile 是 default 但工具集不是 north-star"的边缘情况——
-    那不是 L1（可能是别的 default 用户），hook 必须不碰。
+    那不是指挥（可能是别的 default 用户），hook 必须不碰。
     """
     principal_default_toolsets = {
         "agenda",
@@ -231,7 +231,7 @@ def _load_conductor_template() -> dict:
     import yaml
 
     template_path = _template_path()
-    assert template_path.is_file(), f"L1 template missing: {template_path}"
+    assert template_path.is_file(), f"指挥 template missing: {template_path}"
     return yaml.safe_load(template_path.read_text(encoding="utf-8")) or {}
 
 
@@ -252,10 +252,10 @@ def test_l1_template_declares_compression_on_the_path_code_reads():
     threshold = float(compression["threshold"])
     # 任务书 §2：6–8 万 token 前切开（200K ctx 上 0.35 ≈ 70K）。留 0.40 余量，
     # 但不许回到全局默认 0.50。
-    assert threshold <= 0.40, f"L1 template threshold must be ≤0.40, got {threshold!r}"
-    assert threshold < 0.50, "L1 threshold must be strictly below the global default of 0.50"
+    assert threshold <= 0.40, f"指挥 template threshold must be ≤0.40, got {threshold!r}"
+    assert threshold < 0.50, "指挥 threshold must be strictly below the global default of 0.50"
     assert int(compression["protect_first_n"]) == 1, (
-        "L1 的意图是开场只钉系统提示 + 第一条用户消息；写成别的值就是又一次说谎"
+        "指挥的意图是开场只钉系统提示 + 第一条用户消息；写成别的值就是又一次说谎"
     )
 
 
@@ -294,7 +294,7 @@ def test_tighten_uses_the_declared_value_when_it_is_tighter(conductor_budget):
 
 
 def test_tighten_never_lets_the_config_loosen_past_the_ceiling(conductor_budget):
-    """声明得比任务书上限更松时，常量兜住——L1 不许悄悄回到 0.50。"""
+    """声明得比任务书上限更松时，常量兜住——指挥不许悄悄回到 0.50。"""
     compressor = _FakeCompressor(context_length=200_000)
     compressor._configured_threshold_percent = 0.50
     agent = _FakeAgent(
@@ -309,7 +309,7 @@ def test_tighten_never_lets_the_config_loosen_past_the_ceiling(conductor_budget)
 
 
 def test_north_star_hook_tightens_compressor_for_l1(conductor_budget):
-    """L1 agent 的 compressor.threshold_percent 必须被 hook 改成 0.35 并重算 threshold_tokens。"""
+    """指挥 agent 的 compressor.threshold_percent 必须被 hook 改成 0.35 并重算 threshold_tokens。"""
     compressor = _FakeCompressor(context_length=200_000, max_tokens=None)
     agent = _FakeAgent(
         profile="default",
@@ -341,7 +341,7 @@ def test_l1_template_threshold_is_the_source_and_the_constant_is_the_ceiling(con
     template_threshold = float(_load_conductor_template()["compression"]["threshold"])
 
     assert template_threshold <= conductor_budget.CONDUCTOR_COMPRESSION_THRESHOLD + 1e-9, (
-        "模板声明的值不许比任务书上限更松（否则 L1 会在 6–8 万 token 之后才切开）"
+        "模板声明的值不许比任务书上限更松（否则指挥会在 6–8 万 token 之后才切开）"
     )
 
     compressor = _FakeCompressor(context_length=200_000)
@@ -369,17 +369,17 @@ def test_l1_template_opens_l0_and_keeps_the_curator_off():
     config = yaml.safe_load(template_path.read_text(encoding="utf-8"))
     # 模板里没 ``memory`` 段就当 fail——任务书 §4 强制要求开段。
     assert "memory" in config, (
-        f"L1 template missing 'memory' section: {template_path}"
+        f"指挥 template missing 'memory' section: {template_path}"
     )
     memory = config["memory"]
     assert isinstance(memory, dict)
     for key in ("memory_enabled", "user_profile_enabled"):
         assert memory.get(key) is True, (
-            f"L1 template {key} must be explicitly True, got {memory.get(key)!r}"
+            f"指挥 template {key} must be explicitly True, got {memory.get(key)!r}"
         )
     # 记忆提醒必须开着（0 = 永不提醒，正是之前"记忆不更新"的那一半病根）。
     assert memory.get("nudge_interval") == 10, (
-        f"L1 template memory.nudge_interval must be 10, got {memory.get('nudge_interval')!r}"
+        f"指挥 template memory.nudge_interval must be 10, got {memory.get('nudge_interval')!r}"
     )
     # 两处答案不许不一致：出厂默认也是开的（真源是模板，但出厂说关就是第二套口径）
     from plobi_cli.config import DEFAULT_CONFIG
@@ -448,7 +448,7 @@ def test_conductor_template_is_applied_into_the_default_profile_config(conductor
 
 
 def test_conductor_form_narrows_toolsets_and_enables_the_plugin(conductor_home):
-    """窄名单 + 插件启用是同一趟播种的另外两件产物，缺一件 L1 就还是工人。"""
+    """窄名单 + 插件启用是同一趟播种的另外两件产物，缺一件指挥就还是工人。"""
     from plobi.agents.registry import CONDUCTOR_DROP_TOOLSETS, CONDUCTOR_MID_TOOLSETS, ensure_conductor_form
 
     ensure_conductor_form()
@@ -494,7 +494,7 @@ def test_conductor_form_is_idempotent_and_never_creates_a_profile(conductor_home
 
 
 def test_conductor_form_does_not_create_a_missing_home(tmp_path, monkeypatch):
-    """家目录不存在就当这台上没有 L1 可写——为一份 SOUL.md 建 profile 是第二真源。"""
+    """家目录不存在就当这台上没有指挥可写——为一份 SOUL.md 建 profile 是第二真源。"""
     from plobi.agents.registry import ensure_conductor_form
 
     missing = tmp_path / ".plobi"
@@ -587,7 +587,7 @@ class TestApplyL1BudgetEveryTurn:
         assert compressor.threshold_percent == pytest.approx(0.35)
 
     def test_skips_l2_profile(self, conductor_budget, monkeypatch):
-        """L2 profile 不被收紧（与既有 L2 测试不冲突）。"""
+        """首席 profile 不被收紧（与既有首席测试不冲突）。"""
         calls = {"n": 0}
         original = conductor_budget.apply_conductor_budget
 
@@ -597,7 +597,7 @@ class TestApplyL1BudgetEveryTurn:
 
         monkeypatch.setattr(conductor_budget, "apply_conductor_budget", spy)
 
-        # L2-agenda profile + 不含 plobi_core toolset
+        # 日程首席 profile + 不含 plobi_core toolset
         agent = _FakeAgent(
             profile="l2-agenda",
             enabled_toolsets={"agenda", "kanban", "memory"},
@@ -607,7 +607,7 @@ class TestApplyL1BudgetEveryTurn:
         )
         result = conductor_budget.apply_conductor_budget(agent)
         assert result is False
-        # L2 profile 上 apply_conductor_budget 不应触达 收紧动作
+        # 首席 profile 上 apply_conductor_budget 不应触达 收紧动作
         assert agent._memory_nudge_interval == 8
         assert agent._skill_nudge_interval == 12
         assert calls["n"] == 1  # spy 自己跑了一次（hook 调用 1 次 + 不改状态）

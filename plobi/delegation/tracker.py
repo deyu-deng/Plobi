@@ -1,4 +1,4 @@
-"""Subagent lifecycle tracker — the data source behind the L2 left rail (B4).
+"""Subagent lifecycle tracker — the data source behind the principal left rail (B4).
 
 Fed by the ``subagent_start`` / ``subagent_stop`` hooks that
 ``tools/delegate_tool.py`` already fires. The shape it emits is deliberately
@@ -69,7 +69,7 @@ def _label(goal: str, child_id: str, role: str = "") -> str:
 
 
 class SubagentTracker:
-    """Per-L2 view of L3 children. In-memory and process-local by design.
+    """Per-principal view of guest children. In-memory and process-local by design.
 
     Nothing here survives a restart, which is correct: a stale "working" child
     from a previous process would be a lie in the UI. Core's own durability
@@ -82,10 +82,10 @@ class SubagentTracker:
         self._records: Dict[str, SubagentRecord] = {}
         self._bindings: Dict[str, str] = {}
 
-    # -- session → L2 agent binding ------------------------------------
+    # -- session → 首席 agent binding ------------------------------------
 
     def bind_session(self, session_id: str, agent_id: str) -> None:
-        """Map a runtime session onto its resident L2 agent id (B2 registry).
+        """Map a runtime session onto its resident principal agent id (B2 registry).
 
         Hook payloads only carry ``parent_session_id``, while the workbench
         asks by agent id — this is the bridge. B2's spawn path (or §5) calls
@@ -190,7 +190,7 @@ class SubagentTracker:
     # -- queries -------------------------------------------------------
 
     def subagents(self, agent_id: str) -> List[dict]:
-        """§5 ``GET /api/agents/:id/subagents`` payload for one L2."""
+        """§5 ``GET /api/agents/:id/subagents`` payload for one principal."""
         with self._lock:
             rows = [
                 record
@@ -205,7 +205,7 @@ class SubagentTracker:
             return self._records.get(child_id)
 
     def snapshot(self) -> Dict[str, List[dict]]:
-        """Every L2's children, keyed by agent id — handy for debugging."""
+        """Every principal's children, keyed by agent id — handy for debugging."""
         with self._lock:
             agents = {record.agent_id for record in self._records.values()}
         return {agent_id: self.subagents(agent_id) for agent_id in sorted(agents)}

@@ -1,13 +1,13 @@
-"""WP-L2-DIET — L1 中收的默认名单；项目 L2 减肥到没有 terminal / code runner。
+"""WP-L2-DIET — 指挥 中收的默认名单；项目 首席 减肥到没有 terminal / code runner。
 
 裁定 33.2 的「收回 memory」那半已被 **裁定 49** 推翻：``memory`` 不在
 ``CONDUCTOR_DROP_TOOLSETS``（禁单 = 一律收回），也不在 ``CONDUCTOR_MID_TOOLSETS``（中收默认
 名单）——它属于「默认不铺、用户在产品里勾了就必须生效」那一类。本文件钉住的
 就是这条区别：默认名单不白送，携带着就不许被自动策略抹掉。
 
-裁定 33.3（项目 L2）：每个 Mind 项目 L2 的 profile config.yaml 必须没
+裁定 33.3（项目 首席）：每个 Mind 项目 首席 的 profile config.yaml 必须没
 有 ``terminal`` / ``computer_use`` / ``code_execution`` / ``session_search``，
-且任何 ``plobi-*`` 复合工具集都被剥掉。L2-agenda 不走这条——管家自己
+且任何 ``plobi-*`` 复合工具集都被剥掉。日程首席 不走这条——管家自己
 terminal 准入由 diet 自己这一套规则统一管，不再有角色专属的旁路。
 """
 
@@ -18,12 +18,12 @@ import pytest
 
 
 # ---------------------------------------------------------------------------
-# L1 中收（裁定 49）：memory 退出禁单，默认名单不铺它，携带它就留着
+# 指挥中收（裁定 49）：memory 退出禁单，默认名单不铺它，携带它就留着
 # ---------------------------------------------------------------------------
 
 
 def test_memory_is_not_denied_to_l1():
-    """禁单是「一律收回」；长期记忆挂在 L1 这个人身上（裁定 42 / 44 / 48），
+    """禁单是「一律收回」；长期记忆挂在指挥这个人身上（裁定 42 / 44 / 48），
     而 432a3414 的 ``CONDUCTOR_SOUL_BLOCK`` 已经命令它「该用 ``memory`` 记就记」——
     两边不许互相打脸。"""
     from plobi.agents.registry import CONDUCTOR_DROP_TOOLSETS, CONDUCTOR_SOUL_BLOCK
@@ -103,7 +103,7 @@ def test_mid_narrow_default_when_input_empty():
 
 
 # ---------------------------------------------------------------------------
-# 项目 L2 减肥：apply_principal_diet
+# 项目首席减肥：apply_principal_diet
 # ---------------------------------------------------------------------------
 
 
@@ -358,7 +358,7 @@ def test_user_enabled_toolset_survives_repeated_passes_and_other_strips(tmp_path
 
 
 def test_plobi_composite_is_never_treated_as_user_opt_in(tmp_path):
-    """``plobi-*`` 复合工具集把 L2 变回工人，且面板根本写不出它
+    """``plobi-*`` 复合工具集把首席变回工人，且面板根本写不出它
     （``_save_platform_tools`` 先丢掉 platform default toolsets），所以即便
     只出现在单个平台列表里也照剥。"""
     from plobi.agents.registry import apply_principal_diet
@@ -511,7 +511,7 @@ def test_ensure_mind_project_agents_diet_calls_apply_for_each_project(
 
 def test_soul_block_bans_master_tools_as_entry_but_not_any_tool():
     """裁定 49 推翻 33.2 / 33.3 的**收工具**部分：SOUL 仍点名 `plobi_master_*`
-    不是日程 / 项目入口，但不再宣布 L1 没有 `terminal` 或不准调用 `memory`。
+    不是日程 / 项目入口，但不再宣布指挥没有 `terminal` 或不准调用 `memory`。
     机制层（``CONDUCTOR_DROP_TOOLSETS`` / ``CONDUCTOR_MID_TOOLSETS``）是另一刀，本测试仍按
     原样钉住，见文件头。"""
     import re
@@ -525,7 +525,7 @@ def test_soul_block_bans_master_tools_as_entry_but_not_any_tool():
     assert "plobi_master_*" in CONDUCTOR_SOUL_BLOCK
     for gone in ("plobi_secretary_ask", "plobi_agent_ask"):
         assert gone not in CONDUCTOR_SOUL_BLOCK, gone
-    # 主树治理（人批）留着；「L1 同样没有 terminal」那句死了。
+    # 主树治理（人批）留着；「指挥同样没有 terminal」那句死了。
     assert "D:\\Projects\\Plobi\\Code" in CONDUCTOR_SOUL_BLOCK
     assert "人批" in CONDUCTOR_SOUL_BLOCK
     denial_shaped = [

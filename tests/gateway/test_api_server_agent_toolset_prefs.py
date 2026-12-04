@@ -1,15 +1,15 @@
 """桌面那条腿要认名册行的工具开关（2026-11-02）。
 
-用户要把 L2 从"自己干活"改成"派活"，办法是去 Capacity 里关它的工具。那个开关
+用户要把首席从"自己干活"改成"派活"，办法是去 Capacity 里关它的工具。那个开关
 写的是**名册行的** ``disabled_toolsets``（``PUT /api/agents/:id/tool-prefs``），
 而 ``_create_agent`` 以前只读全局 ``platform_toolsets.api_server``——关了等于没关，
-屏上翻绿、下一轮 L2 手上还是全套工具。
+屏上翻绿、下一轮首席手上还是全套工具。
 
 这一档钉四件事：
 1. 名册行关掉的工具集真的从这一轮的工具集里减掉；
 2. 没关的一件不动（只做减法，不做排序/重排）；
 3. 会话没归属 / 名册读不到 / 名字对不上 ⇒ 原样放行，不许把会话连工具一起搞死；
-4. 专家（子智能体）不吃父的这一刀——关 L2 的 terminal 不该把「电脑」专家也废掉。
+4. 专家（子智能体）不吃父的这一刀——关首席的 terminal 不该把「电脑」专家也废掉。
 """
 
 from __future__ import annotations
@@ -86,7 +86,7 @@ def test_no_disabled_list_leaves_toolsets_untouched(monkeypatch):
     [
         None,                     # 会话读不到
         {},                       # 没有 agent_id 列
-        {"agent_id": ""},         # 未归属（L1）
+        {"agent_id": ""},         # 未归属（指挥）
     ],
 )
 def test_session_without_agent_passes_through(monkeypatch, row):
@@ -125,7 +125,7 @@ def test_registry_failure_passes_through(monkeypatch):
 
 
 def test_virtuosos_do_not_inherit_the_parent_cut():
-    """L2 关掉 terminal 之后，「电脑」专家还得能跑命令。
+    """首席关掉 terminal 之后，「电脑」专家还得能跑命令。
 
     ``delegate_tool`` 给子智能体的是 ``virtuoso_roles`` 里那一层工具面，从不把父的
     ``disabled_toolsets`` 递下去——这条钉住那个契约，免得以后有人"顺手"让它继承。

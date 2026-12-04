@@ -1,4 +1,4 @@
-"""B4 — L3 delegation guard.
+"""B4 — 客席 delegation guard.
 
 Three pieces, wired together by the ``plobi-delegation-guard`` plugin:
 

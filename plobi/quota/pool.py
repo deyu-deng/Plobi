@@ -1,7 +1,7 @@
 """Quota pool + routing strategy (B3 core).
 
 A :class:`QuotaPool` owns the source registry, probes each source, and picks the
-source an L2 loop should spend against — cheap-first, bezel-fallback, skipping
+source an principal loop should spend against — cheap-first, bezel-fallback, skipping
 anything unhealthy. It also wires every source into B4's :class:`QuotaCircuit`
 so the delegation guard's dollar breaker sees the cheap-API balance while the
 bezel sources stay "unknown" (never block).

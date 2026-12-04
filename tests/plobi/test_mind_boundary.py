@@ -69,9 +69,9 @@ def _adopt(book, category: str, n: int = B.N_ADOPT, *, ts: float | None = None) 
 
 
 def test_the_write_side_ramp_is_not_the_l0_ramp():
-    """两个门槛各有主人：L1 写入面 5（11-16 拍），L0 汇报信任仍是 8。
+    """两个门槛各有主人：指挥 写入面 5（11-16 拍），L0 汇报信任仍是 8。
 
-    §6「不合并账本」——把 L1 的 5 抄到 `AUTO_THRESHOLD` 上会顺手改掉 L0 的行为，
+    §6「不合并账本」——把 指挥 的 5 抄到 `AUTO_THRESHOLD` 上会顺手改掉 L0 的行为，
     那一改没有裁定支撑。
     """
     assert B.N_ADOPT == 5

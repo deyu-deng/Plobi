@@ -1,7 +1,7 @@
 """退役中的门牌：实现已整体搬到 ``plobi_cli/agent_identity.py``。
 
 这里**不留任何实现**，只做一次属性转发。留着它的唯一理由：``plobi/console/router.py``
-在 ``WP-L3-EXPERTS`` 名下在派，本线不签别人在飞的档；她那笔落地把那一跳改成
+在 ``WP-客席-EXPERTS`` 名下在派，本线不签别人在飞的档；她那笔落地把那一跳改成
 ``plobi_cli.agent_identity`` 之后，这一档直接删掉。
 
 判据：``tests/plobi_cli/test_plobi_profiles_is_a_thin_stub.py``——这档里出现

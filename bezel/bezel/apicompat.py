@@ -1,9 +1,9 @@
 """Format bridge: subscription-backed chat endpoints ⇄ Plobi's OpenAI surface.
 
-Why this exists. Plobi's L1 loop is driven by ``tool_calls``. The three ways we
+Why this exists. Plobi's conductor loop is driven by ``tool_calls``. The three ways we
 had of using someone else's quota — an MCP server, an ACP session, and a CLI
 wrapped by ``bezel.providers.cli`` — all answer text only, so none of them can be
-L1's mouth. A fourth shape can: take a subscription OAuth token and expose it as
+conductor's mouth. A fourth shape can: take a subscription OAuth token and expose it as
 an OpenAI-compatible endpoint that *does* return ``tool_calls``. This module is
 the mapping layer for that shape.
 

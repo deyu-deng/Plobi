@@ -1,7 +1,7 @@
-"""每一跳派工的**授权层**（Ticket / Mandate，WP-L3-TICKET-MANDATE）。
+"""每一跳派工的**授权层**（Ticket / Mandate，WP-客席-TICKET-MANDATE）。
 
-裁定 216：Ticket / Mandate 是**跳无关**的协议，不是「执行边界专用」。L1→L2
-（两个 Router 之间）、L2→L3（Router→Worker）、外部事件→Router 都用同一张表，
+裁定 216：Ticket / Mandate 是**跳无关**的协议，不是「执行边界专用」。指挥→首席
+（两个 Router 之间）、首席→客席（Router→Worker）、外部事件→Router 都用同一张表，
 靠 ``leg`` 区分；所以 ``record_router`` 与 ``record_trigger`` / ``record_offload``
 是同一份协议的三个实例。判据是**这条边谁持有授权、谁接单**，不是节点在第几层。
 

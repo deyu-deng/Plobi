@@ -1,11 +1,11 @@
-"""The leg an L2 分身 actually gets must be able to carry tools (`WP-L2-ROUTE-TOOLS`, 裁定 145 的地基).
+"""The leg an 首席 分身 actually gets must be able to carry tools (`WP-L2-ROUTE-TOOLS`, 裁定 145 的地基).
 
 10-16 现核（这台，两条能复跑的读数）：`bezel/bezel/registry.py` 把 `workbuddy` 绑到
 `WorkbuddyApiProvider`（`providers/workbuddy.py:71-78` 写 `tools=True`），真发一次带 `tools` 的请求
 2.0 秒回 `finish_reason=tool_calls` —— 本格立案时那句「子进程走的是 `tools=False` 那条腿」**前提已翻**。
 但当初让它成立的那个风险还在，而且只需要一次提交就能回来：`bezel/config.yaml` 与 `bezel/bezel/registry.py`
 是分开的两档，谁把 `workbuddy` 这个键重新绑回 hybrid/CLI（`tools=False`），目录、面板、`plobi_agent_ask`
-都不会报错，只会让「必派清单」变成"L1 派出去、L2 干不了活、180 秒后什么也没回来"。所以这条不靠肉眼，
+都不会报错，只会让「必派清单」变成"指挥 派出去、首席 干不了活、180 秒后什么也没回来"。所以这条不靠肉眼，
 靠一个会红的测试。
 
 不联网：读的是仓里的映射与那份随包的 provider 模型清单。
@@ -43,7 +43,7 @@ def _hub_models_for_key(key: str) -> list[str]:
 
 
 def test_the_provider_bound_to_the_fenshen_prefix_can_carry_tools():
-    """转发 `workbuddy/*` 的那些模型的那条腿，必须声明 `tools=True`，否则 L2 拿到派工也干不了活。"""
+    """转发 `workbuddy/*` 的那些模型的那条腿，必须声明 `tools=True`，否则首席拿到派工也干不了活。"""
     provider = PROVIDER_CLASSES.get(_CARRYING_KEY)
 
     assert provider is not None, (
@@ -52,8 +52,8 @@ def test_the_provider_bound_to_the_fenshen_prefix_can_carry_tools():
     caps = getattr(provider, "default_capabilities", None)
 
     assert caps is not None and caps.tools is True, (
-        f"{_CARRYING_KEY} 绑到了 {provider.__name__}，它不带 tools。裁定 145 那张「必派清单」于是跑不通：L1 把作业派给"
-        f" L2，L2 那条腿不能用工具，只能回一段文字，然后在 `plobi_agent_ask` 的时间界里空转。"
+        f"{_CARRYING_KEY} 绑到了 {provider.__name__}，它不带 tools。裁定 145 那张「必派清单」于是跑不通：指挥把作业派给"
+        f" 首席，首席那条腿不能用工具，只能回一段文字，然后在 `plobi_agent_ask` 的时间界里空转。"
         f"要么把键绑回带 tools 的那条腿，要么在本格（`WP-L2-ROUTE-TOOLS`）里把它重新立案——别默认它还在。"
     )
 

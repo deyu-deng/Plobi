@@ -1,4 +1,4 @@
-"""Plobi-owned ``delegation.*`` knobs (B4: L3 delegation guard).
+"""Plobi-owned ``delegation.*`` knobs (B4: 客席 delegation guard).
 
 Core ``delegate_task`` owns ``max_concurrent_children`` and its siblings —
 those cap a *single call*. B4 adds the knobs core has no notion of: a
@@ -14,7 +14,7 @@ import os
 from typing import Any
 
 DEFAULTS: dict[str, Any] = {
-    # Process-wide ceiling on concurrently running L3 children, across every L2
+    # Process-wide ceiling on concurrently running guest children, across every principal
     # and every delegate_task call. Core's max_concurrent_children is per call.
     "global_max_children": 6,
     # 人优先：并发上限之外永远留这枚槽给人（DeepSeek Super-agent 的 human slot）。

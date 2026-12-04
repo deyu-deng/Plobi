@@ -1010,13 +1010,13 @@ def agent_config_overlay(current: Optional[Dict[str, Any]] = None) -> Dict[str, 
     :func:`plobi.agents.registry.apply_secret_overrides` 同一句：就地叠，不落盘成第二份。
 
     返回空 dict 的几种情况（都等于「纯顶层值」，不许在这里编造）：**没有身份**
-    （既无 ``PLOBI_AGENT_ID``、家也不在 ``profiles/`` 底下）——那正是 L1 / flat；
+    （既无 ``PLOBI_AGENT_ID``、家也不在 ``profiles/`` 底下）——那正是指挥 / flat；
     名册里查不到这一行、那一行没声明模型覆盖、``project_path`` 空或那个目录不存在
     （宁可不给 cwd，也不把一个假路径塞进会话的工作目录——同 ``apply_principal_cwd``
     当年的判据）。
 
     2026-10-24 C 刀：这道门原来写着「活跃家 == 共享根 ⇒ 返回空」。B 刀
-    （WP-REGISTRY-NO-HOME）之后 L2 分身**不带 ``-p``** 起来，它的家**就是**共享根
+    （WP-REGISTRY-NO-HOME）之后首席分身**不带 ``-p``** 起来，它的家**就是**共享根
     ⇒ 这道门把全部 per-agent 覆盖（模型 / cwd / 工具集黑名单）一起关在门外。
     门改成看**身份**（``_active_agent_profile_name`` 认 ``PLOBI_AGENT_ID``，
     裁定 180 的行级身份），不再看家住哪儿。
@@ -1040,14 +1040,14 @@ def agent_config_overlay(current: Optional[Dict[str, Any]] = None) -> Dict[str, 
 
 
 def _agent_config_overlay_sig() -> Tuple[int, int]:
-    """名册文件的 ``(mtime_ns, size)``；没有身份（L1）或名册读不到 = ``(0, 0)``。
+    """名册文件的 ``(mtime_ns, size)``；没有身份（指挥）或名册读不到 = ``(0, 0)``。
 
     只 stat 一个文件（微秒级），所以这一句放在缓存判定**之前**；真正解析名册的
     :func:`agent_config_overlay` 只在缓存未命中时跑。覆盖是读时叠的，缓存签名必须带上
     名册那一行的变化——否则「给某个分身单独选一个模型」要等进程重启才生效，而这套缓存
     本来就是按文件 mtime 算的。
 
-    判据必须是**身份**不是家：``PLOBI_AGENT_ID`` 为空才是 L1 / flat。B 刀之后 L2 不带
+    判据必须是**身份**不是家：``PLOBI_AGENT_ID`` 为空才是指挥 / flat。B 刀之后首席不带
     ``-p`` 起来，它的家就是共享根——沿用「家 == 共享根 ⇒ (0,0)」会把名册签名钉死，
     同一个进程里改名册那一行（换项目目录 / 换模型）就永远读不到新值。
     """
@@ -2131,7 +2131,7 @@ DEFAULT_CONFIG = {
         # when an exchange was tool-heavy. Set False to restore the legacy
         # behavior of showing tool-call summaries inline.
         "resume_skip_tool_only": True,
-        "busy_input_mode": "interrupt",  # interrupt | queue | steer
+        "busy_input_mode": "queue",  # interrupt | queue | steer（缺省 queue：忙时按 Enter 排队）
         # When busy_input_mode="steer", suppress only the visible
         # "Steered into current run" confirmation bubble by setting this false.
         # The mid-turn steering itself still happens.
@@ -2563,7 +2563,7 @@ DEFAULT_CONFIG = {
         # 我没看到呀」：键一直写在 ``constants.ts`` 里，但 ``DEFAULT_CONFIG`` 没有它，
         # 于是那一行渲染不出来。0 是"永不提醒"，不是"默认"。
         "nudge_interval": 10,
-        # 写脑（L2）那道闸，和上面那颗分开：上面管 L0 那几份记忆文件（add/replace/remove），
+        # 写脑（首席）那道闸，和上面那颗分开：上面管 L0 那几份记忆文件（add/replace/remove），
         # 这颗管「往 Mind 落盘并提交」那条腿。裁定 156／198：初期**每次写都先给计划 + 每档 sha256
         # + 你点头**；被驳回一次，那一类内容立刻退回必问（``proposal.record_rejection`` 记的那笔）。
         # 默认开是这个裁定的结论，不是方便开关——要改默认值必须回裁定。

@@ -2,7 +2,7 @@
 
 判据：单库总账（裁定 180）之后，聚合读面按 ``agent_id`` 行级圈定「这个
 Agent 的」会话——等价迁移旧的一家一库读法；``agent_id=None`` = 全库
-（L1 / flat 历史行为）。**删除面必须同刀收**：不圈就是删别人的空会话。
+（指挥 / flat 历史行为）。**删除面必须同刀收**：不圈就是删别人的空会话。
 """
 
 import pytest
@@ -15,7 +15,7 @@ from plobi_state import SessionDB
 @pytest.fixture
 def db(tmp_path):
     db = SessionDB(db_path=tmp_path / "state.db")
-    # 三个 Agent 各自的会话 + 两条 L1（agent_id 空）。
+    # 三个 Agent 各自的会话 + 两条指挥（agent_id 空）。
     db.create_session("s-aura-1", source="cli", agent_id="aura")
     db.create_session("s-aura-empty", source="cli", agent_id="aura")
     db.create_session("s-kit-1", source="cli", agent_id="kit")
@@ -23,7 +23,7 @@ def db(tmp_path):
     db.create_session("s-l1-1", source="cli")
     db.append_message("s-aura-1", role="user", content="aura 的问题")
     db.append_message("s-kit-1", role="user", content="kit 的问题")
-    db.append_message("s-l1-1", role="user", content="L1 的问题")
+    db.append_message("s-l1-1", role="user", content="指挥的问题")
     # 空会话要 ended 才算 empty（安全契约）。
     with db._lock:
         for sid in ("s-aura-empty", "s-kit-empty"):
@@ -304,7 +304,7 @@ def test_latest_conversational_session_skips_cron_archived_and_children(mixed_le
     db = SessionDB(db_path=mixed_ledger / "state.db", read_only=True)
     try:
         assert db.latest_conversational_session_for_agent("aura") == "s-chat"
-        # 别的 Agent 问不到 aura 的；空 agent_id（L1）没有「这一屏」。
+        # 别的 Agent 问不到 aura 的；空 agent_id（指挥）没有「这一屏」。
         assert db.latest_conversational_session_for_agent("kit") is None
         assert db.latest_conversational_session_for_agent("") is None
     finally:
@@ -371,13 +371,13 @@ def test_agent_sessions_endpoint_reads_the_ledger_not_the_home(mixed_ledger):
 
 
 def test_agent_sessions_all_mode_tags_each_row_by_its_agent(mixed_ledger):
-    """'all' 读全库，每行按归属 Agent 打家名；L1 行 = default。"""
+    """'all' 读全库，每行按归属 Agent 打家名；指挥行 = default。"""
     import plobi_cli.web_server as ws
 
     db = SessionDB(db_path=mixed_ledger / "state.db")
     try:
         db.create_session("s-l1", source="cli")
-        db.append_message("s-l1", role="user", content="L1 自己说的话")
+        db.append_message("s-l1", role="user", content="指挥自己说的话")
         db.create_session("s-said", source="agent_message", agent_id="aura")
         db.append_message("s-said", role="user", content="另一条 say 落进来的")
     finally:
@@ -393,11 +393,11 @@ def test_agent_sessions_all_mode_tags_each_row_by_its_agent(mixed_ledger):
 
 
 def test_l1_scope_does_not_dress_agent_sessions_as_l1(mixed_ledger):
-    """L1 作用域也要按归属打标签——否则 L1 的旁路清理会把 Agent 的对话归档掉。
+    """指挥作用域也要按归属打标签——否则指挥的旁路清理会把 Agent 的对话归档掉。
 
     2026-10-21 现场：`get_agent_sessions(agent="default")` 曾是「整页都打
-    归属键」，于是 Agent 的会话在 L1 眼里也是 `default`；桌面的
-    `collectL1BypassSessionIds` 只认这个标签，就把它们当「L1 旁路会话」扫进了
+    归属键」，于是 Agent 的会话在指挥眼里也是 `default`；桌面的
+    `collectL1BypassSessionIds` 只认这个标签，就把它们当「指挥旁路会话」扫进了
     归档（真库里 `chan_…` 14 条消息、archived=1 就是它写的）。
     """
     import plobi_cli.web_server as ws
@@ -405,16 +405,16 @@ def test_l1_scope_does_not_dress_agent_sessions_as_l1(mixed_ledger):
     db = SessionDB(db_path=mixed_ledger / "state.db")
     try:
         db.create_session("s-l1-main", source="desktop")
-        db.append_message("s-l1-main", role="user", content="L1 自己的话")
+        db.append_message("s-l1-main", role="user", content="指挥自己的话")
         db.create_session("s-l1-bypass", source="cli")
-        db.append_message("s-l1-bypass", role="user", content="L1 的旁路会话")
+        db.append_message("s-l1-bypass", role="user", content="指挥的旁路会话")
     finally:
         db.close()
 
     result = ws.get_agent_sessions(agent="default", min_messages=1, limit=50)
     by_id = {s["id"]: s for s in result["sessions"]}
 
-    # L1 自己的两行 = default（旁路清理该看见它们）
+    # 指挥自己的两行 = default（旁路清理该看见它们）
     assert by_id["s-l1-main"]["agent_id"] == ""
     assert by_id["s-l1-bypass"]["agent_id"] == ""
     # Agent 的行必须带它自己的归属键（旁路清理据此放过它）

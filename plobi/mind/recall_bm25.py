@@ -9,7 +9,7 @@ Two borrowed shapes, both from ``claude-obsidian`` (MIT, pinned ``32ac5a02…``)
 
 Deliberately NOT borrowed: its write transactions, advisory locks and ``--apply``
 path (native Windows is ``UNSUPPORTED_PLATFORM`` there). Mind keeps writing
-through ``plobi/mind/writer.py`` + the L1 approval gate.
+through ``plobi/mind/writer.py`` + the conductor approval gate.
 
 Design notes (read before "improving" this):
 

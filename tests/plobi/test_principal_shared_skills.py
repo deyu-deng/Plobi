@@ -1,4 +1,4 @@
-"""裁定 42 第一刀：L2 项目分身不再复制技能，技能可见性来自顶层共享根。
+"""裁定 42 第一刀：首席项目分身不再复制技能，技能可见性来自顶层共享根。
 
 三条契约（全部跑真实的 ``create_profile`` / 真实的技能扫描，断临时 HOME，
 不碰 ``~/.plobi``）：
@@ -89,7 +89,7 @@ def _clear_skill_scanners() -> None:
 
 
 def _registry_with_l2(home: Path, *, name: str = "demo") -> tuple[AgentRegistry, Path]:
-    """Register one L1 secretary + one project L2 bound to a real temp folder."""
+    """Register one conductor secretary + one project principal bound to a real temp folder."""
     project_dir = home.parent / "work" / name
     project_dir.mkdir(parents=True, exist_ok=True)
     reg = AgentRegistry.load()

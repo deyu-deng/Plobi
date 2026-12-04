@@ -1,8 +1,8 @@
 """按域召回与汇报纪律（裁定 215 #34／#35 的落点）。
 
 DeepSeek Super-agent 的「Thread 订阅 + 链式召回」在 Plobi 的递归模型里要改一层：
-**持全局记忆的不是 L1，是每个 L2**（``DECISIONS.md`` §4 #34 已答）。L1 是纯调度，
-``conductor_soul_template.md`` 本来就禁 ``session_search``；L3 无长期记忆。
+**持全局记忆的不是指挥，是每个首席**（``DECISIONS.md`` §4 #34 已答）。指挥是纯调度，
+``conductor_soul_template.md`` 本来就禁 ``session_search``；客席无长期记忆。
 
 所以这里不新建检索件：``plobi_state.SessionDB.search_messages`` 原生支持
 ``agent_id`` 限定域（``plobi_state.py:4849-4860``），FTS5 / trigram / short-CJK
@@ -35,14 +35,14 @@ def recall_for_agent(
     *,
     limit: int = 5,
 ) -> list[dict[str, Any]]:
-    """按域召回：一次查询只能落在**一个** L2 的那一摊。
+    """按域召回：一次查询只能落在**一个** 首席的那一摊。
 
     ``db`` 由调用方注入（``plobi_state.SessionDB`` 或测试替身），本模块不建连接、
-    不碰单库 schema。``agent_id=""``（L1／无身份）直接抛错，不静默退化成全库搜。
+    不碰单库 schema。``agent_id=""``（指挥／无身份）直接抛错，不静默退化成全库搜。
     """
     agent = str(agent_id or "").strip()
     if not agent:
-        raise DomainRecallError("L1 是纯调度、不持全局记忆；按域召回必须带名册身份")
+        raise DomainRecallError("指挥是纯调度、不持全局记忆；按域召回必须带名册身份")
     text = str(query or "").strip()
     if not text:
         return []

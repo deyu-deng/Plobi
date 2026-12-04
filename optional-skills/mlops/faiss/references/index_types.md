@@ -13,7 +13,7 @@ Complete guide to choosing and using FAISS index types.
 
 ## Flat indices (exact search)
 
-### IndexFlatL2 - L2 (Euclidean) distance
+### IndexFlatL2 - 首席 (Euclidean) distance
 
 ```python
 import faiss

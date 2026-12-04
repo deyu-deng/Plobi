@@ -493,7 +493,7 @@ def test_dossier_write_only_touches_dossier_records(roots):
 
 
 def test_dossier_write_changes_only_the_named_fields(roots):
-    """档案本体走**字段级**那一路：点名的格子改掉，其余原样留着（不过 L1 那道闸）。"""
+    """档案本体走**字段级**那一路：点名的格子改掉，其余原样留着（不过指挥那道闸）。"""
     _mind, surface, provider = roots
     target = surface / "dossiers" / "projects" / "Aura" / "dossier.json"
     before = json.loads(target.read_text(encoding="utf-8"))

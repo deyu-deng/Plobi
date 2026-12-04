@@ -53,7 +53,7 @@ SAEs decompose dense neural activations into sparse, interpretable features:
 - **Decoder**: Reconstructs original activations
 
 ### Training Loss
-`Loss = MSE(original, reconstructed) + L1_coefficient × L1(features)`
+`Loss = MSE(original, reconstructed) + L1_coefficient × 指挥(features)`
 
 ### Key Metrics
 - **L0**: Average number of active features (target: 50-200)

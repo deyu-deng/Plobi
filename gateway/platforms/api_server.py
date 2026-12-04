@@ -1260,11 +1260,11 @@ class APIServerAdapter(BasePlatformAdapter):
     ) -> List[str]:
         """这个 Agent 自己在 Capacity 里关掉的工具集，桌面这条腿也要真的关掉。
 
-        2026-11-02 用户要把 L2 从"自己干活"改成"派活"，去 Capacity 里关它的工具。
+        2026-11-02 用户要把首席从"自己干活"改成"派活"，去 Capacity 里关它的工具。
         那个开关写的是**名册行的** ``disabled_toolsets``
         （``PUT /api/agents/:id/tool-prefs``，见 ``plobi/console/router.py``），
         而这里以前只读全局 ``platform_toolsets.api_server``——关掉等于没关，
-        屏上开关翻绿了、下一轮 L2 手上还是全套工具。名册行是 per-agent 偏好的
+        屏上开关翻绿了、下一轮首席手上还是全套工具。名册行是 per-agent 偏好的
         真源（裁定 42 §42.2 / 裁 166），读侧就该叠上，与 ``profile_config_overlay``
         对 ``agent.disabled_toolsets`` 的口径一致。
 
@@ -1846,7 +1846,7 @@ class APIServerAdapter(BasePlatformAdapter):
             return web.json_response(_openai_error("system_prompt must be a string", code="invalid_system_prompt"), status=400)
         # 身份进会话行（用户 2026-10-30「每个 Agent 要有自己的记忆」那一刀的接线口）：
         # 桌面开某个 Agent 的会话时把名册 name（或旧的家名）带上来，这里翻成不可变的 name 写进
-        # `sessions.agent_id`。不传就是 L1（空串），与裁定 178 乙案同一约定。
+        # `sessions.agent_id`。不传就是指挥（空串），与裁定 178 乙案同一约定。
         try:
             from plobi.mind.identity import resolve_agent_name
 
@@ -2306,14 +2306,14 @@ class APIServerAdapter(BasePlatformAdapter):
         # 会话级 Agent 身份（P1 注入审计修复）：前端在为某个 Agent 开的会话里
         # 发消息时带上 ``agent`` / ``agent_id``（名册 name 或旧家名），这里翻成
         # 不可变的 name 随本轮注入——per-agent 工具 / 技能黑名单、memory / soul
-        # 都按它走。不传 = L1，与裁定 178 乙案同一约定。
+        # 都按它走。不传 = 指挥，与裁定 178 乙案同一约定。
         try:
             from plobi.mind.identity import resolve_agent_name
 
             chat_agent_id = resolve_agent_name(
                 str(body.get("agent") or body.get("agent_id") or "")
             )
-        except Exception:  # noqa: BLE001 - 名册读不到就当没绑定（L1）
+        except Exception:  # noqa: BLE001 - 名册读不到就当没绑定（指挥）
             chat_agent_id = ""
 
         # Per-client model routing: if the requested model matches a
@@ -4132,7 +4132,7 @@ class APIServerAdapter(BasePlatformAdapter):
         never wake the agent after the turn ends, on ANY route.
 
         ``agent_id`` is the roster-row identity the frontend commissioned this
-        session for (empty = L1). It is carried through the session
+        session for (empty = 指挥). It is carried through the session
         contextvars (``PLOBI_AGENT_ID``) instead of ``os.environ`` so
         concurrent api-server turns for different Agents never cross-contaminate;
         per-agent tool/skill blacklists and memory/soul resolution read it
@@ -4180,7 +4180,7 @@ class APIServerAdapter(BasePlatformAdapter):
         for this specific request.
 
         *agent_id* is the roster-row identity this turn is acting as
-        (empty = L1). It seeds the session contextvars so per-agent tool/skill
+        (empty = 指挥). It seeds the session contextvars so per-agent tool/skill
         blacklists and memory/soul resolution apply to THIS turn only, without
         touching the process-global env (P1 注入审计修复).
 
@@ -4206,7 +4206,7 @@ class APIServerAdapter(BasePlatformAdapter):
                         from plobi.mind.identity import resolve_agent_name
 
                         eff_agent_id = resolve_agent_name(str(row.get("agent_id") or "")) or ""
-                except Exception:  # noqa: BLE001 - DB 读不到就当没绑定（L1）
+                except Exception:  # noqa: BLE001 - DB 读不到就当没绑定（指挥）
                     eff_agent_id = ""
 
             tokens = self._bind_api_server_session(

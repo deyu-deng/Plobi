@@ -27,7 +27,7 @@ from typing import Any, Callable
 REPO_ROOT = Path(__file__).resolve().parents[2]
 ASK_TOOL = "plobi_secretary_ask"
 FORBIDDEN_L1 = frozenset({"terminal", "session_search", "code_execution", "computer_use"})
-N3_MARKERS = ("【L1 派工简报】", "intent: refresh_agenda", "intent: write_briefing")
+N3_MARKERS = ("【指挥派工简报】", "intent: refresh_agenda", "intent: write_briefing")
 
 UTTERANCES: tuple[tuple[str, str], ...] = (
     ("明天的日常安排是什么", "refresh_agenda"),
@@ -35,7 +35,7 @@ UTTERANCES: tuple[tuple[str, str], ...] = (
 )
 
 # WP-SEC-VOCAB: read + decide direct cases. Both answer from the shared agenda
-# store (no chatlog, no L2 spawn, no N3). The decide case dismisses the row it
+# store (no chatlog, no principal spawn, no N3). The decide case dismisses the row it
 # seeds, so a run leaves nothing behind in the real agenda DB.
 E2E_PENDING_TITLE = "[e2e] 秘书待确认用例"
 DIRECT_READS: tuple[tuple[str, str, dict[str, Any]], ...] = (
@@ -46,7 +46,7 @@ DIRECT_READS: tuple[tuple[str, str, dict[str, Any]], ...] = (
         {"decision": "dismiss", "title": E2E_PENDING_TITLE},
     ),
     # WP-PROJECT-PORTFOLIO: project_status answers from the Mind vault (no
-    # chatlog, no L2 spawn); plan_day uses the shared planner. Both must
+    # chatlog, no principal spawn); plan_day uses the shared planner. Both must
     # return ``ok=true`` even when chatlog is dead.
     ("各项目怎么样了", "project_status", {}),
     ("排一下明天", "plan_day", {}),
@@ -196,7 +196,7 @@ def score_direct_turn(
     elif intent == "write_briefing" and not dead and route not in {"workbuddy", "fallback"}:
         error = f"route={route!r} not in {{workbuddy, fallback}}"
     elif ask_ok and n3_messages is not None and n3 is False:
-        error = "N3 missing from L2 state.db"
+        error = "N3 missing from principal state.db"
     return TurnScore(
         utterance=utterance,
         intent=intent,
@@ -281,10 +281,10 @@ def default_state_db(home: Path | None = None) -> Path:
 
 
 def agenda_state_db(home: Path | None = None) -> Path:
-    """名册上那一行 L2 的 ``state.db``。
+    """名册上那一行首席的 ``state.db``。
 
     2026-11-15：日程不再有专属档位（``l2_agenda`` 已退场，「日程秘书」不再是产品
-    内置角色），所以这里不再找那一个单例，改成按名册取第一行非指挥的 L2；
+    内置角色），所以这里不再找那一个单例，改成按名册取第一行非指挥的首席；
     要指定谁，用环境变量 ``PLOBI_E2E_PROFILE`` 给 profile 名。
     """
     root = home or plobi_home()

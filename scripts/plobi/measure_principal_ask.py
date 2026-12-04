@@ -1,14 +1,14 @@
-"""Measure the L1→L2 question leg: does an L2 finish *inside* the ceiling `plobi_agent_ask` gives it?
+"""Measure the 指挥→首席 question leg: does an 首席 finish *inside* the ceiling `plobi_agent_ask` gives it?
 
 Why this exists (`WP-L2-ROUTE-TOOLS`, 裁定 145 的必派清单要靠这条腿): 立案时说的是"那条腿不带 tools、所以撞 180 秒"。
-10-16 现核把两件事分开了 —— 那条腿**带 tools**（一个 L2 回合里真跑出 24 次工具调用、rc=0），
+10-16 现核把两件事分开了 —— 那条腿**带 tools**（一个 首席 回合里真跑出 24 次工具调用、rc=0），
 而它**跑完要 194.9 秒**，`timeout_seconds()` 现读 180.0 ⇒ 工具在答案落地前 15 秒把回合杀了。
 所以"撞 180s"是真的，"因为不带 tools"是假的。判据要能事后核，故留这支表：
 
     # 只读，不花钱：打印目标、cwd、argv、当前预算与上限
     .venv/Scripts/python.exe scripts/plobi/measure_principal_ask.py --plan
 
-    # 真跑一次（会花额度：整整一个 L2 回合），打印耗时 / rc / 工具计数 / 与预算的差
+    # 真跑一次（会花额度：整整一个 首席 回合），打印耗时 / rc / 工具计数 / 与预算的差
     .venv/Scripts/python.exe scripts/plobi/measure_principal_ask.py --run [--profile l2-course-chmodern]
 
 默认只 --plan：花钱那一支必须显式 --run，别让下一次复跑的人以为这是免费探针。
@@ -54,7 +54,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--plan", action="store_true", help="只打印会跑什么（不花钱）")
-    mode.add_argument("--run", action="store_true", help="真跑一个 L2 回合（会花额度）")
+    mode.add_argument("--run", action="store_true", help="真跑一个首席回合（会花额度）")
     parser.add_argument("--profile", default="", help="点名某个分身；默认取第一个可问的")
     args = parser.parse_args(argv)
 

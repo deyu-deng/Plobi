@@ -18,7 +18,7 @@ class _FakeSessionDB:
         assert query == "20260603"
         assert include_archived is True
         # 缺口 B 之后这一支单库、按**行级** `agent_id` 圈（`None` = 全库，
-        # `''` = L1 那一格，其余 = 名册 name）。这一档不传作用域 ⇒ L1 那一格。
+        # `''` = 指挥那一格，其余 = 名册 name）。这一档不传作用域 ⇒ 指挥那一格。
         assert agent_id == ""
         return [
             {

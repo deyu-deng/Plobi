@@ -1,13 +1,13 @@
 # -*- coding: utf-8 -*-
-"""WP-L1-SCOPE-NOT-A-ROW —— L1 是总账里的一格（空串），不是"不圈"。
+"""WP-L1-SCOPE-NOT-A-ROW —— 指挥 是总账里的一格（空串），不是"不圈"。
 
 判据四件，全在这一个文件里：
-  ① 一只口给出三个值：``''`` = L1 那一格、``None`` = 不圈（``all``／认不出）、名册 name = L2；
-  ② 名册里的 L1 行（``role=conductor``）翻回**空串**，
+  ① 一只口给出三个值：``''`` = 指挥 那一格、``None`` = 不圈（``all``／认不出）、名册 name = 首席；
+  ② 名册里的 指挥 行（``role=conductor``）翻回**空串**，
      不再翻成 ``secretary``（那一翻就是 11-05「我和总秘书的对话又消失了」：按
      ``secretary`` 圈 = 0 行，按空串圈才是秘书那一格）；
   ③ 总账的过滤条件把 ``agent_id=''`` 当**真过滤**，不当"没传"；
-  ④ 带 L1 作用域的"删空会话"只删秘书自己的——从前 ``or None`` 会跨着删所有 Agent 的。
+  ④ 带 指挥 作用域的"删空会话"只删秘书自己的——从前 ``or None`` 会跨着删所有 Agent 的。
 """
 
 from __future__ import annotations
@@ -46,16 +46,16 @@ def roster(tmp_path, monkeypatch):
 def test_the_scope_key_gives_three_different_things(roster):
     """``''``／``None``／名册 name 是三件事，谁都不许并成一件。"""
     entries = roster.entries()
-    # L1 那一行回到**空串那一格**；旧写法 ``default`` 随 pin 表一起作废，认不出
+    # 指挥那一行回到**空串那一格**；旧写法 ``default`` 随 pin 表一起作废，认不出
     assert agent_id_for_scope("secretary", entries=entries) == ""
     assert agent_id_for_scope("default", entries=entries) is None
-    # 没带作用域 = 进程默认身份 = L1（§3.4），仍然不是"全局"
+    # 没带作用域 = 进程默认身份 = 指挥（§3.4），仍然不是"全局"
     assert agent_id_for_scope("", entries=entries) == ""
     assert agent_id_for_scope(None, entries=entries) == ""
     # 全局是另一个值
     assert agent_id_for_scope("all", entries=entries) is None
     assert agent_id_for_scope("no-such-row", entries=entries) is None
-    # L2：名册 name 与旧家名两种写法都算，且**不许**折进 L1
+    # 首席：名册 name 与旧家名两种写法都算，且**不许**折进指挥
     assert agent_id_for_scope("electrical-engineering", entries=entries) == "electrical-engineering"
     assert agent_id_for_scope("agenda", entries=entries) == "agenda"
     # 旧 slug 写法不再有人认
@@ -89,14 +89,14 @@ def test_the_ledger_treats_empty_agent_id_as_a_real_filter(tmp_path):
     assert len(both) == 4
     assert db.session_count(agent_id="") == 2
     assert db.session_count(agent_id=None) == 4
-    # 「点开这个 Agent 该看到哪一条」对 L1 也要答得出，不许退成"没有"
+    # 「点开这个 Agent 该看到哪一条」对指挥也要答得出，不许退成"没有"
     assert db.latest_conversational_session_for_agent("") == "s-l1-a"
     assert db.latest_conversational_session_for_agent("电工电子学") == "s-ee"
     assert db.latest_conversational_session_for_agent(None) is None
 
 
 def test_l1_scoped_sweep_of_empty_sessions_does_not_touch_other_agents(tmp_path):
-    """带 L1 作用域的"删空会话"只删秘书的——这是那条 ``or None`` 最危险的形状。"""
+    """带指挥作用域的"删空会话"只删秘书的——这是那条 ``or None`` 最危险的形状。"""
     db = SessionDB(db_path=tmp_path / "state.db")
     stamp = 1_700_000_000.0
     for sid, agent_id in (("e-l1", ""), ("e-ee", "电工电子学"), ("e-ag", "agenda")):
@@ -110,11 +110,11 @@ def test_l1_scoped_sweep_of_empty_sessions_does_not_touch_other_agents(tmp_path)
     assert db.count_empty_sessions(agent_id=None) == 3
     assert db.delete_empty_sessions(agent_id="") == 1
     left = sorted(r["id"] for r in db.list_sessions_rich(limit=50))
-    assert left == ["e-ag", "e-ee"], "别的 Agent 的空会话被 L1 那一刀带走了"
+    assert left == ["e-ag", "e-ee"], "别的 Agent 的空会话被指挥那一刀带走了"
 
 
 def test_console_scope_key_routes_l1_and_l2_to_their_own_rows(monkeypatch, tmp_path):
-    """console 那一跳用的就是这只口：L1 → 空串那一格，L2 → 自己那一行。"""
+    """console 那一跳用的就是这只口：指挥 → 空串那一格，首席 → 自己那一行。"""
     from plobi.console import router as console_router
 
     rows = None

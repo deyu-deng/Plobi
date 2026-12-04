@@ -85,7 +85,7 @@ def _pick_model(entries: list[dict]) -> tuple[str, dict]:
 
     Ordered by capability rather than by arrival because ``served_models`` is a
     plain list whose order comes from provider config, and a source that silently
-    changes model between two catalog reads would move the L2 loop's context.
+    changes model between two catalog reads would move the principal loop's context.
     """
     scored = sorted(
         entries,

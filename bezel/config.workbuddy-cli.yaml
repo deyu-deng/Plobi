@@ -25,7 +25,7 @@
 #
 # `--tools ""` is deliberate: it strips the CLI's tool set so one gateway request
 # cannot read files or run commands — this is a text channel, not an agent. When
-# Plobi needs L3 machine control that is a different provider, not this one.
+# Plobi needs guest machine control that is a different provider, not this one.
 #
 # Run:  python -m bezel start --config config.workbuddy-cli.yaml
 

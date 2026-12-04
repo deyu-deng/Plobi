@@ -394,7 +394,7 @@ TOOLSETS = {
     },
 
     "ops": {
-        "description": "Operator duties for L1: daily plan, morning report, night tick, mobile board, domains, diagnose",
+        "description": "Operator duties for conductor: daily plan, morning report, night tick, mobile board, domains, diagnose",
         "tools": [
             "ops_plan",
             "ops_summarize",

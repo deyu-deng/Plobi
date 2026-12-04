@@ -679,7 +679,7 @@ class Registry:
             unproven = model_health.unproven_reason(m)
             # A model is *selectable* only when it can actually serve an agent turn.
             # The owner ruled on 2026-10-12 that no surface needs a `tools=False` leg
-            # (L1, L2 and cron all need tool calls to come back into our loop), so a
+            # (指挥, 首席 and cron all need tool calls to come back into our loop), so a
             # text-only transport is not pickable — it stays usable as an offload
             # channel. Dead credentials drop out of that view too, and reappear on
             # their own once the desktop app renews them: no name list is involved.

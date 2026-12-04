@@ -1,7 +1,7 @@
-"""L2 的身份必须先从**会话**认，再从 env 认；认出来了就不许读顶层那份 L1 秘书 SOUL。
+"""首席的身份必须先从**会话**认，再从 env 认；认出来了就不许读顶层那份指挥秘书 SOUL。
 
 现场：Sindri 那屏问「你是谁」，它答「我是你的 Plobi 总秘书」。根因是桌面主会话进程里没有
-`PLOBI_AGENT_ID`，`load_soul_md` 只看 env ⇒ 读了顶层 SOUL（写着「你是 Plobi 总秘书（L1）」）。
+`PLOBI_AGENT_ID`，`load_soul_md` 只看 env ⇒ 读了顶层 SOUL（写着「你是 Plobi 总秘书（指挥）」）。
 """
 from __future__ import annotations
 
@@ -29,7 +29,7 @@ def test_soul_agent_id_prefers_env_then_session(monkeypatch):
 
 
 def test_an_agent_without_its_own_soul_gets_its_own_identity_not_the_secretary(monkeypatch):
-    """有身份但共享层那份还没生成 ⇒ 按名册生成，**不许**回退到顶层 L1 SOUL。"""
+    """有身份但共享层那份还没生成 ⇒ 按名册生成，**不许**回退到顶层指挥 SOUL。"""
     monkeypatch.delenv("PLOBI_AGENT_ID", raising=False)
     monkeypatch.setattr("tools.memory_tool.resolve_agent_slug", lambda *a, **k: "Sindri", raising=True)
 

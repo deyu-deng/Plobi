@@ -1,4 +1,4 @@
-"""裁定 149：明天那份计划**由 L1 排**，代码退到「给材料 + 校边界 + 退回重排」。
+"""裁定 149：明天那份计划**由指挥排**，代码退到「给材料 + 校边界 + 退回重排」。
 
 这条模块存在的原因是把责任归属写死，而不是再调一版阈值：`planning.py` 那套把剩余时间
 均分给每个项目的分配函数（现读形状 = 11 个项目各 42 分 51 秒、14:10→22:44，summary 自己
@@ -7,7 +7,7 @@
 
 三条纪律写在这里，不留在注释里：
 
-1. **代码不许替 L1 改数据**。校验只报问题，不修数据：不裁时间、不挪条目、不删通勤。
+1. **代码不许替指挥改数据**。校验只报问题，不修数据：不裁时间、不挪条目、不删通勤。
    不通过就带着问题清单**退回重排**（:func:`plan_with_llm` 的重问回路），
    重排到上限仍不过 ⇒ 抛 :class:`PlanRejected` 让调用方当场点名，**绝不静默落一版"差不多"的**。
 2. **边界只有四条**（:func:`validate_proposal`）：同一时段不许双订 · 同一件事不许复述当天已有的那条 ·
@@ -66,7 +66,7 @@ class PlanRejected(RuntimeError):
 
 @dataclass(frozen=True)
 class Proposal:
-    """L1 交回来的那一版计划。`items` 是排好的条目，`reason` 是「为什么这么排」。"""
+    """指挥交回来的那一版计划。`items` 是排好的条目，`reason` 是「为什么这么排」。"""
 
     items: tuple[dict[str, Any], ...]
     reason: str
@@ -75,7 +75,7 @@ class Proposal:
 
 
 # --------------------------------------------------------------------------- #
-# ① 材料口：L1 排之前必须读到的那几样，一次给齐
+# ① 材料口：指挥排之前必须读到的那几样，一次给齐
 # --------------------------------------------------------------------------- #
 
 def plan_materials(conn: Any, day: str) -> dict[str, Any]:
@@ -84,7 +84,7 @@ def plan_materials(conn: Any, day: str) -> dict[str, Any]:
     只读，不写。缺哪样就照实标缺（`missing`），不许拿空数组冒充「明天没事」。
     """
     # include_completed=False：人承认做完的那条**不进材料**（R-099 / Code `3f5d0208` 的读侧）。
-    # 均分那段是在生成侧关掉的；换成 L1 之后，关掉的地方就是这里——否则同一条作业还会被排第二次
+    # 均分那段是在生成侧关掉的；换成指挥之后，关掉的地方就是这里——否则同一条作业还会被排第二次
     # （现核铁证就是 `ddl:evt_ac46920dc0c1` 连排五天）。
     # 秘书自己排出来的块**不进材料**：它们是排程的结果，不是素材。若不挡，
     # 第二天晚上会把昨晚的「写作业 · X」当成一条新作业再排一遍（标题还会越套越长）。
@@ -108,7 +108,7 @@ def plan_materials(conn: Any, day: str) -> dict[str, Any]:
         ],
     }
     # 判据「作业信源接进来」：作业**不是当天的日程**，它是"某天之前要交"。只看当天那一格，
-    # 现核 2026-10-17 就是 `ddl 0 条` ⇒ L1 永远看不见有作业要写，排出来的"满"是假的满。
+    # 现核 2026-10-17 就是 `ddl 0 条` ⇒ 指挥永远看不见有作业要写，排出来的"满"是假的满。
     todays = {str(getattr(e, "id", "")) for e in events}
     upcoming = [_event_row(e) for e in (store.list_events(
         conn, start_from=f"{day}T00:00:00",
@@ -159,7 +159,7 @@ def quota_budget(rows: Optional[list[dict[str, Any]]] = None) -> dict[str, Any]:
     为什么不是零：`plobi/quota/usage_ledger.py` 的账本里 `priced_rows` 现在是 0
     （gateway 不解析 usage 的钱，文件处理器默认也没挂），报个 0 就是"这发没花钱"的假账
     （R-073 同一条纪律）。所以 `money` 留 `None`、`basis` 标 `estimated`，
-    让 L1 按"今天还能打几发"权衡，而不是按一个不存在的余额。
+    让指挥按"今天还能打几发"权衡，而不是按一个不存在的余额。
 
     读账本失败不许把排程搞崩，但也不许冒充"额度宽松"：异常收进 `available=False` 的 note。
     """
@@ -195,7 +195,7 @@ def quota_budget(rows: Optional[list[dict[str, Any]]] = None) -> dict[str, Any]:
 
 
 def build_prompt(materials: dict[str, Any], *, extra: Optional[Sequence[str]] = None) -> str:
-    """给 L1 的那段口令。`extra` 是上一轮的问题清单——退回重排时把违规原样带回去。"""
+    """给指挥的那段口令。`extra` 是上一轮的问题清单——退回重排时把违规原样带回去。"""
     import json
 
     lines = [
@@ -316,7 +316,7 @@ def plan_with_llm(
     conn: Any = None,
     max_replans: int = MAX_REPLANS,
 ) -> Proposal:
-    """让 L1 排一版：给材料 → 收提案 → 校边界 → 不合格带问题清单重问。
+    """让指挥排一版：给材料 → 收提案 → 校边界 → 不合格带问题清单重问。
 
     `llm_call(prompt)` 返回 dict（`items` + `reason`）或 JSON 字符串。**不写库**；
     写库归 :func:`plan_and_store_day`（过同一道闸后直接写 events）。
@@ -435,7 +435,7 @@ def _match_source(title: str, sources: list[tuple[str, str]]) -> str:
 
 
 def _parse_proposal(raw: Any, day: str = "") -> dict[str, Any]:
-    """把 L1 交回来的东西归成 ``{"items": [...], "reason": "..."}``。
+    """把指挥交回来的东西归成 ``{"items": [...], "reason": "..."}``。
 
     字符串（模型常这么回）先 JSON 解析；解析不动就抛出去让调用方点名，
     不猜一版空计划当答案。
@@ -539,7 +539,7 @@ def _event_row(event: Any) -> dict[str, Any]:
 
 
 # --------------------------------------------------------------------------- #
-# ④ 接进生成路径：项目块 / 作业块由 L1 排，代码不再均分（裁定 149）
+# ④ 接进生成路径：项目块 / 作业块由指挥排，代码不再均分（裁定 149）
 # --------------------------------------------------------------------------- #
 
 def default_llm_call(route: Any = None) -> Callable[[str], Any]:
@@ -554,7 +554,7 @@ def default_llm_call(route: Any = None) -> Callable[[str], Any]:
     # 现核（10-16 11:0x）：这份材料 + 这条口令在 workbuddy/hy3 上跑完 **113.6 秒**、回 1902 字，
     # 而 `route.py` 给 bezel 那条的默认超时是 **120 秒**——排程这一发是贴着天花板跑的，
     # 稍微慢一点就被判成"这条腿死了"（今天那三发就是这么挂的）。所以这一发单独给预算，
-    # 不去动那个全局默认值（那是所有 L2 便宜路共用的，放宽它等于放宽所有事）。
+    # 不去动那个全局默认值（那是所有首席便宜路共用的，放宽它等于放宽所有事）。
     completer = QuotaAwareCompleter(timeout=PLANNING_TIMEOUT_SECONDS)
 
     def call(prompt: str) -> str:
@@ -639,11 +639,11 @@ def blocks_from_l1(
     llm_call: Optional[Callable[[str], Any]] = None,
     max_replans: int = MAX_REPLANS,
 ) -> tuple[list[dict[str, Any]], str]:
-    """让 L1 排项目块 / 作业块，返回 ``(blocks, note)``。
+    """让指挥排项目块 / 作业块，返回 ``(blocks, note)``。
 
-    `note` 是给面上那句人话用的：排成就留 L1 写的「为什么这么排」，没排成就照实说没排成
+    `note` 是给面上那句人话用的：排成就留指挥写的「为什么这么排」，没排成就照实说没排成
     与原因。**这里没有任何兜底分配**——均分那段（`_project_block_items`）按裁定 149 退役，
-    L1 排不出来就是没有块，不悄悄换回一版均分。
+    指挥排不出来就是没有块，不悄悄换回一版均分。
     """
     call = llm_call or default_llm_call()
     try:
@@ -652,15 +652,15 @@ def blocks_from_l1(
             return [], NOTHING_TO_SCHEDULE_NOTE
         proposal = plan_with_llm(day, call, conn=conn, max_replans=max_replans)
     except PlanRejected as rejected:
-        return [], "L1 那一轮没排成（" + "；".join(rejected.violations[:3]) + "），今天没有项目块"
+        return [], "指挥那一轮没排成（" + "；".join(rejected.violations[:3]) + "），今天没有项目块"
     except Exception as exc:  # 通道 / 解析 / 网络：照实说，不降级成均分
-        return [], f"L1 那一轮没排成（{type(exc).__name__}: {str(exc)[:120]}），今天没有项目块"
+        return [], f"指挥那一轮没排成（{type(exc).__name__}: {str(exc)[:120]}），今天没有项目块"
 
     blocks = _block_rows_from_proposal(proposal.items, proposal.reason,
                                        _material_index(materials),
                                        scheduled=materials.get("today_items") or [])
     if not blocks:
-        return [], "L1 交回来的提案里没有任何能落的时间块"
+        return [], "指挥交回来的提案里没有任何能落的时间块"
     return blocks, proposal.reason
 
 
@@ -735,7 +735,7 @@ def plan_and_store_day(
             return _refusal(NOTHING_TO_SCHEDULE_NOTE, for_date=day,
                             status="nothing_to_schedule", written=0)
 
-        # ② 出提案（测试注入假提案；生产只走 L1 那一发）
+        # ② 出提案（测试注入假提案；生产只走指挥那一发）
         if proposal_fn is not None:
             raw_items, reason = proposal_fn(conn, day)
             items = list(raw_items or [])
@@ -745,13 +745,13 @@ def plan_and_store_day(
                                          conn=conn, max_replans=max_replans)
             except PlanRejected as rejected:
                 return _refusal(
-                    "L1 那一轮没排成（" + "；".join(rejected.violations[:3])
+                    "指挥那一轮没排成（" + "；".join(rejected.violations[:3])
                     + f"）。{day} 那份计划一个字没写，也不换回均分。",
                     rejected.violations, for_date=day, status="rejected",
                     attempts=rejected.attempts)
             except Exception as exc:  # 通道 / 解析 / 网络：照实说，不编一版
                 return _refusal(
-                    f"L1 那一轮没排成（{type(exc).__name__}: {str(exc)[:120]}）。"
+                    f"指挥那一轮没排成（{type(exc).__name__}: {str(exc)[:120]}）。"
                     f"{day} 那份计划一个字没写。",
                     for_date=day, status="channel_error")
             items, reason = list(proposed.items), proposed.reason

@@ -234,7 +234,7 @@ def get_plobi_state_home() -> Path:
     配置/技能/记忆继续跟 ``PLOBI_HOME``（裁定 179，按家分持是设计不是债），
     会话总账单独跟 ``PLOBI_STATE_HOME``。CLI 子进程因此可以「配置用分身家、
     流水账写顶层库」：agent_ask 的子进程拿着分身的 PLOBI_HOME 进来，
-    会话却落在与 L1/桌面同一个单库里、按行级 ``agent_id`` 归属。
+    会话却落在与指挥/桌面同一个单库里、按行级 ``agent_id`` 归属。
 
     未设时回落 ``get_plobi_home()``——所有不感知这个变量的调用方（以及
     没被派活的普通进程）行为逐位不变。
@@ -301,7 +301,7 @@ def get_default_plobi_root() -> Path:
 def get_shared_plobi_root() -> Path:
     """Return the root that owns the SHARED artifacts — one copy for every profile.
 
-    裁定 42（砍 Profile 当分身单位：L2 降为一条项目记录，重东西只留一份）与
+    裁定 42（砍 Profile 当分身单位：首席降为一条项目记录，重东西只留一份）与
     WP-PROFILE-SHARED-LAYER（R-096）：注册表 / 日程库这类共享件在 profile 活跃时
     （spawner 把 ``PLOBI_HOME`` 指到 ``<root>/profiles/<name>``）也必须解析到
     ``<root>`` 那一份，否则每个分身各带一份、互相漂移（R-095「改名改不干净」与

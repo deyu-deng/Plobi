@@ -1,7 +1,7 @@
 """记忆写入 P0 的四条新判据（WP-MIND-PENDING-CONTENT）。
 
 原档 `test_mind_pending_api.py` 归 `WP-MIND-PENDING-VISIBLE`／`WP-NOTE-RENAME-DELETE`，
-本档只钉本刀新增的四件事：正文可见、评论入账、回包挂反馈、L1 采纳记账。
+本档只钉本刀新增的四件事：正文可见、评论入账、回包挂反馈、指挥采纳记账。
 """
 
 from __future__ import annotations
@@ -98,7 +98,7 @@ def test_a_comment_survives_the_paper_it_was_written_on(client):
 
 
 def test_approving_a_mind_plan_records_adoption_on_the_l1_ledger(client, tmp_path, monkeypatch):
-    """采纳记 L0 账时，L1 的 streak 永远攒不起来——这条钉死记账格。"""
+    """采纳记 L0 账时，指挥 的 streak 永远攒不起来——这条钉死记账格。"""
     http, _mind = client
     ledger = Path(os.environ["PLOBI_HOME"]) / "l1-trust.json"
     pid = _stage()
@@ -109,5 +109,5 @@ def test_approving_a_mind_plan_records_adoption_on_the_l1_ledger(client, tmp_pat
     from plobi.mind.proposal import TrustLedger
 
     rows = TrustLedger(ledger).as_rows()
-    assert rows, "采纳后 L1 账里一格都没有＝记错到 L0 去了"
+    assert rows, "采纳后 指挥 账里一格都没有＝记错到 L0 去了"
     assert any(r["source"] == "l1" and r["adopted"] >= 1 for r in rows), rows

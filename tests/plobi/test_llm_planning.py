@@ -1,9 +1,9 @@
-"""裁定 149：L1 排明天，代码只给材料、校边界、退回重排。
+"""裁定 149：指挥排明天，代码只给材料、校边界、退回重排。
 
 两条测试，钉的都是**行为/关系**，不是数值：
 
 1. 不合格就**退回去重问**，代码不许顺手改数据（不裁时间、不挪条目、不删条目）；
-   问题清单原样带回给 L1；缺「为什么这么排」（149④ 的留痕）也算不合格。
+   问题清单原样带回给指挥；缺「为什么这么排」（149④ 的留痕）也算不合格。
 2. 「相邻两项之间只够一次步行通勤的那种间隔，不许再写一条通勤占掉它」写成**关系判据**
    （通勤条目 ≥ 它两侧那段空档 ⇒ 违规），不是"通勤超过 N 分钟"那种阈值——
    写死分钟数正是 149 要否掉的那个形状。
@@ -44,7 +44,7 @@ def fake_planner(monkeypatch):
 def test_a_bad_proposal_is_sent_back_untouched_with_its_own_problems(fake_planner):
     """149②「校验不过退回重排，不许静默改数据」+ 149④ 的留痕。
 
-    假 L1 第一版双订了一段（11:30–13:00 与 12:00–12:45 叠在一起）、也没写「为什么这么排」；
+    假指挥第一版双订了一段（11:30–13:00 与 12:00–12:45 叠在一起）、也没写「为什么这么排」；
     第二版两样都改对。断言四件事：被退回去重问（两次调用）· 两个问题都原样带回去了 ·
     **第一版那批条目一个字段都没被代码动过** · 第二版才通过。
     """
@@ -79,7 +79,7 @@ def test_a_bad_proposal_is_sent_back_untouched_with_its_own_problems(fake_planne
 
     assert len(prompts) == 2, "第一版就该被打回，不是直接落库"
     assert "双订" in prompts[1] and "为什么这么排" in prompts[1], prompts[1]
-    assert bad == bad_snapshot, "代码不许动 L1 交回来的条目"
+    assert bad == bad_snapshot, "代码不许动指挥交回来的条目"
     assert [row["title"] for row in proposal.items] == [row["title"] for row in good]
     assert proposal.reason.startswith("上午脑子最清楚") and proposal.attempts == 2
 

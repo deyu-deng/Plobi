@@ -180,8 +180,8 @@ cfg = LanguageModelSAERunnerConfig(
 
 | Parameter | Description |
 |-----------|-------------|
-| `l1_coefficient` | L1 penalty weight (higher = sparser) |
-| `l1_warm_up_steps` | Steps to ramp up L1 penalty |
+| `l1_coefficient` | conductor penalty weight (higher = sparser) |
+| `l1_warm_up_steps` | Steps to ramp up conductor penalty |
 | `use_ghost_grads` | Apply gradients to dead features |
 | `dead_feature_threshold` | Activation threshold for "dead" |
 | `dead_feature_window` | Steps to check for dead features |
@@ -272,7 +272,7 @@ output, cache = model.run_with_cache_with_saes(tokens, saes=[sae])
 
 ## SAE Architectures
 
-### Standard (ReLU + L1)
+### Standard (ReLU + conductor)
 
 ```python
 cfg = LanguageModelSAERunnerConfig(

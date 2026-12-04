@@ -461,7 +461,7 @@ def load_cli_config() -> Dict[str, Any]:
             "show_reasoning": True,
             "reasoning_full": False,
             "streaming": True,
-            "busy_input_mode": "interrupt",
+            "busy_input_mode": "queue",
             "persistent_output": True,
             "persistent_output_max_lines": 200,
             # Print a one-line summary of resolved modal prompts (approval /
@@ -3724,10 +3724,10 @@ class PlobiCLI(CLIAgentSetupMixin, CLICommandsMixin):
             enabled=CLI_CONFIG["display"].get("persistent_output", True),
             max_lines=CLI_CONFIG["display"].get("persistent_output_max_lines", 200),
         )
-        # busy_input_mode: "interrupt" (Enter interrupts current run),
-        # "queue" (Enter queues for next turn), or "steer" (Enter injects
+        # busy_input_mode: "queue"（缺省，Enter 排队等下一轮）,
+        # "interrupt" (Enter interrupts current run), or "steer" (Enter injects
         # mid-run via /steer, arriving after the next tool call).
-        _bim = str(CLI_CONFIG["display"].get("busy_input_mode", "interrupt")).strip().lower()
+        _bim = str(CLI_CONFIG["display"].get("busy_input_mode", "queue")).strip().lower()
         if _bim == "queue":
             self.busy_input_mode = "queue"
         elif _bim == "steer":
@@ -3872,7 +3872,7 @@ class PlobiCLI(CLIAgentSetupMixin, CLICommandsMixin):
         self.disabled_toolsets = CLI_CONFIG["agent"].get("disabled_toolsets") or []
         # per-agent 减法（2026-10-19 全局真源裁定）：全局表（上面那行）是唯一
         # 真源，分身名册行只记「这个 Agent 关掉了哪些」，并集减掉。browser 一族
-        # （Browser Hub）就是 toolset，归同一条。L1 / flat 会话名册查无此行 = 原样。
+        # （Browser Hub）就是 toolset，归同一条。指挥 / flat 会话名册查无此行 = 原样。
         try:
             from plobi.agents.registry import agent_disabled_sets
 
@@ -7097,7 +7097,7 @@ class PlobiCLI(CLIAgentSetupMixin, CLICommandsMixin):
                         model=self.model,
                         # 裁定 180 / 缺口 A：总账是单库，被派活的分身（agent_ask
                         # 传 PLOBI_AGENT_ID）建的会话必须带归属——不然总账里
-                        # 全是空串（=L1），「最近一条会话」会把分身答的算成
+                        # 全是空串（=指挥），「最近一条会话」会把分身答的算成
                         # 秘书说的。普通进程没有这个 env，落空串，行为不变。
                         agent_id=os.environ.get("PLOBI_AGENT_ID", "") or "",
                         model_config={

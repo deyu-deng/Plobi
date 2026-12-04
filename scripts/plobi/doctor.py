@@ -1125,7 +1125,7 @@ def _authored_l1_toolsets(cfg: dict) -> set[str]:
 
     Deliberately *not* :func:`_toolsets_from_config`: that one infers
     ``plobi_core`` from ``plugins.enabled`` because it asks "would the
-    toolset be visible". This asks "is what landed on disk the narrow L1 list",
+    toolset be visible". This asks "is what landed on disk the narrow conductor list",
     and an inference would grade its own homework.
     """
     names: set[str] = set()
@@ -1142,7 +1142,7 @@ def _authored_l1_toolsets(cfg: dict) -> set[str]:
 
 
 def check_conductor_form(home: Path | None = None) -> dict[str, Any]:
-    """Three questions about this machine's L1, answered in one read-only row.
+    """Three questions about this machine's conductor, answered in one read-only row.
 
     总秘书形态 is not a profile — it is a handful of keys in the default home's
     ``config.yaml`` plus a fence in its ``SOUL.md``. The backend applies them at
@@ -1162,7 +1162,7 @@ def check_conductor_form(home: Path | None = None) -> dict[str, Any]:
             "id": "l1_form",
             "color": RED,
             "detail": f"no {cfg_path}: plugin=NO; narrow toolsets=NO; SOUL fence=NO "
-            "(L1 秘书形态 never applied — start `plobi serve` / `plobi dashboard`)",
+            "(指挥秘书形态 never applied — start `plobi serve` / `plobi dashboard`)",
         }
     try:
         import yaml

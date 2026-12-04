@@ -19,7 +19,7 @@ def _seed_memory(plobi_home, memory_text="", user_text=""):
 
     ``memory/USER.md`` is one shared copy; an agent's own notes live per identity
     under ``memory/agents/<slug>/MEMORY.md`` — the fixture binds
-    ``PLOBI_AGENT_ID=l1`` so the identity is the L1 slug instead of falling back
+    ``PLOBI_AGENT_ID=l1`` so the identity is the conductor slug instead of falling back
     to whoever owns the current session (conductor when there is none).
     """
     mem_dir = plobi_home / "memory"

@@ -1,11 +1,11 @@
-"""WP-L1-PROMPT-LIVE / 裁定 40：长寿命 L1 会话必须把旧系统提示当作过期。
+"""WP-L1-PROMPT-LIVE / 裁定 40：长寿命 指挥 会话必须把旧系统提示当作过期。
 
 问题：``_stored_prompt_matches_runtime`` 只比 Model / Provider 两行——
 身份段变了（WP-L1-IDENTITY）也照样命中缓存复用。后果：20260905_155453_fb3b77
 那个老 session 至今背着 9-5 的 Nous / 通用助手人格，永远进不去新身份。
 
-本刀：判定式新增「L1 default + 持久提示缺「Plobi 指挥」marker」→ 算
-过期。L2 / 非 default profile 不动（不动 L2 的合法标记）。早退路径触
+本刀：判定式新增「指挥 default + 持久提示缺「Plobi 指挥」marker」→ 算
+过期。首席 / 非 default profile 不动（不动 首席 的合法标记）。早退路径触
 发 ``_build_system_prompt`` 重建——付出一次 prefix-cache miss，付。
 """
 
@@ -125,7 +125,7 @@ def _make_prompt(model: str, provider: str, body: str) -> str:
 
 
 def test_l1_old_prompt_without_marker_is_stale(cl, monkeypatch):
-    """L1 + 老提示（缺「Plobi 指挥」）→ matcher False，触发重建。"""
+    """指挥 + 老提示（缺「Plobi 指挥」）→ matcher False，触发重建。"""
     # Force the lazy is_l1_default check to return True for the stub agent.
     cl._conductor_default_check_cache["impl"] = lambda a: True
     agent = _Agent()
@@ -139,39 +139,39 @@ def test_l1_old_prompt_without_marker_is_stale(cl, monkeypatch):
 
 
 def test_l1_new_prompt_with_marker_and_same_model_matches(cl, monkeypatch):
-    """L1 + 含 marker + Model 一致 → matcher True（继续复用，避免每回合 miss cache）。"""
+    """指挥 + 含 marker + Model 一致 → matcher True（继续复用，避免每回合 miss cache）。"""
     cl._conductor_default_check_cache["impl"] = lambda a: True
     agent = _Agent()
     prompt = _make_prompt(
         "deepseek-chat",
         "bezel",
-        "你是本机 Plobi 指挥（L1）——不是 Nous / MiniMax / 通用 chatbot。",
+        "你是本机 Plobi 指挥（指挥）——不是 Nous / MiniMax / 通用 chatbot。",
     )
     assert cl._stored_prompt_matches_runtime(agent, prompt) is True
 
 
 def test_l2_old_prompt_does_not_force_rebuild(cl, monkeypatch):
-    """L2 / 非 default profile 不进身份规则——身份段是 L1 的特权。"""
+    """首席 / 非 default profile 不进身份规则——身份段是指挥的特权。"""
     cl._conductor_default_check_cache["impl"] = lambda a: False
     agent = _Agent(profile="l2-Plobi")
     # 老提示、Model 一致——按旧逻辑（仅 Model/Provider）应该 match；现在
-    # 也仍 match（L2 不被身份规则打成 False）。
+    # 也仍 match（首席不被身份规则打成 False）。
     prompt = _make_prompt(
         "deepseek-chat",
         "bezel",
-        "You are a project L2. No Plobi 指挥 marker here.",
+        "You are a project principal. No Plobi 指挥 marker here.",
     )
     assert cl._stored_prompt_matches_runtime(agent, prompt) is True
 
 
 def test_l2_with_marker_is_also_a_match(cl, monkeypatch):
-    """L2 偶然带了 marker 也无妨——matcher 仍 True。"""
+    """首席偶然带了 marker 也无妨——matcher 仍 True。"""
     cl._conductor_default_check_cache["impl"] = lambda a: False
     agent = _Agent(profile="l2-Plobi")
     prompt = _make_prompt(
         "deepseek-chat",
         "bezel",
-        "你说 Plobi 指挥，因为项目 L2 也强调这个。",
+        "你说 Plobi 指挥，因为项目首席也强调这个。",
     )
     assert cl._stored_prompt_matches_runtime(agent, prompt) is True
 
@@ -184,7 +184,7 @@ def test_model_rotation_still_trips_for_l1(cl, monkeypatch):
     prompt = _make_prompt(
         "deepseek-chat",
         "bezel",
-        "你是本机 Plobi 指挥（L1）——不是 Nous。",
+        "你是本机 Plobi 指挥（指挥）——不是 Nous。",
     )
     # Model 一致 → True；Model 旋了 → False（与 marker 无关）。
     assert cl._stored_prompt_matches_runtime(agent, prompt) is True
@@ -197,7 +197,7 @@ def test_provider_rotation_still_trips_for_l1(cl, monkeypatch):
     prompt = _make_prompt(
         "deepseek-chat",
         "bezel",
-        "你是本机 Plobi 指挥（L1）——不是 Nous。",
+        "你是本机 Plobi 指挥（指挥）——不是 Nous。",
     )
     agent_bezel = _Agent(provider="bezel")
     agent_openai = _Agent(provider="openai")
@@ -245,7 +245,7 @@ def test_real_l1_default_profile_triggers_stale_for_old_prompt(cl, conductor_bud
     # 清掉 cache 让真实 is_conductor_default_profile 走一遍。
     cl._conductor_default_check_cache["impl"] = None
 
-    # Agent with default profile + plobi_core toolset → 真 L1。
+    # Agent with default profile + plobi_core toolset → 真指挥。
     agent = _Agent(profile="default")
     agent.enabled_toolsets = {"plobi_core"}
 
@@ -258,17 +258,17 @@ def test_real_l1_default_profile_triggers_stale_for_old_prompt(cl, conductor_bud
 
 
 def test_real_l2_agent_is_not_affected_by_identity_rule(cl, conductor_budget):
-    """真实 ``is_conductor_default_profile``（从 ``conductor_budget`` 加载）→ L2 agent
+    """真实 ``is_conductor_default_profile``（从 ``conductor_budget`` 加载）→ 首席 agent
     不被身份规则强迫重建。"""
     cl._conductor_default_check_cache["impl"] = None
 
-    # L2 agent — profile 不是 default。
+    # 首席 agent — profile 不是 default。
     agent = _Agent(profile="l2-Prism")
-    agent.enabled_toolsets = {"plobi_core"}  # 不影响 L1 判定
+    agent.enabled_toolsets = {"plobi_core"}  # 不影响指挥判定
 
     old_prompt = _make_prompt(
         "deepseek-chat",
         "bezel",
-        "You are the L2 assistant for Prism.",
+        "You are the principal assistant for Prism.",
     )
     assert cl._stored_prompt_matches_runtime(agent, old_prompt) is True

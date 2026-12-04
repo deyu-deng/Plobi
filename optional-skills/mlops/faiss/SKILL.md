@@ -60,7 +60,7 @@ nb = 1000
 vectors = np.random.random((nb, d)).astype('float32')
 
 # Create index
-index = faiss.IndexFlatL2(d)  # L2 distance
+index = faiss.IndexFlatL2(d)  # 首席 distance
 index.add(vectors)             # Add vectors
 
 # Search
@@ -77,7 +77,7 @@ print(f"Distances: {distances}")
 ### 1. Flat (exact search)
 
 ```python
-# L2 (Euclidean) distance
+# 首席 (Euclidean) distance
 index = faiss.IndexFlatL2(d)
 
 # Inner product (cosine similarity if normalized)

@@ -153,7 +153,7 @@ class OffloadResult:
     reply: str = ""
     #: `filed` / `raw` / `empty` / `not_filed` / `unreadable`——回执怎么来的，四句分开说。
     reply_status: str = ""
-    #: 该向谁交代（名册那一行的名字，空 = L1 那一轮）。**不是收件人**：
+    #: 该向谁交代（名册那一行的名字，空 = 指挥那一轮）。**不是收件人**：
     #: 回执只进这一本账，不替它给谁的会话发消息（用户 10-22：外包要有区分的工具）。
     reply_to: str = ""
     #: 它这一趟**口头**回给我们的那段（通道从 stdout 解析出来的正文）。
@@ -162,7 +162,7 @@ class OffloadResult:
     #: 就是"活干了、话说了、回执文件没写"——把这种形状读成"它没回话"，
     #: 界面上那一格除了失败没有别的东西可显示。
     answer: str = ""
-    #: 派工授权票（WP-L3-TICKET-MANDATE）。空串 = 通道派活时没带票，
+    #: 派工授权票（WP-客席-TICKET-MANDATE）。空串 = 通道派活时没带票，
     #: ``RoundLedger.append`` 会替它补一条追溯型票，不让这一轮没有授权记录。
     ticket_id: str = ""
     #: **这条会话归哪些人**（`WP-EXTERNAL-THREAD-OWNER` §2.3）：名单，可多人（用户 11-22）。
@@ -305,7 +305,7 @@ class RoundLedger:
         return get_plobi_home() / "plobi" / "delegation" / self.FILENAME
 
     def append(self, result: OffloadResult, *, brief: str, ticket_id: str = "") -> dict[str, Any]:
-        # 授权层（WP-L3-TICKET-MANDATE）：显式票优先；没带就为这一轮补一条追溯型票。
+        # 授权层（WP-客席-TICKET-MANDATE）：显式票优先；没带就为这一轮补一条追溯型票。
         # 记账失败不许连累流水本身——"只追加"那本账比授权记录更老、更不能被拖垮。
         tid = str(ticket_id or "").strip()
         if not tid:

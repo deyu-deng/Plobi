@@ -1,4 +1,4 @@
-"""临时专家的四类角色（WP-L3-EXPERTS 第二拍）：任务里给 virtuoso，职责与工具面自动展开。
+"""临时专家的四类角色（WP-客席-EXPERTS 第二拍）：任务里给 virtuoso，职责与工具面自动展开。
 
 不 spawn 子智能体：只钉「预设怎么展开」与「角色侧记怎么落」这两件纯逻辑。
 """
@@ -33,7 +33,7 @@ def test_virtuoso_preset_prefixes_the_duty_and_narrows_the_toolsets():
     assert "你是文件与资料专家" not in tasks[0]["goal"]
     assert tasks[0]["goal"].rstrip().endswith("把三份资料折成一份汇总")
     assert tasks[0]["toolsets"] == ["file"]
-    # 11-04 用户：「L3 也可以自己调用普通子代理」——专家是 orchestrator，不是叶子。
+    # 11-04 用户：「客席也可以自己调用普通子代理」——专家是 orchestrator，不是叶子。
     assert tasks[0]["role"] == "orchestrator"
 
 
@@ -205,7 +205,7 @@ def test_delegate_task_no_longer_advertises_virtuoso():
     assert "virtuoso" not in task_props
 
 
-# ── 专家是 L3：独立工具 + 自己的模型（用户 11-04） ────────────────────────
+# ── 专家是客席：独立工具 + 自己的模型（用户 11-04） ────────────────────────
 
 
 def test_delegate_virtuoso_is_its_own_tool_in_the_virtuoso_toolset():
@@ -312,7 +312,7 @@ def test_task_model_resolution_keeps_the_parent_channel_when_it_cannot_resolve()
     assert unknown["api_key"] == "parent-key"
 
 
-# ── 专家是 L3：独立工具 + 自己的模型（用户 11-04） ────────────────────────
+# ── 专家是客席：独立工具 + 自己的模型（用户 11-04） ────────────────────────
 
 
 

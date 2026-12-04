@@ -264,7 +264,7 @@ Example article in a journal:
 
 Example paper in non-ACL proceedings, with DOI:
 
-> Galen Andrew and Jianfeng Gao. 2007. [Scalable training of L1-regularized log-linear models](https://doi.org/10.1145/1273496.1273501). In *Proceedings of the 24th International Conference on Machine Learning*, pages 33–40.
+> Galen Andrew and Jianfeng Gao. 2007. [Scalable training of conductor-regularized log-linear models](https://doi.org/10.1145/1273496.1273501). In *Proceedings of the 24th International Conference on Machine Learning*, pages 33–40.
 
 Example ACL Anthology paper with DOI:
 

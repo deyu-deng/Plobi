@@ -1,4 +1,4 @@
-"""§5 console data API — the read surface behind the L1/L2 three-pane console.
+"""§5 console data API — the read surface behind the conductor/principal three-pane console.
 
 Nothing here invents agent machinery: the registry (B2), the subagent
 tracker (B4) and the model router (ADR-0011) already own that. Per

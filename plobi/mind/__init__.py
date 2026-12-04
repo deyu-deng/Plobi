@@ -2,7 +2,7 @@
 
 Split by concurrency, not by taste:
 
-- **reads** are direct and unrestricted; every L2 agent may call them
+- **reads** are direct and unrestricted; every principal agent may call them
 - **writes** funnel through :class:`MindWriter`, one at a time, with no model
   in the path (docs/adr/0011-three-tier-agents-and-model-routing.md)
 

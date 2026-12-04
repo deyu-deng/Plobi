@@ -235,7 +235,7 @@ def test_inprocess_cache_hit(monkeypatch, tmp_path):
             references={"K": "op://V/I/F"}, cache_ttl_seconds=60,
             binary=fake_op, home_path=tmp_path,
         )
-    assert calls["n"] == 1  # second call served from L1 cache
+    assert calls["n"] == 1  # second call served from conductor cache
 
 
 def test_disk_cache_roundtrip_and_no_token_on_disk(monkeypatch, tmp_path):

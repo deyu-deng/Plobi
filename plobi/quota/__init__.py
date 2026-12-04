@@ -1,4 +1,4 @@
-"""Quota source management (B3): source pool + probes + routing + L2 wiring.
+"""Quota source management (B3): source pool + probes + routing + 首席 wiring.
 
 The desktop-quota source list is derived from the local gateway, not configured
 here (裁定 46 — one source of truth, and it is the gateway's ``/v1/models``).

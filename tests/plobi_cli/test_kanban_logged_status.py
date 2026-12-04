@@ -2,7 +2,7 @@
 
 Docs 裁定 59.1 ruled that a secretary turn counts as a task; 裁定 62 found the
 kernel had no place for "recorded, never queued", and that ``triage`` (the only
-inert status) is already owned by the L1 approval queue. ``logged`` is that
+inert status) is already owned by the conductor approval queue. ``logged`` is that
 place. These tests pin the property that makes it safe: every path that can
 turn a row into *work* must ignore it.
 """

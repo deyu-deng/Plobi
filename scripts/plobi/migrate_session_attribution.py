@@ -4,7 +4,7 @@
 桌面一个后端一个库（SINGLE-GATEWAY）后，``sessions`` 的隔离从文件级（一家一库）
 改为行级（``agent_id``）。本脚本把存量 13 个有 ``state.db`` 的 profile 家里的
 session 行并入顶层 ``$PLOBI_HOME/state.db``，按「家名 → 名册行」反查打
-``agent_id``；顶层库存量行不打标（空串 = L1）。
+``agent_id``；顶层库存量行不打标（空串 = 指挥）。
 
 **安全口径（个人数据）**：
 - 任何写操作前先全量备份（顶层 + 各家）到 ``D:\\Temp\\plobi-sandbox\\`` 下
@@ -13,7 +13,7 @@ session 行并入顶层 ``$PLOBI_HOME/state.db``，按「家名 → 名册行」
   撞车预判，不写一个字节。
 - 撞车（session id 在顶层已存在）→ **保留顶层行**，跳过并入，逐一列出
   （INSERT OR IGNORE 语义）——个人数据不许被静默覆盖。
-- 反查不到名册的孤儿家 → 行打空串（= L1）并 WARN 列出，不静默、不丢弃。
+- 反查不到名册的孤儿家 → 行打空串（= 指挥）并 WARN 列出，不静默、不丢弃。
 - 家库**不删**（乙案终态另刀）：迁移后它们只是不再被读的历史副本，也是
   ``--rollback`` 的源。
 - ``--rollback <备份目录>``：从备份恢复顶层 state.db（各家本就未动）。
@@ -212,7 +212,7 @@ def main() -> int:
         print(f"  {db.parent.name:28s} → agent_id={agent_label:12s} rows={n}{mark}")
     if orphans:
         print(f"\nWARNING: {len(orphans)} orphan home(s) not in roster: {orphans}")
-        print("         their rows land as '' (= L1) — listed, not silently dropped")
+        print("         their rows land as '' (= 指挥) — listed, not silently dropped")
     print(f"top usage rows (before): {top_usage_before} (merged per PK, dedup)")
 
     if args.dry_run:
@@ -317,7 +317,7 @@ def main() -> int:
         print(f"\nconservation: {top_before} + {inserted_total} = {expected} vs actual {after} → {status}")
         dist = _agent_id_counts(conn)
         nonempty = {k: v for k, v in sorted(dist.items()) if k}
-        print(f"agent_id distribution: '' (L1) = {dist.get('', 0)}, "
+        print(f"agent_id distribution: '' (指挥) = {dist.get('', 0)}, "
               f"attributed = {sum(nonempty.values())} across {len(nonempty)} agent(s)")
         for k, v in nonempty.items():
             print(f"    {k:24s} {v}")

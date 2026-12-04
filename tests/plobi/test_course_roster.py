@@ -93,7 +93,7 @@ class _CourseRoster:
 
 
 class TestCoursesCategoryIsRosterData:
-    """裁定 121 二：新建 L2 品类 ``courses``；**品类是代码，条目是数据**。"""
+    """裁定 121 二：新建首席品类 ``courses``；**品类是代码，条目是数据**。"""
 
     def test_courses_survives_validation_instead_of_folding_into_butler(self) -> None:
         from plobi.agents.registry import AGENT_CATEGORIES, MIND_PROJECT_CATEGORIES, _normalize_category

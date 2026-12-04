@@ -16,4 +16,4 @@ metadata:
 1. Gather via existing web/browser tools and Mind scout modules.
 2. `plobi` `area=task` `action=enqueue` risk=L0 for notable finds.
 3. Preview push for glanceable artifacts.
-4. Fold into morning report overnight. No L2+ side effects without approval.
+4. Fold into morning report overnight. No 首席+ side effects without approval.

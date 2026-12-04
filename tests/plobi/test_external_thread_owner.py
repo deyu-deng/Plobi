@@ -484,7 +484,7 @@ def test_the_channel_carries_the_list_and_keeps_the_legacy_cell(monkeypatch):
 
 
 # --------------------------------------------------------------------------- #
-# 六、通览那一屏（给 L1 判归属用）
+# 六、通览那一屏（给指挥判归属用）
 # --------------------------------------------------------------------------- #
 
 def test_scan_all_shows_every_session_with_its_list(homes, monkeypatch):
@@ -503,12 +503,12 @@ def test_scan_all_shows_every_session_with_its_list(homes, monkeypatch):
     rows = {row["id"]: row for row in out["sessions"]}
     assert rows["aaaaaaaa-1111"]["owners"] == [A, B]
     assert rows["aaaaaaaa-1111"]["purpose"] == "资料调研"
-    assert rows["aaaaaaaa-1111"]["related"] is None      # L1 这一行没有「我」，只报归谁
+    assert rows["aaaaaaaa-1111"]["related"] is None      # 指挥这一行没有「我」，只报归谁
     assert rows["bbbbbbbb-2222"]["owners"] == []
 
 
 def test_scan_all_works_without_an_agent_identity(homes, monkeypatch):
-    """L1 这一行本来就没有 Agent 名 ⇒ `scope="all"` **不许**因此被拦（§2.4）。"""
+    """指挥这一行本来就没有 Agent 名 ⇒ `scope="all"` **不许**因此被拦（§2.4）。"""
     from tools.offload_tools import _handle_scan
 
     qoder_session(homes.qoder, r"D:\Temp", "aaaaaaaa-1111", title="笔记")

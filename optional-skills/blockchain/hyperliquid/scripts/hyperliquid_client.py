@@ -1579,7 +1579,7 @@ def build_parser() -> argparse.ArgumentParser:
     _add_json_flag(funding)
     funding.set_defaults(func=run_funding, renderer=render_funding)
 
-    l2 = subparsers.add_parser("l2", help="Inspect the current L2 book for a market")
+    l2 = subparsers.add_parser("l2", help="Inspect the current principal book for a market")
     l2.add_argument("coin", help='Coin name, e.g. "BTC" or "PURR/USDC"')
     l2.add_argument("--levels", type=int, default=10, help="Levels per side to display")
     l2.add_argument("--n-sig-figs", type=int, default=None, help="Optional server-side book aggregation")

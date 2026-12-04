@@ -105,7 +105,7 @@ def test_the_woken_turn_resumes_the_delivered_session(WK, spawn):
     argv = spawn[0]["argv"]
     assert argv[argv.index("--resume") + 1] == "sess-42", "叫醒的那一轮必须续在刚投递的那一屏"
     assert spawn[0]["env"]["PLOBI_WAKE"] == "1"
-    assert spawn[0]["env"]["PLOBI_ASKED_BY"] == "say:L1"
+    assert spawn[0]["env"]["PLOBI_ASKED_BY"] == "say:指挥"
 
 
 def test_a_second_wake_is_skipped_while_the_first_is_alive(WK, spawn, tmp_path):

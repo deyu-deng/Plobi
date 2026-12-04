@@ -1,4 +1,4 @@
-"""每个 L2 Agent 的标准档案（WP-VAULT-AGENTS-VIEW）。
+"""每个首席 Agent 的标准档案（WP-VAULT-AGENTS-VIEW）。
 
 用户 2026-10-24 定义：每种 Agent 需要的信息不同，但都能用**两三个标准文件**概括；
 这些文件和工作目录不是一回事。这里只回答两件事——「这一页有哪几份档案、缺哪份」
@@ -166,7 +166,7 @@ def _instance_ready(entry: Any) -> bool:
 
     2026-11-24：``hasHome``／``profileExists`` 只说明「名册那一格指到的人读面目录
     在不在」，那是可选的家。把它当健康度会让「家里没东西」被读成「实例没建起来」
-    ——两层被混成一层，L1 于是拿 ``withoutHome`` 推出「问不到实情、派不了活」。
+    ——两层被混成一层，指挥于是拿 ``withoutHome`` 推出「问不到实情、派不了活」。
     实例的真判据是身份文件：建 Agent 时就落在共享层 ``souls/`` 里，与档案目录无关。
     """
     name = str(getattr(entry, "name", "") or "").strip()
@@ -214,7 +214,7 @@ def _agent_payload(entry: Any, home: Path | None) -> dict[str, Any]:
     """一档档案在**列表**里的那一格。
 
     目标／现状／阶段都来自档案本体（``dossier.json``）——同一个真源，屏上那张卡与
-    喂给 L1 的现状摘要读的是同一份（用户 11-09：「同一个数据」）。
+    喂给指挥的现状摘要读的是同一份（用户 11-09：「同一个数据」）。
 
     ``status`` 这一格**不是**现状，是**生命周期状态**（``active``／``paused``…）：
     侧栏那颗点与状态徽章认它（见 ``agent-category-group.tsx``／``agent-progress-pane.tsx``），
@@ -299,7 +299,7 @@ def load_entries(roster_path: Path | None = None) -> tuple[Path, list[Any]]:
 
 # 桌面那边的 Agent 作用域哨兵：``'l1'`` = 总秘书。
 #
-# 它**不是名册里的 id**——名册里 L1 那一行的 name 是 ``secretary``（role
+# 它**不是名册里的 id**——名册里指挥那一行的 name 是 ``secretary``（role
 # ``conductor``）。档案跟着 Agent 走 ⇒ 收到作用域的那一格，得先把它翻译成
 # 名册那一行，否则档案卡去要 ``/api/surface/agents/l1`` ⇒ 404
 # 「agent 'l1' is not registered」（2026-11-08 现场）。
@@ -310,7 +310,7 @@ def resolve_dossier_id(name: str, roster_path: Path | None = None) -> str:
     """作用域 → 名册 id。认得出就翻译；认不出原样还回去（后面照旧 404）。
 
     翻译走**名册**（唯一真源）：用户给秘书改名字，映射跟着走，不另立一张对照表。
-    名册里没有 L1 那一行时原样还回去——那时候该 404 就 404，不许瞎猜一个。
+    名册里没有指挥那一行时原样还回去——那时候该 404 就 404，不许瞎猜一个。
     """
     from plobi.agents.registry import CONDUCTOR_ROLE
 

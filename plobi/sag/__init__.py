@@ -5,7 +5,7 @@ future AI-readable knowledge base mounts as a second source through the same
 ``SagStore`` / ``index_tree`` / ``recall`` surface.
 
 The SQLite database is a **derived** index. Markdown in the brain stays
-canonical and writes still go through the L1 approval gate.
+canonical and writes still go through the conductor approval gate.
 """
 from __future__ import annotations
 

@@ -217,7 +217,7 @@ def test_an_illegal_name_still_reports_failure_instead_of_raising(home):
 
 
 def test_explicit_dash_p_without_a_roster_row_refuses(tmp_path):
-    """⑥ 显式 `-p` 而名册里没有这一行 ⇒ 报错退出（不许以 L1 的身份替人干活）。"""
+    """⑥ 显式 `-p` 而名册里没有这一行 ⇒ 报错退出（不许以指挥的身份替人干活）。"""
     root = tmp_path / ".plobi"
     root.mkdir()
 

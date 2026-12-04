@@ -406,7 +406,7 @@ def _apply_folded_identity(name: str, *, explicit: bool) -> None:
 
     家不在盘上时，**唯一的身份来源就是名册**（裁定 192：身份是名册那一行，
     不是盘上一个目录）。查得到就带上；查不到：
-      * 显式 `-p` ⇒ **报错退出**——不许悄悄以 L1 的身份替那个人干活；
+      * 显式 `-p` ⇒ **报错退出**——不许悄悄以指挥的身份替那个人干活；
       * 粘性的 `active_profile`（不是显式 `-p`）⇒ 只出一行 note，继续在共享根上跑
         （不许因为一个过期的小文件把每一次 `plobi` 启动都打死）。
     """
@@ -590,7 +590,7 @@ def _apply_profile_override() -> None:
             if not plobi_home:
                 # WP-PROFILE-LAZY-HOME-OFF：家目录不再被任何入口建出来（裁 178 乙案）。
                 # `-p` 仍是进程落点，但家不在时**折回共享根**，身份改由名册那一行带
-                # （裁定 180 / 192）——既不懒建空壳，也不静默地以 L1 的身份替人干活。
+                # （裁定 180 / 192）——既不懒建空壳，也不静默地以指挥的身份替人干活。
                 # kanban 那条腿不受影响：它的子进程仍带 `-p <assignee>`，而 assignee
                 # 是名册里的一行 ⇒ 折回共享根后照样以 assignee 的身份起。
                 plobi_home = _fold_to_shared_root(profile_name)
@@ -12878,7 +12878,7 @@ def cmd_claw(args):
 
 
 def cmd_plobi(args):
-    """Plobi-native ops — L2 resident agent registry (B2)."""
+    """Plobi-native ops — 首席 resident agent registry (B2)."""
     from plobi.agents.cli import run_plobi
 
     run_plobi(args)

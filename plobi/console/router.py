@@ -17,7 +17,7 @@ rule the assembly helpers live here instead of a separate ``service.py``.
 field           source
 ==============  ============================================================
 ``id``/``name`` ``plobi.agents.registry`` entry name (+ description)
-``status``      derived from that agent's L3 children (``delegation.tracker``)
+``status``      derived from that agent's guest children (``delegation.tracker``)
 ``model``       ``registry.route_for(entry)`` — 类表默认 + **这一行**的覆盖（裁 172）
 ``todayCalls``  ``totals_for_sessions`` over attributed sessions
 ``sessionId``   attributed sessions (see ``sessions_for_agent``)
@@ -36,10 +36,10 @@ RPC (裁定 2; no ``POST /api/chat`` in MVP).
 
 One honest limitation, documented rather than faked:
 
-* **L1 secretary.** The registry also holds the L1 entry
+* **conductor secretary.** The registry also holds the conductor entry
   (``role: conductor``). §5's ``GET /api/agents`` feeds the *left rail*,
-  which §3.1 defines as the L2 list — L1 is the shell itself, not a row — so
-  L1 is excluded here. Flagged in PROGRESS.md so it can be overruled.
+  which §3.1 defines as the principal list — conductor is the shell itself, not a row — so
+  conductor is excluded here. Flagged in PROGRESS.md so it can be overruled.
 * **POST /api/agents.** Human 配备 (裁定 18): register one ``principal``.
   No role owns a slot — the only refusals are duplicate names / paths /
   Mind trees (:func:`registration_blocker`). Not M3 execution.
@@ -198,7 +198,7 @@ _STATUS_PRIORITY = (STATUS_ERROR, STATUS_AWAITING_APPROVAL, STATUS_WORKING)
 
 
 def is_l2(entry: AgentEntry) -> bool:
-    """True for rows the left rail should render (i.e. not the L1 secretary)."""
+    """True for rows the left rail should render (i.e. not the conductor secretary)."""
     from plobi.agents.registry import CONDUCTOR_ROLE
 
     return entry.role != CONDUCTOR_ROLE
@@ -235,7 +235,7 @@ def model_for(entry: AgentEntry) -> Optional[str]:
 
 
 def status_for(agent_id: str) -> str:
-    """Derive an L2's state from its live L3 children (B4 tracker).
+    """Derive an principal's state from its live guest children (B4 tracker).
 
     A resident agent with no children has nothing in flight, so ``idle`` is a
     fact rather than a default. This replaces the old mock "always idle" with
@@ -252,14 +252,14 @@ def status_for(agent_id: str) -> str:
 def _agent_id_for_profile(profile: str) -> Optional[str]:
     """带下来的作用域／身份 → 总账的行级键；**三种结果三种意思**。
 
-    ``None`` = 不圈（``all``／名册里认不出）；``''`` = **L1 那一格**（裁定 180：秘书在
+    ``None`` = 不圈（``all``／名册里认不出）；``''`` = **指挥那一格**（裁定 180：秘书在
     单库里的归属键是空串，它不是"没带身份"，更不是全局；没带作用域也算这一格，与
-    §3.4「空 = L1 总秘书」同形）；其余 = 名册那一行的 ``name``。
+    §3.4「空 = 指挥」同形）；其余 = 名册那一行的 ``name``。
 
     身份的写法有两种、都合法：名册 name（桌面左栏与总账存的就是它，裁定 192）与旧家名
     （``-p`` 与老调用方还在传；这台 25 行里 11 行两者不同）。判据只在名册那一份里
     （:func:`plobi.agents.registry.agent_id_for_scope`），这里曾经自己写过一遍只比
-    ``profile_name`` 且大小写敏感的循环，于是名册 name 一律回空串＝L1，那一行自己的
+    ``profile_name`` 且大小写敏感的循环，于是名册 name 一律回空串＝指挥，那一行自己的
     账与会话被并进秘书那份。照旧用本模块那份 registry——它已按「文件变了才重读」缓存，
     再 parse 一遍 yaml 等于把每个请求的成本翻倍。
     """
@@ -277,7 +277,7 @@ def _latest_session_for_agent(agent_id: str, *, db_path: Optional[Path] = None) 
     迁移前会话隔离是文件级的——每个 profile 家一份 ``state.db``，这里按
     ``get_profile_dir`` 跨库只读聚合。迁移后（WP-AGENT-SESSION-ATTRIBUTION
     的 ``migrate_session_attribution.py``）一个进程一个库，归属是
-    ``sessions.agent_id`` 行级列：空串 = L1，非空 = 名册 name。
+    ``sessions.agent_id`` 行级列：空串 = 指挥，非空 = 名册 name。
 
     判据**只有一份**，在 :meth:`plobi_state.SessionDB.latest_conversational_session_for_agent`
     ——与 ``say`` 的投递落点、桌面侧栏的可见行逐字同口径（未归档 / 非子会话 /
@@ -328,7 +328,7 @@ def leg_for_sessions(
     真源只有 ``session_model_usage``：按会话记 ``model`` / ``billing_provider`` /
     ``last_seen``，写它的是计费那一步，不是"我打算用哪个"。``model_for(entry)`` 给的是
     **配置里的路由**（注册表 + 角色默认），两者可以不一致——今天用户问「你现在用的什么模型」
-    时 L1 是靠一条切换通知答的，而那条通知刚从库里撤走（Code `305ad585`），所以面上必须有
+    时指挥是靠一条切换通知答的，而那条通知刚从库里撤走（Code `305ad585`），所以面上必须有
     这一格，否则它就没得读了。
 
     取 ``last_seen`` 最大的那一行（**关系**，不是"第一行"）；读不到返回 ``None``，
@@ -390,19 +390,19 @@ def totals_for_agent(agent_id: str, *, db_path=None) -> "UsageTotals":
 # --------------------------------------------------------------------------- #
 
 
-# L1 AGENTS rail labels — id → short human name. Do not surface projects.yaml
+# 指挥 AGENTS rail labels — id → short human name. Do not surface projects.yaml
 # pipeline slogans (``description``) as the button text (QA P0-2).
 #
 # 2026-11-15：这张表原来只装一条内置角色「日程秘书」（``agenda`` /
 # ``agenda-secretary`` / ``secretary-agenda`` 三个 id 映射到同一个词）。产品不再
-# 替用户预设任何 L2，日程就是名册上 category=butler 的普通一行，短名该由那行的
+# 替用户预设任何首席，日程就是名册上 category=butler 的普通一行，短名该由那行的
 # ``display_name`` 决定——硬编码别名反而会让用户自己的 agenda 行顶着别人的名字。
 # 表留着（空表 + 一个落点），下一个真需要固定短名的内置对象再往里加。
 _AGENT_SHORT_NAMES: dict[str, str] = {}
 
 
 def agent_display_name(entry: AgentEntry) -> str:
-    """Short label for the L1 AGENTS rail — never the pipeline description.
+    """Short label for the conductor AGENTS rail — never the pipeline description.
 
     WP-AGENT-DISPLAY-NAME / 裁定 37.1：先用 ``entry.display_name``（人设的中文 /
     保留大小写的人名），空时回退 ``entry.name``（小写 slug id）。固定短名表
@@ -530,8 +530,8 @@ def agent_row(entry: AgentEntry, *, working: bool = False) -> dict:
         "actualModel": (leg or {}).get("model"),
         "todayCalls": totals.calls,
         "category": entry.category,
-        # 11-05（用户）：名册 role 随行透出。L1 也进名册、与五类 L2 分开标但地位平等，
-        # 前端据此识别「这一行是 L1 自己」，不再靠 profile 反查。
+        # 11-05（用户）：名册 role 随行透出。指挥也进名册、与五类首席分开标但地位平等，
+        # 前端据此识别「这一行是指挥自己」，不再靠 profile 反查。
         "role": entry.role,
         "mindSubtree": entry.mind_subtree,
         "askable": askable,
@@ -553,7 +553,7 @@ def agent_row(entry: AgentEntry, *, working: bool = False) -> dict:
         # （`bound_paths()` 已经把「只有主值」的老条目归一成一元清单）。
         "projectPath": entry.project_path,
         "projectPaths": list(entry.bound_paths()),
-        # 2026-10-21：这个 Agent 现在是不是在干活（跨家：L1 视图下也看得见 L2）。
+        # 2026-10-21：这个 Agent 现在是不是在干活（跨家：指挥视图下也看得见首席）。
         # 左栏据此在 Agent 行上转那条 `arc-border` 光条——用户原话「之前底座如果
         # 某一个会话在工作，他的抽屉还会有一个光条围绕旋转。很好看」。
         "working": working,
@@ -569,13 +569,13 @@ def list_agents(
     include_archived: bool = False,
     include_l1: bool = False,
 ) -> list[dict]:
-    """``GET /api/agents`` — one row per registered L2, sorted by name.
+    """``GET /api/agents`` — one row per registered principal, sorted by name.
 
     裁定 19: archived rows are hidden by default; ``include_archived=True``
     surfaces them (a separate, explicitly-requested view).
 
-    11-05（用户裁定）: L1 也进名册，和五类 L2 分开标 role、但地位平等——所以
-    ``include_l1=True`` 时把 L1 那一行一并给出。左栏名单默认不传这个开关（L1
+    11-05（用户裁定）: conductor 也进名册，和五类 principal 分开标 role、但地位平等——所以
+    ``include_l1=True`` 时把 conductor 那一行一并给出。左栏名单默认不传这个开关（conductor
     不在「智能体」名单里），能力页要的是它的名册 id，才按需拉一次。
     """
     if entries is not None:
@@ -668,7 +668,7 @@ def default_db_path() -> Path:
     两种写法等价；测试里现算才隔离。monkeypatch 本函数仍可覆盖（既有用例）。
 
     缺口 A：读 ``get_plobi_state_home`` 而不是 ``get_plobi_home``——被派活的
-    子进程（PLOBI_HOME=分身家）要跟 L1/桌面落同一个单库总账；没设
+    子进程（PLOBI_HOME=分身家）要跟指挥/桌面落同一个单库总账；没设
     ``PLOBI_STATE_HOME`` 时两者相等，行为不变。
     """
     from plobi_constants import get_plobi_state_home
@@ -750,8 +750,8 @@ def today_usd(
 ) -> Optional[float]:
     """今天（本地日历日）的花费合计 — ``todayUsd`` 数据源。
 
-    ``agent_id=None``：全部 session（L1/无归属视角）。``agent_id=""``：
-    只算 L1 的（``sessions.agent_id`` 空串）。非空：只算该 Agent 自己会话的
+    ``agent_id=None``：全部 session（指挥/无归属视角）。``agent_id=""``：
+    只算指挥的（``sessions.agent_id`` 空串）。非空：只算该 Agent 自己会话的
     ——单库后（裁定 180）一个进程服务所有 Agent，额度面按身份拆；usage 经
     ``session_id`` 与 ``sessions.agent_id`` 关联（usage 表本身没有 agent 列，
     迁移按 PK 并入同库）。
@@ -803,7 +803,7 @@ def request_agent(request) -> str:
       （connection-config.ts:230）在单后端 remote 模式下把身份拼成查询参数。
       两条路同语义，header 优先（本地优先于 remote 兜底）。
 
-    空串 = 进程默认身份（主后端/L1 总秘书）——与桌面侧「agent 空 = L1」同口径。
+    空串 = 进程默认身份（主后端/指挥）——与桌面侧「agent 空 = 指挥」同口径。
     """
     if request is None:
         return ""
@@ -868,10 +868,10 @@ def _known(agent_id: str) -> bool:
 
 @router.get("/agents", name="list_agents")
 async def list_agents_route(request: Request):
-    """§5 GET /api/agents — L2 rows for the console left rail.
+    """§5 GET /api/agents — 首席 rows for the console left rail.
 
     裁定 19: ``?include_archived=1`` surfaces dissolved rows (hidden by default).
-    11-05: ``?include_l1=1`` 一并给出 L1 那一行（能力页要它的名册 id；左栏不传）。
+    11-05: ``?include_l1=1`` 一并给出指挥那一行（能力页要它的名册 id；左栏不传）。
     """
     include_archived = str(request.query_params.get("include_archived") or "").strip() in (
         "1", "true", "True",
@@ -888,12 +888,12 @@ async def list_agents_route(request: Request):
     return {"ok": True, "data": rows}
 
 
-# Human L2 配备 (裁定 18).
+# Human principal 配备 (裁定 18).
 _AGENT_ID_RE = re.compile(r"^[a-zA-Z0-9_-]+$")
 
 
 def create_agent(body: dict) -> Union[dict, JSONResponse]:
-    """Register one human-created L2: upsert → save → spawn → agent_row.
+    """Register one human-created principal: upsert → save → spawn → agent_row.
 
     ``role`` defaults to ``principal``. ``conductor`` is rejected. No role
     carries a slot of its own: two rows with the same ``category`` are two
@@ -1053,7 +1053,7 @@ def create_agent(body: dict) -> Union[dict, JSONResponse]:
     if blocker:
         return _error(400, blocker)
 
-    # 「每创建一个 project 类型的 L2 agent，mind 里面要自动创建对应的文件夹和相关文件」：
+    # 「每创建一个 project 类型的首席 agent，mind 里面要自动创建对应的文件夹和相关文件」：
     # 先立项、后落册——树建不成就直接拒绝，压根不往名册里写，自然留不下「有名册没目录」
     # 的孤儿行（反过来落册在前就得替用户回滚 yaml，那才是给自己找麻烦）。
     tree = None
@@ -1205,7 +1205,7 @@ def dissolve_agent(agent_id: str) -> Union[dict, JSONResponse]:
     if entry is None:
         return _error(404, f"agent {agent_id!r} is not registered")
     if not is_l2(entry):
-        return _error(400, "cannot dissolve the L1 secretary")
+        return _error(400, "cannot dissolve the conductor secretary")
     if entry.archived:
         # Idempotent: already dissolved. Return the existing archive info.
         archive_path = _archive_profile_dir(entry, move=False)
@@ -1321,7 +1321,7 @@ async def suggest_agent_name_route(request: Request):
 
 @router.post("/agents", name="create_agent")
 async def create_agent_route(request: Request):
-    """§5 POST /api/agents — human registers one project L2 (裁定 18)."""
+    """§5 POST /api/agents — human registers one project principal (裁定 18)."""
     try:
         body = await request.json()
     except Exception:
@@ -1483,7 +1483,7 @@ async def rename_agent_route(agent_id: str, request: Request):
 
 @router.post("/agents/{agent_id}/dissolve", name="dissolve_agent")
 async def dissolve_agent_route(agent_id: str):
-    """裁定 19: archive an L2 (profile dir → _archived/, row marked archived)."""
+    """裁定 19: archive an principal (profile dir → _archived/, row marked archived)."""
     return await run_in_threadpool(dissolve_agent, agent_id)
 
 
@@ -1560,7 +1560,7 @@ def _set_agent_tool_prefs(agent_id: str, body: dict):
 
 @router.get("/agents/{agent_id}/subagents")
 async def list_subagents(agent_id: str):
-    """§5 GET /api/agents/:id/subagents — that L2's L3 children."""
+    """§5 GET /api/agents/:id/subagents — that principal's guest children."""
     if not await run_in_threadpool(_known, agent_id):
         return _error(404, f"agent {agent_id!r} is not registered")
     rows = await run_in_threadpool(subagents_for, agent_id)
@@ -1582,7 +1582,7 @@ async def agent_overview_route(agent_id: str):
 
 
 def agent_notes(agent_id: str) -> Optional[dict]:
-    """One L2's notes-view payload; ``None`` when that agent is not registered.
+    """One principal's notes-view payload; ``None`` when that agent is not registered.
 
     ``BrainNotConfigured`` is **not** swallowed here: an unreachable brain must not
     be rendered as "this agent has no notes".
@@ -1738,7 +1738,7 @@ async def agent_offloads_route(agent_id: str, limit: int = 20):
     return {"ok": True, "data": payload}
 
 
-# ── 派工授权账（WP-L3-TICKET-MANDATE）：桌面右上那枚图标与 L3 行内徽标 ──
+# ── 派工授权账（WP-客席-TICKET-MANDATE）：桌面右上那枚图标与客席行内徽标 ──
 
 @router.get("/tickets", name="dispatch_tickets")
 async def dispatch_tickets_route(status: str = "observed", leg: str = "", limit: int = 100):
@@ -1817,7 +1817,7 @@ async def dispatch_ticket_activate_route(ticket_id: str):
 
     顺序刻意反过来——送不出去就不激活，免得屏上出现一张「已放行但什么也没
     发生」的票。送进去的只是一条消息（既有 ``plobi_user_inbox`` 形状），
-    由 L1 下一轮接手；这里不伪造一次后台 Agent 执行。
+    由指挥下一轮接手；这里不伪造一次后台 Agent 执行。
     """
     from plobi.delegation.tickets import OBSERVED, TicketLedger
     from plobi_user_inbox import append_user_message
@@ -2175,7 +2175,7 @@ async def offload_resume_route(request: Request):
 # 外部软件自己的会话（WP-EXTERNAL-SESSIONS）：列、读、说
 # --------------------------------------------------------------------------- #
 #
-# 用户 10-27：左栏要看得见「这台机器上跟这个 L2 项目有关的所有对话」，L2 能像他一样
+# 用户 10-27：左栏要看得见「这台机器上跟这个首席项目有关的所有对话」，首席能像他一样
 # 在里面说话。**只在 Plobi 这一侧做**：Qoder 桌面 App 的索引是另一套，实测不认 CLI 写的
 # 会话，所以这里不假装能驱动它的窗口。归属只从名册登记的项目目录解析，请求方递来的路径
 # 一律不看（和 `resume_external_session` 同一条理由：自由路径＝放开任意目录）。
@@ -2204,7 +2204,7 @@ async def agent_external_sessions_route(agent_id: str):
 async def agent_external_sessions_mark_route(agent_id: str, request: Request):
     """POST …/external-sessions/mark — 人工判一条会话跟这个 Agent 有没有关系。
 
-    用户 11-04：工作目录相同的已经自动算有关，剩下的由 L2 读标题判；
+    用户 11-04：工作目录相同的已经自动算有关，剩下的由首席读标题判；
     人也可以直接改（左栏那一行上的勾/叉就是走这里）。
     """
     from plobi.delegation.external_sessions import mark_for_agent

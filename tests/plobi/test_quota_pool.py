@@ -363,7 +363,7 @@ def test_alert_statuses_marks_failed():
     assert "zhipu-air" in alerted  # 被标记 failed 也进预警
 
 
-# ── L2 wiring ───────────────────────────────────────────────────────────────
+# ── 首席 wiring ───────────────────────────────────────────────────────────────
 
 
 def test_resolve_l2_endpoint_returns_source_endpoint():

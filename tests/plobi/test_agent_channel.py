@@ -346,7 +346,7 @@ def test_ask_timeout_after_the_child_wrote_does_not_double_post(CH, monkeypatch,
 
 
 def test_ask_reaches_a_non_project_row_the_role_gate_refuses(CH, monkeypatch, db):
-    """断点①的回归：一个普通 L2（role=principal）say 发得出，ask 也必须问得到。
+    """断点①的回归：一个普通首席（role=principal）say 发得出，ask 也必须问得到。
     旧形状两侧各判一次、名单差一行（差的正是 agenda），0.06 秒就被角色闸拒掉。"""
     monkeypatch.setattr(CH, "_roster", lambda: _roster_of("agenda", role="principal"))
     db.existing = [{"session_id": "chan_agenda_screen"}]

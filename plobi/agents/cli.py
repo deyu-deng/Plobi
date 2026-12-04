@@ -66,7 +66,7 @@ def _entry_from_args(name: str, args: Any) -> AgentEntry:
                 file=sys.stderr,
             )
             sys.exit(2)
-        # conductor（L1）不挂分类：五类只属于 Principal 那一层，给 L1 要类别是无意义
+        # conductor（指挥）不挂分类：五类只属于 Principal 那一层，给指挥要类别是无意义
         # 的要求（名册上它照旧写默认那一格，左栏不按 category 收它）。
         category_raw = DEFAULT_CATEGORY
     if category_raw not in AGENT_CATEGORIES:

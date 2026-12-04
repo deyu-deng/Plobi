@@ -68,7 +68,7 @@ def test_l2_sharing_l1s_model_is_flagged(tmp_path):
     router = ModelRouter.load(tmp_path / "missing.json")
     router.routes[PRINCIPAL] = ModelRoute(role=PRINCIPAL, provider="moonshot", model="kimi-k3")
 
-    assert any("shares L1's model" in problem for problem in router.violations())
+    assert any("shares conductor's model" in problem for problem in router.violations())
 
 
 def test_missing_l1_model_is_a_violation(tmp_path):
@@ -213,7 +213,7 @@ def test_a_model_upstream_does_not_list_is_a_violation():
     """给了上游清单就按清单查：这才是 ``workbuddy/deepseek-chat`` 该被抓住的地方。
 
     这次漏检的根因不是没写校验，是**从来没有把上游真实模型列表喂进来**——
-    ``violations()`` 只看结构（非空、别撞 L1），一个语法合法的假 id 能一路绿。
+    ``violations()`` 只看结构（非空、别撞指挥），一个语法合法的假 id 能一路绿。
     """
     router = ModelRouter(routes={
         CONDUCTOR: ModelRoute(role=CONDUCTOR, provider="moonshot", model="kimi-k3"),
