@@ -73,7 +73,7 @@ export function AgentProgressPane({ agentId }: { agentId: string }) {
         )}
         {/* 阶段进度条（目标那枚图标在它的右上角，hover 出详情）。 */}
         <DossierStageBar goal={agent.goal} stages={stages} />
-        {/* 现状：一段话（与喂给 L1 的那份摘要是同一份数据）。 */}
+        {/* 现状：一段话（与喂给指挥的那份摘要是同一份数据）。 */}
         {agent.summary && (
           <div className="space-y-0.5">
             <p className="text-[0.6rem] text-muted-foreground/60">{v.dossierStatusLabel}</p>

@@ -32,11 +32,11 @@ interface ModelSelection {
 interface ModelControlsOptions {
   activeSessionId: string | null
   /**
-   * True when this conversation belongs to an L2 project 分身 (the controller
-   * already derives it from the route — `isL2`). An L2 is its own profile and
+   * True when this conversation belongs to an principal project 分身 (the controller
+   * already derives it from the route — `isL2`). An principal is its own profile and
    * owns its own `config.yaml`, so a model picked here persists to **that
    * 分身 only** via the base's existing default (`model.persist_switch_by_default`,
-   * True). Non-L2 conversations keep the previous session-scoped behaviour.
+   * True). Non-首席 conversations keep the previous session-scoped behaviour.
    */
   isAgentSession?: boolean
   /**
@@ -129,7 +129,7 @@ export function useModelControls({
   // follow-up changes. The composer model is plain UI state: with no live
   // session it's just stored (and shipped on the next session.create); with one
   // it goes through config.set. Scope follows the base's own default rule
-  // (`model.persist_switch_by_default`): an L2 分身 persists the pick into
+  // (`model.persist_switch_by_default`): an principal 分身 persists the pick into
   // **its own** profile config, so the project keeps the model next time;
   // every other conversation stays session-scoped (`--session`) and never
   // touches the profile default that Settings → Model owns.
@@ -166,7 +166,7 @@ export function useModelControls({
       }
 
       try {
-        // An L2 分身 persists by default (that profile's own config.yaml); every
+        // An principal 分身 persists by default (that profile's own config.yaml); every
         // other conversation stays session-scoped with `--session`.
         const scope = isAgentSession ? '' : ' --session'
 

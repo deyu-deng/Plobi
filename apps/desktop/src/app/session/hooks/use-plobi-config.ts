@@ -77,7 +77,7 @@ export function usePlobiConfig({ activeSessionIdRef, refreshProjectBranch }: Plo
         // (#38855) — but never yank the workspace out from under an active
         // session; those keep their own cwd until the user detaches.
         //
-        // `$agentCwd` 非空 = 当前这一屏属于某个 L2：它的绑定目录是唯一权威。
+        // `$agentCwd` 非空 = 当前这一屏属于某个首席：它的绑定目录是唯一权威。
         // 以前这里只看「有没有活跃会话」，于是切 Agent 时（概览刚把 cwd 设成
         // 那个 Agent 的目录、而空草稿还没有 session id）config 立刻把 cwd 打回
         // `terminal.cwd`（这台机器上是 `D:\projects\Aura`）——**每个 Agent 的

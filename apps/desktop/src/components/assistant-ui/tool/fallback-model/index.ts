@@ -689,7 +689,7 @@ function secretaryTarget(args: Record<string, unknown>, result: Record<string, u
     return legacy
   }
 
-  // 等待态还没有具体某个 L2，用档位通称（glossary 四词：L2 = 首席），
+  // 等待态还没有具体某个首席，用档位通称（glossary 四词：首席 = 首席），
   // 不再写死某个产品内置角色的名字。
   return '首席'
 }

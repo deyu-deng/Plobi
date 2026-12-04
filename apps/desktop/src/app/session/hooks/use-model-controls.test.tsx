@@ -211,10 +211,10 @@ describe('useModelControls', () => {
     expect(requestGateway).not.toHaveBeenCalledWith('slash.exec', expect.anything())
   })
 
-  // 裁定 43: an L2 分身 is its own profile and owns its own model default. The
+  // 裁定 43: an principal 分身 is its own profile and owns its own model default. The
   // base already persists by default (`model.persist_switch_by_default`), so the
   // only thing an agent conversation must drop is the explicit `--session` opt-out.
-  it('persists the pick for an L2 conversation instead of session-scoping it', async () => {
+  it('persists the pick for an principal conversation instead of session-scoping it', async () => {
     const requestGateway = vi.fn(async () => ({ key: 'model', value: 'kimi-k2' }) as never)
     let controls!: Controls
 
@@ -313,7 +313,7 @@ describe('useModelControls', () => {
 
   // ── 裁定 44:「一个 Agent 一张嘴 / 习惯是人的属性，不是对话窗口的属性」────────
   // The composer's model + provider persist per chat scope (`agentScope`), while
-  // the L1 secretary and every chat outside a project keep the ORIGINAL flat
+  // the conductor secretary and every chat outside a project keep the ORIGINAL flat
   // keys — no migration, no rename, no per-session-id cell.
   const agentCells = () =>
     Object.keys(window.localStorage).filter(key => /^plobi\.desktop\.composer\.(model|provider)\./.test(key))
@@ -350,7 +350,7 @@ describe('useModelControls', () => {
     expect(requestGateway).not.toHaveBeenCalled()
   })
 
-  it('reads and writes the original flat keys for the L1 secretary', async () => {
+  it('reads and writes the original flat keys for the conductor secretary', async () => {
     window.localStorage.setItem('plobi.desktop.composer.model', 'deepseek/deepseek-v4-pro')
     window.localStorage.setItem('plobi.desktop.composer.provider', 'deepseek')
 

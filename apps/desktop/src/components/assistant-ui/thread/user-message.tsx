@@ -8,6 +8,7 @@ import { messageAttachmentRefs, messageContentText } from '@/components/assistan
 import { QuoteButton } from '@/components/assistant-ui/thread/quote-button'
 import { type RestoreMessageTarget } from '@/components/assistant-ui/thread/types'
 import { UserMessageText } from '@/components/assistant-ui/thread/user-message-text'
+import { UserRichBody } from '@/components/assistant-ui/thread/user-rich-body'
 import { Codicon } from '@/components/ui/codicon'
 import { CopyButton } from '@/components/ui/copy-button'
 import { useResizeObserver } from '@/hooks/use-resize-observer'
@@ -345,6 +346,10 @@ export const UserMessage: FC<{
   const externalSpeaker = externalSenderOf(customMeta.kind, customMeta.askedBy, messageText)
   // 引用（裁定 196 ④；11-19 起可多个）：这一条在回哪几条 ⇒ 那几条的灰色缩进预览。
   const quotes = (customMeta as { quotes?: { id: string; text: string }[] }).quotes ?? []
+  // 富文本正文（裁定 2026-12-03）：带 chip 的那一版原文。有它 ⇒ 引用块/附件按
+  // 用户摆的位置就地渲染；没有（老消息、纯文本）⇒ 回落成「引用条摞在正文上」。
+  const rawRichBody = (customMeta as { richBody?: unknown }).richBody
+  const richBody = typeof rawRichBody === 'string' && rawRichBody.trim() ? rawRichBody : null
 
   if (externalSpeaker) {
     const split = splitSpeakerPrefix(messageText)
@@ -388,20 +393,27 @@ export const UserMessage: FC<{
             {label}
           </div>
           <div className={EXTERNAL_BUBBLE}>
-            <QuoteStrips quotes={quotes} />
-            {splitFilePointers(split.body).map((segment, index) =>
-              segment.kind === 'file' ? (
-                <div
-                  className="mt-1 flex items-center gap-1.5 rounded-md border border-border/65 bg-(--ui-chat-surface-background) px-2 py-1 text-[0.75rem] text-(--ui-text-secondary)"
-                  key={`file-${index}`}
-                  title={segment.path}
-                >
-                  <Codicon name="file" size="0.75rem" />
-                  <span className="truncate font-mono">{segment.path}</span>
-                </div>
-              ) : (
-                <UserMessageText className="wrap-anywhere" key={`text-${index}`} text={segment.text} />
-              ),
+            {richBody ? (
+              // 有原文就整条按原位渲染（附件 chip 也在里面，不再另排一遍）。
+              <UserRichBody className="wrap-anywhere block whitespace-pre-line" quotes={quotes} text={richBody} />
+            ) : (
+              <>
+                <QuoteStrips quotes={quotes} />
+                {splitFilePointers(split.body).map((segment, index) =>
+                  segment.kind === 'file' ? (
+                    <div
+                      className="mt-1 flex items-center gap-1.5 rounded-md border border-border/65 bg-(--ui-chat-surface-background) px-2 py-1 text-[0.75rem] text-(--ui-text-secondary)"
+                      key={`file-${index}`}
+                      title={segment.path}
+                    >
+                      <Codicon name="file" size="0.75rem" />
+                      <span className="truncate font-mono">{segment.path}</span>
+                    </div>
+                  ) : (
+                    <UserMessageText className="wrap-anywhere" key={`text-${index}`} text={segment.text} />
+                  ),
+                )}
+              </>
             )}
           </div>
           <div className={MESSAGE_ACTION_ROW} data-slot="aui_message-actions">
@@ -446,13 +458,18 @@ export const UserMessage: FC<{
       data-clamped={clampActive && bodyClamped ? 'true' : undefined}
       style={{ '--human-clamp-lines': HUMAN_CLAMP_LINES } as CSSProperties}
     >
-      {/* 引用（裁定 196 ④）：这一条在回哪几条 —— 灰色缩进，写在正文上面。 */}
-      <QuoteStrips quotes={quotes} />
+      {/* 老消息（没有 rich_body）才有这一坨：引用条摞在正文上面。有新原文时
+          引用块已经按用户摆的位置混排在正文里了，不能再重复排一遍。 */}
+      {richBody ? null : <QuoteStrips quotes={quotes} />}
       {/* Match the edit composer's collapsed line box (min-h-[1.25rem]) so
           clicking to edit can't grow the bubble by a sub-pixel and reflow the
           turn 1px. */}
       <div className="min-h-[1.25rem]" data-slot="aui_user-clamp-body" ref={clampInnerRef}>
-        <UserMessageText className="wrap-anywhere" text={messageText} />
+        {richBody ? (
+          <UserRichBody className="wrap-anywhere block whitespace-pre-line" quotes={quotes} text={richBody} />
+        ) : (
+          <UserMessageText className="wrap-anywhere" text={messageText} />
+        )}
       </div>
     </div>
   )

@@ -1,5 +1,5 @@
 /**
- * `$agentEnter`：进一个 L2 那一段过渡的**在场记号**（`WP-RAIL-SWITCH-LOADING`）。
+ * `$agentEnter`：进一个首席那一段过渡的**在场记号**（`WP-RAIL-SWITCH-LOADING`）。
  *
  * 纯状态机在同目录的 `agent-enter.ts`，这一档只把它挂到 nanostores 上——
  * 分开是为了能测：那条链上有三段 await 与六条出口，把"该不该有过渡节点"写成

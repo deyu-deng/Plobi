@@ -222,9 +222,9 @@ export function useSessionActions({
           // "Untitled session" until the turn persists and auto-title runs. The
           // server later returns its own preview/title and supersedes this.
           upsertOptimisticSession(created, stored, null, preview?.trim() || null)
-          // L1/L2 secretary shells must not jump to `/:sessionId` — that route no
+          // 指挥/首席 secretary shells must not jump to `/:sessionId` — that route no
           // longer hosts chat (WP-E), so shellLevel goes null and the center
-          // bounces home mid-send (L2 first-message bug).
+          // bounces home mid-send (首席 first-message bug).
           if (shouldSyncSessionUrl(pathnameFromRouteToken(startingRouteToken))) {
             navigate(sessionRoute(stored), { replace: true })
           }
@@ -372,7 +372,7 @@ export function useSessionActions({
       // resolveStoredSession finds the row by id (cheap), so an uncached pasted
       // id loads as fast as a sidebar click instead of hanging on a list scan.
       const storedForProfile = await resolveStoredSession(storedSessionId)
-      // 归属键读 `agent_id`（名册 name；L1 空串折成 `default`）。后端只要
+      // 归属键读 `agent_id`（名册 name；指挥空串折成 `default`）。后端只要
       // 这个会话是谁的，网关就换到那一家——与改造前读 `profile` 标签同值。
       const sessionProfile = storedForProfile ? sessionScopeKey(storedForProfile) : null
 

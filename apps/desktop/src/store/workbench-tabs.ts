@@ -22,7 +22,7 @@ import type { PreviewTarget } from './preview'
  * 预览轨**删掉**（`ChatPreviewRail` 与 `app/chat/right-rail/preview*.tsx` 的实现），
  * 笔记/文件预览一律落到**工作区卡片的页签**里。为了让独立组件能开那个页签，
  * 这里放一条**请求通道**：调用方只管「我要开这个」，真正的页签写入仍由
- * `desktop-controller.tsx` 里那个 `openFileTab` 做（它知道当前是 L1 还是 L2 那条腿）。
+ * `desktop-controller.tsx` 里那个 `openFileTab` 做（它知道当前是指挥还是首席那条腿）。
  *
  * ⇒ 一条通道、两个写者各管各的：**这里**管「请求」，**那里**管「落页签」。
  */
@@ -48,4 +48,24 @@ export const $workbenchFileOpenRequest = atom<WorkbenchFileOpenRequest | null>(n
  */
 export function requestWorkbenchFileOpen(target: PreviewTarget, title: string): void {
   $workbenchFileOpenRequest.set({ target, title })
+}
+
+/**
+ * 「切到**某一格**页签」的请求（用户 12-04：命令面板要能跳到插件贡献的页签）。
+ *
+ * 与上面那条的分工：那条是「**开一个文件**」（收 `PreviewTarget`），这条只是「切过去」——
+ * 插件页签的内容由 `desktop-controller.tsx` 按声明的 `view` 渲染，调用方不需要、也拿不到
+ * 目标内容，只认得页签 id。
+ *
+ * 三条规矩：
+ * 1. **不持久化**：页签本身不跨重启（见 `right-sidebar/store.ts` 顶部那句），这条请求只活
+ *    一帧，收到就清；
+ * 2. **只装 id**：竖壳／横壳哪边有这一格由控制器自己查（面板不该知道壳的分法）；
+ * 3. **取走即清空**：清空之后用户再手动切走，不会被这颗值拽回来。
+ */
+export const $requestedWorkbenchTab = atom<null | string>(null)
+
+/** 请求切到某一格工作区页签（页签 id ＝ 声明里那枚 `id` 归一后的 `RightRailTabId`）。 */
+export function requestWorkbenchTab(tabId: string): void {
+  $requestedWorkbenchTab.set(tabId)
 }

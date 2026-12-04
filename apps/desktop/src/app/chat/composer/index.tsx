@@ -628,7 +628,9 @@ export function ChatBar() {
         return
       }
 
-      submitDraft()
+      // 回车是「追加」动作：忙时一律排队（见 submitDraft 的 origin 约定），
+      // 打断只能由用户显式点那枚按钮。
+      submitDraft('enter')
 
       return
     }

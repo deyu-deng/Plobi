@@ -211,7 +211,7 @@ describe('createBackendSessionForSend secretary shell URL (WP-L2-FE-BUGFIX)', ()
     expect(navigate).not.toHaveBeenCalled()
   })
 
-  it('stays on L1 / after session.create', async () => {
+  it('stays on conductor / after session.create', async () => {
     const { navigate, sessionId } = await createOnRoute('/::')
 
     expect(sessionId).toBe(RUNTIME_SESSION_ID)

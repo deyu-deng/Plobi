@@ -110,6 +110,10 @@ export function useComposerSubmit({
     const options = {
       ...(attachments ? { attachments } : {}),
       ...(replyTo.length ? { replyTo } : {}),
+      // 引用块原位（裁定 2026-12-03）：正文里还剩着 chip 的时候，把**原文**也带上
+      // 一格 `rich_body`——底座只拿它渲染，喂模型的仍是剥干净的那份 `body`。
+      // 没 chip 就不传，老消息 / 老客户端维持原样。
+      ...(body !== text ? { richBody: text } : {}),
       // 发送锁的桶＝**Agent 的作用域键**（不是会话 id）：一个 Agent 一张嘴，
       // 两个 Agent 各自一把锁——以前新对话共用一把全局锁，互相顶掉。
       ...(submittedScope ? { scopeKey: submittedScope } : {}),
@@ -161,7 +165,15 @@ export function useComposerSubmit({
     [inputDisabled]
   )
 
-  const submitDraft = () => {
+  /**
+   * `origin` 决定忙时这一下算「追加」还是「抢跑」（裁定 2026-12-03）：
+   * - `enter`（键盘回车）：**永远排队**（`steer` 模式除外，那是显式选的语义）。
+   *   用户的规范句：「会话正忙的时候点击 Enter 应该是排队呀，怎么变成发送了」——
+   *   回车是追加动作，它不该替用户按下打断。
+   * - `button`（点那枚按钮 / 外部请求）：按 `display.busy_input_mode` 走，
+   *   `interrupt` 模式在这里才真打断。想抢跑的人有一个显式入口。
+   */
+  const submitDraft = (origin: 'button' | 'enter' = 'button') => {
     if (disabled) {
       return
     }
@@ -206,7 +218,7 @@ export function useComposerSubmit({
         clearDraft()
         dispatchSubmit(text)
       } else if (payloadPresent) {
-        // 忙时怎么办＝**底座那一个键**（`display.busy_input_mode`，缺省 interrupt）：
+        // 忙时怎么办＝**底座那一个键**（`display.busy_input_mode`，缺省 queue）：
         // - `queue`：排进桌面端自己的队列——面板上看得见那一条，这一场一闲就发出去；
         // - `interrupt`：**交给底座**——它打断当前这一轮，这句话作为下一轮发出去
         //   （底座的 `tui_gateway/server.py::_handle_busy_submit` 同款口径）；
@@ -217,6 +229,12 @@ export function useComposerSubmit({
           steerDraft()
         } else if (busyInputMode === 'steer') {
           queueCurrentDraft()
+        } else if (origin === 'enter') {
+          // `interrupt` 模式 + 回车：**不打断**，排队。打断只给显式的那枚按钮。
+          if (!queueCurrentDraft()) {
+            // 连队列都塞不进去（理论上不会）⇒ 至少别把字吞了。
+            focusInput()
+          }
         } else {
           const submittedAttachments = cloneAttachments(pendingAttachments)
 

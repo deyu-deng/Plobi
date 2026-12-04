@@ -7,7 +7,14 @@ import { arraysEqual, insertUniqueId } from '@/lib/storage'
 // 立的文件，本刀不改它）⇒ 这里**只调用、不改它**：切面时顺手把它拨到一致，
 // 免得两枚旗标各说各话。
 import { setMindPendingOpen } from './mind-pending'
-import { $paneStates, ensurePaneRegistered, setPaneOpen, setPaneWidthOverride, togglePane } from './panes'
+import {
+  $paneStates,
+  ensurePaneOpenOnce,
+  ensurePaneRegistered,
+  setPaneOpen,
+  setPaneWidthOverride,
+  togglePane
+} from './panes'
 
 // 主界面「卡片壳」：渐变底 + 对话/右栏两张白卡，左栏不上卡（用户 10-30 定）。
 //
@@ -58,7 +65,13 @@ export const CHAT_SIDEBAR_PANE_ID = 'chat-sidebar'
 export const FILE_BROWSER_PANE_ID = 'file-browser'
 
 ensurePaneRegistered(CHAT_SIDEBAR_PANE_ID, { open: true })
-ensurePaneRegistered(FILE_BROWSER_PANE_ID, { open: false })
+// WP-TWO-CARDS: 这条 Pane 不再是「一条可折叠的右栏轨」，而是和对话卡平级的
+// 那一张工作面卡本身（id 沿用 file-browser：宽度与开合的持久化不用迁移）。
+// 默认开 —— 桌面的默认形态就是两张卡并排。
+ensurePaneRegistered(FILE_BROWSER_PANE_ID, { open: true })
+// 老用户的持久化里躺着旧结构写下的 `open: false`（右栏轨默认收起）。一次性翻成开，
+// 否则升级后默认形态会退回「主区卡 + 一条空轨」。之后照旧尊重用户手动收起。
+ensurePaneOpenOnce(FILE_BROWSER_PANE_ID, 'plobi.desktop.paneStates.twoCards.v1')
 
 // 收起 = 40px 图标条，不再归零（用户 10-31）。Pane 永远开着；「展开/收起」只是
 // 这条栏的形态开关，所以不再跟 pane 的 open 状态绑在一起。

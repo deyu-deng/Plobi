@@ -7,7 +7,7 @@ import type { VirtuosoRoleKey } from '@/shared/virtuoso-trades'
  *
  * 两种都是「不在这个 Agent 自己的会话里」的对话：
  * - `external` —— 你在别家 AI 软件里跟这个 Agent 有关的会话（能发就还能在那家软件里继续说话）；
- * - `virtuoso`   —— L2 派出去的那个临时专家自己的工作日志（只读，它已经干完了）。
+ * - `virtuoso`   —— 首席派出去的那个临时专家自己的工作日志（只读，它已经干完了）。
  *
  * 只放**最小可还原**的四个字段：主区拿它去取数，不需要再问左栏。
  * `agentId` 也带着：换 Agent 时主区能自己判断这条还属不属于当前这摊。

@@ -48,6 +48,10 @@ import {
   IconGlobe as Globe,
   IconHash as Hash,
   IconHelpCircle as HelpCircle,
+  IconHistory as History,
+  IconListCheck as ListCheck,
+  IconSitemap as Sitemap,
+  IconVersions as Versions,
   IconPhoto as ImageIcon,
   IconInfoCircle as Info,
   IconKey as KeyRound,
@@ -128,6 +132,10 @@ import {
 } from '@tabler/icons-react'
 
 export {
+  History,
+  ListCheck,
+  Sitemap,
+  Versions,
   Activity,
   AlertCircle,
   AlertTriangle,

@@ -18,10 +18,10 @@ const COMPOSER_FAST_KEY = 'plobi.desktop.composer.fast'
 // 裁定 44:「一个 Agent 一张嘴 / 习惯是人的属性，不是对话窗口的属性」.
 // Which cell the composer's model + provider read and write is a function of the
 // conversation scope, so a model picked while talking to one agent does not
-// follow you to the next. Inside an L2 project conversation the cell is the
+// follow you to the next. Inside an principal project conversation the cell is the
 // agent's own — `${base}.<chatScopeKey(scope)>`, i.e. the same identifier the
 // conversation store uses (see `app/console/chat/scope.ts`; no second key naming
-// system). The L1 secretary and any chat outside a project keep the FLAT keys
+// system). The conductor secretary and any chat outside a project keep the FLAT keys
 // above: existing data is neither moved nor renamed.
 //
 // `reasoning-effort` / `fast` deliberately still share the one global cell —
@@ -40,7 +40,7 @@ export const $currentFastMode = atom(storedBoolean(COMPOSER_FAST_KEY, false))
 /** Point the composer's model + provider persistence at one conversation scope's
  *  cell and re-hydrate the two atoms from it. Call it before anything reads or
  *  writes the selection — every setter below funnels through the resolved keys.
- *  `null` / L1 → the flat legacy keys (unchanged data). An empty cell clears the
+ *  `null` / 指挥 → the flat legacy keys (unchanged data). An empty cell clears the
  *  atoms so the next reseed seeds that person's own default instead of leaving
  *  the previous agent's model on screen. */
 export function setComposerModelScope(scope: ChatScope | null | undefined): void {

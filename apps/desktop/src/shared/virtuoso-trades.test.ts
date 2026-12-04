@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 import { VIRTUOSO_TRADES } from './virtuoso-trades'
 
 /**
- * 名手（L3 专家）的分类表只该有一份内容，两处镜像必须逐字对齐。
+ * 名手（客席专家）的分类表只该有一份内容，两处镜像必须逐字对齐。
  *
  * 2026-11-15 之前这段是散的：后端 `ROLES` 写一份键、`ORDER` 再写一份顺序；前端
  * `virtuoso-roles.ts` 手抄一份 `VIRTUOSO_ROLES`、`store/conversation-view.ts` 又手写一份

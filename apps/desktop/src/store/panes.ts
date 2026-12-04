@@ -117,6 +117,35 @@ export function ensurePaneRegistered(id: string, defaults: PaneRegisterDefaults)
   $paneStates.set({ ...current, [id]: { open: defaults.open, widthOverride: defaults.widthOverride } })
 }
 
+/**
+ * One-shot default flip for a pane whose *default* open state changed.
+ *
+ * A persisted `open: false` from an older structure would otherwise keep winning forever, so the
+ * new default never shows up for existing users. `migrationKey` makes the flip run exactly once;
+ * afterwards the user's own choice is respected again.
+ */
+export function ensurePaneOpenOnce(id: string, migrationKey: string) {
+  if (typeof window === 'undefined') {
+    return
+  }
+
+  try {
+    if (window.localStorage.getItem(migrationKey) === '1') {
+      return
+    }
+  } catch {
+    // Storage failures are nonfatal: fall through and try the flip anyway.
+  }
+
+  setPaneOpen(id, true)
+
+  try {
+    window.localStorage.setItem(migrationKey, '1')
+  } catch {
+    // Storage failures are nonfatal.
+  }
+}
+
 export function setPaneOpen(id: string, open: boolean) {
   const current = $paneStates.get()
   const existing = current[id]

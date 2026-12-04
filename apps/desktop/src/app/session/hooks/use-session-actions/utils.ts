@@ -150,7 +150,7 @@ export function upsertOptimisticSession(
   const profileKey = normalizeProfileKey($scopeAgent.get())
 
   const session: SessionInfo = {
-    // 归属键：新会话落在那家网关上就属于那一家（L1 → 空串）。乐观行必须带上它，
+    // 归属键：新会话落在那家网关上就属于那一家（指挥 → 空串）。乐观行必须带上它，
     // 否则侧栏要等聚合器回填才肯把这行挂到 Agent 抽屉里。
     agent_id: profileKey === 'default' ? '' : profileKey,
     // Seed cwd so the grouped sidebar can place the new row in its repo/worktree

@@ -37,7 +37,7 @@ export interface ComposerStatusItem {
 export const $backgroundStatusBySession = atom<Record<string, ComposerStatusItem[]>>({})
 
 /**
- * sid → 该会话是在哪个 **Agent 作用域** 下跑的（`'l1'` 或 L2 名册 id）。
+ * sid → 该会话是在哪个 **Agent 作用域** 下跑的（`'l1'` 或首席名册 id）。
  *
  * 后台进程页签要按 Agent 归户，不能把所有会话的进程都灌进同一个终端条
  * （10-31 用户报「换一个 Agent 还是共享的」）。会话本身不带 agent 字段，

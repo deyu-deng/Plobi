@@ -45,13 +45,13 @@ export function setActiveProfile(name: string): void {
 export async function refreshProfiles(): Promise<ProfileInfo[]> {
   const { profiles } = await getProfiles()
 
-  // 2b-1 风险②：名册里若出现 name='default' 的行，它会和 L1 的分桶键撞车
-  // （`normalizeAgentKey` 把 L1 的空串折成 `default`），两边会话会被合并到一桶。
+  // 2b-1 风险②：名册里若出现 name='default' 的行，它会和指挥的分桶键撞车
+  // （`normalizeAgentKey` 把指挥的空串折成 `default`），两边会话会被合并到一桶。
   // 该行**拒绝进入名单**，而且拒绝必须是可见的——只打 console 等于静默丢行。
-  // 豁免：L1 总秘书本人的 slug 就是 `default`（名册 name='secretary'）。老后端 /
-  // 迁移期的响应里那一行的 name 仍可能是 'default'，无差别拒绝等于把 L1 从名册
-  // 里摘掉 —— 那会断掉「L1 会话归属与 -p 启动不回归」这条硬约束。所以只拒绝
-  // 「不是 L1、却占了 default 这个名字」的行。
+  // 豁免：指挥本人的 slug 就是 `default`（名册 name='secretary'）。老后端 /
+  // 迁移期的响应里那一行的 name 仍可能是 'default'，无差别拒绝等于把指挥从名册
+  // 里摘掉 —— 那会断掉「指挥会话归属与 -p 启动不回归」这条硬约束。所以只拒绝
+  // 「不是指挥、却占了 default 这个名字」的行。
   const isL1Row = (profile?: null | ProfileInfo) =>
     profile?.is_default === true || (profile?.name ?? '').trim().toLowerCase() === 'secretary'
   const isReservedName = (name?: null | string) => (name ?? '').trim().toLowerCase() === 'default'
@@ -64,7 +64,7 @@ export async function refreshProfiles(): Promise<ProfileInfo[]> {
   if (rejected.length > 0) {
     console.warn('[profile] 名册行使用了保留名 default，已拒绝进入名单', rejected.map(profile => profile?.name))
     notifyError(
-      new Error('名册中存在名为 "default" 的行（该名是总秘书 L1 的保留名）'),
+      new Error('名册中存在名为 "default" 的行（该名是总秘书指挥的保留名）'),
       '名册里名为 "default" 的行已被拒绝加载，请改名后重试'
     )
   }

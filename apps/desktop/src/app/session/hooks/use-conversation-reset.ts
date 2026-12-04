@@ -48,10 +48,10 @@ export function useConversationReset({
     setMessages([])
     setFreshDraftReady(true)
 
-    // L2 作用域：这一屏的工作目录是那个 Agent 的绑定目录（`$agentCwd` 是权威），
-    // 不许被「新会话该从哪个目录起」再算一次——那一次会把右栏的文件树换成 L1
+    // 首席作用域：这一屏的工作目录是那个 Agent 的绑定目录（`$agentCwd` 是权威），
+    // 不许被「新会话该从哪个目录起」再算一次——那一次会把右栏的文件树换成指挥
     // 的默认目录（2026-10-21「不管进什么 Agent 目录都是 Aura」就是它 + 配置覆盖
-    // 一起造成的）。L1 才走 `resolveNewSessionCwd()`。
+    // 一起造成的）。指挥才走 `resolveNewSessionCwd()`。
     if (!$agentCwd.get()) {
       setCurrentCwd(resolveNewSessionCwd())
     }
@@ -76,7 +76,7 @@ export function useConversationReset({
       return
     }
 
-    // An L2 mouth keeps its agent's bound folder; the draft's project
+    // An principal mouth keeps its agent's bound folder; the draft's project
     // re-resolve would point the file tree at the last project visited.
     const agentCwd = $currentCwd.get()
 

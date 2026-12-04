@@ -1107,6 +1107,10 @@ export function toChatMessages(messages: SessionMessage[]): ChatMessage[] {
     const messageKind = (message as { kind?: unknown }).kind
     // 引用（裁定 196 ④）：这一条在回哪几条 ⇒ 那几条的预览（11-19 起可多个）。
     const quotes = quotedPreviews((message as { reply_to?: unknown }).reply_to, rawById)
+    // 富文本正文（裁定 2026-12-03）：发出去那一刻带 chip 的原文。有它就能按用户
+    // 摆的位置渲染引用块/附件；没有（老消息、纯文本）就回落成「引用条在前」。
+    const rawRichBody = (message as { rich_body?: unknown }).rich_body
+    const richBody = typeof rawRichBody === 'string' && rawRichBody.trim() ? rawRichBody : null
 
     result.push({
       id: `${message.timestamp || Date.now()}-${index}-${message.role}`,
@@ -1120,8 +1124,8 @@ export function toChatMessages(messages: SessionMessage[]): ChatMessage[] {
         : {}),
       // 只有 user 行带发起方；`null` 也要带（那是"这条没记"，不是"没有这一格"）。
       ...(message.role === 'user' &&
-      (message.asked_by !== undefined || messageKind !== undefined || quotes.length > 0)
-        ? { metadata: { custom: { askedBy: message.asked_by, kind: messageKind, quotes } } }
+      (message.asked_by !== undefined || messageKind !== undefined || quotes.length > 0 || richBody !== null)
+        ? { metadata: { custom: { askedBy: message.asked_by, kind: messageKind, quotes, richBody } } }
         : {})
     })
 

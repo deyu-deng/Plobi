@@ -13,12 +13,12 @@ import { agentScopeKey } from './queue-key'
 // empty, and the queue store dropped the message on the floor (user 11-13:
 // 「输入后。发送不了了」).
 describe('agentScopeKey', () => {
-  it('gives the L1 chief secretary its own bucket', () => {
+  it('gives the conductor chief secretary its own bucket', () => {
     expect(agentScopeKey('/')).toBe('l1')
     expect(agentScopeKey('/console')).toBe('l1')
   })
 
-  it('gives every L2 secretary its own bucket', () => {
+  it('gives every principal secretary its own bucket', () => {
     expect(agentScopeKey('/agent/agenda-secretary')).toBe('agent:agenda-secretary')
     expect(agentScopeKey('/agent/butler')).toBe('agent:butler')
   })
@@ -28,7 +28,7 @@ describe('agentScopeKey', () => {
     expect(agentScopeKey('/agent/a')).not.toBe(agentScopeKey('/'))
   })
 
-  it('keeps the retired plain-chat route out of the L1 bucket', () => {
+  it('keeps the retired plain-chat route out of the conductor bucket', () => {
     expect(agentScopeKey('/new')).toBe('chat')
   })
 

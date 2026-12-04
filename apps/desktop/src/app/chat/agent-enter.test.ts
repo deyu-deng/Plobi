@@ -15,7 +15,7 @@ import {
  * 三种失败是三个键，过渡必须覆盖"点下去那一帧"到"转录到"整段。
  */
 
-describe('进 L2 的过渡节点', () => {
+describe('进首席的过渡节点', () => {
   it('点下去那一帧就有态，任何一条出口都不许把它留在场上', () => {
     const entering = beginEntering('日程秘书')
 
@@ -57,22 +57,22 @@ describe('进 L2 的过渡节点', () => {
  * 回首席那一段也要有态（用户 11-28 22:4x：「从首席界面返回指挥的时候没有加载态。
  * 总是标题变成：指挥，但是聊天内容还是上一个界面的。很久都没有变化。」）
  *
- * 病根：进 L2 会点亮进入态，**回 L1 不会** ⇒ 那段 await（换网关 → 刷新会话 →
- * resume 总秘书那张嘴）期间中间栏一直显示上一个 L2 的转录，而标题已经跟着
+ * 病根：进首席会点亮进入态，**回指挥不会** ⇒ 那段 await（换网关 → 刷新会话 →
+ * resume 总秘书那张嘴）期间中间栏一直显示上一个首席的转录，而标题已经跟着
  * `level` 变成「指挥」了 ⇒ 看着像卡住。
  *
- * 判据是关系：**回首席与进 L2 是同一种形状**（都是"换一张嘴"，都要有进入态），
+ * 判据是关系：**回首席与进首席是同一种形状**（都是"换一张嘴"，都要有进入态），
  * 所以它复用同一台状态机，而不是另写一条。
  */
 describe('回首席的过渡节点', () => {
-  it('回首席与进 L2 同形：都有进入态，名字都是那位指挥', () => {
+  it('回首席与进首席同形：都有进入态，名字都是那位指挥', () => {
     const returning = beginReturningToChief('指挥')
 
     expect(showsTransition(returning)).toBe(true)
     expect(returning.label).toBe('指挥')
     expect(returning.reasonKey).toBeNull()
 
-    // 出口与进 L2 完全同一条：成功与失败都不许留在 entering。
+    // 出口与进首席完全同一条：成功与失败都不许留在 entering。
     expect(showsTransition(endEntering())).toBe(false)
     expect(showsTransition(enterFailure('bind'))).toBe(false)
   })

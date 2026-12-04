@@ -15,7 +15,8 @@ import {
 } from '@/store/composer'
 import { clearNotifications, notify, notifyError } from '@/store/notifications'
 import { requestDesktopOnboarding } from '@/store/onboarding'
-import { $messages, $sessionLeaseHolder, setAwaitingResponse, setBusy, setMessages } from '@/store/session'
+import { quoteTextFor } from '@/store/quote'
+import { $busy, $messages, $sessionLeaseHolder, setAwaitingResponse, setBusy, setMessages } from '@/store/session'
 
 import type { ClientSessionState, LeaseConflict } from '../../../types'
 
@@ -144,7 +145,11 @@ export function useSubmitPrompt(deps: SubmitPromptDeps) {
       // （`tui_gateway/server.py::_handle_busy_submit` 按 `display.busy_input_mode`
       // 打断／转向／排队）——桌面端自己再发明一道闸，就又变成「同一台机器两套脾气」，
       // 而且消息会在半路被拦下，底座压根没见到它。
-      if (!options?.fromQueue && busyRef.current && getBusyInputMode() === 'queue') {
+      // **两处都读**：`busyRef` 由 `$busy` 经一个单独的 effect 同步，会慢一拍；
+      // 忙一开始就按 Enter 的那一下正好落在这拍里——只认 ref 就会漏判成「空闲」，
+      // 于是这句话真的发出去、把当前这一轮顶掉（用户 12-03：「不是说了会话正忙
+      // 的时候点击 Enter 应该是排队呀，怎么变成发送了」）。`$busy` 是即时值。
+      if (!options?.fromQueue && (busyRef.current || $busy.get()) && getBusyInputMode() === 'queue') {
         return 'local'
       }
 
@@ -187,11 +192,26 @@ export function useSubmitPrompt(deps: SubmitPromptDeps) {
 
       const optimisticId = `user-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
 
+      // 乐观气泡也带上「引用块的原文」和「带 chip 的那版正文」。少了这两格，
+      // 发送那一刻自己这一条就是**剥干净的纯文字**——引用块整条消失，要等底座
+      // 回读到这一行才回来（用户 12-03：「引用的文字发出去之后不见了」）。
+      // 引用原文取自本地 store（`quoteTextFor`），与回读路径的 `quotedPreviews`
+      // 同一个形状 `{ id, text }`，所以渲染端不用分辨这是乐观还是回读。
+      const optimisticQuotes = (options?.replyTo ?? [])
+        .map(id => ({ id, text: quoteTextFor(id) ?? '' }))
+        .filter(quote => quote.text)
+      const optimisticRichBody = options?.richBody ?? null
+      const optimisticMeta =
+        optimisticQuotes.length > 0 || optimisticRichBody
+          ? { metadata: { custom: { quotes: optimisticQuotes, richBody: optimisticRichBody } } }
+          : {}
+
       const buildUserMessage = (): ChatMessage => ({
         id: optimisticId,
         role: 'user',
         parts: [textPart(visibleText || (attachmentRefs.length ? '' : attachments.map(a => a.label).join(', ')))],
-        attachmentRefs
+        attachmentRefs,
+        ...optimisticMeta
       })
 
       const releaseBusy = () => {
@@ -342,7 +362,7 @@ export function useSubmitPrompt(deps: SubmitPromptDeps) {
         // fresh-draft value to the new stored id read as "drift" and the turn
         // was dropped silently — no prompt.submit, and because the backend
         // writes the session row lazily on first prompt, no session anywhere
-        // (L2 /agent/:id first-message bug).
+        // (首席 /agent/:id first-message bug).
         startingStoredSessionId = selectedStoredSessionIdRef.current
 
         seedOptimistic(sessionId)
@@ -467,6 +487,7 @@ export function useSubmitPrompt(deps: SubmitPromptDeps) {
                 text,
                 ...(currentAgentName() ? { agent: currentAgentName() as string } : {}),
                 ...(options?.replyTo ? { reply_to: options.replyTo } : {}),
+                ...(options?.richBody ? { rich_body: options.richBody } : {}),
               },
               PROMPT_SUBMIT_REQUEST_TIMEOUT_MS,
             )
@@ -489,6 +510,7 @@ export function useSubmitPrompt(deps: SubmitPromptDeps) {
                     text,
                     ...(currentAgentName() ? { agent: currentAgentName() as string } : {}),
                     ...(options?.replyTo ? { reply_to: options.replyTo } : {}),
+                    ...(options?.richBody ? { rich_body: options.richBody } : {}),
                   },
                   PROMPT_SUBMIT_REQUEST_TIMEOUT_MS,
                 )

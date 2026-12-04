@@ -60,7 +60,7 @@ function sessionsToKeep(scope?: string): Set<string> {
   if (active) {
     const session = scope ? $sessions.get().find(s => s.id === active) : null
 
-    // scope 是名册 name 口径；两侧都过 normalizeAgentKey（L1 空串折成 default）。
+    // scope 是名册 name 口径；两侧都过 normalizeAgentKey（指挥空串折成 default）。
     if (!scope || !session || normalizeAgentKey(sessionAgentId(session)) === normalizeAgentKey(scope)) {
       keep.add(active)
     }
@@ -181,7 +181,7 @@ export function useSessionListActions({ profileScope }: UseSessionListActionsArg
       // Scope the fetch to the live gateway profile at call time (not the
       // React-closed `profileScope`). After `ensureGatewayProfile`, `$profileScope`
       // already follows `$scopeAgent`, so an awaited refresh from the
-      // L2 bind effect sees N3's session instead of the previous profile's list.
+      // 首席 bind effect sees N3's session instead of the previous profile's list.
       const scope = $profileScope.get() || profileScope
       const sessionProfile = scope === ALL_PROFILES ? 'all' : scope
 
@@ -194,7 +194,7 @@ export function useSessionListActions({ profileScope }: UseSessionListActionsArg
       if (refreshSessionsRequestRef.current === requestId) {
         setSessions(prev => mergeSessionPage(prev, result.sessions, sessionsToKeep()))
         setSessionsTotal(typeof result.total === 'number' ? result.total : result.sessions.length)
-        // 键是名册 name（L1 桶＝default）。agentTotals 已由守卫挑好算法：
+        // 键是名册 name（指挥桶＝default）。agentTotals 已由守卫挑好算法：
         // 正常取 agent_totals，整包回落旧口径时取 profile_totals。
         setSessionProfileTotals(result.agentTotals)
       }
@@ -221,7 +221,7 @@ export function useSessionListActions({ profileScope }: UseSessionListActionsArg
   // page and merge it in place, leaving every other profile's rows untouched.
   const loadMoreSessionsForProfile = useCallback(async (profile: string) => {
     // 参数是**归属键**（名册 name）。分桶按 agent_id 判，往外发的作用域仍用
-    // 这个名字：后端 `_scope_name_for_read` 认名册行，L1 的 `default` 也认。
+    // 这个名字：后端 `_scope_name_for_read` 认名册行，指挥的 `default` 也认。
     const key = normalizeAgentKey(profile)
     const inKey = (s: SessionInfo) => normalizeAgentKey(sessionAgentId(s)) === key
     const loaded = $sessions.get().filter(inKey).length

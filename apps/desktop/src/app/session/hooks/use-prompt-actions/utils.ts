@@ -228,6 +228,8 @@ export interface SubmitTextOptions {
   fromQueue?: boolean
   /** 这条在引用哪几条消息（`messages.reply_to`，裁定 196 ④；11-19 起可多个）。 */
   replyTo?: string[]
+  /** 富文本正文（引用块原位，裁定 2026-12-03）：带 chip 的原文，只给渲染用。 */
+  richBody?: string
   /**
    * 发送锁的桶＝**Agent 的作用域键**（`l1` / `agent:<id>`）——不是会话 id：
    * 一个 Agent 一张嘴，两个 Agent 各自一把锁。
