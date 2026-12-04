@@ -2,7 +2,7 @@
 #
 # 本文件管两道闸，都不许红着进门：
 #   1. ruff PLW1514（Python 侧：open 必须写明编码）
-#   2. tsc --noEmit（前端侧：渲染层与主进程两套 tsconfig 都跑）
+#   2. eslint error 档 + tsc --noEmit（渲染层与主进程两套 tsconfig 都跑）
 # 两道闸的共同前提是「干净基线上本来就绿」。带存量债的检查不放这里 —— 那种检查
 # 要的是基线比对（见 test-suite.yml 与 ci/known-test-failures.yml），而不是硬闸。
 #
@@ -59,7 +59,7 @@ jobs:
   # 两套 tsconfig 必须都跑：渲染层走 tsconfig.json，主进程与 preload 走
   # tsconfig.electron.json，只跑一套等于没管另一半。
   typecheck:
-    name: tsc --noEmit (renderer + electron)
+    name: Frontend static gates (eslint + tsc)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -77,3 +77,11 @@ jobs:
       - name: Typecheck renderer and electron
         working-directory: apps/desktop
         run: npm run typecheck
+
+      # --quiet 只报 error，不报 warning。理由是 warnings 剩 21 条
+      # react-hooks/exhaustive-deps：它们是真提示，但修法要动 effect 依赖数组，
+      # 属行为风险，不该由格式闸来逼。error 那一档在 b00abc92 里已经清零，
+      # 所以这里能当硬闸用。
+      - name: ESLint (errors only)
+        working-directory: apps/desktop
+        run: npm run lint -- --quiet
