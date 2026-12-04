@@ -94,14 +94,14 @@ describe('agentNameSet / isL1SessionProfile', () => {
     ).toEqual(new Set(['agenda', '中国近现代人物研究']))
   })
 
-  it('treats an EMPTY agent_id as L1 — and only that', () => {
-    // 2026-11-05：判据只剩一条 —— 总账里 `agent_id` 空串＝无主行＝L1。
+  it('treats an EMPTY agent_id as conductor — and only that', () => {
+    // 2026-11-05：判据只剩一条 —— 总账里 `agent_id` 空串＝无主行＝指挥。
     expect(isL1SessionProfile(undefined)).toBe(true)
     expect(isL1SessionProfile(null)).toBe(true)
     expect(isL1SessionProfile('')).toBe(true)
     expect(isL1SessionProfile('   ')).toBe(true)
-    // 归属非空就是某个 Agent 的会话，哪怕名册里查不到（孤儿行也不许算 L1，
-    // 否则它会混进 L1 旁路归档那一刀）。
+    // 归属非空就是某个 Agent 的会话，哪怕名册里查不到（孤儿行也不许算指挥，
+    // 否则它会混进指挥旁路归档那一刀）。
     expect(isL1SessionProfile('agenda')).toBe(false)
     expect(isL1SessionProfile('ghost')).toBe(false)
   })

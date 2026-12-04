@@ -1,4 +1,4 @@
-/** L2 派出去的临时专家（WP-L3-EXPERTS）：名单来自子会话，日志复用 sessions 路由。 */
+/** 首席派出去的临时专家（WP-客席-EXPERTS）：名单来自子会话，日志复用 sessions 路由。 */
 
 export type VirtuosoRun = {
   goal: string

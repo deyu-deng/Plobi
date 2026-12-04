@@ -35,7 +35,7 @@ export interface AgentCategoryGroupProps {
   /**
    * 裁定 38/39 (WP-AGENT-MOUTH): in the secretary shell an Agent row is one
    * mouth — never a session drawer, never a session count. The only call site
-   * passes `hidesAgentSessions(level)`, so this is true for L1 *and* L2 there;
+   * passes `hidesAgentSessions(level)`, so this is true for conductor *and* principal there;
    * only a Plobi mainline consumer would pass false.
    */
   hideSessions?: boolean
@@ -120,8 +120,8 @@ export function AgentCategoryGroup({
             const isActive = activeAgentId === agent.id
 
             // 这个 Agent 自己有没有一屏在跑。两条来源，缺一不可：
-            //   * `agent.working` —— 后端按**总账**算的（跨家），所以待在 L1 时
-            //     也看得见某个 L2 正在干活；
+            //   * `agent.working` —— 后端按**总账**算的（跨家），所以待在指挥时
+            //     也看得见某个首席正在干活；
             //   * `workingSessionIdSet` —— 当前绑定那个 gateway 的实时集（同一个家
             //     里刚点发送还没落库的那一瞬只有它知道）。
             // 用户 10-21：「之前底座如果某一个会话在工作，他的抽屉还会有一个光条

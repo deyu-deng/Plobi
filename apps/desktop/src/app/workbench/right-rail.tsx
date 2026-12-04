@@ -78,6 +78,7 @@ export function RightRailWorkbench({
   dragHandleProps,
   edgeControls,
   labels,
+  mountOnlyWhenActive,
   onTabChange,
   onTabClose,
   onTabOpen,
@@ -93,6 +94,15 @@ export function RightRailWorkbench({
   /** 卡片互换：抬头那一行当拖动把手（用户 10-31 拖右栏卡到对话卡上换位）。 */
   dragHandleProps?: HTMLAttributes<HTMLDivElement>
   labels: RightRailWorkbenchLabels
+  /**
+   * **只有打开时才实例化**的那几枚页签（插件自带界面的那一类）。
+   *
+   * 不传 ⇒ 行为与从前**一模一样**（每枚页签的内容都挂着、只靠 `hidden` 藏起来）——
+   * 宿主的六个页签走的就是这条老路，不在这里改。
+   * 传了 ⇒ 名单里的页签切走时内容真的卸载（iframe 一起销毁、内存一起还回去），
+   * 切回来重新加载。插件界面是独立 origin 的 iframe，常驻代价太大。
+   */
+  mountOnlyWhenActive?: readonly string[]
   onTabChange: (tab: RightRailTabId) => void
   onTabClose: (tab: RightRailTabId) => void
   onTabOpen: (tab: RightRailTabId) => void
@@ -103,6 +113,8 @@ export function RightRailWorkbench({
   const menuRef = useRef<HTMLDivElement | null>(null)
   const hasTabs = tabs.length > 0
   const hasActions = availableTabs.length > 0
+  // 空名单 ⇒ 空集合：下面那个判断恒假，一棵子树都不多卸。
+  const deferredTabs = new Set(mountOnlyWhenActive ?? [])
 
   useEffect(() => {
     if (!menuOpen) {
@@ -243,14 +255,14 @@ export function RightRailWorkbench({
               key={tab.id}
               role="tabpanel"
             >
-              {contents[tab.id] ??
+              {deferredTabs.has(tab.id) && tab.id !== activeTab ? null : (contents[tab.id] ??
                 (tab.id === 'files' ? (
                   <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 px-6 text-center">
                     <Codicon name="folder" size="1.25rem" />
                     <p className="text-[0.78rem] font-medium text-foreground">{labels.noFolderTitle}</p>
                     <p className="text-[0.68rem] text-(--ui-text-tertiary)">{labels.noFolderBody}</p>
                   </div>
-                ) : null)}
+                ) : null))}
             </div>
           ))
         ) : hasActions ? (

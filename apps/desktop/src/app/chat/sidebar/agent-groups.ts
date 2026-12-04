@@ -112,8 +112,8 @@ export function isNavigableAgent(agent: Partial<Pick<Agent, 'navigable'>>): bool
   return agent.navigable !== false
 }
 
-// 2026-11-05（profile 连根拔 · 桌面批）：L1 判据只有一个 —— 会话行的归属键
-// **`agent_id` 为空串**。这是总账 schema 自己的约定（缺口 B：无主行 = L1），
+// 2026-11-05（profile 连根拔 · 桌面批）：指挥判据只有一个 —— 会话行的归属键
+// **`agent_id` 为空串**。这是总账 schema 自己的约定（缺口 B：无主行 = 指挥），
 // 不再是"`profile` 标签为空 / 叫 default / 叫 master / 不在家名集合里"那一串猜测。
 // 归属非空就一定是某个 Agent 的会话，名册里查不查得到都不影响这条判定——
 // 左栏筛"挂到哪一行"另有一道 `agentNameSet` 闸门，两件事不混。
@@ -125,11 +125,11 @@ export function isL1SessionProfile(agentId?: null | string): boolean {
  * 会话按归属分桶（2026-11-05 profile 连根拔 · 桌面批）。
  *
  * 桶键是名册 name；三种行分开对待，别混：
- *   - 归属空串 ⇒ **L1**，不进任何 Agent 桶（总秘书那一格由 L1 自己那份清单管）；
+ *   - 归属空串 ⇒ **指挥**，不进任何 Agent 桶（总秘书那一格由指挥自己那份清单管）；
  *   - 归属在名册里 ⇒ 进它那一桶；
  *   - 归属非空但名册查不到（名册删过行、旧库被拷进来）⇒ **未归属**，
- *     既不进 Agent 桶，也不折进 `default`。折进 L1 等于把别人的对话记在
- *     总秘书头上：L1 的计数与清单都会多出一票（10-31 那次误归档的同类错）。
+ *     既不进 Agent 桶，也不折进 `default`。折进指挥等于把别人的对话记在
+ *     总秘书头上：指挥的计数与清单都会多出一票（10-31 那次误归档的同类错）。
  */
 const warnedOrphanSessionIds = new Set<string>()
 
@@ -144,7 +144,7 @@ export function bucketSessionsByAgent<T extends { agent_id?: null | string }>(
     const agentId = (session.agent_id ?? '').trim()
 
     if (!agentId) {
-      continue // L1：不进 Agent 桶
+      continue // 指挥：不进 Agent 桶
     }
 
     if (!agentNames.has(agentId)) {

@@ -19,7 +19,7 @@ import type { ExternalSession, ExternalSessionsData } from './external-sessions'
  * 和正常对话同一套气泡、同一个输入框。所以这一档只剩两样东西：取数钩子、一行会话。
  */
 
-/** 这一格每 5 秒重读：L2 在聊天里标完/改了名，左栏自己收窄——不用再点一次。 */
+/** 这一格每 5 秒重读：首席在聊天里标完/改了名，左栏自己收窄——不用再点一次。 */
 const REFRESH_MS = 5000
 
 export function useExternalSessions(agentId: string): { data: null | ExternalSessionsData, reload: () => void } {
@@ -74,7 +74,7 @@ export function ExternalSessionRow({
 }: {
   /**
    * 传了才给人工判「有关/无关」的那枚勾/叉（用户 11-04：目录相同的已经自动算有关，
-   * 剩下的 L2 判，人也能直接改）。归档那几条不传——它们已经不在活列表里。
+   * 剩下的首席判，人也能直接改）。归档那几条不传——它们已经不在活列表里。
    */
   agentId?: string
   /** 归档的那几条压暗一档（它们仍在同一张表里，只是不再当活会话读）。 */

@@ -144,7 +144,7 @@ const NAV_BUTTON_ACTIVE =
 const NAV_BUTTON_DISABLED = 'cursor-default hover:border-transparent hover:bg-transparent hover:text-inherit'
 // `leading-none`: Codicon renders an icon-FONT <i>, whose glyph sits on the
 // font baseline inside a ~1.5em line box — in a 28px row that reads as
-// "icon a pixel or two high" (the L1 「New agent」 + was visibly off-centre).
+// "icon a pixel or two high" (the conductor 「New agent」 + was visibly off-centre).
 // Same idiom the rest of the shell already uses: `chrome.tsx` applies
 // `[&_.codicon]:leading-none` and `codiconIcon()` bakes `leading-none` in.
 const NAV_ICON = 'size-4 shrink-0 leading-none text-[color-mix(in_srgb,currentColor_72%,transparent)]'
@@ -189,7 +189,7 @@ export function ChatSidebar({
   const l1 = level === 'l1'
   const l2Id = level && typeof level === 'object' ? level.l2 : null
 
-  // The Agents list (every shell: L1 / L2 / overlay pages). Reads the shared
+  // The Agents list (every shell: 指挥 / 首席 / overlay pages). Reads the shared
   // `console/store/agents` cache — a render cache whose truth is the backend
   // `GET /api/agents` (WP-BE-1).
   const secretaryAgents = useStore($consoleAgents)
@@ -197,7 +197,7 @@ export function ChatSidebar({
   // 10-31 之前「外包」是整页替换（要从底部那颗 send 点进来、再点返回），
   // 现在它是中段分段控件的一格——上面的导航行始终在，两页来回切。
   const [middleView, setMiddleView] = useState<MiddleView>('agents')
-  // 换一个 Agent 就回到名单：外包是「这一个 L2 的」，不是全局开关。
+  // 换一个 Agent 就回到名单：外包是「这一个首席的」，不是全局开关。
   useEffect(() => {
     setMiddleView('agents')
   }, [l2Id])
@@ -213,12 +213,12 @@ export function ChatSidebar({
   }, [])
 
   // 左栏那颗 Capabilities 指向**当前 Agent 自己的**那一页（2026-10-20 用户裁定 C）。
-  // L2 → 它名册行的 id；L1 也是 Agent，用当前生效 profile 反查它那一行。
+  // 首席 → 它名册行的 id；指挥也是 Agent，用当前生效 profile 反查它那一行。
   // 解析不到就退回不带参数的 /skills（那是全局真源，只在「设置 → Capabilities」里用）。
   //
   // 10-31：键换成**名册 id**——profile 是裁 42 / ADR-0013 要拆掉的概念，
   // 不许再从产品面的 URL 上回来（用户：「不要让 profile 的概念回归」）。
-  // L1 那一行（用户 11-05）：名册里现在有它，role 标 conductor。L1 形态下直接
+  // 指挥那一行（用户 11-05）：名册里现在有它，role 标 conductor。指挥形态下直接
   // 用这一行——名册行才是作用域键。原先还有一条「拿 liveProfile 反查名册行」的兜底，
   // 那是 profile 概念的回魂路，随用户 11-05 的追问一起拆了：认不出就是认不出，
   // 宁可退回全局页，也不再从 profile 绕回来。
@@ -285,11 +285,11 @@ export function ChatSidebar({
     [agentCategoryGroups]
   )
 
-  // 归属键是 `sessions.agent_id`（名册 name）。L1（空串）与"名册里没有这一行"
+  // 归属键是 `sessions.agent_id`（名册 name）。指挥（空串）与"名册里没有这一行"
   // 的孤儿行都不进桶——抽屉只认名册真有的 Agent。
   // 孤儿行（归属非空、名册查不到：名册删过行或旧库被拷进来）落「未归属」，
-  // **不许折进 `default`**——那一格是 L1 的桶，折进去等于把别人的对话记在
-  // 总秘书头上，L1 的计数与清单都会多出一票。
+  // **不许折进 `default`**——那一格是指挥的桶，折进去等于把别人的对话记在
+  // 总秘书头上，指挥的计数与清单都会多出一票。
   const agentNames = useMemo(() => agentNameSet(secretaryAgents), [secretaryAgents])
 
   const sessionsByAgentProfile = useMemo(
@@ -468,7 +468,7 @@ export function ChatSidebar({
     [middleItems]
   )
 
-  // 中段那一格的内容：**出厂那两格是宿主自己的面板**（名单要名册的数据、外包要这个 L2）；
+  // 中段那一格的内容：**出厂那两格是宿主自己的面板**（名单要名册的数据、外包要这个首席）；
   // **插件带来的那一格**按它声明的 `view` 渲染（宿主把应用里那一页真的渲染出来）。
   const middleSlot = middleItems.find(item => item.id === middleView)
   const MiddlePanel = middleSlot?.view ? viewRenderer(middleSlot.view) : undefined
@@ -560,7 +560,7 @@ export function ChatSidebar({
 
             <div aria-hidden="true" className="my-2 h-px bg-(--ui-stroke-tertiary)" />
 
-            {/* 中段：名单 ↔ 外包 来回切（用户 11-01）。只有打开了某个 L2 才有外包这一页。 */}
+            {/* 中段：名单 ↔ 外包 来回切（用户 11-01）。只有打开了某个首席才有外包这一页。 */}
             {l2Id && (
               <div className="pb-1.5">
                 <SidebarSegment items={middleTabs} onChange={setMiddleView} value={middleView} />
@@ -634,9 +634,15 @@ export function ChatSidebar({
             )}
           </div>
 
-          {/* 本 Agent 的两个入口贴在底部、和下面那排图标同一条底边（用户 10-31）。 */}
-          {agentActions.length > 0 ? (
-            <div className="shrink-0 border-t border-(--ui-stroke-tertiary) px-1 py-1">
+          {/*
+            底栏＝**一个容器**（用户 12-03：底栏要统一）。此前这里是两块 div：本 Agent 那两个
+            入口一块、状态那几枚一块，各画一条 `border-t`、各用一套内边距（px-1 vs px-1.5），
+            于是侧栏底下出现两条线、两段高度。现在只有这一块：**一条线、一套内边距**，
+            内容两段（有哪个画哪个）都在它里面。
+          */}
+          {agentActions.length > 0 || footerItems.length > 0 ? (
+            <div className="shrink-0 border-t border-(--ui-stroke-tertiary) px-1.5 py-1">
+              {agentActions.length > 0 ? (
               <SidebarMenu className="gap-px">
                 {agentActions.map(action => (
                   <SidebarMenuItem key={action.id}>
@@ -652,12 +658,10 @@ export function ChatSidebar({
                   </SidebarMenuItem>
                 ))}
               </SidebarMenu>
+              ) : null}
+              <StatusbarControls dock inline items={footerItems} />
             </div>
           ) : null}
-
-          <div className="shrink-0 border-t border-(--ui-stroke-tertiary) px-1.5 py-1">
-            <StatusbarControls dock inline items={footerItems} />
-          </div>
         </SidebarContent>
       ) : (
         <SidebarStrip

@@ -19,11 +19,11 @@ import type { SidebarNavItem } from '../../types'
 
 import { type AgentCategoryGroup, isNavigableAgent } from './agent-groups'
 import { categoryIcon } from './category-icons'
-import { useAgentVirtuosos } from './virtuoso-panel'
-import { VIRTUOSO_ROLES, latestRun, runsOfRole } from './virtuoso-roles'
 import { titleOf, whenText } from './external-sessions'
 import { useExternalSessions } from './external-sessions-panel'
 import { OffloadVendorIcon } from './offload-vendor-icon'
+import { useAgentVirtuosos } from './virtuoso-panel'
+import { latestRun, runsOfRole, VIRTUOSO_ROLES } from './virtuoso-roles'
 
 /**
  * 左栏中段的内容（用户 11-01）：名单 / 外包。与 `index.tsx` 的 `MiddleView` 同义。
@@ -41,7 +41,7 @@ interface SidebarStripProps {
   groups: AgentCategoryGroup<Agent>[]
   /** 收起前中段看的是哪一页——收起后中段就该是那一页的图标（用户 11-01）。 */
   middleView?: StripMiddleView
-  /** 打开了某个 L2 才有「回秘书」这一行；位置要对上展开态的第二行。 */
+  /** 打开了某个首席才有「回秘书」这一行；位置要对上展开态的第二行。 */
   onBackToSecretary?: () => void
   onChangeMiddleView?: (next: StripMiddleView) => void
   onCreateAgent: () => void
@@ -365,7 +365,7 @@ function OutsourcedStripMiddle({
   const virtuosos = useAgentVirtuosos(agentId)
   const { data } = useExternalSessions(agentId)
 
-  // 收在浮窗里的会话：只看活着的、L2 没判过无关的；新的在上面。
+  // 收在浮窗里的会话：只看活着的、首席没判过无关的；新的在上面。
   const sessions = (data?.sessions ?? [])
     .filter(session => !session.archived && session.related !== false)
     .slice()
@@ -484,7 +484,7 @@ export function SidebarStrip({
    */
   const [openKey, setOpenKey] = useState<null | string>(null)
 
-  // 没有 L2 就没有外包这一页（那是「这一个 Agent 把活派给了谁」）。
+  // 没有首席就没有外包这一页（那是「这一个 Agent 把活派给了谁」）。
   const outsourced = middleView === 'outsourced' && Boolean(activeAgentId)
 
   return (
@@ -503,7 +503,7 @@ export function SidebarStrip({
 
         {sharedItems.map(item => (
           <StripButton
-            icon={<Codicon name={item.icon} className="size-4 leading-none" />}
+            icon={<Codicon className="size-4 leading-none" name={item.icon} />}
             key={item.id}
             label={t.sidebar.nav[item.id] ?? item.label}
             onClick={() => onNavigate(item)}
@@ -537,25 +537,27 @@ export function SidebarStrip({
         )}
       </div>
 
-      {/* 本 Agent 的两个入口：与展开态同一块（border-t + py-1），所以收起前后不跳。 */}
-      {agentActions.length > 0 ? (
-        <div className="w-full shrink-0 border-t border-(--ui-stroke-tertiary) px-1 py-1">
-          <div className="flex flex-col items-center gap-px">
-            {agentActions.map(action => (
-              <StripButton
-                icon={<Codicon name={action.icon} size="1rem" />}
-                key={action.id}
-                label={action.label}
-                onClick={action.onClick}
-              />
-            ))}
-          </div>
+      {/*
+        底栏＝**一个容器**（用户 12-03：底栏要统一，与展开态同一条线、同一套内边距）：
+        本 Agent 那两个入口 ＋ 状态那几枚都在这一块里，收起前后不再各画一条 `border-t`。
+      */}
+      {agentActions.length > 0 || footerItems.length > 0 ? (
+        <div className="w-full shrink-0 border-t border-(--ui-stroke-tertiary) px-1.5 py-1">
+          {agentActions.length > 0 ? (
+            <div className="flex flex-col items-center gap-px">
+              {agentActions.map(action => (
+                <StripButton
+                  icon={<Codicon name={action.icon} size="1rem" />}
+                  key={action.id}
+                  label={action.label}
+                  onClick={action.onClick}
+                />
+              ))}
+            </div>
+          ) : null}
+          <StatusbarControls dock inline items={footerItems} />
         </div>
       ) : null}
-
-      <div className="w-full shrink-0 border-t border-(--ui-stroke-tertiary) px-1.5 py-1">
-        <StatusbarControls dock inline items={footerItems} />
-      </div>
     </div>
   )
 }

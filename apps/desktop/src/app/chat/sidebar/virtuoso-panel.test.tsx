@@ -63,7 +63,7 @@ describe('useAgentVirtuosos', () => {
     expect(api).toHaveBeenCalledWith(expect.objectContaining({ path: '/api/agents/Sindri/virtuosos' }))
   })
 
-  it('每 3.5 秒重读一次：L2 刚派出去的那一条会自己冒出来', async () => {
+  it('每 3.5 秒重读一次：首席刚派出去的那一条会自己冒出来', async () => {
     vi.useFakeTimers()
 
     try {

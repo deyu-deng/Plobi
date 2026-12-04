@@ -3,9 +3,9 @@ import { useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import {
-  RightRailWorkbench,
-  type RightRailTabId,
   type RightRailTabDef,
+  type RightRailTabId,
+  RightRailWorkbench,
   type RightRailWorkbenchLabels
 } from './right-rail'
 
@@ -41,11 +41,13 @@ function Host({ initialTabs = [files, agenda] }: { initialTabs?: RightRailTabDef
       onTabChange={setActive}
       onTabClose={tab => {
         setTabs(current => current.filter(item => item.id !== tab))
-        if (active === tab) setActive(null)
+
+        if (active === tab) {setActive(null)}
       }}
       onTabOpen={tab => {
         const def = [files, agenda, review].find(item => item.id === tab)
-        if (def && !tabs.some(item => item.id === tab)) setTabs(current => [...current, def])
+
+        if (def && !tabs.some(item => item.id === tab)) {setTabs(current => [...current, def])}
         setActive(tab)
       }}
       tabs={tabs}
@@ -156,4 +158,53 @@ describe('RightRailWorkbench', () => {
     expect(onOpen).toHaveBeenCalledWith('agenda')
   })
 
+  it('keeps a non-deferred tab mounted while it is switched away（宿主那几枚照老路走）', () => {
+    // 不传 `mountOnlyWhenActive` ⇒ 每枚页签的内容都一直挂着、只靠 `hidden` 藏起来。
+    // 这是 P1 之前的行为，**不能**被插件页签的策略带偏。
+    render(<Host />)
+
+    expect(screen.getByTestId('files-body')).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Agenda' }))
+
+    expect(screen.getByTestId('right-rail-panel-files').hidden).toBe(true)
+    expect(screen.getByTestId('files-body')).toBeTruthy()
+  })
+
+  it('mounts a deferred tab only while it is the active one（插件页签打开才实例化、切走即销毁）', () => {
+    const pluginTab: RightRailTabDef = { icon: 'plug', id: 'plobi-hello', title: 'Hello plugin' }
+
+    function DeferredHost() {
+      const [active, setActive] = useState<null | RightRailTabId>('files')
+
+      return (
+        <RightRailWorkbench
+          activeTab={active}
+          availableTabs={[]}
+          contents={{
+            files: <div data-testid="files-body">files</div>,
+            'plobi-hello': <div data-testid="hello-body">hello</div>
+          }}
+          labels={labels}
+          mountOnlyWhenActive={['plobi-hello']}
+          onTabChange={setActive}
+          onTabClose={vi.fn()}
+          onTabOpen={vi.fn()}
+          tabs={[files, pluginTab]}
+        />
+      )
+    }
+
+    render(<DeferredHost />)
+
+    // 没打开过 ⇒ 根本没挂（不是挂着再藏起来）。
+    expect(screen.queryByTestId('hello-body')).toBeNull()
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Hello plugin' }))
+    expect(screen.getByTestId('hello-body')).toBeTruthy()
+
+    // 切走 ⇒ 真的卸载。
+    fireEvent.click(screen.getByRole('tab', { name: 'Workspace files' }))
+    expect(screen.queryByTestId('hello-body')).toBeNull()
+  })
 })

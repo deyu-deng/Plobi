@@ -291,7 +291,7 @@ describe('收起态：中段开关与外包两枚浮窗（用户 11-01）', () =
     )
   })
 
-  it('Capabilities / Artifacts 在底栏上方单独一块——收起前后不跳位置', () => {
+  it('底栏是一个容器：本 Agent 入口与状态那几枚同一块、只有一条分界线', () => {
     const { container } = renderStrip(undefined, {
       agentActions: [
         { icon: 'extensions', id: 'capabilities', label: '能力', onClick: vi.fn() },
@@ -301,11 +301,17 @@ describe('收起态：中段开关与外包两枚浮窗（用户 11-01）', () =
 
     const blocks = Array.from(container.querySelectorAll('[data-slot="sidebar-strip"] > div'))
 
-    // 三块自上而下：可滚动的图标区 / 本 Agent 的入口 / 底部收敛区。
-    expect(blocks).toHaveLength(3)
+    // 两块自上而下：可滚动的图标区 / 底栏（用户 12-03：底栏统一，不再各画一条线）。
+    expect(blocks).toHaveLength(2)
     expect(blocks[0]?.getAttribute('data-stub')).toBeNull()
-    expect(blocks[1]?.textContent).toBe('')
-    expect(blocks[1]?.querySelectorAll('button')).toHaveLength(2)
-    expect(blocks[2]?.querySelector('[data-stub="statusbar"]')).not.toBeNull()
+
+    const footer = blocks[1]
+
+    expect(footer?.className).toContain('border-t')
+    expect(footer?.querySelector('[data-stub="statusbar"]')).not.toBeNull()
+    expect(footer?.querySelectorAll('button')).toHaveLength(2)
+
+    // 一条分界线：整根收起条上只有底栏这一处 border-t。
+    expect(container.querySelectorAll('[data-slot="sidebar-strip"] .border-t')).toHaveLength(1)
   })
 })

@@ -149,7 +149,7 @@ describe('外部会话（并进外包那一格）', () => {
     })
   })
 
-  it('开着这一格时每 5 秒重读：L2 在聊天里标完，左栏自己收窄', async () => {
+  it('开着这一格时每 5 秒重读：首席在聊天里标完，左栏自己收窄', async () => {
     vi.useFakeTimers()
 
     try {
@@ -180,7 +180,7 @@ describe('外部会话（并进外包那一格）', () => {
     expect(screen.queryByRole('button', { name: /Qoder/ })).toBeNull()
   })
 
-  it('L2 标过无关的不出现；还没判断的默认看得见（整行压暗一档），眼睛能收起来', async () => {
+  it('首席标过无关的不出现；还没判断的默认看得见（整行压暗一档），眼睛能收起来', async () => {
     api.mockImplementation(({ path }: { path: string }) => {
       if (path.endsWith('/external-sessions')) {
         return Promise.resolve({ ok: true, data: { projects: [], reason: '', sessions: [

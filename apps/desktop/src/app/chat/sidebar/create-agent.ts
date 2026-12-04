@@ -64,7 +64,7 @@ export function isValidEnglishName(englishName: string): boolean {
 }
 
 /**
- * Build the POST /api/agents body for a human-created L2 agent (裁定 18).
+ * Build the POST /api/agents body for a human-created principal agent (裁定 18).
  * `category` is forwarded so the registry can group it under R-012.
  *
  * WP-STUDIO (裁定 36.1): `projectPath` is the folder the agent works in. It is

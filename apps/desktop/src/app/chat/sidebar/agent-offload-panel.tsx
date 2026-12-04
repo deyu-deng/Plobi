@@ -26,7 +26,7 @@ import { VendorBrandBlock } from './offload-vendor-icon'
 import { TicketBadge } from './ticket-badge'
 
 /**
- * 点进一个 L2 时，左栏中段可以切到这一格：**这一摊的活派给了谁**。
+ * 点进一个首席时，左栏中段可以切到这一格：**这一摊的活派给了谁**。
  *
  * 11-01 第二次改形（用户三张图定点）：
  *

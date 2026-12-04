@@ -27,7 +27,7 @@ import { AgentEditDialog } from './agent-edit-dialog'
  *      这个 Agent）；
  *   ② 进工作台 ——复用行上已有的 `onNavigateAgent`（左栏点一下就是同一件事；
  *      菜单里再给一格是给习惯用菜单的人）；
- *   ③ 归档 ——接既有那个 dissolve 端点。**L1 秘书由端点自己回 400**：面上要
+ *   ③ 归档 ——接既有那个 dissolve 端点。**指挥秘书由端点自己回 400**：面上要
  *      看得见那句拒话，不许在菜单里静默禁用它。
  *
  * 这一格只放**这个 Agent 自己**的事。profile 那个概念已退役（裁定 180 之后
@@ -64,7 +64,7 @@ export function AgentActionsMenu({ agent, onNavigate }: AgentActionsMenuProps) {
       setConfirmOpen(false)
       notify({ message: t.console.agentMenuArchived })
     } catch (cause) {
-      // 端点自己回的那句拒话（L1 秘书不许归档等）要原样到用户眼前——不许
+      // 端点自己回的那句拒话（指挥秘书不许归档等）要原样到用户眼前——不许
       // 换成一句笼统的「失败」。
       notifyError(cause, t.console.agentMenuArchiveFailed)
     } finally {

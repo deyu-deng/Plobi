@@ -52,7 +52,7 @@ function decide(id: string, action: 'activate' | 'revoke', reason?: string): Pro
     })
 }
 
-/** L3 行内那一枚：状态图标 + 票号尾码；点开看固化授权，active 票可撤销。 */
+/** 客席行内那一枚：状态图标 + 票号尾码；点开看固化授权，active 票可撤销。 */
 export function TicketBadge({ status, ticketId }: { status?: string, ticketId?: string }) {
   const { t } = useI18n()
   const [open, setOpen] = useState(false)

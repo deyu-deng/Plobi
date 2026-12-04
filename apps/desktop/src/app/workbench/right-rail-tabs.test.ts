@@ -157,14 +157,14 @@ describe('档案入口：对话界面右上角那一枚图标', () => {
   it('档案跟着 Agent 走，不跟着会话走', () => {
     const src = read('desktop-controller.tsx')
     // Plobi 没有「会话」这个概念，一个 Agent 就是一张嘴，一个 Agent 的多轮对话
-    // 共用同一份档案 ⇒ 键必须是 Agent id。L1 那一格给哨兵 `'l1'`（总秘书），
+    // 共用同一份档案 ⇒ 键必须是 Agent id。指挥那一格给哨兵 `'l1'`（总秘书），
     // 后端把它翻译成名册里 `role=conductor` 那一行（名册是唯一真源）。
     expect(src).toMatch(/chatScope\??\.kind === 'agent' \? chatScope\.id : 'l1'/)
   })
 
   it('入口在每个作用域都出现 —— 不许按作用域把它藏起来', () => {
     const src = read('shell/chat-top-bar.tsx')
-    // L1 那一屏也是主界面本体，它同样有一格档案；秘书没有档案 ≠ 秘书这一屏
+    // 指挥那一屏也是主界面本体，它同样有一格档案；秘书没有档案 ≠ 秘书这一屏
     // 不许有入口。
     expect(src).not.toMatch(/scope\.kind === 'agent' &&/)
     expect(src).not.toMatch(/scope\.kind !== 'l1'/)
@@ -244,7 +244,7 @@ describe('只有两张卡：预览轨的实现删掉了，笔记落工作区卡�
     expect(channel).toContain('export function requestWorkbenchFileOpen')
     expect(channel).toContain('$workbenchFileOpenRequest')
 
-    // 落页签那一侧在 desktop-controller 里，且认得出当前是 L1 还是 L2 那条腿。
+    // 落页签那一侧在 desktop-controller 里，且认得出当前是指挥还是首席那条腿。
     // 它订阅的是那条通道的原子（`$workbenchFileOpenRequest`），所以这里认原子名，
     // 不认调用方的函数名。
     expect(read('desktop-controller.tsx')).toContain('$workbenchFileOpenRequest')

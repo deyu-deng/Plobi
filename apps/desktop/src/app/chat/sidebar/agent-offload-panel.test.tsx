@@ -131,7 +131,7 @@ describe('AgentOffloadPanel', () => {
     expect(screen.getByText(/今天花了 \$0\.42/)).toBeTruthy()
   })
 
-  it('开着这一格时它会自己重读：L2 刚外包完，不用重新点进来', async () => {
+  it('开着这一格时它会自己重读：首席刚外包完，不用重新点进来', async () => {
     vi.useFakeTimers()
 
     try {

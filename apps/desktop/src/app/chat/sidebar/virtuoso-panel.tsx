@@ -10,7 +10,7 @@ import type { VirtuosoRun, VirtuosoRunsData } from './virtuoso-runs'
 import { TicketBadge } from './ticket-badge'
 
 /**
- * L2 派出去的临时专家（WP-L3-EXPERTS，用户 10-28 口径）。
+ * 首席派出去的临时专家（WP-客席-EXPERTS，用户 10-28 口径）。
  *
  * 11-01 起它不再是「一整格面板 + 点开弹窗」，而是「专家」那枚抽屉里的**角色名册**：
  * 四类角色（文件 / 浏览器 / 软件 / 电脑）各占一行，**这里不放会话流水**

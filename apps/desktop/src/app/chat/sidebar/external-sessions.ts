@@ -12,7 +12,7 @@ export type ExternalSession = {
   id: string
   pinned?: boolean
   project: string
-  /** `true` 相关 / `null` 待判断 / `false` L2 标过无关（面板不显示）。 */
+  /** `true` 相关 / `null` 待判断 / `false` 首席标过无关（面板不显示）。 */
   related: boolean | null
   related_source: 'l2' | 'path' | 'title' | 'unknown' | string
   sendable: boolean
@@ -126,7 +126,7 @@ export type VendorGroup = { sessions: ExternalSession[], vendor: string }
 /**
  * 按软件分组；组内新的在前，组间按固定顺序（不跟着条数跳）。
  *
- * 外包那一格把「L2 自己派出去的」和「你在那家软件里的会话」并进同一张表（用户 11-01：
+ * 外包那一格把「首席自己派出去的」和「你在那家软件里的会话」并进同一张表（用户 11-01：
  * 两者平等），所以这个顺序表也归它用——两处排序必须同一份，否则合并后行会跳。
  */
 export const VENDOR_ORDER = [
@@ -220,7 +220,7 @@ export function deleteExternalSession(
 /**
  * 人工判一条会话跟这个 Agent 有没有关系（用户 11-04）。
  *
- * 目录相同的后端已经自动算有关，剩下停在「未判」的由 L2 读标题判；
+ * 目录相同的后端已经自动算有关，剩下停在「未判」的由首席读标题判；
  * 这一条是给人直接改的——左栏那一行上的勾/叉走这里。
  */
 export function markExternalSession(
