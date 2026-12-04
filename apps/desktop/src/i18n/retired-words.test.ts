@@ -10,7 +10,7 @@ import { zhHant } from './zh-hant'
 //   · 「分身」——他们全是与总秘书同级、可点可问的智能体；
 //   · profile / 配置文件 / 配置档案 / 設定檔 / プロファイル——作为**称呼**已经没有了，
 //     名册里那一行才是身份。
-//   · `L1` / `L2` / `L3`——内部代号，屏上不许出现（2026-11-15 起）。四个角色现在各有
+//   · `指挥` / `首席` / `客席`——内部代号，屏上不许出现（2026-11-15 起）。四个角色现在各有
 //     一个词：指挥 / 首席 / 名手 / 客席（Conductor / Principal / Virtuoso / Guest），
 //     真源见 `Docs/reference/glossary.md`；历史文档不追改，读到旧代号按那张表映射。
 //   · `Steward` / `Foreman` / 总管 / 主管——同日退役的上一版角色名（那一版被否的理由是
@@ -66,7 +66,7 @@ function strings(node: unknown, path = ''): Array<[string, string]> {
 }
 
 describe('四语目录里不许留着已退役的称呼', () => {
-  it.each(CATALOGS)('%s：没有「分身」、没有把 profile 当称呼的句子、也没有 L1/L2/L3 代号', (_name, catalog) => {
+  it.each(CATALOGS)('%s：没有「分身」、没有把 profile 当称呼的句子、也没有指挥/首席/客席代号', (_name, catalog) => {
     const hits = strings(catalog)
       .filter(
         ([path, value]) =>
@@ -82,8 +82,8 @@ describe('四语目录里不许留着已退役的称呼', () => {
     const planted = {
       appearance: { note: (name: string) => `${name} 配置文件保留各自的主题` },
       console: { line: '这个分身不归你管' },
-      roster: { hint: 'L2 派工时指定这个角色' },
-      virtuoso: { tag: 'Follow the L1' },
+      roster: { hint: '首席派工时指定这个角色' },
+      virtuoso: { tag: 'Follow the conductor' },
       retired: { follow: '跟随主管', title: 'Steward Console', hand: 'the Foreman hands out work' },
       // 繁体里的「檔案總管」是文件管理器那只真的窗口，不是角色名 ⇒ 必须不被抓到。
       explorer: { open: '在檔案總管中顯示' },

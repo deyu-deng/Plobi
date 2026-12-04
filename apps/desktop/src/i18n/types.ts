@@ -326,17 +326,57 @@ export interface Translations {
       offload: string
       capabilities: string
       plugins: string
-      /** 十章章名（裁定 241：单概念、不带「与」，凭证章叫 Provider）。 */
+      /** 十五章章名（规格 `settings-taxonomy.md` v2.0：单概念、不带「与」）。 */
       chapterAppearance: string
-      chapterNotifications: string
-      chapterConversation: string
-      chapterProvider: string
-      chapterMemory: string
-      chapterDispatch: string
-      chapterExtensions: string
-      chapterVoice: string
+      chapterAbout: string
+      chapterAgents: string
+      chapterAutomation: string
+      chapterBrowser: string
+      chapterConnections: string
       chapterData: string
-      chapterAdvanced: string
+      chapterDisplay: string
+      chapterExtensions: string
+      chapterMemory: string
+      chapterModel: string
+      chapterPermission: string
+      chapterPlugins: string
+      pluginMarket: string
+      chapterRuntime: string
+      chapterSound: string
+      /** 章内一层子 tab 的名字（规格 §3：不进路由，只换这一组条目）。 */
+      tabAppearanceEcho: string
+      tabAppearanceGuide: string
+      tabAppearanceTheme: string
+      tabAutomationCron: string
+      tabAutomationCurator: string
+      tabAutomationKanban: string
+      tabBrowserEngine: string
+      tabBrowserSession: string
+      tabConnectionsGateway: string
+      tabConnectionsLsp: string
+      tabConnectionsCollectors: string
+      tabConnectionsNetwork: string
+      tabConnectionsPanels: string
+      tabDisplayMessages: string
+      tabDisplayReasoning: string
+      tabDisplayStreaming: string
+      tabDisplayTools: string
+      tabExtensionsGoals: string
+      tabExtensionsSkills: string
+      tabExtensionsWeb: string
+      tabModelAuxiliary: string
+      tabModelBehavior: string
+      tabModelBudget: string
+      tabModelValidation: string
+      tabPermissionApprovals: string
+      tabPermissionFences: string
+      tabPermissionOutput: string
+      tabPermissionSecurity: string
+      tabPluginsInstalled: string
+      tabPluginsMarket: string
+      tabRuntimeContainer: string
+      tabRuntimeImage: string
+      tabRuntimeTerminal: string
     }
     /** 设置屏里**「插件」那一段**（深档机制第四刀）：已装插件要什么能力。 */
     plugins: {
@@ -349,6 +389,60 @@ export interface Translations {
       emptyTitle: string
       failed: string
       loading: string
+      /** 分区标题：宿主自带的插件。 */
+      installedSection: string
+      /** 分区标题：给 Plobi 加能力或接服务的插件（backend／platform）。 */
+      integrationsSection: string
+      /** 分区标题：模型供应商（与「模型供应商」设置页共用同一批接入）。 */
+      providersSection: string
+      /** 分区标题：还在试的插件（声明 `experimental: true`）。 */
+      experimentalSection: string
+      /** 行末那枚蓝标。 */
+      experimentalBadge: string
+      /** 区标题上那句说明（这一行是给谁看的）。 */
+      installedSectionNote: string
+      integrationsSectionNote: string
+      /** 说清「这里与『模型供应商』设置页是同一批接入」。 */
+      providersSectionNote: string
+      /** 折叠着时卡里那一句（默认折起来不占屏）。 */
+      providersCollapsed: string
+      expandGroup: string
+      collapseGroup: string
+      /** 卡片里那颗「打开它的设置」（插件自己声明了设置段才画）。 */
+      openSettings: string
+      experimentalSectionNote: string
+      /** 组标题上的数量那一截（`内置插件（10 个）`）。 */
+      groupCount: (count: number) => string
+      /** 「市场」那一格。 */
+      marketTitle: string
+      marketNote: string
+      /** 顶部两个动作。 */
+      addPlugin: string
+      addFromThirdParty: string
+      addFromThirdPartyNote: string
+      addFromAgent: string
+      addFromAgentNote: string
+      refresh: string
+      /** 添加插件那个面板：安装第三方那一路。 */
+      install: string
+      installPlaceholder: string
+      installDone: string
+      installFailed: string
+      /** 让 Agent 创建那一路：给一句可改的提示词，复制走。 */
+      createPrompt: string
+      copied: string
+      /** 行末那几枚提示与兜底文案。 */
+      authNeeded: string
+      noCapabilities: string
+      /** 卡片里「这个插件往工作区放的那几格页签」那一行小标题。 */
+      workspaceTabs: string
+      saveFailed: string
+      /** 开关那一行的悬停说明与状态词。 */
+      toggleHint: string
+      enabled: string
+      disabled: string
+      /** 插件来源（`source` 字段）在人话里的叫法。 */
+      sourceLabels: Record<string, string>
       /** 每项能力**屏上叫什么**（键＝能力名）。 */
       capabilityNames: Record<string, string>
       /** 每项能力**一句话说明**（键＝能力名）。 */
@@ -1921,7 +2015,7 @@ export interface Translations {
      */
     conversationBack: string
     conversationActions: string
-    /** 点进一个 L2 时左栏那一格：它把活外包给了谁（WP-L2-OUTSOURCE-ENTRY ③）。 */
+    /** 点进一个 首席 时左栏那一格：它把活外包给了谁（WP-L2-OUTSOURCE-ENTRY ③）。 */
     offloadsTitle: string
     offloadsLoading: string
     offloadsEmpty: string
@@ -2050,9 +2144,9 @@ export interface Translations {
     newAgentAppearanceClear: string
     chiefSecretary: string
     backToSecretary: string
-    /** R-015: the single persistent L1 main-thread session, pinned above the lists. */
+    /** R-015: the single persistent conductor main-thread session, pinned above the lists. */
     mainlineSession: string
-    /** R-015: drawer for manually-created bypass (non-mainline) L1 sessions. */
+    /** R-015: drawer for manually-created bypass (non-mainline) 指挥 sessions. */
     bypassSessions: string
     collapseRail: string
     expandRail: string
@@ -2110,7 +2204,7 @@ export interface Translations {
       truncated: (n: number) => string
       unknownBelongs: (names: string) => string
     },
-    /** U4 S2 L2 workbench (route /agent/:id, spec §6). */
+    /** U4 S2 首席 workbench (route /agent/:id, spec §6). */
     supervisor: {
       title: string
       loading: string
@@ -2277,25 +2371,13 @@ export interface Translations {
 
   sidebar: {
     nav: Record<string, string>
-    searchAria: string
     searchPlaceholder: string
-    clearSearch: string
     noMatch: (query: string) => string
     results: string
     pinned: string
     sessions: string
     cronJobs: string
-    groupAriaGrouped: string
-    groupAriaUngrouped: string
-    showProjects: string
-    showSessions: string
-    groupTitleGrouped: string
-    groupTitleUngrouped: string
-    allPinned: string
-    shiftClickHint: string
-    noWorkspace: string
     noProject: string
-    projectEmpty: string
     noSessions: string
     projects: {
       sectionLabel: string
@@ -3464,6 +3546,17 @@ export interface Translations {
       newTabBody: string
       loadFailed: string
       invalidUrl: string
+    }
+    /** 插件自带界面（`plugin:<目录>` 那个 iframe）的载入态与兜底提示。 */
+    pluginFrame: {
+      loading: string
+      failedTitle: string
+      failedBody: string
+      retry: string
+      /** 退避重试用尽后的那一句（替代 `failedBody`，说明试了几次）。 */
+      retryExhaustedBody: string
+      /** 被"常驻上限"卸载时的那一句（不是错误，点一下能重新载入）。 */
+      suspendedBody: string
     }
     office: {
       loading: string
