@@ -52,7 +52,7 @@ import {
   readCurrent,
   resolveUpdatedBuild
 } from './magpie-channel'
-import { ensureMagpieSidecar, magpieEnv, restartMagpieSidecar, stopMagpieSidecar } from './magpie-sidecar'
+import { ensureMagpieSidecar, magpieEnv, restartMagpieSidecar, startMagpieWatchdog, stopMagpieSidecar, stopMagpieWatchdog } from './magpie-sidecar'
 import {
   buildHiddenHandoffLauncher,
   buildWindowsRestartHandoff,
@@ -10704,6 +10704,12 @@ async function startBezelGateway(
   // its provider list and its model catalogue, so it has to be up before we ask
   // it anything — and the gateway must talk to the same copy we start.
   const magpie = await ensureMagpieSidecar(PLOBI_HOME)
+  // Starting it once was the whole story until now: the cached `running` answer
+  // meant a magpie that died an hour later was never replaced, and the gateway
+  // kept pointing at a port with nothing behind it (`the local gateway is
+  // unreachable`). The watchdog is what makes "the sidecar is up" a state we
+  // keep, not a fact we assumed at boot.
+  startMagpieWatchdog(PLOBI_HOME)
   const env = { ...magpieEnv(PLOBI_HOME, magpie.port), PLOBI_HOME, ...resolveSystemProxyEnv(), BEZEL_CONFIG: configPath, PYTHONUNBUFFERED: '1', ...(token ? { ANTIGRAVITY_REFRESH_TOKEN: token } : {}), ...(magpie.binary ? { PLOBI_MAGPIE_BINARY: magpie.binary } : {}), ...extraEnv }
   const baseUrl = `http://127.0.0.1:${opts.port}/v1`
 
@@ -13610,6 +13616,9 @@ app.on('before-quit', () => {
   }
 
   // magpie is the vendor layer behind the quota legs: it goes down with us.
+  // The watchdog goes first — a restart it had in flight would otherwise spawn
+  // the gateway again on the way out.
+  stopMagpieWatchdog()
   stopMagpieSidecar()
 })
 

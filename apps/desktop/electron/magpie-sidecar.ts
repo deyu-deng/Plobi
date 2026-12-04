@@ -90,6 +90,34 @@ let running: MagpieSidecar | null = null
  */
 let fallingBack = false
 
+/**
+ * How often the watchdog asks the gateway whether it is still alive.
+ *
+ * 15 s is a compromise: often enough that a dead gateway is replaced before the
+ * user's next message, rare enough that the probe (one loopback request, 1.2 s
+ * timeout at worst) is invisible next to magpie's own plugin traffic.
+ */
+const MAGPIE_WATCHDOG_INTERVAL_MS = 15_000
+
+/** Unanswered probes in a row before a restart. See `startMagpieWatchdog`. */
+const MAGPIE_WATCHDOG_MISSES = 2
+
+/** Cap for the retry backoff: 15 s → 30 s → 1 min → … → 5 min, never beyond. */
+const MAGPIE_WATCHDOG_MAX_BACKOFF_MS = 5 * 60_000
+
+/** The home this watchdog watches, or null when it is not running. */
+let watchdogHome: string | null = null
+let watchdogTimer: ReturnType<typeof setTimeout> | null = null
+let watchdogMisses = 0
+let watchdogFailures = 0
+
+/**
+ * Stop/start operations in flight. The watchdog reads it to stand down while the
+ * app is already restarting the gateway on its own (an import, an update, a
+ * rollback) instead of racing a second one into the same port.
+ */
+let restarting = 0
+
 /** its data directory: `$XDG_CONFIG_HOME/magpie` with XDG pinned to PLOBI_HOME. */
 export function magpieDataDir(plobiHome: string): string {
   return path.join(plobiHome, 'magpie')
@@ -716,13 +744,147 @@ export function magpieRuntimeInfo(plobiHome: string): { dataDir: string; setting
  * providers, which looks exactly like a failed import.
  */
 export async function restartMagpieSidecar(plobiHome: string): Promise<MagpieSidecar> {
-  // Waiting for the *port*, not for a fixed 900 ms. `taskkill` is asynchronous:
-  // starting the replacement into a socket that is still closing made the new
-  // child lose the bind and report a conflict that was never there — the new
-  // build then "started" and never served (2026-11-20).
-  await stopMagpieSidecarAndWait(plobiHome)
-  running = null
-  return ensureMagpieSidecar(plobiHome)
+  // Counted, so the watchdog can tell "the app is already restarting it" (an
+  // import, an update, a rollback) from "it died and nobody noticed" and stand
+  // down instead of racing a second stop/start into the same port.
+  restarting += 1
+  try {
+    // Waiting for the *port*, not for a fixed 900 ms. `taskkill` is asynchronous:
+    // starting the replacement into a socket that is still closing made the new
+    // child lose the bind and report a conflict that was never there — the new
+    // build then "started" and never served (2026-11-20).
+    await stopMagpieSidecarAndWait(plobiHome)
+    running = null
+    return await ensureMagpieSidecar(plobiHome)
+  } finally {
+    restarting -= 1
+  }
+}
+
+/**
+ * Keep the gateway alive *after* boot.
+ *
+ * `ensureMagpieSidecar` is a boot-time question. It caches its answer in
+ * `running`, and every later caller short-circuits on `if (running) return
+ * running` — which is right for "who owns the start" and wrong for "is it still
+ * there". On 2026-12-02 the magpie process died at 10:13 and nothing noticed: the
+ * gateway kept being handed a port nobody listened on, `runtime/magpie-sidecar.json`
+ * kept naming the dead pid, and the first sign of trouble was a chat coming back
+ * `magpie: the local gateway is unreachable` hours later.
+ *
+ * So this asks the same question `ensureMagpieSidecar` asks (`GET /api/hello`),
+ * on a timer, and restarts when it stops being answered. Three guards, because a
+ * watchdog that restarts too eagerly is its own outage:
+ *
+ * - **Two consecutive misses before acting.** One unanswered probe is a busy
+ *   machine or a slow plugin load, not a dead gateway; a pid that is gone is
+ *   proof and acts on the first miss.
+ * - **Exponential backoff on repeated failure.** A build that cannot serve must
+ *   not be respawned every interval for the rest of the session — each retry
+ *   costs a stop, a spawn and 8 seconds of probing.
+ * - **It never invents a binary.** The restart goes through
+ *   `restartMagpieSidecar`, so a dead gateway is replaced by the same
+ *   package/download/fallback path an update uses; when the package carries no
+ *   binary or the last start already said why it cannot serve, the watchdog
+ *   stays quiet and leaves the retry to the caller.
+ */
+export function startMagpieWatchdog(plobiHome: string): void {
+  // Idempotent on the *home*, not on the timer: a tick nulls the timer while it
+  // awaits a probe, and treating that as "not running" would let a second call
+  // schedule a parallel loop against the same gateway.
+  if (watchdogHome === plobiHome) {return}
+
+  stopMagpieWatchdog()
+  watchdogHome = plobiHome
+  watchdogMisses = 0
+  watchdogFailures = 0
+  scheduleWatchdog(plobiHome, MAGPIE_WATCHDOG_INTERVAL_MS)
+}
+
+/** Stop probing. Called with the sidecar itself, on quit and on a hand-off. */
+export function stopMagpieWatchdog(): void {
+  if (watchdogTimer) {
+    clearTimeout(watchdogTimer)
+    watchdogTimer = null
+  }
+
+  watchdogHome = null
+  watchdogMisses = 0
+  watchdogFailures = 0
+}
+
+function scheduleWatchdog(plobiHome: string, delayMs: number): void {
+  if (watchdogHome !== plobiHome) {return}
+
+  watchdogTimer = setTimeout(() => {
+    void watchdogTick(plobiHome)
+  }, delayMs)
+  // Never a reason for the process to stay alive: the app decides when it exits.
+  watchdogTimer.unref?.()
+}
+
+async function watchdogTick(plobiHome: string): Promise<void> {
+  watchdogTimer = null
+  if (watchdogHome !== plobiHome) {return}
+
+  const sidecar = running
+  // Nothing of ours to watch: no binary in this package, or a start that already
+  // failed with a reason on the card. `ensureMagpieSidecar` is the caller's
+  // retry; respawning a binary that cannot serve only fills the log.
+  if (!sidecar || !sidecar.started || !sidecar.port) {
+    scheduleWatchdog(plobiHome, MAGPIE_WATCHDOG_INTERVAL_MS)
+    return
+  }
+
+  if (restarting > 0) {
+    scheduleWatchdog(plobiHome, MAGPIE_WATCHDOG_INTERVAL_MS)
+    return
+  }
+
+  const port = sidecar.port
+  if (await magpieAnswersOn(port)) {
+    watchdogMisses = 0
+    watchdogFailures = 0
+    scheduleWatchdog(plobiHome, MAGPIE_WATCHDOG_INTERVAL_MS)
+    return
+  }
+
+  const pidGone = Boolean(sidecar.pid) && !pidAlive(sidecar.pid as number)
+  watchdogMisses += 1
+  if (!pidGone && watchdogMisses < MAGPIE_WATCHDOG_MISSES) {
+    scheduleWatchdog(plobiHome, MAGPIE_WATCHDOG_INTERVAL_MS)
+    return
+  }
+
+  logLine(
+    plobiHome,
+    `magpie: gateway on ${port} stopped answering (${pidGone ? 'pid is gone' : `${watchdogMisses} unanswered probes`}) — restarting it`
+  )
+  watchdogMisses = 0
+  restarting += 1
+  try {
+    const revived = await restartMagpieSidecar(plobiHome)
+    if (revived.started && revived.port && (await magpieAnswersOn(revived.port))) {
+      watchdogFailures = 0
+      logLine(plobiHome, `magpie: back on ${revived.port} after a watchdog restart`)
+    } else {
+      watchdogFailures += 1
+      logLine(plobiHome, `magpie: watchdog restart did not bring a gateway back (${revived.reason ?? 'no answer'})`)
+    }
+  } catch (err) {
+    watchdogFailures += 1
+    logLine(plobiHome, `magpie: watchdog restart threw: ${String(err)}`)
+  } finally {
+    restarting -= 1
+  }
+
+  scheduleWatchdog(plobiHome, watchdogFailures ? watchdogBackoff(watchdogFailures) : MAGPIE_WATCHDOG_INTERVAL_MS)
+}
+
+function watchdogBackoff(failures: number): number {
+  const factor = 2 ** Math.max(0, failures - 1)
+
+  return Math.min(MAGPIE_WATCHDOG_INTERVAL_MS * factor, MAGPIE_WATCHDOG_MAX_BACKOFF_MS)
 }
 
 /** Every pid we have a claim on: the child, the one we adopted, the recorded one. */
