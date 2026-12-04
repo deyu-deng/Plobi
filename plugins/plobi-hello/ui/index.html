@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>你好插件</title>
+    <!--
+      P1 试点插件的整个界面：一行文字 + 一个计数按钮。
+
+      为什么就这么点东西：这一版要证的只有三件事 ——
+        1. `plobi-plugin://plobi-hello/index.html` 这个协议真的把文件送到了 iframe 里
+           （画面上出现了这行字 ⇒ 加载成功）；
+        2. 宿主那层 `PluginFrame` 真的把它当界面渲染（而不是一块空白）；
+        3. iframe 里的脚本能跑、能收点击（计数会涨 ⇒ sandbox 的 allow-scripts 够用）。
+
+      几条硬约束（改这个文件的人请注意）：
+        - **单文件、零外部依赖**：iframe 是 `sandbox="allow-scripts"`（没有
+          `allow-same-origin`），它自己是个不透明源，向 `plobi-plugin://` 再取
+          任何别的资源都算跨源 ⇒ 只放行得通。样式、脚本一律内联。
+        - **配色跟着宿主主题走**：`color-scheme` + `prefers-color-scheme` 两句话搞定，
+          不引宿主的 CSS 变量（那是宿主的东西，插件看不到）。
+        - **别在这里读 `localStorage`**：不透明源下它直接抛错。插件要存东西是 P2 能力桥
+          （`storage.get` / `storage.set`）的事，不是 iframe 自己的事。
+    -->
+    <style>
+      :root {
+        color-scheme: light dark;
+      }
+
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+      }
+
+      body {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 16px;
+        box-sizing: border-box;
+        font: 13px/1.5 system-ui, -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+        color: #1f2328;
+        background: #ffffff;
+      }
+
+      @media (prefers-color-scheme: dark) {
+        body {
+          color: #e6e6e6;
+          background: #1f1f1f;
+        }
+
+        button {
+          color: #e6e6e6;
+          background: #2d2d2d;
+          border-color: #3d3d3d;
+        }
+      }
+
+      p {
+        margin: 0;
+      }
+
+      button {
+        font: inherit;
+        padding: 4px 10px;
+        border: 1px solid #d0d7de;
+        border-radius: 6px;
+        background: #f6f8fa;
+        cursor: pointer;
+      }
+
+      button:active {
+        transform: translateY(1px);
+      }
+
+      #count {
+        font-variant-numeric: tabular-nums;
+      }
+    </style>
+  </head>
+  <body>
+    <p>你好，这是 plobi-hello 的界面，从 ui/index.html 加载。</p>
+    <button id="bump" type="button">点了 <span id="count">0</span> 次</button>
+
+    <script>
+      // 数一下这个文件被真正执行了多少次：每次切走再切回来，宿主都会把 iframe 重挂
+      // （「打开才实例化、切走可销毁」），计数会从 0 重来 —— 那正是它该有的样子，
+      // 也顺手成了「切走真的销毁了」的一条肉眼可验的旁证。
+      let count = 0
+
+      const countNode = document.getElementById('count')
+
+      document.getElementById('bump').addEventListener('click', () => {
+        count += 1
+        countNode.textContent = String(count)
+      })
+
+      // 协议里的招呼语（`plobi:ready`）：告诉宿主「我这边脚本跑起来了」。
+      // P1 的宿主还不消费这条消息（能力桥是 P2），先按约定发出去，
+      // 免得将来接桥时才发现插件侧少了一半。
+      if (window.parent !== window) {
+        window.parent.postMessage({ type: 'plobi:ready' }, '*')
+      }
+    </script>
+  </body>
+</html>

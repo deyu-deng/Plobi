@@ -1,0 +1,17 @@
+name: plobi-hello
+version: "0.1.0"
+description: >-
+  P1 试点插件，最小可跑：往工作区多一枚页签，界面由插件自己的 ui/index.html 提供，
+  经 plobi-plugin:// 协议加载。界面里只有一行文字和一个计数按钮——它要证明的是
+  「PluginFrame 能加载、能渲染、能交互」，不是功能。
+
+  默认不启用（不在 config.yaml 的 plugins.enabled 名单里 ⇒ 状态 not enabled），
+  这枚页签不会出现在任何人的工作区里；想手动试，把它加进那个名单即可。
+author: Plobi
+slots:
+  - slot: workspace/tabs/hello
+    id: hello
+    icon: plug
+    label: 你好插件
+    order: 70
+    view: plugin:plobi-hello
