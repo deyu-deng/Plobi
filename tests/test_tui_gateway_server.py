@@ -3068,7 +3068,8 @@ def test_config_get_busy_survives_non_dict_display(monkeypatch):
         {"id": "1", "method": "config.get", "params": {"key": "busy"}}
     )
 
-    assert resp["result"]["value"] == "interrupt"
+    # 2026-12-03 改口径：缺省由 ``interrupt`` 改为 ``queue``（忙时 Enter = 排队）。
+    assert resp["result"]["value"] == "queue"
 
 
 def test_config_set_statusbar_survives_non_dict_display(tmp_path, monkeypatch):
