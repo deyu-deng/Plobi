@@ -8,6 +8,7 @@ import {
   findPluginUiRoot,
   pluginAssetCsp,
   pluginProtocolPrivileges,
+  pluginRoots,
   resolvePluginAsset
 } from './plugin-protocol'
 
@@ -135,5 +136,99 @@ describe('那个插件的界面产物在哪一格', () => {
   it('目录名里带分隔符 ⇒ 拒（不许借它跑到别处去）', () => {
     assert.equal(findPluginUiRoot([scratch], '../..'), null)
     assert.equal(findPluginUiRoot([scratch], 'a/b'), null)
+  })
+})
+
+/**
+ * 投放那一格：装机态只认 `resourcesPath/plugins`，源码态认
+ * `<PLOBI_HOME>/plugins` 与仓库根 `plugins/`（前者优先）。这几个用例都不碰 electron ⇒
+ * 纯函数在没有 electron 的环境里就能守。
+ */
+describe('插件根：装机态与源码态各认哪一格', () => {
+  it('装机态：只解析 resourcesPath/plugins', () => {
+    const roots = pluginRoots({
+      packaged: true,
+      resourcesPath: path.join(scratch, 'Plobi.app', 'Contents', 'Resources'),
+      plobiHome: path.join(scratch, 'home'),
+      repoPluginsDir: path.join(scratch, 'repo')
+    })
+
+    assert.deepEqual(roots, [path.join(scratch, 'Plobi.app', 'Contents', 'Resources', 'plugins')])
+  })
+
+  it('装机态但没有 resourcesPath ⇒ 没有根（干净地 404 → failed，不偷偷回退用户目录）', () => {
+    assert.deepEqual(
+      pluginRoots({
+        packaged: true,
+        resourcesPath: '',
+        plobiHome: path.join(scratch, 'home'),
+        repoPluginsDir: path.join(scratch, 'repo')
+      }),
+      []
+    )
+  })
+
+  it('源码态：<PLOBI_HOME>/plugins 在前，仓库根 plugins/ 在后', () => {
+    const plobiHome = path.join(scratch, 'home')
+    const repo = path.join(scratch, 'repo')
+
+    assert.deepEqual(pluginRoots({ packaged: false, plobiHome, repoPluginsDir: repo }), [
+      path.join(plobiHome, 'plugins'),
+      path.resolve(repo)
+    ])
+  })
+
+  it('同名目录：源码态用户那份赢，装机态只可能命中随包那份', () => {
+    const plobiHome = path.join(scratch, 'prio-home')
+    const repo = path.join(scratch, 'prio-repo')
+    const resources = path.join(scratch, 'prio-resources')
+
+    // 仓里那份：<repo>/same-name/ui；随包那份：<resourcesPath>/plugins/same-name/ui
+    fs.mkdirSync(path.join(repo, 'same-name', 'ui'), { recursive: true })
+    fs.mkdirSync(path.join(resources, 'plugins', 'same-name', 'ui'), { recursive: true })
+
+    const sourceRoots = pluginRoots({ packaged: false, plobiHome, repoPluginsDir: repo })
+
+    fs.mkdirSync(path.join(plobiHome, 'plugins', 'same-name', 'ui'), { recursive: true })
+
+    assert.equal(
+      findPluginUiRoot(sourceRoots, 'same-name'),
+      path.join(plobiHome, 'plugins', 'same-name', 'ui')
+    )
+
+    const packagedRoots = pluginRoots({
+      packaged: true,
+      resourcesPath: resources,
+      plobiHome,
+      repoPluginsDir: repo
+    })
+
+    assert.equal(
+      findPluginUiRoot(packagedRoots, 'same-name'),
+      path.join(resources, 'plugins', 'same-name', 'ui')
+    )
+  })
+
+  it('两个根都没命中 ⇒ null（handler 那边照旧 404 → failed）', () => {
+    const empty = fs.mkdtempSync(path.join(scratch, 'empty-'))
+
+    assert.equal(
+      findPluginUiRoot(
+        pluginRoots({
+          packaged: false,
+          plobiHome: empty,
+          repoPluginsDir: path.join(empty, 'repo')
+        }),
+        'nobody'
+      ),
+      null
+    )
+    assert.equal(
+      findPluginUiRoot(
+        pluginRoots({ packaged: true, resourcesPath: empty, plobiHome: empty, repoPluginsDir: empty }),
+        'nobody'
+      ),
+      null
+    )
   })
 })

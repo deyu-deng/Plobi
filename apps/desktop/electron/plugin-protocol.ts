@@ -142,6 +142,57 @@ export function resolvePluginAsset(
   return { filePath: realTarget, contentType }
 }
 
+/**
+ * 插件根（roots）怎么摆：**装机态与源码态是两套**，同名插件目录的优先级在这里定死。
+ *
+ * - **装机态**（``app.isPackaged`` 为真）：只有一个根 ``<resourcesPath>/plugins``。
+ *   那一份是 electron-builder 的 ``extraResources`` 从仓库根 ``plugins/`` 投进去的
+ *   （``apps/desktop/package.json`` 里 ``build/plugins -> plugins`` 一条，铺料动作在
+ *   ``scripts/collect-plugins.mjs``）。**不回退** ``$PLOBI_HOME/plugins``：装机态下
+ *   用户目录那份不由桌面端投放，回退只会让「页签能开、界面却是另一份同名插件」，
+ *   比 404 → ``failed`` 更难查；没有 ``resourcesPath`` 时返回空 ⇒ 干净地 404 → failed。
+ * - **源码态**（``npm run dev`` / 未打包）：两个根，**用户那份优先**，
+ *   ``[<PLOBI_HOME>/plugins, <仓库根>/plugins]``。理由是 ``$PLOBI_HOME/plugins`` 可写、
+ *   随手改，同名目录压在仓里那份（只读基线）上面 ⇒ 调试插件不必动仓库。
+ *
+ * ``app.isPackaged`` 的判断留在**接线层**（``main.ts`` 把 ``packaged`` 传进来），
+ * 这一份只做纯函数、不引 electron ⇒ 没有 electron 也能直接测。
+ */
+export interface PluginRootInput {
+  /** ``app.isPackaged``：由接线层给，纯函数里不读 electron。 */
+  packaged: boolean
+  /** ``process.resourcesPath``（只有装机态才有意义）。 */
+  resourcesPath?: string | null
+  /** ``$PLOBI_HOME``（源码态的用户目录那格）。 */
+  plobiHome: string
+  /** 仓库根 ``plugins/``。 */
+  repoPluginsDir: string
+}
+
+/** 按「装机态 / 源码态」两套规则给出 roots（顺序即优先级，先命中的先给）。 */
+export function pluginRoots(input: PluginRootInput): string[] {
+  if (input.packaged) {
+    const resources = (input.resourcesPath ?? '').trim()
+
+    return resources ? [path.join(resources, 'plugins')] : []
+  }
+
+  const roots: string[] = []
+  const plobiHome = (input.plobiHome ?? '').trim()
+
+  if (plobiHome) {
+    roots.push(path.join(plobiHome, 'plugins'))
+  }
+
+  const repo = (input.repoPluginsDir ?? '').trim()
+
+  if (repo) {
+    roots.push(path.resolve(repo))
+  }
+
+  return roots
+}
+
 /** 那个插件的界面产物在哪一格（按 roots 顺序找；找不到就没有）。 */
 export function findPluginUiRoot(roots: readonly string[], dir: string): string | null {
   if (!dir || dir.includes('/') || dir.includes('\\')) {

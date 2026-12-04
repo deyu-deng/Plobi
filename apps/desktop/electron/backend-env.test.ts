@@ -232,7 +232,7 @@ test('desktopCliSearchPath leaves the Windows search path unchanged', () => {
 
 // ─── 大小写重复键：沙箱代理塞的 HTTPS_PROXY + https_proxy ──────────────────
 //
-// 2026-10-22 现核的一整串故障的根因（桌面连不上后端、L2 进不去）：
+// 2026-10-22 现核的一整串故障的根因（桌面连不上后端、首席进不去）：
 // WorkBuddy 沙箱起子进程时同时塞了大写与小写两套 proxy 变量（值相同）。
 // Node 的 env 大小写敏感、两个键都活着；可一旦交给 PowerShell / .NET，
 // 环境字典大小写不敏感，于是 "An item with the same key has already been added"

@@ -153,8 +153,9 @@ import { invalidateWorkspaceIndex, searchWorkspaceIndex } from './fs-index'
 import { convertLegacyOffice } from './office-convert'
 import { readDirForIpc } from './fs-read-dir'
 import { statFileForIpc } from './fs-stat'
-import { listWorkspaceApplications, openWorkspaceWithApplication } from './workspace-open'
+import { pluginRoots } from './plugin-protocol'
 import { registerPluginProtocol, registerPluginScheme } from './plugin-protocol-wiring'
+import { listWorkspaceApplications, openWorkspaceWithApplication } from './workspace-open'
 import { probeGatewayWebSocket } from './gateway-ws-probe'
 import { scanGitRepos } from './git-repo-scan'
 import {
@@ -1794,7 +1795,7 @@ function backendSupportsServe(backend) {
         cwd: backend.root || undefined,
         // dedupeEnvKeys：继承来的环境可能带大小写重复的键（HTTPS_PROXY 与
         // https_proxy 这类，沙箱代理塞的）。Node 不介意，PowerShell / .NET 一碰就抛
-        // ⇒ 子进程 exit 1073807364 ⇒ bootstrap 被杀 ⇒ 后端起不来 ⇒ L2 进不去。
+        // ⇒ 子进程 exit 1073807364 ⇒ bootstrap 被杀 ⇒ 后端起不来 ⇒ 首席进不去。
         env: { ...dedupeEnvKeys(process.env), PLOBI_HOME, ...(backend.env || {}) },
         timeout: 15000,
         stdio: 'ignore',
@@ -8041,7 +8042,7 @@ function trayDeferredLabel(
 // success while the code stays old, which is the complaint that produced this task.
 //
 // The confirmation is unconditional (甲), on purpose: proving "nothing is in
-// flight" needs a cross-process read of cron ticks, L2 delegation trees and
+// flight" needs a cross-process read of cron ticks, 首席 delegation trees and
 // TUI/gateway sessions, and every one of those lives in another process's memory
 // (`cron/scheduler.py:299`, `plobi/delegation/tracker.py:71-75`,
 // `tui_gateway/server.py:5954`), while the one readable summary
@@ -13474,14 +13475,19 @@ app.whenReady().then(() => {
   // 插件界面的**独立 origin**（深档机制第三刀 · 规格 specs/plugin-sandbox.md §2.3）：
   // 插件的 `ui/` 产物从 `plobi-plugin://<插件目录名>/` 发出去（独立 origin ＋ 不可放宽的
   // CSP ＋ 路径不许跑出 `ui/` 那一格）⇒ 插件的界面碰不到宿主 DOM 与内存。
-  // 插件目录在两处：用户那份（`$PLOBI_HOME/plugins`）与随包那份（开发态＝仓里的
-  // `plugins/`，装机态＝resources 里的 `plugins/`）。
-  registerPluginProtocol([
-    path.join(PLOBI_HOME, 'plugins'),
-    IS_PACKAGED && process.resourcesPath
-      ? path.join(process.resourcesPath, 'plugins')
-      : path.resolve(APP_ROOT, '..', '..', 'plugins')
-  ])
+  // 插件目录在两处：随包那份（装机态＝resources 里的 `plugins/`，源码态＝仓里的
+  // `plugins/`）与用户那份（`$PLOBI_HOME/plugins`，只有源码态认）。
+  // 认哪些根、谁优先由 `pluginRoots()` 定（纯函数，见 `electron/plugin-protocol.ts`）：
+  // 装机态只认 `resourcesPath/plugins`；源码态 `$PLOBI_HOME/plugins` 压在仓里那份上面。
+  // `app.isPackaged`（这里折成 `IS_PACKAGED`）就在这一层读，纯函数里不碰 electron。
+  registerPluginProtocol(
+    pluginRoots({
+      packaged: IS_PACKAGED,
+      resourcesPath: process.resourcesPath,
+      plobiHome: PLOBI_HOME,
+      repoPluginsDir: path.resolve(APP_ROOT, '..', '..', 'plugins')
+    })
+  )
   installEmbedReferer()
   registerDeepLinkProtocol()
   ensureWslWindowsFonts()

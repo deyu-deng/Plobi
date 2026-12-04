@@ -147,7 +147,7 @@ function normalizePlobiHomeRoot(plobiHome, { pathModule = pathModuleForPlatform(
  * ⇒ Start-Process 抛 ArgumentException ⇒ 子进程 exit=**1073807364**（0x3FFF0004）
  * ⇒ bootstrap 的 config-templates 阶段 "produced no JSON result frame"
  * ⇒ 后端起不来 ⇒ 桌面 `Timed out connecting to Plobi backend after 15000ms`
- * ⇒ **L2 Agent 进不去、互相发不了信息**。
+ * ⇒ **首席 Agent 进不去、互相发不了信息**。
  *
  * 同一台机器上 `Get-ChildItem Env:` 都会炸（现核），所以这不是我们的代码写错，
  * 是**继承来的环境本身不合法**——我们必须在自己这一侧把它修合法。
