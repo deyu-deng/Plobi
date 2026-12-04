@@ -1365,7 +1365,7 @@ def init_agent(
     agent._turns_since_memory = 0
     agent._iters_since_skill = 0
     # WP-DOSSIER-AUTO-MAINTAIN：档案维护 review 的独立计数与间隔。默认 10 轮
-    # （与 memory nudge 一致）；0 关闭。只对拿到 dossier 工具的 L2 生效，
+    # （与 memory nudge 一致）；0 关闭。只对拿到 dossier 工具的首席生效，
     # 触发逻辑在 agent/turn_finalizer.py，fork 在 agent/dossier_review.py。
     agent._dossier_nudge_interval = 10
     agent._turns_since_dossier = 0
@@ -2173,10 +2173,10 @@ def init_agent(
 
     # WP-L1-EVERY-TURN: every turn spawns a fresh ``AIAgent`` on the desktop
     # gateway path; the ``on_session_start`` plugin hook only fires for the
-    # very first turn. Re-apply the L1 default-profile budget knobs here so
-    # the 9-5 L1 conversation (and any continuation turn) tightens the
+    # very first turn. Re-apply the conductor default-profile budget knobs here so
+    # the 9-5 指挥 conversation (and any continuation turn) tightens the
     # compressor + zeros the curator nudges every turn, not just session
-    # open. Idempotent and a no-op for L2 / non-default profiles. See
+    # open. Idempotent and a no-op for principal / non-default profiles. See
     # ``plugins/plobi-core/conductor_budget.py::apply_conductor_budget``.
     try:
         from plobi_plugins.plobi_core.conductor_budget import (

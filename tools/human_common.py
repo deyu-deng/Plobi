@@ -192,7 +192,7 @@ def read_face(args: Dict[str, Any], allowed: tuple[str, ...], face: str = "") ->
 def write_face(args: Dict[str, Any], allowed: tuple[str, ...], face: str = "") -> Dict[str, Any]:
     """写一枚：逻辑路径 → 白名单 → 契约复验 → **信任闸**（MindWriter）→ 原子写。
 
-    写文件的那几把一律走 :class:`plobi.mind.writer.MindWriter`，因此过 L1 那道闸：
+    写文件的那几把一律走 :class:`plobi.mind.writer.MindWriter`，因此过指挥那道闸：
     闸关着时落不了盘，就照实回「已进待批 + id」。
     """
     from plobi.human.notes_contract import validate_note

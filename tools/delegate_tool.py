@@ -1218,8 +1218,8 @@ def _build_child_agent(
         effective_base_url = _inherit_parent_base_url(parent_agent, effective_base_url)
     effective_api_key = override_api_key or parent_api_key
     if not effective_api_key:
-        # Credential fallback (#20558 follow-up): L2 roster agents may carry an
-        # empty api_key (the profile-removal refactor dropped the old L2
+        # Credential fallback (#20558 follow-up): 首席 roster agents may carry an
+        # empty api_key (the profile-removal refactor dropped the old principal
         # credential path without a replacement), so delegated children would
         # send "Authorization: Bearer None" and the gateway answers 401 invalid
         # api key. Fall back to the target provider's configured key from
@@ -2451,7 +2451,7 @@ def _apply_virtuoso_presets(task_list: List[Dict[str, Any]]) -> str:
     返回空串表示没问题；非空是一句给人看的错（未知角色）。
     没有 virtuoso 的任务原样不动——这一支不影响普通派工。
 
-    11-04 起专家是 **L3**（用户：「L3 也可以自己调用普通子代理」）：
+    11-04 起专家是 **客席**（用户：「客席也可以自己调用普通子代理」）：
     - `role` 给 `orchestrator`，`_build_child_agent` 会把 `delegation` 工具集加回来，
       所以专家能再派**普通**子代理（那些不带 virtuoso，按普通子代理进底栏 overlay）；
     - 模型：任务自己指定 > 该类角色的默认（`virtuosos/roles.json`）> 继承父 Agent。
@@ -2491,7 +2491,7 @@ def _virtuoso_body(task: Dict[str, Any]) -> str:
 
 
 def _open_virtuoso_tickets(task_list, parent_agent, top_role) -> list[str]:
-    """L2→L3 专家腿的**派发前**预授权票（裁定 215；用户 11-10 拍板直接 active）。
+    """首席→客席专家腿的**派发前**预授权票（裁定 215；用户 11-10 拍板直接 active）。
 
     一任务一票，与外包腿 ``tools/offload_tools.py:390-409`` 同形。授权层只存
     关联键，不复制任务账／会话账字段；它是旁路，读不出来或写不进去都**不许**
@@ -3028,7 +3028,7 @@ def delegate_task(
             task = task_list[index] if index < len(task_list) else {}
             role = str(task.get("virtuoso") or "").strip().lower()
             if role and child_session_id:
-                # 侧记里写**实际用的模型**：左栏要能看出这个专家跟 L2 不是同一个脑子。
+                # 侧记里写**实际用的模型**：左栏要能看出这个专家跟首席不是同一个脑子。
                 child = children[index][2]
                 used_model = str(getattr(child, "model", "") or "").strip() or str(task.get("model") or "").strip()
                 record_role(child_session_id, role, _virtuoso_body(task),
@@ -3436,7 +3436,7 @@ def _credentials_for_task_model(qualified, fallback: dict, parent_agent=None) ->
     * 空 → 原样返回 `fallback`（普通子代理继承父 Agent 的模型）；
     * `model`（不带斜杠）→ 只换模型名，provider 与凭据沿用 fallback；
     * `provider/model` → 走 `resolve_runtime_provider` 重新拿那一家的 base_url/key，
-      这就是「专家用和 L2 不同的模型」真正落地的路径。
+      这就是「专家用和首席不同的模型」真正落地的路径。
 
     解析不了时**退回 fallback 的凭据、只换模型名**：宁可跑在父的通道上，
     也不要因为一个模型名把整批派工打红。
@@ -3887,13 +3887,13 @@ registry.register(
 
 
 # ---------------------------------------------------------------------------
-# delegate_virtuoso —— 专家是 L3，不是普通子代理（用户 11-04 拍板）
+# delegate_virtuoso —— 专家是客席，不是普通子代理（用户 11-04 拍板）
 # ---------------------------------------------------------------------------
 
 DELEGATE_VIRTUOSO_SCHEMA = {
     "name": "delegate_virtuoso",
     "description": (
-        "派一个**临时专家**（L3）去干一类活。专家不是普通子代理：\n"
+        "派一个**临时专家**（客席）去干一类活。专家不是普通子代理：\n"
         "- 它有自己的工具箱（文件 / 浏览器 / 软件 / 电脑四类），只看该看的工具；\n"
         "- 它可以有**自己的模型**，和你不一定是同一个；\n"
         "- 它自己也能再派普通子代理（那些才进底栏的子代理面板）；\n"
@@ -3949,12 +3949,21 @@ def delegate_virtuoso(
     model: Optional[str] = None,
     parent_agent=None,
 ) -> str:
-    """派一个临时专家（L3）。实质是把一条带 `virtuoso` 的任务交给 `delegate_task`。
+    """派一个临时专家（客席）。实质是把一条带 `virtuoso` 的任务交给 `delegate_task`。
 
     不另造一条派工链路：构建、后台派发、事件、侧记、成本归集全复用同一套，
     这里只负责**把角色与模型说清楚**，并在参数不对时给人一句能看懂的话。
     """
     from plobi.delegation.virtuoso_roles import role_spec
+
+    # 先把「没有父上下文」说清楚：这一条以前会漏到 delegate_task 去，回一句
+    # "delegate_task requires a parent agent context"，看着像普通子代理的毛病，
+    # 排查时容易一路找错地方（2026-12-03）。
+    if parent_agent is None:
+        return tool_error(
+            "delegate_virtuoso 需要父 Agent 上下文：名手必须由会话内的 agent 发起"
+            "（应经 run_agent._dispatch_virtuoso 派发，而不是走 registry 裸调用）。"
+        )
 
     key = str(role or "").strip().lower()
     if role_spec(key) is None:
@@ -3968,7 +3977,7 @@ def delegate_virtuoso(
     if str(model or "").strip():
         task["model"] = str(model)
 
-    # 顶层 Agent 派工一律后台（与 delegate_task 同一条规矩）；L3 派专家时才同步等。
+    # 顶层 Agent 派工一律后台（与 delegate_task 同一条规矩）；客席派专家时才同步等。
     is_subagent = getattr(parent_agent, "_delegate_depth", 0) > 0
 
     result = delegate_task(

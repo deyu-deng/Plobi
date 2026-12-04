@@ -183,7 +183,7 @@ class TestASuccessfulOffloadReportsEverything:
         assert "交给 codebuddy" in body["report"] and "bypassPermissions" in body["report"]
 
     def test_the_dispatching_agent_becomes_the_reply_target(self, monkeypatch, tmp_path):
-        """谁派的活，外包就回给谁（用户 2026-10-22：L2 要真能开口）。
+        """谁派的活，外包就回给谁（用户 2026-10-22：首席要真能开口）。
 
         身份只从运行时的 ``PLOBI_AGENT_ID`` 读——**工具参数里没有这一格**，那正是
         裁 185 要的：让模型填收件人身份等于让它替别人说话。

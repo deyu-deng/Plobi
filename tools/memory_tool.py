@@ -14,7 +14,7 @@ inside a 分身 home — the key is the Agent's identity, not its directory):
                                 reads the whole file (用户 11-19 22:39)
   memory/USER.md                 the user profile — still exactly one copy
 
-Injection = GLOBAL + this agent's own + USER.  L1 additionally gets the
+Injection = GLOBAL + this agent's own + USER.  指挥 additionally gets the
 per-agent STATUS digest, and **never** another agent's full MEMORY.md — 2200
 chars x 24 agents would be paid on every turn and would break the prefix cache.
 Each entry carries a ``source`` pointer (a relative kind-rooted path —
@@ -98,7 +98,7 @@ def resolve_agent_slug(slug: Optional[str] = None) -> str:
 
     Identity is the roster row (裁定 178 乙案), surfaced to the process as
     ``PLOBI_AGENT_ID`` by the spawner (see ``agent_ask`` in the north-star
-    plugin); an empty identity is L1 — the same convention 裁定 180 uses for
+    plugin); an empty identity is conductor — the same convention 裁定 180 uses for
     ``sessions.agent_id``.
     """
     raw = (os.environ.get("PLOBI_AGENT_ID", "") if slug is None else slug) or ""
@@ -140,7 +140,7 @@ def _agent_slug_from_current_session() -> str:
     """从**当前会话**反推身份：`sessions.agent_id` 优先，否则按会话 cwd 认目录归属。
 
     只读一次 DB，并且只在"没有显式身份"的进程里发生（桌面正路）；查不到就回空串，
-    调用方继续落到 L1——与裁定 178 乙案的约定一致（空 = L1）。
+    调用方继续落到指挥——与裁定 178 乙案的约定一致（空 = 指挥）。
     """
     try:
         from gateway.session_context import get_session_env
@@ -476,7 +476,7 @@ class MemoryStore:
       - _system_prompt_snapshot: frozen at load time, used for system prompt injection.
         Never mutated mid-session. Keeps prefix cache stable.  The ``memory`` block is
         GLOBAL + this agent's own (+ every other agent's STATUS digest when this agent
-        IS L1) — injection never stacks another agent's MEMORY.md.
+        IS conductor) — injection never stacks another agent's MEMORY.md.
       - <scope>_entries: live state, mutated by tool calls, persisted to disk.
         Tool responses always reflect this live state.
     """
@@ -497,7 +497,7 @@ class MemoryStore:
         self.status_entries: List[str] = []
         self.user_entries: List[str] = []
         # 三份上限各自可配（memory.global_char_limit / agent_char_limit /
-        # user_char_limit）；STATUS 另给两格：每家一份的上限，与 L1 拼摘要的上限。
+        # user_char_limit）；STATUS 另给两格：每家一份的上限，与指挥拼摘要的上限。
         self.global_char_limit = global_char_limit
         self.memory_char_limit = memory_char_limit
         self.status_char_limit = status_char_limit
@@ -556,7 +556,7 @@ class MemoryStore:
         remove them — silently dropping them would hide the attack from the user.
 
         Injection shape (裁定 181): ``GLOBAL.md`` + this agent's own
-        ``MEMORY.md`` + ``USER.md``; L1 additionally gets the STATUS digest of
+        ``MEMORY.md`` + ``USER.md``; 指挥 additionally gets the STATUS digest of
         every other agent, and **never** another agent's full ``MEMORY.md``.
         The three parts are joined into the single ``memory`` block so every
         existing consumer (system prompt, context breakdown, prompt size) keeps
@@ -613,7 +613,7 @@ class MemoryStore:
         return [body] if body else []
 
     def _build_conductor_status_digest(self) -> str:
-        """Render the STATUS digest L1 sees: one section per *other* principal.
+        """Render the STATUS digest conductor sees: one section per *other* principal.
 
         The file is ``memory/STATUS.md`` — one file, one ``## <name>`` section per
         principal (用户 11-19 22:39). Only that file is read here, never another
@@ -824,7 +824,7 @@ class MemoryStore:
     def _at_capacity(self, target: str) -> bool:
         """The written-down 下沉条件 (裁定 156「定死」的那一句)：这一格已经挤到压线上。
 
-        过了压线 ⇒ 为了让位而离开 L0 的内容是**被挤出去的**，升 L1 等人批；
+        过了压线 ⇒ 为了让位而离开 L0 的内容是**被挤出去的**，升 指挥 等人批；
         没到压线的 remove 是「这条错了，删掉」，那是正常编辑，不许灌进待确认层
         （否则「人点头」那道闸会被日常改写淹没，判据②的反面就在这儿）。
 
@@ -857,7 +857,7 @@ class MemoryStore:
         try:
             from tools import write_approval as wa
         except Exception:
-            logger.warning("memory: L1 sink unavailable, %d displaced entry(ies) lost", len(fresh))
+            logger.warning("memory: 指挥 sink unavailable, %d displaced entry(ies) lost", len(fresh))
             return 0
         base_sha = _file_sha(self._path_for("global"))
         staged = 0
@@ -872,7 +872,7 @@ class MemoryStore:
             staged += 1 if record.get("id") else 0
         if staged:
             logger.info(
-                "memory: staged %d displaced entry(ies) from %s for approval (L0 -> L1)",
+                "memory: staged %d displaced entry(ies) from %s for approval (L0 -> 指挥)",
                 staged, target,
             )
         return staged
@@ -1077,7 +1077,7 @@ class MemoryStore:
             entries = self._entries_for(target)
             # Snapshot capacity BEFORE this mutation: an entry that leaves a full
             # scope was squeezed out (裁定 156), one that leaves a roomy scope was
-            # deliberately deleted. Only the first sinks to L1.
+            # deliberately deleted. Only the first sinks to conductor.
             squeeze = self._at_capacity(target)
             matches = [(i, e) for i, e in enumerate(entries) if old_text in e]
 
@@ -1167,7 +1167,7 @@ class MemoryStore:
 
             # Displacement ledger: what left the scope between the pre-image and
             # the final state. Under capacity pressure that is the squeeze
-            # (裁定 156 — 被挤出去的条目升 L1), and it must not be a silent loss.
+            # (裁定 156 — 被挤出去的条目升指挥), and it must not be a silent loss.
             displaced = [entry for entry in before_entries if entry not in working]
             squeezed_here = squeeze and bool(displaced)
 
@@ -2102,7 +2102,7 @@ MEMORY_READ_SCHEMA = {
         "Read one memory location: its exact entries, its own char usage, and the file it "
         "lives in. Four locations: 'self' = this agent's own notes; 'global' = the layer "
         "every agent reads; 'user' = who the person is (one copy); 'status' = your few "
-        "lines of current state, which only the L1 secretary reads. Call this before "
+        "lines of current state, which only the conductor secretary reads. Call this before "
         "editing an entry whose exact wording you don't already know — `edits` matches "
         "on a phrase of the entry's own text, and `parts` replaces the whole list."
     ),
@@ -2222,7 +2222,7 @@ MEMORY_SCHEMA = {
         "Legacy single-call alias over the SAME store as `memory_read` / `memory_write` — "
         "prefer those two atoms. Four locations: 'memory' = this agent's own notes (default), "
         "'user' = who the person is (one shared copy), 'status' = a few lines of current state "
-        "that only L1 reads, 'global' = the layer every agent reads (writing it stages a change "
+        "that only conductor reads, 'global' = the layer every agent reads (writing it stages a change "
         "for approval). What belongs in memory — and what to leave out — is in the memory "
         "guidance, not here."
     ),

@@ -1,6 +1,6 @@
 """Tests for cold-start credits hydration at session open.
 
-The L3 cold-start seed primes agent._credits_state from /api/oauth/account (or a
+The guest cold-start seed primes agent._credits_state from /api/oauth/account (or a
 PLOBI_DEV_CREDITS_FIXTURE) so depletion AND the 90% grant warning fire immediately
 at session open, not only after the first inference header. These tests assert the
 notice policy fires correctly for a seed-shaped CreditsState with the warn90 latch

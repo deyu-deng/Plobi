@@ -1927,9 +1927,9 @@ def _soul_agent_id() -> str:
     """这一轮该按谁的身份读 SOUL：显式 env 优先，其次**当前会话**绑定的那个 Agent。
 
     桌面主会话的进程环境里没有 ``PLOBI_AGENT_ID``（那是 spawn 出去的子会话才有的），
-    所以只看 env 的话，Sindri 那一屏也会读到顶层那份 **L1 总秘书** 的 SOUL——
+    所以只看 env 的话，Sindri 那一屏也会读到顶层那份 **指挥** 的 SOUL——
     它就会答「我是总秘书」。这里补上"从会话行反推"这一跳（与记忆那条同一解析）。
-    回 ``""`` 表示 L1（顶层 SOUL 才是它自己的）。
+    回 ``""`` 表示指挥（顶层 SOUL 才是它自己的）。
     """
     env_id = (os.environ.get("PLOBI_AGENT_ID") or "").strip()
     if env_id:
@@ -1942,7 +1942,7 @@ def _soul_agent_id() -> str:
             return ""
         # slug 是**记忆那颗键**，不保证等于名册那一行的 name（名字里带全角括号
         # 时两者不同：「电子工程训练（乙）」→ slug「电子工程训练-乙」）。拿 slug
-        # 去算身份文件名就算不出自己那份 ⇒ 静默读成顶层那份 L1 秘书 SOUL ⇒ 分身
+        # 去算身份文件名就算不出自己那份 ⇒ 静默读成顶层那份指挥秘书 SOUL ⇒ 分身
         # 当场自称总秘书（10-31 现读，五门课中招）。所以先翻回 name。
         try:
             from plobi.agents.registry import identity_name_for_key
@@ -1950,7 +1950,7 @@ def _soul_agent_id() -> str:
             return identity_name_for_key(slug) or str(slug or "")
         except Exception:  # noqa: BLE001 - 名册读不到就按原样，交给下一跳判
             return str(slug or "")
-    except Exception:  # noqa: BLE001 - 反推不到就当 L1，别把身份读坏
+    except Exception:  # noqa: BLE001 - 反推不到就当指挥，别把身份读坏
         return ""
 
 
@@ -1968,12 +1968,12 @@ def load_soul_md(context_length: Optional[int] = None) -> Optional[str]:
         logger.debug("Could not ensure PLOBI_HOME before loading SOUL.md: %s", e)
 
     soul_path = get_plobi_home() / "SOUL.md"
-    # WP-AGENT-SOUL-SHARED（2026-10-23）：L2 的身份不再由「一整个家」承载，而是
+    # WP-AGENT-SOUL-SHARED（2026-10-23）：首席的身份不再由「一整个家」承载，而是
     # 共享层下按 agent 一份（裁定 42 §42.2 第 6 项；写侧见
     # `plobi/agents/registry.ensure_principal_identity_soul`）。
     #
     # 只有手里有 `PLOBI_AGENT_ID` 才进这个分支——`build_child_command` 与桌面
-    # 都会放它，L1（无该变量）**逐字不走这里**，行为与改动前一致。
+    # 都会放它，指挥（无该变量）**逐字不走这里**，行为与改动前一致。
     # 共享层那份不在时安静回退顶层：家还在的老安装不因此瞎掉。
     _agent_id = _soul_agent_id()
     if _agent_id and _agent_id != "default":
@@ -1987,7 +1987,7 @@ def load_soul_md(context_length: Optional[int] = None) -> Optional[str]:
         if _shared is not None and _shared.is_file():
             soul_path = _shared
         else:
-            # 这一份还没生成：**别退回顶层那份（那是 L1 的秘书 SOUL）**，就地按名册生成身份。
+            # 这一份还没生成：**别退回顶层那份（那是指挥的秘书 SOUL）**，就地按名册生成身份。
             _is_conductor_row = False
             try:
                 from plobi.agents.registry import build_principal_identity_soul_block, load_registry
@@ -1995,10 +1995,10 @@ def load_soul_md(context_length: Optional[int] = None) -> Optional[str]:
                 entry = next(
                     (e for e in load_registry().entries() if e.name == _agent_id), None
                 )
-                # 名册里 L1 那一行（role=conductor）是**另一种写法的那个同一格**：秘书的
-                # 人设在顶层 SOUL.md 上，不许按 L2 形状给它造一份「本项目统筹者」。
-                # 11-05 名册进了 L1 行以后，`-p default` 会把 PLOBI_AGENT_ID 写成它的 name，
-                # 于是共享层找不到、下面这支就会把秘书写成 L2。
+                # 名册里指挥那一行（role=conductor）是**另一种写法的那个同一格**：秘书的
+                # 人设在顶层 SOUL.md 上，不许按首席形状给它造一份「本项目统筹者」。
+                # 11-05 名册进了指挥行以后，`-p default` 会把 PLOBI_AGENT_ID 写成它的 name，
+                # 于是共享层找不到、下面这支就会把秘书写成首席。
                 _is_conductor_row = entry is not None and getattr(entry, "role", "") == "conductor"
                 if entry is not None and not _is_conductor_row:
                     from plobi.mind.kernel import with_kernel
@@ -2012,12 +2012,12 @@ def load_soul_md(context_length: Optional[int] = None) -> Optional[str]:
             except Exception as exc:  # noqa: BLE001 - 生成不了就当没身份，别读错的
                 logger.debug("soul block for %s unavailable: %s", _agent_id, exc)
             if _is_conductor_row:
-                logger.debug("identity %r is the L1 row; reading the top-level SOUL.md", _agent_id)
+                logger.debug("identity %r is the conductor row; reading the top-level SOUL.md", _agent_id)
             else:
-                # 认不出是哪一行 ⇒ **宁可不给身份**，也不把 L1 的秘书合同印到分身身上
+                # 认不出是哪一行 ⇒ **宁可不给身份**，也不把指挥的秘书合同印到分身身上
                 # （10-31：五门带括号的课就是这样答「我是你本机的总秘书」的）。
                 logger.debug(
-                    "identity %r has no soul of its own; refusing the L1 one", _agent_id
+                    "identity %r has no soul of its own; refusing the conductor one", _agent_id
                 )
                 return None
 

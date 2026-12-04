@@ -8,7 +8,7 @@
 ``dossier_task_toggle``／``dossier_stage_update``（细动作，11-14 补）。
 
 **schema 从 provider 逐字搬过来**——描述文案是给模型看的契约，一个字不动。
-**闸的口径逐字不变**：档案本体的字段级写**不过** L1 那道闸（那是 Agent 自己维护
+**闸的口径逐字不变**：档案本体的字段级写**不过** 指挥那道闸（那是 Agent 自己维护
 档案用的手）；当日清单 ``tasks.json`` 走整份覆盖那一路，闸门照旧。
 """
 
@@ -541,7 +541,7 @@ def dossier_write(args: Dict[str, Any], **_kw: Any) -> str:
     走 :func:`plobi.human.dossier_profile.update_profile`：只改点名的几格、文件里
     我们不认识的键原样留着（只增不改）、落盘原子（临时文件 ＋ ``os.replace``）。
 
-    **不过 L1 那道闸**：这道手是给 Agent 自己维护档案用的（别的写手是
+    **不过指挥那道闸**：这道手是给 Agent 自己维护档案用的（别的写手是
     整份文件覆盖，那几把手的闸门照旧——闸开着才落盘，闸关着进待批）。
 
     档案目录里的**另一个文件**（当日清单 ``tasks.json``）走 ``content`` 那一路：

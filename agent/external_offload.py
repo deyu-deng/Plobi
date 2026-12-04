@@ -244,7 +244,7 @@ class OffloadResult:
     reply: str = ""
     #: `filed` / `not_filed` / `empty` / `raw` / `unreadable` —— 回执这一格怎么来的。
     reply_status: str = ""
-    #: 这一趟是谁派的（名册里那一行的名字；空 = L1 那一轮，名册里没有那一行）。
+    #: 这一趟是谁派的（名册里那一行的名字；空 = 指挥那一轮，名册里没有那一行）。
     #: 回执**不发给它**——回执只进台账；这一格是"该向谁交代"的读数。
     reply_to: str = ""
     #: 这一趟**用的是哪一个身份**（多账号体系，11-16）。空 = 厂商用它自己当前登录的那个
@@ -1174,7 +1174,7 @@ def _looks_unreachable(text: str) -> bool:
 def main(argv: Optional[list[str]] = None) -> int:
     """``python -m agent.external_offload --task "..." [--agent agy] [--cwd DIR]``
 
-    The product-side entry the L2 offload call site uses. A scratch script under
+    The product-side entry the principal offload call site uses. A scratch script under
     the temp dir is not a product path: it can pass while the real call site is
     broken, which is exactly how the proxy gap stayed invisible.
     """

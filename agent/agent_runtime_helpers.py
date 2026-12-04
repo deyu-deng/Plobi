@@ -2332,6 +2332,12 @@ def invoke_tool(agent, function_name: str, function_args: dict, effective_task_i
     elif function_name == "delegate_task":
         def _execute(next_args: dict) -> Any:
             return _finish_agent_tool(agent._dispatch_delegate_task(next_args), next_args)
+    elif function_name == "delegate_virtuoso":
+        # 名手派发与普通子代理派发各一条专用入口：两者都要父 agent 才能建票、
+        # 算深度、认后台与否。落进下面的 else 就走 registry.dispatch，那条路
+        # 只带 task_id / session_id / user_task，parent_agent 恒为 None。
+        def _execute(next_args: dict) -> Any:
+            return _finish_agent_tool(agent._dispatch_virtuoso(next_args), next_args)
     else:
         def _execute(next_args: dict) -> Any:
             return _ra().handle_function_call(

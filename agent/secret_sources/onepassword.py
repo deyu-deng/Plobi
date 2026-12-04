@@ -107,7 +107,7 @@ _OP_ENV_ALLOWLIST = (
 
 # In-process cache.  The key folds in str(home_path) so a PLOBI_HOME switch
 # inside one long-lived process (e.g. the gateway) can't return another
-# profile's secrets from L1.  The disk layer omits home from its serialized
+# profile's secrets from conductor.  The disk layer omits home from its serialized
 # key because the file already lives under the home dir (see _disk_key_str).
 _CacheKey = Tuple[str, str, str, str]  # (auth_fp, account, home, refs_fp)
 _CACHE: Dict[_CacheKey, CachedFetch] = {}
@@ -346,7 +346,7 @@ def fetch_onepassword_secrets(
             return dict(cached.secrets), warnings
         disk_cached = _DISK_CACHE.read(cache_key, cache_ttl_seconds, home_path)
         if disk_cached is not None:
-            # Promote into L1 so later fetches in this process skip the disk read.
+            # Promote into conductor so later fetches in this process skip the disk read.
             _CACHE[cache_key] = disk_cached
             return dict(disk_cached.secrets), warnings
 

@@ -493,8 +493,8 @@ def finalize_turn(
     )
 
     # WP-DOSSIER-AUTO-MAINTAIN: 档案维护 review。与 memory/skill review 并列，
-    # 独立计数、独立 spawn，互不触发。只对拿到 dossier 工具的那一位（L2 首席）
-    # 生效——L1 指挥没有 dossier 身份，不进这条路径。
+    # 独立计数、独立 spawn，互不触发。只对拿到 dossier 工具的那一位（首席首席）
+    # 生效——指挥指挥没有 dossier 身份，不进这条路径。
     _dossier_interval = getattr(agent, "_dossier_nudge_interval", 0)
     if final_response and not interrupted and _dossier_interval > 0:
         agent._turns_since_dossier = getattr(agent, "_turns_since_dossier", 0) + 1

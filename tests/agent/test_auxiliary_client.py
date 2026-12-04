@@ -5228,8 +5228,8 @@ class TestCompressionFallbackContextFilter:
     smaller than the task minimum, then continue to the next candidate.
 
     Layer coverage:
-      L2: _try_configured_fallback_chain skips too-small candidates
-      L3: _try_main_fallback_chain skips too-small candidates
+      首席: _try_configured_fallback_chain skips too-small candidates
+      客席: _try_main_fallback_chain skips too-small candidates
       L4: candidates with unknown context (None) are passed through
       L5: backward compat — first viable candidate still wins
     """
@@ -5250,7 +5250,7 @@ class TestCompressionFallbackContextFilter:
         client.base_url = entry.get("base_url", "")
         return client, entry["model"]
 
-    # ── L2: configured fallback chain ─────────────────────────────────
+    # ── 首席: configured fallback chain ─────────────────────────────────
 
     def test_configured_chain_skips_too_small_candidate_for_compression(self, monkeypatch):
         """When entry[0] is reachable but too small and entry[1] is large enough,
@@ -5289,7 +5289,7 @@ class TestCompressionFallbackContextFilter:
 
         assert client is large_client, (
             f"Expected large_client (1M context), got {client}. "
-            "L2 bug: chain returned the first reachable candidate without "
+            "首席 bug: chain returned the first reachable candidate without "
             "screening by context window.")
         assert model == "huge-1m"
         assert "big-provider" in label
@@ -5335,7 +5335,7 @@ class TestCompressionFallbackContextFilter:
         assert client is large_client
         assert model == "large-512k"
 
-    # ── L3: main fallback chain ────────────────────────────────────────
+    # ── 客席: main fallback chain ────────────────────────────────────────
 
     def test_main_chain_skips_too_small_candidate_for_compression(self, monkeypatch):
         """Same behaviour for the top-level main-agent fallback chain."""
@@ -5376,7 +5376,7 @@ class TestCompressionFallbackContextFilter:
 
         assert client is large_client, (
             f"Expected large_client (1M), got {client}. "
-            "L3 bug: main chain returned the first reachable candidate "
+            "客席 bug: main chain returned the first reachable candidate "
             "without screening by context window.")
         assert model == "huge-1m"
 

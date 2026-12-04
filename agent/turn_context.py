@@ -135,6 +135,7 @@ def build_turn_context(
     set_current_write_origin,
     ra,
     reply_to: Optional[Union[str, Sequence[str]]] = None,
+    rich_body: Optional[str] = None,
 ) -> TurnContext:
     """Run the once-per-turn setup and return the loop's input context.
 
@@ -317,6 +318,11 @@ def build_turn_context(
 
     # Add user message.
     user_msg = {"role": "user", "content": user_message}
+    if rich_body:
+        # 富文本正文（裁定 2026-12-03）：引用块留在正文原位，发出去之后仍然看得见。
+        # 模型照旧读 `content`（干净正文），桌面端渲染读这一格；老消息没有它，
+        # 就回落到正文上方的引用条。
+        user_msg["rich_body"] = rich_body
     if reply_to:
         # 引用条（裁定 196 ④）：这一条在回哪一条，随这条 user 消息一起落库。
         # 一条消息可以回**多条** ⇒ 落库前归一成**一串 id**。

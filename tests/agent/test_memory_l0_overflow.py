@@ -1,6 +1,6 @@
 """WP-MEMORY-L0-ENABLE —— L0 那层真开着，并按出厂上限 2,200 / 1,375 跑。
 
-裁定 156（2026-10-16）拍的是两件事：**开**，以及**定死下沉条件——被挤出去的条目升 L1**。
+裁定 156（2026-10-16）拍的是两件事：**开**，以及**定死下沉条件——被挤出去的条目升 指挥**。
 这台当时的现读是 ``memory_enabled: false`` / ``user_profile_enabled: false``，
 所以「只定上限不定下沉」等于没定。这文件把两条都钉成可复跑的断言。
 
@@ -136,7 +136,7 @@ def test_the_layer_is_actually_live_when_the_flags_are_on(home):
 
 
 # --------------------------------------------------------------------------- #
-# ② 挤出来的条目真升 L1（已有的待确认层），读数可复跑
+# ② 挤出来的条目真升指挥（已有的待确认层），读数可复跑
 # --------------------------------------------------------------------------- #
 
 def test_squeezed_entries_land_in_l1_and_not_in_the_void(home):
@@ -206,7 +206,7 @@ def test_rewording_that_loses_nothing_is_not_a_squeeze(home):
 
 
 def test_the_top_layer_and_the_digest_have_nowhere_up_to_go(home):
-    """``global`` 上面没有另一层，``status`` 是给 L1 看的摘要 ⇒ 两者都不下沉。"""
+    """``global`` 上面没有另一层，``status`` 是给指挥看的摘要 ⇒ 两者都不下沉。"""
     from tools import write_approval as wa
 
     store = _factory_store()

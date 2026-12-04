@@ -1,4 +1,4 @@
-"""L1 把一段活交给**本机外部 AI 软件**去干的两条嘴（WP-L2-OUTSOURCE-ENTRY 判据 1/3/4）。
+"""指挥 把一段活交给**本机外部 AI 软件**去干的两条嘴（WP-L2-OUTSOURCE-ENTRY 判据 1/3/4）。
 
 - `external_offload_status`：这台有哪些外部 Agent、每个**能不能用 + 为什么不能**。
 - `external_offload_run`：交一段活过去，回来指名道姓报"哪段是它干的、产出在哪、怎么验、花了多少"。
@@ -452,14 +452,14 @@ def _handle_run(args: Dict[str, Any], **_kw: Any) -> str:
 
     # 谁派的活，就让它回给谁。读路用现成的那只（与 `cronjob_tools._speaker_recipient_name`
     # 同一个来源）。名字对不对**不在这里判**：`say` 投递时按名册拒，并把可发的人列回来，
-    # 这里再查一遍就是第二份真源（裁 94）。空身份 = L1，名册里没有那一行 ⇒ 不附回话那一格，
+    # 这里再查一遍就是第二份真源（裁 94）。空身份 = 指挥，名册里没有那一行 ⇒ 不附回话那一格，
     # 也不硬编一个收件人。
     from gateway.session_context import get_session_env
 
     reply_to = (get_session_env("PLOBI_AGENT_ID") or "").strip()
 
     # 归属与名字（`WP-EXTERNAL-THREAD-OWNER` §2.3）：**这一趟就把话说清**，不留给
-    # 事后按标题猜。`owners` 留空 ⇒ 归现在派活的那个人（L1 派就是 L1，L2 派就是它自己）；
+    # 事后按标题猜。`owners` 留空 ⇒ 归现在派活的那个人（指挥派就是指挥，首席派就是它自己）；
     # 也可以一次给几个人（用户 11-22：一条会话可以多归属），传字符串也认（内部包成数组）。
     from plobi.delegation.external_sessions import normalize_owners
 
@@ -704,7 +704,7 @@ RUN_SCHEMA = {
                 "留空＝新开一条。只有走 ACP 那一路的软件能续；续不上会如实告诉你『这条没能续上，是新开的』。"},
             "owners": {"type": "array", "items": {"type": "string"}, "description":
                 "这条会话归谁，**可多个**（写名册上的名字，如 [\"写稿助手\", \"建模助手\"]）："
-                "一条会话的活横跨两个 L2 时就都写上。留空＝归现在派活的人；"
+                "一条会话的活横跨两个首席时就都写上。留空＝归现在派活的人；"
                 "要清空归属（回到待判）用 external_session_assign 传 []。"},
             "title": {"type": "string", "description":
                 "给这条会话起个名，建议成「[<你的名字>] <这件事>」的样子（软约束，不必照抄）。"},
@@ -941,7 +941,7 @@ def _handle_scan(args: Dict[str, Any], **_kw: Any) -> str:
     scope = str(args.get("scope") or "").strip().lower() or "mine"
     if scope not in ("mine", "all"):
         return json.dumps({"ok": False, "error": "scope 只认 mine / all"}, ensure_ascii=False)
-    # `all` 这一屏是给 **L1（Principal）判归属**用的，而 L1 这一行**本来就没有 Agent 名**，
+    # `all` 这一屏是给 **指挥（Principal）判归属**用的，而指挥这一行**本来就没有 Agent 名**，
     # 所以这里**不限制谁调**（§2.4）；`mine` 才需要知道「我」是谁。
     if scope == "mine" and not agent:
         return json.dumps({"ok": False, "error": "这个会话没有 Agent 名，判不了归属"}, ensure_ascii=False)
@@ -1076,7 +1076,7 @@ ASSIGN_SCHEMA = {
         "改外部会话的**归属名单**（归哪几个 Agent），顺手能改名和打语义标签。"
         "归属由你自己判：**判过的说了算**，之后所有 Agent 看这一条的 related 都按它算——"
         "在名单里的人 saw=True，不在的人 saw=False，名单空着＝判过了但无主（related=null）。"
-        "**一条会话可以多归属**（前半程聊建模、后半程说写稿，就两个 L2 都写上）；"
+        "**一条会话可以多归属**（前半程聊建模、后半程说写稿，就两个首席都写上）；"
         "`owners` 传 [] ＝清空归属、回到待判，只给一个人就传 [\"某人\"]（传字符串也认）。"
         "改之前先 `external_sessions_scan(scope=\"all\")` 把候选连同 `owners` / `purpose` 取回来，"
         "照着标题、项目、上线事由判，别猜。"

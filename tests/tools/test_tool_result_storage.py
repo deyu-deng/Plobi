@@ -502,7 +502,7 @@ class TestEnforceTurnBudget:
 
     def test_medium_result_regression(self):
         """6 results of 42K chars each (252K total) — each under 100K default
-        threshold but aggregate exceeds 200K budget. L3 should persist."""
+        threshold but aggregate exceeds 200K budget. 客席 should persist."""
         env = MagicMock()
         env.execute.return_value = {"output": "", "returncode": 0}
         msgs = [

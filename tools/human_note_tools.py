@@ -381,7 +381,7 @@ def _manage(args: Dict[str, Any], kind: str) -> Dict[str, Any]:
     屏上那一格（人右键）是直接落盘的；Agent 这一侧不一样——这两样动的是**人的东西**
     （改一个文件名会牵动指向它的双链，一删就少一篇）⇒ 一律进待批，盘上一个字节不许动。
 
-    走自己的载荷（``kind: "note_manage"``）而不是 L1 那张 ``mind_plan``：
+    走自己的载荷（``kind: "note_manage"``）而不是指挥那张 ``mind_plan``：
     ``apply_plan`` 只认 ``MEMORY_ZONES``（用户 10-24／10-25「记忆只落脑」），
     ``Notes/…`` 不在里面 ⇒ 走那条路，点了头也落不下去。
 
@@ -474,7 +474,7 @@ def agent_notes(args: Dict[str, Any], **_kw: Any) -> str:
             "error": "不知道要列谁的笔记：这一枚工具要一个 Agent 名（不给参数就是列你自己的）。",
         })
     # **模型自己填**的名字要在名册里认得出来——否则它会拿一个自己猜的词来问
-    # （用户 11-12 22:32 那一轮它猜的是 `default`，那是 L1 那一格的作用域键，
+    # （用户 11-12 22:32 那一轮它猜的是 `default`，那是指挥那一格的作用域键，
     # 不是人也不是 Agent），答「0 篇」还会被它当成「库是空的」。
     # 不给参数（列自己的）不设这道门：会话身份本来就不一定在名册里。
     if raw and roster_entry_for(raw) is None:

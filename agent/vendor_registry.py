@@ -928,7 +928,7 @@ VENDOR_ROWS: tuple[VendorRow, ...] = (
                 require_content=True,
             ),
             # Marvis **不记这条会话在哪个目录**（11-08 现读：库里的 metadata、工具调用参数、
-            # AppData 下那圈目录，三处都没有工作目录这一格）⇒ 留空，归属交给 L2 按标题判。
+            # AppData 下那圈目录，三处都没有工作目录这一格）⇒ 留空，归属交给首席按标题判。
             # **不从产物名反推**——那是猜，猜出来的目录会把「有关/无关」判反。
             project_mode="none",
             updated_mode="column-local",

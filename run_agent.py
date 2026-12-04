@@ -271,7 +271,7 @@ _MAX_TOOL_WORKERS = 8
 # this never reaches a strict OpenAI-compatible gateway.
 #: 谁发起的这条问（`messages.asked_by`）。设它的人只有两个：
 #: 桌面/TUI 后端启动时写 `owner`（那个进程里进来的问就是人打的），
-#: 以及 L1 问自己分身时给子进程写 `l1:<会话号>`（`plugins/plobi-core/agent_ask.py`）。
+#: 以及指挥问自己分身时给子进程写 `l1:<会话号>`（`plugins/plobi-core/agent_ask.py`）。
 #: cron、消息网关等一律不写 ⇒ NULL，界面显式说"这条没记发起方"——**不拿 owner 当默认**，
 #: 那是把猜测显示成事实（用户 10-13 拍的那格）。
 ASKED_BY_ENV = "PLOBI_ASKED_BY"
@@ -305,6 +305,22 @@ def resolve_reply_to(message: dict = None, env: dict = None) -> Optional[List[st
         return own
     value = ((env if env is not None else os.environ).get(REPLY_TO_ENV) or "").strip()
     return normalize_reply_to(value) or None
+
+
+RICH_BODY_ENV = "PLOBI_RICH_BODY"
+
+
+def resolve_rich_body(message: dict = None, env: dict = None) -> Optional[str]:
+    """这条 user 消息的富文本正文（引用块原位，裁定 2026-12-03）。
+
+    消息自己带的 > 进程环境 > 没记。模型读的仍然是 `content`——这一格只供
+    桌面端渲染，所以宁可不记，也不要拿它去喂模型。
+    """
+    own = (message or {}).get("rich_body")
+    if isinstance(own, str) and own.strip():
+        return own
+    value = (env if env is not None else os.environ).get(RICH_BODY_ENV) or ""
+    return value if value.strip() else None
 
 
 def resolve_kind(message: dict = None, env: dict = None) -> Optional[str]:
@@ -1977,6 +1993,7 @@ class AIAgent:
                     asked_by=resolve_asked_by(msg) if role == "user" else None,
                     kind=resolve_kind(msg) if role == "user" else None,
                     reply_to=resolve_reply_to(msg) if role == "user" else None,
+                    rich_body=resolve_rich_body(msg) if role == "user" else None,
                     tool_name=msg.get("tool_name"),
                     tool_calls=tool_calls_data,
                     tool_call_id=msg.get("tool_call_id"),
@@ -3302,7 +3319,7 @@ class AIAgent:
     def _emit_credits_notices(self) -> None:
         """Run the threshold policy on the current credits state and emit notices.
 
-        Shared by the warm path (_capture_credits) and the L3 cold-start seed, so a
+        Shared by the warm path (_capture_credits) and the guest cold-start seed, so a
         session that opens already depleted warns immediately — not only after the first
         inference header. Runs only when a notice consumer is bound (messaging binds none
         → state still cached for /usage, no policy). WARNS on failure rather than
@@ -5833,6 +5850,24 @@ class AIAgent:
             parent_agent=self,
         )
 
+    def _dispatch_virtuoso(self, function_args: dict) -> str:
+        """Single call site for delegate_virtuoso dispatch.
+
+        Mirrors :meth:`_dispatch_delegate_task`: 名手派发也必须拿到父上下文，
+        否则 ``delegate_virtuoso`` 只能把 ``parent_agent=None`` 转交给
+        ``delegate_task``，落成一句 "requires a parent agent context"。
+        走 registry 兜底那条路是拿不到 agent 的（registry.dispatch 的 kwargs
+        只有 task_id / session_id / user_task，见 model_tools.handle_function_call）。
+        """
+        from tools.delegate_tool import delegate_virtuoso as _delegate_virtuoso
+        return _delegate_virtuoso(
+            role=function_args.get("role"),
+            goal=function_args.get("goal"),
+            context=function_args.get("context"),
+            model=function_args.get("model"),
+            parent_agent=self,
+        )
+
     def _invoke_tool(self, function_name: str, function_args: dict, effective_task_id: str,
                      tool_call_id: Optional[str] = None, messages: list = None,
                      pre_tool_block_checked: bool = False,
@@ -5903,6 +5938,7 @@ class AIAgent:
         persist_user_timestamp: Optional[float] = None,
         moa_config: Optional[dict[str, Any]] = None,
         reply_to: Optional[Union[str, Sequence[str]]] = None,
+        rich_body: Optional[str] = None,
     ) -> Dict[str, Any]:
         """Forwarder — see ``agent.conversation_loop.run_conversation``."""
         from agent.conversation_loop import run_conversation
@@ -5917,6 +5953,7 @@ class AIAgent:
             persist_user_timestamp=persist_user_timestamp,
             moa_config=moa_config,
             reply_to=reply_to,
+            rich_body=rich_body,
         )
 
     def chat(self, message: str, stream_callback: Optional[callable] = None) -> str:

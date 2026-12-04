@@ -393,9 +393,9 @@ def _resolve_active_agent_name() -> str:
     都放它）。老装机／``-p <家名>`` 那条路还在，所以留着兜底，不是主路。
 
     2026-11-12（用户 11-12 22:32 截图「**这个 ii 和 default 是什么**」）：这一只原来
-    **只看进程 env** ⇒ 桌面开的 L2 会话里 `agent_id` 走的是**会话 ContextVar**
+    **只看进程 env** ⇒ 桌面开的首席会话里 `agent_id` 走的是**会话 ContextVar**
     （``gateway.session_context``）⇒ 恒回 ``"default"`` ⇒ 提示词那一行从头到尾
-    不报这一轮是谁 ⇒ Agent 只能去猜（它猜了 ``default``，那是 L1 那一格的作用域键，
+    不报这一轮是谁 ⇒ Agent 只能去猜（它猜了 ``default``，那是指挥那一格的作用域键，
     不是人也不是 Agent）⇒ 它写的笔记 ``belongs`` 也只好写机器键（``ii``）。
     ⇒ 这里补问会话级：**两处都问，才认得出自己**。
     """

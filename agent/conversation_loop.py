@@ -332,13 +332,13 @@ def _restore_or_build_system_prompt(agent, system_message, conversation_history)
         # Continuing session — reuse the exact system prompt from the
         # previous turn so the Anthropic cache prefix matches.
         # WP-L1-EVERY-TURN: even on the continuation early-return path we
-        # must re-apply L1 default-profile budget knobs every turn — the
+        # must re-apply conductor default-profile budget knobs every turn — the
         # desktop spawns a fresh ``AIAgent`` per turn and the
         # ``on_session_start`` plugin hook only fires for brand-new
-        # sessions. Without this in-line call, the long-lived 9-5 L1
+        # sessions. Without this in-line call, the long-lived 9-5 指挥
         # session never re-tightens its compressor (and keeps its
         # post-finalize curator count over budget). Idempotent + no-op
-        # for L2 / non-default profiles. See plugins/plobi-core/
+        # for principal / non-default profiles. See plugins/plobi-core/
         # conductor_budget.py::apply_conductor_budget.
         try:
             from plobi_plugins.plobi_core.conductor_budget import (
@@ -416,7 +416,7 @@ def _restore_or_build_system_prompt(agent, system_message, conversation_history)
     # session is created (not on continuation).  Plugins can use this
     # to initialise session-scoped state (e.g. warm a memory cache).
     # WP-L1-BUDGET: also pass ``agent=`` so ``plugins/plobi-core/
-    # conductor_budget.py`` can tighten the L1 default-profile knobs in-place.
+    # conductor_budget.py`` can tighten the conductor default-profile knobs in-place.
     # Existing handlers accept ``**kwargs`` so the new kwarg is
     # backwards-compatible.
     try:
@@ -431,7 +431,7 @@ def _restore_or_build_system_prompt(agent, system_message, conversation_history)
     except Exception as exc:
         logger.warning("on_session_start hook failed: %s", exc)
 
-    # Cold-start credits seed (L3) — fallback for the first-turn path. The TUI/
+    # Cold-start credits seed (客席) — fallback for the first-turn path. The TUI/
     # desktop build seeds at session OPEN (see seed_credits_at_session_start in
     # tui_gateway), so this call is usually a no-op there (idempotent: skips when
     # _credits_state already exists). For the plain CLI / any path that didn't seed
@@ -497,7 +497,7 @@ def _stored_prompt_matches_runtime(agent, prompt: str) -> bool:
         return False
 
     # WP-L1-PROMPT-LIVE / 裁定 40: identity drift only triggers when this is
-    # actually the L1 default-profile secretary. ``is_conductor_default_profile``
+    # actually the conductor default-profile secretary. ``is_conductor_default_profile``
     # lives in ``conductor_budget`` (same plugin) — import here is local so the
     # early-return stays cheap and the optional dep stays optional.
     if prompt and _conductor_identity_is_stale(agent, prompt):
@@ -508,21 +508,21 @@ def _stored_prompt_matches_runtime(agent, prompt: str) -> bool:
 
 # WP-L1-PROMPT-LIVE / 裁定 40: marker used by the identity-drift check. The
 # wording mirrors the heading ``## 身份（WP-L1-IDENTITY...）段 so a future
-# rephrase of the SOUL still keeps the L1 marker recognisable. If you
+# rephrase of the SOUL still keeps the conductor marker recognisable. If you
 # change this token, also update ``CONDUCTOR_SOUL_BLOCK`` (the token must remain
 # present) and the assertion in ``test_conductor_prompt_live.py``.
 _CONDUCTOR_IDENTITY_MARKER = "Plobi 指挥"
 
 # Lazy import so we don't pull conductor_budget into every conversation-loop call
-# path when the agent is L2 / non-default.
+# path when the agent is principal / non-default.
 _conductor_default_check_cache = {"impl": None}
 
 
 def _conductor_identity_is_stale(agent, prompt: str) -> bool:
-    """True iff ``agent`` is the L1 default secretary and the persisted
+    """True iff ``agent`` is the conductor default secretary and the persisted
     prompt does not declare the Plobi 指挥 identity marker.
 
-    False for L2 / non-default / agents with a blank prompt (the early-return
+    False for principal / non-default / agents with a blank prompt (the early-return
     branch is never reached with a blank ``stored_prompt`` so this is the
     defensive case).
     """
@@ -655,6 +655,8 @@ def run_conversation(
     # 真正写库在 `run_agent.resolve_reply_to`。@WP-SAY-ACTS b0449dd2 漏了这一层。
     # 一条消息可以回**多条** ⇒ 这里收一串 id（旧的单个 id 仍收）。
     reply_to: Optional[Union[str, Sequence[str]]] = None,
+    # 富文本正文（引用块原位）：只影响落库那一格，喂模型仍然是 `user_message`。
+    rich_body: Optional[str] = None,
 ) -> Dict[str, Any]:
     """
     Run a complete conversation with tool calling until completion.
@@ -715,6 +717,7 @@ def run_conversation(
         set_current_write_origin=set_current_write_origin,
         ra=_ra,
         reply_to=reply_to,
+        rich_body=rich_body,
     )
     user_message = _ctx.user_message
     original_user_message = _ctx.original_user_message

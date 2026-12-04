@@ -37,7 +37,7 @@ def _roster(tmp_path, monkeypatch):
     )
     AgentRegistry(path=path, agents=rows).save()
     monkeypatch.setenv("PLOBI_PROJECTS_CONFIG", str(path))
-    # 默认这句是 L1 在说话：名册里没有 L1 那一行。
+    # 默认这句是指挥在说话：名册里没有指挥那一行。
     monkeypatch.delenv("PLOBI_AGENT_ID", raising=False)
     yield
 
@@ -83,7 +83,7 @@ class TestCreate:
 
     def test_no_recipient_defaults_to_the_agent_that_is_speaking(self, monkeypatch):
         monkeypatch.setenv("PLOBI_AGENT_ID", OTHER)
-        out = _create(name="由 L2 自己建的作业")
+        out = _create(name="由首席自己建的作业")
         assert out["success"] is True
         assert out["job"]["recipient"] == OTHER
         assert "没有收件人" not in out["message"]

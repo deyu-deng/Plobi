@@ -390,7 +390,7 @@ def fetch_bitwarden_secrets(
         cached = _CACHE.get(cache_key)
         if cached and cached.is_fresh(cache_ttl_seconds):
             return cached.secrets, []
-        # L2: disk cache. ~5ms on cache hit vs ~380ms for `bws secret list`.
+        # 首席: disk cache. ~5ms on cache hit vs ~380ms for `bws secret list`.
         disk_cached = _DISK_CACHE.read(cache_key, cache_ttl_seconds, home_path)
         if disk_cached is not None:
             # Promote into in-process cache so subsequent fetches in the

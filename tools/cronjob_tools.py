@@ -424,8 +424,8 @@ def _domain_check(
 def _speaker_recipient_name() -> Optional[str]:
     """正在说话的那一行 Agent 的名字——嘴新建作业时先归自己（裁定 177 的反面是匿名执行）。
 
-    ``PLOBI_AGENT_ID`` 由派活那一侧写进子进程环境（``agent_ask``），空身份 = L1，
-    而 L1 在名册里没有那一行，所以拿不到名字时不硬编一个。
+    ``PLOBI_AGENT_ID`` 由派活那一侧写进子进程环境（``agent_ask``），空身份 = 指挥，
+    而指挥在名册里没有那一行，所以拿不到名字时不硬编一个。
     """
     from gateway.session_context import get_session_env
 
@@ -841,7 +841,7 @@ def cronjob(
 
             # 收件人：到点这一轮归谁跑（裁定 177）。名字先对名册核一遍——写错的那条
             # 生下来就是死的，而"到点什么都没发生"正是这条裁定要消灭的东西。
-            # 没指名时先归正在说话的那一行 Agent；也解析不出（L1 在名册里没有行）
+            # 没指名时先归正在说话的那一行 Agent；也解析不出（指挥在名册里没有行）
             # 就照建，但在结果里出声，让嘴自己把这一格补上。
             recipient_value = _normalize_optional_job_value(recipient)
             _recipient_notice = None
@@ -1263,7 +1263,7 @@ Important safety rule: cron-run sessions should not recursively schedule more cr
                     "到点这一轮由谁跑：Agent 名册里那一行的名字（不是家目录，也不是另起一个后端）。"
                     "裁定 177 —— Agent 作业没有收件人就不起，绝不退回「正好起着后端的那个家」，"
                     "因为排出来的东西必须有主人。创建时不写会先归正在说话的那一行 Agent；"
-                    "那一行解析不到（例如 L1 自己建的作业）就照建，但在结果里提醒补收件人。"
+                    "那一行解析不到（例如指挥自己建的作业）就照建，但在结果里提醒补收件人。"
                     "名字写错当场拒绝，并把能用的名字列出来。"
                     "no_agent=True 的纯脚本作业不需要收件人。"
                 ),

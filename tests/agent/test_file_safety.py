@@ -170,7 +170,7 @@ class TestCombinedGuards:
 class TestActiveAgentName:
     """这一轮是谁：进程 env → 会话级 → 老路兜底。
 
-    桌面的 L2 会话里 ``agent_id`` 走的是**会话 ContextVar**（不是进程 env）⇒
+    桌面的首席会话里 ``agent_id`` 走的是**会话 ContextVar**（不是进程 env）⇒
     这一只原来只看 env ⇒ 恒回 ``"default"`` ⇒ 提示词那一行从头到尾不报名字 ⇒
     Agent 只能去猜（用户 11-12 22:32 那张截图：它猜了 ``default``）。
     """
