@@ -34,4 +34,34 @@ slots:
     icon: calendar
     label: 日程
     order: 60
-
+  # 底栏那一枚（原来是宿主出厂声明，用户 12-03 拍「日程也是插件」⇒ 改成这里声明）
+  - slot: sidebar/bottom/agenda
+    id: agenda
+    position: sidebar
+    region: bottom
+    kind: status-item
+    order: 40
+    shape: { icon: true, label: false }
+    icon: calendar
+    labelKey: sidebar.nav.agenda
+    route: /agenda
+    pipeline: statusbar
+    opens: overlay
+  # 工作区页签（`view: agenda` 落在宿主的 VIEW_RENDERERS 上：内建组件渲染，不走 iframe）
+  - slot: workspace/tabs/agenda
+    id: agenda
+    position: workspace
+    region: tabs
+    kind: entry-row
+    order: 20
+    shape: { icon: true, label: true }
+    icon: calendar
+    labelKey: workbench.tabs.agenda
+    view: agenda
+    opens: agenda
+    shells: [l1, l2]
+    descriptionKey: workbench.actions.agenda
+toolsets:
+  - key: agenda
+    label: 日程
+    description: 读写日程（`agenda_read` / `agenda_write`）。

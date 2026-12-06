@@ -1,0 +1,23 @@
+name: plobi-mind
+version: "0.1.0"
+description: >-
+  Mind：待批的写入等在对话卡右上角那一枚，角标就是等待的条数。界面在宿主
+  （`apps/desktop/src/app/mind-pending-overlay.tsx`），这一份插件只负责【声明】。
+author: Plobi
+slots:
+  - slot: chat-card/top-right/mind-pending
+    id: mind-pending
+    position: chat-card
+    region: top-right
+    kind: entry-row
+    order: 30
+    shape: { icon: true, label: false }
+    icon: checklist
+    labelKey: mindPending.title
+    view: mind-pending
+    opens: mind-pending
+    badge: mind-pending
+toolsets:
+  - key: mind
+    label: Mind
+    description: 读写长期记忆与待批草稿（`mind_read` / `mind_write` / `learn_observe` / `learn_drafts` / `learn_resolve`）。

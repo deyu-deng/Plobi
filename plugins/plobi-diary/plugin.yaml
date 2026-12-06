@@ -1,0 +1,24 @@
+name: plobi-diary
+version: "0.1.0"
+description: >-
+  日记：按天记一页，侧栏那一枚入口就是它。界面在宿主
+  （`apps/desktop/src/app/diary`），这一份插件只负责【声明】——占哪一格、
+  图标、点开去哪儿、接管哪个工具集。默认装、可以关。
+author: Plobi
+slots:
+  - slot: sidebar/top/diary
+    id: diary
+    position: sidebar
+    region: top
+    kind: entry-row
+    order: 50
+    shape: { icon: true, label: true }
+    icon: edit
+    labelKey: sidebar.nav.diary
+    route: /diary
+    opens: diary
+    action: nav.diary
+toolsets:
+  - key: diary
+    label: 日记
+    description: 读写日记（`diary_read` / `diary_write` / `diary_list` / `diary_append`）。
