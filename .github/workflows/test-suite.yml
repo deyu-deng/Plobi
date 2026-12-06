@@ -32,6 +32,16 @@ name: Test suite
 
 on:
   workflow_dispatch:
+  # 加 push 的理由：本仓是单人直推 main，没有 PR 流程 —— 下面那段 pull_request 的
+  # paths 过滤永远不会命中，于是后端全量 pytest 实际只剩周一那一次 schedule。也就是说
+  # 一次后端行为回退要等最多 7 天才会被看见，而这期间 main 上的绿是全绿的绿灯。
+  # push 不挂 paths 过滤：宁可多跑 4 片（并行 6–8 分钟），也不要因为猜错哪个目录
+  # 「无关」而漏掉一轮。public repo 的 Action 时长不计费。
+  push:
+    branches:
+      - main
+      - master
+      - windows
   schedule:
     - cron: "43 2 * * 1"          # Mondays ~02:43 UTC, before the dependency-health run
   pull_request:
