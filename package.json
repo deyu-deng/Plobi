@@ -11,6 +11,11 @@
   ],
   "scripts": {
     "postinstall": "echo '✅ Browser tools ready. Run: python run_agent.py --help'",
+    "lint": "npm run lint --workspace apps/desktop -- --quiet",
+    "typecheck": "npm run typecheck --workspace apps/desktop",
+    "test": "npm run test:ui --workspace apps/desktop",
+    "test:arch": "npm run test:arch --workspace apps/desktop",
+    "verify": "npm run lint && npm run typecheck && npm run test",
     "install:root": "npm install --workspaces=false",
     "install:web": "npm install --workspace web",
     "install:tui": "npm install --workspace ui-tui",
