@@ -429,10 +429,15 @@ describe('工作区页签的 view 承载（P1 承载层）', () => {
   })
 
   it('插件贡献的页签：icon／label／order 全来自声明，view 原样带到 WorkspaceTabDef 上', () => {
+    // 新开一格**要自己说放哪儿**（`position` ＋ `region`）——这也是后端真实下发的形状：
+    // `plobi_cli/plugins.py` 对工作区页签那条声明会把这两项补齐。只给 `slotId` 的贡献
+    // 只用于「填进已声明那一格」，不替插件开新格（见 `declaresOwnPlacement`）。
     const contributions: SlotContribution[] = [
       {
         slotId: 'workspace/tabs/hello',
         id: 'hello',
+        position: 'workspace',
+        region: 'tabs',
         icon: 'plug',
         label: 'Hello',
         order: 15,
@@ -464,6 +469,8 @@ describe('工作区页签的 view 承载（P1 承载层）', () => {
       {
         slotId: 'workspace/tabs/hello',
         id: 'hello',
+        position: 'workspace',
+        region: 'tabs',
         label: 'Hello',
         providedBy: 'plobi-hello',
         view: 'plugin:plobi-hello'

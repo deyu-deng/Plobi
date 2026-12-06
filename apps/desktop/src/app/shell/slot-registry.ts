@@ -1756,6 +1756,24 @@ export interface SlotRegistryOptions {
 }
 
 /**
+ * 这一条贡献**自己**说了它要放在哪儿吗（`position` ＋ `region`，或 `workspace/tabs` 这种合写）？
+ *
+ * 只给 `slotId` 的不算：三段式 `位置/区域/短名` 里的前两段是给「填进已声明那一格」用的，
+ * 不能反过来当插件开新格子的许可（见 `createSlotRegistry` 里那一支）。
+ */
+function declaresOwnPlacement(raw: RawSlotContribution): boolean {
+  const position = typeof raw?.position === 'string' ? raw.position.trim() : ''
+  const region = typeof raw?.region === 'string' ? raw.region.trim() : ''
+
+  if (position.includes('/')) {
+    // 合写：`workspace/tabs` 自己就把区域说全了。
+    return position.split('/').filter(part => part.trim().length > 0).length >= 2
+  }
+
+  return position.length > 0 && region.length > 0
+}
+
+/**
  * 造一册 slot。
  *
  * 规则只有三条：
@@ -1806,10 +1824,13 @@ export function createSlotRegistry(options: SlotRegistryOptions = {}): SlotRegis
   // 进来的那些先过一道收窄（合写拆开、位置校验、工作区页签必须有 view）——
   // 认不出的当场丢掉，不让它进到下面"填一格"的逻辑里。
   const contributions = (options.contributions ?? [])
-    .map(contribution => normalizeContribution(contribution))
-    .filter((contribution): contribution is SlotContribution => contribution !== null)
+    .map(raw => ({ contribution: normalizeContribution(raw), declaresPlacement: declaresOwnPlacement(raw) }))
+    .filter(
+      (entry): entry is { contribution: SlotContribution; declaresPlacement: boolean } =>
+        entry.contribution !== null
+    )
 
-  for (const contribution of contributions) {
+  for (const { contribution, declaresPlacement } of contributions) {
     if (!contribution?.slotId) {
       continue
     }
@@ -1819,9 +1840,14 @@ export function createSlotRegistry(options: SlotRegistryOptions = {}): SlotRegis
       ? contribution.slotId
       : [...declaredKeys].find(k => k.endsWith(`/${contribution.slotId}`))
 
-    if (!key && contribution.position && contribution.region) {
+    if (!key && declaresPlacement && contribution.position && contribution.region) {
       // 插件**自己声明**一个新 slot（"我要在工作区多一个页签"）：宿主收下它的形状与顺序，
       // 但位置仍得是宿主声明过的那几个。
+      //
+      // 「自己声明」＝这条贡献**自己说了放哪儿**（`position` ＋ `region`，或 `workspace/tabs`
+      // 那种合写）。只给了 `slotId` 的不算：`normalizeContribution` 会从 `slotId` 的三段里
+      // 把前两段兜成 position／region，那是为了认「填进已声明那一格」，不是替插件开新格——
+      // 不然随手写错一个短名的 `chat-card/top-right/nope` 就会自己长成一枚面。
       if (!POSITIONS.includes(contribution.position)) {
         continue
       }
