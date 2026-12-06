@@ -35,11 +35,17 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@0a44ba7841725637a19e28fa30b79a866c81b0a6  # v4.0.4
         with:
-          node-version: "20"
+          # 为什么是 22 而不是 desktop engines 的下限 20.19：vitest 5 的
+          # DefaultReporter 在打印失败用例时用了 Map.groupBy（ES2024，node 22 才
+          # 进标准库）。只要有用例失败，reporter 自己先崩成 Unhandled Error，
+          # JSON 报告根本写不出来 —— 「有测试挂了」于是被伪装成「报告缺失」，
+          # 失败名单一个都拿不到（首次真跑就是这么瞎的）。Electron 43 内置的
+          # node 也在 22 线，测试闸跟运行时对齐比跟 engines 下限对齐更诚实。
+          node-version: "22"
           cache: "npm"
 
       # --ignore-scripts 不是图快。apps/desktop 依赖 node-pty，它的 install 脚本
-      # 在 ubuntu-latest + node 20 上会让 node-gyp 去解 Electron 的 headers tar
+      # 在 ubuntu-latest 上会让 node-gyp 去解 Electron 的 headers tar
       # 并在 tar.js 里抛 TypeError，于是 npm ci 以 code 7 退出 —— 一个测试根本
       # 不会加载的原生 PTY，把整道闸堵在第一步，日志里只看得到「装依赖失败」。
       # 前端测试 0 处 import electron（全部 mock），平台二进制由 optional
