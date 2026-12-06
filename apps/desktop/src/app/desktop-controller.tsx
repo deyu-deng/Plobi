@@ -135,11 +135,9 @@ import { SIDEBAR_COLLAPSE_MEDIA_QUERY } from './layout-constants'
 import { ModelPickerOverlay } from './model-picker-overlay'
 import { ModelVisibilityOverlay } from './model-visibility-overlay'
 import { PetGenerateOverlay } from './pet-generate/pet-generate-overlay'
-import { RightSidebarPane } from './right-sidebar'
 import { FileActionDialogs } from './right-sidebar/file-actions'
 import { RemoteFolderPicker } from './right-sidebar/files/remote-picker'
 import { $terminalTakeover, setTerminalTakeover } from './right-sidebar/store'
-import { TerminalPaneChrome } from './right-sidebar/terminal/chrome'
 import { PersistentTerminal } from './right-sidebar/terminal/persistent'
 import { closeActiveTerminal } from './right-sidebar/terminal/terminals'
 import {
@@ -187,13 +185,14 @@ import { useGroupRegistry } from './shell/use-group-registry'
 import { resolveWorkbenchAsideClass } from './shell/workbench-aside-class'
 import { UpdatesOverlay } from './updates-overlay'
 import { parsePluginView, viewRenderer } from './views'
-import { BrowserTabPanel } from './workbench/browser-tab'
 import { fileKindForPath } from './workbench/file-kind'
 import { LocalFilePreview } from './workbench/file-preview'
 import { queryGenOfficeDirty } from './workbench/genoffice-dirty'
 import { requestGenOfficeClose } from './workbench/genoffice-sessions'
 import { isModelPath } from './workbench/model-paths'
 import { type RightRailTabDef, type RightRailTabId, RightRailWorkbench } from './workbench/right-rail'
+import { fallbackWorkbenchTabId } from './workbench/tab-fallback'
+import { type WorkbenchTabHost, WorkbenchTabHostProvider } from './workbench/tab-host'
 
 const AgendaView = lazy(async () => ({ default: (await import('./agenda')).AgendaView }))
 const AgentsView = lazy(async () => ({ default: (await import('./agents')).AgentsView }))
@@ -504,6 +503,14 @@ export function DesktopController() {
     () => new Map([...l1TabDefs, ...l2TabDefs].map(def => [def.id, def])),
     [l1TabDefs, l2TabDefs]
   )
+
+  // 首席那一腿「review 没了落回哪一格」的唯一依据：**当前还剩的页签**里第一枚。
+  //
+  // 原来这里写死 `'files'`（`review` 关掉 / 没有 cwd 时落到文件栏）。文件页签下沉成
+  // `plobi-files` 之后，`'files'` 随时可能不在栏里——插件一关，硬落过去就是一片空白
+  // （`right-rail` 的空态只在 `availableTabs` 空时才出）。落点跟着声明走，
+  // 判据收在 `workbench/tab-fallback.ts`（同一条口径另有一份单元测试钉着）。
+  const l2FallbackTabId = useMemo(() => fallbackWorkbenchTabId(l2TabDefs), [l2TabDefs])
 
   // 插件页签的内容：**宿主按它声明的 view 把应用里的那一页真的渲染出来**
   // （不是一个占位——知识库是这块的样板，见 app/views.ts）。
@@ -907,8 +914,9 @@ export function DesktopController() {
       return
     }
 
-    setL2Active(active => (active === 'review' ? 'files' : active))
-  }, [isL2, reviewOpen])
+    // 落点跟着「还剩哪些页签」走（`l2FallbackTabId`），不再写死 `files`。
+    setL2Active(active => (active === 'review' ? l2FallbackTabId : active))
+  }, [isL2, l2FallbackTabId, reviewOpen])
 
   // An Agent with no bound folder has no repo to review; keep the tab out of
   // the strip instead of letting it read the conductor remembered workspace.
@@ -918,8 +926,8 @@ export function DesktopController() {
     }
 
     setL2Tabs(tabs => tabs.filter(id => id !== 'review'))
-    setL2Active(active => (active === 'review' ? 'files' : active))
-  }, [agentCwd, isL2])
+    setL2Active(active => (active === 'review' ? l2FallbackTabId : active))
+  }, [agentCwd, isL2, l2FallbackTabId])
 
   // The principal workbench is the counterpart of Qoder's right rail: show it once on
   // entering a workspace instead of hiding the tabs behind Ctrl+J.
@@ -965,8 +973,8 @@ export function DesktopController() {
     setL1Tabs(tabs => [...tabs.filter(id => !id.startsWith('file:')), ...fileIds])
     setL2Tabs(tabs => [...tabs.filter(id => !id.startsWith('file:')), ...fileIds])
     setL1Active(active => (active?.startsWith('file:') ? (fileIds[0] ?? null) : active))
-    setL2Active(active => (active?.startsWith('file:') ? (fileIds[0] ?? 'files') : active))
-  }, [agentCwd])
+    setL2Active(active => (active?.startsWith('file:') ? (fileIds[0] ?? l2FallbackTabId) : active))
+  }, [agentCwd, l2FallbackTabId])
 
   // 页签一有变化就落盘，重启后还能回到原样。写失败静默（页签只是便利）。
   useEffect(() => {
@@ -980,6 +988,25 @@ export function DesktopController() {
       setL1Active(l1Tabs[0] ?? null)
     }
   }, [l1Active, l1Tabs])
+
+  // 首席那一腿的同一件事，但判据是**这一格还能不能渲染**（`workbenchTabDefsById`
+  // 里的声明 + 已打开的文件页签），不只是"还在 `l2Tabs` 里"：插件被关掉时，页签声明
+  // 整条消失，`l2Tabs` 里那个 id 却还留着——不收拾就会停在一条渲染不出来的页签上。
+  // 收拾的顺序：先看还有没有能渲染的页签，有就落第一格，没有就 `null`（右栏出空态）。
+  useEffect(() => {
+    if (!l2Active) {
+      return
+    }
+
+    const renderable = (id: RightRailTabId) =>
+      workbenchTabDefsById.has(id) || Boolean(openFiles[id])
+
+    if (renderable(l2Active)) {
+      return
+    }
+
+    setL2Active(l2Tabs.find(renderable) ?? null)
+  }, [l2Active, l2Tabs, openFiles, workbenchTabDefsById])
 
   // 指挥的标签栏也收文件页签（用户 10-31：日程附件点开就在这一栏看内容）。
   const l1OpenTabDefs = l1Tabs
@@ -2113,17 +2140,18 @@ export function DesktopController() {
     cardFocusAnimating && 'animate-[sidebar-swap-in_180ms_ease-out]'
   )
 
-  const workbenchFilesContent = agentCwd.trim() ? (
-    <RightSidebarPane
-      cwd={agentCwd}
-      embedded
-      key={agentCwd}
-      onActivateFile={path => composer.insertContextPathInlineRef(path)}
-      onActivateFolder={path => composer.insertContextPathInlineRef(path, true)}
-      onOpenFile={openFileTab}
-      onToggleWorkspaceSidebar={() => setFileBrowserOpen(false)}
-    />
-  ) : null
+  // 文件那一格（以及将来任何要摸宿主回调的页签）要的三只手：**留在宿主**，往下顺着
+  // context 递（`workbench/tab-host.tsx`）。文件页签本身已下沉到官方插件
+  // `plugins/plobi-files`，内容由 `pluginTabContents` 按 `view: files` 取宿主渲染器
+  // （`views.ts` → `workbench/tab-faces.tsx` 的 `FilesTabFace`，自己从 store 取 cwd）。
+  const workbenchTabHost = useMemo<WorkbenchTabHost>(
+    () => ({
+      insertContextPathInlineRef: composer.insertContextPathInlineRef,
+      openFileTab,
+      setFileBrowserOpen: open => setFileBrowserOpen(open)
+    }),
+    [composer.insertContextPathInlineRef, openFileTab]
+  )
 
   // 评审与笔记那两格的内容**都不再在这里给定**：`review` 已下沉到官方插件
   // `plugins/plobi-review`，`notes` 归 `plugins/plobi-knowledge`（与侧栏那枚
@@ -2208,9 +2236,17 @@ export function DesktopController() {
             }
 
             if (level !== 'l1') {
+              // 栏里一格都没有时，**按声明挑一格**（`l2TabDefs` 的第 0 格）——不再写死
+              // `files`：文件页签已经下沉成 `plobi-files`，插件关掉之后栏里没有那一格，
+              // 硬塞一个 `files` 进去只会让右栏空着（`availableTabs` 空 ⇒ 出空态文案）。
+              // 一格都没有（插件全关）就什么都不挑，空态就是空态。
               if (l2Tabs.length === 0) {
-                setL2Tabs(['files'])
-                setL2Active('files')
+                const first = l2TabDefs[0]?.id
+
+                if (first) {
+                  setL2Tabs([first])
+                  setL2Active(first)
+                }
               } else if (l2Active === null) {
                 setL2Active(l2Tabs[0])
               }
@@ -2262,36 +2298,35 @@ export function DesktopController() {
   }
 
   const filesWorkbench = (
-    <aside aria-label={t.workbench.aria} className={workbenchAsideClasses}>
-      <RightRailWorkbench
-        activeTab={l2Active}
-        availableTabs={l2TabDefs.filter(
-          tab => !l2Tabs.includes(tab.id) && (tab.id !== 'review' || Boolean(agentCwd.trim()))
-        )}
-        contents={{
-          agenda: agendaTabContent,
-          browser: <BrowserTabPanel labels={t.workbench.browser} />,
-          files: workbenchFilesContent,
-          // `notes` / `review` 这两格**不在这里给**：它们已下沉为插件声明
-          // （`plobi-knowledge` 的 `workspace/tabs/notes`、`plobi-review` 的
-          // `workspace/tabs/review`），内容由下面 `pluginTabContents` 按声明的
-          // `view` 取宿主渲染器（`views.ts` 的 `VIEW_RENDERERS`，薄壳在
-          // `workbench/tab-faces.tsx`，自己取 agent / cwd）——插件关掉，
-          // 那一格随声明一起消失。
-          terminal: isL1Workbench ? null : <TerminalPaneChrome />,
-          ...pluginTabContents.contents,
-          ...fileTabContents
-        }}
-        dragHandleProps={!focusWorkbench ? cardDragProps('rail') : undefined}
-        edgeControls={workbenchIsEdge ? workbenchEdgeControls : undefined}
-        labels={t.workbench}
-        mountOnlyWhenActive={pluginTabContents.framedTabs}
-        onTabChange={handleWorkbenchTabChange}
-        onTabClose={handleWorkbenchTabClose}
-        onTabOpen={handleWorkbenchTabOpen}
-        tabs={l2OpenTabDefs}
-      />
-    </aside>
+    <WorkbenchTabHostProvider value={workbenchTabHost}>
+      <aside aria-label={t.workbench.aria} className={workbenchAsideClasses}>
+        <RightRailWorkbench
+          activeTab={l2Active}
+          availableTabs={l2TabDefs.filter(
+            tab => !l2Tabs.includes(tab.id) && (tab.id !== 'review' || Boolean(agentCwd.trim()))
+          )}
+          contents={{
+            agenda: agendaTabContent,
+            // `files` / `terminal` / `browser` / `notes` / `review` 五格**都不在这里给**：
+            // 它们已下沉为插件声明（`plobi-files` / `plobi-terminal` / `plobi-browser`
+            // / `plobi-knowledge` / `plobi-review`），内容由下面 `pluginTabContents` 按
+            // 声明的 `view` 取宿主渲染器（`views.ts` 的 `VIEW_RENDERERS`，薄壳在
+            // `workbench/tab-faces.tsx`，自己取 cwd / agent / 文案）——插件关掉，
+            // 那一格随声明一起消失，这里也就不再牵就。
+            ...pluginTabContents.contents,
+            ...fileTabContents
+          }}
+          dragHandleProps={!focusWorkbench ? cardDragProps('rail') : undefined}
+          edgeControls={workbenchIsEdge ? workbenchEdgeControls : undefined}
+          labels={t.workbench}
+          mountOnlyWhenActive={pluginTabContents.framedTabs}
+          onTabChange={handleWorkbenchTabChange}
+          onTabClose={handleWorkbenchTabClose}
+          onTabOpen={handleWorkbenchTabOpen}
+          tabs={l2OpenTabDefs}
+        />
+      </aside>
+    </WorkbenchTabHostProvider>
   )
 
   // WP-TWO-CARDS: 这里原来是一条「只在首席出现」的文件轨。议程/文件两条轨的内容
@@ -2311,29 +2346,31 @@ export function DesktopController() {
   // chrome moved from a hand-rolled aside to the shell's right rail. This Pane
   // is conductor-only; principal gets the same `agendaTabContent` inside its own workbench.
   const agendaWorkbench = (
-    <aside aria-label={t.workbench.aria} className={workbenchAsideClasses}>
-      <RightRailWorkbench
-        activeTab={l1Active}
-        availableTabs={l1TabDefs.filter(tab => !l1Tabs.includes(tab.id))}
-        contents={{
-          agenda: agendaTabContent,
-          browser: <BrowserTabPanel labels={t.workbench.browser} />,
-          files: null,
-          terminal: isL1Workbench ? <TerminalPaneChrome /> : null,
-          ...pluginTabContents.contents,
-          // 文件页签（日程附件点开的那种）。内容和首席那份是同一张 `fileTabContents`。
-          ...fileTabContents
-        }}
-        dragHandleProps={!focusWorkbench ? cardDragProps('rail') : undefined}
-        edgeControls={workbenchIsEdge ? workbenchEdgeControls : undefined}
-        labels={t.workbench}
-        mountOnlyWhenActive={pluginTabContents.framedTabs}
-        onTabChange={handleWorkbenchTabChange}
-        onTabClose={handleWorkbenchTabClose}
-        onTabOpen={handleWorkbenchTabOpen}
-        tabs={l1OpenTabDefs}
-      />
-    </aside>
+    <WorkbenchTabHostProvider value={workbenchTabHost}>
+      <aside aria-label={t.workbench.aria} className={workbenchAsideClasses}>
+        <RightRailWorkbench
+          activeTab={l1Active}
+          availableTabs={l1TabDefs.filter(tab => !l1Tabs.includes(tab.id))}
+          contents={{
+            agenda: agendaTabContent,
+            // 与首席那一份同一套：`files` / `terminal` / `browser` 三格都由插件声明、
+            // 由 `pluginTabContents` 按 `view` 取宿主渲染器（指挥这一腿没有文件页签，
+            // 因为 `plobi-files` 只声明 `shells: [l2]`）。
+            ...pluginTabContents.contents,
+            // 文件页签（日程附件点开的那种）。内容和首席那份是同一张 `fileTabContents`。
+            ...fileTabContents
+          }}
+          dragHandleProps={!focusWorkbench ? cardDragProps('rail') : undefined}
+          edgeControls={workbenchIsEdge ? workbenchEdgeControls : undefined}
+          labels={t.workbench}
+          mountOnlyWhenActive={pluginTabContents.framedTabs}
+          onTabChange={handleWorkbenchTabChange}
+          onTabClose={handleWorkbenchTabClose}
+          onTabOpen={handleWorkbenchTabOpen}
+          tabs={l1OpenTabDefs}
+        />
+      </aside>
+    </WorkbenchTabHostProvider>
   )
 
   // WP-TWO-CARDS: 这里原来是指挥的议程轨。它和文件轨合成了同一张工作面卡，

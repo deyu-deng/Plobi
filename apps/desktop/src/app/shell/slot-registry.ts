@@ -1052,40 +1052,16 @@ export const DEFAULT_SLOT_DECLARATION: readonly SlotDeclaration[] = [
   },
 
   // ── 工作区页签 ────────────────────────────────────────────────────────────
-  {
-    id: 'files',
-    position: 'workspace',
-    region: 'tabs',
-    kind: 'entry-row',
-    order: 10,
-    shape: { icon: true, label: true },
-    props: { opens: 'files', shells: ['l2'], descriptionKey: 'workbench.actions.files' },
-    default: { id: 'files', icon: 'folder-opened', labelKey: 'workbench.tabs.files', providedBy: 'builtin' }
-  },
-  // 评审（`review`）**不再出厂声明**：它下沉到官方插件 `plugins/plobi-review`
-  // （用户 12-06「review 也要插件化」）。插件关掉 ⇒ 这一格随之消失；宿主这侧只留
-  // 渲染入口（`views.ts` 的 `VIEW_RENDERERS.review`）——组件必须内建渲染，它读的是
-  // `window.plobiDesktop.git` 那套 preload 桥，独立 origin 的 iframe 摸不到。
-  {
-    id: 'browser',
-    position: 'workspace',
-    region: 'tabs',
-    kind: 'entry-row',
-    order: 40,
-    shape: { icon: true, label: true },
-    props: { opens: 'browser', shells: ['l1', 'l2'], descriptionKey: 'workbench.actions.browser' },
-    default: { id: 'browser', icon: 'globe', labelKey: 'workbench.tabs.browser', providedBy: 'builtin' }
-  },
-  {
-    id: 'terminal',
-    position: 'workspace',
-    region: 'tabs',
-    kind: 'entry-row',
-    order: 50,
-    shape: { icon: true, label: true },
-    props: { opens: 'terminal', shells: ['l1', 'l2'], descriptionKey: 'workbench.actions.terminal' },
-    default: { id: 'terminal', icon: 'terminal', labelKey: 'workbench.tabs.terminal', providedBy: 'builtin' }
-  },
+  // ⚠️ **一枚出厂声明都不留了**（用户 12-06：「文件、终端、浏览器做成可自由开关的
+  // 真插件」，加上此前的「review、notes 也要插件化」）——工作区那六格分别归六份
+  // 官方插件：`plobi-agenda`（agenda）、`plobi-files`（files）、`plobi-review`
+  // （review）、`plobi-browser`（browser）、`plobi-terminal`（terminal）、
+  // `plobi-knowledge`（notes）。插件关掉 ⇒ 那一格随之消失；宿主这侧只留**渲染入口**
+  // （`views.ts` 的 `VIEW_RENDERERS`）——六格的内容都必须内建渲染，它们读的是
+  // `window.plobiDesktop`（readDir / git / terminal / webviewTag）那套 preload 桥，
+  // 独立 origin 的 `plugin:` iframe 摸不到。
+  //
+  // 顺序（10/20/30/40/50/60）仍写在各插件的 `plugin.yaml` 里，注册表按 order 排。
   // 笔记（`notes`）**不再出厂声明**：它与侧栏那枚「知识库」入口同属官方插件
   // `plugins/plobi-knowledge`（用户 12-06「知识库与 notes 页签都由一个『笔记』插件负责」），
   // 那一份 `plugin.yaml` 同时声明 `sidebar/top/knowledge` 与 `workspace/tabs/notes`。

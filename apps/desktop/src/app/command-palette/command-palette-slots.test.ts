@@ -156,8 +156,10 @@ describe('命令面板「切到某一格页签」：清单同样由声明表说�
       'notes',
       'board'
     ])
-    // 宿主那几枚 id 就是页签 id（`builtin` 不加后缀）。
-    expect(targets[0]?.id).toBe('files')
+    // 宿主那几枚 id 就是页签 id（`builtin` 不加后缀）。12-07 起文件／终端／浏览器
+    // 也归官方插件声明了，所以它们的命令 id 照插件那条规矩带 `@<providedBy>`；
+    // 只剩真正宿主的格子（今天没有）才是不带后缀的那个裸 id。
+    expect(targets[0]?.id).toBe('files@plobi.official.files')
     const mine = targets.find(target => target.tabId === 'board')
 
     expect(mine?.id).toBe('board@plobi-hello')

@@ -15,7 +15,12 @@
 import { useStore } from '@nanostores/react'
 
 import { AgentNotesList } from '@/app/chat/right-rail/notes-list'
+import { RightSidebarPane } from '@/app/right-sidebar'
 import { ReviewPane } from '@/app/right-sidebar/review'
+import { TerminalPaneChrome } from '@/app/right-sidebar/terminal/chrome'
+import { BrowserTabPanel } from '@/app/workbench/browser-tab'
+import { useWorkbenchTabHost } from '@/app/workbench/tab-host'
+import { useI18n } from '@/i18n'
 import { useActiveAgentId } from '@/store/agent-scope'
 import { $agentCwd } from '@/store/session'
 
@@ -46,4 +51,57 @@ export function NotesTabFace() {
   }
 
   return <AgentNotesList agentId={agentId} key={agentId} />
+}
+
+/**
+ * 文件页签：树 + 预览，靠的是 `window.plobiDesktop.readDir`（preload 桥）与
+ * 「点文件把路径插进输入框」那件事，**两样都只在宿主**（`tab-host.tsx` 的
+ * context + `$agentCwd`），所以只能内建渲染，不能搬进 `plugin:` 的 iframe。
+ *
+ * `key` 跟着 cwd 走：换一个 Agent 就是另一棵树，展开态与预览都得重来。
+ * 没有 cwd（裸聊）⇒ 不渲染，与原来 `agentCwd.trim() ? … : null` 同一口径。
+ */
+export function FilesTabFace() {
+  const agentCwd = useStore($agentCwd)
+  const host = useWorkbenchTabHost()
+
+  if (!agentCwd.trim() || !host) {
+    return null
+  }
+
+  return (
+    <RightSidebarPane
+      cwd={agentCwd}
+      embedded
+      key={agentCwd}
+      onActivateFile={path => host.insertContextPathInlineRef(path)}
+      onActivateFolder={path => host.insertContextPathInlineRef(path, true)}
+      onOpenFile={host.openFileTab}
+      onToggleWorkspaceSidebar={() => host.setFileBrowserOpen(false)}
+    />
+  )
+}
+
+/**
+ * 终端页签：PTY 那一头在**主进程**（`window.plobiDesktop.terminal`，node-pty 的
+ * 会话），页面这头是一层常驻 overlay 追着同一个 DOM 走——iframe 里两样都摸不到。
+ *
+ * 指挥（l1）与首席（l2）**都照给**：原来两处三元
+ * （`desktop-controller` 的 l2 分支 `isL1Workbench ? null : <TerminalPaneChrome />`、
+ * l1 分支 `isL1Workbench ? <TerminalPaneChrome /> : null`）互为补集，各自恒真/恒假，
+ * 线上两腿本来就都是这一枚 chrome。这一格下沉时**照原样保留**，不趁机改行为。
+ */
+export function TerminalTabFace() {
+  return <TerminalPaneChrome />
+}
+
+/**
+ * 浏览器页签：那一格是一个 `<webview>`，要窗口开着 `webviewTag`、还要
+ * `persist:plobi-browser` 那个分区（`electron/session-windows.ts`）——iframe 里
+ * 拿不到，只能内建渲染。文案走 `useI18n`，与原来 `t.workbench.browser` 同一份。
+ */
+export function BrowserTabFace() {
+  const { t } = useI18n()
+
+  return <BrowserTabPanel labels={t.workbench.browser} />
 }

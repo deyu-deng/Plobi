@@ -634,6 +634,10 @@ OFFICIAL_DECLARATIVE_PLUGINS = (
     "plobi-mind",
     # 12-06：评审页签也下沉成声明式插件（用户「review、notes 也要插件化」）。
     "plobi-review",
+    # 12-07：文件／终端／浏览器三格也下沉成声明式插件（用户「做成可自由开关的真插件」）。
+    "plobi-files",
+    "plobi-terminal",
+    "plobi-browser",
 )
 
 
@@ -781,3 +785,93 @@ def test_the_notes_tab_survives_the_workspace_tab_filters(monkeypatch):
     assert by_slot["workspace/tabs/notes"]["position"] == "workspace"
     assert by_slot["workspace/tabs/notes"]["region"] == "tabs"
     assert by_slot["workspace/tabs/notes"]["view"] == "notes"
+
+
+# ---------------------------------------------------------------------------
+# 文件／终端／浏览器：三格各归一份官方插件
+# ---------------------------------------------------------------------------
+
+#: 三格各自的声明要点：`shells` 与 `labelKey` 照宿主原来的出厂表抄，下沉不改行为。
+_WORKBENCH_TAB_PLUGINS = {
+    "plobi-files": ("files", ["l2"]),
+    "plobi-terminal": ("terminal", ["l1", "l2"]),
+    "plobi-browser": ("browser", ["l1", "l2"]),
+}
+
+
+def test_the_workbench_tabs_are_declared_by_their_own_plugins():
+    """文件／终端／浏览器三格**各由一份官方插件声明**，且都是宿主内建渲染。
+
+    三格原来钉在 `slot-registry.ts` 的出厂表里，关不掉；现在关掉插件，那一格就真的
+    不在栏里。三者的 `view` 必须是宿主内建那个裸名字——它们全都要
+    `window.plobiDesktop`（`readDir` / PTY / `<webview>` 与 `persist:plobi-browser`
+    分区），`plugin:` 那条独立 origin 的 iframe 一样都摸不到。
+    """
+    for name, (view, shells) in _WORKBENCH_TAB_PLUGINS.items():
+        manifest = _official_manifest(name)
+        slots = [s for s in (manifest.slots or []) if s.get("slot") == f"workspace/tabs/{view}"]
+
+        assert len(slots) == 1, f"{name} 必须且只能声明一次 workspace/tabs/{view}"
+        slot = slots[0]
+
+        assert slot.get("view") == view, f"{name} 的 view 必须是宿主内建那个名字"
+        assert not str(slot.get("view") or "").startswith("plugin:"), (
+            f"{name} 不能走 plugin: 那条 iframe 路——那里面没有 window.plobiDesktop"
+        )
+        assert slot.get("position") == "workspace"
+        assert slot.get("region") == "tabs"
+        assert slot.get("shells") == shells, f"{name} 的 shells 要和出厂表里那一格一致"
+        assert slot.get("opens") == view
+        assert slot.get("labelKey") == f"workbench.tabs.{view}"
+        assert slot.get("descriptionKey") == f"workbench.actions.{view}"
+
+
+def test_the_workbench_tab_declarations_survive_the_backend_filters():
+    """三格都要过 `_is_workspace_tab_declaration` 与 `workspace_tab_view_problem`。
+
+    任一不过就是"条目级忽略"——插件页上开关亮着，栏里却没有那一格。
+    """
+    from plobi_cli import plugins
+
+    for name, (view, _shells) in _WORKBENCH_TAB_PLUGINS.items():
+        manifest = _official_manifest(name)
+        entry = next(s for s in (manifest.slots or []) if s.get("slot") == f"workspace/tabs/{view}")
+        item = dict(entry, id=entry.get("id") or view)
+
+        assert plugins._is_workspace_tab_declaration(f"workspace/tabs/{view}", item), (
+            f"{name} 那格没被后端认成工作区页签 ⇒ 整条贡献被丢掉"
+        )
+        # 空串表示"没问题"（`get_plugin_slot_contributions()` 里就是 `if problem:` 判的）。
+        assert not plugins.workspace_tab_view_problem(item.get("view")), (
+            f"{name} 的 view 过不了校验 ⇒ 页签被条目级忽略"
+        )
+
+
+def test_switching_the_three_plugins_off_drops_their_tabs(monkeypatch):
+    """只留日程／知识库／评审时，栏里**不会**再冒出文件／终端／浏览器那三格。
+
+    这三格以前是宿主出厂表里的，关不掉；下沉之后「收不收」只看插件是否 enabled。
+    """
+    from plobi_cli import plugins
+
+    loaded = {}
+
+    for name in ("plobi-agenda", "plobi-knowledge", "plobi-review"):
+        manifest = _official_manifest(name)
+
+        class _Loaded:
+            enabled = True
+
+        _Loaded.manifest = manifest
+        loaded[name] = _Loaded()
+
+    class _Manager:
+        _plugins = loaded
+
+    monkeypatch.setattr(plugins, "get_plugin_manager", lambda: _Manager())
+
+    slot_ids = {c["slotId"] for c in plugins.get_plugin_slot_contributions()}
+
+    assert "workspace/tabs/agenda" in slot_ids, "对照组：日程那格还在，说明这份 Mock 是有内容的"
+    for view in ("files", "terminal", "browser"):
+        assert f"workspace/tabs/{view}" not in slot_ids, f"{view} 那格没跟着插件一起关掉"

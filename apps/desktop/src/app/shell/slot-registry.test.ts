@@ -36,8 +36,15 @@ const SCREEN_SIDEBAR_TOP = ['skills', 'messaging', 'artifacts', 'knowledge', 'di
 const SCREEN_SIDEBAR_BOTTOM = ['agents', 'gateway-health', 'egress']
 const SCREEN_CHAT_CARD = ['dossier', 'pending', 'mind-pending']
 const SCREEN_WORKSPACE = ['agenda', 'browser', 'files', 'notes', 'review', 'terminal']
-/** 宿主**自己**出的那几枚工作区页签（其余三枚由官方插件声明）。 */
-const HOST_WORKSPACE = ['browser', 'files', 'terminal']
+/**
+ * 宿主**自己**出的那几枚工作区页签。
+ *
+ * 12-07 起是**空的**：文件／终端／浏览器最后一刀也下沉给了官方插件
+ * （`plugins/plobi-files` / `plobi-terminal` / `plobi-browser`），宿主的出厂表里
+ * 一格工作区页签都不声明了。这一条不是"少了几行"，是"关闭插件必须真的没有那格"
+ * 的前提——宿主再藏一枚兜底，关掉插件就只是换成了宿主那一枚。
+ */
+const HOST_WORKSPACE: readonly string[] = []
 
 /** 设置屏那八段（用户 11-25 23:3x：设置屏＝第四个位置，一段＝一组配置字段）。 */
 const SCREEN_SETTINGS_SECTIONS = [
@@ -55,13 +62,15 @@ describe('slot 声明表', () => {
   it('覆盖宿主留下的三个位置 ＋ 设置屏、命令中心、输入框那一排那几块（**外壳仍是三个**）', () => {
     const positions = new Set(DEFAULT_SLOT_DECLARATION.map(slot => slot.position))
 
+    // 12-07 起 `workspace` 不在这一眼里了：工作区页签全部改由官方插件声明
+    // （日程／评审／笔记／文件／终端／浏览器），宿主的出厂表里一格都不留。
+    // 位置本身（`SLOT_LAYOUT.workspace`）还在，插件照旧往那儿放。
     expect([...positions].sort()).toEqual([
       'chat-card',
       'command-center',
       'composer',
       'settings',
-      'sidebar',
-      'workspace'
+      'sidebar'
     ])
   })
 
@@ -440,13 +449,17 @@ describe('工作区页签的 view 承载（P1 承载层）', () => {
     // 的判定对它们永远走空分支，插件那套 `PluginFrame` 与它们无关。
     const defs = workspaceTabDefsFor(createSlotRegistry(), 'l2', {})
 
-    // 日程那格 12-03 起、评审那格 12-06 起、笔记那格 12-07 起，都由官方插件声明
-    // （见下几条用例），宿主的出厂表里还剩另外 3 个 ⇒ 这里连"多出别的"一起钉住。
-    expect(defs.map(def => def.id)).toEqual(expect.arrayContaining(HOST_WORKSPACE))
+    // 日程那格 12-03 起、评审 12-06 起、笔记 12-07 起、文件／终端／浏览器 12-07 起，
+    // 全由官方插件声明 ⇒ 宿主的出厂表里**一格都不剩**。这条同时是阶段四的红线：
+    // 宿主留了任何一枚兜底页签，关掉插件就只是换个名字，用户看不到"真的收起了"。
+    expect(defs.map(def => def.id)).toEqual([...HOST_WORKSPACE])
     expect(defs).toHaveLength(HOST_WORKSPACE.length)
     expect(defs.map(def => def.id)).not.toContain('agenda')
     expect(defs.map(def => def.id)).not.toContain('review')
     expect(defs.map(def => def.id)).not.toContain('notes')
+    expect(defs.map(def => def.id)).not.toContain('files')
+    expect(defs.map(def => def.id)).not.toContain('terminal')
+    expect(defs.map(def => def.id)).not.toContain('browser')
 
     for (const def of defs) {
       expect(def.view, def.id).toBeUndefined()
@@ -482,11 +495,13 @@ describe('工作区页签的 view 承载（P1 承载层）', () => {
       }
     ]
 
-    const defs = workspaceTabDefsFor(createSlotRegistry({ contributions }), 'l2', {})
+    const defs = workspaceTabDefsFor(withOfficialPlugins({ contributions }), 'l2', {})
     const ids = defs.map(def => def.id)
 
     expect(ids).toContain('hello')
     // `order: 15` 排在 `files`(10) 与 `agenda`(20) 之间 ⇒ 顺序由声明说话，不是硬编码塞在末尾。
+    // 12-07 起 `files` 也是插件声明的那一格子（`plugins/plobi-files`），排在它后面这件事
+    // 因此同时证明了"官方插件与第三方插件走同一条通道、按同一个 order 排"。
     expect(ids.indexOf('hello')).toBe(ids.indexOf('files') + 1)
 
     const hello = defs.find(def => def.id === 'hello')!

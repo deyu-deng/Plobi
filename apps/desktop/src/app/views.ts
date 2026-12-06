@@ -128,7 +128,20 @@ const VIEW_RENDERERS: Record<string, ViewRenderer> = {
   // 「知识库与 notes 页签都由一个『笔记』插件负责」）。同样**只能内建渲染**——
   // 它按当前 Agent 取笔记（`$agentScope`），`plugin:` 的独立 origin iframe
   // 摸不到宿主 store。薄壳见 `workbench/tab-faces.tsx` 的 `NotesTabFace`。
-  notes: lazy(async () => ({ default: (await import('./workbench/tab-faces')).NotesTabFace }))
+  notes: lazy(async () => ({ default: (await import('./workbench/tab-faces')).NotesTabFace })),
+  // 文件页签（`files`）：官方插件 `plobi-files` 声明（用户 12-06「文件、终端、浏览器
+  // 做成可自由开关的真插件」）。**只能内建渲染**——树读 `window.plobiDesktop.readDir`，
+  // 点文件还要把路径插进宿主的输入框（composer），`plugin:` 的独立 origin iframe
+  // 两样都摸不到。薄壳见 `workbench/tab-faces.tsx` 的 `FilesTabFace`。
+  files: lazy(async () => ({ default: (await import('./workbench/tab-faces')).FilesTabFace })),
+  // 终端页签（`terminal`）：官方插件 `plobi-terminal` 声明。**只能内建渲染**——
+  // PTY 会话在主进程（`window.plobiDesktop.terminal`），页面这头还有一层常驻
+  // overlay 追着同一个 DOM 走。薄壳见 `workbench/tab-faces.tsx` 的 `TerminalTabFace`。
+  terminal: lazy(async () => ({ default: (await import('./workbench/tab-faces')).TerminalTabFace })),
+  // 浏览器页签（`browser`）：官方插件 `plobi-browser` 声明。**只能内建渲染**——
+  // 那一格是 `<webview>`，要窗口开着 `webviewTag` 与 `persist:plobi-browser` 分区。
+  // 薄壳见 `workbench/tab-faces.tsx` 的 `BrowserTabFace`。
+  browser: lazy(async () => ({ default: (await import('./workbench/tab-faces')).BrowserTabFace }))
 }
 
 /**
