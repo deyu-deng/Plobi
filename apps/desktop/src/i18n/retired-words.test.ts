@@ -79,11 +79,13 @@ describe('四语目录里不许留着已退役的称呼', () => {
   })
 
   it('扫描器确实在看：普通句子与模板函数里的字都算，且目录不是空的', () => {
+    // 埋的字必须是**今天还退役**的那几个：`首席` / `Conductor` 从 2026-11-15 起是
+    // 四词定名里的正名（glossary 真源），不再算代号，别拿它们当埋点。
     const planted = {
       appearance: { note: (name: string) => `${name} 配置文件保留各自的主题` },
       console: { line: '这个分身不归你管' },
-      roster: { hint: '首席派工时指定这个角色' },
-      virtuoso: { tag: 'Follow the conductor' },
+      roster: { hint: '总秘书派工时指定这个角色' },
+      virtuoso: { tag: 'Follow the foreman' },
       retired: { follow: '跟随主管', title: 'Steward Console', hand: 'the Foreman hands out work' },
       // 繁体里的「檔案總管」是文件管理器那只真的窗口，不是角色名 ⇒ 必须不被抓到。
       explorer: { open: '在檔案總管中顯示' },
