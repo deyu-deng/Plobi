@@ -27,6 +27,7 @@ class TestResizeObserver {
 }
 
 vi.stubGlobal('ResizeObserver', TestResizeObserver)
+
 Element.prototype.scrollTo = function scrollTo() {}
 
 // `useResizeObserver` calls back with an empty entry list outside RO timing, so

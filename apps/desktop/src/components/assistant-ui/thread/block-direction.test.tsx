@@ -21,6 +21,7 @@ class TestResizeObserver {
 }
 
 vi.stubGlobal('ResizeObserver', TestResizeObserver)
+
 Element.prototype.scrollTo = function scrollTo() {}
 
 function stubOffsetDimension(
