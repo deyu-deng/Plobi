@@ -22,7 +22,9 @@ import { createSlotRegistry, readRemovedSlots, type SlotRegistry } from './slot-
  */
 const DEFAULT_REGISTRY: SlotRegistry = createSlotRegistry()
 
-const SlotRegistryContext = createContext<SlotRegistry>(DEFAULT_REGISTRY)
+// 导出只为让测试能把「屏上装了哪几个插件」那一册塞进局部树：屏上渲染一律走
+// `useSlotRegistry()`，测试要断言「插件声明 ⇒ 宿主渲染」只能从这一层注入。
+export const SlotRegistryContext = createContext<SlotRegistry>(DEFAULT_REGISTRY)
 
 /**
  * 应用根部挂的那一个（`bootstrap-app.tsx`）。

@@ -39,14 +39,11 @@
  */
 
 import {
-  AGENDA_ROUTE,
   AGENTS_ROUTE,
   APP_ROUTES,
   ARTIFACTS_ROUTE,
   COMMAND_CENTER_ROUTE,
   CRON_ROUTE,
-  DIARY_ROUTE,
-  KNOWLEDGE_ROUTE,
   MESSAGING_ROUTE,
   SETTINGS_ROUTE,
   SKILLS_ROUTE,
@@ -561,6 +558,14 @@ export interface SlotContribution extends SlotContent {
    * **完整配置键**（如 `plugins.entries.my-plugin.api_key`）。
    */
   keys?: string[]
+  /** 点开是什么（`props.opens`）——插件声明在顶层，落地上归 `props`。 */
+  opens?: string
+  /** 角标挂哪一摊（`props.badge`）。 */
+  badge?: string
+  /** 走哪条状态栏管道（`props.pipeline`）。 */
+  pipeline?: string
+  /** 页签／设置段下面那行说明（`props.descriptionKey`）。 */
+  descriptionKey?: string
 }
 
 /**
@@ -599,6 +604,36 @@ export interface RawSlotContribution {
   render?: SlotRenderRef
   channel?: SlotChannel
   scope?: SlotScope
+  /**
+   * 这一格自己的说明（不是内容）：点开是什么／角标挂哪一摊／走哪条状态栏管道／
+   * 页签下面那行说明。出厂声明写在 `props` 里，插件在 `plugin.yaml` 写成顶层
+   * 字段，`createSlotRegistry` 负责归位（见 `contributionPropsOf`）。
+   */
+  opens?: string
+  badge?: string
+  pipeline?: string
+  descriptionKey?: string
+}
+
+/**
+ * 插件声明里那几样「这一格自己的说明」（不是内容）。
+ *
+ * 出厂声明把它们写在 `props` 里；插件从 `plugin.yaml` 下来时是**顶层字段**
+ * （manifest 好写、也好读），所以这里归位——否则下沉之后"点开是什么"和角标
+ * 会悄无声息地丢，界面上点那一格没反应、角标不亮。
+ */
+function contributionPropsOf(raw: RawSlotContribution): Record<string, unknown> {
+  const props: Record<string, unknown> = {}
+
+  for (const field of ['opens', 'badge', 'pipeline', 'descriptionKey'] as const) {
+    const value = raw[field]
+
+    if (typeof value === 'string' && value.length > 0) {
+      props[field] = value
+    }
+  }
+
+  return props
 }
 
 /** 工作区页签那一格的位置与区域（插件声明里可以合写成 `workspace/tabs`）。 */
@@ -791,62 +826,12 @@ export const DEFAULT_SLOT_DECLARATION: readonly SlotDeclaration[] = [
       action: 'nav.artifacts'
     }
   },
-  {
-    id: 'knowledge',
-    position: 'sidebar',
-    region: 'top',
-    kind: 'entry-row',
-    order: 40,
-    shape: { icon: true, label: true },
-    props: { opens: 'knowledge' },
-    default: {
-      id: 'knowledge',
-      icon: 'book',
-      labelKey: 'sidebar.nav.knowledge',
-      providedBy: 'builtin',
-      route: KNOWLEDGE_ROUTE,
-      action: 'nav.knowledge'
-    }
-  },
-  {
-    id: 'diary',
-    position: 'sidebar',
-    region: 'top',
-    kind: 'entry-row',
-    order: 50,
-    shape: { icon: true, label: true },
-    props: { opens: 'diary' },
-    default: {
-      id: 'diary',
-      icon: 'edit',
-      labelKey: 'sidebar.nav.diary',
-      providedBy: 'builtin',
-      route: DIARY_ROUTE,
-      action: 'nav.diary'
-    }
-  },
-  // ── 官方预置插件：日程／定时任务／代理 ─────────────────────────────────────
+  // ── 官方预置插件：定时任务／代理 ─────────────────────────────────────────
   // 用户 12-03 拍：「本意我希望都是插件化的，但宿主规定肯定要有设置、网关、子代理；
   // 其余都插件化，但我们要预置官方插件『日程』『定时任务』『代理』」。
   // ⇒ 这三条**不再是 builtin**：`providedBy` 写它们的插件名，**默认装、可以关**
   // （`slots.removed` 里关掉就没有内容，不是藏起来）。它们落在底栏（status-item），
   // 点开是整屏还是面板照旧写在 `props.opens`。
-  {
-    id: 'agenda',
-    position: 'sidebar',
-    region: 'bottom',
-    kind: 'status-item',
-    order: 40,
-    shape: { icon: true, label: false },
-    props: { pipeline: 'statusbar', opens: 'overlay' },
-    default: {
-      id: 'agenda',
-      icon: 'calendar',
-      labelKey: 'sidebar.nav.agenda',
-      providedBy: 'plobi.official.agenda',
-      route: AGENDA_ROUTE
-    }
-  },
   {
     id: 'cron',
     position: 'sidebar',
@@ -1050,22 +1035,6 @@ export const DEFAULT_SLOT_DECLARATION: readonly SlotDeclaration[] = [
   // 每一枚说清三件事：**显示应用的哪一页**（view）、**角标那个数从哪儿来**（badge）、
   // **在哪些壳里出现**（shells）——档案那一枚只在首席（指挥没有档案，用户 11-19 22:3x）。
   {
-    id: 'dossier',
-    position: 'chat-card',
-    region: 'top-right',
-    kind: 'entry-row',
-    order: 10,
-    shape: { icon: true, label: false },
-    props: { opens: 'dossier', shells: ['l2'] },
-    default: {
-      id: 'dossier',
-      icon: 'book',
-      labelKey: 'surface.agentDossier',
-      view: 'dossier',
-      providedBy: 'builtin'
-    }
-  },
-  {
     id: 'pending',
     position: 'chat-card',
     region: 'top-right',
@@ -1081,22 +1050,6 @@ export const DEFAULT_SLOT_DECLARATION: readonly SlotDeclaration[] = [
       providedBy: 'builtin'
     }
   },
-  {
-    id: 'mind-pending',
-    position: 'chat-card',
-    region: 'top-right',
-    kind: 'entry-row',
-    order: 30,
-    shape: { icon: true, label: false },
-    props: { opens: 'mind-pending', badge: 'mind-pending' },
-    default: {
-      id: 'mind-pending',
-      icon: 'checklist',
-      labelKey: 'mindPending.title',
-      view: 'mind-pending',
-      providedBy: 'builtin'
-    }
-  },
 
   // ── 工作区页签 ────────────────────────────────────────────────────────────
   {
@@ -1108,16 +1061,6 @@ export const DEFAULT_SLOT_DECLARATION: readonly SlotDeclaration[] = [
     shape: { icon: true, label: true },
     props: { opens: 'files', shells: ['l2'], descriptionKey: 'workbench.actions.files' },
     default: { id: 'files', icon: 'folder-opened', labelKey: 'workbench.tabs.files', providedBy: 'builtin' }
-  },
-  {
-    id: 'agenda',
-    position: 'workspace',
-    region: 'tabs',
-    kind: 'entry-row',
-    order: 20,
-    shape: { icon: true, label: true },
-    props: { opens: 'agenda', shells: ['l1', 'l2'], descriptionKey: 'workbench.actions.agenda' },
-    default: { id: 'agenda', icon: 'calendar', labelKey: 'workbench.tabs.agenda', providedBy: 'plobi.official.agenda' }
   },
   {
     id: 'review',
@@ -1824,13 +1767,22 @@ export function createSlotRegistry(options: SlotRegistryOptions = {}): SlotRegis
   // 进来的那些先过一道收窄（合写拆开、位置校验、工作区页签必须有 view）——
   // 认不出的当场丢掉，不让它进到下面"填一格"的逻辑里。
   const contributions = (options.contributions ?? [])
-    .map(raw => ({ contribution: normalizeContribution(raw), declaresPlacement: declaresOwnPlacement(raw) }))
+    .map(raw => ({
+      contribution: normalizeContribution(raw),
+      declaresPlacement: declaresOwnPlacement(raw),
+      declaredProps: contributionPropsOf(raw)
+    }))
     .filter(
-      (entry): entry is { contribution: SlotContribution; declaresPlacement: boolean } =>
-        entry.contribution !== null
+      (
+        entry
+      ): entry is {
+        contribution: SlotContribution
+        declaresPlacement: boolean
+        declaredProps: Record<string, unknown>
+      } => entry.contribution !== null
     )
 
-  for (const { contribution, declaresPlacement } of contributions) {
+  for (const { contribution, declaresPlacement, declaredProps } of contributions) {
     if (!contribution?.slotId) {
       continue
     }
@@ -1857,7 +1809,7 @@ export function createSlotRegistry(options: SlotRegistryOptions = {}): SlotRegis
       key = slotKey(contribution.position, region, shortId)
 
       if (!declaredKeys.has(key)) {
-        slots.push({
+        const created: SlotDeclaration = {
           id: shortId,
           position: contribution.position,
           region,
@@ -1866,8 +1818,24 @@ export function createSlotRegistry(options: SlotRegistryOptions = {}): SlotRegis
           shape: contribution.shape ?? { icon: true, label: true },
           ...(contribution.frame ? { frame: contribution.frame } : {}),
           scope: contribution.scope,
-          props: { shells: contribution.shells ?? ['l1', 'l2'] }
-        })
+          props: { ...declaredProps, shells: contribution.shells ?? ['l1', 'l2'] }
+        }
+
+        // 插件新插的那一格的落点：**块内按 `order` 就位**，不是一律甩到队尾。
+        // 同一块（同一个位置＋区域）里的次序由 `order` 说了算——知识库那一枚
+        // `order: 40` 就该排在「作品」（30）之后、「日记」（50）之前；直接 push
+        // 会让它掉到别的块后面去（12-03 下沉之后命令面板那一列就乱了）。
+        const siblings = slots.filter(slot => slot.position === created.position && slot.region === created.region)
+        const next = siblings.findIndex(slot => slot.order > created.order)
+
+        if (next >= 0) {
+          slots.splice(slots.indexOf(siblings[next]), 0, created)
+        } else if (siblings.length > 0) {
+          slots.splice(slots.indexOf(siblings[siblings.length - 1]) + 1, 0, created)
+        } else {
+          slots.push(created)
+        }
+
         declaredKeys.add(key)
       }
     }
@@ -1888,7 +1856,23 @@ export function createSlotRegistry(options: SlotRegistryOptions = {}): SlotRegis
       ...content
     } = contribution
 
-    const declaredSlot = slots.find(slot => slotKey(slot.position, slot.region, slot.id) === key)
+    const found = slots.find(slot => slotKey(slot.position, slot.region, slot.id) === key)
+
+    // 插件这一条如果带了「自己的说明」，那一格的 props 也跟着换。换的时候**不许就地
+    // 改**：出厂声明是模块级常量，就地写会把别的注册表实例一起带脏。
+    const declaredSlot =
+      found && Object.keys(declaredProps).length > 0
+        ? { ...found, props: { ...found.props, ...declaredProps } }
+        : found
+
+    if (found && declaredSlot) {
+      const at = slots.findIndex(slot => slot === found)
+
+      if (at >= 0) {
+        slots[at] = declaredSlot
+      }
+    }
+
     contentBySlot.set(key, withSlotScope(declaredSlot, { ...content }))
   }
 
