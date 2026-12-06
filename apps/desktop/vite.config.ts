@@ -85,6 +85,12 @@ export default defineConfig({
   },
   test: {
     environment: 'jsdom',
+    // 固定测试时区。这不是「让 CI 变绿」的权宜：conversation-list 那类组件是按
+    // **用户本地时区**渲染时间的（getMonth / getHours），用例里写死 `10-26 15:48`。
+    // 本地是 UTC+8 就绿，GitHub runner 是 UTC 就收到 `10-26 07:48` —— 断言红的
+    // 原因跟被测代码毫无关系，只跟机器摆在哪个机房有关。锁成产品受众所在的
+    // UTC+8，「本地时间」在测试里才有唯一含义；断言本身一个字没动。
+    env: { TZ: 'Asia/Shanghai' },
     // Scoped to src on purpose: the electron/*.test.ts files are node:test
     // suites (run by `npm run test:desktop:platforms`). When vitest collected
     // them it reported "No test suite found" — a silently unrun file.
