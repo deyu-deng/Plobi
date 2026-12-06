@@ -5838,6 +5838,21 @@ async def get_defaults():
     return DEFAULT_CONFIG
 
 
+def _refresh_plugins_for_disk_change() -> None:
+    """读插件之前先对一次磁盘指纹：改了 ``plugin.yaml``、或者丢了新插件目录进去，
+    不必重启进程，下一次取数就看得见。
+
+    对不上才重扫，对得上就只有一轮 ``stat``（没变就是零额外开销）；重扫自己失败也
+    不往外抛 —— 沿用 ``/api/slots`` 原有的 ``空清单 ＋ 日志出声`` 纪律。
+    """
+    try:
+        from plobi_cli.plugins import refresh_plugins_if_disk_changed
+
+        refresh_plugins_if_disk_changed()
+    except Exception as exc:  # noqa: BLE001 - 指纹这一步再坏也只是读到旧清单
+        _log.warning("plugin disk fingerprint refresh skipped: %s", exc)
+
+
 @app.get("/api/slots")
 async def get_slot_contributions():
     """What the installed plugins put into the shell's mount points (slots).
@@ -5852,6 +5867,7 @@ async def get_slot_contributions():
     """
     from plobi_cli.plugins import get_plugin_slot_contributions
 
+    _refresh_plugins_for_disk_change()
     try:
         contributions = get_plugin_slot_contributions()
     except Exception as exc:
@@ -5871,6 +5887,7 @@ async def get_plugin_capabilities_endpoint():
     """
     from plobi_cli.plugins import get_plugin_capabilities
 
+    _refresh_plugins_for_disk_change()
     try:
         plugins = get_plugin_capabilities()
     except Exception as exc:
@@ -18276,6 +18293,7 @@ def _workspace_tabs_by_plugin() -> Dict[str, List[Dict[str, Any]]]:
     插件装载器抖一下就整张表 500。
     """
     grouped: Dict[str, List[Dict[str, Any]]] = {}
+    _refresh_plugins_for_disk_change()
     try:
         from plobi_cli.plugins import get_plugin_slot_contributions
 
@@ -18495,6 +18513,7 @@ def _merged_plugins_hub() -> Dict[str, Any]:
         _read_manifest as _read_plugin_manifest_at,
     )
 
+    _refresh_plugins_for_disk_change()
     dashboard_list = _get_dashboard_plugins()
     dash_by_name = {str(p["name"]): p for p in dashboard_list}
 

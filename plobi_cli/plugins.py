@@ -3272,13 +3272,149 @@ def reload_plugins() -> Dict[str, Any]:
     注意**只**重扫插件：宿主自带的工具集（`web` / `file` 那些）不在这条路上，
     所以重扫不会把用户已经改过的工具配置抹掉。
     """
+    global _PLUGIN_DISK_FINGERPRINT
+
     manager = get_plugin_manager()
     before = len(getattr(manager, "_plugins", {}) or {})
     manager.discover_and_load(force=True)
     after = len(getattr(manager, "_plugins", {}) or {})
     logger.info("plugins reloaded in place: %d -> %d loaded", before, after)
+    # 刚按磁盘重扫过 ⇒ 把基线指纹对上，免得下一次取数再白扫一遍。
+    _PLUGIN_DISK_FINGERPRINT = plugin_disk_fingerprint()
 
     return {"ok": True, "loaded_before": before, "loaded_after": after}
+
+
+# ---------------------------------------------------------------------------
+# 惰性热重扫：磁盘上的插件变了，下一次取数就看见（不必重启进程）
+# ---------------------------------------------------------------------------
+
+#: 算指纹时跳过的目录名：这些是工具链产物，跟「插件声明有没有变」无关，
+#: 体量大（`node_modules` 能有几十万文件），算进去既慢又爱抖。
+_FINGERPRINT_SKIP_DIRS = frozenset(
+    {
+        "__pycache__",
+        ".git",
+        ".hg",
+        ".svn",
+        ".venv",
+        "venv",
+        "node_modules",
+        "dist",
+        "build",
+        ".mypy_cache",
+        ".pytest_cache",
+        ".ruff_cache",
+    }
+)
+
+#: 找 `plugin.yaml` 的深度上限：`plugins/<name>/` 与 `plugins/<类>/<name>/` 两种
+#: 布局都在 2 层以内，留一层余量给打包态外面多套的一层目录。
+_FINGERPRINT_MAX_DEPTH = 3
+
+#: 上一次看到的指纹。`None` = 还没对过（第一次取数只记基线，不重扫）。
+_PLUGIN_DISK_FINGERPRINT: Optional[Tuple[Tuple[str, int, int], ...]] = None
+
+#: 重扫闸门：两个请求同时发现磁盘变了，只让一个真去扫，另一个拿现成结果。
+_PLUGIN_RESCAN_LOCK = threading.Lock()
+
+
+def _plugin_manifest_roots() -> List[Path]:
+    """``_discover_and_load_inner`` 会去扫的那几个根目录。"""
+    roots = [get_bundled_plugins_dir(), get_plobi_home() / "plugins"]
+    if _env_enabled("PLOBI_ENABLE_PROJECT_PLUGINS"):
+        roots.append(Path.cwd() / ".plobi" / "plugins")
+    return roots
+
+
+def plugin_disk_fingerprint() -> Tuple[Tuple[str, int, int], ...]:
+    """插件根目录下所有 ``plugin.yaml`` 的 ``(路径, mtime_ns, 大小)`` 快照。
+
+    只对清单文件做 ``stat``——不读内容、不导入模块、不解析 YAML ⇒ 一次取数多几百次
+    ``stat``，没有解析开销。新增一个插件目录（多出一份 yaml）、改 ``slots:`` 或
+    ``toolsets:``（mtime／大小变），指纹就变；什么都没动则每次算出来一模一样。
+
+    读不到的根（不存在／没权限）当"没有"处理，**不抛**——这条路上不该炸。
+    """
+    entries: List[Tuple[str, int, int]] = []
+
+    def _walk(directory: Path, depth: int) -> None:
+        if depth > _FINGERPRINT_MAX_DEPTH:
+            return
+        try:
+            children = list(os.scandir(directory))
+        except OSError:
+            return
+        for child in children:
+            try:
+                if child.is_dir():
+                    # 跟随软链：用户插件常是 `ln -s` 进去的，不跟就跟丢了。
+                    if child.name in _FINGERPRINT_SKIP_DIRS:
+                        continue
+                    _walk(Path(child.path), depth + 1)
+                elif child.name == "plugin.yaml":
+                    stat = child.stat()
+                    entries.append((str(child.path), stat.st_mtime_ns, stat.st_size))
+            except OSError:
+                continue
+
+    for root in _plugin_manifest_roots():
+        _walk(root, 0)
+    entries.sort()
+    return tuple(entries)
+
+
+def refresh_plugins_if_disk_changed() -> bool:
+    """取数前的第一步：磁盘上的插件变了就**就地重扫**，没变则零额外开销。
+
+    调用点都在「马上要读插件」的那几条路上（``/api/slots``、插件页那份合并清单），
+    所以用户改完 ``plugin.yaml``、或干脆丢一个新插件目录进去，切回界面再取一次数
+    就看得见，**不必重启进程**；反过来说，没人来取数就不会扫（惰性）。
+
+    返回 ``True`` 表示这一次真扫了（给日志与测试看）。
+
+    两条纪律沿用 ``/api/slots`` 原有的说法：
+    * **重扫失败不跪**：插件装载器抖一下不许把整屏带下去，日志出声，调用方照旧拿
+      （可能是空的）清单；
+    * **失败也记指纹**：否则每个请求都再撞一次同一个错，把日志和延迟一起拖垮。
+    """
+    global _PLUGIN_DISK_FINGERPRINT
+
+    fingerprint = plugin_disk_fingerprint()
+    if fingerprint == _PLUGIN_DISK_FINGERPRINT:
+        return False
+
+    with _PLUGIN_RESCAN_LOCK:
+        # 等锁的这一小会儿里别人可能已经扫完了 ⇒ 再对一次。
+        if fingerprint == _PLUGIN_DISK_FINGERPRINT:
+            return False
+
+        first_look = _PLUGIN_DISK_FINGERPRINT is None
+        _PLUGIN_DISK_FINGERPRINT = fingerprint
+
+        manager = get_plugin_manager()
+        try:
+            # 第一次只补上那趟惰性装载（已装载时 `force=False` 直接返回）；
+            # 之后才是"磁盘变了 ⇒ 清表重扫"。
+            manager.discover_and_load(force=not first_look)
+        except Exception as exc:  # noqa: BLE001 - 重扫失败不许带崩取数路径
+            logger.warning(
+                "plugin rescan after disk change failed (%d manifest(s) on disk): %s",
+                len(fingerprint),
+                exc,
+            )
+            return False
+
+        if first_look:
+            return False
+
+        # 重扫期间可能又落了新文件：再对一次，别把"扫到一半"的指纹留成基线。
+        _PLUGIN_DISK_FINGERPRINT = plugin_disk_fingerprint()
+        logger.info(
+            "plugins rescanned after disk change: %d manifest(s) on disk",
+            len(_PLUGIN_DISK_FINGERPRINT),
+        )
+        return True
 
 
 def get_plugin_slot_contributions() -> List[Dict[str, Any]]:
