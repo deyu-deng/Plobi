@@ -2,12 +2,14 @@
 AIGC:
     Label: "1"
     ContentProducer: 001191440300708461136T1XGW3
-    ProduceID: 8eedff1fe7e84c1d5b90a145153aac3c_8248f3aeefe211f1aa8b525400dc9a98
-    ReservedCode1: yIxBb+GwglaKf+wJGd5FxX/xb0qJCblFEgOsn+U+OwBoS+BPqm0ljIr3lEQdnbyZDojVlDllZjjRd5t6jKSLa2UsZCD9E/rd8FQmDvpUn93UWE7pMCVrCcTOPE+1sSKhQYC6Cjpy0sCnjro7xfz+WfGj19RkdBsRaqZynbZI+HF9v5lDeWXuBNSC8W4=
+    ProduceID: 8eedff1fe7e84c1d5b90a145153aac3c_90e5def2f04611f1afe3525400ffa3eb
+    ReservedCode1: P8l/50WjrlRnOk6fGBhy39mnBJmzWPlccAFZqo8PL15Zjj0k7e2phP6euD/XvxJ79cijS7L5zLJ40BVHPsa83HbOMtFQPloi3P/HKcctqSDR7brse+79Y3HPtixA1SDkJYrHKp+hai9IUoGXyA/07qN2pkwVxgzf+WNMc94ICPe6oY1q+ZFDuLfB2/4=
     ContentPropagator: 001191440300708461136T1XGW3
-    PropagateID: 8eedff1fe7e84c1d5b90a145153aac3c_8248f3aeefe211f1aa8b525400dc9a98
-    ReservedCode2: yIxBb+GwglaKf+wJGd5FxX/xb0qJCblFEgOsn+U+OwBoS+BPqm0ljIr3lEQdnbyZDojVlDllZjjRd5t6jKSLa2UsZCD9E/rd8FQmDvpUn93UWE7pMCVrCcTOPE+1sSKhQYC6Cjpy0sCnjro7xfz+WfGj19RkdBsRaqZynbZI+HF9v5lDeWXuBNSC8W4=
+    PropagateID: 8eedff1fe7e84c1d5b90a145153aac3c_90e5def2f04611f1afe3525400ffa3eb
+    ReservedCode2: P8l/50WjrlRnOk6fGBhy39mnBJmzWPlccAFZqo8PL15Zjj0k7e2phP6euD/XvxJ79cijS7L5zLJ40BVHPsa83HbOMtFQPloi3P/HKcctqSDR7brse+79Y3HPtixA1SDkJYrHKp+hai9IUoGXyA/07qN2pkwVxgzf+WNMc94ICPe6oY1q+ZFDuLfB2/4=
 ---
+
+
 
 # Plobi 插件平台：现状、结论与路线
 
@@ -304,22 +306,101 @@ plugins/plobi-hello/
 - pytest：`tests/plobi_cli/test_plugin_capabilities.py` **11 passed**，含新增 `test_the_desktop_bridge_mirrors_the_closed_set`——钉死"前端闭集镜像＝后端闭集、只读∪写＝闭集且不相交"，谁以后往 `plugin-bridge.ts` 里多加一个名字，这条就红。
 
 **十、仍未闭合（别当已解决）。**
-1. **permissions 还没从后端接到前端**：`bridge` 入参得由调用点给，`views.ts` 的渲染器没传；`/api/dashboard/plugins/hub` 的 `permissions` / `optional_permissions` / `experimental` 也还没接进渲染层。于是桥永远"关"着——安全，但写类能力目前只能靠调用点硬写才开得起来。
+1. ~~**permissions 还没从后端接到前端**~~：**2026-12-05 已闭合**，见第十一条（manifest → hub → 根部 Provider → `PluginFrame` → 判定整条接通，`views.ts` 的渲染器一个字没改，`bridge` 入参已删除，授权只有一个来源）。
 2. **桥是"名字白名单"，不是权限执行器**：`decidePluginRequest` 只判"能不能放"，动作交给 `onRequest` 的上层；`fs.paths` / `net.hosts` 这类**限额**仍只在后端生效，前端不二次复核——上层若自己去读文件，桥拦不住。
 3. **回话只能 `postMessage(..., '*')`**：sandbox 无 `allow-same-origin` ⇒ 对面是 opaque origin，写死任何 origin 都投不进去。**别**为了"收窄"去加 `allow-same-origin`——那等于把宿主 origin 交给插件页面，比 `'*'` 危险得多。
 4. **`ready` 之后没有看门狗**：10s 超时兜的是"没 `load` 完"；若页面 `load` 成功但从不发 `plobi:ready`，状态停在 `ready`，桥仍逐条判请求——不会卡死，但"插件装死"没人报警。
 5. **常驻表是模块级全局**：同一渲染进程内多个工作区共用这 2 个名额，极端情况下 A 工作区正在看的插件界面会被 B 工作区新开的挤掉（显示可点的 `suspended` 块，不是白屏）。
 6. **manifest 是用户目录里的可写文件**（源码态 `$PLOBI_HOME/plugins`）：本机任意进程能改 manifest 就能给自己写 `permissions`。桥校验的是"声明过没"，"声明"本身的完整性不在本轮范围。
 
+**十一、授权链路打通（2026-12-05 落地）**：第十条第 1 款那条断链补上了，`bridge` 不再需要调用点硬写。
+
+**完整数据流（五段，每段只认上一段的产物）。**
+
+1. **manifest**：插件自己的 `plugin.yaml` 写 `permissions` / `optional_permissions`。这是**声明**，不是授权——写在这里只说明"我想用"。
+2. **hub**：`plobi_cli/web_server.py` 的 `_merged_plugins_hub` 用 `_declared_capabilities()`（:18313）逐行补 `permissions` / `optional_permissions`。该函数遍历 raw 列表、跳过空串、**丢弃不在 `PLUGIN_CAPABILITIES` 闭集里的名字并打日志**（`Plugin %s: unknown %s %r declared in manifest (host knows: %s) — dropped from hub row`），去重保序，且**返回空数组而非 `null`**（前端不必防 undefined）。行写入点在 :18454-18455，与 `experimental` / `key` / `kind` / `icon` / `workspace_tabs` 同段。于是前端拿到的每一行都自带宽严完整的一份"它想用什么"。
+3. **Provider**：`plugin-grant-context.tsx` 的 `PluginGrantProvider` 挂在 app 根部（`bootstrap-app.tsx` 里 `SlotRegistryProvider` 内侧包住 `<App />`，**全场只挂一次**）。它用 `usePlobiConfigRecord()` 读配置、`readPluginBridgeSwitch()` 算总开关（键 `plugins.bridge_enabled`，**只有 JSON 里是 `true` 才算开**，`undefined` / `false` / 字符串 `"true"` / `1` 一律关），再 `buildPluginGrantTable(hubRows, { enabled, granted })` **按 `providedBy`（`row.key ?? row.name`）建表**——别名归一化复用 `slot-registry.pluginIdOf`（`:engine/name`、`dir/name`、裸名三套写法都认），先登记的赢。
+4. **`PluginFrame`**：`const grant = usePluginBridgeConfig(dir)`，按 `dir` 从根部那张表里取自己那一份。**`bridge` 入参已删除**：它原本让任何调用点传一份 `{ approved: true, enabled: true }` 就能整体绕过两层授权（连配置都不读），生产代码不再有第二条授权来源；单测改成包一层 `PluginGrantProvider` 走真实判定。
+5. **判定**：`decidePluginRequest()` 纯函数按序：**总闸 → 该插件是否被批准 → 请求名 → 映射表 → 闭集 → 只读放行 → experimental 拒写类 → `capabilityDeclared`**（前两步是两层授权，见下一节）。被拒时**双写**：`recordPluginBridgeDenial()` 进内存 ring buffer（设置页读），同时 `postMessage([type=plobi:event, ok=false, code, message], '*')` 回插件界面。
+
+**为什么放根部而不是逐个入口传参。** `viewRenderer` 是纯函数（输入视图串，输出组件），要传 `bridge` 就得改签名，而它有两条入口：`views.ts` 的 `plugin:` 渲染器（`PluginFrame, { dir, entry, title: dir }`）与 workspace 页签的 `contents`（高亮插件页签时渲染 `views.ts` 那条）。**逐个传必然漏第三条**（今天还没有，明天会有）。改成"Provider 在树上一次性建好表、`PluginFrame` 自己按 `dir` 取"之后，两条路径**不改一行**就自动接通——新增入口只要还在 `PluginGrantProvider` 底下就自动有授权。这也是 `views.ts:141` 至今仍是三个参数的原因。
+
+**为什么默认关。** 桥接的是跨源 iframe，且它只是**名字白名单**（第十条第 2 款）——放行之后真正的读写由上层执行；manifest 又落在用户目录、是可写文件（第十条第 6 款）。三件事叠起来，默认开等于"任何装进来的插件都能直接调宿主"。默认关的代价只是"用户要自己拨一下"，收益是**新装插件在无人知晓时一次也调不通**，且关着时**一律拒（连只读也拒）**——不是只拦写类，免得"先给个只读用着"变成事实上的默认放行。
+
+**写类放行的口径（P2，三者同时满足，缺一即拒）。** ① manifest 显式声明（必需项在 `permissions`；可选项还须同时在 `optional_permissions` 里且用户在插件卡片上点过头）；② 非 experimental；③ 全局开关打开。只读类只需 ① ＋ ③。
+
+**为什么拒绝记录是 32 条内存环、不落盘。** 拒绝是**爆发式**的：一个 `useEffect` 连发五六个请求，全被拒就是五六条一起进。32 ≈ 6 个插件 × 5 种请求，够看清"是谁、试了什么、被哪条规则拦的"；再大只是同一句话抄更多遍。**不记 payload**（只存请求名），**不写插件界面内容**，**不落盘**——它服务于"我在设置页看一眼为什么这个插件不动"这个当场问题，不是审计日志；要审计得单独设计（且要考虑插件隐私）。
+
+**回话限速（同一个插件 1 秒最多 5 条）。** `allowPluginBridgeReply()`（`plugin-bridge-log.ts`）按插件名记时间窗：`PLUGIN_BRIDGE_REPLY_WINDOW_MS = 1000`、`PLUGIN_BRIDGE_REPLIES_PER_WINDOW = 5`，超出的**不再 `postMessage`**——否则一个坏掉的插件能靠刷屏把 ring buffer 里别人的诊断记录挤干净，也让宿主替它刷消息队列。被吞掉的那条仍会以 `rate_limited` 补进环里并计数，证据不丢；回话里的码恒为模糊码 `request_rejected`，细分原因只留在宿主侧。
+
+
+**十二、两层授权：总闸 ＋ 按插件粒度（2026-12-05 落地）**
+
+**模型。** 第一层是**总闸**，沿用旧键 `plugins.bridge_enabled`（默认关）：它关着时，**所有插件一律拒，只读也一样，单插件批准也不作数**——总闸优先于任何单插件设置。第二层是**按插件授权**，新键 `plugins.bridge_grants`，一个对象 map，插件规范化键 → `true` / `false`；**缺省一律视为关**，没写等于没批。
+
+```json
+{
+  "plugins": {
+    "bridge_enabled": true,
+    "bridge_grants": { "agenda": true, "fs-browser": false }
+  }
+}
+```
+
+**放行口径。** 只读类：总闸开 ＋ 该插件被批准 ＋ manifest 已声明。写类：总闸开 ＋ 该插件被批准 ＋ manifest 显式声明 ＋ 非 experimental（三者/四者缺一即拒）。读 map 时不做宽松解释：**非对象、数组、字符串 `"true"`、值非布尔 `true`** 的项一律按未批准处理（`readPluginBridgeGrants` 只收 `=== true`）。
+
+**为什么总闸必须保留。** 三个理由都不靠"方便"：① 它是**一次性刹车**——插件出问题、怀疑某个陌生插件在探宿主能力时，关掉总闸是唯一不需要逐个确认"我批过哪些"的动作；若只留按插件授权，事故当下的正确操作变成"翻一遍列表把它们一个个关掉"，而列表可能很长、可能加载失败、可能被新装的插件悄悄加长。② 第二层的键来自**插件自己声明的身份**（`providedBy` / `key`），新插件第一次出现在列表里时用户**没有主动批过它**——如果总闸不存在，判定只能落到"单插件未批准 ⇒ 拒"，那么任何一条键解析回归（归一化变了、hub 少给了 `key`）都会让**全部插件同时失效或全部静默放行**，没有中间档。总闸给了这条链一个"与插件列表无关"的独立开关，回归时它会一直把门关着。③ 语义上两层回答的是两个不同问题：总闸答"这台机器允不允许插件碰宿主能力"，按插件答"哪一个插件被允许"——把后者当成前者，等于把"我信任 A"误读成"我信任所有插件"。
+
+**为什么归一化键是正确性前提。** `plugins.bridge_grants` 的键必须是**规范化后的插件键**，取值走 `grantKeyOf()`，它复用 `slot-registry.pluginIdOf()`（不是第二套实现）：`engine/name`、`dir/name`、裸名三套写法归一到同一段短名，并滤掉 `plobi` / `official` 这类来源前缀（所以卡片上的 `plobi-agenda` 与表里的 `agenda` 是同一把钥匙）。若设置页的开关写的是卡片显示名、判定读的是 `providedBy`，一旦两者写法不同（`model-providers/x` 对 `x`），结果就是**开关拨了但判定读不到，而且不报错**——用户在界面上看到"已允许"，插件实际仍被拒；反过来更危险：`true` 写进了某个恰好被别的插件归一化命中的键，等于**批准了没打算批的那个插件**。故键的生成只在 `grantKeyOf` 一处，设置页、Provider、`buildPluginGrantTable` 全都调它；`grantKeyOf` 拿到非字符串返回空串，调用方按"没这颗开关"处理，绝不写空键。
+
+**拒绝码语义（新增一个，不复用）。** 新码 `'plugin_not_approved'`，只表示**第二层没过**（总闸开着、但该插件在 `bridge_grants` 里没被批准或值为非 `true`）。它与既有码的分工：
+
+| 码 | 含义 | 触发顺序 |
+|---|---|---|
+| `bridge_disabled` | 总闸关着，任何插件都不判 | 第一步 |
+| `plugin_not_approved` | 总闸开着，但这个插件没被批准 | 第二步 |
+| `unknown_request` | 请求名缺失或映射不到宿主能力 | 第三步起 |
+| `unknown_capability` | 映射到了，但不在闭集 | — |
+| `experimental_plugin` | 已批准且声明过，但插件是实验性、且请求是写类 | — |
+| `capability_not_declared` | 已批准，但 manifest 没声明这个（写类或 optional 未点头） | 最后一步 |
+
+`plugin_not_approved` **排在解析请求名之前**：没被批准的插件不该知道宿主认哪些请求名，回话里也就不会透出"你试的 `fs.write` 是认识的能力名"。
+
+**设置页。** 顶部总闸开关保留，文案改成"这是总闸，默认关闭。关着一律拒，只读也一样，单个插件批过也不行"。每张插件卡片多一颗「允许此插件调用宿主能力」开关（默认关、`testId` 由标签 `名字 · 允许此插件调用宿主能力` 定位）；**实验性插件那颗开关置灰**并注明"即使批准，也不放行写类能力"；总闸关着时各插件开关**仍可正常拨动**，但卡片里显式挂一行"当前总闸关闭，这条授权暂不生效"——不静默禁用，否则用户会以为开关坏了。原有的能力清单与最近被拒记录不动。
+
+**本轮验证。**
+- `tsc -p tsconfig.json --noEmit`、`tsc -p tsconfig.electron.json --noEmit`：均 exit 0，零诊断。
+- eslint（本轮改动 16 个文件）：rc=0，**0 error 0 warning**；全仓 `src/ electron/` 为 0 error、22 条既有 warning，均不在改动文件内。
+- vitest 全仓：**352 个文件 / 3147 例全过**（含新增的第二层用例：总闸关＋已批准仍拒、总闸开＋未批准、总闸开＋已批准只读放行、已批准但写类未声明、实验性已批准仍拒、别名两键一致、grants 脏值按未批准、设置页开关渲染与置灰）。
+- pytest：见下条同批结论。
+
 ### 4.4 风险与约束
 
 - `PluginFrame` 是 iframe/webview，样式与宿主不共享，页签内界面需自带样式体系，且要处理暗色主题、字体、缩放。
-- 能力桥是新增攻击面：**已落地**来源校验（只认本 iframe 的 `event.source`）＋闭集映射＋只读/写分类＋总开关默认关（§4.3.4）；`origin` 在 sandbox 下恒为 `null`，不能当判据。未闭合项见 §4.3.4 第十条。
+- 能力桥是新增攻击面：**已落地**来源校验（只认本 iframe 的 `event.source`）＋闭集映射＋只读/写分类＋两层授权（总闸默认关、按插件默认关，§4.3.4 第十二条）；`origin` 在 sandbox 下恒为 `null`，不能当判据。未闭合项见 §4.3.4 第十条。
 - 性能：每个页签一个 iframe，多页签常驻会吃内存。需明确「打开才实例化、切走可销毁」策略。
 - 现有 6 个页签的宿主实现不能在本轮被改动，试点插件默认 disabled，避免影响日常使用。
 - 文案门禁与四语同步对本阶段每一处新增文案都适用。
 
 ---
+
+**十三、批准绑在内容指纹上（2026-12-06 落地）**
+
+**为什么绑指纹。** 按插件批准只是"我信任这个插件"的一句话，而插件目录是用户目录里的可写文件：批准之后谁改了它的 `plugin.yaml`（加一条 `fs.write`）或换了它的代码，那句"我信任"就变成对**另一份东西**的信任。所以批准记录不再是一个裸 `true`，而是 `{ approved: true, fingerprint: '<sha256>' }`（`plugins.bridge_grants` 的值形状变了，`readGrantEntry` 只认这一种）。
+
+**指纹由后端算、随 hub 行下发。** `_plugin_content_fingerprint()`（`plobi_cli/web_server.py:18378`）对插件目录做内容摘要：跳过 `_FINGERPRINT_SKIP_DIRS` 里的工具链目录（`node_modules` 等，装个依赖不该让人重新授权），超过 `_FINGERPRINT_MAX_FILE_BYTES`（4 MiB）的文件只混名字与大小、不读内容，文件数超 `_FINGERPRINT_MAX_FILES`（4000）后混一个截断标记；结果按 `(mtime_ns, size)` 签名缓存（`_fingerprint_cache`），同一份内容只算一次。⇒ 改代码、改 `plugin.yaml`、加删文件都会换指纹；改编辑器里的空白不会。取不到目录（entrypoint 插件）时后端给空串。
+
+**判定四态（`grantFingerprintState()`，全 fail-closed）。**
+
+| 态 | 条件 | 结果 |
+|---|---|---|
+| `match` | 记录里的指纹 ＝ hub 行当前指纹（均非空） | 放行（再走总闸与声明那几步） |
+| `mismatch` | 批过，但指纹不一致 | 拒，码 `plugin_changed`：**用户当时点头的那一版已经不是这一版了** |
+| `legacy` | 批过，但记录里没有指纹（旧版裸 `true`，或有人手改过配置） | 拒，码 `plugin_not_approved`：老记录无从核对，按未批准算 |
+| `unknown` | hub 行没给指纹（空串） | 无法批准，卡片上显式说明"宿主拿不到这个插件的内容指纹，暂时不能批准" |
+
+**官方来源也在后端判。** `_is_official_plugin_source()`（`:18468`）只看两个**宿主侧**信号：`source == "bundled"`（随应用一起装的那批），或清单键／名字落在 `plobi.official.*` 命名空间。`source` 是后端按"插件装在哪个目录"给的，manifest 自己写 `plugin.yaml: source:` 改不动它——所以"官方 ⇒ 稳定版 ⇒ 可放行写类"这条不会被插件自报放宽。`experimental` 这一格只允许**加严**：非官方来源一律按 experimental 算，官方声明 `experimental: true` 也不会被放宽。
+
 
 ## 五、关键文件索引
 
@@ -334,6 +415,9 @@ plugins/plobi-hello/
 | 槽上下文 | `apps/desktop/src/app/shell/slot-registry-context.tsx` |
 | 插件承载 | `apps/desktop/src/app/shell/plugin-frame.tsx`、`apps/desktop/src/app/views.ts` |
 | 能力桥口径 | `apps/desktop/src/app/shell/plugin-bridge.ts` |
+| 授权建表与总开关 | `apps/desktop/src/app/shell/plugin-grant.ts` |
+| 授权 Provider（根部挂一次） | `apps/desktop/src/app/shell/plugin-grant-context.tsx` |
+| 拒绝记录（内存环 32） | `apps/desktop/src/app/shell/plugin-bridge-log.ts` |
 | 生命周期策略 | `apps/desktop/src/app/shell/plugin-lifecycle.ts` |
 | 打包态插件投放 | `apps/desktop/scripts/collect-plugins.mjs`、`apps/desktop/package.json`（`extraResources`） |
 | 插件根解析 | `apps/desktop/electron/plugin-protocol.ts`（`pluginRoots`）、`apps/desktop/electron/main.ts`（接线层传 `packaged`） |
@@ -342,4 +426,5 @@ plugins/plobi-hello/
 | 插件发现 | `plobi_cli/plugins_cmd.py`（`_discover_all_plugins`） |
 | 槽贡献 | `plobi_cli/plugins.py`（`get_plugin_slot_contributions`） |
 | 插件清单 | `plugins/*/plugin.yaml`、`plugins/<category>/*/plugin.yaml` |
+*（内容由AI生成，仅供参考）*
 *（内容由AI生成，仅供参考）*
