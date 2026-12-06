@@ -36,6 +36,11 @@ export function HoverPreview({ active, onClose, onOpen, text, title }: HoverPrev
   const [overCard, setOverCard] = useState(false)
   const timer = useRef<number | null>(null)
   const leaveTimer = useRef<number | null>(null)
+  // Esc 只代表「这一下先闭嘴」，不代表用户把鼠标挪开了。少了这层抑制，
+  // dismiss 之后 active 仍是 true，220ms 的悬停意图立刻把卡片又弹回来 ——
+  // 手指没动、卡片关不掉，Esc 形同没按（CI 上那条随机红就是这么来的）。
+  // 抑制在指针真正离开这一行时解除，下次悬停照常弹。
+  const suppressed = useRef(false)
 
   const clearLeave = useCallback(() => {
     if (leaveTimer.current) {
@@ -46,17 +51,23 @@ export function HoverPreview({ active, onClose, onOpen, text, title }: HoverPrev
 
   /** 收卡片：自己藏起来，并告诉父层那一格可以清掉了。 */
   const dismiss = useCallback(() => {
+    suppressed.current = true
     setVisible(false)
     setOverCard(false)
     onClose?.()
   }, [onClose])
 
   useEffect(() => {
+    // 指针确实离开了（既不在树行上、也不在卡片上）：解除抑制。
+    if (!active && !overCard) {
+      suppressed.current = false
+    }
+
     if (active || overCard) {
       // 指针还在（树行上、或者已经挪到卡片上）：别收。
       clearLeave()
 
-      if (active && !visible) {
+      if (active && !visible && !suppressed.current) {
         if (timer.current) {window.clearTimeout(timer.current)}
         timer.current = window.setTimeout(() => setVisible(true), HOVER_INTENT_MS)
       }
