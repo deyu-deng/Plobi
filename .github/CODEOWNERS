@@ -1,0 +1,10 @@
+# 哪些路径改动后该叫谁来 review。
+#
+# 现在是单人仓库，所有路径都归同一个人。这份文件不是为了分工 —— 是为了在开始
+# 接 PR 的那天，GitHub 手上有东西可挂：没有 CODEOWNERS，PR 不会自动请求任何
+# reviewer，「Require review from Code Owners」这条分支保护也无从勾选。
+#
+# 匹配规则：越靠后的规则越具体、越优先，所以特例写在通配之后。将来要分流，
+# 在下面追加 `/.github/ @某人`、`/apps/desktop/ @某人` 即可，不用动上面这条。
+
+* @deyu-deng
