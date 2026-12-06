@@ -139,7 +139,6 @@ import { PetGenerateOverlay } from './pet-generate/pet-generate-overlay'
 import { RightSidebarPane } from './right-sidebar'
 import { FileActionDialogs } from './right-sidebar/file-actions'
 import { RemoteFolderPicker } from './right-sidebar/files/remote-picker'
-import { ReviewPane } from './right-sidebar/review'
 import { $terminalTakeover, setTerminalTakeover } from './right-sidebar/store'
 import { TerminalPaneChrome } from './right-sidebar/terminal/chrome'
 import { PersistentTerminal } from './right-sidebar/terminal/persistent'
@@ -2127,7 +2126,10 @@ export function DesktopController() {
     />
   ) : null
 
-  const workbenchReviewContent = <ReviewPane embedded key={agentCwd || 'no-cwd'} />
+  // 评审那一格的内容**不再在这里给定**：`review` 已下沉到官方插件
+  // `plugins/plobi-review`，内容由 `pluginTabContents` 按它声明的 `view: review`
+  // 走宿主 `VIEW_RENDERERS.review`（`workbench/tab-faces.tsx` 的 `ReviewTabFace`，
+  // 自己取 cwd 与重挂用的 key）。插件关掉 ⇒ 那一格不在声明表里，这里也就不再牵就。
 
   // 点开的日程（用户 10-31）：右栏就地换成这条的详情，返回才回到时间轴。
   // 动作（勾清单、改字段）会把新行写回共享 store，所以渲染时优先取 store 那份；
@@ -2273,7 +2275,9 @@ export function DesktopController() {
           browser: <BrowserTabPanel labels={t.workbench.browser} />,
           files: workbenchFilesContent,
           notes: activeAgentId ? <AgentNotesList agentId={activeAgentId} /> : null,
-          review: workbenchReviewContent,
+          // `review` 这一格**不在这里给**：它已下沉为插件声明（`plobi-review` 的
+          // `workspace/tabs/review`），内容由下面 `pluginTabContents` 按声明的
+          // `view` 取宿主渲染器——插件关掉，那一格随声明一起消失。
           terminal: isL1Workbench ? null : <TerminalPaneChrome />,
           ...pluginTabContents.contents,
           ...fileTabContents

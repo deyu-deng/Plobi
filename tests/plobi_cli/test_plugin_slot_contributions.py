@@ -632,6 +632,8 @@ OFFICIAL_DECLARATIVE_PLUGINS = (
     "plobi-diary",
     "plobi-dossier",
     "plobi-mind",
+    # 12-06：评审页签也下沉成声明式插件（用户「review、notes 也要插件化」）。
+    "plobi-review",
 )
 
 
@@ -661,3 +663,41 @@ def test_the_official_plugins_declare_slots_and_expose_register():
         assert callable(getattr(module, "register", None)), (
             f"{name} 缺少 register()——加载器会把整份声明当成未启用，界面静默少一格"
         )
+
+
+def _official_manifest(name: str):
+    import pathlib
+
+    from plobi_cli.plugins import get_plugin_manager
+
+    repo = pathlib.Path(__file__).resolve().parents[2]
+    plugin_dir = repo / "plugins" / name
+    manifest = get_plugin_manager()._parse_manifest(plugin_dir / "plugin.yaml", plugin_dir, "builtin", "")
+
+    assert manifest is not None, f"{name} 的 plugin.yaml 解析不出来"
+    return manifest
+
+
+def test_the_review_tab_is_declared_by_plobi_review_itself():
+    """评审页签**归 plobi-review 这个插件**，不在宿主的出厂声明里。
+
+    用户 12-06：「review、notes 也要插件化」。评审那格原来钉在
+    `slot-registry.ts` 的出厂表里，关不掉；现在它由插件声明 `workspace/tabs/review`
+    说了算，`view` 落在宿主内建的 `review` 上（内建组件渲染，不是 `plugin:` 那个
+    iframe——评审要用 `window.plobiDesktop.git.review`，独立 origin 拿不到）。
+    """
+    review = _official_manifest("plobi-review")
+    slots = [slot for slot in (review.slots or []) if slot.get("slot") == "workspace/tabs/review"]
+
+    assert len(slots) == 1, "plobi-review 必须且只能声明一次工作区那格（重复声明＝两枚同名页签）"
+    slot = slots[0]
+
+    assert slot.get("view") == "review", "view 必须是宿主内建那个名字，走 iframe 会把 bridge 挡在外面"
+    assert not str(slot.get("view") or "").startswith("plugin:"), "评审不走 plugin: 那条 iframe 路"
+    assert slot.get("position") == "workspace"
+    assert slot.get("region") == "tabs"
+    # `l1`（按目录铺的壳）里没有工位，评审页只在 `l2` 出现。
+    assert slot.get("shells") == ["l2"]
+    # `opens` 与 `labelKey` 缺一条，点开就没反应／栏上没字——功能下沉后这两样必须由插件给。
+    assert slot.get("opens") == "review"
+    assert slot.get("labelKey") == "workbench.tabs.review"

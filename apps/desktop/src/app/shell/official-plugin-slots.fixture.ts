@@ -93,6 +93,24 @@ export const OFFICIAL_PLUGIN_SLOT_CONTRIBUTIONS: readonly RawSlotContribution[] 
     descriptionKey: 'workbench.actions.agenda',
     providedBy: 'plobi.official.agenda'
   },
+  // 评审：工作区那一格（用户 12-06「review 也要插件化」）。宿主出厂声明里已经没有
+  // 它了——`view: review` 落在 `VIEW_RENDERERS` 上（内建组件渲染，不走 iframe）。
+  {
+    slotId: 'workspace/tabs/review',
+    id: 'review',
+    position: 'workspace',
+    region: 'tabs',
+    kind: 'entry-row',
+    order: 30,
+    shape: { icon: true, label: true },
+    icon: 'git-pull-request',
+    labelKey: 'workbench.tabs.review',
+    view: 'review',
+    opens: 'review',
+    shells: ['l2'],
+    descriptionKey: 'workbench.actions.review',
+    providedBy: 'plobi.official.review'
+  },
   // 档案：对话卡右上角那一枚（只在首席的壳里）
   {
     slotId: 'chat-card/top-right/dossier',

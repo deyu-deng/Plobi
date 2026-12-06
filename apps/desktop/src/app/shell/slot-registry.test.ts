@@ -36,6 +36,8 @@ const SCREEN_SIDEBAR_TOP = ['skills', 'messaging', 'artifacts', 'knowledge', 'di
 const SCREEN_SIDEBAR_BOTTOM = ['agents', 'gateway-health', 'egress']
 const SCREEN_CHAT_CARD = ['dossier', 'pending', 'mind-pending']
 const SCREEN_WORKSPACE = ['agenda', 'browser', 'files', 'notes', 'review', 'terminal']
+/** 宿主**自己**出的那几枚工作区页签（其余两枚由官方插件声明）。 */
+const HOST_WORKSPACE = ['browser', 'files', 'notes', 'terminal']
 
 /** 设置屏那八段（用户 11-25 23:3x：设置屏＝第四个位置，一段＝一组配置字段）。 */
 const SCREEN_SETTINGS_SECTIONS = [
@@ -432,17 +434,19 @@ describe('插件开关真的增删格子（乙方案）', () => {
 })
 
 describe('工作区页签的 view 承载（P1 承载层）', () => {
-  it('宿主那几枚页签的 view 一直是空——它们走默认内容／render，P1 一根毫毛都没动', () => {
-    // 这条是「6 个宿主页签不受影响」在数据层的证据：`workspaceTabDefsFor` 对它们
+  it('宿主**自己**那几枚页签的 view 一直是空——它们走默认内容／render，P1 一根毫毛都没动', () => {
+    // 这条是「宿主那几枚页签不受影响」在数据层的证据：`workspaceTabDefsFor` 对它们
     // 产出的 `view` 恒为 `undefined` ⇒ `desktop-controller` 那条 `view ? viewRenderer(view) : 空`
     // 的判定对它们永远走空分支，插件那套 `PluginFrame` 与它们无关。
     const defs = workspaceTabDefsFor(createSlotRegistry(), 'l2', {})
 
-    // 日程那一格 12-03 起由官方插件声明（见下一条用例），宿主这儿只剩另外 5 个。
-    expect(defs.map(def => def.id)).toEqual(
-      expect.arrayContaining(SCREEN_WORKSPACE.filter(id => id !== 'agenda'))
-    )
+    // 日程那格 12-03 起、评审那格 12-06 起，都由官方插件声明（见下几条用例），
+    // 宿主的出厂表里还剩另外 4 个（含笔记）⇒ 这里连"多出别的"一起钉住。
+    expect(defs.map(def => def.id)).toEqual(expect.arrayContaining(HOST_WORKSPACE))
+    expect(defs).toHaveLength(HOST_WORKSPACE.length)
     expect(defs.map(def => def.id)).not.toContain('agenda')
+    expect(defs.map(def => def.id)).not.toContain('review')
+    expect(defs.map(def => def.id)).toContain('notes')
 
     for (const def of defs) {
       expect(def.view, def.id).toBeUndefined()
@@ -494,6 +498,15 @@ describe('工作区页签的 view 承载（P1 承载层）', () => {
     // 自带界面的页签**没有宿主渲染器**（`render` 空、`channel` 走 view）——
     // 这正是它必须交给 `plugin:` 那条路去加载 iframe 的原因。
     expect(hello.render).toBeUndefined()
+  })
+
+  it('评审页签由官方插件 plobi-review 声明，view 落在宿主内建的 review 上（内建组件渲染，不走 iframe）', () => {
+    const defs = workspaceTabDefsFor(withOfficialPlugins(), 'l2', {})
+    const review = defs.find(def => def.id === 'review')
+
+    expect(review?.view).toBe('review')
+    expect(review?.view?.startsWith('plugin:')).toBe(false)
+    expect(review?.providedBy).toBe('plobi.official.review')
   })
 
   it('插件关掉 ⇒ 那枚页签从名单里整个消失（不只是一个空壳留在栏上）', () => {

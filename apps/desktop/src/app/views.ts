@@ -118,7 +118,12 @@ const VIEW_RENDERERS: Record<string, ViewRenderer> = {
   'mind-pending': MindPendingFace,
   // 日程页签（`agenda`）：官方插件 `plobi-agenda` 声明的那一页，仍在宿主里渲染
   // （不走 iframe）——插件只说"哪一格用什么名字"，组件归宿主。
-  agenda: lazy(async () => ({ default: (await import('./agenda')).AgendaView }))
+  agenda: lazy(async () => ({ default: (await import('./agenda')).AgendaView })),
+  // 评审页签（`review`）：官方插件 `plobi-review` 声明的那一页（用户 12-06
+  // 「review 也要插件化」）。**只能内建渲染**——它读的是 `window.plobiDesktop.git`
+  // 那套 preload 桥，`plugin:` 的独立 origin iframe 根本摸不到。
+  // 那一层薄壳负责取 cwd 与重挂用的 `key`（见 `workbench/tab-faces.tsx`）。
+  review: lazy(async () => ({ default: (await import('./workbench/tab-faces')).ReviewTabFace }))
 }
 
 /**

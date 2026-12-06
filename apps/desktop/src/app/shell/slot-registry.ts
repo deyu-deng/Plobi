@@ -1062,16 +1062,10 @@ export const DEFAULT_SLOT_DECLARATION: readonly SlotDeclaration[] = [
     props: { opens: 'files', shells: ['l2'], descriptionKey: 'workbench.actions.files' },
     default: { id: 'files', icon: 'folder-opened', labelKey: 'workbench.tabs.files', providedBy: 'builtin' }
   },
-  {
-    id: 'review',
-    position: 'workspace',
-    region: 'tabs',
-    kind: 'entry-row',
-    order: 30,
-    shape: { icon: true, label: true },
-    props: { opens: 'review', shells: ['l2'], descriptionKey: 'workbench.actions.review' },
-    default: { id: 'review', icon: 'git-pull-request', labelKey: 'workbench.tabs.review', providedBy: 'builtin' }
-  },
+  // 评审（`review`）**不再出厂声明**：它下沉到官方插件 `plugins/plobi-review`
+  // （用户 12-06「review 也要插件化」）。插件关掉 ⇒ 这一格随之消失；宿主这侧只留
+  // 渲染入口（`views.ts` 的 `VIEW_RENDERERS.review`）——组件必须内建渲染，它读的是
+  // `window.plobiDesktop.git` 那套 preload 桥，独立 origin 的 iframe 摸不到。
   {
     id: 'browser',
     position: 'workspace',
