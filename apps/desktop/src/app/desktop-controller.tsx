@@ -97,7 +97,6 @@ import { $requestedWorkbenchTab, $workbenchFileOpenRequest } from '../store/work
 import { fileUrl } from './agenda/detail'
 import { requestComposerFocus, requestComposerInsert } from './chat/composer/focus'
 import { useComposerActions } from './chat/hooks/use-composer-actions'
-import { AgentNotesList } from './chat/right-rail/notes-list'
 import { ChatSidebar } from './chat/sidebar'
 import { CommandPalette } from './command-palette'
 import { getAgentOverview } from './console/api'
@@ -2126,10 +2125,12 @@ export function DesktopController() {
     />
   ) : null
 
-  // 评审那一格的内容**不再在这里给定**：`review` 已下沉到官方插件
-  // `plugins/plobi-review`，内容由 `pluginTabContents` 按它声明的 `view: review`
-  // 走宿主 `VIEW_RENDERERS.review`（`workbench/tab-faces.tsx` 的 `ReviewTabFace`，
-  // 自己取 cwd 与重挂用的 key）。插件关掉 ⇒ 那一格不在声明表里，这里也就不再牵就。
+  // 评审与笔记那两格的内容**都不再在这里给定**：`review` 已下沉到官方插件
+  // `plugins/plobi-review`，`notes` 归 `plugins/plobi-knowledge`（与侧栏那枚
+  // 「知识库」同一个插件）。内容由 `pluginTabContents` 按它们声明的
+  // `view: review` / `view: notes` 走宿主 `VIEW_RENDERERS`（`workbench/tab-faces.tsx`
+  // 的 `ReviewTabFace` / `NotesTabFace`，自己取 cwd、agent 与重挂用的 `key`）。
+  // 插件关掉 ⇒ 那几格不在声明表里，这里也就不再牵就。
 
   // 点开的日程（用户 10-31）：右栏就地换成这条的详情，返回才回到时间轴。
   // 动作（勾清单、改字段）会把新行写回共享 store，所以渲染时优先取 store 那份；
@@ -2265,19 +2266,18 @@ export function DesktopController() {
       <RightRailWorkbench
         activeTab={l2Active}
         availableTabs={l2TabDefs.filter(
-          tab =>
-            !l2Tabs.includes(tab.id) &&
-            (tab.id !== 'review' || Boolean(agentCwd.trim())) &&
-            (tab.id !== 'notes' || Boolean(activeAgentId))
+          tab => !l2Tabs.includes(tab.id) && (tab.id !== 'review' || Boolean(agentCwd.trim()))
         )}
         contents={{
           agenda: agendaTabContent,
           browser: <BrowserTabPanel labels={t.workbench.browser} />,
           files: workbenchFilesContent,
-          notes: activeAgentId ? <AgentNotesList agentId={activeAgentId} /> : null,
-          // `review` 这一格**不在这里给**：它已下沉为插件声明（`plobi-review` 的
+          // `notes` / `review` 这两格**不在这里给**：它们已下沉为插件声明
+          // （`plobi-knowledge` 的 `workspace/tabs/notes`、`plobi-review` 的
           // `workspace/tabs/review`），内容由下面 `pluginTabContents` 按声明的
-          // `view` 取宿主渲染器——插件关掉，那一格随声明一起消失。
+          // `view` 取宿主渲染器（`views.ts` 的 `VIEW_RENDERERS`，薄壳在
+          // `workbench/tab-faces.tsx`，自己取 agent / cwd）——插件关掉，
+          // 那一格随声明一起消失。
           terminal: isL1Workbench ? null : <TerminalPaneChrome />,
           ...pluginTabContents.contents,
           ...fileTabContents

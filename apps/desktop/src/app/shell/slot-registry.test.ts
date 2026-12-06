@@ -36,8 +36,8 @@ const SCREEN_SIDEBAR_TOP = ['skills', 'messaging', 'artifacts', 'knowledge', 'di
 const SCREEN_SIDEBAR_BOTTOM = ['agents', 'gateway-health', 'egress']
 const SCREEN_CHAT_CARD = ['dossier', 'pending', 'mind-pending']
 const SCREEN_WORKSPACE = ['agenda', 'browser', 'files', 'notes', 'review', 'terminal']
-/** 宿主**自己**出的那几枚工作区页签（其余两枚由官方插件声明）。 */
-const HOST_WORKSPACE = ['browser', 'files', 'notes', 'terminal']
+/** 宿主**自己**出的那几枚工作区页签（其余三枚由官方插件声明）。 */
+const HOST_WORKSPACE = ['browser', 'files', 'terminal']
 
 /** 设置屏那八段（用户 11-25 23:3x：设置屏＝第四个位置，一段＝一组配置字段）。 */
 const SCREEN_SETTINGS_SECTIONS = [
@@ -440,13 +440,13 @@ describe('工作区页签的 view 承载（P1 承载层）', () => {
     // 的判定对它们永远走空分支，插件那套 `PluginFrame` 与它们无关。
     const defs = workspaceTabDefsFor(createSlotRegistry(), 'l2', {})
 
-    // 日程那格 12-03 起、评审那格 12-06 起，都由官方插件声明（见下几条用例），
-    // 宿主的出厂表里还剩另外 4 个（含笔记）⇒ 这里连"多出别的"一起钉住。
+    // 日程那格 12-03 起、评审那格 12-06 起、笔记那格 12-07 起，都由官方插件声明
+    // （见下几条用例），宿主的出厂表里还剩另外 3 个 ⇒ 这里连"多出别的"一起钉住。
     expect(defs.map(def => def.id)).toEqual(expect.arrayContaining(HOST_WORKSPACE))
     expect(defs).toHaveLength(HOST_WORKSPACE.length)
     expect(defs.map(def => def.id)).not.toContain('agenda')
     expect(defs.map(def => def.id)).not.toContain('review')
-    expect(defs.map(def => def.id)).toContain('notes')
+    expect(defs.map(def => def.id)).not.toContain('notes')
 
     for (const def of defs) {
       expect(def.view, def.id).toBeUndefined()
@@ -507,6 +507,36 @@ describe('工作区页签的 view 承载（P1 承载层）', () => {
     expect(review?.view).toBe('review')
     expect(review?.view?.startsWith('plugin:')).toBe(false)
     expect(review?.providedBy).toBe('plobi.official.review')
+  })
+
+  it('笔记页签由**同一个**「笔记」插件（`plobi-knowledge`）声明，与侧栏那枚同源同开关', () => {
+    // 用户 12-07：「知识库和笔记页签应该都以笔记一个插件负责的」。两条入口读的是同一份
+    // `Notes/`、同一套后端，拆成两个插件就等于把 toolset `note` 声明两遍、并长出两条
+    // 数据路径 ⇒ 这里钉的是"**同一个 providedBy**"，不是两个长得像的 id。
+    const defs = workspaceTabDefsFor(withOfficialPlugins(), 'l2', {})
+    const notes = defs.find(def => def.id === 'notes')
+
+    expect(notes?.view).toBe('notes')
+    expect(notes?.view?.startsWith('plugin:')).toBe(false)
+    expect(notes?.providedBy).toBe('plobi.official.knowledge')
+
+    const sidebarKnowledge = withOfficialPlugins().contentFor('sidebar', 'top', 'knowledge')
+    expect(sidebarKnowledge?.providedBy).toBe(notes?.providedBy)
+  })
+
+  it('关掉「笔记」插件 ⇒ 它的两格一起收起，别人那几格不动', () => {
+    // 一条 `slots:` 里写着两格（侧栏那枚 + 工作区那格），开关只有一颗。关下去必须是
+    // **两处一起走**：只收一处会留下一个点开是空白（`contentFor` 空 ⇒ 渲染空态）的死入口。
+    const off = withOfficialPlugins({ disabledPlugins: ['plobi.official.knowledge'] })
+
+    expect(off.contentFor('sidebar', 'top', 'knowledge')).toBeUndefined()
+    expect(off.contentFor('workspace', 'tabs', 'notes')).toBeUndefined()
+    expect(workspaceTabDefsFor(off, 'l2', {}).map(def => def.id)).not.toContain('notes')
+
+    // 声明还在（格子不删），只是没有内容；同栏的别人不受牵连。
+    expect(off.slotsFor('workspace', 'tabs').map(slot => slot.id)).toContain('notes')
+    expect(off.contentFor('workspace', 'tabs', 'files')).toBeTruthy()
+    expect(off.contentFor('sidebar', 'top', 'diary')).toBeTruthy()
   })
 
   it('插件关掉 ⇒ 那枚页签从名单里整个消失（不只是一个空壳留在栏上）', () => {

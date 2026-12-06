@@ -13,7 +13,8 @@ import { join } from 'node:path'
 
 import { describe, expect, it } from 'vitest'
 
-import { DEFAULT_SLOT_DECLARATION } from '../shell/slot-registry'
+import { registryWithOfficialPlugins as withOfficialPlugins } from '../shell/official-plugin-slots.fixture'
+import { DEFAULT_SLOT_DECLARATION, workspaceTabDefsFor } from '../shell/slot-registry'
 
 // `src/app` —— 下面那些相对路径都是相对它写的
 const APP = join(__dirname, '..')
@@ -33,15 +34,22 @@ function monitorPanel(): string {
 }
 
 describe('右栏页签：资料页签没了，换成笔记', () => {
-  it('页签清单里没有 progress，有 notes', () => {
+  it('页签清单里没有 progress，有 notes（笔记那格 12-07 起由「笔记」插件声明）', () => {
     // 11-25 更新（裁定 239）：页签身份放开了（`RightRailTabId` 是开放的——类型写死
     // 正是"插件加不进页签"的病根），**清单的真源搬到了 slot 声明表** ⇒ 这一条改查声明表。
-    const ids = DEFAULT_SLOT_DECLARATION.filter(
-      slot => slot.position === 'workspace' && slot.region === 'tabs'
-    ).map(slot => slot.id)
+    // 12-07：笔记那格也下沉成插件声明（`plugins/plobi-knowledge/plugin.yaml` 的
+    // `workspace/tabs/notes`）⇒ 问"在不在"要拿**装好官方插件之后**的注册表问，
+    // 只问出厂声明等于把它当宿主自己的了。
+    const ids = workspaceTabDefsFor(withOfficialPlugins(), 'l2', {}).map(def => def.id)
 
     expect(ids).toContain('notes')
     expect(ids).not.toContain('progress')
+    // 宿主的出厂声明里**已经没有**它了（否则关插件关不掉这一格）。
+    expect(
+      DEFAULT_SLOT_DECLARATION.filter(slot => slot.position === 'workspace' && slot.region === 'tabs').map(
+        slot => slot.id
+      )
+    ).not.toContain('notes')
   })
 
   it('右栏页签的标签与说明在四语里都叫「笔记」这一族', () => {
@@ -53,9 +61,15 @@ describe('右栏页签：资料页签没了，换成笔记', () => {
   })
 
   it('右栏那一格装的是笔记列表，不是档案进度', () => {
-    const src = read('desktop-controller.tsx')
-    expect(src).toMatch(/notes:\s*activeAgentId\s*\?\s*<AgentNotesList/)
-    expect(src).not.toMatch(/^\s*progress:\s*activeAgentId/m)
+    // 12-07 起控制器**不再**给这一格内容：它按插件声明的 `view: notes` 走宿主
+    // `VIEW_RENDERERS`（`workbench/tab-faces.tsx` 的 `NotesTabFace`，自己取当前 agent）。
+    const controller = read('desktop-controller.tsx')
+    expect(controller).not.toMatch(/notes:\s*activeAgentId\s*\?\s*<AgentNotesList/)
+    expect(controller).not.toMatch(/^\s*progress:\s*activeAgentId/m)
+
+    const faces = read('workbench/tab-faces.tsx')
+    expect(faces).toMatch(/NotesTabFace/)
+    expect(faces).toContain('AgentNotesList')
   })
 })
 

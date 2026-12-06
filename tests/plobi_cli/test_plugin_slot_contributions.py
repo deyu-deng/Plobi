@@ -701,3 +701,83 @@ def test_the_review_tab_is_declared_by_plobi_review_itself():
     # `opens` 与 `labelKey` 缺一条，点开就没反应／栏上没字——功能下沉后这两样必须由插件给。
     assert slot.get("opens") == "review"
     assert slot.get("labelKey") == "workbench.tabs.review"
+
+
+def test_the_notes_tab_and_the_knowledge_entry_belong_to_one_plugin():
+    """笔记页签与侧栏那枚「知识库」**同属 plobi-knowledge 一个插件**（用户 12-07）。
+
+    两条入口读的是同一份 ``Notes/``、同一套后端（``plobi/human/notes_view.py``、
+    ``/api/surface/notes``）⇒ 拆成两个插件等于把 toolset ``note`` 声明两遍、并长出
+    两条数据路径。所以这里钉三件事：①笔记那格在 ``plobi-knowledge`` 的 ``slots:``
+    里；②**没有**独立的 ``plobi-notes`` 插件目录；③两格在同一个 ``slots:`` 里。
+    """
+    import pathlib
+
+    repo = pathlib.Path(__file__).resolve().parents[2]
+    knowledge = _official_manifest("plobi-knowledge")
+    slots = knowledge.slots or []
+
+    notes = [slot for slot in slots if slot.get("slot") == "workspace/tabs/notes"]
+    assert len(notes) == 1, "笔记那格必须且只能声明一次（重复声明＝两枚同名页签）"
+    slot = notes[0]
+
+    assert slot.get("view") == "notes", "view 必须是宿主内建那个名字，走 iframe 会把当前 agent 挡在外面"
+    assert not str(slot.get("view") or "").startswith("plugin:"), "笔记不走 plugin: 那条 iframe 路"
+    assert slot.get("position") == "workspace"
+    assert slot.get("region") == "tabs"
+    # `l1`（按目录铺的壳）里没有工位，笔记是按 agent 归属的投影，只在 `l2` 出现。
+    assert slot.get("shells") == ["l2"]
+    assert slot.get("opens") == "notes"
+    assert slot.get("labelKey") == "workbench.tabs.notes"
+
+    # 同一个插件里还有侧栏那枚「知识库」——两条入口同源，不是两个插件各供一格。
+    assert [s.get("slot") for s in slots if s.get("slot") == "sidebar/top/knowledge"], (
+        "知识库入口不在同一份 slots: 里 ⇒ 两个入口不会再跟着同一个开关走"
+    )
+    assert not (repo / "plugins" / "plobi-notes").exists(), "笔记不许拆成独立插件（会重复声明 toolset note）"
+
+
+def test_the_notes_tab_survives_the_workspace_tab_filters(monkeypatch):
+    """笔记那格的声明**过得了后端那两道关**，否则它就静默消失。
+
+    ``get_plugin_slot_contributions()`` 对工作区页签有两道判定：``_is_workspace_tab_declaration``
+    认出这一族，``workspace_tab_view_problem`` 认下 ``view``。任一不过就是"条目级忽略"
+    ——插件页上开关亮着，栏上却没有那一格。这条用例把 ``plobi-knowledge`` 的真实声明
+    喂进去，钉住两颗页签都在、``providedBy`` 是同一个插件键。
+    """
+    from plobi_cli import plugins
+
+    manifest = _official_manifest("plobi-knowledge")
+    for entry in manifest.slots or []:
+        if entry.get("slot") == "workspace/tabs/notes":
+            item = dict(entry, id=entry.get("id") or "notes")
+            assert plugins._is_workspace_tab_declaration("workspace/tabs/notes", item), (
+                "后端没认出这是工作区页签 ⇒ 这条贡献会被整条丢掉"
+            )
+            # 这个函数用空串表示"没问题"（`get_plugin_slot_contributions()` 里就是
+            # `if problem:` 判的），所以这里问的是"有没有话说"，不是 is None。
+            assert not plugins.workspace_tab_view_problem(item.get("view")), (
+                "view 过不了校验 ⇒ 页签被条目级忽略，开关打开也看不见"
+            )
+
+    class _Loaded:
+        enabled = True
+
+    _Loaded.manifest = manifest
+
+    class _Manager:
+        _plugins = {"plobi-knowledge": _Loaded()}
+
+    monkeypatch.setattr(plugins, "get_plugin_manager", lambda: _Manager())
+
+    contributions = plugins.get_plugin_slot_contributions()
+    by_slot = {c["slotId"]: c for c in contributions}
+
+    assert "workspace/tabs/notes" in by_slot, "笔记那格没被收上来"
+    assert "sidebar/top/knowledge" in by_slot, "知识库那枚没被收上来"
+    # 同插件 ⇒ 同一个 providedBy（前端按它判开关，两个值就成了两个插件）。
+    assert by_slot["workspace/tabs/notes"]["providedBy"] == by_slot["sidebar/top/knowledge"]["providedBy"]
+    # 位置是拆开的两段（前端那张位置表是分层封闭枚举）。
+    assert by_slot["workspace/tabs/notes"]["position"] == "workspace"
+    assert by_slot["workspace/tabs/notes"]["region"] == "tabs"
+    assert by_slot["workspace/tabs/notes"]["view"] == "notes"

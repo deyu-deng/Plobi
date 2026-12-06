@@ -123,7 +123,12 @@ const VIEW_RENDERERS: Record<string, ViewRenderer> = {
   // 「review 也要插件化」）。**只能内建渲染**——它读的是 `window.plobiDesktop.git`
   // 那套 preload 桥，`plugin:` 的独立 origin iframe 根本摸不到。
   // 那一层薄壳负责取 cwd 与重挂用的 `key`（见 `workbench/tab-faces.tsx`）。
-  review: lazy(async () => ({ default: (await import('./workbench/tab-faces')).ReviewTabFace }))
+  review: lazy(async () => ({ default: (await import('./workbench/tab-faces')).ReviewTabFace })),
+  // 笔记页签（`notes`）：官方插件 `plobi-knowledge` 声明的第二格（用户 12-06
+  // 「知识库与 notes 页签都由一个『笔记』插件负责」）。同样**只能内建渲染**——
+  // 它按当前 Agent 取笔记（`$agentScope`），`plugin:` 的独立 origin iframe
+  // 摸不到宿主 store。薄壳见 `workbench/tab-faces.tsx` 的 `NotesTabFace`。
+  notes: lazy(async () => ({ default: (await import('./workbench/tab-faces')).NotesTabFace }))
 }
 
 /**

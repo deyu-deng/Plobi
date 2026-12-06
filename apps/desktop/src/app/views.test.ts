@@ -87,14 +87,16 @@ describe('viewRenderer', () => {
     expect(viewRenderer('nope-not-a-view')).toBeUndefined()
   })
 
-  it('评审页补进宿主表：插件只写名字，画由宿主的组件画（不走 iframe）', () => {
-    // 用户 12-06：「review、notes 也要插件化」。这一页的**声明**进了插件那一侧，但
-    // `view` 仍是宿主表里的名字 ⇒ 渲染器必须在这儿，否则插件写 `view: review`
-    // 会查到 `undefined`，页签点开是一片空白。
-    for (const view of ['review']) {
+  it('评审／笔记两页补进宿主表：插件只写名字，画由宿主的组件画（不走 iframe）', () => {
+    // 用户 12-06：「review、notes 也要插件化」。这两页的**声明**都进了插件那一侧
+    // （`plobi-review` 与「笔记」`plobi-knowledge`），但 `view` 仍是宿主表里的名字 ⇒
+    // 渲染器必须在这儿，否则插件写 `view: review` / `view: notes` 会查到 `undefined`，
+    // 页签点开是一片空白。
+    for (const view of ['review', 'notes']) {
       expect(viewRenderer(view), view).toBeTruthy()
       // 带 `plugin:` 前缀才是 iframe 那一路；这两页拿的是宿主内建组件，
-      // 因为它们要用 `window.plobiDesktop` 与宿主 store（独立 origin 的 iframe 拿不到）。
+      // 因为它们要用 `window.plobiDesktop`、宿主 store 与当前 agent（独立 origin 的
+      // iframe 拿不到）。
       expect(viewRenderer(`${PLUGIN_VIEW_PREFIX}${view}`), view).not.toBe(viewRenderer(view))
     }
   })

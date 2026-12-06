@@ -44,6 +44,25 @@ export const OFFICIAL_PLUGIN_SLOT_CONTRIBUTIONS: readonly RawSlotContribution[] 
     action: 'nav.knowledge',
     providedBy: 'plobi.official.knowledge'
   },
+  // 知识库：工作区那一个**笔记**页签（用户 12-07：「知识库和笔记页签应该都以笔记一个
+  // 插件负责的」）。它跟上面那枚侧栏项**同属 `plobi-knowledge`**，所以 `providedBy`
+  // 一样；`view: notes` 落在宿主的 `VIEW_RENDERERS` 上（内建组件渲染，不走 iframe）。
+  {
+    slotId: 'workspace/tabs/notes',
+    id: 'notes',
+    position: 'workspace',
+    region: 'tabs',
+    kind: 'entry-row',
+    order: 60,
+    shape: { icon: true, label: true },
+    icon: 'notebook',
+    labelKey: 'workbench.tabs.notes',
+    view: 'notes',
+    opens: 'notes',
+    shells: ['l2'],
+    descriptionKey: 'workbench.actions.notes',
+    providedBy: 'plobi.official.knowledge'
+  },
   // 日记：侧栏顶区那一枚
   {
     slotId: 'sidebar/top/diary',

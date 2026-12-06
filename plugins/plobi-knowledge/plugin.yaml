@@ -1,12 +1,22 @@
 name: plobi-knowledge
-version: "0.1.0"
+version: "0.2.0"
+# 对外是一个插件：**「笔记」**。它有两个入口——侧栏那枚「知识库」和工作区那格
+# 「笔记」页签——读的是同一份 `Notes/`、同一套后端（`plobi/human/notes_view.py`、
+# `/api/surface/notes`）。所以它们**不许拆成两个插件**：拆开就会出现两条数据路径，
+# 还会把 toolset `note` 声明两遍（用户 12-06 拍定）。
+#
+# `name:` 仍是 `plobi-knowledge`：它是插件的**键**（`plugins.entries.<key>` 那份
+# 配置按它存），改名等于把用户已经勾好的开关与配置全丢掉。改的只是对外文案
+# （下面 description 与 toolsets 的 label）。
 description: >-
-  知识库：把散在盘上的资料收成一摞可检索的"件"，侧栏那一枚入口就是它。
-  界面的实现仍在宿主（`apps/desktop/src/app/knowledge`），这一份插件只负责
-  【声明】——它占哪一格、图标是什么、点开去哪儿，以及它接管哪个工具集。
-  默认装、可以关；关掉之后侧栏那一枚随之收起。
+  笔记：把散在盘上的资料收成一摞可检索的"件"，侧栏那枚「知识库」入口与工作区那格
+  「笔记」页签同属它。界面的实现仍在宿主（`apps/desktop/src/app/knowledge`、
+  `apps/desktop/src/app/chat/right-rail/notes-list.tsx`），这一份插件只负责
+  【声明】——它占哪几格、图标是什么、点开去哪儿，以及它接管哪个工具集。
+  默认装、可以关；关掉之后侧栏那枚与工作区那格一起收起。
 author: Plobi
 slots:
+  # 入口一：侧栏那枚（知识库页面）
   - slot: sidebar/top/knowledge
     id: knowledge
     position: sidebar
@@ -19,7 +29,23 @@ slots:
     route: /knowledge
     opens: knowledge
     action: nav.knowledge
+  # 入口二：工作区那格页签（原来是宿主出厂声明，用户 12-06「notes 也要插件化」）
+  # `view: notes` 落在宿主的 VIEW_RENDERERS 上——内建组件渲染，不走 iframe
+  # （它要读当前 agent，iframe 里拿不到）。
+  - slot: workspace/tabs/notes
+    id: notes
+    position: workspace
+    region: tabs
+    kind: entry-row
+    order: 60
+    shape: { icon: true, label: true }
+    icon: notebook
+    labelKey: workbench.tabs.notes
+    view: notes
+    opens: notes
+    shells: [l2]
+    descriptionKey: workbench.actions.notes
 toolsets:
   - key: note
-    label: 知识库
+    label: 笔记
     description: 读写知识库里的件（`note_read` / `note_write` / `note_search` 那一族）。

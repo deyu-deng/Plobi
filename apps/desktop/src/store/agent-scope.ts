@@ -1,3 +1,4 @@
+import { useStore } from '@nanostores/react'
 import { atom } from 'nanostores'
 
 import { updateAtom, type Updater } from '@/lib/store-utils'
@@ -25,4 +26,19 @@ export const setAgentScope = (next: Updater<string>) => {
 
     return (value ?? '').trim() || 'l1'
   })
+}
+
+/**
+ * 当前这一屏的 **Agent id** —— 与 `desktop-controller` 里那个同名局部变量同一口径：
+ * 指挥 / 裸聊（`'l1'`）归一成**空串**，其它就是首席名册里的那一行。
+ *
+ * 为什么要一个 hook：页签的内容按声明渲染时**不带 props**（`views.ts` 的
+ * `VIEW_RENDERERS` 是 `ComponentType<any>`），所以「这一格属于哪个 Agent」只能自己
+ * 从 store 取。用 `$agentScope` 而不是路由：controller 在层级变化时已经把它写进来了，
+ * 换 agent 就换值，和终端页签按 Agent 分家用的是同一个键。
+ */
+export function useActiveAgentId(): string {
+  const scope = useStore($agentScope)
+
+  return scope === 'l1' ? '' : scope
 }

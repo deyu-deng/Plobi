@@ -1086,16 +1086,10 @@ export const DEFAULT_SLOT_DECLARATION: readonly SlotDeclaration[] = [
     props: { opens: 'terminal', shells: ['l1', 'l2'], descriptionKey: 'workbench.actions.terminal' },
     default: { id: 'terminal', icon: 'terminal', labelKey: 'workbench.tabs.terminal', providedBy: 'builtin' }
   },
-  {
-    id: 'notes',
-    position: 'workspace',
-    region: 'tabs',
-    kind: 'entry-row',
-    order: 60,
-    shape: { icon: true, label: true },
-    props: { opens: 'notes', shells: ['l2'], descriptionKey: 'workbench.actions.notes' },
-    default: { id: 'notes', icon: 'notebook', labelKey: 'workbench.tabs.notes', providedBy: 'builtin' }
-  },
+  // 笔记（`notes`）**不再出厂声明**：它与侧栏那枚「知识库」入口同属官方插件
+  // `plugins/plobi-knowledge`（用户 12-06「知识库与 notes 页签都由一个『笔记』插件负责」），
+  // 那一份 `plugin.yaml` 同时声明 `sidebar/top/knowledge` 与 `workspace/tabs/notes`。
+  // 插件关掉 ⇒ 两个入口一起消失；宿主只留渲染入口（`views.ts` 的 `VIEW_RENDERERS.notes`）。
 
   // ── 设置屏 · 那一段一段（**第四个位置**，用户 11-25 23:3x 拍定）────────────
   // 设置屏是**盖在外壳上的整屏卡**（`OVERLAY_VIEWS` 里有 `settings`）⇒ 它自己一族：
