@@ -18310,6 +18310,179 @@ def _workspace_tabs_by_plugin() -> Dict[str, List[Dict[str, Any]]]:
     return grouped
 
 
+def _declared_capabilities(manifest_data: Dict[str, Any], plugin: str) -> Dict[str, List[str]]:
+    """这一个 manifest 声明的能力（必需 ＋ 可选），**只回闭集里的名字**。
+
+    为什么 hub 这一侧还要再筛一遍：能力名是闭集（`plobi_cli/plugin_capabilities.py`），
+    装载器遇到闭集外的名字会让插件**装不上**（`plugins.py` 那边 fail closed）；但 hub
+    这一行并不都来自"刚装载过的插件"——旧版宿主装上的、手改过 `plugin.yaml` 的，都会
+    照常出现在清单里。这时**不能**把那个名字原样透给界面：前端拿它去查
+    `PLUGIN_CAPABILITY_CLASS` 得到 `undefined`，卡片上就会多出一行既点不动、也说不清
+    归"只读"还是"写"的假能力。⇒ 过滤掉，日志里带插件名 ＋ 那个名字（看得见、可排查），
+    前端只收闭集内的。缺省／写坏类型一律当"没声明"（空数组，不是 None）。
+    """
+
+    from plobi_cli.plugin_capabilities import PLUGIN_CAPABILITIES
+
+    def collect(raw: object, label: str) -> List[str]:
+        collected: List[str] = []
+        if not isinstance(raw, list):
+            return collected
+        for entry in raw:
+            name = str(entry or "").strip()
+            if not name:
+                continue
+            if name not in PLUGIN_CAPABILITIES:
+                _log.warning(
+                    "Plugin %s: unknown %s %r declared in manifest (host knows: %s) — "
+                    "dropped from hub row",
+                    plugin,
+                    label,
+                    name,
+                    ", ".join(sorted(PLUGIN_CAPABILITIES)),
+                )
+                continue
+            if name not in collected:
+                collected.append(name)
+        return collected
+
+    return {
+        "permissions": collect(manifest_data.get("permissions"), "capability"),
+        "optional_permissions": collect(manifest_data.get("optional_permissions"), "optional capability"),
+    }
+
+
+# 官方预置插件的清单键名前缀：`plobi.official.*` 是官方命名空间，落在里面的算官方来源。
+OFFICIAL_PLUGIN_KEY_PREFIX = "plobi.official."
+
+# 算内容指纹时跳过的目录名：这些是工具链产物，跟"插件代码有没有变"无关，
+# 而且体量大（`node_modules` 能有几十万文件），算进去既慢又爱抖。
+_FINGERPRINT_SKIP_DIRS = frozenset(
+    {".git", ".hg", ".svn", "__pycache__", "node_modules", ".venv", "venv", ".mypy_cache",
+     ".pytest_cache", ".ruff_cache", ".idea", ".vscode", "dist", "build"}
+)
+
+# 单个文件超过这个体量就只把"名字 ＋ 大小"混进指纹，不读内容：插件里塞一个大二进制
+# 资产不该让每次拉 hub 都去啃几十兆字节。>=4 MiB 的文件改名/换大小仍会改指纹。
+_FINGERPRINT_MAX_FILE_BYTES = 4 * 1024 * 1024
+
+# 文件数上限：超了就截断并混入截断标记，保证指纹仍随内容变化而变，又不至于卡死。
+_FINGERPRINT_MAX_FILES = 4000
+
+# 指纹缓存：目录绝对路径 -> (stat 清单摘要, 上次算出的指纹)。
+# 只用来省"重复读同一批文件"的开销，不改变判定——摘要对不上就一定重算。
+_fingerprint_cache: Dict[str, Tuple[str, str]] = {}
+_fingerprint_cache_lock = threading.Lock()
+
+
+def _plugin_content_fingerprint(dir_path: Path | str | None) -> str:
+    """这个插件目录的**内容指纹**（sha256 十六进制；取不到就回空串）。
+
+    为什么指纹要由后端算：批准绑定的是"用户当时点头的那一版代码"。前端没有稳定、
+    可信的文件读法（渲染进程拿不到任意路径、插件还能改自己目录），所以由宿主算好随
+    hub 行下发，前端只做字符串比对（`plugin-grant.ts` 的 `grantFingerprintState`）。
+
+    算法口径：目录下每个文件按"相对路径 ＋ 大小 ＋ 内容"混进同一个 sha256，路径排序
+    保证稳定。跳过 `_FINGERPRINT_SKIP_DIRS` 里的工具链目录，超过
+    `_FINGERPRINT_MAX_FILE_BYTES` 的文件只混名字与大小，文件数超
+    `_FINGERPRINT_MAX_FILES` 后混一个截断标记。⇒ 改代码、改 `plugin.yaml`、加删文件
+    都会让指纹变；重装同一份代码指纹不变（mtime 不进摘要，不会把用户无意义地踢回
+    "重新授权"）。
+
+    缓存口径：先走一遍 stat 收"清单摘要"（相对路径 ＋ 大小 ＋ mtime_ns），摘要没变就
+    复用上次算出来的指纹，变了才重新读文件内容。**mtime 只进缓存键、不进指纹本体**：
+    这样反复拉 hub 不用每次啃全部文件，改过内容又一定重算。
+    """
+
+    if not dir_path:
+        return ""
+
+    root = Path(dir_path)
+    if not root.is_dir():
+        # entrypoint 插件（pip 装的那个）没有插件目录 —— 没有内容可绑，交回空串，
+        # 前端据此判成 `unknown` 并拒绝授权（fail-closed）。
+        return ""
+
+    entries: List[Tuple[str, int, int]] = []
+    for path in sorted(root.rglob("*")):
+        try:
+            rel_parts = path.relative_to(root).parts
+        except ValueError:  # pragma: no cover - rglob 只会给出子路径
+            continue
+        if any(part in _FINGERPRINT_SKIP_DIRS for part in rel_parts):
+            continue
+        if not path.is_file():
+            continue
+        try:
+            st = path.stat()
+        except OSError:
+            entries.append((path.relative_to(root).as_posix(), -1, -1))
+            continue
+        entries.append((path.relative_to(root).as_posix(), st.st_size, st.st_mtime_ns))
+        if len(entries) > _FINGERPRINT_MAX_FILES:
+            break
+
+    cache_key = str(root.resolve())
+    signature = hashlib.sha256()
+    for rel, size, mtime_ns in entries:
+        signature.update(f"{rel}\0{size}\0{mtime_ns}\n".encode("utf-8"))
+    signature_hex = signature.hexdigest()
+
+    with _fingerprint_cache_lock:
+        cached = _fingerprint_cache.get(cache_key)
+    if cached is not None and cached[0] == signature_hex:
+        return cached[1]
+
+    digest = hashlib.sha256()
+    for index, (rel, size, _mtime_ns) in enumerate(entries):
+        if index >= _FINGERPRINT_MAX_FILES:
+            digest.update(b"\0truncated\0")
+            break
+
+        digest.update(rel.encode("utf-8"))
+        digest.update(b"\0")
+        if size < 0:
+            digest.update(b"\0unreadable\0")
+            continue
+        digest.update(str(size).encode("ascii"))
+        digest.update(b"\0")
+
+        if size > _FINGERPRINT_MAX_FILE_BYTES:
+            digest.update(b"\0oversized\0")
+            continue
+
+        try:
+            with (root / rel).open("rb") as handle:
+                for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+                    digest.update(chunk)
+        except OSError:
+            digest.update(b"\0unreadable\0")
+
+    fingerprint = digest.hexdigest()
+    with _fingerprint_cache_lock:
+        _fingerprint_cache[cache_key] = (signature_hex, fingerprint)
+
+    return fingerprint
+
+
+def _is_official_plugin_source(*, source: str, key: Any, name: Any) -> bool:
+    """这个插件是不是**官方预置来源**（宿主侧判定，manifest 自报不参与）。
+
+    两个信号，任一成立即官方：`source == "bundled"`（随应用一起装的那批）、清单键或
+    名字落在 `plobi.official.*` 命名空间里。`source` 是后端按"插件装在哪个目录"给的
+    （见 `_discover_all_plugins`），插件自己写 `plugin.yaml: source:` 改不动它。
+    """
+
+    if str(source or "").strip().lower() == "bundled":
+        return True
+
+    for ident in (key, name):
+        if ident and str(ident).strip().lower().startswith(OFFICIAL_PLUGIN_KEY_PREFIX):
+            return True
+
+    return False
+
+
 def _merged_plugins_hub() -> Dict[str, Any]:
     """Agent discovery + dashboard manifests + optional provider picker metadata."""
     from plobi_cli.plugins_cmd import (
@@ -18372,6 +18545,10 @@ def _merged_plugins_hub() -> Dict[str, Any]:
         auth_required = False
         auth_command = ""
         manifest_data = _read_plugin_manifest_at(dir_path)
+        declared_capabilities = _declared_capabilities(manifest_data, name)
+        # 「官方预置」与「内容指纹」都得先于这一行算好（两段都由宿主判，不看 manifest）。
+        official_source = _is_official_plugin_source(source=source, key=key, name=name)
+        fingerprint = _plugin_content_fingerprint(dir_str)
         provides_tools = manifest_data.get("provides_tools") or []
         if provides_tools:
             try:
@@ -18400,8 +18577,24 @@ def _merged_plugins_hub() -> Dict[str, Any]:
             "auth_command": auth_command,
             "user_hidden": name in hidden_plugins,
             # 插件自己声明「还在试」（plugin.yaml: experimental: true）⇒
-            # 设置屏插件页把它分到「实验性」那一区并挂蓝标。
+            # 只能**加严**：前端判实验性看来源（`official` 或 `source`），这里写 true
+            # 也算实验性；写 false 救不回"来源不官方"那一条。
             "experimental": manifest_data.get("experimental") is True,
+            # 来源判定（宿主侧）：「官方预置」= 随应用一起装的（`bundled`）或落在
+            # `plobi.official.*` 命名空间里。这一段由后端算，manifest 自报改不动它。
+            "official": official_source,
+            # 内容指纹：批准绑定的是"用户点头的那一版代码"，插件改过就要重新批准。
+            # 由宿主算（渲染进程读不到任意路径，插件还能改自己目录，自报的指纹不可信），
+            # 前端只拿它跟 grants 里记的做字符串比对。
+            "fingerprint": fingerprint,
+            # 「插件界面能调用宿主哪些能力」的**声明**（深档授权链路的第一段）：
+            # 前端按 `providedBy` 建一张表，喂给 `PluginFrame` 的桥去判定
+            # （`apps/desktop/src/app/shell/plugin-grant.ts`）。这里只给名字，
+            # 不给"放行没放行"——放行要现算（全局开关 ＋ 是否实验性 ＋ 用户点过没），
+            # 提前算死会跟用户随后拨的那颗开关对不上。闭集外的名字已在上面的
+            # `_declared_capabilities` 里滤掉并记了日志。
+            "permissions": declared_capabilities["permissions"],
+            "optional_permissions": declared_capabilities["optional_permissions"],
             # 设置页按「内置」与「官方预置」分区：分类目录下的（
             # `model-providers/*`、`platforms/*`）带路径 key，顶层单插件只有名字；
             # `kind` 是 manifest 自己说的（standalone / platform / model-provider）。
