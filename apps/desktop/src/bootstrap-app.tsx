@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client'
 import { HashRouter } from 'react-router-dom'
 
 import App from './app'
+import { PluginGrantProvider } from './app/shell/plugin-grant-context'
 import { SlotRegistryProvider } from './app/shell/slot-registry-context'
 import { ErrorBoundary } from './components/error-boundary'
 import { HapticsProvider } from './components/haptics-provider'
@@ -43,7 +44,15 @@ export function mountApp(): void {
                    * 对话卡那一列读的是**同一册**（三处各拉一遍时它们可能不同步）。
                    */}
                   <SlotRegistryProvider>
-                    <App />
+                    {/*
+                     * **一张授权表**（深档机制第四刀）：每个插件声明了哪些能力、
+                     * 全局开关拨没拨、用户点头过哪几项可选能力——`PluginFrame`
+                     * 自己按 `dir` 查。放在 slot 那册的**内侧**：它读的是
+                     * `plobi-plugins-hub` 同一份缓存，顺序上不依赖 slot 注册表。
+                     */}
+                    <PluginGrantProvider>
+                      <App />
+                    </PluginGrantProvider>
                   </SlotRegistryProvider>
                 </HashRouter>
               </HapticsProvider>

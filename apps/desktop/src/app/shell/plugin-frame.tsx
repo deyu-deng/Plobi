@@ -6,10 +6,16 @@ import {
   decidePluginRequest,
   PLUGIN_BRIDGE_MESSAGE_TYPES,
   type PluginBridgeAllow,
-  type PluginBridgeConfig,
   pluginBridgeDenial,
   pluginRequestName
 } from './plugin-bridge'
+import {
+  allowPluginBridgeReply,
+  PLUGIN_BRIDGE_REPLIES_PER_WINDOW,
+  PLUGIN_BRIDGE_REPLY_WINDOW_MS,
+  recordPluginBridgeDenial
+} from './plugin-bridge-log'
+import { usePluginBridgeConfig } from './plugin-grant-context'
 import {
   claimPluginFrame,
   nextPluginFrameKey,
@@ -107,7 +113,6 @@ export function pluginFrameSrc(dir: string, entry = 'index.html'): string {
 }
 
 export function PluginFrame({
-  bridge,
   dir,
   entry = 'index.html',
   onMessage,
@@ -116,13 +121,6 @@ export function PluginFrame({
   timeoutMs = DEFAULT_TIMEOUT_MS,
   title
 }: {
-  /**
-   * 这座桥的授权口径（`permissions`／`optional_permissions`／`experimental`／总开关）。
-   *
-   * **缺省＝全拒**：不传 `bridge` 时总开关按 `PLUGIN_BRIDGE_DEFAULT_ENABLED`（关）算，
-   * 界面照常渲染，任何 `plobi:request` 都回 `bridge_disabled`。
-   */
-  bridge?: PluginBridgeConfig
   dir: string
   entry?: string
   /** 插件发来一条**认得的**消息时（已经过了来源与形状两道）。 */
@@ -137,6 +135,14 @@ export function PluginFrame({
 }) {
   const { t } = useI18n()
   const labels = t.workbench.pluginFrame
+  // 授权：**只有一条路**——从根部那张表里按 `dir` 取（`PluginGrantProvider` 兜底）。
+  //
+  // 这里原来还有一个 `bridge?: PluginBridgeConfig` 入参可以"显式传一份进来"，本意是给
+  // 单测与将来的特殊调用点用；实际效果是**任何一个调用点传 `{ approved: true, enabled:
+  // true }` 就把两层授权整体绕过**（它连配置都不读）。已经删掉：生产代码没有第二条授权
+  // 来源，`views.ts` 的 `plugin:` 渲染器与页签那条 `contents` 路径都靠 context 接通，
+  // 单测改成包一层 `PluginGrantProvider` 走真实判定（见 `plugin-frame.test.tsx`）。
+  const grant = usePluginBridgeConfig(dir)
   const frameRef = useRef<HTMLIFrameElement | null>(null)
   const [status, setStatus] = useState<PluginFrameStatus>('loading')
   // 重试＝**换一个 key 重挂 iframe**（同一个 src 再挂一次，Chromium 走缓存、不重新请求；
@@ -184,21 +190,52 @@ export function PluginFrame({
           // 请求名从 payload 里取；取不到（或不是字符串）⇒ 按"映射不到"拒。
           pluginRequestName(message.payload),
           {
-            enabled: bridge?.enabled === true,
-            experimental: bridge?.experimental,
-            grantedOptional: bridge?.grantedOptional,
-            optionalPermissions: bridge?.optionalPermissions,
-            permissions: bridge?.permissions,
+            approved: grant.approved === true,
+            enabled: grant.enabled === true,
+            experimental: grant.experimental,
+            // 指纹状态原样递进去：`mismatch`／`legacy` 各自有不同的拒绝码与原因，
+            // 判定由 `decidePluginRequest` 统一做（这里不重复判）。
+            fingerprint: grant.fingerprint,
+            grantedOptional: grant.grantedOptional,
+            optionalPermissions: grant.optionalPermissions,
+            permissions: grant.permissions,
             plugin: dir
           }
         )
 
         if (!decision.ok) {
-          // 拒也要**回话**（插件得知道自己被拒以及为什么），并落一行带插件名与请求名的日志。
+          // 拒也要**回话**（插件得知道自己被拒），并落一行带插件名、请求名与细分原因的日志。
           console.warn(decision.log)
+          // 留在内存里一份（设置页那张卡要摆"最近被拒了哪几条"）：只记"谁试了哪种能力"，
+          // **不记 payload**——那里面可能有用户正在编辑的正文或路径。`detail` 是回话里
+          // 被抹掉的那份细分原因，只有宿主侧看得到。
+          recordPluginBridgeDenial({
+            at: Date.now(),
+            code: decision.error.code,
+            detail: decision.error.message,
+            plugin: dir,
+            request: decision.request
+          })
+
+          // 限速：同一个插件 1 秒内最多回 5 条，超出的**不再 postMessage**（否则一个坏掉的
+          // 插件能靠刷屏把 ring buffer 里别人的诊断记录挤干净，也会让宿主替它刷消息队列）。
+          // 被吞掉的只补一条 `rate_limited` 日志并计数，证据不丢。
+          if (!allowPluginBridgeReply(dir)) {
+            recordPluginBridgeDenial({
+              at: Date.now(),
+              code: 'rate_limited',
+              detail: `reply suppressed: more than ${PLUGIN_BRIDGE_REPLIES_PER_WINDOW} denials within ${PLUGIN_BRIDGE_REPLY_WINDOW_MS}ms`,
+              plugin: dir,
+              request: decision.request
+            })
+
+            return
+          }
+
           // 目标 origin 只能是 `'*'`：`sandbox` 没有 `allow-same-origin` ⇒ 对面是 opaque
           // origin（`"null"`），写死任何 origin 都投不进去。**不要**为了好看去加
           // `allow-same-origin`——那等于把宿主 origin 交给插件页面。
+          // 回话里的码恒为模糊码 `request_rejected`（见 `pluginBridgeDenial`）。
           frame.contentWindow?.postMessage(pluginBridgeDenial(message.id, decision), '*')
 
           return
@@ -212,12 +249,14 @@ export function PluginFrame({
       onMessage?.(message)
     },
     [
-      bridge?.enabled,
-      bridge?.experimental,
-      bridge?.grantedOptional,
-      bridge?.optionalPermissions,
-      bridge?.permissions,
       dir,
+      grant.approved,
+      grant.enabled,
+      grant.experimental,
+      grant.fingerprint,
+      grant.grantedOptional,
+      grant.optionalPermissions,
+      grant.permissions,
       onMessage,
       onRequest
     ]

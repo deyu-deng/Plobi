@@ -524,7 +524,8 @@ export function getPlobiPluginCapabilities(): Promise<PluginCapabilitiesResponse
 /**
  * 装着的插件**一览**（`GET /api/dashboard/plugins` 那一份）。
  *
- * 这是插件页要的那张表：名字、版本、说明、来源、有没有在跑、是不是实验性。
+ * 这是插件页要的那张表：名字、版本、说明、来源、有没有在跑、是不是实验性，以及
+ * 授权要用的两格（`official` 来源判定 ＋ `fingerprint` 内容指纹，都由后端算）。
  * 除了 `/api/plugin-capabilities`（能力面）之外，插件页还需要「它在不在、能不能关」
  * 这几件事——那些只在清单接口里。
  */
@@ -538,6 +539,17 @@ export interface PluginHubRow {
   runtime_status?: string
   /** 声明了 `experimental: true` 的还在试。 */
   experimental?: boolean
+  /**
+   * manifest 的 `permissions`（**必需**能力：装上即声明）。
+   *
+   * 这一格是"插件界面能调用宿主哪些能力"的**声明**，后端只回闭集里的名字
+   * （`PLUGIN_CLOSED_CAPABILITIES`），闭集外的已在后端滤掉并记了日志。
+   * 放行结论不在这里——它由 `plugin-grant.ts` 按「全局开关 ＋ 是否实验性 ＋
+   * 用户点过没」现算，写死在这里会跟用户随后拨的开关对不上。
+   */
+  permissions?: string[]
+  /** manifest 的 `optional_permissions`（可选能力：**默认不放行**，要用户点头）。 */
+  optional_permissions?: string[]
   /** 插件目录（关掉／打开时按名字寻址，不是按它）。 */
   path?: string
   /** 带 Web 控制台面板（和设置页无关，原样收着）。 */
@@ -551,6 +563,21 @@ export interface PluginHubRow {
   key?: string
   /** manifest 自己说的种类：`standalone`／`platform`／`model-provider`。 */
   kind?: string
+  /**
+   * **宿主侧判过的**来源：是不是官方预置（`bundled` 或落在 `plobi.official.*` 命名空间）。
+   *
+   * 判定放在后端是有意的：manifest 自己写 `source` / `experimental` 改不动它，所以
+   * "官方 ⇒ 稳定版"这条不会被插件自报放宽（见 `plugin-grant.ts: isOfficialPluginSource`）。
+   */
+  official?: boolean
+  /**
+   * 这一版插件的**内容指纹**（后端算的 sha256，含清单与代码）。
+   *
+   * 批准绑在指纹上：授权记录里记的指纹跟这一格不一致 ⇒ 视为未批准（`plugin_changed`），
+   * 因为"用户当时点头的那一版"已经不是这一版了。取不到（entrypoint 插件没有目录）时
+   * 后端给空串，前端判成 `unknown` 并拒绝授权。
+   */
+  fingerprint?: string
   /**
    * 卡片上那一枚图标的名字（manifest 的 `icon`，没有就取它声明的第一格 slot 的 `icon`）。
    *

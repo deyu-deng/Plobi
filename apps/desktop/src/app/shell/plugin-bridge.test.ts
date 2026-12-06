@@ -92,8 +92,8 @@ describe('总开关：默认关 ⇒ 全拒', () => {
 
   it('只有显式 true 才算开', () => {
     // `enabled: undefined` 不是"开着"。
-    expect(decidePluginRequest('fs.read', { enabled: undefined }).ok).toBe(false)
-    expect(decidePluginRequest('fs.read', { enabled: true }).ok).toBe(true)
+    expect(decidePluginRequest('fs.read', { approved: true, enabled: undefined }).ok).toBe(false)
+    expect(decidePluginRequest('fs.read', { approved: true, enabled: true }).ok).toBe(true)
   })
 })
 
@@ -106,7 +106,11 @@ describe('只读放行', () => {
     ]
 
     for (const [request, capability] of expectations) {
-      const decision = decidePluginRequest(request, { enabled: true, plugin: 'my-thing' })
+      const decision = decidePluginRequest(request, {
+        approved: true,
+        enabled: true,
+        plugin: 'my-thing'
+      })
 
       expect(decision.ok, request).toBe(true)
       expect(decision.ok ? decision.capability : null, request).toBe(capability)
@@ -119,6 +123,7 @@ describe('写能力：要显式声明、且不能是 experimental', () => {
   it('permissions 没声明 ⇒ capability_not_declared', () => {
     for (const request of ['fs.write', 'config.set', 'tools.register', 'net.fetch', 'model.invoke']) {
       const decision = decidePluginRequest(request, {
+        approved: true,
         enabled: true,
         permissions: [],
         plugin: 'my-thing'
@@ -131,6 +136,7 @@ describe('写能力：要显式声明、且不能是 experimental', () => {
 
   it('permissions 声明过 ⇒ 放行（归类为写）', () => {
     const decision = decidePluginRequest('fs.write', {
+      approved: true,
       enabled: true,
       permissions: ['fs.write'],
       plugin: 'my-thing'
@@ -142,6 +148,7 @@ describe('写能力：要显式声明、且不能是 experimental', () => {
 
   it('声明在 optional_permissions 里但用户没点头 ⇒ 也拒', () => {
     const decision = decidePluginRequest('net.fetch', {
+      approved: true,
       enabled: true,
       optionalPermissions: ['net.fetch'],
       plugin: 'my-thing'
@@ -152,6 +159,7 @@ describe('写能力：要显式声明、且不能是 experimental', () => {
 
   it('optional_permissions 被点头放行 ⇒ 放行', () => {
     const decision = decidePluginRequest('net.fetch', {
+      approved: true,
       enabled: true,
       grantedOptional: ['net.fetch'],
       optionalPermissions: ['net.fetch'],
@@ -163,6 +171,7 @@ describe('写能力：要显式声明、且不能是 experimental', () => {
 
   it('experimental 插件 ⇒ 写类一律 experimental_plugin（哪怕声明了）', () => {
     const decision = decidePluginRequest('fs.write', {
+      approved: true,
       enabled: true,
       experimental: true,
       permissions: ['fs.write'],
@@ -174,14 +183,20 @@ describe('写能力：要显式声明、且不能是 experimental', () => {
   })
 
   it('experimental 不影响只读（只读照旧放行）', () => {
-    expect(decidePluginRequest('fs.read', { enabled: true, experimental: true }).ok).toBe(true)
+    expect(decidePluginRequest('fs.read', { approved: true, enabled: true, experimental: true }).ok).toBe(
+      true
+    )
   })
 })
 
 describe('映射不到就拒（不猜、不抛）', () => {
   it('闭集外的请求名 ⇒ unknown_request', () => {
     for (const request of ['fs.delete', 'shell.exec', 'fs', 'FS.READ', '']) {
-      const decision = decidePluginRequest(request, { enabled: true, plugin: 'my-thing' })
+      const decision = decidePluginRequest(request, {
+        approved: true,
+        enabled: true,
+        plugin: 'my-thing'
+      })
 
       expect(decision.ok, request).toBe(false)
       expect(decision.ok ? null : decision.error.code, request).toBe('unknown_request')
@@ -198,14 +213,22 @@ describe('映射不到就拒（不猜、不抛）', () => {
     expect(pluginRequestName({ request: '   ' })).toBeNull()
     expect(pluginRequestName({ request: ' fs.read ' })).toBe('fs.read')
 
-    const decision = decidePluginRequest(pluginRequestName({}), { enabled: true, plugin: 'my-thing' })
+    const decision = decidePluginRequest(pluginRequestName({}), {
+      approved: true,
+      enabled: true,
+      plugin: 'my-thing'
+    })
 
     expect(decision.ok).toBe(false)
     expect(decision.ok ? null : decision.error.code).toBe('unknown_request')
   })
 
   it('拒的时候日志里带插件名与请求名（插件作者能照着查）', () => {
-    const decision = decidePluginRequest('fs.delete', { enabled: true, plugin: 'plobi-hello' })
+    const decision = decidePluginRequest('fs.delete', {
+      approved: true,
+      enabled: true,
+      plugin: 'plobi-hello'
+    })
 
     expect(decision.ok).toBe(false)
 
@@ -221,7 +244,12 @@ describe('映射不到就拒（不猜、不抛）', () => {
 
 describe('回给插件的那条消息', () => {
   it('形状是 plobi:event ＋ 结构化 error，`id` 原样带回', () => {
-    const decision = decidePluginRequest('fs.write', { enabled: true, permissions: [], plugin: 'my-thing' })
+    const decision = decidePluginRequest('fs.write', {
+      approved: true,
+      enabled: true,
+      permissions: [],
+      plugin: 'my-thing'
+    })
 
     if (decision.ok) {
       throw new Error('this request must be denied')
@@ -233,17 +261,76 @@ describe('回给插件的那条消息', () => {
     expect(event.id).toBe('req-1')
     expect(event.payload.ok).toBe(false)
     expect(event.payload.request).toBe('fs.write')
-    expect(event.payload.error.code).toBe('capability_not_declared')
+    // 回给插件的只有模糊码（细分原因留在宿主侧日志里）。
+    expect(event.payload.error.code).toBe('request_rejected')
     expect(typeof event.payload.error.message).toBe('string')
   })
 
   it('没有 `id` 时不硬塞一个空串', () => {
-    const decision = decidePluginRequest('whatever', { enabled: true })
+    const decision = decidePluginRequest('whatever', { approved: true, enabled: true })
 
     if (decision.ok) {
       throw new Error('this request must be denied')
     }
 
     expect('id' in pluginBridgeDenial(undefined, decision)).toBe(false)
+  })
+})
+
+/**
+ * **第二层：按插件批准**（`plugins.bridge_grants`）。
+ *
+ * 这一层的全部意义是"总闸开着也不等于这个插件能调"——所以下面既钉"没批就拒"，
+ * 也钉"总闸关着时批了也拒"（顺序题：fail-closed 优先），还钉"没批之前不解析请求名"
+ * （否则拒绝码本身成了能力表的探针）。
+ */
+describe('按插件批准：第二层', () => {
+  it('总闸开、但这个插件没批（缺省）⇒ plugin_not_approved', () => {
+    for (const request of ['fs.read', 'config.get', 'ui.render']) {
+      const decision = decidePluginRequest(request, { enabled: true, plugin: 'my-thing' })
+
+      expect(decision.ok, request).toBe(false)
+      expect(decision.ok ? null : decision.error.code, request).toBe('plugin_not_approved')
+    }
+  })
+
+  it('总闸关着、这个插件批过 ⇒ 仍然拒，且码是 bridge_disabled（总闸优先）', () => {
+    const decision = decidePluginRequest('fs.read', {
+      approved: true,
+      enabled: false,
+      plugin: 'my-thing'
+    })
+
+    expect(decision.ok).toBe(false)
+    expect(decision.ok ? null : decision.error.code).toBe('bridge_disabled')
+  })
+
+  it('approved 只认显式 true（`undefined`／`"true"`／`1` 都算没批）', () => {
+    for (const approved of [undefined, 'true', 1, null] as unknown[]) {
+      const decision = decidePluginRequest('fs.read', {
+        approved: approved as boolean,
+        enabled: true,
+        plugin: 'my-thing'
+      })
+
+      expect(decision.ok, String(approved)).toBe(false)
+      expect(decision.ok ? null : decision.error.code, String(approved)).toBe('plugin_not_approved')
+    }
+  })
+
+  it('没批之前不解析请求名：闭集外的名字也回 plugin_not_approved（不泄露能力表）', () => {
+    const decision = decidePluginRequest('fs.delete', { enabled: true, plugin: 'my-thing' })
+
+    expect(decision.ok).toBe(false)
+    expect(decision.ok ? null : decision.error.code).toBe('plugin_not_approved')
+  })
+
+  it('批过＋有声明 ⇒ 写类放行；批过但没声明 ⇒ 仍拒（两者是不同的门）', () => {
+    expect(
+      decidePluginRequest('fs.write', { approved: true, enabled: true, permissions: ['fs.write'] }).ok
+    ).toBe(true)
+    expect(decidePluginRequest('fs.write', { approved: true, enabled: true, permissions: [] }).ok).toBe(
+      false
+    )
   })
 })
