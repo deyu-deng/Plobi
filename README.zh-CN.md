@@ -13,6 +13,7 @@ Plobi 是一款桌面 AI 智能体，将您免费额度内的 AI 工具 —— C
 [![TypeScript](https://img.shields.io/badge/TypeScript-5-blue)](https://www.typescriptlang.org/)
 [![License](https://img.shields.io/badge/License-MIT-green)](#license)
 
+[![UI tests](https://img.shields.io/github/actions/workflow/status/deyu-deng/Plobi/ui-tests.yml?label=UI%20tests)](https://github.com/deyu-deng/Plobi/actions/workflows/ui-tests.yml)
 [![Lint](https://img.shields.io/github/actions/workflow/status/deyu-deng/Plobi/lint.yml?label=Lint)](https://github.com/deyu-deng/Plobi/actions/workflows/lint.yml)
 [![Architecture gates](https://img.shields.io/github/actions/workflow/status/deyu-deng/Plobi/arch-gates.yml?label=Architecture%20gates)](https://github.com/deyu-deng/Plobi/actions/workflows/arch-gates.yml)
 [![Action pin audit](https://img.shields.io/github/actions/workflow/status/deyu-deng/Plobi/action-pin-audit.yml?label=Action%20pin%20audit)](https://github.com/deyu-deng/Plobi/actions/workflows/action-pin-audit.yml)
