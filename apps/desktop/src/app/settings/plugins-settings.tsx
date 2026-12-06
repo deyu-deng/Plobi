@@ -27,6 +27,10 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 
+import { PLUGIN_CAPABILITY_CLASS } from '@/app/shell/plugin-bridge'
+import { usePluginBridgeDenials } from '@/app/shell/plugin-bridge-log'
+import { grantFingerprintState, grantKeyOf, isExperimentalPluginRow } from '@/app/shell/plugin-grant'
+import { usePluginGrantContext } from '@/app/shell/plugin-grant-context'
 import { pluginIdOf, settingsSectionsFor } from '@/app/shell/slot-registry'
 import { useSlotRegistry } from '@/app/shell/slot-registry-context'
 import { Badge } from '@/components/ui/badge'
@@ -69,12 +73,13 @@ export type PluginGroupId = (typeof PLUGIN_GROUPS)[number]
 /**
  * 这一行归哪一组——**只看 hub 的字段**，四组判据互斥：
  *
- * 实验性优先（`experimental: true` 的不管是哪一类都归它）；然后是 `kind` 那三条；
- * 最后 `bundled` 且（缺省即 `standalone`）独立插件算内置；剩下的（第三方装的独立插件）
- * 没有更合适的组，跟「能力与集成」放一起，不至于从屏上漏掉。
+ * 实验性优先（判定见 `isExperimentalPluginRow`：**来源**不是官方预置的一律算实验性，
+ * manifest 自己写 `experimental: false` 也翻不了案）；然后是 `kind` 那三条；
+ * 最后 `bundled` 且（缺省即 `standalone`）独立插件算内置；剩下那些官方来源但没归上
+ * 前两类的，跟「能力与集成」放一起，不至于从屏上漏掉。
  */
 export function pluginGroupOf(row: PluginHubRow): PluginGroupId {
-  if (row.experimental === true) {
+  if (isExperimentalPluginRow(row)) {
     return 'experimental'
   }
 
@@ -139,6 +144,56 @@ function capabilitiesOf(plugin: PluginCapabilityRow): { name: string; kind: Capa
   ]
 }
 
+/** 一项能力是只读还是写（闭集里没有的名字返回 `undefined`，按"不算写类"处理）。 */
+function capabilityAccessOf(name: string): 'read' | 'write' | undefined {
+  return (PLUGIN_CAPABILITY_CLASS as Record<string, 'read' | 'write'>)[name]
+}
+
+/** 卡片里「它声明了哪些能力」的名单：hub 的 `permissions` + `optional_permissions`，去重保序。 */
+export function declaredCapabilitiesOf(row: PluginHubRow): string[] {
+  const declared = [...(row.permissions ?? []), ...(row.optional_permissions ?? [])]
+
+  return declared.filter((name, index) => declared.indexOf(name) === index)
+}
+
+/** 卡片里最多摆几条「最近被拒」（再多就只留一句"另有 N 条"，免得一张卡比整页还长）。 */
+const DENIAL_ROWS_SHOWN = 3
+
+/**
+ * 卡片里「最近被拒」那一块（无记录整块不画）。
+ *
+ * 数据来自桥那边的内存 ring buffer（`plugin-bridge-log.ts`），只读、不落盘；
+ * 这里**不展示**插件界面的任何内容，只有插件名、请求名、拒绝码与时刻。
+ */
+function PluginDenials({ plugin }: { plugin: string }) {
+  const { t } = useI18n()
+  const denials = usePluginBridgeDenials(plugin)
+
+  if (denials.length === 0) {
+    return null
+  }
+
+  const recent = [...denials].slice(-DENIAL_ROWS_SHOWN).reverse()
+  const rest = denials.length - recent.length
+
+  return (
+    <div className="pt-1">
+      <p className="px-2 pt-1 text-[length:var(--conversation-caption-font-size)] text-(--ui-text-tertiary) leading-[var(--dl-leading-row-desc)]">
+        {t.settings.plugins.denialsTitle}
+      </p>
+      {recent.map((entry, index) => (
+        <ListRow
+          description={new Date(entry.at).toLocaleTimeString()}
+          icon={<Codicon name="circle-slash" size="0.9rem" />}
+          key={`${entry.at}-${entry.code}-${index}`}
+          title={t.settings.plugins.denialLine(entry.request, entry.code)}
+        />
+      ))}
+      {rest > 0 ? <ListRow title={t.settings.plugins.denialMore(rest)} /> : null}
+    </div>
+  )
+}
+
 export interface PluginsSettingsProps {
   /** 章内两格：`installed` 是这一页的正文，`market` 只做「按 identifier 装插件」。 */
   mode?: 'installed' | 'market'
@@ -150,6 +205,8 @@ export function PluginsSettings({ mode = 'installed', onOpenView }: PluginsSetti
   const { t } = useI18n()
   const queryClient = useQueryClient()
   const registry = useSlotRegistry()
+  /** 全局开关与授权表（根部那一个 Provider；这里只读它的 `enabled` 与 `setEnabled`）。 */
+  const grant = usePluginGrantContext()
   const [rows, setRows] = useState<PluginHubRow[] | null>(null)
   const [capabilities, setCapabilities] = useState<Record<string, PluginCapabilityRow>>({})
   const [error, setError] = useState('')
@@ -316,9 +373,11 @@ export function PluginsSettings({ mode = 'installed', onOpenView }: PluginsSetti
       ? t.settings.plugins.installFailed
       : error === 'save-failed'
         ? t.settings.plugins.saveFailed
-        : error
-          ? t.settings.plugins.failed
-          : ''
+        : error === 'approve-unavailable'
+          ? t.settings.plugins.approveUnavailable
+          : error
+            ? t.settings.plugins.failed
+            : ''
 
   if (rows === null) {
     return (
@@ -454,41 +513,148 @@ export function PluginsSettings({ mode = 'installed', onOpenView }: PluginsSetti
     const open = expanded === name
     const caps = capabilities[name]
     const on = row.runtime_status === 'enabled'
+    /**
+     * 这一张卡摆哪些能力：以 **hub 那一行**为准（`permissions` + `optional_permissions`，
+     * 后端已滤掉闭集外的名字）——那是授权判定的同一份输入，屏上不能比判定宽。
+     * hub 这一行没带（老后端）才回落到能力接口那份，只当展示用。
+     */
+    const declaredNames = declaredCapabilitiesOf(row)
     const capabilitiesList = caps ? capabilitiesOf(caps) : []
+    const shownNames = declaredNames.length > 0 ? declaredNames : capabilitiesList.map(item => item.name)
+    const capRows = new Map(capabilitiesList.map(item => [item.name, item]))
+    /** 声明里有没有写类：一条都没有要明说"不开"，别让人以为只是没展开。 */
+    const declaresWrite = shownNames.some(item => capabilityAccessOf(item) === 'write')
     const own = ownSections.get(pluginIdOf(name))
     // 这个插件贡献的工作区页签（hub 那一行带的；缺就空数组，下面按长度决定画不画）。
     const tabs = row.workspace_tabs ?? []
+    /**
+     * 按插件批准（`plugins.bridge_grants`）——**第二层**。键取 `grantKeyOf(name)`
+     * 那个规范键：卡片身份可能是 `model-providers/x` 这种路径键，授权表里存的是
+     * `x`，不归一化就"拨了开关但判定读不到"，还不报错。**写（`setApproved`）与读
+     * （`grantFingerprintState`）是同一个函数产出的同一个键**，不许两套。
+     * 归一化不出键（整段都是标点）⇒ 不画这颗开关：无从批准，按拒处理。
+     *
+     * 批准**绑在内容指纹上**（第三件要防的事）：`match` 才算批过；`mismatch`（插件换
+     * 过代码）与 `legacy`（老配置里那条裸 `true`）都按**未批准**处理，并在下面明写
+     * 一句"需要重新授权"——不许静默继承。`unknown`（hub 没给指纹）时开关置灰：
+     * 取不到当前指纹就没法写一条能比对的记录。
+     */
+    const approveKey = grantKeyOf(name)
+    const grantState = approveKey === '' ? 'missing' : grantFingerprintState(grant.approved.get(approveKey), row.fingerprint)
+    const approved = grantState === 'match'
+    const needsReapproval = grantState === 'mismatch' || grantState === 'legacy'
+    // 实验性由**来源**判（`isExperimentalPluginRow`），manifest 自报只能加严。
+    const experimental = isExperimentalPluginRow(row)
 
     return (
       <ConfigCard
         below={
           open ? (
             <div>
-              {capabilitiesList.length === 0 ? (
-                <ListRow title={t.settings.plugins.noCapabilities} />
+              {/* **第二层**：只批这一个插件。实验性插件这颗开关置灰——批了也放不出
+                  写类能力（桥那边见到实验性直接拒），置灰比"拨开却照样被拒"诚实。
+                  指纹取不到（`unknown`）时也置灰：写不出能比对的记录，拨了等于没拨。
+                  总闸关着时**照样可拨**（保留用户的操作意图），但下面明写一行"授权
+                  不生效"，不静默禁用让人以为坏了。 */}
+              {approveKey ? (
+                <ListRow
+                  action={
+                    <Switch
+                      aria-label={`${row.name} · ${t.settings.plugins.approveTitle}`}
+                      checked={approved}
+                      disabled={experimental || grantState === 'unknown'}
+                      onCheckedChange={next => {
+                        setError('')
+                        grant
+                          .setApproved(name, next)
+                          .then(saved => {
+                            // 宿主没给这个插件的内容指纹 ⇒ 什么都没写。得说出来，
+                            // 否则用户看到开关弹回去、却不知道是为什么。
+                            if (!saved) {
+                              setError(next ? 'approve-unavailable' : '')
+                            }
+                          })
+                          .catch(() => setError('save-failed'))
+                      }}
+                    />
+                  }
+                  description={
+                    experimental ? t.settings.plugins.approveExperimental : t.settings.plugins.approveHint
+                  }
+                  icon={<Codicon name="plug" size="0.9rem" />}
+                  title={t.settings.plugins.approveTitle}
+                />
               ) : null}
-              {capabilitiesList.map(capability => {
-                const granted = caps?.granted[capability.name] === true
-                const blocked = caps?.ungrantable.includes(capability.name) === true
+              {/* 批准绑在内容指纹上：换了代码 / 老配置里那条裸 `true`，都得重新点一次，
+                  不许静默继承。这两行的措辞分开写——"插件改过了"和"升级前批过"是两件事，
+                  用户要知道自己面对的是哪一种。 */}
+              {needsReapproval ? (
+                <ListRow
+                  description={
+                    grantState === 'mismatch'
+                      ? t.settings.plugins.reapproveChangedHint
+                      : t.settings.plugins.reapproveLegacyHint
+                  }
+                  icon={<Codicon name="warning" size="0.9rem" />}
+                  title={t.settings.plugins.reapproveTitle}
+                />
+              ) : null}
+              {!grant.enabled ? (
+                <ListRow
+                  icon={<Codicon name="circle-slash" size="0.9rem" />}
+                  title={t.settings.plugins.approveGateOff}
+                />
+              ) : null}
+              {shownNames.length === 0 ? <ListRow title={t.settings.plugins.declaredNone} /> : null}
+              {shownNames.map(capabilityName => {
+                // `granted` / `ungrantable` 挂在**这个插件的**能力记录上（`caps`），
+                // 不在单条 `{name, kind}` 上；列出来只用于决定那颗小开关画不画、能不能拨。
+                const capabilityRow = capRows.get(capabilityName)
+                const granted = caps?.granted[capabilityName] === true
+                const blocked = caps?.ungrantable.includes(capabilityName) === true
+                const access = capabilityAccessOf(capabilityName)
+
+                const accessLabel =
+                  access === 'write'
+                    ? t.settings.plugins.accessWrite
+                    : access === 'read'
+                      ? t.settings.plugins.accessRead
+                      : ''
 
                 return (
                   <ListRow
                     action={
-                      <Switch
-                        checked={granted}
-                        disabled={blocked || !on}
-                        onCheckedChange={next => toggleCapability(name, capability.name, next)}
-                      />
+                      capabilityRow ? (
+                        <Switch
+                          checked={granted}
+                          disabled={blocked || !on}
+                          onCheckedChange={next => toggleCapability(name, capabilityName, next)}
+                        />
+                      ) : undefined
                     }
-                    description={
-                      blocked ? t.settings.plugins.unbounded : t.settings.plugins.capabilityDescriptions[capability.name]
-                    }
-                    icon={<Codicon name={CAPABILITY_ICONS[capability.name] ?? 'symbol-misc'} size="0.9rem" />}
-                    key={capability.name}
-                    title={t.settings.plugins.capabilityNames[capability.name] ?? capability.name}
+                    description={[
+                      accessLabel,
+                      blocked
+                        ? t.settings.plugins.unbounded
+                        : capabilityRow
+                          ? t.settings.plugins.capabilityDescriptions[capabilityName]
+                          : ''
+                    ]
+                      .filter(part => Boolean(part))
+                      .join(' · ')}
+                    icon={<Codicon name={CAPABILITY_ICONS[capabilityName] ?? 'symbol-misc'} size="0.9rem" />}
+                    key={capabilityName}
+                    title={t.settings.plugins.capabilityNames[capabilityName] ?? capabilityName}
                   />
                 )
               })}
+              {shownNames.length > 0 && !declaresWrite ? (
+                <ListRow
+                  description={t.settings.plugins.writeNotDeclaredHint}
+                  icon={<Codicon name="circle-slash" size="0.9rem" />}
+                  title={t.settings.plugins.writeNotDeclared}
+                />
+              ) : null}
               {/* 这个插件往**工作区页签**里放的那几格（hub 每行带的 `workspace_tabs`）。
                   一条都没有就整块不画——不摆空标题、不占一行。名字缺 `label` 时回落到
                   `id`；行仍用 `ListRow`，与本卡其余几行同一套语法。 */}
@@ -506,6 +672,8 @@ export function PluginsSettings({ mode = 'installed', onOpenView }: PluginsSetti
                   ))}
                 </div>
               ) : null}
+              {/* 最近被拒（桥的内存 ring buffer；无记录时这一块根本不画）。 */}
+              <PluginDenials plugin={name} />
               {own ? (
                 <div className="py-2">
                   <Button
@@ -530,7 +698,7 @@ export function PluginsSettings({ mode = 'installed', onOpenView }: PluginsSetti
             <span className="min-w-0">
               {row.description || (row.source ? t.settings.plugins.sourceLabels[row.source] : '')}
             </span>
-            {row.experimental === true ? (
+            {experimental ? (
               <Badge variant="default">{t.settings.plugins.experimentalBadge}</Badge>
             ) : null}
             {row.auth_required ? <Badge variant="muted">{t.settings.plugins.authNeeded}</Badge> : null}
@@ -563,6 +731,27 @@ export function PluginsSettings({ mode = 'installed', onOpenView }: PluginsSetti
         {errorText ? (
           <p className="py-2 text-[length:var(--conversation-caption-font-size)] text-destructive">{errorText}</p>
         ) : null}
+      </SettingsGroup>
+
+      {/* **第一层·总闸**（`plugins.bridge_enabled`，默认关）：关着一律拒，只读也不放，
+          且**优先于**任何单插件批准——某个插件批过也白搭。打开之后还要在各张插件卡里
+          单独批准（`plugins.bridge_grants`），两层的读写都在根部那个 Provider 里。 */}
+      <SettingsGroup description={t.settings.plugins.bridgeNote} title={t.settings.plugins.bridgeTitle}>
+        <ConfigCard
+          checked={grant.enabled}
+          configureLabel={t.settings.plugins.bridgeHint}
+          description={grant.enabled ? t.settings.plugins.bridgeNote : t.settings.plugins.bridgeOffNote}
+          glyph={<Codicon name="shield" size="0.9rem" />}
+          mode="toggle"
+          monogram="HC"
+          name={t.settings.plugins.bridgeHint}
+          onToggle={next => {
+            setError('')
+            grant.setEnabled(next).catch(() => setError('save-failed'))
+          }}
+          testId="plugin-bridge-switch"
+          toggleLabel={t.settings.plugins.bridgeHint}
+        />
       </SettingsGroup>
 
       {grouped.builtin.length > 0 ? (

@@ -398,7 +398,7 @@ export const en: Translations = {
       expandGroup: 'Expand',
       collapseGroup: 'Collapse',
       openSettings: 'Open its settings',
-      experimentalSectionNote: 'Still being tried out. Expect rough edges.',
+      experimentalSectionNote: 'Not from an official source: anything installed by a third party or dropped into the project directory is treated as experimental.',
       groupCount: (count: number) => ` (${count})`,
       marketTitle: 'Plugin marketplace',
       marketNote: 'Install by identifier: a git address or a local package path.',
@@ -448,7 +448,30 @@ export const en: Translations = {
         'model.invoke': 'Run once on your model',
         'tools.register': 'Add its own tools to the tool table',
         'ui.render': 'Draw inside its own interface'
-      }
+      },
+      bridgeTitle: 'Host capabilities',
+      bridgeHint: 'Let plugin screens call host capabilities',
+      bridgeNote:
+        'This is the master switch, off by default. While it is off every call is refused, read-only included, even for a plugin you approved on its own. Turn it on, then approve each plugin in its card: read-only ones pass; write ones also need a declaration in that plugin manifest, and the plugin must not be experimental (experimental status comes from the source, so anything not shipped officially counts). An approval is tied to the content fingerprint of one version, so edited plugin code needs a fresh approval.',
+      bridgeOffNote: 'Master switch is off: every plugin is refused, read-only included.',
+      approveTitle: 'Let this plugin call host capabilities',
+      approveHint: 'Applies to this plugin only and starts off; write ones still need its own declaration.',
+      approveExperimental: 'Experimental status comes from the source: a plugin that is not shipped officially never unlocks write capabilities, approval or not.',
+      approveUnavailable: 'The host has no content fingerprint for this plugin, so it cannot be approved right now.',
+      reapproveTitle: 'Needs approval again',
+      reapproveChangedHint: 'The plugin content changed (code or manifest was edited), which voided the earlier approval. Turn the switch above back on once the change is confirmed.',
+      reapproveLegacyHint: 'This approval comes from an earlier version and is not tied to a content fingerprint, so it counts as not approved. Turn the switch above back on to approve it again.',
+      approveGateOff: 'The master switch is off, so this approval has no effect yet.',
+      declaredTitle: 'Declared capabilities',
+      declaredNone: 'Declares nothing',
+      accessRead: 'Read',
+      accessWrite: 'Write',
+      writeNotDeclared: 'No write capability declared, stays off',
+      writeNotDeclaredHint:
+        'A write capability needs a declaration in the manifest, and the plugin must not be experimental.',
+      denialsTitle: 'Recently refused',
+      denialLine: (request: string, code: string) => `${request || 'unnamed request'} · ${code}`,
+      denialMore: (count: number) => `${count} more`
     },
     offload: {
       title: 'Offload',

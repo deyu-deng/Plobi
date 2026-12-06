@@ -447,6 +447,38 @@ export interface Translations {
       capabilityNames: Record<string, string>
       /** 每项能力**一句话说明**（键＝能力名）。 */
       capabilityDescriptions: Record<string, string>
+      /** 第一层·总闸那一组：标题、开关那一行的字、以及开关开/关时那句说明。 */
+      bridgeTitle: string
+      bridgeHint: string
+      bridgeNote: string
+      bridgeOffNote: string
+      /**
+       * 第二层·按插件批准（`plugins.bridge_grants`）：卡片里那颗开关的字、
+       * 一句说明、实验性插件的置灰理由，以及总闸关着时的"暂不生效"提示。
+       */
+      approveTitle: string
+      approveHint: string
+      approveExperimental: string
+      approveGateOff: string
+      /**
+       * 第一刀·批准绑内容指纹：宿主没给指纹时无法授权、以及"要重新点一次"的那两行
+       * （`reapproveChanged`＝插件内容变了，`reapproveLegacy`＝记录是旧版裸 `true`）。
+       */
+      approveUnavailable: string
+      reapproveTitle: string
+      reapproveChangedHint: string
+      reapproveLegacyHint: string
+      /** 卡片里「这个插件声明了哪些能力」那一块。 */
+      declaredTitle: string
+      declaredNone: string
+      accessRead: string
+      accessWrite: string
+      writeNotDeclared: string
+      writeNotDeclaredHint: string
+      /** 卡片里「最近被拒」那一块。 */
+      denialsTitle: string
+      denialLine: (request: string, code: string) => string
+      denialMore: (count: number) => string
     }
     offload: {
       title: string

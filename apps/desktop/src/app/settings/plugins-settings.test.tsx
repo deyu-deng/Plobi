@@ -161,8 +161,8 @@ describe('插件那一格的**四组**（判据只看 hub 字段）', () => {
     expect(pluginGroupOf(hubRow({ name: 'c', kind: 'backend' }))).toBe('integrations')
     expect(pluginGroupOf(hubRow({ name: 'd', kind: 'platform' }))).toBe('integrations')
     expect(pluginGroupOf(hubRow({ name: 'e', kind: 'model-provider' }))).toBe('providers')
-    // 装进来的独立插件没有更合适的组，跟「能力与集成」放一起，不从屏上漏掉。
-    expect(pluginGroupOf(hubRow({ name: 'f', kind: 'standalone', source: 'user' }))).toBe('integrations')
+    // 装进来的独立插件（`source: user`）按来源判就是实验性的，不再混进「能力与集成」。
+    expect(pluginGroupOf(hubRow({ name: 'f', kind: 'standalone', source: 'user' }))).toBe('experimental')
     // 实验性优先：哪怕是模型供应商，挂了 `experimental: true` 也归实验性。
     expect(pluginGroupOf(hubRow({ experimental: true, kind: 'model-provider', name: 'g' }))).toBe('experimental')
   })
@@ -176,12 +176,15 @@ describe('插件那一格的**四组**（判据只看 hub 字段）', () => {
     await waitFor(() => expect(screen.getByText('内置插件（10）')).toBeTruthy())
     expect(screen.getByText('能力与集成（44）')).toBeTruthy()
     expect(screen.getByText('模型供应商（35）')).toBeTruthy()
-    expect(screen.queryByText(/实验性插件/)).toBeNull()
+    // 实验性那一组不出现（按**组标题**判，不按"实验性插件"这四个字——总开关的说明里
+    // 本来就有一句"且不是实验性插件"，那是规则说明不是分组）。
+    expect(screen.queryByText(/^实验性插件（/)).toBeNull()
     // 「与『模型供应商』设置页共用同一批接入」这句必须写在组说明里（同一批东西的两扇门）。
     expect(screen.getByText('与「模型供应商」设置页共用同一批接入——同一批接入，这里也能改。')).toBeTruthy()
 
     // 卡片数＝内置 10 ＋ 能力与集成 44（模型供应商默认收起，一张卡都还没摊开）。
-    expect(document.querySelectorAll('[data-slot="settings-row"]')).toHaveLength(54)
+    // 54 张插件卡 ＋ 顶上那颗**全局开关**（宿主能力授权，默认关）。
+    expect(document.querySelectorAll('[data-slot="settings-row"]')).toHaveLength(55)
   })
 })
 
@@ -203,8 +206,8 @@ describe('一张插件一张卡（跟「模型供应商」那一屏同一套壳�
     expect(screen.getByTestId('plugin-card-plobi-agenda-icon').textContent).toContain('PA')
     expect(screen.getByTestId('plugin-card-disk-cleanup-icon').textContent).toContain('DC')
 
-    // 每张卡一颗开关（能力那一层还没点开，所以屏上就这两颗）。
-    expect(document.querySelectorAll('[role="switch"]')).toHaveLength(2)
+    // 全局开关那颗 ＋ 每张卡一颗（能力那一层还没点开）。
+    expect(document.querySelectorAll('[role="switch"]')).toHaveLength(3)
     expect(cardSwitch('plobi-agenda').getAttribute('aria-checked')).toBe('true')
     expect(cardSwitch('disk-cleanup').getAttribute('aria-checked')).toBe('false')
   })
@@ -218,18 +221,20 @@ describe('一张插件一张卡（跟「模型供应商」那一屏同一套壳�
     await waitFor(() => expect(cardSwitch('plobi-agenda')).toBeTruthy())
     // 点开之前：能力那一格一个字都不在屏上。
     expect(screen.queryByText('读文件')).toBeNull()
-    expect(document.querySelectorAll('[role="switch"]')).toHaveLength(1)
+    // 全局开关＋卡片那颗。
+    expect(document.querySelectorAll('[role="switch"]')).toHaveLength(2)
 
     fireEvent.click(screen.getByRole('button', { name: 'plobi-agenda' }))
 
     await waitFor(() => expect(screen.getByText('读文件')).toBeTruthy())
-    expect(screen.getByText('读放行范围内的文件')).toBeTruthy()
+    // 能力行前面挂"只读／写"的标注，后面才是它自己的说明。
+    expect(screen.getByText(/只读 · 读放行范围内的文件/)).toBeTruthy()
     expect(screen.getByText('联网')).toBeTruthy()
-    // 卡片那颗 ＋ 能力那两颗。
-    expect(document.querySelectorAll('[role="switch"]')).toHaveLength(3)
+    // 全局那颗 ＋ 卡片那颗 ＋ 单插件授权那颗 ＋ 能力那两颗。
+    expect(document.querySelectorAll('[role="switch"]')).toHaveLength(5)
   })
 
-  it('没有能力声明的插件，点开说一句「不需要任何权限」', async () => {
+  it('没有能力声明的插件，点开说一句「什么都没声明」', async () => {
     getHub.mockResolvedValue({ plugins: [hubRow({ key: 'disk-cleanup', name: 'disk-cleanup' })] })
     getCapabilities.mockResolvedValue({ plugins: [] })
 
@@ -238,7 +243,7 @@ describe('一张插件一张卡（跟「模型供应商」那一屏同一套壳�
     await waitFor(() => expect(cardSwitch('disk-cleanup')).toBeTruthy())
     fireEvent.click(screen.getByRole('button', { name: 'disk-cleanup' }))
 
-    await waitFor(() => expect(screen.getByText('不需要任何权限')).toBeTruthy())
+    await waitFor(() => expect(screen.getByText('什么都没声明')).toBeTruthy())
   })
 
   it('插件自己那段设置的入口挂在它那张卡里，点了换到 `config:<段 id>`', async () => {
@@ -335,7 +340,8 @@ describe('一个插件都没装', () => {
     renderScreen()
 
     await waitFor(() => expect(screen.getByText('还没有装插件')).toBeTruthy())
-    expect(document.querySelectorAll('[role="switch"]')).toHaveLength(0)
+    // 一张插件卡都没有 ⇒ 屏上只剩顶上那颗全局开关。
+    expect(document.querySelectorAll('[role="switch"]')).toHaveLength(1)
   })
 })
 
@@ -386,7 +392,7 @@ describe('每张卡能看见它往工作区页签里放的那几格（hub 的 `w
     await waitFor(() => expect(cardSwitch('disk-cleanup')).toBeTruthy())
     fireEvent.click(screen.getByRole('button', { name: 'disk-cleanup' }))
 
-    await waitFor(() => expect(screen.getByText('不需要任何权限')).toBeTruthy())
+    await waitFor(() => expect(screen.getByText('什么都没声明')).toBeTruthy())
     expect(screen.queryByText('工作区页签')).toBeNull()
   })
 })
