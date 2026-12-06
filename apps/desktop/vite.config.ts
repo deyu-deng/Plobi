@@ -85,6 +85,14 @@ export default defineConfig({
   },
   test: {
     environment: 'jsdom',
+    // vitest 的 jsdom 默认**不开** pretendToBeVisual，于是 requestAnimationFrame
+    // 在测试环境里压根不存在。而 list.tsx 的滚动 settle 是靠 rAF 排帧的
+    // （连续 5 帧高度不变才算落定，上限 90 帧）：文件里自己 stub 过就能跑，
+    // 可一旦用例结束、stub 被还原，还在飞的那个定时器回调再碰 rAF 就是
+    // ReferenceError —— 用例 3172 条全过，进程却以 exit 1 结束，报出一串
+    // 「8 unhandled errors」。这不是测试写错，是环境少了一块浏览器事实，
+    // 打开 pretendToBeVisual 让 jsdom 自己实现它，比每个文件各自 stub 靠谱。
+    environmentOptions: { jsdom: { pretendToBeVisual: true } },
     // 固定测试时区。这不是「让 CI 变绿」的权宜：conversation-list 那类组件是按
     // **用户本地时区**渲染时间的（getMonth / getHours），用例里写死 `10-26 15:48`。
     // 本地是 UTC+8 就绿，GitHub runner 是 UTC 就收到 `10-26 07:48` —— 断言红的
