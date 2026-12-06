@@ -61,13 +61,13 @@ describe('Plobi skin', () => {
     expect(BUILTIN_THEME_LIST.map(t => t.name)).toContain('plobi')
   })
 
-  it('uses the measured brand terracotta as its primary, light and dark', () => {
-    expect(theme.colors.primary).toBe('#CD6B43')
-    expect(theme.darkColors?.primary).toBe('#CD6B43')
+  it('uses the brand green as its primary, light and dark', () => {
+    expect(theme.colors.primary).toBe('#4E7A49')
+    expect(theme.darkColors?.primary).toBe('#4E7A49')
   })
 
   it('has a readable foreground on that primary (AA body text)', () => {
-    // White on terracotta is only 3.63:1 — the brand ink #241812 is 4.76:1.
+    // White on the brand green is 4.99:1, so primaryForeground is plain white.
     expect(contrast(theme.colors.primary, theme.colors.primaryForeground)).toBeGreaterThanOrEqual(4.5)
     expect(contrast(theme.darkColors!.primary, theme.darkColors!.primaryForeground)).toBeGreaterThanOrEqual(4.5)
   })
@@ -78,7 +78,7 @@ describe('Plobi skin', () => {
     expect(contrast(theme.colors.background, theme.colors.mutedForeground)).toBeGreaterThanOrEqual(4.5)
   })
 
-  it('the terracotta mark still clears 3:1 against its own backgrounds', () => {
+  it('the brand green mark still clears 3:1 against its own backgrounds', () => {
     expect(contrast(theme.colors.primary, theme.colors.background)).toBeGreaterThanOrEqual(3)
     expect(contrast(theme.darkColors!.primary, theme.darkColors!.background)).toBeGreaterThanOrEqual(3)
   })

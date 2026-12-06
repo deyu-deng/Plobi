@@ -852,7 +852,7 @@ export const zhHant = defineLocale({
       colorModeDesc: '選擇固定模式，或讓 Plobi 跟隨系統設定。',
       themeDescriptions: {
         nous: '玻璃質感的中性色，配 Nous 藍的強調色',
-        plobi: '暖調中性色上的陶土紅——本色',
+        plobi: '綠調中性色上的鼠尾草綠——本色',
         midnight: '深藍紫，配冷色強調',
         ember: '暖緋紅與青銅——鍛造爐的氣味',
         mono: '乾淨的灰階——極簡而專注',

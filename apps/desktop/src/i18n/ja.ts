@@ -869,7 +869,7 @@ export const ja = defineLocale({
       colorModeDesc: '固定モードを選ぶか、Plobi をシステム設定に合わせます。',
       themeDescriptions: {
         nous: 'ガラス質の中立色に、Nous ブルーのアクセント',
-        plobi: '暖色の中立色の上にテラコッタ——この家の色',
+        plobi: '緑寄りの中立色の上にセージグリーン——この家の色',
         midnight: '深い青紫に寒色のアクセント',
         ember: '暖かい深紅とブロンズ——鍛冶の雰囲気',
         mono: 'クリーンなグレースケール——ミニマルで集中',

@@ -975,7 +975,7 @@ export const en: Translations = {
       colorModeDesc: 'Pick a fixed mode or let Plobi follow your system setting.',
       themeDescriptions: {
         nous: 'Glass neutrals with Nous blue accents',
-        plobi: 'Terracotta on warm neutrals — the house color',
+        plobi: 'Sage green on green-tinted neutrals — the house color',
         midnight: 'Deep blue-violet with cool accents',
         ember: 'Warm crimson and bronze — forge vibes',
         mono: 'Clean grayscale — minimal and focused',

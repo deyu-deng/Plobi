@@ -952,7 +952,7 @@ export const zh: Translations = {
       colorModeDesc: '选择固定模式，或让 Plobi 跟随系统设置。',
       themeDescriptions: {
         nous: '玻璃质感的中性色，配 Nous 蓝的强调色',
-        plobi: '暖调中性色上的陶土红——本色',
+        plobi: '绿调中性色上的鼠尾草绿——本色',
         midnight: '深蓝紫，配冷色强调',
         ember: '暖绯红与青铜——锻造炉的味道',
         mono: '干净的灰阶——极简而专注',

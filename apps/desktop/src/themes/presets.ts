@@ -99,74 +99,81 @@ export const nousTheme: DesktopTheme = {
 }
 
 /**
- * Plobi — the house palette: terracotta on warm neutrals.
+ * Plobi — the house palette: sage green on green-tinted neutrals.
  *
  * The brand color is not a second color system bolted onto the app: it is one
  * more skin in this table. Everything that follows the theme (the wordmark,
  * the brand glyph, focus rings, the composer) follows whichever skin is
  * active. The turtle keeps its shape; only its color changes.
  *
- * Terracotta `#CD6B43` was measured, not picked: it is the only candidate that
- * clears 3:1 against both a light and a dark surface (3.36:1 / 4.17:1).
- * `primaryForeground` is the brand ink `#241812` — white on terracotta is only
- * 3.63:1, which is under AA for body text.
+ * The brand green `#4E7A49` (2026-12-06, 裁定：图标先改绿，主题随后跟) is the
+ * same hex as the four `brand/*.svg` files, so the mark and the skin cannot
+ * drift apart. It clears 3:1 against both surfaces (4.66:1 light / 3.72:1 dark)
+ * and `primaryForeground` is plain white (4.99:1) — the old brand ink was used
+ * because white on terracotta was only 3.63:1, which white on green does not
+ * suffer from.
+ *
+ * The neutrals are tinted toward the same hue (rather than staying warm beige)
+ * because a green mark on terracotta-tinted surfaces reads as two palettes
+ * fighting: the tints below are the same lightness ramp as before, rotated to
+ * the brand hue, so every surface keeps its contrast ratios.
  */
 export const plobiTheme: DesktopTheme = {
   name: 'plobi',
   label: 'Plobi',
-  description: 'Terracotta on warm neutrals — the house color',
+  description: 'Sage green on green-tinted neutrals — the house color',
   descriptionKey: 'settings.appearance.themeDescriptions.plobi',
   colors: {
-    background: '#FBF6F0',
-    foreground: '#241812',
+    background: '#F5F8F2',
+    foreground: '#25170F',
     card: '#FFFFFF',
-    cardForeground: '#241812',
-    muted: '#F3E9DF',
-    mutedForeground: '#6E5B50',
+    cardForeground: '#25170F',
+    muted: '#EAF0E6',
+    mutedForeground: '#56614F',
     popover: '#FFFFFF',
-    popoverForeground: '#241812',
-    primary: '#CD6B43',
-    primaryForeground: '#241812',
-    secondary: '#F0E1D4',
-    secondaryForeground: '#3A2A20',
-    accent: '#F5E7DA',
-    accentForeground: '#3A2A20',
-    border: '#E8D9CB',
-    input: '#E8D9CB',
-    ring: '#CD6B43',
-    midground: '#CD6B43',
+    popoverForeground: '#25170F',
+    primary: '#4E7A49',
+    primaryForeground: '#FFFFFF',
+    secondary: '#E3EBDD',
+    secondaryForeground: '#2A3524',
+    accent: '#EDF3E8',
+    accentForeground: '#2A3524',
+    border: '#D8E2D1',
+    input: '#D8E2D1',
+    ring: '#4E7A49',
+    midground: '#4E7A49',
     destructive: '#B3402F',
     destructiveForeground: '#FFFFFF',
-    sidebarBackground: '#F6EEE5',
-    sidebarBorder: '#E8D9CB',
-    userBubble: '#F4E9DD',
-    userBubbleBorder: '#E4D2C0'
+    sidebarBackground: '#EFF4EA',
+    sidebarBorder: '#D8E2D1',
+    userBubble: '#E9F0E3',
+    userBubbleBorder: '#D5E0CD'
   },
   darkColors: {
-    background: '#191310',
-    foreground: '#FDEDD2',
-    card: '#221A15',
-    cardForeground: '#FDEDD2',
-    muted: '#2B211B',
-    mutedForeground: '#B6A392',
-    popover: '#261D17',
-    popoverForeground: '#FDEDD2',
-    primary: '#CD6B43',
-    primaryForeground: '#241812',
-    secondary: '#342820',
-    secondaryForeground: '#F0DCC6',
-    accent: '#2F251E',
-    accentForeground: '#F0DCC6',
-    border: '#3B2E25',
-    input: '#3B2E25',
-    ring: '#CD6B43',
-    midground: '#CD6B43',
+    background: '#10140E',
+    foreground: '#F2DEC0',
+    card: '#171C14',
+    cardForeground: '#F2DEC0',
+    muted: '#1F261B',
+    mutedForeground: '#A6B39D',
+    popover: '#1B2117',
+    popoverForeground: '#F2DEC0',
+    primary: '#4E7A49',
+    primaryForeground: '#FFFFFF',
+    secondary: '#27301F',
+    secondaryForeground: '#DCE7D3',
+    accent: '#232B1E',
+    accentForeground: '#DCE7D3',
+    border: '#2E3728',
+    input: '#2E3728',
+    ring: '#4E7A49',
+    midground: '#4E7A49',
     destructive: '#E06A52',
-    destructiveForeground: '#241812',
-    sidebarBackground: '#17110E',
-    sidebarBorder: '#33271F',
-    userBubble: '#2D221B',
-    userBubbleBorder: '#43342A'
+    destructiveForeground: '#10140E',
+    sidebarBackground: '#0D110C',
+    sidebarBorder: '#28311F',
+    userBubble: '#20271A',
+    userBubbleBorder: '#33402A'
   }
 }
 
