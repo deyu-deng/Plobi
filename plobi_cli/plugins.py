@@ -337,6 +337,11 @@ class PluginManifest:
     # *what* goes in it (icon / label / route), never a component — the deep
     # step (a plugin shipping a front-end bundle) is a different mechanism.
     slots: List[Dict[str, Any]] = field(default_factory=list)
+    # 声明式上下文片段（阶段一 · 统一插入点）：纯声明插件不必写 Python 就能往
+    # 本轮 user message 挂片段。每项形如 ``{key, priority, scope, position,
+    # text|template}``；加载器会把它转成一个内置 provider（见
+    # ``agent/context_providers.py``）。
+    context: List[Dict[str, Any]] = field(default_factory=list)
     # Toolset cards this plugin declares — what the capabilities screen
     # renders for a toolset the plugin brought: the key, a human label, one
     # line about what it is, and the credentials it needs.  A plugin that
@@ -401,6 +406,8 @@ class LoadedPlugin:
     hooks_registered: List[str] = field(default_factory=list)
     middleware_registered: List[str] = field(default_factory=list)
     commands_registered: List[str] = field(default_factory=list)
+    # 统一上下文注入点（阶段一）：本插件挂到 provider 表里的 key 列表。
+    context_providers_registered: List[str] = field(default_factory=list)
     enabled: bool = False
     error: Optional[str] = None
     # True for a bundled platform plugin recorded as a deferred (not-yet-
@@ -1264,6 +1271,46 @@ class PluginContext:
         self._manager._hooks.setdefault(hook_name, []).append(callback)
         logger.debug("Plugin %s registered hook: %s", self.manifest.name, hook_name)
 
+    # -- 统一上下文注入点（阶段一 · 德彧 12-06）-------------------------------
+
+    def register_context_provider(
+        self,
+        fn: Callable,
+        *,
+        key: Optional[str] = None,
+        priority: int = 100,
+        scope: str = "turn",
+        position: str = "suffix",
+    ) -> Optional[Any]:
+        """把一段上下文片段挂到**唯一的**插入点（见 ``agent/context_providers.py``）。
+
+        语义：
+
+        * ``fn(context)`` 返回文本片段（``None`` / 空串 ⇒ 本轮不注入）。
+          ``context`` 里有 ``user_message`` / ``agent`` / ``messages`` / ``base`` 等本轮现场。
+        * 同一 ``key`` 后注册覆盖先注册（默认 key 为 ``"<插件>:<函数名>"``）。
+        * 全部片段按 ``priority`` 升序拼接，超总字符预算时从低优先级开始裁剪。
+        * 只能进 user message 的 API-call-time 副本，**永不**进 system prompt。
+
+        与 ``register_hook("pre_llm_call", …)`` 的区别：钩子是历史接口（保留兼容，
+        一条一条拼），provider 是统一接口（有 key、有顺序、有预算）。
+        """
+        provider = self._manager.context_providers().register(
+            fn,
+            key=key,
+            priority=priority,
+            scope=scope,
+            position=position,
+            plugin=self.manifest.key or self.manifest.name,
+        )
+        if provider is not None:
+            logger.debug(
+                "Plugin %s registered context provider: %s",
+                self.manifest.name,
+                provider.key,
+            )
+        return provider
+
     # -- middleware registration -------------------------------------------
 
     def register_middleware(self, kind: str, callback: Callable) -> None:
@@ -1348,6 +1395,9 @@ class PluginManager:
         self._plugin_platform_names: Set[str] = set()
         self._cli_commands: Dict[str, dict] = {}
         self._context_engine = None  # Set by a plugin via register_context_engine()
+        # 统一上下文注入点（阶段一）：所有 provider 都排在这一张表里，由
+        # agent/context_providers.py 的 collect/render 唯一求值。
+        self._context_providers_registry: Optional[Any] = None
         self._plugin_commands: Dict[str, dict] = {}  # Slash commands registered by plugins
         self._discovered: bool = False
         self._cli_ref = None  # Set by CLI after plugin discovery
@@ -1363,6 +1413,52 @@ class PluginManager:
         # ``re.Pattern``, or a constraint dict); ``callback`` is an async
         # function with the slack_bolt signature ``(ack, body, action)``.
         self._slack_action_handlers: List[tuple] = []
+
+    # -----------------------------------------------------------------------
+    # 统一上下文注入点（阶段一）
+    # -----------------------------------------------------------------------
+
+    def context_providers(self):
+        """当前进程的上下文 provider 注册表（宿主 4 份来源已预置）。
+
+        懒建：第一次取用时才建表并登记宿主 provider（时间 / 记忆 / 插件钩子上下文 /
+        工作台快照）。``discover_and_load(force=True)`` 会把表丢掉重建 ⇒ 被禁用的
+        插件下一轮就真的不再注入。
+        """
+        registry = self._context_providers_registry
+        if registry is None:
+            from agent.context_providers import (
+                ContextProviderRegistry,
+                register_host_providers,
+            )
+
+            registry = register_host_providers(ContextProviderRegistry())
+            self._context_providers_registry = registry
+        return registry
+
+    def register_context_provider(
+        self,
+        fn: Callable,
+        *,
+        key: Optional[str] = None,
+        priority: int = 100,
+        scope: str = "turn",
+        position: str = "suffix",
+        plugin: Optional[str] = None,
+    ):
+        """模块级注册面：插件不经过 ``ctx`` 也能挂 provider。
+
+        归属（``plugin``）默认取 ``fn.__module__``，用于重载/禁用时精确摘除。
+        """
+        owner = plugin or getattr(fn, "__module__", "") or "external"
+        return self.context_providers().register(
+            fn,
+            key=key,
+            priority=priority,
+            scope=scope,
+            position=position,
+            plugin=owner,
+        )
 
     # -----------------------------------------------------------------------
     # Public
@@ -1393,6 +1489,9 @@ class PluginManager:
             self._aux_tasks.clear()
             self._slack_action_handlers.clear()
             self._context_engine = None
+            # 统一上下文注入点：整表重建（宿主 4 份来源在下次取用时重新登记），
+            # 这样被禁用/删掉的插件 provider 立刻不再注入 —— 关掉就真的没有。
+            self._context_providers_registry = None
         # Set the flag up front as a re-entrancy guard (a plugin's register()
         # can transitively trigger discovery again), but reset it if the sweep
         # raises so a failed scan is NOT cached as "discovered with an empty
@@ -1742,6 +1841,31 @@ class PluginManager:
                 for entry in raw_config:
                     if isinstance(entry, dict) and str(entry.get("key") or "").strip():
                         declared_config.append(entry)
+            # 声明式上下文片段（阶段一）：`text:` 是静态片段，`template:` 用
+            # `{workspace}` / `{plugin}` / `{user_message}` 等占位符渲染。两项都缺
+            # ⇒ 丢掉这一条并说清（失败可见，不静默生效）。
+            raw_context = data.get("context")
+            declared_context: List[Dict[str, Any]] = []
+            if isinstance(raw_context, list):
+                for index, entry in enumerate(raw_context):
+                    if not isinstance(entry, dict):
+                        logger.warning(
+                            "Plugin %s: context[%d] is not a mapping — ignored",
+                            key,
+                            index,
+                        )
+                        continue
+                    has_text = isinstance(entry.get("text"), str)
+                    has_template = isinstance(entry.get("template"), str)
+                    if not (has_text or has_template):
+                        logger.warning(
+                            "Plugin %s: context[%d] declares neither text nor "
+                            "template — ignored",
+                            key,
+                            index,
+                        )
+                        continue
+                    declared_context.append(entry)
             # 深档能力清单（规格 §2.1）：**能力名是闭集** —— 不认识的名字 ⇒ 这个插件
             # **装不上**，且日志说清是哪个名字（失败可见，不静默忽略）。
             raw_permissions = data.get("permissions")
@@ -1810,6 +1934,7 @@ class PluginManager:
                 slots=declared_slots,
                 toolsets=declared_toolsets,
                 config=declared_config,
+                context=declared_context,
                 experimental=data.get("experimental") is True,
                 permissions=declared_permissions,
                 optional_permissions=optional_permissions,
@@ -1945,7 +2070,20 @@ class PluginManager:
 
             # Call register()
             register_fn = getattr(module, "register", None)
-            if register_fn is None:
+            _declared_context = list(getattr(manifest, "context", []) or [])
+            if register_fn is None and _declared_context:
+                # 纯声明插件：只有声明面（context:）没有代码 ⇒ 装载成功。
+                # 先登记声明式片段，再（如果插件自己也有 register()）让代码覆写。
+                loaded.context_providers_registered = self._register_declared_context(
+                    manifest
+                )
+                loaded.enabled = True
+                logger.debug(
+                    "Plugin '%s' is declarative-only: %d context provider(s)",
+                    manifest.name,
+                    len(loaded.context_providers_registered),
+                )
+            elif register_fn is None:
                 loaded.error = "no register() function"
                 logger.warning("Plugin '%s' has no register() function", manifest.name)
             else:
@@ -1964,7 +2102,18 @@ class PluginManager:
                 _mw_counts_before = {
                     kind: len(cbs) for kind, cbs in self._middleware.items()
                 }
+                _providers_before = set(self.context_providers().keys())
+                # 声明式 context 先落地（插件代码里的同 key 注册可以覆写声明）。
+                loaded.context_providers_registered = self._register_declared_context(
+                    manifest
+                )
                 register_fn(ctx)
+                loaded.context_providers_registered += [
+                    k
+                    for k in self.context_providers().keys()
+                    if k not in _providers_before
+                    and k not in loaded.context_providers_registered
+                ]
                 loaded.tools_registered = [
                     t for t in self._plugin_tool_names
                     if t not in _tools_before
@@ -2003,6 +2152,54 @@ class PluginManager:
                 manifest.name, exc, exc_info=_PLUGINS_DEBUG,
             )
         self._plugins[manifest.key or manifest.name] = loaded
+
+    def _register_declared_context(self, manifest: PluginManifest) -> List[str]:
+        """把 manifest ``context:`` 段转成内置 provider（纯声明插件不必写 Python）。
+
+        每项支持 ``text``（静态）与 ``template``（``{workspace}`` /
+        ``{plugin}`` / ``{user_message}`` 等占位符）；key 默认
+        ``<plugin>:context[i]``，显式写的 key 会加上 ``<plugin>:`` 前缀，避免两个
+        插件撞车。归属记在 ``plugin`` 上 ⇒ 禁用/重载时能精确摘掉。
+        """
+        declared = list(getattr(manifest, "context", []) or [])
+        if not declared:
+            return []
+        plugin_key = manifest.key or manifest.name
+        registry = self.context_providers()
+        registered: List[str] = []
+        for index, entry in enumerate(declared):
+            if not isinstance(entry, dict):
+                continue
+            raw_key = str(entry.get("key") or "").strip() or f"context[{index}]"
+            key = raw_key if raw_key.startswith(f"{plugin_key}:") else f"{plugin_key}:{raw_key}"
+            position = str(entry.get("position") or "suffix")
+            if position not in ("prefix", "suffix"):
+                position = "suffix"
+            scope = str(entry.get("scope") or "turn")
+            try:
+                priority = int(entry.get("priority", 100))
+            except (TypeError, ValueError):
+                priority = 100
+            provider = _build_declared_context_provider(
+                entry, plugin=plugin_key, label=key
+            )
+            registry.register(
+                provider,
+                key=key,
+                priority=priority,
+                scope=scope,
+                position=position,
+                plugin=plugin_key,
+            )
+            registered.append(key)
+            logger.debug(
+                "Plugin %s: declared context provider %s (priority=%d, scope=%s)",
+                plugin_key,
+                key,
+                priority,
+                scope,
+            )
+        return registered
 
     def _load_directory_module(self, manifest: PluginManifest) -> types.ModuleType:
         """Import a directory-based plugin as ``plobi_plugins.<slug>``.
@@ -2204,6 +2401,70 @@ class PluginManager:
 _plugin_manager: Optional[PluginManager] = None
 
 
+class _DeclaredContextTemplateVars(dict):
+    """声明式片段模板的取值容器。
+
+    缺变量渲染成空串 —— 声明插件不该因为少写一个占位符就把整轮注入搞崩。
+    """
+
+    def __missing__(self, key: str) -> str:  # noqa: D105 — dict 协议
+        return ""
+
+
+def _declared_context_vars(
+    context: Dict[str, Any], *, plugin: str
+) -> "_DeclaredContextTemplateVars":
+    """收集模板里能用的占位符（都是本轮已知量，不掺任何用户文件内容）。"""
+
+    workspace = context.get("workspace") or context.get("cwd") or os.getcwd()
+    variables = {
+        "plugin": plugin,
+        "workspace": str(workspace or ""),
+        "user_message": str(context.get("user_message") or ""),
+        "agent_id": str(context.get("agent_id") or ""),
+        "session_id": str(context.get("session_id") or ""),
+        "turn_id": str(context.get("turn_id") or ""),
+        "model": str(context.get("model") or ""),
+    }
+    return _DeclaredContextTemplateVars(variables)
+
+
+def _build_declared_context_provider(
+    entry: Dict[str, Any], *, plugin: str, label: Optional[str] = None
+) -> Callable[[Dict[str, Any]], Optional[str]]:
+    """把一个 manifest ``context:`` 条目包成 provider 回调。
+
+    ``text`` 原样返回（静态片段）；``template`` 用 ``{workspace}`` /
+    ``{plugin}`` / ``{user_message}`` 等占位符渲染。渲染失败只记日志、本轮不注入。
+    """
+
+    text = entry.get("text") if isinstance(entry.get("text"), str) else None
+    template = entry.get("template") if isinstance(entry.get("template"), str) else None
+    provider_key = label or plugin
+
+    def _build(context: Dict[str, Any]) -> Optional[str]:
+        data = context or {}
+        if text is not None:
+            return text or None
+        if not template:
+            return None
+        try:
+            rendered = template.format_map(_declared_context_vars(data, plugin=plugin))
+        except Exception as exc:  # noqa: BLE001 — 模板写坏只影响这一条
+            logger.warning(
+                "Declared context provider %s failed to render its template: %s",
+                provider_key,
+                exc,
+            )
+            return None
+        return rendered or None
+
+    _build.__name__ = "declared_context_" + "".join(
+        ch if ch.isalnum() or ch == "_" else "_" for ch in provider_key
+    )
+    return _build
+
+
 def get_plugin_manager() -> PluginManager:
     """Return (and lazily create) the global PluginManager singleton."""
     global _plugin_manager
@@ -2249,6 +2510,28 @@ def has_middleware(kind: str) -> bool:
 def has_hook(hook_name: str) -> bool:
     """Return True when a hook has registered callbacks."""
     return get_plugin_manager().has_hook(hook_name)
+
+
+def register_context_provider(
+    fn: Callable,
+    *,
+    key: Optional[str] = None,
+    priority: int = 100,
+    scope: str = "turn",
+    position: str = "suffix",
+) -> Optional[Any]:
+    """插件侧注册面：挂一段上下文片段到**唯一的**注入点。
+
+    语义见 :meth:`PluginContext.register_context_provider` 与
+    ``agent/context_providers.py`` 模块文档。
+    """
+    return get_plugin_manager().register_context_provider(
+        fn,
+        key=key,
+        priority=priority,
+        scope=scope,
+        position=position,
+    )
 
 
 _thread_tool_whitelist = threading.local()

@@ -27,6 +27,7 @@ import time
 import uuid
 from typing import Any, Dict, List, Optional, Sequence, Union
 
+from agent.context_providers import render_turn_context
 from agent.codex_responses_adapter import _summarize_user_message_for_log
 from agent.conversation_compression import conversation_history_after_compression
 from agent.display import KawaiiSpinner
@@ -34,7 +35,6 @@ from agent.error_classifier import FailoverReason, classify_api_error
 from agent.iteration_budget import IterationBudget
 from agent.turn_context import build_turn_context
 from agent.turn_retry_state import TurnRetryState
-from agent.memory_manager import build_memory_context_block
 from agent.message_sanitization import (
     close_interrupted_tool_sequence,
     _repair_tool_call_arguments,
@@ -922,59 +922,26 @@ def run_conversation(
         for idx, msg in enumerate(messages):
             api_msg = msg.copy()
 
-            # Inject ephemeral context into the current turn's user message.
-            # Sources: memory manager prefetch + plugin pre_llm_call hooks
-            # with target="user_message" (the default) + the workbench's
-            # open-files snapshot (WP-WORKSPACE-CONTEXT).  All are
-            # API-call-time only — the original message in `messages` is
-            # never mutated, so nothing leaks into session persistence.
+            # 统一上下文注入点（阶段一）：宿主那 4 份来源（时间 / 记忆 / 插件
+            # pre_llm_call 上下文 / 工作台 open-files 快照）+ 插件 provider +
+            # manifest 声明式 context，全部由 agent.context_providers 统一收集、
+            # 排序、按字符预算裁剪后一次拼进本轮 user message。
+            # API-call-time only：原始 message 永不改动，UI 气泡与持久化都干净。
             if idx == current_turn_user_idx and msg.get("role") == "user":
-                _injections = []
-                if _ext_prefetch_cache:
-                    _fenced = build_memory_context_block(_ext_prefetch_cache)
-                    if _fenced:
-                        _injections.append(_fenced)
-                if _plugin_user_context:
-                    _injections.append(_plugin_user_context)
-                # Workbench open-files: re-read every API call so a tab switch
-                # mid-conversation is reflected.  Silent on any failure — this
-                # is a convenience, never a reason to block a turn.
-                try:
-                    from agent.workspace_context import (
-                        format_workspace_context as _fmt_workspace,
-                        load_open_files_snapshot as _load_workspace,
+                _base = api_msg.get("content", "")
+                if isinstance(_base, str):
+                    api_msg["content"] = render_turn_context(
+                        _base,
+                        memory_prefetch_cache=_ext_prefetch_cache,
+                        plugin_hook_context=_plugin_user_context,
+                        user_message=(
+                            msg.get("content")
+                            if isinstance(msg.get("content"), str)
+                            else ""
+                        ),
+                        session_id=getattr(agent, "session_id", None),
+                        workspace=getattr(agent, "session_cwd", None),
                     )
-
-                    _ws_block = _fmt_workspace(_load_workspace())
-                    if _ws_block:
-                        _injections.append(_ws_block)
-                except Exception:
-                    pass
-                if _injections:
-                    _base = api_msg.get("content", "")
-                    if isinstance(_base, str):
-                        api_msg["content"] = _base + "\n\n" + "\n\n".join(_injections)
-
-            # Inject current wall-clock time into the current turn's user
-            # message — API-call-time only, same discipline as the ephemeral
-            # context block above. The system prompt pins only the
-            # conversation-start date (byte-stable prefix cache), so without
-            # this the model has no sense of "now". The original message in
-            # `messages` is never mutated, so UI bubbles and persistence stay
-            # clean — the time note never appears on the user's screen.
-            if idx == current_turn_user_idx and msg.get("role") == "user":
-                try:
-                    from plobi_time import now as _plobi_now
-                    _turn_now = _plobi_now()
-                    _time_note = (
-                        f"[Current time: {_turn_now.strftime('%Y-%m-%d %H:%M')} "
-                        f"{_turn_now.tzinfo}]"
-                    )
-                    _base = api_msg.get("content", "")
-                    if isinstance(_base, str):
-                        api_msg["content"] = _time_note + "\n" + _base
-                except Exception:
-                    pass
 
             # For ALL assistant messages, pass reasoning back to the API
             # This ensures multi-turn reasoning context is preserved
