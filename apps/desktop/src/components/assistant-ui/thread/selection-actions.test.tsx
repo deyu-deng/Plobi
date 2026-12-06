@@ -136,9 +136,11 @@ describe('聊天里的选区浮窗（WP-SELECTION-TOOLBAR）', () => {
     fireEvent.click(screen.getByTestId('chat-selection-toolbar-send-to-agent'))
     fireEvent.click(screen.getByTestId('chat-selection-toolbar-menu-aura'))
 
-    await waitFor(() => expect(ensureGatewayProfile).toHaveBeenCalledWith('aura'))
+    // 等的是「界面真的跳过去了」，不是「换后端被调用过」—— 后者一发生 waitFor 就返回，
+    // 而 navigate 还压在它后面那个 await 上，慢半拍的 runner 会在跳转前就断言。
+    await waitFor(() => expect(screen.getByTestId('location').textContent).toBe('/agent/aura'))
 
-    expect(screen.getByTestId('location').textContent).toBe('/agent/aura')
+    expect(ensureGatewayProfile).toHaveBeenCalledWith('aura')
     expect($agentHandoff.get()).toEqual({ agentId: 'aura', targetKey: 'agent:aura', text: TEXT })
   })
 
