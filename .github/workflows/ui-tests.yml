@@ -38,8 +38,14 @@ jobs:
           node-version: "20"
           cache: "npm"
 
+      # --ignore-scripts 不是图快。apps/desktop 依赖 node-pty，它的 install 脚本
+      # 在 ubuntu-latest + node 20 上会让 node-gyp 去解 Electron 的 headers tar
+      # 并在 tar.js 里抛 TypeError，于是 npm ci 以 code 7 退出 —— 一个测试根本
+      # 不会加载的原生 PTY，把整道闸堵在第一步，日志里只看得到「装依赖失败」。
+      # 前端测试 0 处 import electron（全部 mock），平台二进制由 optional
+      # dependency 提供（esbuild / @rolldown/binding-*），跳过安装脚本无损。
       - name: Install workspace deps
-        run: npm ci
+        run: npm ci --ignore-scripts
 
       # `npm run test:ui` is the same entry point developers use (vitest run
       # --environment jsdom --maxWorkers=4), so CI cannot drift from local.

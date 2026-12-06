@@ -24,8 +24,12 @@ jobs:
         with:
           python-version: "3.11"
 
+      # 版本必须跟 pyproject 的 dev extra 对齐，且 pytest-timeout 不能漏：
+      # pyproject 的 addopts 里写着 `--timeout=300`，没装插件时 pytest 会以
+      # 「unrecognized arguments: --timeout=300」exit 4 —— 闸不是输在架构上，
+      # 是输在缺一个插件，日志读起来却像真违规。2026-12-06 前的红就是这么来的。
       - name: Install Python test deps
-        run: pip install pytest==9.0.2
+        run: pip install pytest==9.0.3 pytest-timeout==2.4.0
 
       - name: Backend arch guard
         run: python -m pytest tests/plobi/test_console_arch_guard.py -q --basetemp=.pytest-run
@@ -47,8 +51,10 @@ jobs:
           node-version: "20"
           cache: "npm"
 
+      # --ignore-scripts：node-pty 的 install 在 ubuntu 上会让 node-gyp 崩在
+      # tar.js（npm ci 以 code 7 退出），而这条闸只跑 test:arch，不需要原生 PTY。
       - name: Install workspace deps
-        run: npm ci
+        run: npm ci --ignore-scripts
 
       - name: Frontend arch guard
         working-directory: apps/desktop

@@ -71,8 +71,13 @@ jobs:
           node-version: "20"
           cache: "npm"
 
+      # 为什么 --ignore-scripts：apps/desktop 依赖 node-pty，它的 install 脚本在
+      # ubuntu-latest 上会让 node-gyp 去解 Electron headers 的 tar 并崩在 tar.js
+      # 里（TypeError extracting file），npm ci 直接 code 7 退出。这个 job 只跑
+      # tsc 与 eslint，不需要原生 PTY，也不需要 electron 二进制 —— 同一处根因的
+      # 说明写在 ui-tests.yml。
       - name: Install workspace deps
-        run: npm ci
+        run: npm ci --ignore-scripts
 
       - name: Typecheck renderer and electron
         working-directory: apps/desktop
