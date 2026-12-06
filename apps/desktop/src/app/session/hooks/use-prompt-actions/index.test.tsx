@@ -26,6 +26,12 @@ vi.mock('@/plobi', () => ({
 // flips it must not leak into the next one.
 afterEach(() => {
   setBusyInputMode(DEFAULT_BUSY_INPUT_MODE)
+  // `$busy` is a module-global store: a submit flips it true and only the
+  // settle edge clears it back (a streaming event the mocked gateway never
+  // emits). Left uncleared it leaks into the next test, where the busy gate
+  // (default `queue` mode) turns every submit into a LOCAL refusal ('local') —
+  // which is exactly what poisoned the submit/lock cases.
+  $busy.set(false)
 })
 
 // The active id the desktop holds is the *runtime* session id from
@@ -691,6 +697,12 @@ describe('usePromptActions submit / queue drain semantics', () => {
         requestGateway={requestGateway}
       />
     )
+
+    // `interrupt` keeps the base in charge while a turn runs: the busy gate in
+    // `queue` mode (the default since 2026-12-03) refuses every submit up front,
+    // so Agent B would never reach its own lock and this case would be testing
+    // the gate instead of the per-Agent lock it is about.
+    setBusyInputMode('interrupt')
 
     const first = handle!.submitText('agent A first', { scopeKey: 'agent:a' })
     await waitFor(() => expect(requestGateway.mock.calls.some(c => c[0] === 'prompt.submit')).toBe(true))
