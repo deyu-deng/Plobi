@@ -272,14 +272,19 @@ class HomeAssistantAdapter(BasePlatformAdapter):
             return
 
         # Apply domain/entity watch filters (closed by default — require
-        # explicit watch_domains, watch_entities, or watch_all to forward)
+        # explicit watch_domains, watch_entities, or watch_all to forward).
+        # watch_all is documented as "receive every state change", so it wins
+        # over watch_domains/watch_entities when both are configured; only
+        # ignore_entities (applied above) still narrows the stream.
         domain = entity_id.split(".")[0] if "." in entity_id else ""
-        if self._watch_domains or self._watch_entities:
+        if self._watch_all:
+            pass
+        elif self._watch_domains or self._watch_entities:
             domain_match = domain in self._watch_domains if self._watch_domains else False
             entity_match = entity_id in self._watch_entities if self._watch_entities else False
             if not domain_match and not entity_match:
                 return
-        elif not self._watch_all:
+        else:
             # No filters configured and watch_all is off — drop the event
             return
 

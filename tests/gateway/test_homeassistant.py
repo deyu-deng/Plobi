@@ -322,6 +322,28 @@ class TestEventFilteringPipeline:
         adapter.handle_message.assert_called_once()
 
     @pytest.mark.asyncio
+    async def test_watch_all_overrides_domain_filters(self):
+        """watch_all=True means "everything", even when watch_domains is set too.
+
+        Documented semantics (docs/user-guide/messaging/homeassistant.md):
+        watch_all=True forwards all state changes; ignore_entities is the only
+        filter that still narrows it.
+        """
+        adapter = _make_adapter(
+            watch_all=True,
+            watch_domains=["climate"],
+            ignore_entities=["sensor.uptime"],
+            cooldown_seconds=0,
+        )
+        # Outside watch_domains, but watch_all wins -> forwarded
+        await adapter._handle_ha_event(_make_event("light.bedroom", "off", "on"))
+        adapter.handle_message.assert_called_once()
+        # ignore_entities still applies on top of watch_all
+        adapter.handle_message.reset_mock()
+        await adapter._handle_ha_event(_make_event("sensor.uptime", "100", "101"))
+        adapter.handle_message.assert_not_called()
+
+    @pytest.mark.asyncio
     async def test_same_state_not_forwarded(self):
         adapter = _make_adapter(watch_all=True, cooldown_seconds=0)
         await adapter._handle_ha_event(_make_event("light.x", "on", "on"))
