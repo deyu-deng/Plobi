@@ -31,11 +31,7 @@ const read = (rel: string): string => readFileSync(join(process.cwd(), 'src', 'a
  */
 describe('对话卡过渡层', () => {
   beforeEach(() => {
-    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) =>
-      window.setTimeout(() => callback(performance.now()), 0)
-    )
-    vi.stubGlobal('cancelAnimationFrame', (id: number) => window.clearTimeout(id))
-  })
+      })
 
   it('不在等的时候不挂加载指示（否则每张对话卡都常驻一条动画循环）', () => {
     const { container } = render(

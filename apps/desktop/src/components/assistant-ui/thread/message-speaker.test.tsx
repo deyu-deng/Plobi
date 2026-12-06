@@ -24,11 +24,6 @@ class TestResizeObserver {
 }
 
 vi.stubGlobal('ResizeObserver', TestResizeObserver)
-vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) =>
-  window.setTimeout(() => callback(performance.now()), 0)
-)
-vi.stubGlobal('cancelAnimationFrame', (id: number) => window.clearTimeout(id))
-
 Element.prototype.scrollTo = function scrollTo() {}
 
 const createdAt = new Date('2026-05-01T00:00:00.000Z')
