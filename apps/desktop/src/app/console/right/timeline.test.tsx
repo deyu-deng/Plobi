@@ -6,6 +6,15 @@ import type { AgendaEvent } from '@/types/plobi'
 import { Timeline } from './timeline'
 import { shouldRefreshAgendaOnBusyChange } from './use-agenda-timeline'
 
+// Local (not UTC) YYYY-MM-DD: the rail keys days in local time, so
+// `toISOString()` shifts the key back a day for UTC+8 users before 08:00
+// and made the "today" fixtures land on yesterday.
+function localKey(date: Date): string {
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  return `${date.getFullYear()}-${month}-${day}`
+}
+
 function event(id: string, startAt: string, overrides: Partial<AgendaEvent> = {}): AgendaEvent {
   const now = '2026-08-30T00:00:00Z'
 
@@ -246,7 +255,7 @@ describe('Timeline (day axis)', () => {
       expect(dot?.className).toContain('bg-(--ui-accent)')
       expect(nowEl.className).not.toContain('bg-(--ui-stroke-secondary)')
       // ...identical to TODAY's 10:00 tick, not tomorrow's.
-      const today = new Date().toISOString().slice(0, 10)
+      const today = localKey(new Date())
 
       const todayTicks = screen
         .getAllByTestId('timeline-tick-10')
@@ -282,7 +291,7 @@ describe('Timeline (day axis)', () => {
       vi.setSystemTime(new Date(2026, 8, 16, 9, 0, 0))
       // Only tomorrow has events. Today's axis must still appear above it
       // so the user can see "now" against an empty schedule.
-      const today = new Date().toISOString().slice(0, 10)
+      const today = localKey(new Date())
       const tomorrowDate = new Date()
       tomorrowDate.setDate(tomorrowDate.getDate() + 1)
 
@@ -299,7 +308,7 @@ describe('Timeline (day axis)', () => {
       // 抬头那一周就是换天的入口，两根箭头都在。
       expect(screen.getByTestId('timeline-week-left')).toBeTruthy()
       expect(screen.getByTestId('timeline-week-right')).toBeTruthy()
-      expect(screen.getByTestId(`timeline-day-cell-${tomorrowDate.toISOString().slice(0, 10)}`)).toBeTruthy()
+      expect(screen.getByTestId(`timeline-day-cell-${localKey(tomorrowDate)}`)).toBeTruthy()
       // No events → no blocks; the avoid-band slot exists but stays empty.
       expect(screen.queryByTestId(/^timeline-avoid-/)).toBeNull()
     } finally {
@@ -441,7 +450,7 @@ it('scrolls today into view inside a scrollable ancestor (裁定 40)', () => {
     // twice (today's payload mirrored on top of the all-events window). The
     // dedupe step in <Timeline> must keep only the first occurrence so the
     // layout never greedy-splits it into a 50%-wide second column.
-    const today = new Date().toISOString().slice(0, 10)
+    const today = localKey(new Date())
     const real = event('lecture', `${today}T18:30:00`, { end_at: `${today}T22:30:00` })
     const duped = [real, { ...real, title: 'lecture (mirrored from /api/agenda/day)' }]
 
