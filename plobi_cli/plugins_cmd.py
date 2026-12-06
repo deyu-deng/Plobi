@@ -1942,11 +1942,32 @@ def _toggle_plugin_toolset(name: str, *, enable: bool) -> None:
         save_config(config)
 
 
+def _reload_plugins_in_place(name: str) -> dict[str, Any]:
+    """启停之后**就地重扫**插件，让界面与工具集立刻跟着变。
+
+    以前这一步只有"写配置位"：开关拨下去，屏上那张卡变了，但后端的贡献清单
+    （`/api/slots`）、Agent 能看见的工具集要等进程重启才更新——于是"启用之后
+    界面长出页签"实际做不到。这里补上重扫：失败**不**回滚配置位（配置已经落盘，
+    是既成事实），只记一条日志，让下次加载补上。
+    """
+    try:
+        from plobi_cli.plugins import reload_plugins
+
+        return reload_plugins()
+    except Exception:  # noqa: BLE001 — 重扫失败不许把开关拨回去
+        logger.warning("plugin reload after toggling %r failed", name, exc_info=True)
+        return {"ok": False}
+
+
 def dashboard_set_agent_plugin_enabled(name: str, *, enabled: bool) -> dict[str, Any]:
     """Enable or disable a plugin in ``config.yaml`` (runtime allow/deny lists).
 
     For plugins that provide tools (toolsets), also toggles the toolset in
     ``platform_toolsets`` so the agent actually sees the tools in sessions.
+
+    After the config change the plugin manager is re-scanned **in place** so the
+    switch takes effect immediately: slots appear/disappear on screen and the
+    toolsets show up in the capabilities screen without a restart.
     """
     if not _plugin_exists(name):
         return {"ok": False, "error": f"Plugin '{name}' is not installed or bundled."}
@@ -1962,7 +1983,8 @@ def dashboard_set_agent_plugin_enabled(name: str, *, enabled: bool) -> dict[str,
         _save_enabled_set(en)
         _save_disabled_set(dis)
         _toggle_plugin_toolset(name, enable=True)
-        return {"ok": True, "name": name, "unchanged": False}
+        reloaded = _reload_plugins_in_place(name)
+        return {"ok": True, "name": name, "unchanged": False, "reload": reloaded}
 
     if name not in en and name in dis:
         return {"ok": True, "name": name, "unchanged": True}
@@ -1972,7 +1994,8 @@ def dashboard_set_agent_plugin_enabled(name: str, *, enabled: bool) -> dict[str,
     _save_enabled_set(en)
     _save_disabled_set(dis)
     _toggle_plugin_toolset(name, enable=False)
-    return {"ok": True, "name": name, "unchanged": False}
+    reloaded = _reload_plugins_in_place(name)
+    return {"ok": True, "name": name, "unchanged": False, "reload": reloaded}
 
 
 def _user_installed_plugin_dir(name: str) -> Optional[Path]:

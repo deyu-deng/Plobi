@@ -2975,6 +2975,29 @@ def workspace_tab_view_problem(view: Any) -> str:
     return ""
 
 
+def reload_plugins() -> Dict[str, Any]:
+    """**就地重扫**插件目录——启停开关按下后立刻生效，不必重启进程。
+
+    走 ``PluginManager.discover_and_load(force=True)``：先把已加载的插件、钩子、
+    工具名、命令、技能全部清空，再按**当前** ``config.yaml`` 的 enabled/disabled
+    两个集合重新扫一遍。于是：
+
+    * 刚启用的插件 ⇒ 它声明的 ``slots`` 与 ``toolsets`` 立刻出现在 ``/api/slots``
+      与插件页，它 ``register_tool`` 的工具回到 ``tools.registry``；
+    * 刚关掉的插件 ⇒ 它的贡献与工具立刻消失。
+
+    注意**只**重扫插件：宿主自带的工具集（`web` / `file` 那些）不在这条路上，
+    所以重扫不会把用户已经改过的工具配置抹掉。
+    """
+    manager = get_plugin_manager()
+    before = len(getattr(manager, "_plugins", {}) or {})
+    manager.discover_and_load(force=True)
+    after = len(getattr(manager, "_plugins", {}) or {})
+    logger.info("plugins reloaded in place: %d -> %d loaded", before, after)
+
+    return {"ok": True, "loaded_before": before, "loaded_after": after}
+
+
 def get_plugin_slot_contributions() -> List[Dict[str, Any]]:
     """What the installed plugins put into the shell's mount points (slots).
 
@@ -3008,7 +3031,30 @@ def get_plugin_slot_contributions() -> List[Dict[str, Any]]:
                 "id": str(entry.get("id") or slot).strip(),
                 "providedBy": getattr(manifest, "key", "") or getattr(manifest, "name", ""),
             }
-            for field in ("icon", "label", "route", "view", "position", "region", "kind", "action"):
+            for field in (
+                "icon",
+                "label",
+                "route",
+                "view",
+                "position",
+                "region",
+                "kind",
+                "action",
+                # i18n 与「这一格自己的说明」：插件把这几样写在 `plugin.yaml` 里，
+                # 宿主原样收下。缺 `labelKey` ⇒ 侧栏退回宿主硬编码那一条；缺
+                # `opens` ⇒ 点开没反应；缺 `badge` ⇒ 角标不亮——功能下沉成插件
+                # 之后，这些**必须在插件这一侧**声明得到。
+                "labelKey",
+                "opens",
+                "badge",
+                "pipeline",
+                "descriptionKey",
+                # 尺寸／圆角意图（宿主那边翻成真值）
+                "size",
+                "radius",
+                "width",
+                "scope",
+            ):
                 value = entry.get(field)
                 if isinstance(value, str) and value:
                     item[field] = value
@@ -3024,6 +3070,14 @@ def get_plugin_slot_contributions() -> List[Dict[str, Any]]:
             shape = entry.get("shape")
             if isinstance(shape, dict):
                 item["shape"] = shape
+            frame = entry.get("frame")
+            if isinstance(frame, dict):
+                item["frame"] = frame
+            declared_keys = entry.get("keys")
+            if isinstance(declared_keys, list):
+                keys = [k.strip() for k in declared_keys if isinstance(k, str) and k.strip()]
+                if keys:
+                    item["keys"] = keys
             shells = entry.get("shells")
             if isinstance(shells, list):
                 item["shells"] = [s for s in shells if isinstance(s, str)]
@@ -3051,7 +3105,7 @@ def get_plugin_slot_contributions() -> List[Dict[str, Any]]:
             # 字段 = 这个插件自己声明的那几个（键是完整的配置键，屏上按它去 schema 取）。
             if str(entry.get("position") or "") == "settings" or slot.startswith("settings/"):
                 config_keys = _plugin_config_keys(manifest)
-                if config_keys:
+                if config_keys and "keys" not in item:
                     item["keys"] = config_keys
             contributions.append(item)
     return contributions

@@ -225,13 +225,31 @@ def _get_effective_configurable_toolsets():
     result = list(CONFIGURABLE_TOOLSETS)
     seen = {ts_key for ts_key, _, _ in result}
     try:
-        from plobi_cli.plugins import discover_plugins, get_plugin_toolsets
+        from plobi_cli.plugins import (
+            discover_plugins,
+            get_plugin_toolset_cards,
+            get_plugin_toolsets,
+        )
+
         discover_plugins()  # idempotent — ensures plugins are loaded
         for entry in get_plugin_toolsets():
             if entry[0] in seen:
                 continue
             seen.add(entry[0])
             result.append(entry)
+        # **只声明、不注册工具**的那一族：插件在 `plugin.yaml` 的 `toolsets:` 里
+        # 说自己接管哪个工具集，工具本身仍由宿主实现（官方预置的日程／知识库／
+        # 日记／档案／Mind 就是这条路——功能下沉成插件，实现不动）。以前这里只收
+        # `get_plugin_toolsets()`（= 真正 `register_tool` 过的），于是这一族在
+        # 「plobi tools」的清单里**查不到**，用户没法开关它。
+        for card in get_plugin_toolset_cards():
+            ts_key = str(card.get("key") or "").strip()
+            if not ts_key or ts_key in seen:
+                continue
+            seen.add(ts_key)
+            label = str(card.get("label") or "").strip() or ts_key
+            description = str(card.get("description") or "").strip()
+            result.append((ts_key, label, description))
     except Exception:
         pass
     return result
