@@ -37,7 +37,9 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}
-    # macOS runner 慢一档（3 核、冷缓存），全套约 10–15 分钟；45 是余量不是常态。
+    # 实测（首轮，npm 缓存命中）：ubuntu 3 分 39 秒、macOS 3 分 25 秒 —— 两台基本同时开跑、
+    # 同时收工，macOS 一点不慢，之前「mac 慢一档」的预估是错的。真正的时间在 npm ci，
+    # 冷缓存时两边都会再长两分钟左右。45 留给 runner 排队和偶发卡死，不是常态预算。
     timeout-minutes: 45
     steps:
       - name: Checkout
