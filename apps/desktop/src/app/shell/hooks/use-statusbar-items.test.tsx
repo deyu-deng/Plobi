@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import type { DesktopDeferredSubsystem } from '@/global'
 import { TRANSLATIONS } from '@/i18n/catalog'
 
-import { createSlotRegistry } from '../slot-registry'
+import { registryWithOfficialPlugins as withOfficialPlugins } from '../official-plugin-slots.fixture'
 
 import { DeferredLedgerRow, dropStatusItemsWithoutSlot } from './use-statusbar-items'
 
@@ -82,7 +82,7 @@ describe('停用的插件不从状态栏上留一枚（乙方案第三处）', (
   const items = [{ id: 'command-center' }, { id: 'agents' }, { id: 'agenda' }, { id: 'cron' }]
 
   it('全开时四枚都在', () => {
-    expect(dropStatusItemsWithoutSlot(items, createSlotRegistry()).map(item => item.id)).toEqual([
+    expect(dropStatusItemsWithoutSlot(items, withOfficialPlugins()).map(item => item.id)).toEqual([
       'command-center',
       'agents',
       'agenda',
@@ -91,19 +91,19 @@ describe('停用的插件不从状态栏上留一枚（乙方案第三处）', (
   })
 
   it('停用 plobi-agenda ⇒ 日程那一枚不在，其余不动', () => {
-    const kept = dropStatusItemsWithoutSlot(items, createSlotRegistry({ disabledPlugins: ['plobi-agenda'] }))
+    const kept = dropStatusItemsWithoutSlot(items, withOfficialPlugins({ disabledPlugins: ['plobi-agenda'] }))
 
     expect(kept.map(item => item.id)).toEqual(['command-center', 'agents', 'cron'])
   })
 
   it('同一条规则对定时任务也成立（不是给日程特判）', () => {
-    const kept = dropStatusItemsWithoutSlot(items, createSlotRegistry({ disabledPlugins: ['plobi.official.cron'] }))
+    const kept = dropStatusItemsWithoutSlot(items, withOfficialPlugins({ disabledPlugins: ['plobi.official.cron'] }))
 
     expect(kept.map(item => item.id)).toEqual(['command-center', 'agents', 'agenda'])
   })
 
   it('与状态栏无关的那些项不受影响（没有同名声明就不归注册表管）', () => {
-    const kept = dropStatusItemsWithoutSlot([{ id: 'client-version' }], createSlotRegistry({ disabledPlugins: ['plobi-agenda'] }))
+    const kept = dropStatusItemsWithoutSlot([{ id: 'client-version' }], withOfficialPlugins({ disabledPlugins: ['plobi-agenda'] }))
 
     expect(kept.map(item => item.id)).toEqual(['client-version'])
   })

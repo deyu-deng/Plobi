@@ -2012,3 +2012,47 @@ def test_ddgs_post_setup_reports_the_pinned_manual_command(monkeypatch, capsys):
     # The remediation hint is derived from the mechanism, so it must not be a
     # hardcoded second copy of the version literal.
     assert "not available" in out
+
+
+def test_configurable_list_includes_a_plugin_declared_toolset_without_registered_tools(monkeypatch):
+    """插件声明 ``toolsets:`` 但**不注册工具**（官方预置这一族的形态：工具由宿主实现，
+    插件只说自己接管那一个工具集）——可配置清单里必须能看见它。
+
+    看不见的后果很具体：设置页上没有这一行，用户也就没法把「日程」这一摊关掉。
+    """
+    from plobi_cli import plugins as plugins_mod
+    from plobi_cli.tools_config import _get_effective_configurable_toolsets
+
+    monkeypatch.setattr(plugins_mod, "discover_plugins", lambda *a, **k: None)
+    monkeypatch.setattr(plugins_mod, "get_plugin_toolsets", lambda *a, **k: [])
+    monkeypatch.setattr(
+        plugins_mod,
+        "get_plugin_toolset_cards",
+        lambda *a, **k: [{"key": "agenda", "label": "日程", "description": "读写日程"}],
+    )
+
+    rows = {key: (label, desc) for key, label, desc in _get_effective_configurable_toolsets()}
+
+    assert rows["agenda"] == ("日程", "读写日程")
+
+
+def test_a_plugin_declared_toolset_never_shadows_a_builtin_one(monkeypatch):
+    """同名的内置工具集**不许**被插件那一行盖掉：清单里那一格说的是宿主实现，
+    插件的 label 只能补在"还没有这一格"的地方。"""
+    from plobi_cli import plugins as plugins_mod
+    from plobi_cli.tools_config import CONFIGURABLE_TOOLSETS, _get_effective_configurable_toolsets
+
+    builtin_label = next(label for key, label, _ in CONFIGURABLE_TOOLSETS if key == "diary")
+
+    monkeypatch.setattr(plugins_mod, "discover_plugins", lambda *a, **k: None)
+    monkeypatch.setattr(plugins_mod, "get_plugin_toolsets", lambda *a, **k: [])
+    monkeypatch.setattr(
+        plugins_mod,
+        "get_plugin_toolset_cards",
+        lambda *a, **k: [{"key": "diary", "label": "插件起的名字", "description": "别人的说明"}],
+    )
+
+    rows = [row for row in _get_effective_configurable_toolsets() if row[0] == "diary"]
+
+    assert len(rows) == 1
+    assert rows[0][1] == builtin_label

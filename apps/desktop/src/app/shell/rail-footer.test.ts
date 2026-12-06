@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 
+import { registryWithOfficialPlugins as withOfficialPlugins } from './official-plugin-slots.fixture'
 import { pickRailFooterItems, RAIL_FOOTER_IDS, railFooterSlotMap, railFooterSlots } from './rail-footer'
-import { createSlotRegistry, HOST_PINNED_RAIL_IDS } from './slot-registry'
+import { HOST_PINNED_RAIL_IDS } from './slot-registry'
 import type { StatusbarItem } from './statusbar-controls'
 
 /**
@@ -47,11 +48,11 @@ describe('左栏底栏那一列', () => {
     expect(RAIL_FOOTER_IDS.slice(0, HOST_PINNED_RAIL_IDS.length)).toEqual([...HOST_PINNED_RAIL_IDS])
     expect(RAIL_FOOTER_IDS[0]).toBe('system:settings')
     // 钉死的三件不能被写成"普通一格"。
-    expect(railFooterSlots().filter(slot => slot.pinned).map(slot => slot.id)).toEqual([...HOST_PINNED_RAIL_IDS])
+    expect(railFooterSlots(withOfficialPlugins()).filter(slot => slot.pinned).map(slot => slot.id)).toEqual([...HOST_PINNED_RAIL_IDS])
   })
 
   it('其余按 order 升序：日程 → 出口（代理）→ 定时任务，都是官方预置插件', () => {
-    const rest = railFooterSlots().filter(slot => !slot.pinned)
+    const rest = railFooterSlots(withOfficialPlugins()).filter(slot => !slot.pinned)
 
     expect(rest.map(slot => slot.id)).toEqual(['agenda', 'egress', 'cron'])
     expect(rest.map(slot => slot.order)).toEqual([40, 45, 50])
@@ -63,7 +64,7 @@ describe('左栏底栏那一列', () => {
   })
 
   it('官方预置插件默认装、可以关；钉死的三件关不掉', () => {
-    const registry = createSlotRegistry({
+    const registry = withOfficialPlugins({
       removed: ['sidebar/bottom/agenda', 'sidebar/bottom/cron', 'sidebar/bottom/gateway-health']
     })
 
@@ -78,7 +79,7 @@ describe('左栏底栏那一列', () => {
   })
 
   it('插件能往底栏插一格（宿主给容器，插件给内容）', () => {
-    const registry = createSlotRegistry({
+    const registry = withOfficialPlugins({
       contributions: [{
         id: 'notes',
         icon: 'note',
@@ -117,7 +118,7 @@ describe('左栏底栏那一列', () => {
   })
 
   it('作用域：子代理是这一摊的，网关／出口是整机的', () => {
-    const scopes = new Map(railFooterSlots().map(slot => [slot.id, slot.scope]))
+    const scopes = new Map(railFooterSlots(withOfficialPlugins()).map(slot => [slot.id, slot.scope]))
 
     expect(scopes.get('agents')).toBe('agent')
     expect(scopes.get('gateway-health')).toBeUndefined()

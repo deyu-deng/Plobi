@@ -12,7 +12,8 @@
  */
 import { describe, expect, it } from 'vitest'
 
-import { createSlotRegistry, workspaceTabDefsFor } from '../shell/slot-registry'
+import { registryWithOfficialPlugins } from '../shell/official-plugin-slots.fixture'
+import { workspaceTabDefsFor } from '../shell/slot-registry'
 import { viewRenderer } from '../views'
 
 /**
@@ -45,7 +46,7 @@ const LABELS = {
 
 describe('工作区页签：从声明派生', () => {
   it('每个壳里有哪些页签由声明决定', () => {
-    const registry = createSlotRegistry()
+    const registry = registryWithOfficialPlugins()
 
     expect(workspaceTabDefsFor(registry, 'l1', LABELS).map(def => def.id)).toEqual([
       'agenda',
@@ -63,7 +64,7 @@ describe('工作区页签：从声明派生', () => {
   })
 
   it('指挥那一排是首席的子序列（一张顺序 ＋ 按壳过滤）', () => {
-    const registry = createSlotRegistry()
+    const registry = registryWithOfficialPlugins()
     const l1 = workspaceTabDefsFor(registry, 'l1', LABELS).map(def => def.id)
     const l2 = workspaceTabDefsFor(registry, 'l2', LABELS).map(def => def.id)
 
@@ -71,7 +72,7 @@ describe('工作区页签：从声明派生', () => {
   })
 
   it('插件自己声明的页签自动出现', () => {
-    const registry = createSlotRegistry({
+    const registry = registryWithOfficialPlugins({
       contributions: [
         {
           slotId: 'workspace/tabs/my-tab',
@@ -94,7 +95,7 @@ describe('工作区页签：从声明派生', () => {
   })
 
   it('填一个宿主没声明过的 slot 不算数（宿主只认自己声明过的位置）', () => {
-    const registry = createSlotRegistry({
+    const registry = registryWithOfficialPlugins({
       contributions: [{ slotId: 'my-thing', id: 'my-thing', icon: 'star' }]
     })
 
@@ -104,13 +105,13 @@ describe('工作区页签：从声明派生', () => {
   it('用户关掉的页签真的不在了', () => {
     // 记的是 **slot 的身份**（位置＋区域＋短名），不是短名——同一个短名可以在
     // 几个 slot 里各有一个（用户 11-25 22:2x：「允许插件往多个地方插入内容」）。
-    const registry = createSlotRegistry({ removed: ['workspace/tabs/notes'] })
+    const registry = registryWithOfficialPlugins({ removed: ['workspace/tabs/notes'] })
 
     expect(workspaceTabDefsFor(registry, 'l2', LABELS).map(def => def.id)).not.toContain('notes')
   })
 
   it('页签的名字与说明走声明里的 labelKey（点号路径对着宿主那棵 i18n 树）', () => {
-    const registry = createSlotRegistry()
+    const registry = registryWithOfficialPlugins()
     const files = workspaceTabDefsFor(registry, 'l2', LABELS).find(def => def.id === 'files')
 
     expect(files?.title).toBe('文件')

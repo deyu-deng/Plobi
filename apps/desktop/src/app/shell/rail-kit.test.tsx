@@ -16,14 +16,15 @@ vi.mock('@/i18n', () => ({
 }))
 
 import { chatTopBarRailEntries } from './chat-top-bar'
+import { registryWithOfficialPlugins as withOfficialPlugins } from './official-plugin-slots.fixture'
 import { DetailPeek, RailChip, RailEmpty, RailRow, RailSection } from './rail-kit'
-import { chatCardFaceDefsFor, createSlotRegistry } from './slot-registry'
+import { chatCardFaceDefsFor } from './slot-registry'
 
 /**
  * 那一列现在**从 slot 声明表派生**（裁定 239 第四刀）⇒ 调用点多一个 `faces` 参数。
  * 这里喂的是**出厂那份声明**算出来的那几枚（别线的判据一个字没动）。
  */
-const FACES = chatCardFaceDefsFor(createSlotRegistry(), {
+const FACES = chatCardFaceDefsFor(withOfficialPlugins(), {
   common: { close: '关闭' },
   console: { chiefSecretary: '总秘书' },
   surface: { agentDossier: '档案', pendingTickets: '待放行' },

@@ -15,6 +15,9 @@ vi.mock('@/app/mind-pending-overlay', () => ({
   MindPendingFace: () => <div data-testid="mind-pending-face" />
 }))
 
+import { registryWithOfficialPlugins as withOfficialPlugins } from './official-plugin-slots.fixture'
+import { SlotRegistryContext } from './slot-registry-context'
+
 const { MonitorRegion } = await import('./monitor-region')
 
 beforeEach(() => {
@@ -29,7 +32,11 @@ afterEach(() => {
 
 describe('那一张卡（档案／待放行／写脑待批共用）', () => {
   it('显示当前那一面的内容，头上写的是这一面叫什么', () => {
-    const { container } = render(<MonitorRegion agentId="Aura" />)
+    const { container } = render(
+      <SlotRegistryContext.Provider value={withOfficialPlugins()}>
+        <MonitorRegion agentId="Aura" />
+      </SlotRegistryContext.Provider>
+    )
 
     expect(screen.getByTestId('dossier-face')).toBeTruthy()
     expect(container.querySelector('[data-monitor-card-header]')).toBeTruthy()
@@ -37,24 +44,40 @@ describe('那一张卡（档案／待放行／写脑待批共用）', () => {
   })
 
   it('换面 ⇒ 内容跟着换，壳还是那一个', () => {
-    const { container, rerender } = render(<MonitorRegion agentId="Aura" />)
+    const { container, rerender } = render(
+      <SlotRegistryContext.Provider value={withOfficialPlugins()}>
+        <MonitorRegion agentId="Aura" />
+      </SlotRegistryContext.Provider>
+    )
 
     $monitorFace.set('pending')
-    rerender(<MonitorRegion agentId="Aura" />)
+    rerender(
+      <SlotRegistryContext.Provider value={withOfficialPlugins()}>
+        <MonitorRegion agentId="Aura" />
+      </SlotRegistryContext.Provider>
+    )
 
     expect(screen.getByTestId('pending-face')).toBeTruthy()
     expect(screen.queryByTestId('dossier-face')).toBeNull()
     expect(container.querySelectorAll('[data-monitor-panel]')).toHaveLength(1)
 
     $monitorFace.set('mind-pending')
-    rerender(<MonitorRegion agentId="Aura" />)
+    rerender(
+      <SlotRegistryContext.Provider value={withOfficialPlugins()}>
+        <MonitorRegion agentId="Aura" />
+      </SlotRegistryContext.Provider>
+    )
 
     expect(screen.getByTestId('mind-pending-face')).toBeTruthy()
     expect(container.querySelectorAll('[data-monitor-panel]')).toHaveLength(1)
   })
 
   it('固定列形态：本体没有描边（Qoder 那边靠字色与留白分层）', () => {
-    const { container } = render(<MonitorRegion agentId="Aura" />)
+    const { container } = render(
+      <SlotRegistryContext.Provider value={withOfficialPlugins()}>
+        <MonitorRegion agentId="Aura" />
+      </SlotRegistryContext.Provider>
+    )
 
     const panel = container.querySelector('[data-monitor-panel]') as HTMLElement
 
@@ -64,7 +87,11 @@ describe('那一张卡（档案／待放行／写脑待批共用）', () => {
   })
 
   it('浮层形态挂到 body 上（portal）：祖先的 overflow-hidden 裁不到它，它也在最上层', () => {
-    const { container } = render(<MonitorRegion agentId="Aura" headerDragProps={{}} />)
+    const { container } = render(
+      <SlotRegistryContext.Provider value={withOfficialPlugins()}>
+        <MonitorRegion agentId="Aura" headerDragProps={{}} />
+      </SlotRegistryContext.Provider>
+    )
 
     // 浮层**不在**对话卡那个容器里（原来挂在里面 ⇒ 被 `overflow-hidden` 裁掉）
     expect(container.querySelector('[data-monitor-panel]')).toBeNull()
@@ -84,7 +111,11 @@ describe('那一张卡（档案／待放行／写脑待批共用）', () => {
   })
 
   it('浮层的位置是**视口坐标**（left/top 落在那层 fixed 壳上）', () => {
-    render(<MonitorRegion agentId="Aura" headerDragProps={{}} />)
+    render(
+      <SlotRegistryContext.Provider value={withOfficialPlugins()}>
+        <MonitorRegion agentId="Aura" headerDragProps={{}} />
+      </SlotRegistryContext.Provider>
+    )
 
     const panel = document.querySelector('[data-monitor-panel]') as HTMLElement
 
@@ -93,7 +124,11 @@ describe('那一张卡（档案／待放行／写脑待批共用）', () => {
   })
 
   it('卡头只有「档案」两个字：没有那一枚矢量图标', () => {
-    const { container } = render(<MonitorRegion agentId="Aura" />)
+    const { container } = render(
+      <SlotRegistryContext.Provider value={withOfficialPlugins()}>
+        <MonitorRegion agentId="Aura" />
+      </SlotRegistryContext.Provider>
+    )
 
     const cardHeader = container.querySelector('[data-monitor-card-header]') as HTMLElement
 
@@ -103,7 +138,11 @@ describe('那一张卡（档案／待放行／写脑待批共用）', () => {
   })
 
   it('卡头下面没有那条线（Qoder 第二张那样：纯文字 ＋ 右上角图钉）', () => {
-    const { container } = render(<MonitorRegion agentId="Aura" />)
+    const { container } = render(
+      <SlotRegistryContext.Provider value={withOfficialPlugins()}>
+        <MonitorRegion agentId="Aura" />
+      </SlotRegistryContext.Provider>
+    )
 
     const header = container.querySelector('[data-monitor-header]') as HTMLElement
 
@@ -112,7 +151,11 @@ describe('那一张卡（档案／待放行／写脑待批共用）', () => {
   })
 
   it('并排列不占顶栏：从顶栏下一行开始，并把顶栏那道线接过去', () => {
-    const { container } = render(<MonitorRegion agentId="Aura" />)
+    const { container } = render(
+      <SlotRegistryContext.Provider value={withOfficialPlugins()}>
+        <MonitorRegion agentId="Aura" />
+      </SlotRegistryContext.Provider>
+    )
 
     const panel = container.querySelector('[data-monitor-panel]') as HTMLElement
     const row = panel.querySelector('[data-monitor-topbar-row]') as HTMLElement
@@ -126,7 +169,11 @@ describe('那一张卡（档案／待放行／写脑待批共用）', () => {
   })
 
   it('那一枚图钉切的是这张卡的形状（三面都有它）', () => {
-    render(<MonitorRegion agentId="Aura" />)
+    render(
+      <SlotRegistryContext.Provider value={withOfficialPlugins()}>
+        <MonitorRegion agentId="Aura" />
+      </SlotRegistryContext.Provider>
+    )
 
     const pin = screen.getByTestId('dossier-pin')
 
@@ -138,7 +185,11 @@ describe('那一张卡（档案／待放行／写脑待批共用）', () => {
   })
 
   it('窄形态不出现那枚图钉（那里没有并排列可切）', () => {
-    render(<MonitorRegion agentId="Aura" showPin={false} />)
+    render(
+      <SlotRegistryContext.Provider value={withOfficialPlugins()}>
+        <MonitorRegion agentId="Aura" showPin={false} />
+      </SlotRegistryContext.Provider>
+    )
 
     expect(screen.queryByTestId('dossier-pin')).toBeNull()
   })

@@ -14,7 +14,9 @@ import {
 } from '@/store/layout'
 
 import { ChatTopBar, chatTopBarRailEntries } from './chat-top-bar'
-import { chatCardFaceDefsFor, createSlotRegistry } from './slot-registry'
+import { registryWithOfficialPlugins as withOfficialPlugins } from './official-plugin-slots.fixture'
+import { chatCardFaceDefsFor } from './slot-registry'
+import { SlotRegistryContext } from './slot-registry-context'
 
 /**
  * 对话卡右上角那一列：**三枚入口是同一个组件、同一个行为**。
@@ -29,7 +31,7 @@ import { chatCardFaceDefsFor, createSlotRegistry } from './slot-registry'
  * 这一档钉的是**行为**（点下去 store 变成什么样）与**形状**（三枚走同一件），
  * 不是源码文字。
  */
-const FACES = chatCardFaceDefsFor(createSlotRegistry(), zh)
+const FACES = chatCardFaceDefsFor(withOfficialPlugins(), zh)
 
 function entries(scope: ChatScope = { id: 'Aura', kind: 'agent' }) {
   return chatTopBarRailEntries({ edgeControls: {}, scope, faces: FACES })
@@ -178,7 +180,13 @@ describe('对话卡右上角那一列', () => {
  */
 describe('顶栏那一行横跨整卡', () => {
   function renderTopBar() {
-    return render(<ChatTopBar edgeControls={{}} scope={{ id: 'Aura', kind: 'agent' }} />)
+    // 屏上那三枚入口来自**插件声明**（档案／待放行／写脑待批），所以这一棵要坐在
+    // 「装好了官方插件」那一册 slot 上：`useMonitorFaceMetas` 从 context 读。
+    return render(
+      <SlotRegistryContext.Provider value={withOfficialPlugins()}>
+        <ChatTopBar edgeControls={{}} scope={{ id: 'Aura', kind: 'agent' }} />
+      </SlotRegistryContext.Provider>
+    )
   }
 
   it('那一行是**卡级**的：绝对定位跨满整卡（不在对话区那一列的流里）', () => {

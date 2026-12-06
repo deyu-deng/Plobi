@@ -513,3 +513,151 @@ def test_the_workspace_tab_pilot_plugin_in_the_repo_declares_a_usable_tab():
     # `plugin:plobi-hello` 省略入口 ⇒ 入口由 `PLUGIN_UI_SUBDIR` 下的 `index.html` 兜底，
     # 所以那个文件必须真的在，否则页签会开成一片空白。
     assert (plugin_dir / "ui" / "index.html").is_file(), "试点插件声明了界面，却没有 ui/index.html"
+
+
+def test_a_contribution_carries_the_i18n_keys_and_the_slot_own_notes(monkeypatch):
+    """插件把「这一格自己的说明」写在 ``plugin.yaml`` 里就得原样带到前端。
+
+    功能从宿主下沉成插件之后，``labelKey``／``descriptionKey``／``opens``／``badge``／
+    ``pipeline`` 这几样**只在插件这一侧**了：少带一个，界面上就是侧栏退回一句硬编码、
+    点那一格没反应、角标不亮、页签下面那行说明是空。
+    """
+    from plobi_cli import plugins
+
+    manifest = _manifest(
+        slots=[
+            {
+                "slot": "workspace/tabs/agenda",
+                "id": "agenda",
+                "position": "workspace",
+                "region": "tabs",
+                "view": "agenda",
+                "icon": "calendar",
+                "labelKey": "workbench.tabs.agenda",
+                "descriptionKey": "workbench.actions.agenda",
+                "opens": "agenda",
+                "pipeline": "statusbar",
+                "size": "sm",
+                "radius": "full",
+                "width": "fill",
+                "scope": "agent",
+                "keys": [" plugins.entries.agenda.hour ", ""],
+                "frame": {"kind": "card"},
+            }
+        ]
+    )
+    fake = types.SimpleNamespace(
+        _plugins={"my-thing": types.SimpleNamespace(manifest=manifest)},
+        _plugin_tool_names=set(),
+    )
+    monkeypatch.setattr(plugins, "get_plugin_manager", lambda: fake)
+
+    row = plugins.get_plugin_slot_contributions()[0]
+
+    assert row["labelKey"] == "workbench.tabs.agenda"
+    assert row["descriptionKey"] == "workbench.actions.agenda"
+    assert row["opens"] == "agenda"
+    assert row["pipeline"] == "statusbar"
+    # 尺寸／圆角意图原样过去，宿主那侧才翻得成真值。
+    assert (row["size"], row["radius"], row["width"], row["scope"]) == ("sm", "full", "fill", "agent")
+    # 抖掉两头的空格、空串丢掉——脏值不许往下走。
+    assert row["keys"] == ["plugins.entries.agenda.hour"]
+    assert row["frame"] == {"kind": "card"}
+    # 工作区那一族仍然照旧：合写位置拆开、view 给出来。
+    assert (row["position"], row["region"], row["view"]) == ("workspace", "tabs", "agenda")
+
+
+def test_a_dialog_card_contribution_keeps_its_badge(monkeypatch):
+    """对话卡右上角那一枚的角标是插件声明的（``badge``）——下沉之后这一格归插件，
+    角标也跟着归插件；漏带就是"待批有几条"的数不亮。"""
+    from plobi_cli import plugins
+
+    manifest = _manifest(
+        slots=[
+            {
+                "slot": "chat-card/top-right/mind-pending",
+                "id": "mind-pending",
+                "position": "chat-card",
+                "region": "top-right",
+                "view": "mind-pending",
+                "badge": "mind-pending",
+                "opens": "mind-pending",
+            }
+        ]
+    )
+    fake = types.SimpleNamespace(
+        _plugins={"my-thing": types.SimpleNamespace(manifest=manifest)},
+        _plugin_tool_names=set(),
+    )
+    monkeypatch.setattr(plugins, "get_plugin_manager", lambda: fake)
+
+    row = plugins.get_plugin_slot_contributions()[0]
+
+    assert row["badge"] == "mind-pending"
+    assert row["view"] == "mind-pending"
+
+
+def test_reloading_plugins_rescans_in_place(monkeypatch):
+    """启停开关按下后要**就地重扫**，不许要求重启进程。
+
+    重扫走 ``discover_and_load(force=True)``：先清空已加载的插件／钩子／工具名，再按
+    当前 ``config.yaml`` 的两个集合重扫一遍——刚启用的插件，它声明的 slots 与 toolsets
+    才会立刻出现在 ``/api/slots`` 与插件页上。
+    """
+    from plobi_cli import plugins
+
+    calls = []
+
+    class _Manager:
+        _plugins = {"a": object(), "b": object()}
+
+        def discover_and_load(self, force=False):
+            calls.append(force)
+
+    monkeypatch.setattr(plugins, "get_plugin_manager", lambda: _Manager())
+
+    out = plugins.reload_plugins()
+
+    assert calls == [True], "重扫必须是 force 那一趟（否则缓存把刚启用的插件挡在外面）"
+    assert out == {"ok": True, "loaded_before": 2, "loaded_after": 2}
+
+
+# ---------------------------------------------------------------------------
+# 五个官方预置插件：声明式插件也必须挂着 `register()`
+# ---------------------------------------------------------------------------
+
+OFFICIAL_DECLARATIVE_PLUGINS = (
+    "plobi-agenda",
+    "plobi-knowledge",
+    "plobi-diary",
+    "plobi-dossier",
+    "plobi-mind",
+)
+
+
+def test_the_official_plugins_declare_slots_and_expose_register():
+    """五个官方预置插件「只声明、不写工具」——但仍**必须**有一个 `register()`。
+
+    加载器把「模块里没有 `register()`」当成加载失败：`LoadedPlugin.enabled` 停在
+    False，而 `get_plugin_slot_contributions()` 只认 enabled 的插件。少了它，插件页
+    的开关明明打开了，侧栏那一枚与工作区页签却一格都不出现（静默失效）。这条用例
+    就是钉死这个坑：五个插件的包必须可导入、`register` 可调用、`slots` 非空。
+    """
+    import pathlib
+
+    from plobi_cli.plugins import get_plugin_manager
+
+    repo = pathlib.Path(__file__).resolve().parents[2]
+    manager = get_plugin_manager()
+
+    for name in OFFICIAL_DECLARATIVE_PLUGINS:
+        plugin_dir = repo / "plugins" / name
+        manifest = manager._parse_manifest(plugin_dir / "plugin.yaml", plugin_dir, "builtin", "")
+
+        assert manifest is not None, f"{name} 的 plugin.yaml 解析不出来"
+        assert manifest.slots, f"{name} 没声明任何 slot"
+
+        module = manager._load_directory_module(manifest)
+        assert callable(getattr(module, "register", None)), (
+            f"{name} 缺少 register()——加载器会把整份声明当成未启用，界面静默少一格"
+        )

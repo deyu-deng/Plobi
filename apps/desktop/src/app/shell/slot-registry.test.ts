@@ -14,6 +14,11 @@
  */
 import { describe, expect, it } from 'vitest'
 
+// 日程／知识库／日记／档案／Mind 12-03 起不再住在宿主的出厂声明里：它们由
+// `plugins` 下那几份 `plugin.yaml` 的 `slots:` 声明，经后端
+// `get_plugin_slot_contributions()` 收上来。屏上的样子＝声明 ＋ 插件贡献，所以
+// 这个文件里问「那一格在不在／是谁供的／关掉之后收不收」，一律用这一份注册表问。
+import { registryWithOfficialPlugins as withOfficialPlugins } from './official-plugin-slots.fixture'
 import {
   createSlotRegistry,
   DEFAULT_SLOT_DECLARATION,
@@ -21,6 +26,8 @@ import {
   settingsSectionsFor,
   type SlotContribution,
   type SlotDeclaration,
+  type SlotPosition,
+  type SlotRegion,
   workspaceTabDefsFor
 } from './slot-registry'
 
@@ -73,8 +80,10 @@ describe('slot 声明表', () => {
   })
 
   it('今天屏上那几段清单一条都不许漏', () => {
-    const idsOf = (position: string, region: string) =>
-      DEFAULT_SLOT_DECLARATION.filter(slot => slot.position === position && slot.region === region).map(slot => slot.id)
+    const registry = withOfficialPlugins()
+
+    const idsOf = (position: SlotPosition, region: SlotRegion) =>
+      registry.slotsFor(position, region).map(slot => slot.id)
 
     expect(idsOf('sidebar', 'top')).toEqual(expect.arrayContaining(SCREEN_SIDEBAR_TOP))
     expect(idsOf('sidebar', 'bottom')).toEqual(expect.arrayContaining(SCREEN_SIDEBAR_BOTTOM))
@@ -145,7 +154,7 @@ describe('声明表可以被用户整份替换', () => {
 
 describe('默认插件可以被用户关掉', () => {
   it('关掉之后那一格真的没有内容', () => {
-    const registry = createSlotRegistry({ removed: ['sidebar/top/diary'] })
+    const registry = withOfficialPlugins({ removed: ['sidebar/top/diary'] })
 
     expect(registry.contentFor('sidebar', 'top', 'diary')).toBeUndefined()
     // 别的格子不受影响
@@ -155,7 +164,7 @@ describe('默认插件可以被用户关掉', () => {
   })
 
   it('**关掉一处不影响另一处**：同一个短名在两块区域里各有一个（用户 11-25 22:2x：「两边都留着…允许插件往多个地方插入内容」）', () => {
-    const registry = createSlotRegistry({ removed: ['workspace/tabs/agenda'] })
+    const registry = withOfficialPlugins({ removed: ['workspace/tabs/agenda'] })
 
     // 关掉的是**工作区那个日程页签**
     expect(registry.contentFor('workspace', 'tabs', 'agenda')).toBeUndefined()
@@ -291,9 +300,10 @@ describe('插件填进来的东西', () => {
 
 describe('左栏分层（用户 12-03 起的口径）', () => {
   it('顶区那排＝全局的页（命令中心还在那儿；设置已经下到底栏最左）', () => {
-    const ids = DEFAULT_SLOT_DECLARATION.filter(
-      slot => slot.position === 'sidebar' && slot.region === 'top' && slot.kind === 'entry-row'
-    ).map(slot => slot.id)
+    const ids = withOfficialPlugins()
+      .slotsFor('sidebar', 'top')
+      .filter(slot => slot.kind === 'entry-row')
+      .map(slot => slot.id)
 
     expect(ids).toEqual(expect.arrayContaining(['knowledge', 'command-center', 'starmap']))
     expect(ids).not.toContain('system:settings')
@@ -314,9 +324,8 @@ describe('左栏分层（用户 12-03 起的口径）', () => {
   })
 
   it('底栏＝钉死三件 ＋ 官方预置插件（设置／网关／子代理 ＋ 日程／代理／定时任务）', () => {
-    const strip = DEFAULT_SLOT_DECLARATION.filter(
-      slot => slot.position === 'sidebar' && slot.region === 'bottom'
-    )
+    const registry = withOfficialPlugins()
+    const strip = registry.slotsFor('sidebar', 'bottom')
 
     const ids = strip.map(slot => slot.id)
 
@@ -332,12 +341,14 @@ describe('左栏分层（用户 12-03 起的口径）', () => {
     expect(strip.find(slot => slot.id === 'system:settings')?.order).toBe(5)
     expect(Math.min(...strip.map(slot => slot.order))).toBe(5)
     // 宿主自己那三格＝builtin；日程／代理／定时任务＝官方预置插件（默认装、可以关）。
-    expect(strip.filter(slot => slot.default?.providedBy === 'builtin').map(slot => slot.id).sort()).toEqual([
-      'agents',
-      'gateway-health',
-      'system:settings'
-    ])
-    expect(strip.find(slot => slot.id === 'agenda')?.default?.providedBy).toBe('plobi.official.agenda')
+    // 日程那一格的内容**来自插件**（不再有出厂声明），所以按 `contentFor` 问它是谁供的。
+    expect(
+      strip
+        .filter(slot => registry.contentFor('sidebar', 'bottom', slot.id)?.providedBy === 'builtin')
+        .map(slot => slot.id)
+        .sort()
+    ).toEqual(['agents', 'gateway-health', 'system:settings'])
+    expect(registry.contentFor('sidebar', 'bottom', 'agenda')?.providedBy).toBe('plobi.official.agenda')
     expect(strip.find(slot => slot.id === 'cron')?.default?.providedBy).toBe('plobi.official.cron')
     expect(strip.find(slot => slot.id === 'egress')?.default?.providedBy).toBe('plobi.official.proxy')
     expect(strip.find(slot => slot.id === 'agents')?.scope).toBe('agent')
@@ -363,12 +374,12 @@ describe('插件开关真的增删格子（乙方案）', () => {
   })
 
   it('停用 plobi-agenda ⇒ 左栏底栏那枚（状态栏项）与工作区那个页签都没有内容', () => {
-    const on = createSlotRegistry()
+    const on = withOfficialPlugins()
 
     expect(on.contentFor('sidebar', 'bottom', 'agenda')).toBeTruthy()
     expect(on.contentFor('workspace', 'tabs', 'agenda')).toBeTruthy()
 
-    const off = createSlotRegistry({ disabledPlugins: ['plobi-agenda'] })
+    const off = withOfficialPlugins({ disabledPlugins: ['plobi-agenda'] })
 
     expect(off.contentFor('sidebar', 'bottom', 'agenda')).toBeUndefined()
     expect(off.contentFor('workspace', 'tabs', 'agenda')).toBeUndefined()
@@ -381,7 +392,9 @@ describe('插件开关真的增删格子（乙方案）', () => {
 
   it('hub 里那一份名字（连字符／带目录）也认，效果一样', () => {
     for (const name of ['plobi-agenda', 'plugins/plobi-agenda', 'Plobi-Agenda']) {
-      expect(createSlotRegistry({ disabledPlugins: [name] }).contentFor('sidebar', 'bottom', 'agenda')).toBeUndefined()
+      expect(
+        withOfficialPlugins({ disabledPlugins: [name] }).contentFor('sidebar', 'bottom', 'agenda')
+      ).toBeUndefined()
     }
   })
 
@@ -392,6 +405,10 @@ describe('插件开关真的增删格子（乙方案）', () => {
       {
         slotId: 'workspace/tabs/agenda',
         id: 'workspace/tabs/agenda',
+        // 工作区页签那条声明走后端 `_is_workspace_tab_declaration`，会把这两项补齐；
+        // 出厂声明里已经没有 agenda 了，所以这里必须按真实形状给全。
+        position: 'workspace',
+        region: 'tabs',
         icon: 'calendar',
         label: '日程',
         providedBy: 'plobi.official.agenda',
@@ -421,11 +438,26 @@ describe('工作区页签的 view 承载（P1 承载层）', () => {
     // 的判定对它们永远走空分支，插件那套 `PluginFrame` 与它们无关。
     const defs = workspaceTabDefsFor(createSlotRegistry(), 'l2', {})
 
-    expect(defs.map(def => def.id)).toEqual(expect.arrayContaining(SCREEN_WORKSPACE))
+    // 日程那一格 12-03 起由官方插件声明（见下一条用例），宿主这儿只剩另外 5 个。
+    expect(defs.map(def => def.id)).toEqual(
+      expect.arrayContaining(SCREEN_WORKSPACE.filter(id => id !== 'agenda'))
+    )
+    expect(defs.map(def => def.id)).not.toContain('agenda')
 
     for (const def of defs) {
       expect(def.view, def.id).toBeUndefined()
     }
+  })
+
+  it('日程页签由官方插件声明，`view` 落在宿主内建的 `agenda` 上（内建组件渲染，不走 iframe）', () => {
+    // 用户 12-03 定的那条：日程**不**走 `plugin:` 那条 iframe 路，仍由宿主那套组件画，
+    // 插件只负责"这一格归我"。所以 `view` 必须是 `VIEW_RENDERERS` 里那个名字。
+    const defs = workspaceTabDefsFor(withOfficialPlugins(), 'l2', {})
+    const agenda = defs.find(def => def.id === 'agenda')
+
+    expect(agenda?.view).toBe('agenda')
+    expect(agenda?.view?.startsWith('plugin:')).toBe(false)
+    expect(agenda?.providedBy).toBe('plobi.official.agenda')
   })
 
   it('插件贡献的页签：icon／label／order 全来自声明，view 原样带到 WorkspaceTabDef 上', () => {

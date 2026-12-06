@@ -13,7 +13,8 @@ import {
 } from '@/store/layout'
 
 import { MonitorEntryButton } from './monitor-entry-button'
-import { chatCardFaceDefsFor, createSlotRegistry } from './slot-registry'
+import { registryWithOfficialPlugins as withOfficialPlugins } from './official-plugin-slots.fixture'
+import { chatCardFaceDefsFor } from './slot-registry'
 
 /**
  * 抬头右上角那三枚入口**共用的那一个组件**（用户 11-19 17:0x：
@@ -24,7 +25,7 @@ import { chatCardFaceDefsFor, createSlotRegistry } from './slot-registry'
  * **11-25 更新（裁定 239 第四刀）**：那一列从 **slot 声明表**派生 ⇒ 这里的「那一枚」
  * 是**声明表算出来的**，不是手抄的 id。
  */
-const FACES = chatCardFaceDefsFor(createSlotRegistry(), zh)
+const FACES = chatCardFaceDefsFor(withOfficialPlugins(), zh)
 
 function Entry({ id }: { id: string }) {
   const face = FACES.find(item => item.id === id)

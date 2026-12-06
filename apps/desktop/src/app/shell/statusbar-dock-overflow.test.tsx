@@ -3,6 +3,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { Codicon } from '@/components/ui/codicon'
 
+import { registryWithOfficialPlugins as withOfficialPlugins } from './official-plugin-slots.fixture'
+import { SlotRegistryContext } from './slot-registry-context'
 import { StatusbarControls, type StatusbarItem } from './statusbar-controls'
 
 /**
@@ -60,7 +62,13 @@ const PANEL_ITEM: StatusbarItem = {
 
 function openOverflow(items: readonly StatusbarItem[] = ITEMS) {
   // jsdom 量不到宽度 ⇒ 一枚都放不下，整批都进「⋯」，正好照出菜单里的样子。
-  render(<StatusbarControls dock inline items={items} />)
+  // 这一排的格子来自**底栏的 slot 声明**（日程／出口／定时任务都是官方插件供的），
+  // 所以要坐在「装好了官方插件」那一册上，否则量出来的行数少一味。
+  render(
+    <SlotRegistryContext.Provider value={withOfficialPlugins()}>
+      <StatusbarControls dock inline items={items} />
+    </SlotRegistryContext.Provider>
+  )
   const trigger = screen.getByRole('button', { name: '更多图标' })
 
   // Radix 的触发键要先认下这一次按下（pointerdown/mousedown），才会在 click 上开。

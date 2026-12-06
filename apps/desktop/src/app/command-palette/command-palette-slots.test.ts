@@ -13,9 +13,9 @@ import { describe, expect, it } from 'vitest'
 
 import { zh } from '@/i18n/zh'
 
+import { registryWithOfficialPlugins } from '../shell/official-plugin-slots.fixture'
 import { resolveSlotLabel } from '../shell/slot-labels'
 import {
-  createSlotRegistry,
   jumpTargetsFor,
   type SlotContribution,
   workspaceTabJumpTargetsFor
@@ -35,19 +35,21 @@ const PLUGIN_TARGET: SlotContribution = {
 }
 
 function targets(contributions: SlotContribution[] = [], removed: string[] = []) {
-  return jumpTargetsFor(createSlotRegistry({ contributions, removed }))
+  return jumpTargetsFor(registryWithOfficialPlugins({ contributions, removed }))
 }
 
 describe('命令面板「跳到某一处」：清单由声明表说了算', () => {
   it('出厂那几页都在，顺序照声明', () => {
+    // 知识库／日记／日程这三枚已经**搬进官方插件**（12-03），落点按 `order` 在各自的块里就位；
+    // 块与块之间沿用声明的书写次序 ⇒ 日程那两枚（底栏块）夹在「作品」与「知识库」之间。
     expect(targets().map(item => item.id)).toEqual([
       'skills',
       'messaging',
       'artifacts',
-      'knowledge',
-      'diary',
       'agenda',
       'cron',
+      'knowledge',
+      'diary',
       'command-center',
       // 宿主固定件改用 `system:` 前缀，避开与插件 id 撞名。
       'system:settings',
@@ -96,7 +98,7 @@ describe('命令面板「跳到某一处」：清单由声明表说了算', () =
   })
 
   it('**记忆图谱**：左栏上面那排有它（用户 11-27 22:5x 拍板），这一列里也有它', () => {
-    const registry = createSlotRegistry()
+    const registry = registryWithOfficialPlugins()
     const starmap = registry.contentFor('sidebar', 'top', 'starmap')
 
     expect(starmap, '记忆图谱不在左栏上面那排').toBeTruthy()
@@ -137,7 +139,7 @@ function pluginTab(plugin: string, over: Partial<SlotContribution> = {}): SlotCo
 }
 
 function tabTargets(contributions: SlotContribution[] = [], disabledPlugins: string[] = []) {
-  return workspaceTabJumpTargetsFor(createSlotRegistry({ contributions, disabledPlugins }))
+  return workspaceTabJumpTargetsFor(registryWithOfficialPlugins({ contributions, disabledPlugins }))
 }
 
 describe('命令面板「切到某一格页签」：清单同样由声明表说了算', () => {

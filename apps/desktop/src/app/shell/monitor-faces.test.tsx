@@ -7,7 +7,9 @@ import { $mindPending } from '@/store/mind-pending'
 import { $pendingInbox, type PendingInboxItem } from '@/store/pending-inbox'
 
 import { type MonitorFaceMeta, useMonitorFaceMetas } from './monitor-faces'
-import { chatCardFaceDefsFor, createSlotRegistry, type SlotContribution } from './slot-registry'
+import { registryWithOfficialPlugins as withOfficialPlugins } from './official-plugin-slots.fixture'
+import { chatCardFaceDefsFor, type SlotContribution } from './slot-registry'
+import { SlotRegistryContext } from './slot-registry-context'
 
 /**
  * 对话卡右上角那一列：**从 slot 声明表派生**（裁定 239 第四刀）。
@@ -33,7 +35,7 @@ const PLUGIN_FACE: SlotContribution = {
 }
 
 function facesOf(contributions: SlotContribution[] = [], removed: string[] = []): MonitorFaceMeta[] {
-  return chatCardFaceDefsFor(createSlotRegistry({ contributions, removed }), zh)
+  return chatCardFaceDefsFor(withOfficialPlugins({ contributions, removed }), zh)
 }
 
 /** 收件箱里的一件（票）。 */
@@ -60,6 +62,15 @@ function ticket(id: string, goal: string): PendingInboxItem {
 }
 
 function FaceList() {
+  // 这一档看的是**屏上那一册**：官方插件声明出来的三枚在不在、角标数对不对。
+  return (
+    <SlotRegistryContext.Provider value={withOfficialPlugins()}>
+      <FaceListInner />
+    </SlotRegistryContext.Provider>
+  )
+}
+
+function FaceListInner() {
   const faces = useMonitorFaceMetas()
 
   return <div data-testid="faces">{JSON.stringify(faces)}</div>

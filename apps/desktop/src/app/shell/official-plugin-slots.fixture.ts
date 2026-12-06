@@ -1,0 +1,128 @@
+/**
+ * 五枚官方预置插件**声明的那几格**（测试用样本）。
+ *
+ * 12-03 定的那一刀：日程／知识库／日记／档案／Mind 从宿主硬编码下沉成官方插件，
+ * 界面上的页签与卡片改由 `plugin.yaml` 的 `slots:` 说了算。所以宿主的出厂声明里
+ * **不再有**这五格——屏上还看得见它们，靠的就是这份贡献往下走。
+ *
+ * 这份样本照 `plugins` 下那五份 `plugin.yaml` 抄，字段与后端
+ * `get_plugin_slot_contributions()` 发出来的那一份对齐（后端那一侧由 pytest 钉住，
+ * 见 `tests/plobi_cli/test_plugin_slot_contributions.py`）。前端测试用它，才能问出
+ * 一句话：**插件声明之后，宿主是不是真的把那一格渲染出来、关掉之后是不是真的收起。**
+ */
+
+import { createSlotRegistry, type RawSlotContribution, type SlotRegistryOptions } from './slot-registry'
+
+/**
+ * 装好五枚官方预置插件之后的注册表。
+ *
+ * 屏上的样子 = 宿主出厂声明 **＋** 插件贡献。五格下沉之后，问「那一格在不在／是谁供的／
+ * 关掉插件之后收不收」，都必须拿这一份问；只问出厂声明就等于把它们当宿主的了。
+ */
+export const registryWithOfficialPlugins = (options: SlotRegistryOptions = {}) =>
+  createSlotRegistry({
+    ...options,
+    // 调用方自带的贡献是"在这五格之外再加一格"（例如某条用例自己开一个页签），
+    // 所以是**追加**，不是覆盖。
+    contributions: [...OFFICIAL_PLUGIN_SLOT_CONTRIBUTIONS, ...(options.contributions ?? [])]
+  })
+
+export const OFFICIAL_PLUGIN_SLOT_CONTRIBUTIONS: readonly RawSlotContribution[] = [
+  // 知识库：侧栏顶区那一枚（原先住在宿主的出厂声明里）
+  {
+    slotId: 'sidebar/top/knowledge',
+    id: 'knowledge',
+    position: 'sidebar',
+    region: 'top',
+    kind: 'entry-row',
+    order: 40,
+    shape: { icon: true, label: true },
+    icon: 'book',
+    labelKey: 'sidebar.nav.knowledge',
+    route: '/knowledge',
+    opens: 'knowledge',
+    action: 'nav.knowledge',
+    providedBy: 'plobi.official.knowledge'
+  },
+  // 日记：侧栏顶区那一枚
+  {
+    slotId: 'sidebar/top/diary',
+    id: 'diary',
+    position: 'sidebar',
+    region: 'top',
+    kind: 'entry-row',
+    order: 50,
+    shape: { icon: true, label: true },
+    icon: 'edit',
+    labelKey: 'sidebar.nav.diary',
+    route: '/diary',
+    opens: 'diary',
+    action: 'nav.diary',
+    providedBy: 'plobi.official.diary'
+  },
+  // 日程：底栏那一枚状态卡
+  {
+    slotId: 'sidebar/bottom/agenda',
+    id: 'agenda',
+    position: 'sidebar',
+    region: 'bottom',
+    kind: 'status-item',
+    order: 40,
+    shape: { icon: true, label: false },
+    icon: 'calendar',
+    labelKey: 'sidebar.nav.agenda',
+    route: '/agenda',
+    pipeline: 'statusbar',
+    opens: 'overlay',
+    providedBy: 'plobi.official.agenda'
+  },
+  // 日程：工作区那一个页签（`view: agenda` 落在宿主的 VIEW_RENDERERS 上，内建组件渲染）
+  {
+    slotId: 'workspace/tabs/agenda',
+    id: 'agenda',
+    position: 'workspace',
+    region: 'tabs',
+    kind: 'entry-row',
+    order: 20,
+    shape: { icon: true, label: true },
+    icon: 'calendar',
+    labelKey: 'workbench.tabs.agenda',
+    view: 'agenda',
+    opens: 'agenda',
+    shells: ['l1', 'l2'],
+    descriptionKey: 'workbench.actions.agenda',
+    providedBy: 'plobi.official.agenda'
+  },
+  // 档案：对话卡右上角那一枚（只在首席的壳里）
+  {
+    slotId: 'chat-card/top-right/dossier',
+    id: 'dossier',
+    position: 'chat-card',
+    region: 'top-right',
+    kind: 'entry-row',
+    order: 10,
+    shape: { icon: true, label: false },
+    icon: 'book',
+    labelKey: 'surface.agentDossier',
+    view: 'dossier',
+    opens: 'dossier',
+    shells: ['l2'],
+    providedBy: 'plobi.official.dossier'
+  },
+  // Mind：待批那一枚（角标＝还批得动的条数）
+  {
+    slotId: 'chat-card/top-right/mind-pending',
+    id: 'mind-pending',
+    position: 'chat-card',
+    region: 'top-right',
+    kind: 'entry-row',
+    order: 30,
+    shape: { icon: true, label: false },
+    icon: 'checklist',
+    labelKey: 'mindPending.title',
+    view: 'mind-pending',
+    opens: 'mind-pending',
+    badge: 'mind-pending',
+    providedBy: 'plobi.official.mind'
+  }
+]
