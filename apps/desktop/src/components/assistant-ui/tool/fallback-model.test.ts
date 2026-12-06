@@ -303,21 +303,21 @@ describe('buildToolView title actions', () => {
       ''
     )
 
-    expect(view.title).toBe('Read package.json conductor-5')
+    expect(view.title).toBe('Read package.json L1-5')
   })
 
   it('uses inherited backend context for live read_file rows', () => {
     const view = buildToolView(
       part({
-        args: { context: 'package.json conductor-5', path: './package.json' },
+        args: { context: 'package.json L1-5', path: './package.json' },
         result: undefined,
         toolName: 'read_file'
       }),
       ''
     )
 
-    expect(view.title).toBe('Reading package.json conductor-5')
-    expect(view.titleAction).toEqual({ prefix: '', text: 'Reading', suffix: ' package.json conductor-5' })
+    expect(view.title).toBe('Reading package.json L1-5')
+    expect(view.titleAction).toEqual({ prefix: '', text: 'Reading', suffix: ' package.json L1-5' })
   })
 
   it('uses returned line numbers for negative-offset read_file rows', () => {
