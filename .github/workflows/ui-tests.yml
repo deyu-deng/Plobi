@@ -1,0 +1,82 @@
+# Runs the whole frontend vitest suite on every push and PR.
+#
+# Why this exists: before 2026-12-06 the only thing CI knew about the frontend
+# at runtime was `test:arch` — a single structural guard. 352 test files and
+# ~3.2k cases ran on developers' laptops and nowhere else, so a PR could break
+# the renderer, get a green check, and surface the breakage at package time.
+# (The static half of this — tsc + eslint — is in lint.yml.)
+#
+# Why it compares against a baseline instead of just asserting exit 0: the
+# suite used to carry 19~20 real failures. A gate that starts red gets ignored,
+# so the failing set is pinned in ci/known-ui-test-failures.yml and only NEW
+# failing files fail the job. That baseline is currently empty — the debt was
+# paid, so this runs as a hard gate — but the mechanism stays, because the next
+# flaky jsdom file should not be a reason to disable the job.
+
+name: UI tests
+
+on:
+  push:
+    branches: [main, master, windows]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  vitest:
+    name: Frontend vitest (full suite)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@0a44ba7841725637a19e28fa30b79a866c81b0a6  # v4.0.4
+        with:
+          node-version: "20"
+          cache: "npm"
+
+      - name: Install workspace deps
+        run: npm ci
+
+      # `npm run test:ui` is the same entry point developers use (vitest run
+      # --environment jsdom --maxWorkers=4), so CI cannot drift from local.
+      # The JSON reporter is what the comparison step reads; the default one is
+      # kept so a human scrolling the log still sees the usual output.
+      #
+      # The exit code is captured instead of aborting the step: a failing suite
+      # is expected here, and killing the job at this point would skip the
+      # comparison and report "npm failed" instead of "these 2 files fail".
+      - name: Run full vitest suite
+        working-directory: apps/desktop
+        run: |
+          set +e
+          npm run test:ui -- \
+            --reporter=default \
+            --reporter=json \
+            --outputFile.json="$GITHUB_WORKSPACE/ui-tests.json"
+          rc=$?
+          echo "vitest exit code: $rc"
+          echo "$rc" > /tmp/vitest.rc
+          exit 0
+
+      - name: Install PyYAML
+        run: python3 -m pip install --quiet --disable-pip-version-check pyyaml==6.0.3
+
+      - name: Compare against known-failure baseline
+        run: |
+          python3 ci/compare_ui_known_failures.py \
+            --report ui-tests.json \
+            --baseline ci/known-ui-test-failures.yml \
+            --rc-file /tmp/vitest.rc
+
+      - name: Upload vitest report
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v7.0.1
+        with:
+          name: vitest-report
+          path: ui-tests.json
+          if-no-files-found: warn
+          retention-days: 7

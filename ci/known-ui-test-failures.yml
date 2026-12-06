@@ -1,0 +1,17 @@
+# Known-failure baseline for the UI tests workflow (see
+# .github/workflows/ui-tests.yml — "Compare against known-failure baseline").
+#
+# Red means a NEW failing file appeared, or the suite did not complete.
+# Entries are per-file {file, note}. Failing *counts* are deliberately not
+# tracked: they drift between runs on an unchanged tree (19~20 with
+# --maxWorkers=4), and a gate that fires on drift gets muted. See the header of
+# ci/compare_ui_known_failures.py for the long version.
+#
+# This baseline is empty on purpose. Measured on 91975d27 (2026-12-06,
+# apps/desktop, --environment jsdom --maxWorkers=4): 352 files, 3172 tests,
+# 0 failures. The 19~20 failures that used to show up there were real and were
+# fixed in 0c104f8d / 9d19e083 / 76bcd9a7 / 0fd43478 (busy-flag leakage
+# between cases, a UTC-vs-local date key, a fallback-model assertion that had
+# drifted from the implementation). Nothing is being swept under this file —
+# which means the full suite can run as a hard gate.
+known_failures: []
