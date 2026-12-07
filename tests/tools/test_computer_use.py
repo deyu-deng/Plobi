@@ -1230,11 +1230,20 @@ class TestLazyMcpInstall:
     """
 
     def test_feature_registered_in_allowlist(self):
+        """Lazy install must pull the exact pins pyproject already declares.
+
+        手抄一份版本号在这里就会漂（曾经写成 mcp==1.26.0 而 pyproject 早已
+        1.30.0），所以这条从 pyproject 的 [computer-use] extra 取权威值。
+        """
+        import tomllib
+        from pathlib import Path
         from tools import lazy_deps
-        assert lazy_deps.feature_specs("tool.computer_use") == (
-            "mcp==1.26.0",
-            "starlette==1.0.1",
-        )
+
+        repo = Path(__file__).resolve().parents[2]
+        with open(repo / "pyproject.toml", "rb") as fh:
+            extra = tomllib.load(fh)["project"]["optional-dependencies"]["computer-use"]
+        pins = tuple(dep for dep in extra if dep.split("==")[0] in ("mcp", "starlette"))
+        assert lazy_deps.feature_specs("tool.computer_use") == pins
 
     def test_start_lazy_installs_mcp(self):
         from tools.computer_use import cua_backend

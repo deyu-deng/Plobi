@@ -96,7 +96,7 @@ def env(monkeypatch, tmp_path, CH):
     monkeypatch.setattr(CH, "_roster", lambda: _Registry(["l1", "agenda"]))
     wake_calls: list[dict] = []
 
-    def fake_wake(entry, session_id, *, sender, ticket_id=""):
+    def fake_wake(entry, session_id, *, sender, ticket_id="", expect_answer=False):
         wake_calls.append({
             "entry": entry.name, "session_id": session_id,
             "sender": sender, "ticket_id": ticket_id,
@@ -220,9 +220,12 @@ def test_two_mouths_stay_flat(CH):
 
 def test_ask_opens_and_closes_ticket(CH, env, monkeypatch):
     """ask 也是一跳：开票、等回答、自动落 ready 与终态。"""
+    # 12-03 起 ask = 投递 + 叫醒 + 盯地板之后的第一条回答（不再起 handle_agent_ask
+    # 子进程），所以这里把「对方那一屏写出了什么」直接喂给 _wait_for_answer。
+    monkeypatch.setattr(CH.AA, "_session_max_message_id", lambda session_id: 0)
     monkeypatch.setattr(
-        CH.AA, "handle_agent_ask",
-        lambda args, **kw: json.dumps({"ok": True, "answer": "下午三点可以"}),
+        CH.AA, "_session_answer",
+        lambda entry, session_id, since_id=0: ("下午三点可以", 42),
     )
     out = json.loads(CH.handle_ask({"to": "agenda", "parts": [{"text": "几点合适？"}]}))
     assert out["ok"] is True and out["answer"] == "下午三点可以"

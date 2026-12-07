@@ -93,11 +93,11 @@ class TestBuildToolPreview:
     def test_read_file_preview(self):
         result = build_tool_preview("read_file", {"path": "/tmp/test.py", "offset": 1})
         assert result is not None
-        assert result == "test.py conductor"
+        assert result == "test.py L1"
 
     def test_read_file_preview_includes_requested_line_range(self):
         result = build_tool_preview("read_file", {"path": "./package.json", "offset": 1, "limit": 5})
-        assert result == "package.json conductor-5"
+        assert result == "package.json L1-5"
 
     def test_browser_type_preview_redacts_api_key(self):
         secret = "sk-proj-ABCD1234567890EFGH"

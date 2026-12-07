@@ -139,7 +139,17 @@ def test_the_dispatch_reports_what_the_virtuoso_can_do(roles_home, monkeypatch):
 
     monkeypatch.setattr(dt, "delegate_task", fake_delegate_task)
 
-    out = json.loads(dt.delegate_virtuoso(role="software", goal="跑一遍构建脚本"))
+    # 12-03 起名手必须由会话内的 agent 发起：裸调用会先被「需要父 Agent 上下文」
+    # 挡下来（免得那句 delegate_task requires a parent agent 把人带沟里）。
+    class _FakeParent:
+        session_id = "sess-capabilities"
+        _delegate_depth = 0
+
+    out = json.loads(
+        dt.delegate_virtuoso(
+            role="software", goal="跑一遍构建脚本", parent_agent=_FakeParent()
+        )
+    )
 
     note = out["virtuoso_capabilities"]
     assert note["role"] == "software"

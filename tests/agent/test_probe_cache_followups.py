@@ -18,11 +18,17 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 @pytest.fixture(autouse=True)
 def _clear_probe_cache():
-    """Module-level caches must not leak between tests."""
+    """Module-level caches must not leak between tests.
+
+    ``_probe_reachable`` 是 detect_local_server_type 的 TCP 预检：CI/本机
+    那个端口上什么都没有，真去 connect 必然 False，于是整条 waterfall 被短路、
+    一行 HTTP 都不发。测试关心的是 waterfall 与缓存本身，所以预检一律放行。
+    """
     from agent import model_metadata
     model_metadata._LOCAL_CTX_PROBE_CACHE.clear()
     model_metadata._endpoint_probe_path_cache.clear()
-    yield
+    with patch.object(model_metadata, "_probe_reachable", return_value=True):
+        yield
     model_metadata._LOCAL_CTX_PROBE_CACHE.clear()
     model_metadata._endpoint_probe_path_cache.clear()
 
@@ -57,9 +63,16 @@ class TestOllamaApiShowCaching:
         assert first == second == 131072
         assert client.post.call_count == 1  # second call served from cache
 
-    def test_failure_never_memoized(self):
-        """A down server must be re-probed on the next call (startup race)."""
+    def test_failure_memoized_until_ttl_lapses(self):
+        """A down server is memoized too — but only for the 30s TTL.
+
+        2026-12 起口径改成「失败也进缓存」：一次 build 会连着问好几次，
+        慢探测路径上光重复本身就能把初始化预算烧穿。代价是服务器刚起来时
+        最多要等一个 TTL，所以 TTL 必须短且过期后真的重探（下一条测试钉）。
+        """
+        from agent import model_metadata
         from agent.model_metadata import _query_ollama_api_show
+        import time as _time
 
         bad = MagicMock()
         bad.status_code = 404
@@ -68,7 +81,16 @@ class TestOllamaApiShowCaching:
             assert _query_ollama_api_show("llama3", "http://127.0.0.1:11434") is None
             assert _query_ollama_api_show("llama3", "http://127.0.0.1:11434") is None
 
-        assert client.post.call_count == 2  # None was NOT cached
+        assert client.post.call_count == 1  # None was cached inside the TTL
+
+        # Age the entry past the TTL: the next call must hit the wire again.
+        ((key, (val, _ts)),) = list(model_metadata._LOCAL_CTX_PROBE_CACHE.items())
+        model_metadata._LOCAL_CTX_PROBE_CACHE[key] = (
+            val, _time.monotonic() - model_metadata._LOCAL_CTX_PROBE_TTL_SECONDS - 1,
+        )
+        with patch("httpx.Client", return_value=client):
+            assert _query_ollama_api_show("llama3", "http://127.0.0.1:11434") is None
+        assert client.post.call_count == 2
 
     def test_ttl_expiry_reprobes(self):
         """After the 30s TTL lapses, the next call must hit the network again."""

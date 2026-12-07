@@ -110,7 +110,7 @@ def env(monkeypatch, tmp_path, CH):
 
     wake_calls: list[dict] = []
 
-    def fake_wake(entry, session_id, *, sender, ticket_id=""):
+    def fake_wake(entry, session_id, *, sender, ticket_id="", expect_answer=False):
         wake_calls.append({"entry": entry.name, "ticket_id": ticket_id})
         return True, "ok"
 
@@ -118,11 +118,14 @@ def env(monkeypatch, tmp_path, CH):
     monkeypatch.setattr(CH, "_trace", lambda record: None)
     ask_calls: list[dict] = []
 
-    def fake_ask(args, **kwargs):
-        ask_calls.append(dict(args))
-        return json.dumps({"ok": True, "answer": "排好了"})
+    # 12-03 起 ask 不再另起 handle_agent_ask 子进程：叫醒对方那一屏，然后盯着
+    # 地板之后的第一条回答（AA._session_answer）。所以这里钉的是「问了一次」。
+    def fake_session_answer(entry, session_id, since_id=0):
+        ask_calls.append({"entry": entry.name, "since_id": since_id})
+        return "排好了", 101
 
-    monkeypatch.setattr(CH.AA, "handle_agent_ask", fake_ask)
+    monkeypatch.setattr(CH.AA, "_session_max_message_id", lambda session_id: 0)
+    monkeypatch.setattr(CH.AA, "_session_answer", fake_session_answer)
     return {
         "db": db, "wake": wake_calls, "ask": ask_calls,
         "registry": registry, "tmp": tmp_path,

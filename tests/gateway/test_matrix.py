@@ -5455,7 +5455,12 @@ class TestMatrixInstallRoutesThroughLazyDeps:
         calls, out = self._drive(monkeypatch, ensure_impl=_boom)
         assert calls == [("platform.matrix", False)]
         # The pinned aiohttp floor survives into the message, read from LAZY_DEPS.
-        assert "aiohttp==3.14.1" in out, out
+        # 版本号不手抄：aiohttp 的 CVE 底线会随安全更新上抬（3.14.1 → 3.14.4），
+        # 这条要钉的是「消息里带的是真源那一份 pin」，不是某个具体号。
+        aiohttp_pin = next(
+            p for p in matrix_pins if p.split("==")[0].strip() == "aiohttp"
+        )
+        assert aiohttp_pin in out, out
         # The old unpinned remediation list is gone.
         assert "asyncpg aiosqlite Markdown aiohttp-socks" not in out
         assert "pip install 'mautrix[encryption]' asyncpg" not in out

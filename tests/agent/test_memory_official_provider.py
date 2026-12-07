@@ -37,6 +37,23 @@ from plugins.memory import load_memory_provider
 
 REPO = Path(__file__).resolve().parents[2]
 DESKTOP_CONSTANTS = REPO / "apps" / "desktop" / "src" / "app" / "settings" / "constants.ts"
+DESKTOP_SLOT_REGISTRY = REPO / "apps" / "desktop" / "src" / "app" / "shell" / "slot-registry.ts"
+
+
+def _memory_surface_keys() -> list[str]:
+    """settings 的 memory 槽位到底挂了哪些 `memory.*` 键。
+
+    2026-12 之后这份键清单从 `constants.ts` 搬进了 shell 槽位注册表（`id: 'memory'`
+    那个槽位），桌面只声明这一份；常量文件里再抄一遍就是死代码。
+    """
+    text = io.open(DESKTOP_SLOT_REGISTRY, encoding="utf-8").read()
+    at = text.index("id: 'memory',")
+    block = text[at:text.index("providedBy: 'builtin'", at)]
+    keys: list[str] = []
+    for key in re.findall(r"'(memory\.[a-z_.]+)'", block):
+        if key not in keys:
+            keys.append(key)
+    return keys
 
 
 def _fake_brain(tmp_path, *, with_agents_md=True):
@@ -132,8 +149,13 @@ def test_desktop_dropdown_does_not_offer_the_official_provider():
     text = io.open(DESKTOP_CONSTANTS, encoding="utf-8").read()
     assert "'memory.provider':" not in text, "桌面又留了一份手抄的外脑清单"
 
-    at = text.index("titleKey: 'settings.groups.memory.mind'")
-    assert "memory.mind_enabled" in text[at:at + 400], "Mind 组里没有那个常驻开关"
+    # 键清单只有槽位注册表那一份；Mind 组第一个键必须是那个常驻开关，
+    # 而不是十选一里的一个可选项。
+    registry = io.open(DESKTOP_SLOT_REGISTRY, encoding="utf-8").read()
+    at = registry.index("titleKey: 'settings.groups.memory.mind'")
+    mind_group = registry[at:at + 400]
+    assert "memory.mind_enabled" in mind_group, "Mind 组里没有那个常驻开关"
+    assert _memory_surface_keys().count("memory.mind_enabled") == 1, "Mind 开关重复出现在多处"
 
 
 def test_desktop_memory_surface_only_exposes_keys_the_backend_reads():
@@ -147,12 +169,9 @@ def test_desktop_memory_surface_only_exposes_keys_the_backend_reads():
     """
     from tools.memory_tool import _MEMORY_LIMIT_KEYS
 
-    text = io.open(DESKTOP_CONSTANTS, encoding="utf-8").read()
-    # `WP-MEMORY-LAYERS` 之后那一节的 `keys` 由 `MEMORY_GROUPS` 拼出来（两处各写一遍
-    # 必然漂），所以真实的键清单在 `const MEMORY_GROUPS` 那一段里，不在这里。
-    at = text.index("const MEMORY_GROUPS")
-    block = text[at:text.index("export const SECTIONS")]
-    exposed = re.findall(r"'(memory\.[a-z_.]+)'", block)
+    # `WP-MEMORY-LAYERS` 之后那一节的 `keys` 由 memory 槽位拼出来（两处各写一遍
+    # 必然漂），所以真实的键清单在槽位注册表里，常量文件里没有。
+    exposed = _memory_surface_keys()
     assert len(exposed) >= 8, f"那一格只剩 {exposed}，整条分层没面可设"
 
     honoured = {"memory." + v for v in _MEMORY_LIMIT_KEYS.values()} | {

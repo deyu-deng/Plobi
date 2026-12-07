@@ -14,6 +14,7 @@
 from __future__ import annotations
 
 import importlib.util
+import os
 import sys
 from pathlib import Path
 
@@ -52,12 +53,16 @@ def _install_venv(home: Path) -> Path:
     return exe
 
 
-def test_a_python_host_keeps_the_interpreter_bound_invocation(PB, monkeypatch):
-    monkeypatch.setattr(sys, "executable", r"C:\Python311\python.exe", raising=False)
+def test_a_python_host_keeps_the_interpreter_bound_invocation(PB, monkeypatch, tmp_path):
+    # 判定用的是 os.path.basename(sys.executable)：原先硬编 `C:\Python311\python.exe`，
+    # 在 POSIX 上 basename 拿到的是整串带反斜杠的路径 ⇒ 正则不中，误判成 GUI 壳。
+    # 换成当前平台拼出的解释器路径，验的仍是「宿主是解释器 ⇒ 保住解释器绑定调用」。
+    host = str(tmp_path / ("python.exe" if os.name == "nt" else "python3.12"))
+    monkeypatch.setattr(sys, "executable", host, raising=False)
     monkeypatch.setattr(sys, "frozen", False, raising=False)
 
     assert PB._host_is_python_interpreter() is True
-    assert PB.module_plobi_argv() == [r"C:\Python311\python.exe", "-m", "plobi_cli.main"]
+    assert PB.module_plobi_argv() == [host, "-m", "plobi_cli.main"]
 
 
 def test_a_gui_host_falls_back_to_the_installed_venv(PB, gui_host, monkeypatch, tmp_path):

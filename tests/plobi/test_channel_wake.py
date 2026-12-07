@@ -105,7 +105,9 @@ def test_the_woken_turn_resumes_the_delivered_session(WK, spawn):
     argv = spawn[0]["argv"]
     assert argv[argv.index("--resume") + 1] == "sess-42", "叫醒的那一轮必须续在刚投递的那一屏"
     assert spawn[0]["env"]["PLOBI_WAKE"] == "1"
-    assert spawn[0]["env"]["PLOBI_ASKED_BY"] == "say:指挥"
+    # sender 原样透传（谁叫的写谁），不再把 L1 翻译成「指挥」——中文别名只在
+    # 给模型看的提示词里出现，环境变量里留的是能对上号的身份串。
+    assert spawn[0]["env"]["PLOBI_ASKED_BY"] == "say:L1"
 
 
 def test_a_second_wake_is_skipped_while_the_first_is_alive(WK, spawn, tmp_path):
