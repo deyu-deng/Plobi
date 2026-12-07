@@ -31,9 +31,15 @@ _UA = "Plobi/1.0 (+naming)"
 # 只翻一个短名，不写文章：8 秒够一次翻译端点往返，超时就让用户手填。
 DEFAULT_TIMEOUT = 8
 
-# 英文名 = 1~4 个词，每词首字母大写；只许字母数字与单空格。
-_MAX_WORDS = 4
-_MAX_LEN = 48
+# 英文名 = 1~N 个词，每词首字母大写；只许字母数字与单空格。
+#
+# 2026-12-07（用户反馈「自动翻译有字数上限，某门课程没翻译完全」）：这里原来是
+# 4 词 / 48 字符，中文名一长（课程全称、带册次版本号那种）翻出来就被切到前 4 个
+# 词，剩下的词无声丢弃，看上去就是「只翻了半截」。上限保留，但只当兜底——理由
+# 只有一个：英文名会被规范化成 ``agent_id`` 并落成磁盘目录名，文件系统单个名字
+# 受 255 字节限制。10 词 / 100 字符这个量级正常名字碰不到，真碰上也会留日志。
+_MAX_WORDS = 10
+_MAX_LEN = 100
 
 
 def _strip_noise(text: str) -> str:
@@ -281,7 +287,7 @@ _SYSTEM_PROMPT = (
     "You turn a person's product/agent name into a short English name.\n"
     "Rules:\n"
     "- Output ONLY the English name, no quotes, no explanation, no punctuation.\n"
-    "- Title Case, 1 to 3 words, each word at most 12 characters.\n"
+    "- Title Case. Keep every meaningful part of the name: 1 to 8 words, each word at most 16 characters.\n"
     "- It must be a meaningful English rendering, not pinyin, not a placeholder.\n"
     "- If the input is already English, return it in Title Case.\n"
     "- Example input: 普洛比 → output: Plobi\n"
@@ -323,7 +329,9 @@ def translate_llm(text: str, *, timeout: Optional[float] = None) -> str:
                 {"role": "user", "content": text},
             ],
             temperature=0.2,
-            max_tokens=32,
+            # 32 太窄：名字一长，模型还没写完就被 max_tokens 掐断，回包只剩半截
+            # 英文名（同样是「没翻译完全」的一种）。名字再长也就一两行，给它 96。
+            max_tokens=96,
             timeout=timeout or DEFAULT_TIMEOUT,
             extra_body=get_auxiliary_extra_body() or None,
         )
@@ -400,11 +408,18 @@ def clean_english_name(value: str) -> str:
 
     # 非 ASCII 一律不认：英文名框里必须真的是英文，否则门牌又会退化成哈希。
     s = re.sub(r"[^A-Za-z0-9 ]+", " ", s)
-    words = [w for w in s.split(" ") if w][:_MAX_WORDS]
+    words = [w for w in s.split(" ") if w]
     if not words:
         return ""
 
-    out = " ".join(w[:1].upper() + w[1:] for w in words)
+    kept = words[:_MAX_WORDS]
+    out = " ".join(w[:1].upper() + w[1:] for w in kept)
+
+    if len(kept) != len(words) or len(out) > _MAX_LEN:
+        # 只有极端长的名字才会到这里。限制的正当理由只有「名字要当磁盘目录名」，
+        # 但「翻了却少了几个词」不能是无声的故障，留一条日志好排查。
+        logger.info("naming: english name trimmed: %r -> %r", s, out[:_MAX_LEN])
+
     return out[:_MAX_LEN].strip()
 
 

@@ -156,3 +156,44 @@ def test_every_engine_failing_yields_empty_string(monkeypatch):
 def test_glossary_is_gone():
     assert not hasattr(naming, "glossary_english_name")
     assert not hasattr(naming, "_GLOSSARY")
+
+
+# 用户 2026-12-07：「自动翻译有字数限制，某门课程没翻译完全。」
+#
+# 真正砍字数的就是 clean_english_name 里那两个常量（4 词 / 48 字符），不是哪条机翻
+# 通道的接口额度。原来一个带副标题的课程全名，翻出来只剩前 4 个词，后半截无声消失，
+# 看上去就是「只翻了一半」。下面钉住新的行为：正常长度整句保留；极端长名仍然收在
+# 边界内，但必须留痕（日志），不许再一声不响地丢字。
+def test_long_course_name_is_kept_whole():
+    name = "Advanced Thermal Management Laboratory Handbook Series"
+
+    assert naming.clean_english_name(name) == name
+
+
+def test_word_and_length_limits_still_hold_at_the_extreme():
+    twelve_words = "One Two Three Four Five Six Seven Eight Nine Ten Eleven Twelve"
+
+    cleaned = naming.clean_english_name(twelve_words)
+
+    assert cleaned.split(" ") == [
+        "One",
+        "Two",
+        "Three",
+        "Four",
+        "Five",
+        "Six",
+        "Seven",
+        "Eight",
+        "Nine",
+        "Ten",
+    ]
+    assert len(cleaned) <= naming._MAX_LEN
+
+
+def test_trimming_is_logged_not_silent(caplog):
+    long_line = " ".join(f"Word{i}" for i in range(20))
+
+    with caplog.at_level("INFO", logger="plobi.agents.naming"):
+        naming.clean_english_name(long_line)
+
+    assert any("trimmed" in record.getMessage() for record in caplog.records)
