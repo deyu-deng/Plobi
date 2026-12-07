@@ -939,7 +939,7 @@ if (aumid) {
 app.setAboutPanelOptions({
   applicationName: APP_NAME,
   applicationVersion: resolvePlobiVersion(),
-  copyright: 'Copyright © 2026 Nous Research'
+  copyright: 'Copyright © 2026 Vareo'
 })
 
 // Custom scheme for streaming local media (video/audio) into the renderer.
@@ -13303,7 +13303,7 @@ function showAboutPanelFresh() {
   app.setAboutPanelOptions({
     applicationName: APP_NAME,
     applicationVersion: resolvePlobiVersion(),
-    copyright: 'Copyright © 2026 Nous Research'
+    copyright: 'Copyright © 2026 Vareo'
   })
   app.showAboutPanel()
 }

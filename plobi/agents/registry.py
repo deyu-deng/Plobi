@@ -2342,6 +2342,9 @@ PRINCIPAL_SOUL_END = ":::PLOBI_PRINCIPAL_IDENTITY_END:::"
 # 两个品牌变体（``plobi_cli/default_soul.py:4`` 的 "the Plobi team" 与旧装机写下的
 # "Nous Research"）句式同一个头，历史模板脚手架另起一行标题——只认**行头**，多写的
 # 一个字都算用户自己的话（:func:`_soul_persona_text` 用它把样板剔掉）。
+# 2026-12-06 口径注：``default_soul.py`` 与 ``prompt_builder.py`` 的实体位已统一为
+# "created by Vareo"，上文 "the Plobi team" 为历史变体名，仅作文档留存；本处匹配只认
+# 行头 :data:`_SOUL_BOILERPLATE_HEADS`，不依赖品牌尾串，故改名不影响剔除逻辑。
 _SOUL_BOILERPLATE_HEADS = (
     "You are Plobi Agent",
     "# Plobi Agent Persona",

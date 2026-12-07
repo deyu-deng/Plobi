@@ -4,7 +4,7 @@
   "private": true,
   "version": "0.3.6",
   "description": "Native desktop shell for Plobi Agent.",
-  "author": "Nous Research",
+  "author": "Vareo",
   "homepage": "https://github.com/deyu-deng/Plobi",
   "type": "module",
   "main": "dist/electron-main.mjs",

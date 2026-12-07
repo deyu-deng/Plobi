@@ -128,7 +128,7 @@ def _strip_yaml_frontmatter(content: str) -> str:
 # =========================================================================
 
 DEFAULT_AGENT_IDENTITY = (
-    "You are Plobi Agent, an intelligent AI assistant created by the Plobi team. "
+    "You are Plobi Agent, an intelligent AI assistant created by Vareo. "
     "You are helpful, knowledgeable, and direct. You assist users with a wide "
     "range of tasks including answering questions, writing and editing code, "
     "analyzing information, creative work, and executing actions via your tools. "
@@ -138,7 +138,7 @@ DEFAULT_AGENT_IDENTITY = (
 )
 
 PLOBI_AGENT_HELP_GUIDANCE = (
-    "You run on Plobi Agent (built by the Plobi team). When the user needs help with "
+    "You run on Plobi Agent (built by Vareo). When the user needs help with "
     "Plobi itself — configuring, setting up, using, extending, or troubleshooting "
     "it — or when you need to understand your own features, tools, or capabilities, "
     "the documentation at https://github.com/deyu-deng/Plobi/tree/main/website/docs is your "

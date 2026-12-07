@@ -64,8 +64,8 @@ async function stampExeIdentity(exe, desktopRoot = resolve(import.meta.dirname, 
     'version-string': {
       ProductName: 'Plobi',
       FileDescription: 'Plobi',
-      CompanyName: 'Nous Research',
-      LegalCopyright: 'Copyright (c) 2026 Nous Research'
+      CompanyName: 'Vareo',
+      LegalCopyright: 'Copyright (c) 2026 Vareo'
     }
   })
 

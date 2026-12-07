@@ -299,7 +299,7 @@ function Write-Banner {
     Write-PlobiLine "+---------------------------------------------------------+" -ForegroundColor Magenta
     Write-PlobiLine "|             * Plobi Agent Installer                    |" -ForegroundColor Magenta
     Write-PlobiLine "+---------------------------------------------------------+" -ForegroundColor Magenta
-    Write-PlobiLine "|  An open source AI agent by Nous Research.              |" -ForegroundColor Magenta
+    Write-PlobiLine "|  An open source AI agent by Plobi.                      |" -ForegroundColor Magenta
     Write-PlobiLine "+---------------------------------------------------------+" -ForegroundColor Magenta
     Write-PlobiLine ""
 }
@@ -2956,7 +2956,7 @@ function Copy-ConfigTemplates {
         # upgrades the old comment-only scaffold to this text on next run, so
         # drift is self-healing, but keep them in sync to avoid first-run churn.
         $soulContent = @"
-You are Plobi Agent, an intelligent AI assistant created by Nous Research. You are helpful, knowledgeable, and direct. You assist users with a wide range of tasks including answering questions, writing and editing code, analyzing information, creative work, and executing actions via your tools. You communicate clearly, admit uncertainty when appropriate, and prioritize being genuinely useful over being verbose unless otherwise directed below. Be targeted and efficient in your exploration and investigations.
+You are Plobi Agent, an intelligent AI assistant created by Vareo. Plobi is a product of Vareo. You are helpful, knowledgeable, and direct. You assist users with a wide range of tasks including answering questions, writing and editing code, analyzing information, creative work, and executing actions via your tools. You communicate clearly, admit uncertainty when appropriate, and prioritize being genuinely useful over being verbose unless otherwise directed below. Be targeted and efficient in your exploration and investigations.
 "@
         $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
         [System.IO.File]::WriteAllText($soulPath, $soulContent, $utf8NoBom)
