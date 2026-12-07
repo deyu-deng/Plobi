@@ -6,7 +6,18 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { I18nProvider } from '@/i18n/context'
 import type { PluginHubRow } from '@/plobi'
 
-import { groupPlugins, monogramOf, pluginGroupOf, PluginsSettings } from './plugins-settings'
+import {
+  arrangePlugins,
+  assignPluginIcons,
+  filterPlugins,
+  GENERIC_PLUGIN_ICONS,
+  groupPlugins,
+  monogramOf,
+  pluginGroupOf,
+  PluginsSettings,
+  pluginStatusOf,
+  sortPlugins
+} from './plugins-settings'
 import type { SettingsView } from './types'
 
 /**
@@ -148,18 +159,26 @@ afterEach(() => {
 })
 
 describe('插件那一格的**四组**（判据只看 hub 字段）', () => {
-  it('真实清单搬过来是 10 / 44 / 35 / 0，实验性 0 个就整组不画', () => {
+  it('真实清单搬过来是 6 / 44 / 35 / 0 / 4，实验性 0 个就整组不画', () => {
     const grouped = groupPlugins(realHubRows())
 
-    expect(grouped.builtin).toHaveLength(10)
+    // 纯系统件（plobi-core / plobi-delegation-guard / security-guidance / disk-cleanup）
+    // 从「内置」挪进了「系统组件」，所以内置只剩 6 行（4 个真插件 ＋ 2 个显式 standalone）。
+    // 24 个 `backend` 是有真实功能的后端插件，仍算「能力与集成」（平台 20 ＋ 后端 24 = 44）。
+    expect(grouped.builtin).toHaveLength(6)
     expect(grouped.integrations).toHaveLength(44)
     expect(grouped.providers).toHaveLength(35)
     expect(grouped.experimental).toHaveLength(0)
+    expect(grouped.system).toHaveLength(4)
+    // 一个都不能丢：五组加起来等于总行数（系统件只是收进折叠组，不是藏起来）。
+    const all = Object.values(grouped).flat()
+    expect(all).toHaveLength(realHubRows().length)
   })
 
   it('四组判据互斥：实验性优先、缺省 kind 算独立、非随包的独立插件不落到内置', () => {
     expect(pluginGroupOf(hubRow({ name: 'a' }))).toBe('builtin')
     expect(pluginGroupOf(hubRow({ name: 'b', kind: 'standalone' }))).toBe('builtin')
+    // `kind: backend` 不等于系统件：这些是有真实功能的后端插件，留在「能力与集成」。
     expect(pluginGroupOf(hubRow({ name: 'c', kind: 'backend' }))).toBe('integrations')
     expect(pluginGroupOf(hubRow({ name: 'd', kind: 'platform' }))).toBe('integrations')
     expect(pluginGroupOf(hubRow({ name: 'e', kind: 'model-provider' }))).toBe('providers')
@@ -167,6 +186,11 @@ describe('插件那一格的**四组**（判据只看 hub 字段）', () => {
     expect(pluginGroupOf(hubRow({ name: 'f', kind: 'standalone', source: 'user' }))).toBe('experimental')
     // 实验性优先：哪怕是模型供应商，挂了 `experimental: true` 也归实验性。
     expect(pluginGroupOf(hubRow({ experimental: true, kind: 'model-provider', name: 'g' }))).toBe('experimental')
+
+    // 白名单里的系统件按名字判，不管清单挂的是 bundled 还是别的。
+    for (const systemName of ['drain', 'plobi-core', 'plobi-hello', 'security-guidance', 'disk-cleanup', 'plobi-delegation-guard']) {
+      expect(pluginGroupOf(hubRow({ name: systemName }))).toBe('system')
+    }
   })
 
   it('屏上的组标题带数量，顺序是内置 → 能力与集成 → 模型供应商，实验性 0 个不出现', async () => {
@@ -175,18 +199,21 @@ describe('插件那一格的**四组**（判据只看 hub 字段）', () => {
 
     renderScreen()
 
-    await waitFor(() => expect(screen.getByText('内置插件（10）')).toBeTruthy())
+    await waitFor(() => expect(screen.getByText('内置插件（6）')).toBeTruthy())
     expect(screen.getByText('能力与集成（44）')).toBeTruthy()
     expect(screen.getByText('模型供应商（35）')).toBeTruthy()
+    // 系统组件排最后、默认收起，但条数照标——用户仍能点开去关。
+    expect(screen.getByText('系统组件（4）')).toBeTruthy()
+    expect(screen.getByText('默认收起，免得这些系统件把你要找的插件挤下去。')).toBeTruthy()
     // 实验性那一组不出现（按**组标题**判，不按"实验性插件"这四个字——总开关的说明里
     // 本来就有一句"且不是实验性插件"，那是规则说明不是分组）。
     expect(screen.queryByText(/^实验性插件（/)).toBeNull()
     // 「与『模型供应商』设置页共用同一批接入」这句必须写在组说明里（同一批东西的两扇门）。
     expect(screen.getByText('与「模型供应商」设置页共用同一批接入——同一批接入，这里也能改。')).toBeTruthy()
 
-    // 卡片数＝内置 10 ＋ 能力与集成 44（模型供应商默认收起，一张卡都还没摊开）。
-    // 54 张插件卡 ＋ 顶上那颗**全局开关**（宿主能力授权，默认关）。
-    expect(document.querySelectorAll('[data-slot="settings-row"]')).toHaveLength(55)
+    // 卡片数＝内置 6 ＋ 能力与集成 44（模型供应商与系统组件都默认收起，一张卡都还没摊开）。
+    // 50 张插件卡 ＋ 顶上那颗**全局开关**（宿主能力授权，默认关）。
+    expect(document.querySelectorAll('[data-slot="settings-row"]')).toHaveLength(51)
   })
 })
 
@@ -195,7 +222,7 @@ describe('一张插件一张卡（跟「模型供应商」那一屏同一套壳�
     getHub.mockResolvedValue({
       plugins: [
         hubRow({ description: '日程与待办', key: 'plobi-agenda', name: 'plobi-agenda' }),
-        hubRow({ key: 'disk-cleanup', name: 'disk-cleanup', runtime_status: 'disabled' })
+        hubRow({ key: 'plobi-diary', name: 'plobi-diary', runtime_status: 'disabled' })
       ]
     })
     getCapabilities.mockResolvedValue({ plugins: [] })
@@ -204,14 +231,20 @@ describe('一张插件一张卡（跟「模型供应商」那一屏同一套壳�
 
     await waitFor(() => expect(cardSwitch('plobi-agenda')).toBeTruthy())
     expect(screen.getByText('日程与待办')).toBeTruthy()
-    // 第一格退路：名字首段 ＋ 第二段首字母（plobi-agenda ⇒ PA、disk-cleanup ⇒ DC）。
-    expect(screen.getByTestId('plugin-card-plobi-agenda-icon').textContent).toContain('PA')
-    expect(screen.getByTestId('plugin-card-disk-cleanup-icon').textContent).toContain('DC')
+    // 第一格不再是首字母方块：清单没给 icon 时按功能域落到 lucide 语义图标
+    // （plobi-agenda 命中「日程」⇒ 日历、plobi-diary 命中「日记」⇒ Heart）。
+    const agendaIcon = screen.getByTestId('plugin-card-plobi-agenda-icon')
+    expect(agendaIcon.querySelector('svg')).toBeTruthy()
+    expect(agendaIcon.textContent).not.toContain('PA')
+    expect(screen.getByTestId('plugin-card-plobi-diary-icon').querySelector('svg')).toBeTruthy()
+    // 状态位写在卡片里（不是 hover title）：已启用 vs 用户在 disabled 集合里关掉的已关闭。
+    expect(screen.getByTestId('plugin-status-plobi-agenda').textContent).toContain('已启用')
+    expect(screen.getByTestId('plugin-status-plobi-diary').textContent).toContain('已关闭')
 
     // 全局开关那颗 ＋ 每张卡一颗（能力那一层还没点开）。
     expect(document.querySelectorAll('[role="switch"]')).toHaveLength(3)
     expect(cardSwitch('plobi-agenda').getAttribute('aria-checked')).toBe('true')
-    expect(cardSwitch('disk-cleanup').getAttribute('aria-checked')).toBe('false')
+    expect(cardSwitch('plobi-diary').getAttribute('aria-checked')).toBe('false')
   })
 
   it('点开那一层才放能力清单（`ListRow` 只活在这一层）', async () => {
@@ -237,13 +270,13 @@ describe('一张插件一张卡（跟「模型供应商」那一屏同一套壳�
   })
 
   it('没有能力声明的插件，点开说一句「什么都没声明」', async () => {
-    getHub.mockResolvedValue({ plugins: [hubRow({ key: 'disk-cleanup', name: 'disk-cleanup' })] })
+    getHub.mockResolvedValue({ plugins: [hubRow({ key: 'plobi-diary', name: 'plobi-diary' })] })
     getCapabilities.mockResolvedValue({ plugins: [] })
 
     renderScreen()
 
-    await waitFor(() => expect(cardSwitch('disk-cleanup')).toBeTruthy())
-    fireEvent.click(screen.getByRole('button', { name: 'disk-cleanup' }))
+    await waitFor(() => expect(cardSwitch('plobi-diary')).toBeTruthy())
+    fireEvent.click(screen.getByRole('button', { name: 'plobi-diary' }))
 
     await waitFor(() => expect(screen.getByText('什么都没声明')).toBeTruthy())
   })
@@ -297,7 +330,11 @@ describe('开关拨的是插件本体', () => {
     await waitFor(() => expect(cardSwitch('plobi-agenda')).toBeTruthy())
     fireEvent.click(cardSwitch('plobi-agenda'))
 
-    await waitFor(() => expect(screen.getByText('这一下没存住')).toBeTruthy())
+    // 错误挂到**出错那张卡**（带插件名与原因），并告诉用户能重试。
+    await waitFor(() =>
+      expect(screen.getByTestId('plugin-error-plobi-agenda').textContent).toContain('plobi-agenda 的开关没保存成功：nope')
+    )
+    expect(screen.getByTestId('plugin-error-plobi-agenda').textContent).toContain('再拨一次重试')
     expect(cardSwitch('plobi-agenda').getAttribute('aria-checked')).toBe('true')
   })
 })
@@ -305,7 +342,7 @@ describe('开关拨的是插件本体', () => {
 describe('模型供应商那一组默认收起、实验性那一组看有没有', () => {
   it('35 张卡不摊开：给一句说明，点「展开」才出卡', async () => {
     getHub.mockResolvedValue({
-      plugins: [hubRow({ key: 'plobi-core', name: 'plobi-core' }), hubRow({ key: 'anthropic', kind: 'model-provider', name: 'anthropic' })]
+      plugins: [hubRow({ key: 'plobi-diary', name: 'plobi-diary' }), hubRow({ key: 'anthropic', kind: 'model-provider', name: 'anthropic' })]
     })
     getCapabilities.mockResolvedValue({ plugins: [] })
 
@@ -360,8 +397,9 @@ describe('每张卡能看见它往工作区页签里放的那几格（hub 的 `w
     getHub.mockResolvedValue({
       plugins: [
         hubRow({
-          key: 'plobi-hello',
-          name: 'plobi-hello',
+          key: 'plobi-diary',
+          display_name: '工作区日记',
+          name: 'plobi-diary',
           workspace_tabs: [
             { id: 'hello', label: '你好插件', order: 70, slot_id: 'workspace/tabs/hello', view: 'plugin:plobi-hello' },
             { id: 'board', order: 10, slot_id: 'workspace/tabs/board', view: 'plugin:plobi-hello' }
@@ -373,28 +411,242 @@ describe('每张卡能看见它往工作区页签里放的那几格（hub 的 `w
 
     renderScreen()
 
-    await waitFor(() => expect(cardSwitch('plobi-hello')).toBeTruthy())
+    await waitFor(() => expect(cardSwitch('工作区日记')).toBeTruthy())
     // 这一层只在点开之后画（跟能力那几行同一条规矩）。
     expect(screen.queryByText('工作区页签')).toBeNull()
 
-    fireEvent.click(screen.getByRole('button', { name: 'plobi-hello' }))
+    fireEvent.click(screen.getByRole('button', { name: '工作区日记' }))
 
     await waitFor(() => expect(screen.getByText('工作区页签')).toBeTruthy())
     expect(screen.getByText('你好插件')).toBeTruthy()
-    // 缺 `label` ⇒ 回落到 `id`（不让用户看见一行空白）。
-    expect(screen.getByText('board')).toBeTruthy()
+    // 缺 `label` ⇒ 回落到插件 display_name（不再裸出内部 id / slot_id）。
+    expect(screen.queryByText('board')).toBeNull()
+    expect(screen.queryByText('workspace/tabs/board')).toBeNull()
+    // 卡片标题 ＋ 页签名各一处。
+    expect(screen.getAllByText('工作区日记')).toHaveLength(2)
   })
 
   it('没有 `workspace_tabs` 的插件**不画空壳**（连那一行小标题都不出现）', async () => {
-    getHub.mockResolvedValue({ plugins: [hubRow({ key: 'disk-cleanup', name: 'disk-cleanup' })] })
+    getHub.mockResolvedValue({ plugins: [hubRow({ key: 'plobi-diary', name: 'plobi-diary' })] })
     getCapabilities.mockResolvedValue({ plugins: [] })
 
     renderScreen()
 
-    await waitFor(() => expect(cardSwitch('disk-cleanup')).toBeTruthy())
-    fireEvent.click(screen.getByRole('button', { name: 'disk-cleanup' }))
+    await waitFor(() => expect(cardSwitch('plobi-diary')).toBeTruthy())
+    fireEvent.click(screen.getByRole('button', { name: 'plobi-diary' }))
 
     await waitFor(() => expect(screen.getByText('什么都没声明')).toBeTruthy())
     expect(screen.queryByText('工作区页签')).toBeNull()
+  })
+})
+
+describe('卡片标题用 `display_name`，技术标识退到副标题', () => {
+  it('标题＝清单 display_name；`name` 只留在卡上作技术标识，不再当标题', async () => {
+    getHub.mockResolvedValue({
+      plugins: [hubRow({ display_name: '日程', key: 'plobi-agenda', name: 'plobi-agenda' })]
+    })
+    getCapabilities.mockResolvedValue({ plugins: [] })
+
+    renderScreen()
+
+    // 开关的可达名字跟着标题走（标题是给人看的那个名字）。
+    await waitFor(() => expect(cardSwitch('日程')).toBeTruthy())
+    expect(screen.getByText('技术标识 plobi-agenda')).toBeTruthy()
+    // 技术标识不再是标题：`plobi-agenda` 只出现在「技术标识 …」那一句里。
+    expect(screen.queryByText('plobi-agenda')).toBeNull()
+  })
+})
+
+describe('状态位：四种状态各一句人话，且不靠 hover', () => {
+  it('hub 字段 → 四种状态（枚举本身）', () => {
+    expect(pluginStatusOf(hubRow({ name: 'a', runtime_status: 'enabled' }))).toBe('enabled')
+    expect(pluginStatusOf(hubRow({ name: 'b', runtime_status: 'disabled' }))).toBe('disabled')
+    expect(pluginStatusOf(hubRow({ name: 'c', runtime_status: 'inactive' }))).toBe('never')
+    expect(pluginStatusOf(hubRow({ name: 'd', runtime_status: 'failed' }))).toBe('failed')
+    // 后端给 error 类字面量也归加载失败那一支（不出第五种）。
+    expect(pluginStatusOf(hubRow({ name: 'e', runtime_status: 'error' }))).toBe('failed')
+  })
+
+  it('屏上四种状态都写出来，且按状态换成不同底色（不只靠文字）', async () => {
+    getHub.mockResolvedValue({
+      plugins: [
+        hubRow({ key: 'p-enabled', name: 'p-enabled', runtime_status: 'enabled' }),
+        hubRow({ key: 'p-disabled', name: 'p-disabled', runtime_status: 'disabled' }),
+        hubRow({ key: 'p-never', name: 'p-never', runtime_status: 'inactive' }),
+        hubRow({ key: 'p-failed', name: 'p-failed', runtime_status: 'failed' })
+      ]
+    })
+    getCapabilities.mockResolvedValue({ plugins: [] })
+
+    renderScreen()
+
+    await waitFor(() => expect(screen.getByTestId('plugin-status-p-enabled')).toBeTruthy())
+    expect(screen.getByTestId('plugin-status-p-enabled').textContent).toBe('已启用')
+    expect(screen.getByTestId('plugin-status-p-disabled').textContent).toBe('已关闭')
+    expect(screen.getByTestId('plugin-status-p-never').textContent).toBe('从未启用')
+    expect(screen.getByTestId('plugin-status-p-failed').textContent).toBe('加载失败')
+
+    // 四态各有自己的标记（`data-status` 是底色样式的锚点）。
+    const marks = ['enabled', 'disabled', 'never', 'failed'].map(status =>
+      screen.getByTestId(`plugin-status-p-${status}`).getAttribute('data-status')
+    )
+
+    expect(marks).toEqual(['enabled', 'disabled', 'never', 'failed'])
+
+    const classes = ['p-enabled', 'p-disabled', 'p-never', 'p-failed'].map(id =>
+      screen.getByTestId(`plugin-status-${id}`).className
+    )
+
+    expect(new Set(classes).size).toBe(4)
+  })
+})
+
+describe('搜索与排序都在卡片区，且跟「装新插件」的输入框分开', () => {
+  it('三字段不区分大小写，空串即全部', () => {
+    const rows = [
+      hubRow({ display_name: '日程', key: 'plobi-agenda', description: '日程与待办', name: 'plobi-agenda' }),
+      hubRow({ display_name: '工作区文件', key: 'plobi-files', description: '文件树', name: 'plobi-files' })
+    ]
+
+    expect(filterPlugins(rows, '')).toHaveLength(2)
+    expect(filterPlugins(rows, ' AGENDA ').map(row => row.name)).toEqual(['plobi-agenda'])
+    expect(filterPlugins(rows, '日程').map(row => row.name)).toEqual(['plobi-agenda'])
+    expect(filterPlugins(rows, '文件树').map(row => row.name)).toEqual(['plobi-files'])
+    expect(filterPlugins(rows, '不存在')).toHaveLength(0)
+  })
+
+  it('排序：默认按 display_name 本地化次序；按状态时已启用在前', () => {
+    const rows = [
+      hubRow({ display_name: 'bravo', key: 'b', name: 'b', runtime_status: 'inactive' }),
+      hubRow({ display_name: 'alpha', key: 'a', name: 'a', runtime_status: 'disabled' }),
+      hubRow({ display_name: 'charlie', key: 'c', name: 'c', runtime_status: 'enabled' })
+    ]
+
+    expect(sortPlugins(rows, 'name', 'zh').map(row => row.name)).toEqual(['a', 'b', 'c'])
+    expect(sortPlugins(rows, 'status', 'zh').map(row => row.name)).toEqual(['c', 'a', 'b'])
+    // 先筛再分组、组内排序：搜索词把别的组筛空就只剩命中的那一组。
+    const arranged = arrangePlugins(rows, 'char', 'name', 'zh')
+    expect(arranged.builtin.map(row => row.name)).toEqual(['c'])
+    expect(arranged.providers).toHaveLength(0)
+  })
+
+  it('搜索框即时生效，没结果给空态和「清除」，清了就回来', async () => {
+    getHub.mockResolvedValue({
+      plugins: [
+        hubRow({ display_name: '日程', key: 'plobi-agenda', name: 'plobi-agenda' }),
+        hubRow({ display_name: '工作区文件', key: 'plobi-files', name: 'plobi-files' })
+      ]
+    })
+    getCapabilities.mockResolvedValue({ plugins: [] })
+
+    renderScreen()
+
+    await waitFor(() => expect(cardSwitch('日程')).toBeTruthy())
+    const box = screen.getByPlaceholderText('搜索插件：名字或说明')
+    // 搜索框在卡片区那条独立的过滤条里（不是「装新插件」的地址/路径框）。
+    expect(box.closest('[data-testid="plugin-filter-bar"]')).toBeTruthy()
+
+    fireEvent.change(box, { target: { value: '文件' } })
+    await waitFor(() => expect(screen.queryByText('日程')).toBeNull())
+    expect(screen.getByText('工作区文件')).toBeTruthy()
+
+    fireEvent.change(box, { target: { value: 'zzz' } })
+    await waitFor(() => expect(screen.getByText('没有匹配的插件')).toBeTruthy())
+    expect(screen.getByText('试试别的关键词，换个说法再搜一次。')).toBeTruthy()
+
+    fireEvent.click(screen.getByText('清除'))
+    await waitFor(() => expect(screen.getByText('日程')).toBeTruthy())
+    expect(screen.getByText('工作区文件')).toBeTruthy()
+  })
+
+  it('点「按状态」，屏上的卡片顺序跟着变（会话内保持）', async () => {
+    getHub.mockResolvedValue({
+      plugins: [
+        hubRow({ display_name: 'alpha', key: 'a', name: 'a', runtime_status: 'disabled' }),
+        hubRow({ display_name: 'bravo', key: 'b', name: 'b', runtime_status: 'inactive' }),
+        hubRow({ display_name: 'charlie', key: 'c', name: 'c', runtime_status: 'enabled' })
+      ]
+    })
+    getCapabilities.mockResolvedValue({ plugins: [] })
+
+    renderScreen()
+
+    const order = () =>
+      screen
+        .getAllByLabelText(/· 打开或关闭这个插件/)
+        .map(node => (node.getAttribute('aria-label') ?? '').split(' · ')[0])
+
+    await waitFor(() => expect(order()).toEqual(['alpha', 'bravo', 'charlie']))
+    fireEvent.click(screen.getByText('按状态'))
+    await waitFor(() => expect(order()).toEqual(['charlie', 'alpha', 'bravo']))
+    // 切回按名字，顺序回来（排序状态在本次会话里记着）。
+    fireEvent.click(screen.getByText('按名称'))
+    await waitFor(() => expect(order()).toEqual(['alpha', 'bravo', 'charlie']))
+  })
+})
+
+describe('「系统组件」那一组：排最后、默认收起、但不隐藏', () => {
+  it('系统件都进去，且只有点开才摊卡片', async () => {
+    getHub.mockResolvedValue({
+      plugins: [
+        hubRow({ key: 'plobi-core', name: 'plobi-core' }),
+        hubRow({ key: 'disk-cleanup', name: 'disk-cleanup' }),
+        hubRow({ key: 'plobi-diary', name: 'plobi-diary' })
+      ]
+    })
+    getCapabilities.mockResolvedValue({ plugins: [] })
+
+    renderScreen()
+
+    await waitFor(() => expect(screen.getByText('系统组件（2）')).toBeTruthy())
+    // 默认收起：系统件一张卡都不在屏上，但普通插件照常。
+    expect(screen.queryByLabelText('plobi-core · 打开或关闭这个插件')).toBeNull()
+    expect(cardSwitch('plobi-diary')).toBeTruthy()
+
+    fireEvent.click(screen.getByText('展开'))
+
+    // 点开就能关——不是藏起来不给操作。
+    await waitFor(() => expect(screen.getByLabelText('plobi-core · 打开或关闭这个插件')).toBeTruthy())
+    expect(screen.getByLabelText('disk-cleanup · 打开或关闭这个插件')).toBeTruthy()
+  })
+})
+
+describe('图标兜底：清单 icon → 功能域 → Puzzle，同组不出现超过 3 个连号兜底', () => {
+  it('同组里 10 个无 icon 无功能域的行，连号兜底不超过 3 个', () => {
+    const rows = Array.from({ length: 10 }, (_, index) => hubRow({ key: `x${index}`, name: `x${index}` }))
+    const icons = assignPluginIcons(rows)
+    // 每行都必须分到图标，缺一个会让下面的连号统计失真。
+    expect(icons.size).toBe(rows.length)
+    const sequence = rows.map(row => icons.get(row.key ?? row.name)!)
+
+    let run = 0
+    let longest = 0
+    let previous: (typeof sequence)[number] | undefined
+
+    for (const icon of sequence) {
+      run = icon === previous ? run + 1 : 1
+      previous = icon
+      longest = Math.max(longest, run)
+    }
+
+    expect(longest).toBeLessThanOrEqual(3)
+    // 全都还是兜底图标（这些名字没有功能域可判），只是错开成不同形状。
+    expect(sequence.every(icon => GENERIC_PLUGIN_ICONS.includes(icon))).toBe(true)
+    expect(new Set(sequence).size).toBeGreaterThan(1)
+  })
+
+  it('功能域能判出来的不落到兜底（日程 / 文件 / 终端 各一个）', () => {
+    const rows = [
+      hubRow({ key: 'plobi-agenda', name: 'plobi-agenda' }),
+      hubRow({ key: 'plobi-files', name: 'plobi-files' }),
+      hubRow({ key: 'plobi-terminal', name: 'plobi-terminal' })
+    ]
+
+    const icons = assignPluginIcons(rows)
+
+    expect(icons.has('plobi-agenda')).toBe(true)
+    expect(GENERIC_PLUGIN_ICONS.includes(icons.get('plobi-agenda')!)).toBe(false)
+    expect(GENERIC_PLUGIN_ICONS.includes(icons.get('plobi-files')!)).toBe(false)
+    expect(GENERIC_PLUGIN_ICONS.includes(icons.get('plobi-terminal')!)).toBe(false)
   })
 })

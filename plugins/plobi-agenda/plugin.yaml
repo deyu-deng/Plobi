@@ -1,5 +1,5 @@
 name: plobi-agenda
-display_name: "日程确认"
+display_name: "日程"
 version: "0.2.0"
 description: "在聊天里回一句确认，就能批掉待办，不必等模型。"
 # ── 原描述（开发记录，勿上屏） ──────────────────────────────

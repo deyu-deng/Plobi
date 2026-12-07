@@ -1,5 +1,5 @@
 name: plobi-files
-display_name: "文件"
+display_name: "工作区文件"
 version: "0.1.0"
 description: "给工作区加上文件页签，不想要可以关掉。"
 # ── 原描述（开发记录，勿上屏） ──────────────────────────────

@@ -479,6 +479,33 @@ export interface Translations {
       denialsTitle: string
       denialLine: (request: string, code: string) => string
       denialMore: (count: number) => string
+      /**
+       * A2·插件页止血：「系统组件」那一组（后端组件与纯系统件）。默认收起、排在最后、
+       * **不隐藏**——用户仍能点开把它关掉。
+       */
+      systemSection: string
+      systemSectionNote: string
+      systemCollapsed: string
+      /** A2·卡片区顶上的搜索与排序。 */
+      searchPlaceholder: string
+      searchClear: string
+      searchEmptyTitle: string
+      searchEmpty: string
+      sortLabel: string
+      sortByName: string
+      sortByStatus: string
+      /** A2·卡片状态位那四句（已启用／已关闭／从未启用／加载失败）。 */
+      statusEnabled: string
+      statusDisabled: string
+      statusNeverEnabled: string
+      statusFailed: string
+      /** A2·技术标识那一行（`技术标识 plobi-agenda`）：内部名只在副标题里露一次。 */
+      technicalId: (name: string) => string
+      /** A2·某张卡的开关没保存成功：文案要带插件名与原因，并告诉用户能重试。 */
+      rowSaveFailed: (name: string, reason: string) => string
+      /** A2·页签没给名字时的兜底，不许把 `workspace/tabs/xxx` 这种内部 id 给用户看。 */
+      untitledTab: string
+      dismissNotice: string
     }
     offload: {
       title: string
