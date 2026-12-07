@@ -144,6 +144,9 @@ class TestBusySessionAuthBypass:
 
         runner, sentinel = _make_runner(authorized_users={"user1"})
         runner._busy_input_mode = "interrupt"
+        # 类属性缺省已改为 queue（2026-12-03）；本用例针对 interrupt 路径，
+        # 需显式覆盖文本口径，否则 TEXT 消息会走 base adapter 排队并返回 False。
+        runner._busy_text_mode = "interrupt"
         adapter = _make_adapter()
 
         event = _make_event(text="follow up", user_id="user1")

@@ -133,6 +133,8 @@ async def test_non_internal_event_still_interrupts() -> None:
     mode with no subagents still interrupts (behaviour unchanged)."""
     runner = _make_runner()
     runner._busy_input_mode = "interrupt"
+    # 类属性缺省已改为 queue（2026-12-03）；本用例验证 interrupt 路径，需显式覆盖。
+    runner._busy_text_mode = "interrupt"
     adapter = _make_adapter()
     event = _make_internal_event(text="please stop")
     # Flip to a real user message.
