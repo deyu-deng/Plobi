@@ -154,7 +154,29 @@ jobs:
           cache: "npm"
 
       # 安装整个 workspace（含 apps/desktop 及其依赖 @plobi/shared）
+      #
+      # linux 单独一条路：node-pty 在 linux 上没有预编译包，装依赖时必然落到
+      # node-gyp 现场编译；编译要先拿到 node headers，而 node-gyp 是用 tar 下载
+      # 解包的。根 overrides 把 tar 钉在 8.x（npm audit 要求 >= 8.0.2），
+      # node-gyp 12 的 tar 用法在 8.x 上会抛 `TypeError: extract needs input or
+      # file`，npm ci 当场以 code 7 退出（run 47744609954 的 Build linux 就是这么
+      # 挂的，win/mac 因为有预编译包根本没走编译）。runner 自带的 node 安装里
+      # 本来就有 headers，把它交给 node-gyp，这一步就不下载、也就碰不到 tar。
       - name: Install dependencies
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          node_dir="$(dirname "$(dirname "$(readlink -f "$(command -v node)")")")"
+          if [ ! -f "$node_dir/include/node/node.h" ] || [ ! -f "$node_dir/include/node/common.gypi" ]; then
+            echo "::error::$node_dir 里没有完整的 node 头文件，node-gyp 会退回下载并撞上 tar 8"
+            exit 1
+          fi
+          export npm_config_nodedir="$node_dir"
+          npm ci
+
+      - name: Install dependencies
+        if: runner.os != 'Linux'
         run: npm ci
 
       # Must land BEFORE collect-backend-bundle.mjs below: that script copies the
