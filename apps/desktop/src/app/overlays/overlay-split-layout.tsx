@@ -146,8 +146,9 @@ export interface OverlayNavGroup extends OverlayNavLink {
    *  (flattened + indented) in the narrow dropdown. */
   children?: OverlayNavLink[]
   /** Visual break before this group — a spacer on the rail, a separator in
-   *  the dropdown. */
-  gapBefore?: boolean
+   *  the dropdown. `'large'` is the heavier spacer kept for a closing group
+   *  (settings 的「关于」：它不是配置项，是这一屏的收尾). */
+  gapBefore?: boolean | 'large'
 }
 
 // Data-driven pane nav: one model renders a persistent left rail on wide
@@ -172,7 +173,9 @@ export function OverlayNav({
         {search ? <div className="pb-2">{search}</div> : null}
         {groups.map(group => (
           <Fragment key={group.id}>
-            {group.gapBefore && <div aria-hidden className="h-2" />}
+            {group.gapBefore && (
+              <div aria-hidden className={group.gapBefore === 'large' ? 'h-6' : 'h-2'} />
+            )}
             <OverlayNavItem
               active={group.active}
               icon={group.icon}
@@ -222,7 +225,7 @@ export function OverlayNav({
                 label: group.label,
                 meta: group.meta,
                 onSelect: group.onSelect,
-                separatorBefore: group.gapBefore
+                separatorBefore: Boolean(group.gapBefore)
               },
               ...(group.children ?? []).map(child => ({
                 active: child.active,

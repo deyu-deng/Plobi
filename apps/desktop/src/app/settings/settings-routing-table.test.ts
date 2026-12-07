@@ -63,10 +63,10 @@ describe('settings routing table', () => {
       '协作',
       '记忆',
       '能力',
-      '插件',
       '自动化',
       '连接',
       '数据',
+      '插件',
       '关于'
     ])
   })
@@ -124,11 +124,14 @@ describe('settings routing table', () => {
    * 信源（`sources`）在 v2.3 由插件章迁进连接章，是章内第 4 格；插件章则自 v2.4 起按
    * 「已安装 / 市场」两格分开。这条把两件事都钉在源码上：信源不许挪回插件章，
    * 插件章的两个 tab 必须各自指到 `plugins` 与 `plugin-market` 两个节点。
+   *
+   * 12-07 起插件章移到**倒数第二个**（数据之后、关于之前），所以插件章的切片边界从
+   * 「到自动化章」改成「到关于章」——接收尾的那一章，边界跟着章序走。
    */
   it('keeps 信源 as the fourth connection slot and splits 插件 into installed and market', () => {
     const pluginsChapter = navTree.slice(
       navTree.indexOf("labelKey: 'nav.chapterPlugins'"),
-      navTree.indexOf("labelKey: 'nav.chapterAutomation'")
+      navTree.indexOf("labelKey: 'nav.chapterAbout'")
     )
 
     const connectionsChapter = navTree.slice(

@@ -133,8 +133,13 @@ export type NavChapter = {
   splitByGroups?: readonly string[]
   /** 章内子 tab（规格 §3）：能开的少于两格就当没声明。 */
   tabs?: readonly NavTab[]
-  /** 章前留白（视觉分组用，慎用：十五章本身已经是分组）。 */
-  gapBefore?: boolean
+  /**
+   * 章前留白（视觉分组用，慎用：十五章本身已经是分组）。
+   *
+   * `true` ＝ 一档细缝（`h-2`，8px）；`'large'` ＝ 一档大缝（`h-6`，24px）。
+   * 大缝只给"这一章不是配置项、而是这一屏的收尾"那种位置用（现在只有「关于」）。
+   */
+  gapBefore?: boolean | 'large'
 }
 
 /**
@@ -385,25 +390,7 @@ export const CHAPTERS: readonly NavChapter[] = [
       { id: 'goals', labelKey: 'nav.tabExtensionsGoals', nodeIds: [] }
     ]
   },
-  // 11 插件（2 子 tab）：**已安装**（本机这批，按四组平铺卡片）与**市场**（补齐装进来的那条路）。
-  // 日程那一节不再作为插件章下的导航格出现：它自己那张卡片上就能点开配置屏
-  // （用户 12-03：「日程从导航章撤出」）。
-  {
-    id: 'plugins',
-    labelKey: 'nav.chapterPlugins',
-    icon: Package,
-    // 这一格挂着宿主自己的「插件」段（声明表 `settings/sections/plugins`）：段归声明、
-    // 内容由 `view: 'plugins'` 指到 `PluginsSettings` —— 静态节点只剩入口这一点职责。
-    nodes: [
-      { icon: Box, id: 'plugins', labelKey: 'nav.plugins', sectionId: 'plugins', view: 'plugins' },
-      { icon: Download, id: 'plugin-market', labelKey: 'nav.pluginMarket', view: 'plugin-market' }
-    ],
-    tabs: [
-      { id: 'installed', labelKey: 'nav.tabPluginsInstalled', nodeIds: ['plugins'] },
-      { id: 'market', labelKey: 'nav.tabPluginsMarket', nodeIds: ['plugin-market'] }
-    ]
-  },
-  // 12 自动化（29 项 / 3 子 tab）：外包（定时）先上屏，看板与整理待补。
+  // 11 自动化（29 项 / 3 子 tab）：外包（定时）先上屏，看板与整理待补。
   {
     id: 'automation',
     labelKey: 'nav.chapterAutomation',
@@ -415,7 +402,7 @@ export const CHAPTERS: readonly NavChapter[] = [
       { id: 'curator', labelKey: 'nav.tabAutomationCurator', nodeIds: [] }
     ]
   },
-  // 13 连接（41 项 / 3 子 tab）：网关、代理、服务端变量、信源——对外既是出向通道，也是入向采集。
+  // 12 连接（41 项 / 3 子 tab）：网关、代理、服务端变量、信源——对外既是出向通道，也是入向采集。
   {
     id: 'connections',
     labelKey: 'nav.chapterConnections',
@@ -440,18 +427,41 @@ export const CHAPTERS: readonly NavChapter[] = [
       { id: 'lsp', labelKey: 'nav.tabConnectionsLsp', nodeIds: [] }
     ]
   },
-  // 14 数据（13 项 / 平铺）：存档、导入导出、维护。
+  // 13 数据（13 项 / 平铺）：存档、导入导出、维护。
   {
     id: 'data',
     labelKey: 'nav.chapterData',
     icon: Archive,
     nodes: [{ icon: History, id: 'sessions', labelKey: 'nav.archivedChats', view: 'sessions' }]
   },
+  // 14 插件（2 子 tab）：**已安装**（本机这批，按四组平铺卡片）与**市场**（补齐装进来的那条路）。
+  // 日程那一节不再作为插件章下的导航格出现：它自己那张卡片上就能点开配置屏
+  // （用户 12-03：「日程从导航章撤出」）。
+  // **位置＝倒数第二个**（用户 12-07：「插件章放到倒数第二个，也就是数据之后、关于之前」）：
+  // 插件是"往里装东西"的一章，跟着数据一起落在设置流尾部，不再夹在扩展与自动化中间。
+  {
+    id: 'plugins',
+    labelKey: 'nav.chapterPlugins',
+    icon: Package,
+    // 这一格挂着宿主自己的「插件」段（声明表 `settings/sections/plugins`）：段归声明、
+    // 内容由 `view: 'plugins'` 指到 `PluginsSettings` —— 静态节点只剩入口这一点职责。
+    nodes: [
+      { icon: Box, id: 'plugins', labelKey: 'nav.plugins', sectionId: 'plugins', view: 'plugins' },
+      { icon: Download, id: 'plugin-market', labelKey: 'nav.pluginMarket', view: 'plugin-market' }
+    ],
+    tabs: [
+      { id: 'installed', labelKey: 'nav.tabPluginsInstalled', nodeIds: ['plugins'] },
+      { id: 'market', labelKey: 'nav.tabPluginsMarket', nodeIds: ['plugin-market'] }
+    ]
+  },
   // 15 关于（10 项 / 平铺）：从页脚升成章（规格 §1：页脚不再常驻）。
+  // **`gapBefore: 'large'`**：关于不是"配置项"，是这一屏的收尾（用户 12-07：「关于和上面
+  // 各组之间要留更大间距单独区分」）⇒ 章前留白用大的一档，与其它章之间那条细缝区分开。
   {
     id: 'about',
     labelKey: 'nav.chapterAbout',
     icon: Info,
+    gapBefore: 'large',
     nodes: [{ icon: Versions, id: 'about', labelKey: 'nav.about', view: 'about' }]
   }
 ]

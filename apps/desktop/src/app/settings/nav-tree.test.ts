@@ -63,12 +63,29 @@ describe('settings nav tree', () => {
       'agents',
       'memory',
       'extensions',
-      'plugins',
       'automation',
       'connections',
       'data',
+      'plugins',
       'about'
     ])
+  })
+
+  /**
+   * 用户 12-07：「插件章放到倒数第二个（数据之后、关于之前）」＋「关于和上面各组之间
+   * 要留更大间距单独区分」。两条都断言在表上：位置（首尾夹住）与间距档位（`'large'`）。
+   */
+  it('puts plugins second to last and separates about with the large gap', () => {
+    const plugins = SETTINGS_CHAPTER_IDS.indexOf('plugins')
+    const data = SETTINGS_CHAPTER_IDS.indexOf('data')
+    const about = SETTINGS_CHAPTER_IDS.indexOf('about')
+
+    expect(plugins).toBe(data + 1)
+    expect(plugins).toBe(SETTINGS_CHAPTER_IDS.length - 2)
+    expect(about).toBe(SETTINGS_CHAPTER_IDS.length - 1)
+    expect(CHAPTERS.find(chapter => chapter.id === 'about')?.gapBefore).toBe('large')
+    // 别章不吃这条大缝：只有「关于」那一章有 gapBefore。
+    expect(CHAPTERS.filter(chapter => chapter.gapBefore).map(chapter => chapter.id)).toEqual(['about'])
   })
 
   /** 规格 §5：旧章 id 一个都不删，只重定向（老书签、老深链、老单测都靠这张表活）。 */
