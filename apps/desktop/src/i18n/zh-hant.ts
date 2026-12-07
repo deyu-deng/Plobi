@@ -961,13 +961,39 @@ export const zhHant = defineLocale({
       completionSoundDesc: '代理回合結束時播放。可在此選擇預設並預覽。',
       completionSoundPreview: '預覽'
     },
+    /**
+     * 每一格顶部那句人话（用户 12-07：所有设置 tab 收敛成一套）。键＝视图 id，
+     * 与 `nav.*`／`sections.*` 同一套名字；值只讲"这一屏能改什么、改完影响谁"。
+     * 已经有专门字段存这句话的屏（外观 intro、网关 intro、通知 intro…）继续用原来那份，
+     * 不在这里抄第二份；本来没写的格子才落在这里，四语齐全。
+     */
+    pageIntros: {
+      about: '版本、更新與授權資訊；這一屏唯讀。',
+      appearance: '配色、字級、快速鍵與卡片密度；改完立刻反映到介面上，不用重啟。',
+      advanced: '終端後端、輸出差照截多長、單輪上限這類不常動的開關。',
+      browser: '用哪個引擎開頁面、登入狀態能留多久、彈窗怎麼應答。',
+      capabilities: '技能、工具集與 MCP 服務：Plobi 多了什麼本事，每樣本事連到哪兒。',
+      chat: '人設、時區、推理要不要展開、圖片怎麼進來；這幾項按新工作階段生效。',
+      delegation: '子任務派給誰、同時跑幾個、每個最多跑多久。',
+      keys: '外掛與模型要用的 API 金鑰和憑證，按類別排開，填完立刻生效。',
+      memory: '上下文塞不下時怎麼壓、長期檔案留什麼、什麼時候先問你。',
+      model: '主模型的上下文長度，以及它不答話時按什麼順序換下一條線路。',
+      network: '本機的流量從哪兒出去：出口、成員、分組與分流規則，儲存後按這張表生效。',
+      providers: '用訂閱登入或 API 金鑰接入各家模型；帳號、金鑰、額度分三格看。',
+      safety: '哪些動作要先問你、指令白名單、金鑰打碼、檢查點，安全那點事都在這一屏。',
+      sources: 'Plobi 從哪兒取資訊——網站、訂閱、信箱、檔案，以及各自的採集節奏。',
+      voice: '聽寫用哪家、朗讀用哪家，以及快速鍵和錄音上限。',
+      workspace: '指令在哪個目錄跑、怎麼跑：工作目錄、執行方式、是否重用同一個 shell、環境變數帶不帶進去。',
+    },
     sections: {
       plugins: '外掛',
       model: '管理',
       chat: '聊天',
       appearance: '主題與配色',
       workspace: '工作區',
+      browser: '頁面行為',
       safety: '權限策略',
+      delegation: '任務分派',
       memory: '上下文與檔案',
       voice: '聽寫與朗讀',
       advanced: '進階'
@@ -1904,7 +1930,7 @@ export const zhHant = defineLocale({
     settingsFields: '設定欄位',
     mcpServers: 'MCP 伺服器',
     archivedChats: '已封存聊天',
-    sections: { sessions: '工作階段', system: '系統', usage: '使用量' },
+    sections: { maintenance: '維護', sessions: '工作階段', system: '系統', usage: '使用量' },
     sectionDescriptions: {
       sessions: '搜尋和管理工作階段',
       system: '狀態、記錄和系統動作',

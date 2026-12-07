@@ -840,6 +840,14 @@ export interface Translations {
     }
     sections: Record<string, string>
     /**
+     * 每一格顶部那句人话（用户 12-07：设置里有的屏写了"这一屏是什么"，有的没有，
+     * 收敛成一套）。键＝视图 id，与 `nav.*`／`sections.*` 同一套名字；值只讲
+     * "这一屏能改什么、改完影响谁"。已经有专门字段存这句话的屏（外观 `intro`、
+     * 网关 `intro`、通知 `intro`…）继续用原来那份，这里不抄第二份；缺的那几格
+     * 才落在这里，四语齐全。
+     */
+    pageIntros: Record<string, string>
+    /**
      * 分组标题：`settings.groups.<屏>.<组>`。
      *
      * 只有带 `groups` 声明的屏才用（记忆／语音／高级；声明在 `slot-registry.ts` 的

@@ -1079,6 +1079,30 @@ export const en: Translations = {
       completionSoundDesc: 'Plays when an agent turn finishes. Pick a preset and preview it here.',
       completionSoundPreview: 'Preview'
     },
+    /**
+     * 每一格顶部那句人话（用户 12-07：所有设置 tab 收敛成一套）。键＝视图 id，
+     * 与 `nav.*`／`sections.*` 同一套名字；值只讲"这一屏能改什么、改完影响谁"。
+     * 已经有专门字段存这句话的屏（外观 intro、网关 intro、通知 intro…）继续用原来那份，
+     * 不在这里抄第二份；本来没写的格子才落在这里，四语齐全。
+     */
+    pageIntros: {
+      about: 'Version, updates and licences. This screen is read-only.',
+      appearance: 'Colours, text size, hotkeys and card density — changes land on screen right away, no restart.',
+      advanced: 'Terminal backends, output snapshot caps, per-turn limits — the switches you rarely touch.',
+      browser: 'Which engine opens pages, how long a sign-in survives, and how dialogs get answered.',
+      capabilities: 'Skills, toolsets and MCP servers: what Plobi can do, and where each of them connects.',
+      chat: 'Persona, timezone, whether reasoning is shown, how images come in — applied to new sessions.',
+      delegation: 'Who child tasks go to, how many run at once, and how long each one may take.',
+      keys: 'API keys and credentials for plugins and models, grouped by category; edits save right away.',
+      memory: 'How context gets squeezed when it runs out, what the long-term archive keeps, and when Plobi asks first.',
+      model: 'Context length for the main model, and the order it falls back through when the main one stops answering.',
+      network: 'Where this machine\'s traffic leaves from: exits, members, groups and routing rules.',
+      providers: 'Connect models by subscription sign-in or API key — accounts, keys and quota each get a pane.',
+      safety: 'What needs your approval first, the command allowlist, secret redaction and checkpoints.',
+      sources: 'Where Plobi pulls information from — sites, feeds, mailboxes, files — and how often each is read.',
+      voice: 'Which service transcribes, which one speaks, plus the hotkey and the recording cap.',
+      workspace: 'Where commands run and how: working directory, execution mode, shell reuse, environment passthrough.',
+    },
     sections: {
       plugins: 'Plugins',
       // Same slice as zh: this section is the model chapter's overall face
