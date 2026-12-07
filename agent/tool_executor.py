@@ -1394,6 +1394,44 @@ def execute_tool_calls_sequential(agent, assistant_message, messages: list, effe
                     spinner.stop(cute_msg)
                 elif agent._should_emit_quiet_tool_messages():
                     agent._vprint(f"  {cute_msg}")
+        elif function_name == "delegate_virtuoso":
+            # 名手派发与普通子代理派发各一条专用入口：两者都要父 agent 才能
+            # 建票、算深度、认后台与否。顺序路径以前漏了这条分支，落进 else
+            # 后走 registry.dispatch，那条路只带 task_id / session_id /
+            # user_task，parent_agent 恒为 None。并行路径已修，这里对齐。
+            spinner = None
+            goal_preview = (function_args.get("goal") or "")[:30]
+            if agent._should_emit_quiet_tool_messages() and agent._should_start_quiet_spinner():
+                face = random.choice(KawaiiSpinner.get_waiting_faces())
+                spinner_label = (
+                    f"🎼 {goal_preview} · (/agents to monitor)"
+                    if goal_preview
+                    else "🎼 delegating to a virtuoso · (/agents to monitor)"
+                )
+                spinner = KawaiiSpinner(f"{face} {spinner_label}", spinner_type='dots', print_fn=agent._print_fn)
+                spinner.start()
+            agent._delegate_spinner = spinner
+            _virtuoso_result = None
+            try:
+                def _execute(next_args: dict) -> Any:
+                    return agent._dispatch_virtuoso(next_args)
+                function_result, function_args = _run_agent_tool_execution_middleware(
+                    agent,
+                    function_name=function_name,
+                    function_args=function_args,
+                    effective_task_id=effective_task_id,
+                    tool_call_id=getattr(tool_call, "id", "") or "",
+                    execute=_execute,
+                )
+                _virtuoso_result = function_result
+            finally:
+                agent._delegate_spinner = None
+                tool_duration = time.time() - tool_start_time
+                cute_msg = _get_cute_tool_message_impl('delegate_virtuoso', function_args, tool_duration, result=_virtuoso_result)
+                if spinner:
+                    spinner.stop(cute_msg)
+                elif agent._should_emit_quiet_tool_messages():
+                    agent._vprint(f"  {cute_msg}")
         elif agent._context_engine_tool_names and function_name in agent._context_engine_tool_names:
             # Context engine tools (lcm_grep, lcm_describe, lcm_expand, etc.)
             spinner = None
