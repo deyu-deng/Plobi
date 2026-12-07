@@ -175,10 +175,15 @@ jobs:
           set -euo pipefail
           sha="$(cat "$RUNNER_TEMP/release_sha")"
 
+          # 出包流水线是被上一步 `gh workflow run` 点名的，event 是
+          # workflow_dispatch 而不是 push（GITHUB_TOKEN 推 tag 不触发别的 workflow）。
+          # 只认 push 的话，出包明明全绿跑完了，这一步也只会在 60 次轮询后报
+          # "出包流水线没起来"——run 47748806335 就是这么误报的，而它对应的
+          # 47748835884 当时已经 success、Release 也建好了。
           run_id=""
           for _ in $(seq 1 60); do
             run_id="$(gh api "repos/$REPO/actions/workflows/release-desktop.yml/runs?head_sha=$sha&per_page=20" \
-              --jq '[.workflow_runs[] | select(.event == "push")][0].id // empty')"
+              --jq '[.workflow_runs[] | select(.event == "push" or .event == "workflow_dispatch")][0].id // empty')"
             [ -n "$run_id" ] && break
             sleep 20
           done
