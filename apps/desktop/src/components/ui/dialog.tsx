@@ -58,7 +58,7 @@ function DialogContent({
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean
   // Size the dialog to its content (capped at the viewport) instead of the
-  // default fixed `max-w-lg`. For content that has no intrinsic width (grids,
+  // default fixed `max-w-xl`. For content that has no intrinsic width (grids,
   // full-width inputs) pair it with a `min-w-*` in `className`.
   fitContent?: boolean
   // A dialog-level notice rendered as a banner flush to the bottom edge (tinted,
@@ -69,7 +69,7 @@ function DialogContent({
 }) {
   const { t } = useI18n()
 
-  const widthClass = fitContent ? 'w-auto max-w-[92vw]' : 'w-full max-w-lg'
+  const widthClass = fitContent ? 'w-auto max-w-[92vw]' : 'w-full max-w-xl'
 
   const closeButton = showCloseButton ? (
     <DialogPrimitive.Close asChild data-slot="dialog-close-button">

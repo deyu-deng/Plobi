@@ -101,7 +101,7 @@ function SudoDialog() {
 
   return (
     <Dialog onOpenChange={onOpenChange} open>
-      <DialogContent showCloseButton={false}>
+      <DialogContent className="max-w-lg" showCloseButton={false}>
         <DialogHeader>
           <DialogTitle icon={Lock}>{copy.sudoTitle}</DialogTitle>
           <DialogDescription>{copy.sudoDesc}</DialogDescription>
@@ -195,7 +195,7 @@ function SecretDialog() {
 
   return (
     <Dialog onOpenChange={onOpenChange} open>
-      <DialogContent showCloseButton={false}>
+      <DialogContent className="max-w-lg" showCloseButton={false}>
         <DialogHeader>
           <DialogTitle icon={KeyRound}>{request.envVar || copy.secretTitle}</DialogTitle>
           <DialogDescription>{request.prompt || copy.secretDesc}</DialogDescription>
