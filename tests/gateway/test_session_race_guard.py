@@ -301,7 +301,11 @@ async def test_recent_telegram_followups_append_in_pending_queue():
 
     fake_agent.interrupt.assert_not_called()
     adapter = runner.adapters[Platform.TELEGRAM]
-    assert adapter._pending_messages[session_key].text == "part one\npart two"
+    # #28503 之后 queue 模式的连续文本不再合并进首槽覆盖，而是首条占槽、
+    # 后续条进入 FIFO 尾部（_queued_events），按到达顺序各占一轮。
+    assert adapter._pending_messages[session_key].text == "part one"
+    overflow = runner._queued_events[session_key]
+    assert [ev.text for ev in overflow] == ["part two"]
 
 
 # ------------------------------------------------------------------

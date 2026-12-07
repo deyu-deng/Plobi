@@ -214,6 +214,7 @@ class TestBusyHandlerDemotesInterruptForSubagents:
     async def test_does_not_call_interrupt_when_subagents_active(self) -> None:
         runner = _make_runner()
         runner._busy_input_mode = "interrupt"
+        runner._busy_text_mode = "interrupt"
         adapter = _make_adapter()
         event = _make_event(text="follow up while subagent runs")
         sk = build_session_key(event.source)
@@ -235,6 +236,7 @@ class TestBusyHandlerDemotesInterruptForSubagents:
         the `/stop` escape hatch so the operator can self-correct."""
         runner = _make_runner()
         runner._busy_input_mode = "interrupt"
+        runner._busy_text_mode = "interrupt"
         adapter = _make_adapter()
         event = _make_event(text="hi mid-delegation")
         sk = build_session_key(event.source)
@@ -260,6 +262,7 @@ class TestBusyHandlerDemotesInterruptForSubagents:
         to the pre-#30170 interrupt path."""
         runner = _make_runner()
         runner._busy_input_mode = "interrupt"
+        runner._busy_text_mode = "interrupt"
         adapter = _make_adapter()
         event = _make_event(text="please stop")
         sk = build_session_key(event.source)
@@ -289,15 +292,14 @@ class TestBusyHandlerDemotesInterruptForSubagents:
         runner.adapters[event.source.platform] = adapter
 
         with patch("gateway.run.merge_pending_message_event"):
-            await runner._handle_active_session_busy_message(event, sk)
+            handled = await runner._handle_active_session_busy_message(event, sk)
 
         parent.interrupt.assert_not_called()
-        content = adapter._send_with_retry.call_args.kwargs.get("content", "")
-        # The vanilla queue copy — NOT the #30170 "Subagent working" copy,
-        # because the user explicitly asked for queue mode.
-        assert "Queued for the next turn" in content
-        assert "respond once the current task finishes" in content
-        assert "Subagent working" not in content
+        # queue 模式下 TEXT 消息在 handler 里直接放行（return False），由 base
+        # adapter 走排队路径统一发 ack；#30170 的子代理降级只作用于 interrupt
+        # 路径，不该在这里插嘴、也不该多出一条 ack。
+        assert handled is False
+        adapter._send_with_retry.assert_not_called()
 
     @pytest.mark.asyncio
     async def test_steer_mode_still_routes_through_running_agent_steer(
@@ -330,6 +332,7 @@ class TestBusyHandlerDemotesInterruptForSubagents:
         haven't actually started running yet."""
         runner = _make_runner()
         runner._busy_input_mode = "interrupt"
+        runner._busy_text_mode = "interrupt"
         adapter = _make_adapter()
         event = _make_event(text="follow up before start")
         sk = build_session_key(event.source)
