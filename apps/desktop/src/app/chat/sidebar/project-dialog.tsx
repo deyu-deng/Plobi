@@ -224,7 +224,7 @@ export function ProjectDialog() {
 
   return (
     <Dialog onOpenChange={onOpenChange} open={open}>
-      <DialogContent className="max-w-md" onInteractOutside={event => event.preventDefault()}>
+      <DialogContent className="max-w-xl" onInteractOutside={event => event.preventDefault()}>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           {mode === 'create' && <DialogDescription>{p.createDesc}</DialogDescription>}
@@ -255,16 +255,16 @@ export function ProjectDialog() {
             {folders.length === 0 ? (
               <span className="text-[0.75rem] text-(--ui-text-quaternary)">{p.noFolders}</span>
             ) : (
-              <ul className="flex flex-col gap-1">
+              <ul className="flex min-w-0 flex-col gap-1">
                 {folders.map((folder, index) => (
                   <li
                     className={cn(
-                      'flex items-center gap-2 rounded-md bg-(--ui-control-hover-background) px-2 py-1 text-[0.75rem]'
+                      'flex min-w-0 items-center gap-2 rounded-md bg-(--ui-control-hover-background) px-2 py-1 text-[0.75rem]'
                     )}
                     key={folder}
                   >
                     <Codicon className="shrink-0 text-(--ui-text-tertiary)" name="folder" size="0.75rem" />
-                    <span className="min-w-0 flex-1 truncate" title={folder}>
+                    <span className="min-w-0 flex-1 break-all" title={folder}>
                       {folderDevices[folder] ? `${folderDevices[folder]} · ${devicePathPart(folder)}` : folder}
                     </span>
                     {index === 0 && (
@@ -393,7 +393,7 @@ export function ProjectDialog() {
                 />
                 <span className="text-[0.6875rem] text-(--ui-text-quaternary)">{p.devicePathHint}</span>
                 <span
-                  className="truncate text-[0.6875rem] text-(--ui-text-quaternary)"
+                  className="break-all text-[0.6875rem] text-(--ui-text-quaternary)"
                   title={deviceTargetLabel(selectedMount)}
                 >
                   {deviceTargetLabel(selectedMount)}

@@ -202,12 +202,12 @@ export function AgentFolderFields({
   removeLabel: string
 }) {
   return (
-    <div className="grid gap-1.5">
+    <div className="grid min-w-0 gap-1.5">
       <span className="text-[0.6875rem] font-medium text-(--ui-text-tertiary)">{label}</span>
       {paths.length === 0 ? (
         <p className="text-[0.75rem] text-(--ui-text-tertiary)">{emptyText}</p>
       ) : (
-        <ul className="grid gap-1">
+        <ul className="grid min-w-0 gap-1">
           {paths.map((path, index) => {
             // 挂在别的机器上的目录：`win01://D:/Courses` 里的 scheme 是给我们
             // 自己看的，用户认的是「那台机器上的 D:/Courses」。
@@ -215,7 +215,7 @@ export function AgentFolderFields({
 
             return (
               <li
-                className="flex items-center gap-1.5 rounded-md border border-(--ui-stroke-tertiary) px-2 py-1 text-xs"
+                className="flex min-w-0 items-center gap-1.5 rounded-md border border-(--ui-stroke-tertiary) px-2 py-1 text-xs"
                 key={path}
               >
                 <Codicon
@@ -223,7 +223,7 @@ export function AgentFolderFields({
                   name={remote ? 'remote' : index === 0 ? 'folder-active' : 'folder'}
                   size="0.75rem"
                 />
-                <span className="min-w-0 flex-1 truncate" title={path}>
+                <span className="min-w-0 flex-1 break-all" title={path}>
                   {remote ? devicePathPart(path) : path}
                 </span>
                 {index === 0 && (

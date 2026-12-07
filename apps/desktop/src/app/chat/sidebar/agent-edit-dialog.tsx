@@ -223,9 +223,9 @@ export function AgentEditDialog({
             <span className="text-[0.6875rem] text-(--ui-text-tertiary)">
               {c.agentEditRenameBody.replace('{count}', String(renameSteps.length))}
             </span>
-            <ul className="flex max-h-32 flex-col gap-0.5 overflow-y-auto text-[0.6875rem] text-(--ui-text-quaternary)">
+            <ul className="flex min-w-0 max-h-32 flex-col gap-0.5 overflow-y-auto text-[0.6875rem] text-(--ui-text-quaternary)">
               {renameSteps.map(line => (
-                <li className="truncate" key={line} title={line}>
+                <li className="break-all" key={line} title={line}>
                   {line}
                 </li>
               ))}

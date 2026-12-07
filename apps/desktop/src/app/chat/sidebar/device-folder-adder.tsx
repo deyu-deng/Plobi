@@ -106,7 +106,7 @@ export function DeviceFolderAdder({
   }
 
   return (
-    <div className="grid gap-1.5 rounded-md border border-(--ui-stroke-tertiary) p-2">
+    <div className="grid min-w-0 gap-1.5 rounded-md border border-(--ui-stroke-tertiary) p-2">
       <span className="text-[0.6875rem] font-medium text-(--ui-text-tertiary)">{p.locationLabel}</span>
 
       {loading ? (
@@ -144,7 +144,7 @@ export function DeviceFolderAdder({
               />
               <span className="text-[0.6875rem] text-(--ui-text-quaternary)">{p.devicePathHint}</span>
               <span
-                className="truncate text-[0.6875rem] text-(--ui-text-quaternary)"
+                className="break-all text-[0.6875rem] text-(--ui-text-quaternary)"
                 title={deviceTargetLabel(selected)}
               >
                 {deviceTargetLabel(selected)}

@@ -164,3 +164,33 @@ describe('AgentFormDialog 这一份壳子', () => {
     expect(onOpenChange).toHaveBeenCalledWith(false)
   })
 })
+
+// 用户 2026-12-07（附界面截图）：「这个类型的容器都窄了一点，不希望这么小的东西
+// 还有左右滑动条，适当调大一点」——截图里 "工作文件夹（可多个）" 那一行，长路径把
+// 弹窗撑出一条横向滚动条，末尾还被省略号吃掉。这组用例钉住两件事：
+//   · 弹窗本身放宽一档（max-w-md → max-w-xl），别看它只是个数字；
+//   · 路径行靠「换行」收，而不是靠横向滚动 + 省略号，父行必须能收缩。
+describe('工作文件夹那一行不再横向溢出', () => {
+  const longPath =
+    '/Users/ciel/Library/Application Support/com.tencent.mac.marvis/MarvisData/User/oAN1i2WPcpE7-l0GfDdWisqZJY5Y/workspace/conv_e3059a5a1d1b40a4a47be32376e4d422'
+
+  it('长路径整串摆出来，用换行收纳而不是省略号', () => {
+    renderForm({ paths: [longPath] })
+
+    const cell = screen.getByText(longPath)
+
+    expect(cell.className).toContain('break-all')
+    expect(cell.className).not.toContain('truncate')
+    // 父行不能收缩的话，长路径照样会把弹窗撑出横向滚动条。
+    expect(cell.parentElement?.className).toContain('min-w-0')
+  })
+
+  it('弹窗放宽到 max-w-xl，不再压在 max-w-md 上', () => {
+    renderForm()
+
+    const dialog = document.querySelector('[data-slot="dialog-content"]')
+
+    expect(dialog?.className).toContain('max-w-xl')
+    expect(dialog?.className).not.toContain('max-w-md')
+  })
+})

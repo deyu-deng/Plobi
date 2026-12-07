@@ -114,7 +114,7 @@ export function AgentFormDialog({
       }}
       open={open}
     >
-      <DialogContent className="max-w-md" onInteractOutside={event => busy && event.preventDefault()}>
+      <DialogContent className="max-w-xl" onInteractOutside={event => busy && event.preventDefault()}>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           {description && <DialogDescription>{description}</DialogDescription>}
