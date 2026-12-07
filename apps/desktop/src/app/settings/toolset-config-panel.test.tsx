@@ -164,12 +164,20 @@ describe('ToolsetConfigPanel', () => {
   })
 
   it('saves an API key for a provider env var', async () => {
+    // Start with ElevenLabs already active so the credential row is on screen
+    // from the first paint. Folding "click a provider to expand it" into this
+    // case made it race the 1s findByRole default on the CI runner
+    // (ubuntu-latest gave up at 1064ms); expansion itself is covered by
+    // "expands the active provider on load, not just the first configured one".
+    const base = config()
+    getToolsetConfig.mockResolvedValue({
+      ...base,
+      active_provider: 'ElevenLabs',
+      providers: base.providers.map(p => ({ ...p, is_active: p.name === 'ElevenLabs' }))
+    })
+
     const { ToolsetConfigPanel } = await import('./toolset-config-panel')
     render(<ToolsetConfigPanel onConfiguredChange={vi.fn()} toolset="tts" />)
-
-    // Select the keyed provider so its env vars render.
-    const elevenlabs = await screen.findByRole('button', { name: /ElevenLabs/ })
-    fireEvent.click(elevenlabs)
 
     // Open the credential actions menu (Radix opens on pointerdown), then "Set".
     const trigger = await screen.findByRole('button', { name: /Actions for ELEVENLABS_API_KEY/ })
