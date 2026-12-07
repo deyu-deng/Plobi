@@ -797,6 +797,54 @@ def _configured_provider_matches(
 # Core model-switching pipeline
 # ---------------------------------------------------------------------------
 
+def _split_provider_prefix(
+    raw_input: str,
+    current_provider: str,
+    user_providers: dict | None,
+    custom_providers: list | None,
+) -> tuple[str, str]:
+    """Split a leading ``<provider>/`` segment off ``raw_input``.
+
+    ``/model workbuddy/hy4flash-free`` names a provider *and* a model: the
+    hub software prefix is a provider identity, not part of the model id.
+    Without this split the pipeline kept the *current* provider and only
+    swapped the model string, so the request still went out on the previous
+    provider's base_url / api_mode (e.g. a MiniMax ``/anthropic`` endpoint
+    with the bezel dev key -> HTTP 401 "carry the API secret key in the
+    X-Api-Key field").
+
+    Returns ``(provider_id, remaining_model)``; ``("", raw_input)`` when the
+    input must keep its historic "whole string is the model id" meaning.
+
+    The match is deliberately strict — only an exact provider id upgrades the
+    prefix. Vendor aliases (``openai`` -> ``openrouter``) and aggregator slug
+    namespaces (``vendor/model`` on openrouter) are left untouched.
+    """
+    text = (raw_input or "").strip()
+    if "/" not in text:
+        return "", text
+    prefix, _, rest = text.partition("/")
+    prefix = prefix.strip().lower()
+    rest = rest.strip()
+    if not prefix or not rest:
+        return "", text
+    current = (current_provider or "").strip().lower()
+    if prefix == current:
+        return "", text
+    # Aggregator slugs are vendor/model namespaces, never provider switches.
+    if current and is_aggregator(current):
+        return "", text
+    try:
+        pdef = resolve_provider_full(prefix, user_providers or {}, custom_providers or [])
+    except Exception:
+        pdef = None
+    if pdef is None or getattr(pdef, "id", None) != prefix:
+        return "", text
+    if is_aggregator(prefix):
+        return "", text
+    return prefix, rest
+
+
 def switch_model(
     raw_input: str,
     current_provider: str,
@@ -852,6 +900,22 @@ def switch_model(
         opencode_model_api_mode,
     )
     from plobi_cli.runtime_provider import resolve_runtime_provider
+
+    # An explicit ``<provider>/<model>`` prefix is a provider switch, not part
+    # of the model id. Upgrade it into the PATH A (explicit provider) flow so
+    # base_url / api_mode / credentials are re-resolved for the NEW provider
+    # instead of being inherited from the previous one.
+    # The model string is kept verbatim: hub catalogs list models under their
+    # canonical ``<software>/<model>`` id, so stripping the prefix would fail
+    # the catalog check.
+    _prefix_provider, _ = _split_provider_prefix(
+        raw_input,
+        current_provider,
+        user_providers,
+        custom_providers,
+    )
+    if _prefix_provider and not explicit_provider:
+        explicit_provider = _prefix_provider
 
     resolved_alias = ""
     new_model = raw_input.strip()

@@ -543,6 +543,29 @@ class SessionManager:
             except (json.JSONDecodeError, TypeError):
                 pass
 
+        # Hub members (workbuddy and friends) have exactly one endpoint: the local
+        # gateway the hub owns. An older build could persist the *previous*
+        # provider's endpoint into a session row when a bare
+        # ``/model <software>/<model>`` switch only swapped the model string,
+        # resuming workbuddy on a MiniMax ``/anthropic`` URL that then failed with
+        # 401 "carry the API secret key in the 'X-Api-Key' field". Drop the stored
+        # endpoint so the provider resolves it again.
+        if requested_provider and restored_base_url:
+            try:
+                from providers.hub_software import hub_group
+
+                if hub_group().owns_member(str(requested_provider)):
+                    logger.info(
+                        "ACP session %s: ignoring stored endpoint %s for hub member %s",
+                        session_id,
+                        restored_base_url,
+                        requested_provider,
+                    )
+                    restored_base_url = None
+                    restored_api_mode = None
+            except Exception:
+                logger.debug("hub member endpoint guard failed", exc_info=True)
+
         model = row.get("model") or None
 
         # Load conversation history.

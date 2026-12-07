@@ -2660,6 +2660,32 @@ def _stored_session_runtime_overrides(row: dict | None) -> dict:
         provider = billing_provider
     base_url = str(model_config.get("base_url") or "").strip()
     api_mode = str(model_config.get("api_mode") or "").strip()
+
+    # Hub members (workbuddy and friends) always reach the local gateway; their
+    # endpoint belongs to the hub, never to a session row. Older builds wrote the
+    # *previous* provider's endpoint back into ``model_config`` when a bare
+    # ``/model <software>/<model>`` switch only swapped the model string, so a
+    # workbuddy session resumed on a MiniMax ``/anthropic`` URL with
+    # ``anthropic_messages`` and died with 401 "carry the API secret key in the
+    # 'X-Api-Key' field". Drop both fields here so resume re-resolves the
+    # endpoint through the provider instead of trusting the poisoned row.
+    if provider and base_url:
+        try:
+            from providers.hub_software import hub_group
+
+            if hub_group().owns_member(provider):
+                logger.info(
+                    "session %s: ignoring stored endpoint %s (api_mode=%s) for hub member %s",
+                    row.get("id"),
+                    base_url,
+                    api_mode or "-",
+                    provider,
+                )
+                base_url = ""
+                api_mode = ""
+        except Exception:
+            logger.debug("hub member endpoint guard failed", exc_info=True)
+
     reasoning_config = model_config.get("reasoning_config")
     service_tier = str(model_config.get("service_tier") or "").strip()
 
