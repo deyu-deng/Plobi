@@ -38,7 +38,7 @@ on:
 
 permissions:
   contents: write
-  actions: read
+  actions: write
 
 jobs:
   release:
@@ -152,6 +152,18 @@ jobs:
           # **只推这一枚**。
           git push origin "refs/tags/v$VERSION"
           echo "tag 已推：v$VERSION → $sha"
+
+      # GITHUB_TOKEN 推出去的 tag **不会**触发别的 workflow（GitHub 防递归），
+      # 所以这里得自己把出包流水线点名跑起来，不然下面那步会一直等不到人。
+      - name: Start the release pipeline on that tag
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          gh workflow run release-desktop.yml --ref "v$VERSION"
+          echo "出包流水线已点名：release-desktop @ v$VERSION"
 
       - name: Wait for the release pipeline and report
         shell: bash
