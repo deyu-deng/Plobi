@@ -1,5 +1,6 @@
 name: openrouter
-display_name: "OpenRouter 出图"
+# 界面显示名走 i18n：apps/desktop/src/i18n/{zh,en,ja,zh-hant}.ts 的 pluginNames 段
+display_name: pluginNames.image_gen-openrouter
 version: 1.0.0
 description: "通过 OpenRouter 生成图片，支持以图生图。"
 # ── 原描述（开发记录，勿上屏） ──────────────────────────────

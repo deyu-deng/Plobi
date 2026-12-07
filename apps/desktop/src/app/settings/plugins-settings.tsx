@@ -175,9 +175,27 @@ export function groupPlugins(rows: readonly PluginHubRow[]): Record<PluginGroupI
   return buckets
 }
 
-/** 屏上给人看的名字：清单的 `display_name`；老后端没给才回落到技术标识 `name`。 */
-export function displayNameOf(row: PluginHubRow): string {
+/** 清单 `display_name` 里写的是 i18n 键时用的前缀（值形如 `pluginNames.plobi-agenda`）。 */
+export const PLUGIN_NAME_KEY_PREFIX = 'pluginNames.'
+
+/** 名字表的形状（＝ `t.pluginNames`）；给纯函数用，不把整个 `t` 传进去。 */
+export type PluginNameLookup = Record<string, string> | undefined
+
+/**
+ * 屏上给人看的名字。
+ *
+ * 清单里写的是 i18n 键（`pluginNames.plobi-agenda`）而不是某一种语言的名字：
+ * 键在的话按当前语言从字典取，取不到（老清单/第三方插件只有中文名，或字典缺这一条）
+ * 就退回技术标识 `name`——**绝不把 `pluginNames.xxx` 这种键直接写上屏**。
+ */
+export function displayNameOf(row: PluginHubRow, names?: PluginNameLookup): string {
   const shown = (row.display_name ?? '').trim()
+
+  if (shown.startsWith(PLUGIN_NAME_KEY_PREFIX)) {
+    const translated = (names?.[shown.slice(PLUGIN_NAME_KEY_PREFIX.length)] ?? '').trim()
+
+    return translated.length > 0 ? translated : row.name
+  }
 
   return shown.length > 0 ? shown : row.name
 }
@@ -206,7 +224,11 @@ export function pluginStatusOf(row: PluginHubRow): PluginStatus {
 }
 
 /** 搜索：名字（给人看的）、技术标识、简介三个字段，不区分大小写，空串即全部。 */
-export function filterPlugins(rows: readonly PluginHubRow[], query: string): PluginHubRow[] {
+export function filterPlugins(
+  rows: readonly PluginHubRow[],
+  query: string,
+  names?: PluginNameLookup
+): PluginHubRow[] {
   const needle = query.trim().toLowerCase()
 
   if (needle === '') {
@@ -214,7 +236,9 @@ export function filterPlugins(rows: readonly PluginHubRow[], query: string): Plu
   }
 
   return rows.filter(row =>
-    [displayNameOf(row), row.name, row.description ?? ''].some(field => field.toLowerCase().includes(needle))
+    [displayNameOf(row, names), row.name, row.description ?? ''].some(field =>
+      field.toLowerCase().includes(needle)
+    )
   )
 }
 
@@ -223,11 +247,16 @@ export type PluginSort = 'name' | 'status'
 
 const STATUS_RANK: Record<PluginStatus, number> = { enabled: 0, failed: 1, disabled: 2, never: 3 }
 
-export function sortPlugins(rows: readonly PluginHubRow[], sort: PluginSort, locale: string): PluginHubRow[] {
+export function sortPlugins(
+  rows: readonly PluginHubRow[],
+  sort: PluginSort,
+  locale: string,
+  names?: PluginNameLookup
+): PluginHubRow[] {
   const collator = new Intl.Collator(locale, { numeric: true, sensitivity: 'base' })
 
   const byName = (a: PluginHubRow, b: PluginHubRow) =>
-    collator.compare(displayNameOf(a), displayNameOf(b)) || collator.compare(a.name, b.name)
+    collator.compare(displayNameOf(a, names), displayNameOf(b, names)) || collator.compare(a.name, b.name)
 
   const copy = [...rows]
 
@@ -245,12 +274,13 @@ export function arrangePlugins(
   rows: readonly PluginHubRow[],
   query: string,
   sort: PluginSort,
-  locale: string
+  locale: string,
+  names?: PluginNameLookup
 ): Record<PluginGroupId, PluginHubRow[]> {
-  const buckets = groupPlugins(filterPlugins(rows, query))
+  const buckets = groupPlugins(filterPlugins(rows, query, names))
 
   for (const id of PLUGIN_GROUPS) {
-    buckets[id] = sortPlugins(buckets[id], sort, locale)
+    buckets[id] = sortPlugins(buckets[id], sort, locale, names)
   }
 
   return buckets
@@ -320,7 +350,7 @@ export const GENERIC_PLUGIN_ICONS: readonly IconComponent[] = [Puzzle, Plug, Box
  * 这一行的图标：清单 `icon` 有值就走清单（`{@link assignPluginIcons} 不覆盖它）；
  * 否则按 {@link PLUGIN_DOMAIN_ICONS} 的功能域判，判不出来给 `Puzzle`。
  */
-export function pluginIconOf(row: PluginHubRow): IconComponent {
+export function pluginIconOf(row: PluginHubRow, names?: PluginNameLookup): IconComponent {
   const pinned = SYSTEM_PLUGIN_ICONS[row.name]
 
   if (pinned) {
@@ -331,7 +361,7 @@ export function pluginIconOf(row: PluginHubRow): IconComponent {
     return Cpu
   }
 
-  const haystack = `${row.name} ${displayNameOf(row)} ${row.description ?? ''}`.toLowerCase()
+  const haystack = `${row.name} ${displayNameOf(row, names)} ${row.description ?? ''}`.toLowerCase()
 
   for (const domain of PLUGIN_DOMAIN_ICONS) {
     if (domain.keywords.some(keyword => haystack.includes(keyword))) {
@@ -349,7 +379,10 @@ export function pluginIconOf(row: PluginHubRow): IconComponent {
  * 2. 清单给了 `icon` 的行不进这张表（它走 `Codicon`），并顺手把连续计数打断——
  *    中间夹着一张自带图标的卡，本来也算断开了。
  */
-export function assignPluginIcons(rows: readonly PluginHubRow[]): Map<string, IconComponent> {
+export function assignPluginIcons(
+  rows: readonly PluginHubRow[],
+  names?: PluginNameLookup
+): Map<string, IconComponent> {
   const icons = new Map<string, IconComponent>()
   let previous: IconComponent | undefined
   let group: PluginGroupId | undefined
@@ -372,7 +405,7 @@ export function assignPluginIcons(rows: readonly PluginHubRow[]): Map<string, Ic
       continue
     }
 
-    let icon = pluginIconOf(row)
+    let icon = pluginIconOf(row, names)
     run = icon === previous ? run + 1 : 1
 
     if (GENERIC_PLUGIN_ICONS.includes(icon) && run > 3) {
@@ -512,7 +545,7 @@ export function PluginsSettings({ mode = 'installed', onOpenView }: PluginsSetti
       const id = row.key ?? row.name
       const reason = cause instanceof Error && cause.message ? cause.message : t.settings.plugins.saveFailed
 
-      setRowErrors(current => ({ ...current, [id]: t.settings.plugins.rowSaveFailed(displayNameOf(row), reason) }))
+      setRowErrors(current => ({ ...current, [id]: t.settings.plugins.rowSaveFailed(displayNameOf(row, t.pluginNames), reason) }))
     },
     [t]
   )
@@ -666,7 +699,10 @@ export function PluginsSettings({ mode = 'installed', onOpenView }: PluginsSetti
   }, [registry])
 
   /** 先筛、再分组、组内排序（默认按名字的本地化次序）。 */
-  const grouped = useMemo(() => arrangePlugins(rows ?? [], query, sort, locale), [locale, query, rows, sort])
+  const grouped = useMemo(
+    () => arrangePlugins(rows ?? [], query, sort, locale, t.pluginNames),
+    [locale, query, rows, sort, t.pluginNames]
+  )
 
   /** 搜索后还剩几张卡（空态与「命中几项」都看这一个数）。 */
   const shownCount = useMemo(
@@ -679,8 +715,8 @@ export function PluginsSettings({ mode = 'installed', onOpenView }: PluginsSetti
    * 顺序取屏上的顺序（内置→集成→供应商→实验性→系统组件）。
    */
   const glyphs = useMemo(
-    () => assignPluginIcons(PLUGIN_GROUPS.flatMap(id => grouped[id])),
-    [grouped]
+    () => assignPluginIcons(PLUGIN_GROUPS.flatMap(id => grouped[id]), t.pluginNames),
+    [grouped, t.pluginNames]
   )
 
   const errorText =
@@ -914,7 +950,7 @@ export function PluginsSettings({ mode = 'installed', onOpenView }: PluginsSetti
                               setRowErrors(current => ({
                                 ...current,
                                 [name]: t.settings.plugins.rowSaveFailed(
-                                  displayNameOf(row),
+                                  displayNameOf(row, t.pluginNames),
                                   t.settings.plugins.approveUnavailable
                                 )
                               }))
@@ -1015,7 +1051,7 @@ export function PluginsSettings({ mode = 'installed', onOpenView }: PluginsSetti
                       key={tab.slot_id ?? tab.id ?? tab.label}
                       title={
                         tab.label?.trim() ||
-                        displayNameOf(row) ||
+                        displayNameOf(row, t.pluginNames) ||
                         t.settings.plugins.untitledTab
                       }
                     />
@@ -1096,11 +1132,11 @@ export function PluginsSettings({ mode = 'installed', onOpenView }: PluginsSetti
         key={name}
         mode="toggle"
         monogram={monogramOf(row.name)}
-        name={displayNameOf(row)}
+        name={displayNameOf(row, t.pluginNames)}
         onActivate={() => setExpanded(current => (current === name ? '' : name))}
         onToggle={next => toggleEnabled(row, next)}
         testId={`plugin-card-${name}`}
-        toggleLabel={`${displayNameOf(row)} · ${t.settings.plugins.toggleHint}`}
+        toggleLabel={`${displayNameOf(row, t.pluginNames)} · ${t.settings.plugins.toggleHint}`}
       />
     )
   }

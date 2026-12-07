@@ -1,5 +1,6 @@
 name: web-brave-free
-display_name: "Brave 搜索"
+# 界面显示名走 i18n：apps/desktop/src/i18n/{zh,en,ja,zh-hant}.ts 的 pluginNames 段
+display_name: pluginNames.web-brave_free
 version: 1.0.0
 description: "Brave 免费搜索额度，适合日常检索。"
 # ── 原描述（开发记录，勿上屏） ──────────────────────────────

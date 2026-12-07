@@ -1,5 +1,6 @@
 name: plobi-hello
-display_name: "示例插件"
+# 界面显示名走 i18n：apps/desktop/src/i18n/{zh,en,ja,zh-hant}.ts 的 pluginNames 段
+display_name: pluginNames.plobi-hello
 version: "0.1.0"
 description: "示例插件：往工作区加一枚演示页签，默认不开启。"
 # ── 原描述（开发记录，勿上屏） ──────────────────────────────

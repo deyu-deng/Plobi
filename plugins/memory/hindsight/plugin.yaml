@@ -1,5 +1,6 @@
 name: hindsight
-display_name: "Hindsight 记忆"
+# 界面显示名走 i18n：apps/desktop/src/i18n/{zh,en,ja,zh-hant}.ts 的 pluginNames 段
+display_name: pluginNames.memory-hindsight
 # 屏上叫什么（这一行是给**人**看的名字；品牌大小写别由代码猜）。
 label: Hindsight
 version: 1.0.0

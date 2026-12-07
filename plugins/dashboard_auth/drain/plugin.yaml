@@ -1,5 +1,6 @@
 name: drain
-display_name: "网关停机令牌"
+# 界面显示名走 i18n：apps/desktop/src/i18n/{zh,en,ja,zh-hant}.ts 的 pluginNames 段
+display_name: pluginNames.dashboard_auth-drain
 version: 1.0.0
 description: "为云端网关的停机请求提供令牌校验。"
 # ── 原描述（开发记录，勿上屏） ──────────────────────────────

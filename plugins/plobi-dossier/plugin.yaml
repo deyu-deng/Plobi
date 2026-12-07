@@ -1,5 +1,6 @@
 name: plobi-dossier
-display_name: "档案"
+# 界面显示名走 i18n：apps/desktop/src/i18n/{zh,en,ja,zh-hant}.ts 的 pluginNames 段
+display_name: pluginNames.plobi-dossier
 version: "0.1.0"
 description: "每个助手做过什么、现在怎样，一页看完。"
 # ── 原描述（开发记录，勿上屏） ──────────────────────────────

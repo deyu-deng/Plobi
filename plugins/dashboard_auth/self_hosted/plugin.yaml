@@ -1,5 +1,6 @@
 name: self-hosted
-display_name: "自建单点登录"
+# 界面显示名走 i18n：apps/desktop/src/i18n/{zh,en,ja,zh-hant}.ts 的 pluginNames 段
+display_name: pluginNames.dashboard_auth-self_hosted
 version: 1.0.0
 description: "接入自建的单点登录系统作为面板登录方式。"
 # ── 原描述（开发记录，勿上屏） ──────────────────────────────

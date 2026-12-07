@@ -1,5 +1,6 @@
 name: azure-foundry-provider
-display_name: "Microsoft Foundry"
+# 界面显示名走 i18n：apps/desktop/src/i18n/{zh,en,ja,zh-hant}.ts 的 pluginNames 段
+display_name: pluginNames.model-providers-azure-foundry
 kind: model-provider
 version: 1.0.0
 description: "微软 Foundry 上的模型接入。"

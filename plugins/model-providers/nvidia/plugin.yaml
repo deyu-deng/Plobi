@@ -1,5 +1,6 @@
 name: nvidia-provider
-display_name: "NVIDIA NIM"
+# 界面显示名走 i18n：apps/desktop/src/i18n/{zh,en,ja,zh-hant}.ts 的 pluginNames 段
+display_name: pluginNames.model-providers-nvidia
 kind: model-provider
 version: 1.0.0
 description: "NVIDIA NIM 上的模型接入。"

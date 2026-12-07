@@ -1,5 +1,6 @@
 name: xiaomi-provider
-display_name: "小米 MiMo"
+# 界面显示名走 i18n：apps/desktop/src/i18n/{zh,en,ja,zh-hant}.ts 的 pluginNames 段
+display_name: pluginNames.model-providers-xiaomi
 kind: model-provider
 version: 1.0.0
 description: "小米 MiMo 系列模型接入。"

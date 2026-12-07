@@ -1,5 +1,6 @@
 name: plobi-terminal
-display_name: "终端"
+# 界面显示名走 i18n：apps/desktop/src/i18n/{zh,en,ja,zh-hant}.ts 的 pluginNames 段
+display_name: pluginNames.plobi-terminal
 version: "0.1.0"
 description: "给工作区加上终端页签，不想要可以关掉。"
 # ── 原描述（开发记录，勿上屏） ──────────────────────────────

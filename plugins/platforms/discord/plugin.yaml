@@ -1,5 +1,6 @@
 name: discord-platform
-display_name: "Discord"
+# 界面显示名走 i18n：apps/desktop/src/i18n/{zh,en,ja,zh-hant}.ts 的 pluginNames 段
+display_name: pluginNames.platforms-discord
 label: Discord
 kind: platform
 version: 1.0.0

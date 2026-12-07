@@ -1,5 +1,6 @@
 name: plobi-knowledge
-display_name: "知识库"
+# 界面显示名走 i18n：apps/desktop/src/i18n/{zh,en,ja,zh-hant}.ts 的 pluginNames 段
+display_name: pluginNames.plobi-knowledge
 version: "0.2.0"
 # 对外是一个插件：**「笔记」**。它有两个入口——侧栏那枚「知识库」和工作区那格
 # 「笔记」页签——读的是同一份 `Notes/`、同一套后端（`plobi/human/notes_view.py`、

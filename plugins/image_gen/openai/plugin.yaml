@@ -1,5 +1,6 @@
 name: openai
-display_name: "OpenAI 出图"
+# 界面显示名走 i18n：apps/desktop/src/i18n/{zh,en,ja,zh-hant}.ts 的 pluginNames 段
+display_name: pluginNames.image_gen-openai
 version: 1.0.0
 description: "用 OpenAI 生成图片，成品自动存到本机。"
 # ── 原描述（开发记录，勿上屏） ──────────────────────────────

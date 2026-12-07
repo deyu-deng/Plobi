@@ -1,5 +1,6 @@
 name: plobi-mind
-display_name: "待批改动"
+# 界面显示名走 i18n：apps/desktop/src/i18n/{zh,en,ja,zh-hant}.ts 的 pluginNames 段
+display_name: pluginNames.plobi-mind
 version: "0.1.0"
 description: "等你点头的改动堆在这里，角标显示还有几条。"
 # ── 原描述（开发记录，勿上屏） ──────────────────────────────

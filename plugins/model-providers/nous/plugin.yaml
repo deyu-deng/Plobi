@@ -1,5 +1,6 @@
 name: nous-provider
-display_name: "Nous Portal"
+# 界面显示名走 i18n：apps/desktop/src/i18n/{zh,en,ja,zh-hant}.ts 的 pluginNames 段
+display_name: pluginNames.model-providers-nous
 kind: model-provider
 version: 1.0.0
 description: "Nous 门户上托管的模型接入。"

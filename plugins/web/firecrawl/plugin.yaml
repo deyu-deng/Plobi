@@ -1,5 +1,6 @@
 name: web-firecrawl
-display_name: "Firecrawl 搜索"
+# 界面显示名走 i18n：apps/desktop/src/i18n/{zh,en,ja,zh-hant}.ts 的 pluginNames 段
+display_name: pluginNames.web-firecrawl
 version: 1.0.0
 description: "Firecrawl 搜索并抓取网页内容，适合批量取正文。"
 # ── 原描述（开发记录，勿上屏） ──────────────────────────────

@@ -1,5 +1,6 @@
 name: plobi-delegation-guard
-display_name: "派活限额"
+# 界面显示名走 i18n：apps/desktop/src/i18n/{zh,en,ja,zh-hant}.ts 的 pluginNames 段
+display_name: pluginNames.plobi-delegation-guard
 version: "0.1.0"
 description: "限制同时派出的子代理数量，避免一次跑爆额度。"
 # ── 原描述（开发记录，勿上屏） ──────────────────────────────

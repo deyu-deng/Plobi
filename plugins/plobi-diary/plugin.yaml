@@ -1,5 +1,6 @@
 name: plobi-diary
-display_name: "日记"
+# 界面显示名走 i18n：apps/desktop/src/i18n/{zh,en,ja,zh-hant}.ts 的 pluginNames 段
+display_name: pluginNames.plobi-diary
 version: "0.1.0"
 description: "按天记一页的日记，侧栏一键打开。"
 # ── 原描述（开发记录，勿上屏） ──────────────────────────────

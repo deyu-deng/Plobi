@@ -1,5 +1,6 @@
 name: disk-cleanup
-display_name: "临时文件清理"
+# 界面显示名走 i18n：apps/desktop/src/i18n/{zh,en,ja,zh-hant}.ts 的 pluginNames 段
+display_name: pluginNames.disk-cleanup
 version: 2.0.0
 description: "自动清掉会话里产生的临时文件和脚本。"
 # ── 原描述（开发记录，勿上屏） ──────────────────────────────

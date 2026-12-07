@@ -1,5 +1,6 @@
 name: plobi-agenda
-display_name: "日程"
+# 界面显示名走 i18n：apps/desktop/src/i18n/{zh,en,ja,zh-hant}.ts 的 pluginNames 段
+display_name: pluginNames.plobi-agenda
 version: "0.2.0"
 description: "在聊天里回一句确认，就能批掉待办，不必等模型。"
 # ── 原描述（开发记录，勿上屏） ──────────────────────────────

@@ -1,5 +1,6 @@
 name: supermemory
-display_name: "Supermemory 记忆"
+# 界面显示名走 i18n：apps/desktop/src/i18n/{zh,en,ja,zh-hant}.ts 的 pluginNames 段
+display_name: pluginNames.memory-supermemory
 # 屏上叫什么（这一行是给**人**看的名字；品牌大小写别由代码猜）。
 label: Supermemory
 version: 1.0.1

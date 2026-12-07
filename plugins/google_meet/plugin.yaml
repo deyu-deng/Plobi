@@ -1,5 +1,6 @@
 name: google_meet
-display_name: "Google Meet 会议"
+# 界面显示名走 i18n：apps/desktop/src/i18n/{zh,en,ja,zh-hant}.ts 的 pluginNames 段
+display_name: pluginNames.google_meet
 version: 0.2.0
 description: "让助手进 Google Meet 开会，实时转写并代你发言。"
 # ── 原描述（开发记录，勿上屏） ──────────────────────────────

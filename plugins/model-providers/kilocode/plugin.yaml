@@ -1,5 +1,6 @@
 name: kilocode-provider
-display_name: "Kilo Code"
+# 界面显示名走 i18n：apps/desktop/src/i18n/{zh,en,ja,zh-hant}.ts 的 pluginNames 段
+display_name: pluginNames.model-providers-kilocode
 kind: model-provider
 version: 1.0.0
 description: "Kilo Code 提供的模型接入。"

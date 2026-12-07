@@ -1,5 +1,6 @@
 name: openai-codex
-display_name: "OpenAI Codex 出图"
+# 界面显示名走 i18n：apps/desktop/src/i18n/{zh,en,ja,zh-hant}.ts 的 pluginNames 段
+display_name: pluginNames.image_gen-openai-codex
 version: 1.0.0
 description: "用 ChatGPT 账号生成图片，登录一次即可。"
 # ── 原描述（开发记录，勿上屏） ──────────────────────────────

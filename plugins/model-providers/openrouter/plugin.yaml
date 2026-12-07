@@ -1,5 +1,6 @@
 name: openrouter-provider
-display_name: "OpenRouter"
+# 界面显示名走 i18n：apps/desktop/src/i18n/{zh,en,ja,zh-hant}.ts 的 pluginNames 段
+display_name: pluginNames.model-providers-openrouter
 kind: model-provider
 version: 1.0.0
 description: "OpenRouter 聚合的数百个模型，一把密钥全用。"

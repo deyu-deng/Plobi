@@ -1,5 +1,6 @@
 name: openai-codex-provider
-display_name: "OpenAI Codex"
+# 界面显示名走 i18n：apps/desktop/src/i18n/{zh,en,ja,zh-hant}.ts 的 pluginNames 段
+display_name: pluginNames.model-providers-openai-codex
 kind: model-provider
 version: 1.0.0
 description: "用 ChatGPT 账号登录后调用 OpenAI Codex 模型。"

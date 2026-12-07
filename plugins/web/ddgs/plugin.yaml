@@ -1,5 +1,6 @@
 name: web-ddgs
-display_name: "DuckDuckGo 搜索"
+# 界面显示名走 i18n：apps/desktop/src/i18n/{zh,en,ja,zh-hant}.ts 的 pluginNames 段
+display_name: pluginNames.web-ddgs
 version: 1.0.0
 description: "DuckDuckGo 搜索，不需要任何密钥。"
 # ── 原描述（开发记录，勿上屏） ──────────────────────────────

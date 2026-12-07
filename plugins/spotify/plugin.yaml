@@ -1,5 +1,6 @@
 name: spotify
-display_name: "Spotify 音乐"
+# 界面显示名走 i18n：apps/desktop/src/i18n/{zh,en,ja,zh-hant}.ts 的 pluginNames 段
+display_name: pluginNames.spotify
 version: 1.0.0
 description: "连上 Spotify，让助手放歌、搜歌、管歌单。"
 # ── 原描述（开发记录，勿上屏） ──────────────────────────────

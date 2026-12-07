@@ -1,5 +1,6 @@
 name: opencode-acp-provider
-display_name: "OpenCode（免费额度）"
+# 界面显示名走 i18n：apps/desktop/src/i18n/{zh,en,ja,zh-hant}.ts 的 pluginNames 段
+display_name: pluginNames.model-providers-opencode-acp
 kind: model-provider
 version: 1.0.0
 description: "借本机 OpenCode 进程用它的免费模型。"

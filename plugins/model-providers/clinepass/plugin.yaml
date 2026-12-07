@@ -1,5 +1,6 @@
 name: clinepass-provider
-display_name: "ClinePass"
+# 界面显示名走 i18n：apps/desktop/src/i18n/{zh,en,ja,zh-hant}.ts 的 pluginNames 段
+display_name: pluginNames.model-providers-clinepass
 kind: model-provider
 version: 1.0.0
 description: "ClinePass 订阅套餐的模型接入。"

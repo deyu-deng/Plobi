@@ -18583,7 +18583,9 @@ def _merged_plugins_hub() -> Dict[str, Any]:
 
         rows.append({
             "name": name,
-            # 界面标题用：清单顶层 `display_name`（中文名），缺失时回退 `name`。
+            # 界面标题用：清单顶层 `display_name` 原样透传。现在它写的是 i18n 键
+            # （`pluginNames.<插件路径>`），由前端按当前语言在 zh/en/ja/zh-hant 字典里取值，
+            # 键缺了才回退到 `name`。后端不认得语言，所以这里**不做翻译**。
             # `name` 仍然只是技术标识（enabled/disabled 集合、grants、内容指纹、
             # 工作区页签归属全按它查），不要拿它当标题渲染。
             "display_name": manifest_data.get("display_name") or name,

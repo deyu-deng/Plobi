@@ -4,11 +4,13 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { I18nProvider } from '@/i18n/context'
+import { zh } from '@/i18n/zh'
 import type { PluginHubRow } from '@/plobi'
 
 import {
   arrangePlugins,
   assignPluginIcons,
+  displayNameOf,
   filterPlugins,
   GENERIC_PLUGIN_ICONS,
   groupPlugins,
@@ -454,6 +456,46 @@ describe('卡片标题用 `display_name`，技术标识退到副标题', () => {
     expect(screen.getByText('技术标识 plobi-agenda')).toBeTruthy()
     // 技术标识不再是标题：`plobi-agenda` 只出现在「技术标识 …」那一句里。
     expect(screen.queryByText('plobi-agenda')).toBeNull()
+  })
+})
+
+describe('清单写 i18n 键，名字按当前语言取', () => {
+  it('`display_name` 是 `pluginNames.<键>` 时按字典取名字，屏上不出现生键', async () => {
+    getHub.mockResolvedValue({
+      plugins: [hubRow({ display_name: 'pluginNames.plobi-agenda', key: 'plobi-agenda', name: 'plobi-agenda' })]
+    })
+    getCapabilities.mockResolvedValue({ plugins: [] })
+
+    renderScreen()
+
+    await waitFor(() => expect(cardSwitch('日程')).toBeTruthy())
+    expect(screen.queryByText(/pluginNames\./)).toBeNull()
+    expect(screen.getByText('技术标识 plobi-agenda')).toBeTruthy()
+  })
+
+  it('字典里没有这一条 ⇒ 退回技术标识 `name`，绝不把键写上屏', () => {
+    const row = hubRow({ display_name: 'pluginNames.不存在的那一条', name: 'mystery' })
+
+    expect(displayNameOf(row, zh.pluginNames)).toBe('mystery')
+    // 连名字表都没给（老后端只透传明文）也照样退回 name。
+    expect(displayNameOf(row)).toBe('mystery')
+  })
+
+  it('老清单的明文 `display_name`（第三方插件自带中文名）原样用，不经字典', () => {
+    const row = hubRow({ display_name: '某个第三方插件', name: 'third-party' })
+
+    expect(displayNameOf(row, zh.pluginNames)).toBe('某个第三方插件')
+  })
+
+  it('搜索也吃解析后的名字：按中文名能搜到写键的那一行', () => {
+    const rows = [
+      hubRow({ display_name: 'pluginNames.plobi-agenda', name: 'plobi-agenda' }),
+      hubRow({ display_name: 'pluginNames.plobi-files', name: 'plobi-files' })
+    ]
+
+    expect(filterPlugins(rows, '日程', zh.pluginNames).map(row => row.name)).toEqual(['plobi-agenda'])
+    // 键的原文不参与匹配（否则搜「pluginNames」会把整页捞出来）。
+    expect(filterPlugins(rows, 'pluginNames', zh.pluginNames)).toHaveLength(0)
   })
 })
 

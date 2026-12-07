@@ -49,6 +49,16 @@ interface AuxTaskCopy {
 }
 
 export interface Translations {
+  /**
+   * 插件界面显示名：键＝插件在 `plugins/` 下的相对路径（`/` 换 `-`），例如
+   * `plobi-agenda`、`model-providers-deepseek`。各插件目录下的 `plugin.yaml` 顶层
+   * `display_name` 只写 `pluginNames.<键>`，界面按当前语言在这张表里取名字。
+   *
+   * 这么定的原因：清单是**后端读的数据**，不能按语言分叉；名字又必须跟着界面语言走，
+   * 所以清单放键、四份字典放值。牌子名（Anthropic / DeepSeek / Slack…）不翻，
+   * 中文叫法（「钉钉」「飞书」「工作区文件」）才翻。
+   */
+  pluginNames: Record<string, string>
   common: {
     apply: string
     back: string

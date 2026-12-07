@@ -1,5 +1,6 @@
 name: browser-browserbase
-display_name: "Browserbase"
+# 界面显示名走 i18n：apps/desktop/src/i18n/{zh,en,ja,zh-hant}.ts 的 pluginNames 段
+display_name: pluginNames.browser-browserbase
 version: 1.0.0
 description: "Browserbase 云浏览器，支持隐身会话与代理。"
 # ── 原描述（开发记录，勿上屏） ──────────────────────────────

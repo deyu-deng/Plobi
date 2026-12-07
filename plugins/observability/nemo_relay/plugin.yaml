@@ -1,5 +1,6 @@
 name: nemo_relay
-display_name: "NeMo Relay 观测"
+# 界面显示名走 i18n：apps/desktop/src/i18n/{zh,en,ja,zh-hant}.ts 的 pluginNames 段
+display_name: pluginNames.observability-nemo_relay
 version: "0.1.0"
 description: "把运行数据上报 NeMo Relay，便于统一观测。"
 # ── 原描述（开发记录，勿上屏） ──────────────────────────────

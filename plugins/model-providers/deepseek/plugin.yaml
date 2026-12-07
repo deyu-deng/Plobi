@@ -1,5 +1,6 @@
 name: deepseek-provider
-display_name: "DeepSeek"
+# 界面显示名走 i18n：apps/desktop/src/i18n/{zh,en,ja,zh-hant}.ts 的 pluginNames 段
+display_name: pluginNames.model-providers-deepseek
 kind: model-provider
 version: 1.0.0
 description: "DeepSeek 系列模型接入。"

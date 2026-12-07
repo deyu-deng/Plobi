@@ -1,0 +1,198 @@
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { dirname, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+import { describe, expect, it } from 'vitest'
+
+import { en } from './en'
+import { ja } from './ja'
+import { zh } from './zh'
+import { zhHant } from './zh-hant'
+
+/**
+ * 插件显示名的 i18n 门。
+ *
+ * 约定（改动前先读这段）：
+ *
+ * 1. 各插件目录下的 `plugin.yaml` 顶层 `display_name` **只写键**，形如
+ *    `pluginNames.plobi-agenda`；键＝插件在 `plugins/` 下的相对路径（`/` 换 `-`）。
+ * 2. 名字按语言分四份放在 zh / en / ja / zh-hant 的 `pluginNames` 段里——
+ *    牌子名（Anthropic、DeepSeek、Slack…）不翻，中文叫法（「钉钉」「工作区文件」）才翻。
+ * 3. 名字里不再带 `Plobi` / `plobi` 前缀：官方自研也不必带，前缀是内部命名习惯，
+ *    不是给用户看的东西。
+ *
+ * 这几条都是「加一个新插件时容易忘」的地方，所以用门的形状钉住，而不是靠代码评审。
+ */
+
+const LOCALES: readonly { id: string; names: Record<string, string> }[] = [
+  { id: 'zh', names: zh.pluginNames },
+  { id: 'en', names: en.pluginNames },
+  { id: 'ja', names: ja.pluginNames },
+  { id: 'zh-hant', names: zhHant.pluginNames }
+]
+
+const KEY_PREFIX = 'pluginNames.'
+
+/** 仓库根下的 `plugins/`：从本文件往上找，找到含 `plugins` 目录的那一层为止。 */
+function pluginsRoot(): string | undefined {
+  const here = dirname(fileURLToPath(import.meta.url))
+
+  const candidates = [
+    resolve(here, '../../../../../../plugins'),
+    resolve(here, '../../../../../plugins'),
+    resolve(process.cwd(), '../../plugins'),
+    resolve(process.cwd(), '../plugins')
+  ]
+
+  return candidates.find(candidate => existsSync(candidate))
+}
+
+/** 全部 `plugin.yaml` 的相对路径（`plugins/` 下，正斜杠）。 */
+function pluginManifests(root: string): string[] {
+  const found: string[] = []
+
+  const walk = (dir: string): void => {
+    for (const entry of readdirSync(dir)) {
+      if (entry === 'node_modules' || entry.startsWith('.')) {
+        continue
+      }
+
+      const full = join(dir, entry)
+
+      if (statSync(full).isDirectory()) {
+        walk(full)
+      } else if (entry === 'plugin.yaml') {
+        found.push(full)
+      }
+    }
+  }
+
+  walk(root)
+
+  return found
+}
+
+/** 清单里的键（`pluginNames.xxx` → `xxx`）；没按约定写的返回 `undefined`。 */
+function keyOfManifest(text: string): string | undefined {
+  const match = /^display_name:\s*(\S+)\s*$/m.exec(text)
+  const value = match?.[1]?.replace(/^['"]|['"]$/g, '')
+
+  return value?.startsWith(KEY_PREFIX) ? value.slice(KEY_PREFIX.length) : undefined
+}
+
+/** 同一个分组的判据：键的第一段（`model-providers-deepseek` → `model`）。 */
+function groupOf(key: string): string {
+  return key.split('-')[0]
+}
+
+describe('插件显示名：四语字典', () => {
+  it('四份字典键集完全一致，且都不是空表', () => {
+    const reference = [...Object.keys(zh.pluginNames)].sort()
+
+    expect(reference.length).toBeGreaterThan(0)
+
+    for (const locale of LOCALES) {
+      expect({ locale: locale.id, keys: [...Object.keys(locale.names)].sort() }).toEqual({
+        locale: locale.id,
+        keys: reference
+      })
+    }
+  })
+
+  it('每条都有值，且值不等于键本身（漏翻不该表现为「名字＝键」）', () => {
+    for (const locale of LOCALES) {
+      for (const [key, value] of Object.entries(locale.names)) {
+        expect({ locale: locale.id, key, empty: value.trim().length === 0 }).toEqual({
+          locale: locale.id,
+          key,
+          empty: false
+        })
+        expect({ locale: locale.id, key, same: value === key }).toEqual({ locale: locale.id, key, same: false })
+      }
+    }
+  })
+
+  it('名字里不再带 Plobi / plobi 前缀', () => {
+    const offenders: string[] = []
+
+    for (const locale of LOCALES) {
+      for (const [key, value] of Object.entries(locale.names)) {
+        if (value.toLowerCase().includes('plobi')) {
+          offenders.push(`${locale.id}:${key}=${value}`)
+        }
+      }
+    }
+
+    expect(offenders).toEqual([])
+  })
+
+  it('同一分组内不许重名（跨组同名允许：出图库与出视频库各有一个 fal）', () => {
+    for (const locale of LOCALES) {
+      const seen = new Map<string, string>()
+      const duplicated: string[] = []
+
+      for (const [key, value] of Object.entries(locale.names).sort(([a], [b]) => a.localeCompare(b))) {
+        const slot = `${groupOf(key)}\u0000${value}`
+
+        if (seen.has(slot)) {
+          duplicated.push(`${locale.id}:${value}（${seen.get(slot)} / ${key}）`)
+        } else {
+          seen.set(slot, key)
+        }
+      }
+
+      expect(duplicated).toEqual([])
+    }
+  })
+})
+
+describe('插件显示名：清单与字典对齐', () => {
+  const root = pluginsRoot()
+  const manifests = root ? pluginManifests(root) : []
+
+  it.skipIf(!root)('每份 plugin.yaml 的 display_name 都是 i18n 键，且在四份字典里都有值', () => {
+    expect(manifests.length).toBeGreaterThan(0)
+
+    const missingKey: string[] = []
+    const missingValue: string[] = []
+
+    for (const file of manifests) {
+      const relative = file.slice(root!.length + 1).replace(/\/plugin\.yaml$/, '').replace(/\//g, '-')
+      const key = keyOfManifest(readFileSync(file, 'utf8'))
+
+      if (key === undefined) {
+        missingKey.push(relative)
+
+        continue
+      }
+
+      // 键必须与目录路径对得上，否则改个目录名就会静默串到别人名字上。
+      if (key !== relative) {
+        missingKey.push(`${relative} → ${key}`)
+
+        continue
+      }
+
+      for (const locale of LOCALES) {
+        if (!locale.names[key]) {
+          missingValue.push(`${locale.id}:${key}`)
+        }
+      }
+    }
+
+    expect({ missingKey, missingValue }).toEqual({ missingKey: [], missingValue: [] })
+  })
+
+  it.skipIf(!root)('字典里没有清单之外的野键（清单删了插件，字典要跟着删）', () => {
+    const declared = new Set(
+      manifests.map(file =>
+        file
+          .slice(root!.length + 1)
+          .replace(/\/plugin\.yaml$/, '')
+          .replace(/\//g, '-')
+      )
+    )
+
+    expect(Object.keys(zh.pluginNames).filter(key => !declared.has(key))).toEqual([])
+  })
+})

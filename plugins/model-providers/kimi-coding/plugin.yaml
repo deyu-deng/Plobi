@@ -1,5 +1,6 @@
 name: kimi-coding-provider
-display_name: "Moonshot Kimi"
+# 界面显示名走 i18n：apps/desktop/src/i18n/{zh,en,ja,zh-hant}.ts 的 pluginNames 段
+display_name: pluginNames.model-providers-kimi-coding
 kind: model-provider
 version: 1.0.0
 description: "Moonshot Kimi 编码套餐模型，国内国际均可。"

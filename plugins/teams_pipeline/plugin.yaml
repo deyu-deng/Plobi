@@ -1,5 +1,6 @@
 name: teams_pipeline
-display_name: "Teams 会议纪要"
+# 界面显示名走 i18n：apps/desktop/src/i18n/{zh,en,ja,zh-hant}.ts 的 pluginNames 段
+display_name: pluginNames.teams_pipeline
 version: 0.1.0
 description: "自动整理 Teams 会议：记下要点，会后出纪要。"
 # ── 原描述（开发记录，勿上屏） ──────────────────────────────
