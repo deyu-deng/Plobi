@@ -1,5 +1,8 @@
 name: kimi-coding-provider
+display_name: "Moonshot Kimi"
 kind: model-provider
 version: 1.0.0
-description: Moonshot Kimi Coding (global + China)
+description: "Moonshot Kimi 编码套餐模型，国内国际均可。"
+# ── 原描述（开发记录，勿上屏） ──────────────────────────────
+# description: Moonshot Kimi Coding (global + China)
 author: Nous Research

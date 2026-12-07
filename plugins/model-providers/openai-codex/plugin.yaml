@@ -1,5 +1,8 @@
 name: openai-codex-provider
+display_name: "OpenAI Codex"
 kind: model-provider
 version: 1.0.0
-description: OpenAI Codex (Responses API)
+description: "用 ChatGPT 账号登录后调用 OpenAI Codex 模型。"
+# ── 原描述（开发记录，勿上屏） ──────────────────────────────
+# description: OpenAI Codex (Responses API)
 author: Nous Research

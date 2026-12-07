@@ -1,14 +1,16 @@
 name: feishu-platform
+display_name: "飞书"
 label: Feishu / Lark
 kind: platform
 version: 1.0.0
-description: >
-  Feishu / Lark gateway adapter for Plobi Agent.
-  Connects to Feishu (China) or Lark (International) via the official
-  lark-oapi SDK over WebSocket or webhook and relays messages between
-  Feishu/Lark chats and the Plobi agent. Supports text, images, video,
-  voice, documents, threads, DM pairing, group @mention gating, drive
-  comment events, and meeting invites.
+description: "把飞书或 Lark 的消息接进来，群里直接对话。"
+# ── 原描述（开发记录，勿上屏） ──────────────────────────────
+# Feishu / Lark gateway adapter for Plobi Agent.
+# Connects to Feishu (China) or Lark (International) via the official
+# lark-oapi SDK over WebSocket or webhook and relays messages between
+# Feishu/Lark chats and the Plobi agent. Supports text, images, video,
+# voice, documents, threads, DM pairing, group @mention gating, drive
+# comment events, and meeting invites.
 author: NousResearch
 requires_env:
   - name: FEISHU_APP_ID

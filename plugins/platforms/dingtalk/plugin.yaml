@@ -1,13 +1,15 @@
 name: dingtalk-platform
+display_name: "钉钉"
 label: DingTalk
 kind: platform
 version: 1.0.0
-description: >
-  DingTalk gateway adapter for Plobi Agent.
-  Connects to DingTalk via the dingtalk-stream SDK (Stream Mode) and relays
-  messages between DingTalk chats and the Plobi agent. Supports text, images,
-  audio, video, rich text, files, group @mention gating, free-response chats,
-  and per-user allowlists.
+description: "把钉钉群里的消息接进来，助手直接在群里回话。"
+# ── 原描述（开发记录，勿上屏） ──────────────────────────────
+# DingTalk gateway adapter for Plobi Agent.
+# Connects to DingTalk via the dingtalk-stream SDK (Stream Mode) and relays
+# messages between DingTalk chats and the Plobi agent. Supports text, images,
+# audio, video, rich text, files, group @mention gating, free-response chats,
+# and per-user allowlists.
 author: NousResearch
 requires_env:
   - name: DINGTALK_CLIENT_ID

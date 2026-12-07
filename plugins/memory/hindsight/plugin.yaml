@@ -1,8 +1,11 @@
 name: hindsight
+display_name: "Hindsight 记忆"
 # 屏上叫什么（这一行是给**人**看的名字；品牌大小写别由代码猜）。
 label: Hindsight
 version: 1.0.0
-description: "Hindsight — long-term memory with knowledge graph, entity resolution, and multi-strategy retrieval."
+description: "长期记忆：按知识图谱组织，并做多路召回。"
+# ── 原描述（开发记录，勿上屏） ──────────────────────────────
+# description: "Hindsight — long-term memory with knowledge graph, entity resolution, and multi-strategy retrieval."
 pip_dependencies:
   - "hindsight-client>=0.6.1"
 requires_env: []

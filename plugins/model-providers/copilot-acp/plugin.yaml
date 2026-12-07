@@ -1,5 +1,8 @@
 name: copilot-acp-provider
+display_name: "GitHub Copilot（本地）"
 kind: model-provider
 version: 1.0.0
-description: GitHub Copilot via ACP subprocess
+description: "借本机 GitHub Copilot 进程用它的模型。"
+# ── 原描述（开发记录，勿上屏） ──────────────────────────────
+# description: GitHub Copilot via ACP subprocess
 author: Nous Research

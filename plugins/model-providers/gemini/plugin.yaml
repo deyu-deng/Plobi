@@ -1,5 +1,8 @@
 name: gemini-provider
+display_name: "Google Gemini"
 kind: model-provider
 version: 1.0.0
-description: Google Gemini (API key + Cloud Code OAuth)
+description: "Google Gemini 系列模型，密钥或谷歌账号均可。"
+# ── 原描述（开发记录，勿上屏） ──────────────────────────────
+# description: Google Gemini (API key + Cloud Code OAuth)
 author: Nous Research

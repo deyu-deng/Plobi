@@ -1,14 +1,16 @@
 name: simplex-platform
+display_name: "SimpleX"
 label: SimpleX Chat
 kind: platform
 version: 1.1.0
-description: >
-  SimpleX Chat gateway adapter for Plobi Agent.
-  Connects to a local simplex-chat daemon via WebSocket and relays
-  messages between SimpleX contacts/groups and the Plobi agent.
-  SimpleX is decentralised and assigns no persistent user IDs —
-  every contact is an opaque internal ID generated at connection
-  time, making it one of the most private messengers available.
+description: "把 SimpleX 联系人接进来，注重隐私不绑身份。"
+# ── 原描述（开发记录，勿上屏） ──────────────────────────────
+# SimpleX Chat gateway adapter for Plobi Agent.
+# Connects to a local simplex-chat daemon via WebSocket and relays
+# messages between SimpleX contacts/groups and the Plobi agent.
+# SimpleX is decentralised and assigns no persistent user IDs —
+# every contact is an opaque internal ID generated at connection
+# time, making it one of the most private messengers available.
 author: Mibayy, jooray
 # ``requires_env`` and ``optional_env`` entries are surfaced in the
 # ``plobi config`` UI via the platform-plugin env var injector in

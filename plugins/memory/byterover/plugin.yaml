@@ -1,8 +1,11 @@
 name: byterover
+display_name: "ByteRover 记忆"
 # 屏上叫什么（这一行是给**人**看的名字；品牌大小写别由代码猜）。
 label: ByteRover
 version: 1.0.0
-description: "ByteRover — persistent knowledge tree with tiered retrieval via the brv CLI."
+description: "把长期知识整理成可分层检索的知识树。"
+# ── 原描述（开发记录，勿上屏） ──────────────────────────────
+# description: "ByteRover — persistent knowledge tree with tiered retrieval via the brv CLI."
 external_dependencies:
   - name: brv
     install: "curl -fsSL https://byterover.dev/install.sh | sh"

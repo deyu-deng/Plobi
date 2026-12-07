@@ -1,6 +1,9 @@
 name: xai
+display_name: "xAI 出图"
 version: 1.0.0
-description: "xAI image generation backend (grok-imagine-image). Text-to-image."
+description: "用 xAI 生成图片，文字描述直接出图。"
+# ── 原描述（开发记录，勿上屏） ──────────────────────────────
+# description: "xAI image generation backend (grok-imagine-image). Text-to-image."
 author: Julien Talbot
 kind: backend
 requires_env:

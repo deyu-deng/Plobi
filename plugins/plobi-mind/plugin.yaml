@@ -1,8 +1,10 @@
 name: plobi-mind
+display_name: "待批改动"
 version: "0.1.0"
-description: >-
-  Mind：待批的写入等在对话卡右上角那一枚，角标就是等待的条数。界面在宿主
-  （`apps/desktop/src/app/mind-pending-overlay.tsx`），这一份插件只负责【声明】。
+description: "等你点头的改动堆在这里，角标显示还有几条。"
+# ── 原描述（开发记录，勿上屏） ──────────────────────────────
+# Mind：待批的写入等在对话卡右上角那一枚，角标就是等待的条数。界面在宿主
+# （`apps/desktop/src/app/mind-pending-overlay.tsx`），这一份插件只负责【声明】。
 author: Plobi
 slots:
   - slot: chat-card/top-right/mind-pending

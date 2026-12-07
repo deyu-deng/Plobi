@@ -1,5 +1,8 @@
 name: openrouter-provider
+display_name: "OpenRouter"
 kind: model-provider
 version: 1.0.0
-description: OpenRouter aggregator
+description: "OpenRouter 聚合的数百个模型，一把密钥全用。"
+# ── 原描述（开发记录，勿上屏） ──────────────────────────────
+# description: OpenRouter aggregator
 author: Nous Research

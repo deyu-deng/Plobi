@@ -1,12 +1,14 @@
 name: wecom-platform
+display_name: "企业微信"
 label: WeCom (Enterprise WeChat)
 kind: platform
 version: 1.0.0
-description: >
-  WeCom / Enterprise WeChat gateway adapter for Plobi Agent. Registers two
-  platforms: ``wecom`` (Smart Robot over WebSocket) and ``wecom_callback``
-  (self-built apps over an HTTP callback endpoint with AES message crypto).
-  Relays messages between WeCom chats and the Plobi agent.
+description: "把企业微信的消息接进来，群里直接对话。"
+# ── 原描述（开发记录，勿上屏） ──────────────────────────────
+# WeCom / Enterprise WeChat gateway adapter for Plobi Agent. Registers two
+# platforms: ``wecom`` (Smart Robot over WebSocket) and ``wecom_callback``
+# (self-built apps over an HTTP callback endpoint with AES message crypto).
+# Relays messages between WeCom chats and the Plobi agent.
 author: NousResearch
 requires_env:
   - name: WECOM_BOT_ID

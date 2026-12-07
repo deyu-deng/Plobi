@@ -1,13 +1,15 @@
 name: matrix-platform
+display_name: "Matrix"
 label: Matrix
 kind: platform
 version: 1.0.0
-description: >
-  Matrix gateway adapter for Plobi Agent.
-  Connects to a Matrix homeserver via mautrix (with optional E2EE) and relays
-  messages between Matrix rooms/DMs and the Plobi agent. Supports threads,
-  HTML/markdown rendering, native media uploads, mention gating, free-response
-  rooms, and per-room allowlists.
+description: "把 Matrix 房间与私聊接进来，支持端到端加密。"
+# ── 原描述（开发记录，勿上屏） ──────────────────────────────
+# Matrix gateway adapter for Plobi Agent.
+# Connects to a Matrix homeserver via mautrix (with optional E2EE) and relays
+# messages between Matrix rooms/DMs and the Plobi agent. Supports threads,
+# HTML/markdown rendering, native media uploads, mention gating, free-response
+# rooms, and per-room allowlists.
 author: NousResearch
 requires_env:
   - name: MATRIX_HOMESERVER

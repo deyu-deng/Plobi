@@ -1,6 +1,9 @@
 name: browser-firecrawl
+display_name: "Firecrawl 浏览器"
 version: 1.0.0
-description: "Firecrawl (https://firecrawl.dev) cloud browser backend. Requires FIRECRAWL_API_KEY. Distinct from the firecrawl WEB search/extract plugin — the two share an API key but operate on different endpoints."
+description: "Firecrawl 云浏览器，用于网页交互与抓取。"
+# ── 原描述（开发记录，勿上屏） ──────────────────────────────
+# description: "Firecrawl (https://firecrawl.dev) cloud browser backend. Requires FIRECRAWL_API_KEY. Distinct from the firecrawl WEB search/extract plugin — the two share an API key but operate on different endpoints."
 author: NousResearch
 kind: backend
 provides_browser_providers:

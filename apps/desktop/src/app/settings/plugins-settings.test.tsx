@@ -52,6 +52,8 @@ vi.mock('@/app/shell/slot-registry', async importOriginal => ({
 function hubRow(over: Partial<PluginHubRow> & { name: string }): PluginHubRow {
   return {
     description: `${over.name} 的一句话`,
+    // 界面标题用的中文名（真实那一份由清单 `display_name` 给，这里跟 name 走）。
+    display_name: over.name,
     runtime_status: 'enabled',
     source: 'bundled',
     version: '1.0.0',

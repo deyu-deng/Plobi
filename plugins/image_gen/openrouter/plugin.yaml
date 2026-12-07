@@ -1,6 +1,9 @@
 name: openrouter
+display_name: "OpenRouter 出图"
 version: 1.0.0
-description: "OpenRouter + Nous Portal image generation (chat-completions image output; reference-grounded). Text-to-image and image-to-image."
+description: "通过 OpenRouter 生成图片，支持以图生图。"
+# ── 原描述（开发记录，勿上屏） ──────────────────────────────
+# description: "OpenRouter + Nous Portal image generation (chat-completions image output; reference-grounded). Text-to-image and image-to-image."
 author: Plobi Agent
 kind: backend
 requires_env:

@@ -1,5 +1,8 @@
 name: kilocode-provider
+display_name: "Kilo Code"
 kind: model-provider
 version: 1.0.0
-description: Kilo Code
+description: "Kilo Code 提供的模型接入。"
+# ── 原描述（开发记录，勿上屏） ──────────────────────────────
+# description: Kilo Code
 author: Nous Research

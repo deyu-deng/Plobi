@@ -1,5 +1,8 @@
 name: huggingface-provider
+display_name: "Hugging Face"
 kind: model-provider
 version: 1.0.0
-description: HuggingFace Inference Providers
+description: "Hugging Face 推理服务上的模型接入。"
+# ── 原描述（开发记录，勿上屏） ──────────────────────────────
+# description: HuggingFace Inference Providers
 author: Nous Research

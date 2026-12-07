@@ -1,9 +1,11 @@
 name: plobi-core
+display_name: "核心运行时"
 version: "0.1.0"
-description: >-
-  Plobi core runtime: Master helpers, risk/stage task queue, HID worker
-  abstraction (Pico 2W), compute routing, preview bus, mobile command surface,
-  night autonomy hooks. Edge capability — does not grow the agent core waist.
+description: "Plobi 的运行时底座：任务队列、算力调度与手机遥控。"
+# ── 原描述（开发记录，勿上屏） ──────────────────────────────
+# Plobi core runtime: Master helpers, risk/stage task queue, HID worker
+# abstraction (Pico 2W), compute routing, preview bus, mobile command surface,
+# night autonomy hooks. Edge capability — does not grow the agent core waist.
 author: Plobi
 hooks:
   - pre_gateway_dispatch

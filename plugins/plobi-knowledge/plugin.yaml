@@ -1,4 +1,5 @@
 name: plobi-knowledge
+display_name: "知识库"
 version: "0.2.0"
 # 对外是一个插件：**「笔记」**。它有两个入口——侧栏那枚「知识库」和工作区那格
 # 「笔记」页签——读的是同一份 `Notes/`、同一套后端（`plobi/human/notes_view.py`、
@@ -8,12 +9,13 @@ version: "0.2.0"
 # `name:` 仍是 `plobi-knowledge`：它是插件的**键**（`plugins.entries.<key>` 那份
 # 配置按它存），改名等于把用户已经勾好的开关与配置全丢掉。改的只是对外文案
 # （下面 description 与 toolsets 的 label）。
-description: >-
-  笔记：把散在盘上的资料收成一摞可检索的"件"，侧栏那枚「知识库」入口与工作区那格
-  「笔记」页签同属它。界面的实现仍在宿主（`apps/desktop/src/app/knowledge`、
-  `apps/desktop/src/app/chat/right-rail/notes-list.tsx`），这一份插件只负责
-  【声明】——它占哪几格、图标是什么、点开去哪儿，以及它接管哪个工具集。
-  默认装、可以关；关掉之后侧栏那枚与工作区那格一起收起。
+description: "把散落的资料收成知识库，侧栏随时检索。"
+# ── 原描述（开发记录，勿上屏） ──────────────────────────────
+# 笔记：把散在盘上的资料收成一摞可检索的"件"，侧栏那枚「知识库」入口与工作区那格
+# 「笔记」页签同属它。界面的实现仍在宿主（`apps/desktop/src/app/knowledge`、
+# `apps/desktop/src/app/chat/right-rail/notes-list.tsx`），这一份插件只负责
+# 【声明】——它占哪几格、图标是什么、点开去哪儿，以及它接管哪个工具集。
+# 默认装、可以关；关掉之后侧栏那枚与工作区那格一起收起。
 author: Plobi
 slots:
   # 入口一：侧栏那枚（知识库页面）

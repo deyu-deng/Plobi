@@ -1,6 +1,9 @@
 name: web-searxng
+display_name: "SearXNG 搜索"
 version: 1.0.0
-description: "SearXNG web search — free, self-hosted, privacy-respecting metasearch engine. Requires SEARXNG_URL pointing at your instance."
+description: "自己搭的 SearXNG 搜索，数据不经第三方。"
+# ── 原描述（开发记录，勿上屏） ──────────────────────────────
+# description: "SearXNG web search — free, self-hosted, privacy-respecting metasearch engine. Requires SEARXNG_URL pointing at your instance."
 author: NousResearch
 kind: backend
 provides_web_providers:

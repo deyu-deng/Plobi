@@ -1,14 +1,16 @@
 name: plobi-agenda
+display_name: "日程确认"
 version: "0.2.0"
-description: >-
-  Resolves agenda confirmations ("确认 3" / "忽略 3") straight from a chat
-  message, without waking the agent. Keeps the confirm loop free of model
-  tokens, which matters because conductor runs a flagship model (ADR-0011).
-
-  This plugin is also the first one that declares its own interface: a settings
-  section (the two knobs below, wired through `plugins.entries.plobi-agenda.*`).
-  It follows the plugin's enabled flag — disable it and the settings entry goes
-  with it.
+description: "在聊天里回一句确认，就能批掉待办，不必等模型。"
+# ── 原描述（开发记录，勿上屏） ──────────────────────────────
+# Resolves agenda confirmations ("确认 3" / "忽略 3") straight from a chat
+# message, without waking the agent. Keeps the confirm loop free of model
+# tokens, which matters because conductor runs a flagship model (ADR-0011).
+#
+# This plugin is also the first one that declares its own interface: a settings
+# section (the two knobs below, wired through `plugins.entries.plobi-agenda.*`).
+# It follows the plugin's enabled flag — disable it and the settings entry goes
+# with it.
 author: Plobi
 hooks:
   - pre_gateway_dispatch

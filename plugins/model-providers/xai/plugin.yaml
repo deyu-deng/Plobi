@@ -1,5 +1,8 @@
 name: xai-provider
+display_name: "xAI Grok"
 kind: model-provider
 version: 1.0.0
-description: xAI Grok (Responses API)
+description: "xAI Grok 系列模型接入。"
+# ── 原描述（开发记录，勿上屏） ──────────────────────────────
+# description: xAI Grok (Responses API)
 author: Nous Research

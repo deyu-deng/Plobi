@@ -1,6 +1,9 @@
 name: openai
+display_name: "OpenAI 出图"
 version: 1.0.0
-description: "OpenAI image generation backend (gpt-image-2). Saves generated images to $PLOBI_HOME/cache/images/."
+description: "用 OpenAI 生成图片，成品自动存到本机。"
+# ── 原描述（开发记录，勿上屏） ──────────────────────────────
+# description: "OpenAI image generation backend (gpt-image-2). Saves generated images to $PLOBI_HOME/cache/images/."
 author: NousResearch
 kind: backend
 requires_env:

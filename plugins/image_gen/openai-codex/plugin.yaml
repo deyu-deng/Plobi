@@ -1,5 +1,8 @@
 name: openai-codex
+display_name: "OpenAI Codex 出图"
 version: 1.0.0
-description: "OpenAI image generation backed by ChatGPT/Codex OAuth (gpt-image-2 via the Responses image_generation tool). Saves generated images to $PLOBI_HOME/cache/images/."
+description: "用 ChatGPT 账号生成图片，登录一次即可。"
+# ── 原描述（开发记录，勿上屏） ──────────────────────────────
+# description: "OpenAI image generation backed by ChatGPT/Codex OAuth (gpt-image-2 via the Responses image_generation tool). Saves generated images to $PLOBI_HOME/cache/images/."
 author: NousResearch
 kind: backend

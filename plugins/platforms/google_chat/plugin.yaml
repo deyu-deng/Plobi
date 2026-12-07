@@ -1,14 +1,16 @@
 name: google_chat-platform
+display_name: "Google Chat"
 label: Google Chat
 kind: platform
 version: 1.0.0
-description: >
-  Google Chat gateway adapter for Plobi Agent.
-  Connects via Cloud Pub/Sub pull subscription for inbound events and the
-  Google Chat REST API for outbound messages — same ergonomics as Slack
-  Socket Mode or Telegram long-polling, no public URL required. Native
-  file attachments are delivered via per-user OAuth (each user runs
-  /setup-files once in their own DM).
+description: "把 Google Chat 接进来，不用暴露公网地址。"
+# ── 原描述（开发记录，勿上屏） ──────────────────────────────
+# Google Chat gateway adapter for Plobi Agent.
+# Connects via Cloud Pub/Sub pull subscription for inbound events and the
+# Google Chat REST API for outbound messages — same ergonomics as Slack
+# Socket Mode or Telegram long-polling, no public URL required. Native
+# file attachments are delivered via per-user OAuth (each user runs
+# /setup-files once in their own DM).
 author: Ramón Fernández
 # ``requires_env`` entries are surfaced in ``plobi config`` UI via the
 # platform-plugin env var injector in ``plobi_cli/config.py``.  Using the

@@ -1,13 +1,15 @@
 name: discord-platform
+display_name: "Discord"
 label: Discord
 kind: platform
 version: 1.0.0
-description: >
-  Discord gateway adapter for Plobi Agent.
-  Connects to Discord via the discord.py library and relays messages
-  between Discord guilds/DMs and the Plobi agent. Supports voice mode,
-  slash commands, free-response channels, role-based DM auth, threads,
-  reactions, and channel skill bindings.
+description: "把 Discord 服务器和私信接进来，支持语音频道。"
+# ── 原描述（开发记录，勿上屏） ──────────────────────────────
+# Discord gateway adapter for Plobi Agent.
+# Connects to Discord via the discord.py library and relays messages
+# between Discord guilds/DMs and the Plobi agent. Supports voice mode,
+# slash commands, free-response channels, role-based DM auth, threads,
+# reactions, and channel skill bindings.
 author: NousResearch
 requires_env:
   - name: DISCORD_BOT_TOKEN

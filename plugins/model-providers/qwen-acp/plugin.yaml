@@ -1,5 +1,8 @@
 name: qwen-acp-provider
+display_name: "Qwen Code（免费额度）"
 kind: model-provider
 version: 1.0.0
-description: Qwen Code free OAuth tier via ACP
+description: "借本机 Qwen Code 用它的免费登录额度。"
+# ── 原描述（开发记录，勿上屏） ──────────────────────────────
+# description: Qwen Code free OAuth tier via ACP
 author: Plobi

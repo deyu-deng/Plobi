@@ -1,5 +1,8 @@
 name: minimax-provider
+display_name: "MiniMax"
 kind: model-provider
 version: 1.0.0
-description: MiniMax M-series (global + China + OAuth)
+description: "MiniMax M 系列模型，支持账号登录。"
+# ── 原描述（开发记录，勿上屏） ──────────────────────────────
+# description: MiniMax M-series (global + China + OAuth)
 author: Nous Research

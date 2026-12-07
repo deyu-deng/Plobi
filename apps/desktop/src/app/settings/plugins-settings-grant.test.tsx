@@ -70,6 +70,8 @@ vi.mock('@/app/shell/slot-registry', async importOriginal => ({
 function hubRow(over: Partial<PluginHubRow> & { name: string }): PluginHubRow {
   return {
     description: `${over.name} 的一句话`,
+    // 界面标题用的中文名（真实那一份由清单 `display_name` 给，这里跟 name 走）。
+    display_name: over.name,
     // 后端算好的内容指纹：批准记录要跟它比对过才算数（缺了就等于没批）。
     fingerprint: FP,
     runtime_status: 'enabled',

@@ -1,8 +1,11 @@
 name: retaindb
+display_name: "RetainDB 记忆"
 # 屏上叫什么（这一行是给**人**看的名字；品牌大小写别由代码猜）。
 label: RetainDB
 version: 1.0.0
-description: "RetainDB — cloud memory API with hybrid search and 7 memory types."
+description: "云端记忆服务，分门别类存取并混合检索。"
+# ── 原描述（开发记录，勿上屏） ──────────────────────────────
+# description: "RetainDB — cloud memory API with hybrid search and 7 memory types."
 pip_dependencies:
   - requests
 requires_env:

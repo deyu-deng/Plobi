@@ -1,6 +1,9 @@
 name: teams_pipeline
+display_name: "Teams 会议纪要"
 version: 0.1.0
-description: "Microsoft Teams meeting pipeline plugin with durable runtime state and operator CLI flows for Graph-backed transcript-first meeting summaries."
+description: "自动整理 Teams 会议：记下要点，会后出纪要。"
+# ── 原描述（开发记录，勿上屏） ──────────────────────────────
+# description: "Microsoft Teams meeting pipeline plugin with durable runtime state and operator CLI flows for Graph-backed transcript-first meeting summaries."
 author: NousResearch
 kind: standalone
 platforms:

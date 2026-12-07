@@ -1,5 +1,8 @@
 name: clinepass-provider
+display_name: "ClinePass"
 kind: model-provider
 version: 1.0.0
-description: ClinePass (OpenAI-compatible subscription models)
+description: "ClinePass 订阅套餐的模型接入。"
+# ── 原描述（开发记录，勿上屏） ──────────────────────────────
+# description: ClinePass (OpenAI-compatible subscription models)
 author: Plobi

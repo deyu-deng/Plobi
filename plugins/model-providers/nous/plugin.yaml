@@ -1,5 +1,8 @@
 name: nous-provider
+display_name: "Nous Portal"
 kind: model-provider
 version: 1.0.0
-description: Nous Research Portal
+description: "Nous 门户上托管的模型接入。"
+# ── 原描述（开发记录，勿上屏） ──────────────────────────────
+# description: Nous Research Portal
 author: Nous Research

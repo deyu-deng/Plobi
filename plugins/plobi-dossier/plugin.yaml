@@ -1,9 +1,11 @@
 name: plobi-dossier
+display_name: "档案"
 version: "0.1.0"
-description: >-
-  档案：每个 Agent 的那一页底细（做过什么、当前什么状态），挂在对话卡右上角。
-  界面在宿主（`apps/desktop/src/app/dossier`），这一份插件只负责【声明】。
-  只在首席的壳里出现（指挥没有档案），所以 `shells` 钉了 `[l2]`。
+description: "每个助手做过什么、现在怎样，一页看完。"
+# ── 原描述（开发记录，勿上屏） ──────────────────────────────
+# 档案：每个 Agent 的那一页底细（做过什么、当前什么状态），挂在对话卡右上角。
+# 界面在宿主（`apps/desktop/src/app/dossier`），这一份插件只负责【声明】。
+# 只在首席的壳里出现（指挥没有档案），所以 `shells` 钉了 `[l2]`。
 author: Plobi
 slots:
   - slot: chat-card/top-right/dossier

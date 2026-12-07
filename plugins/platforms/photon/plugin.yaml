@@ -1,22 +1,24 @@
 name: photon-platform
+display_name: "Photon iMessage"
 label: iMessage via Photon
 kind: platform
 version: 0.3.0
-description: >
-  Photon Spectrum gateway adapter for Plobi Agent.
-  Connects to iMessage (and other Spectrum interfaces) through Photon's
-  managed Spectrum platform. Both directions run over the `spectrum-ts`
-  SDK's long-lived gRPC stream via a small supervised Node sidecar —
-  inbound messages arrive on the SDK's `app.messages` stream (no webhook,
-  no public URL, no signing secret), and outbound messages are sent over
-  the same sidecar.
-
-  The plugin ships with a `plobi photon` CLI for the one-time device
-  login + project + user setup. Runtime credentials are written to
-  ``~/.plobi/.env`` (``PHOTON_PROJECT_ID`` = the Spectrum project id,
-  ``PHOTON_PROJECT_SECRET``) like every other channel, with management
-  metadata (device token, dashboard project id) in ``~/.plobi/auth.json``.
-  Photon's free shared-line model lets users get started without a paid plan.
+description: "用 Photon 接 iMessage，助手收发苹果消息。"
+# ── 原描述（开发记录，勿上屏） ──────────────────────────────
+# Photon Spectrum gateway adapter for Plobi Agent.
+# Connects to iMessage (and other Spectrum interfaces) through Photon's
+# managed Spectrum platform. Both directions run over the `spectrum-ts`
+# SDK's long-lived gRPC stream via a small supervised Node sidecar —
+# inbound messages arrive on the SDK's `app.messages` stream (no webhook,
+# no public URL, no signing secret), and outbound messages are sent over
+# the same sidecar.
+#
+# The plugin ships with a `plobi photon` CLI for the one-time device
+# login + project + user setup. Runtime credentials are written to
+# ``~/.plobi/.env`` (``PHOTON_PROJECT_ID`` = the Spectrum project id,
+# ``PHOTON_PROJECT_SECRET``) like every other channel, with management
+# metadata (device token, dashboard project id) in ``~/.plobi/auth.json``.
+# Photon's free shared-line model lets users get started without a paid plan.
 author: NousResearch
 requires_env:
   - name: PHOTON_PROJECT_ID

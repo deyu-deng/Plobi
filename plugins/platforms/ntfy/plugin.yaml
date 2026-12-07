@@ -1,17 +1,19 @@
 name: ntfy-platform
+display_name: "ntfy 推送"
 label: ntfy
 kind: platform
 version: 1.0.0
-description: >
-  ntfy push-notification gateway adapter for Plobi Agent.
-  Subscribes to a topic on ntfy.sh or any self-hosted ntfy server via
-  HTTP streaming, and publishes replies via HTTP POST. Lightweight —
-  no external SDK, only httpx (already a Plobi dependency).
-
-  ntfy has no native user-identity primitive; the adapter treats each
-  topic as a single trusted channel and never derives user identity
-  from publisher-controlled fields. Use a private topic + read token
-  for any real trust boundary.
+description: "通过 ntfy 把提醒推到你手机，不用装额外软件。"
+# ── 原描述（开发记录，勿上屏） ──────────────────────────────
+# ntfy push-notification gateway adapter for Plobi Agent.
+# Subscribes to a topic on ntfy.sh or any self-hosted ntfy server via
+# HTTP streaming, and publishes replies via HTTP POST. Lightweight —
+# no external SDK, only httpx (already a Plobi dependency).
+#
+# ntfy has no native user-identity primitive; the adapter treats each
+# topic as a single trusted channel and never derives user identity
+# from publisher-controlled fields. Use a private topic + read token
+# for any real trust boundary.
 author: sprmn24
 # ``requires_env`` and ``optional_env`` entries are surfaced in the
 # ``plobi config`` UI via the platform-plugin env var injector in

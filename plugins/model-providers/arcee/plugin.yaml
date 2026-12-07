@@ -1,5 +1,8 @@
 name: arcee-provider
+display_name: "Arcee AI"
 kind: model-provider
 version: 1.0.0
-description: Arcee AI
+description: "Arcee AI 托管模型的接入入口。"
+# ── 原描述（开发记录，勿上屏） ──────────────────────────────
+# description: Arcee AI
 author: Nous Research

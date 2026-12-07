@@ -1,6 +1,9 @@
 name: krea
+display_name: "Krea 出图"
 version: 1.1.0
-description: "Krea image generation backend (Krea 2 Large + Medium + Medium Turbo foundation models). Direct KREA_API_KEY or managed Nous Subscription gateway."
+description: "用 Krea 生成图片，含多档画质与速度的模型。"
+# ── 原描述（开发记录，勿上屏） ──────────────────────────────
+# description: "Krea image generation backend (Krea 2 Large + Medium + Medium Turbo foundation models). Direct KREA_API_KEY or managed Nous Subscription gateway."
 author: NousResearch
 kind: backend
 requires_env:

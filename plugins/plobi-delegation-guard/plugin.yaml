@@ -1,11 +1,13 @@
 name: plobi-delegation-guard
+display_name: "派活限额"
 version: "0.1.0"
-description: >-
-  B4 — caps how many guest children run at once process-wide (core only caps a
-  single delegate_task call), waits briefly so overflow queues instead of
-  failing, trips a quota breaker, and tracks child lifecycle for the principal left
-  rail. Never limits how many children an principal may delegate in total — only
-  concurrency and budget.
+description: "限制同时派出的子代理数量，避免一次跑爆额度。"
+# ── 原描述（开发记录，勿上屏） ──────────────────────────────
+# B4 — caps how many guest children run at once process-wide (core only caps a
+# single delegate_task call), waits briefly so overflow queues instead of
+# failing, trips a quota breaker, and tracks child lifecycle for the principal left
+# rail. Never limits how many children an principal may delegate in total — only
+# concurrency and budget.
 author: Plobi
 hooks:
   - pre_tool_call

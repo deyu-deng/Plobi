@@ -1,6 +1,9 @@
 name: nemo_relay
+display_name: "NeMo Relay 观测"
 version: "0.1.0"
-description: "Optional NeMo Relay observability for Plobi. Opt in with `plobi plugins enable observability/nemo_relay`; PLOBI_NEMO_RELAY_* env vars configure exports after the plugin is enabled."
+description: "把运行数据上报 NeMo Relay，便于统一观测。"
+# ── 原描述（开发记录，勿上屏） ──────────────────────────────
+# description: "Optional NeMo Relay observability for Plobi. Opt in with `plobi plugins enable observability/nemo_relay`; PLOBI_NEMO_RELAY_* env vars configure exports after the plugin is enabled."
 author: NousResearch
 hooks:
   - on_session_start

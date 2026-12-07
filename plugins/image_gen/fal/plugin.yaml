@@ -1,6 +1,9 @@
 name: fal
+display_name: "FAL.ai 出图"
 version: 1.0.0
-description: "FAL.ai image generation backend (flux-2-klein, flux-2-pro, nano-banana, gpt-image-1.5, recraft-v3, etc.)."
+description: "用 FAL.ai 生成图片，支持多种主流出图模型。"
+# ── 原描述（开发记录，勿上屏） ──────────────────────────────
+# description: "FAL.ai image generation backend (flux-2-klein, flux-2-pro, nano-banana, gpt-image-1.5, recraft-v3, etc.)."
 author: NousResearch
 kind: backend
 requires_env:

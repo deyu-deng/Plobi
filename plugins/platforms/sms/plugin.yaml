@@ -1,11 +1,13 @@
 name: sms-platform
+display_name: "短信"
 label: SMS (Twilio)
 kind: platform
 version: 1.0.0
-description: >
-  SMS gateway adapter for Plobi Agent via Twilio. Sends and receives SMS
-  through the Twilio REST API + inbound webhook, relaying texts between phone
-  numbers and the Plobi agent. Markdown is stripped to plain text.
+description: "通过短信收发消息，助手和手机直接对话。"
+# ── 原描述（开发记录，勿上屏） ──────────────────────────────
+# SMS gateway adapter for Plobi Agent via Twilio. Sends and receives SMS
+# through the Twilio REST API + inbound webhook, relaying texts between phone
+# numbers and the Plobi agent. Markdown is stripped to plain text.
 author: NousResearch
 requires_env:
   - name: TWILIO_ACCOUNT_SID

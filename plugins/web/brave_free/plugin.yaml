@@ -1,6 +1,9 @@
 name: web-brave-free
+display_name: "Brave 搜索"
 version: 1.0.0
-description: "Brave Search (free tier) — web search via Brave's Data-for-Search API. Requires BRAVE_SEARCH_API_KEY (free signup at https://brave.com/search/api/, 2k queries/month)."
+description: "Brave 免费搜索额度，适合日常检索。"
+# ── 原描述（开发记录，勿上屏） ──────────────────────────────
+# description: "Brave Search (free tier) — web search via Brave's Data-for-Search API. Requires BRAVE_SEARCH_API_KEY (free signup at https://brave.com/search/api/, 2k queries/month)."
 author: NousResearch
 kind: backend
 provides_web_providers:

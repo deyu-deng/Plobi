@@ -1,5 +1,8 @@
 name: opencode-acp-provider
+display_name: "OpenCode（免费额度）"
 kind: model-provider
 version: 1.0.0
-description: OpenCode free models via the OpenCode ACP process
+description: "借本机 OpenCode 进程用它的免费模型。"
+# ── 原描述（开发记录，勿上屏） ──────────────────────────────
+# description: OpenCode free models via the OpenCode ACP process
 author: Plobi

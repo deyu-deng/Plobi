@@ -1,5 +1,8 @@
 name: gmi-provider
+display_name: "GMI Cloud"
 kind: model-provider
 version: 1.0.0
-description: GMI Cloud
+description: "GMI Cloud 托管模型的接入。"
+# ── 原描述（开发记录，勿上屏） ──────────────────────────────
+# description: GMI Cloud
 author: Nous Research

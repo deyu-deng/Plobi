@@ -1,13 +1,15 @@
 name: whatsapp-platform
+display_name: "WhatsApp"
 label: WhatsApp
 kind: platform
 version: 1.0.0
-description: >
-  WhatsApp gateway adapter for Plobi Agent.
-  Connects to WhatsApp via a local Node.js bridge (WhatsApp Web client) over
-  an HTTP API and relays messages between WhatsApp chats and the Plobi agent.
-  Supports DM/group policies, mention gating, free-response chats, and
-  per-user allowlists.
+description: "把 WhatsApp 的聊天与群组接进来。"
+# ── 原描述（开发记录，勿上屏） ──────────────────────────────
+# WhatsApp gateway adapter for Plobi Agent.
+# Connects to WhatsApp via a local Node.js bridge (WhatsApp Web client) over
+# an HTTP API and relays messages between WhatsApp chats and the Plobi agent.
+# Supports DM/group policies, mention gating, free-response chats, and
+# per-user allowlists.
 author: NousResearch
 requires_env:
   - name: WHATSAPP_ENABLED

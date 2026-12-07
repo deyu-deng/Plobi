@@ -1,5 +1,8 @@
 name: anthropic-provider
+display_name: "Anthropic Claude"
 kind: model-provider
 version: 1.0.0
-description: Anthropic (Claude)
+description: "Anthropic Claude 系列模型，含最新 Claude 家族。"
+# ── 原描述（开发记录，勿上屏） ──────────────────────────────
+# description: Anthropic (Claude)
 author: Nous Research

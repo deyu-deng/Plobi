@@ -1,6 +1,9 @@
 name: web-xai
+display_name: "xAI 搜索"
 version: 1.0.0
-description: "xAI Web Search — search the web via Grok's agentic web_search tool (Responses API). Requires xAI Grok OAuth (via `plobi auth`) or XAI_API_KEY (https://x.ai)."
+description: "xAI 联网搜索，用 Grok 替你查网页。"
+# ── 原描述（开发记录，勿上屏） ──────────────────────────────
+# description: "xAI Web Search — search the web via Grok's agentic web_search tool (Responses API). Requires xAI Grok OAuth (via `plobi auth`) or XAI_API_KEY (https://x.ai)."
 author: NousResearch
 kind: backend
 provides_web_providers:

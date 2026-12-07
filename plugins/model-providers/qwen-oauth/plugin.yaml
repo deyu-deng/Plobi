@@ -1,5 +1,8 @@
 name: qwen-oauth-provider
+display_name: "Qwen Portal"
 kind: model-provider
 version: 1.0.0
-description: Qwen Portal (OAuth)
+description: "通义千问门户账号登录后使用模型。"
+# ── 原描述（开发记录，勿上屏） ──────────────────────────────
+# description: Qwen Portal (OAuth)
 author: Nous Research

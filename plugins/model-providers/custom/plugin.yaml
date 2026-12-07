@@ -1,5 +1,8 @@
 name: custom-provider
+display_name: "自定义接口"
 kind: model-provider
 version: 1.0.0
-description: Custom / Ollama / local OpenAI-compatible endpoint
+description: "自建或本地兼容接口，填地址和密钥即可。"
+# ── 原描述（开发记录，勿上屏） ──────────────────────────────
+# description: Custom / Ollama / local OpenAI-compatible endpoint
 author: Nous Research

@@ -1,5 +1,8 @@
 name: nvidia-provider
+display_name: "NVIDIA NIM"
 kind: model-provider
 version: 1.0.0
-description: NVIDIA NIM
+description: "NVIDIA NIM 上的模型接入。"
+# ── 原描述（开发记录，勿上屏） ──────────────────────────────
+# description: NVIDIA NIM
 author: Nous Research

@@ -1,5 +1,8 @@
 name: alibaba-coding-plan-provider
+display_name: "阿里云 Coding Plan"
 kind: model-provider
 version: 1.0.0
-description: Alibaba Cloud Coding Plan
+description: "阿里云 Coding Plan 套餐的模型接入。"
+# ── 原描述（开发记录，勿上屏） ──────────────────────────────
+# description: Alibaba Cloud Coding Plan
 author: Nous Research

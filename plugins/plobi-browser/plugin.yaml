@@ -1,13 +1,15 @@
 name: plobi-browser
+display_name: "浏览器"
 version: "0.1.0"
-description: >-
-  浏览器：工作区那一格「浏览器」页签归它声明（原来是宿主出厂声明，用户 12-06
-  拍「文件、终端、浏览器做成可自由开关的真插件」）。界面的实现仍在宿主
-  （`apps/desktop/src/app/workbench/browser-tab.tsx` 的 `BrowserTabPanel`）——
-  它是一个 `<webview>`，要窗口开着 `webviewTag`、还要 `persist:plobi-browser`
-  那个分区，跑不到 `plobi-plugin://` 的 iframe 里，所以这一份插件只负责
-  【声明】:占哪一格、图标是什么、点开是哪个 view。默认装、可以关；关掉之后
-  工作区那一枚随之收起。
+description: "给工作区加上浏览器页签，不想要可以关掉。"
+# ── 原描述（开发记录，勿上屏） ──────────────────────────────
+# 浏览器：工作区那一格「浏览器」页签归它声明（原来是宿主出厂声明，用户 12-06
+# 拍「文件、终端、浏览器做成可自由开关的真插件」）。界面的实现仍在宿主
+# （`apps/desktop/src/app/workbench/browser-tab.tsx` 的 `BrowserTabPanel`）——
+# 它是一个 `<webview>`，要窗口开着 `webviewTag`、还要 `persist:plobi-browser`
+# 那个分区，跑不到 `plobi-plugin://` 的 iframe 里，所以这一份插件只负责
+# 【声明】:占哪一格、图标是什么、点开是哪个 view。默认装、可以关；关掉之后
+# 工作区那一枚随之收起。
 author: Plobi
 slots:
   # 工作区页签（`view: browser` 落在宿主的 VIEW_RENDERERS 上：内建组件渲染，不走 iframe）

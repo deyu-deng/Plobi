@@ -530,7 +530,19 @@ export function getPlobiPluginCapabilities(): Promise<PluginCapabilitiesResponse
  * 这几件事——那些只在清单接口里。
  */
 export interface PluginHubRow {
+  /**
+   * 技术标识（清单的 `name`）。
+   *
+   * 开关、授权、内容指纹比对、工作区页签归属全按它查——**不是给用户看的标题**，
+   * 别拿它上屏。
+   */
   name: string
+  /**
+   * 界面标题用的中文名（清单的 `display_name`，后端缺失时回退成 `name`）。
+   *
+   * 卡片标题、搜索、排序都用这一格；`name` 只作技术标识。
+   */
+  display_name: string
   version: string
   description: string
   /** 从哪来：`bundled`（随包）／`user`（装进来的）／`git`／`project`。 */

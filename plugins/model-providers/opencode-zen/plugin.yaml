@@ -1,5 +1,8 @@
 name: opencode-zen-provider
+display_name: "OpenCode Zen"
 kind: model-provider
 version: 1.0.0
-description: OpenCode (Zen + Go)
+description: "OpenCode Zen 与 Go 套餐的模型接入。"
+# ── 原描述（开发记录，勿上屏） ──────────────────────────────
+# description: OpenCode (Zen + Go)
 author: Nous Research

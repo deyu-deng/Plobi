@@ -18583,6 +18583,10 @@ def _merged_plugins_hub() -> Dict[str, Any]:
 
         rows.append({
             "name": name,
+            # 界面标题用：清单顶层 `display_name`（中文名），缺失时回退 `name`。
+            # `name` 仍然只是技术标识（enabled/disabled 集合、grants、内容指纹、
+            # 工作区页签归属全按它查），不要拿它当标题渲染。
+            "display_name": manifest_data.get("display_name") or name,
             "version": version or "",
             "description": description or "",
             "source": source,

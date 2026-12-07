@@ -1,5 +1,8 @@
 name: fireworks-provider
+display_name: "Fireworks AI"
 kind: model-provider
 version: 1.0.0
-description: Fireworks AI — fast inference for open and proprietary models
+description: "Fireworks AI 上的开源与商用模型接入。"
+# ── 原描述（开发记录，勿上屏） ──────────────────────────────
+# description: Fireworks AI — fast inference for open and proprietary models
 author: Alex Jestin Taylor (@alex-fireworks) + Plobi Agent

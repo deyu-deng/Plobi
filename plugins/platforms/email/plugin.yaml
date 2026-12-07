@@ -1,11 +1,13 @@
 name: email-platform
+display_name: "邮件"
 label: Email
 kind: platform
 version: 1.0.0
-description: >
-  Email gateway adapter for Plobi Agent. Polls an IMAP mailbox for inbound
-  messages and replies over SMTP, relaying email threads to and from the
-  Plobi agent.
+description: "助手收发邮件：读信箱里的信，用邮件回复。"
+# ── 原描述（开发记录，勿上屏） ──────────────────────────────
+# Email gateway adapter for Plobi Agent. Polls an IMAP mailbox for inbound
+# messages and replies over SMTP, relaying email threads to and from the
+# Plobi agent.
 author: NousResearch
 requires_env:
   - name: EMAIL_ADDRESS

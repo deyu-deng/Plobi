@@ -1,5 +1,8 @@
 name: cline-acp-provider
+display_name: "Cline（免费额度）"
 kind: model-provider
 version: 1.0.0
-description: Cline free/CLI models via the Cline ACP process
+description: "借本机 Cline 进程用它的免费模型。"
+# ── 原描述（开发记录，勿上屏） ──────────────────────────────
+# description: Cline free/CLI models via the Cline ACP process
 author: Plobi

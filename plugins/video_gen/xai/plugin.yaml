@@ -1,6 +1,9 @@
 name: xai
+display_name: "xAI 出视频"
 version: 1.0.0
-description: "xAI Grok Imagine video generation backend. Supports text-to-video, image-to-video, reference-to-video, video editing, video extension, and stored public URLs via the xAI async videos API."
+description: "用 xAI 生成视频，支持文生与图生视频。"
+# ── 原描述（开发记录，勿上屏） ──────────────────────────────
+# description: "xAI Grok Imagine video generation backend. Supports text-to-video, image-to-video, reference-to-video, video editing, video extension, and stored public URLs via the xAI async videos API."
 author: NousResearch
 kind: backend
 requires_env:

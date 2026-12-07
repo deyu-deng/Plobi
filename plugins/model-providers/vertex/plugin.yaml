@@ -1,5 +1,8 @@
 name: vertex-provider
+display_name: "Google Vertex AI"
 kind: model-provider
 version: 1.0.0
-description: Google Vertex AI (Gemini via OpenAI-compatible endpoint, OAuth2)
+description: "Google Vertex AI 上的 Gemini 模型接入。"
+# ── 原描述（开发记录，勿上屏） ──────────────────────────────
+# description: Google Vertex AI (Gemini via OpenAI-compatible endpoint, OAuth2)
 author: Steve Lawton (@slawt), Plobi Agent

@@ -1,13 +1,15 @@
 name: plobi-files
+display_name: "文件"
 version: "0.1.0"
-description: >-
-  文件：工作区那一格「文件」页签归它声明（原来是宿主出厂声明，用户 12-06
-  拍「文件、终端、浏览器做成可自由开关的真插件」）。界面的实现仍在宿主
-  （`apps/desktop/src/app/right-sidebar` 的 `RightSidebarPane`）——它要读
-  `window.plobiDesktop.readDir` 那套 preload 桥、还要把选中的路径插进对话输入框，
-  跑不到 `plobi-plugin://` 的 iframe 里，所以这一份插件只负责
-  【声明】:占哪一格、图标是什么、点开是哪个 view。默认装、可以关；关掉之后
-  工作区那一枚随之收起。
+description: "给工作区加上文件页签，不想要可以关掉。"
+# ── 原描述（开发记录，勿上屏） ──────────────────────────────
+# 文件：工作区那一格「文件」页签归它声明（原来是宿主出厂声明，用户 12-06
+# 拍「文件、终端、浏览器做成可自由开关的真插件」）。界面的实现仍在宿主
+# （`apps/desktop/src/app/right-sidebar` 的 `RightSidebarPane`）——它要读
+# `window.plobiDesktop.readDir` 那套 preload 桥、还要把选中的路径插进对话输入框，
+# 跑不到 `plobi-plugin://` 的 iframe 里，所以这一份插件只负责
+# 【声明】:占哪一格、图标是什么、点开是哪个 view。默认装、可以关；关掉之后
+# 工作区那一枚随之收起。
 author: Plobi
 slots:
   # 工作区页签（`view: files` 落在宿主的 VIEW_RENDERERS 上：内建组件渲染，不走 iframe）
