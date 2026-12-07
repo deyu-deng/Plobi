@@ -1,0 +1,151 @@
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { DevicesSettings } from './devices-settings'
+
+// 设备面板只认 `devices.*` 那四只 RPC 手；socket 不在这里开，面板拿到的请求函数由用例喂。
+const request = vi.fn()
+
+vi.mock('@/store/gateway', () => ({
+  activeGateway: () => ({ connectionState: 'open', request }),
+  ensureActiveGatewayOpen: () => Promise.resolve(null)
+}))
+
+vi.mock('@/i18n', () => ({
+  useI18n: () => ({
+    t: {
+      common: { loading: 'Loading…' },
+      settings: {
+        devices: {
+          title: 'Connected devices',
+          description: 'Paired devices can mirror config.',
+          empty: 'No devices yet',
+          emptyHint: 'A device shows up here once it is paired.',
+          pair: 'Pair',
+          pairing: 'Pairing…',
+          paired: 'Paired',
+          unpaired: 'Not paired',
+          tokenTitle: 'Pairing token',
+          tokenHint: 'Enter this token on the other device.',
+          scopesTitle: 'Allowed to sync',
+          scopesHint: 'Whatever is off never leaves this machine.',
+          scopeAgentConfig: 'Agent config',
+          scopeChatHistory: 'Chat history',
+          scopeMemorySummary: 'Memory summary',
+          lastSeen: (when: string) => `Last seen ${when}`,
+          neverSeen: 'Never connected',
+          loadFailed: 'Could not read the device list',
+          actionFailed: 'That step did not go through',
+          retry: 'Retry'
+        }
+      }
+    }
+  })
+}))
+
+const device = (over: Partial<Record<string, unknown>> = {}) => ({
+  device_id: 'dev-a',
+  name: 'Studio',
+  platform: 'darwin',
+  host: '10.0.0.9',
+  port: 22,
+  user: 'ciel',
+  app_version: '0.3.6',
+  schema: 4,
+  paired_at: 1_760_000_000,
+  last_seen_at: 1_760_000_500,
+  token_fingerprint: '',
+  scopes: { agent_config: false, chat_history: false, memory_summary: false },
+  paired: false,
+  ...over
+})
+
+const listWith = (devices: unknown[], scopes: string[] = ['agent_config', 'chat_history', 'memory_summary']) =>
+  Promise.resolve({ devices, scopes })
+
+describe('DevicesSettings', () => {
+  beforeEach(() => {
+    request.mockReset()
+  })
+
+  afterEach(() => {
+    cleanup()
+    vi.clearAllMocks()
+  })
+
+  it('shows a pairing button for an unpaired device and surfaces the token exactly once', async () => {
+    request.mockImplementationOnce(() => listWith([device()]))
+    request.mockImplementationOnce(() =>
+      Promise.resolve({
+        device: device({ paired: true, token_fingerprint: 'fp:abcd' }),
+        pairing_token: 'tok-once'
+      })
+    )
+    request.mockImplementationOnce(() => listWith([device({ paired: true, token_fingerprint: 'fp:abcd' })]))
+
+    render(<DevicesSettings />)
+
+    await waitFor(() => expect(screen.getByText('Studio')).toBeTruthy())
+    expect(request).toHaveBeenNthCalledWith(1, 'devices.list', undefined)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Pair' }))
+
+    await waitFor(() => expect(screen.getByText('tok-once')).toBeTruthy())
+    expect(request).toHaveBeenNthCalledWith(2, 'devices.pair', {
+      device_id: 'dev-a',
+      host: '10.0.0.9',
+      name: 'Studio',
+      platform: 'darwin',
+      port: 22,
+      user: 'ciel'
+    })
+    // 配对完要在同一屏上变成「已配对」，否则用户会以为没成功。
+    await waitFor(() => expect(screen.getAllByText('Paired').length).toBeGreaterThan(0))
+  })
+
+  it('toggles one scope through devices.set_scopes and says what an empty list means', async () => {
+    request.mockImplementationOnce(() =>
+      listWith([device({ paired: true, token_fingerprint: 'fp:abcd' })])
+    )
+    request.mockImplementationOnce(() =>
+      Promise.resolve({
+        device: device({ paired: true, token_fingerprint: 'fp:abcd', scopes: { agent_config: true } }),
+        scopes: ['agent_config', 'chat_history', 'memory_summary']
+      })
+    )
+    request.mockImplementationOnce(() =>
+      listWith([device({ paired: true, token_fingerprint: 'fp:abcd', scopes: { agent_config: true } })])
+    )
+
+    const { unmount } = render(<DevicesSettings />)
+
+    await waitFor(() => expect(screen.getByText('Allowed to sync')).toBeTruthy())
+    // 三个授权范围各自一颗开关：一个都没少（后端报了名字的那几只都得画出来）。
+    expect(screen.getAllByRole('switch')).toHaveLength(3)
+    expect(screen.getByText('Agent config')).toBeTruthy()
+
+    fireEvent.click(screen.getAllByRole('switch')[0]!)
+
+    await waitFor(() =>
+      expect(request).toHaveBeenNthCalledWith(2, 'devices.set_scopes', {
+        device_id: 'dev-a',
+        scopes: { agent_config: true }
+      })
+    )
+
+    unmount()
+
+    request.mockImplementationOnce(() => listWith([]))
+
+    render(<DevicesSettings />)
+    await waitFor(() => expect(screen.getByText('No devices yet')).toBeTruthy())
+  })
+
+  it('reports a failed read instead of pretending the machine has no devices', async () => {
+    request.mockImplementationOnce(() => Promise.reject(new Error('gateway is not connected')))
+
+    render(<DevicesSettings />)
+
+    await waitFor(() => expect(screen.getByText('Could not read the device list')).toBeTruthy())
+  })
+})

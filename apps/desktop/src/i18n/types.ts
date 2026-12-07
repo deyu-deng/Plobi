@@ -322,6 +322,7 @@ export interface Translations {
       about: string
       notifications: string
       network: string
+      devices: string
       sources: string
       offload: string
       capabilities: string
@@ -353,6 +354,9 @@ export interface Translations {
       tabBrowserEngine: string
       tabBrowserSession: string
       tabConnectionsGateway: string
+      /** 连接章的「设备」格（12-07 新开）：配对 + 统一管理已连接设备。
+       *  与导航格 `devices` 同值——两处说同一个东西，不许各叫各的。 */
+      tabConnectionsDevices: string
       tabConnectionsLsp: string
       tabConnectionsCollectors: string
       tabConnectionsNetwork: string
@@ -551,6 +555,33 @@ export interface Translations {
       sessionsCount: string
       sessionsSendable: string
       sessionsReadOnly: string
+    }
+    /**
+     * 连接章的「设备」格（12-07）。只说**两台机器之间那条线**：配对令牌只发一次、
+     * 授了哪几类、最后一次露面是什么时候——镜像怎么合并是后端的规矩，不在这页讲。
+     */
+    devices: {
+      title: string
+      description: string
+      empty: string
+      emptyHint: string
+      pair: string
+      pairing: string
+      paired: string
+      unpaired: string
+      tokenTitle: string
+      tokenHint: string
+      scopesTitle: string
+      scopesHint: string
+      /** 后端 `SCOPES` 的三个名字翻成人话；没登记的名字原样显示（机器词不进这张表）。 */
+      scopeAgentConfig: string
+      scopeChatHistory: string
+      scopeMemorySummary: string
+      lastSeen: (when: string) => string
+      neverSeen: string
+      loadFailed: string
+      actionFailed: string
+      retry: string
     }
     sources: {
       /** 一条轴：这条数据**从哪来**（10-27 收的，见 `registry.py` 那一格与

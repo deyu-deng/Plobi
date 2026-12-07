@@ -571,6 +571,7 @@ export const en: Translations = {
       about: 'Version info',
       notifications: 'Notifications',
       network: 'Proxy',
+      devices: 'Devices',
       capabilities: 'Extensions',
       plugins: 'Installed',
       chapterAppearance: 'Appearance',
@@ -597,9 +598,10 @@ export const en: Translations = {
       tabAutomationKanban: 'Boards',
       tabBrowserEngine: 'Engine',
       tabBrowserSession: 'Login sessions',
-      tabConnectionsGateway: 'Relay',
+      tabConnectionsGateway: 'Gateway',
+      tabConnectionsDevices: 'Devices',
       tabConnectionsLsp: 'Editor',
-      tabConnectionsCollectors: 'Intake',
+      tabConnectionsCollectors: 'Sources',
       tabConnectionsNetwork: 'Network',
       tabConnectionsPanels: 'Panels',
       tabDisplayMessages: 'Messages',
@@ -622,6 +624,31 @@ export const en: Translations = {
       tabRuntimeContainer: 'Container',
       tabRuntimeImage: 'Image',
       tabRuntimeTerminal: 'Command line'
+    },
+    /** The connection chapter's Devices slot (12-07): the line between two machines only —
+     *  the token shows once, what is allowed to sync, when it was last seen. How the mirror
+     *  merges is the backend's rule, not something this pane explains. */
+    devices: {
+      title: 'Connected devices',
+      description: 'Paired devices can mirror config and memory summaries between machines; the token shows once, at pairing time.',
+      empty: 'No devices yet',
+      emptyHint: 'A device shows up here once a folder from it is mounted, or once it is paired on this machine.',
+      pair: 'Pair',
+      pairing: 'Pairing…',
+      paired: 'Paired',
+      unpaired: 'Not paired',
+      tokenTitle: 'Pairing token',
+      tokenHint: 'Enter this token on the other device to finish pairing. It disappears when you leave this page.',
+      scopesTitle: 'Allowed to sync',
+      scopesHint: 'Whatever is off never leaves this machine.',
+      scopeAgentConfig: 'Agent config',
+      scopeChatHistory: 'Chat history',
+      scopeMemorySummary: 'Memory summary',
+      lastSeen: (when: string) => `Last seen ${when}`,
+      neverSeen: 'Never connected',
+      loadFailed: 'Could not read the device list',
+      actionFailed: 'That step did not go through, so the list may be stale',
+      retry: 'Retry'
     },
     sources: {
       categories: {

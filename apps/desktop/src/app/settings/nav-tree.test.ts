@@ -157,15 +157,21 @@ describe('settings nav tree', () => {
   })
 
   /**
-   * 信源是「入向采集」而不是插件：规格 §5 把它从插件章迁进连接章第 4 格，
-   * 章内顺序＝网关 → 代理 → 服务端变量 → 信源。
+   * 信源是「入向采集」而不是插件：规格 §5 把它从插件章迁进连接章第 5 格，
+   * 章内顺序＝网关 → 设备 → 代理 → 服务端变量 → 信源（设备那格是 12-07 加的）。
    */
   it('keeps sources as the last pane of the connections chapter', () => {
     const connections = CHAPTERS.find(chapter => chapter.id === 'connections')
 
-    expect(connections?.nodes?.map(node => node.id)).toEqual(['gateway', 'network', 'kview:settings', 'sources'])
+    expect(connections?.nodes?.map(node => node.id)).toEqual([
+      'gateway',
+      'devices',
+      'network',
+      'kview:settings',
+      'sources'
+    ])
 
-    // 落在信源那格时，孩子列只列信源；tab 条按章内格顺序给出能开的三格。
+    // 落在信源那格时，孩子列只列信源；tab 条按章内格顺序给出能开的四格。
     const nav = buildSettingsNav(makeContext({ activeView: 'sources' as SettingsView }))
     const group = nav.find(item => item.id === 'connections')
 
@@ -173,7 +179,7 @@ describe('settings nav tree', () => {
 
     const strip = settingsNavTabs(makeContext({ activeView: 'gateway' as SettingsView }))
 
-    expect(strip?.tabs.map(tab => tab.id)).toEqual(['gateway', 'network', 'sources'])
+    expect(strip?.tabs.map(tab => tab.id)).toEqual(['gateway', 'devices', 'network', 'sources'])
   })
 
   /** 插件章现在是两格：已安装 / 市场（用户 12-04：装插件这件事得有自己的那一屏）。 */
@@ -311,5 +317,22 @@ describe('settings nav tree', () => {
     const agents = nav.find(group => group.id === 'agents')
 
     expect(agents).toBeUndefined()
+  })
+
+  /**
+   * 用户 12-07：「连接下面加设备，用来配对、统一管理连接的设备」。
+   * 格子在表里、tab 认领得到、视图名对得上 `SettingsView`——三样缺一，点开就是空屏。
+   */
+  it('claims a devices slot inside the connections chapter', () => {
+    const connections = CHAPTERS.find(chapter => chapter.id === 'connections')
+    const nodeIds = connections?.nodes?.map(node => node.id) ?? []
+
+    expect(nodeIds).toContain('devices')
+    expect(connections?.nodes?.find(node => node.id === 'devices')?.view).toBe('devices')
+    expect(connections?.nodes?.find(node => node.id === 'devices')?.labelKey).toBe('nav.devices')
+    expect(connections?.tabs?.find(tab => tab.id === 'devices')?.nodeIds).toEqual(['devices'])
+    // 没被任何 tab 认领的格子会掉进第一格，点「设备」反而跳去网关。
+    const claimed = new Set((connections?.tabs ?? []).flatMap(tab => tab.nodeIds ?? []))
+    expect(nodeIds.every(id => claimed.has(id))).toBe(true)
   })
 })

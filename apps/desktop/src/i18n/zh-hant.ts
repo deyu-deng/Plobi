@@ -484,6 +484,7 @@ export const zhHant = defineLocale({
       about: '版本資訊',
       notifications: '通知',
       network: '代理',
+      devices: '裝置',
       plugins: '已安裝',
       chapterAppearance: '外觀',
       chapterAbout: '關於',
@@ -501,9 +502,37 @@ export const zhHant = defineLocale({
       pluginMarket: '外掛市集',
       chapterRuntime: '執行環境',
       chapterSound: '聲音',
-      tabConnectionsCollectors: '採集',
+      tabConnectionsGateway: '閘道',
+      tabConnectionsDevices: '裝置',
+      tabConnectionsCollectors: '信源',
       tabPluginsInstalled: '已安裝',
       tabPluginsMarket: '市集'
+    },
+    /**
+     * 連接章的「裝置」格（12-07）：只說兩台機器之間那條線——權杖只發一次、授了哪幾類、
+     * 最後一次露面。合併規矩在後端，不在這一頁講。
+     */
+    devices: {
+      title: '已連線裝置',
+      description: '配對過的裝置可以互相同步設定與記憶摘要；權杖只在配對當下顯示一次。',
+      empty: '還沒有裝置',
+      emptyHint: '有裝置掛載進來，或在這一台機器上配對過之後，會出現在這裡。',
+      pair: '配對',
+      pairing: '配對中…',
+      paired: '已配對',
+      unpaired: '未配對',
+      tokenTitle: '配對權杖',
+      tokenHint: '把這串權杖填到另一台裝置上即可完成配對。關掉這一頁就再也看不到了。',
+      scopesTitle: '允許同步',
+      scopesHint: '關掉的那一類不會離開這台機器。',
+      scopeAgentConfig: '智能體設定',
+      scopeChatHistory: '對話記錄',
+      scopeMemorySummary: '記憶摘要',
+      lastSeen: (when: string) => `最近連線 ${when}`,
+      neverSeen: '從未連上',
+      loadFailed: '讀不到裝置清單',
+      actionFailed: '這一步沒有成功，裝置清單可能不是最新的',
+      retry: '重試'
     },
     sources: {
       categories: {

@@ -7,6 +7,7 @@ import type { EnvProbeResult, EnvVarInfo } from '@/types/plobi'
 export type SettingsView =
   | 'about'
   | 'capabilities'
+  | 'devices'
   | 'gateway'
   | 'keys'
   | 'network'

@@ -551,6 +551,7 @@ export const zh: Translations = {
       about: '版本信息',
       notifications: '通知',
       network: '代理',
+      devices: '设备',
       capabilities: '扩展',
       plugins: '已安装',
       chapterAppearance: '外观',
@@ -577,9 +578,12 @@ export const zh: Translations = {
       tabAutomationKanban: '看板',
       tabBrowserEngine: '引擎',
       tabBrowserSession: '登录会话',
-      tabConnectionsGateway: '中转',
+      // 用户 12-07：「采集中转改信源网关，它确实是个信源网关」——章内 tab 与
+      // 左侧导航格（nav.gateway / nav.sources）用同一套叫法，不再各叫各的。
+      tabConnectionsGateway: '网关',
+      tabConnectionsDevices: '设备',
       tabConnectionsLsp: '编辑器',
-      tabConnectionsCollectors: '采集',
+      tabConnectionsCollectors: '信源',
       tabConnectionsNetwork: '网络',
       tabConnectionsPanels: '面板',
       tabDisplayMessages: '消息',
@@ -602,6 +606,32 @@ export const zh: Translations = {
       tabRuntimeContainer: '容器',
       tabRuntimeImage: '镜像',
       tabRuntimeTerminal: '命令行'
+    },
+    /**
+     * 连接章的「设备」格（12-07 用户：「连接下面加设备，用来配对、统一管理连接的设备」）。
+     * 只说两台机器之间那条线：令牌只发一次、授了哪几类、最后一次露面——合并规矩在后端，不在这页讲。
+     */
+    devices: {
+      title: '已连接设备',
+      description: '配过对的设备可以互相同步配置与记忆摘要；令牌只在配对那一刻显示一次。',
+      empty: '还没有设备',
+      emptyHint: '有设备挂载进来，或在这台机器上配过对之后，会出现在这里。',
+      pair: '配对',
+      pairing: '配对中…',
+      paired: '已配对',
+      unpaired: '未配对',
+      tokenTitle: '配对令牌',
+      tokenHint: '把这串令牌填到另一台设备上即可完成配对。关掉这一页就再也看不到了。',
+      scopesTitle: '允许同步',
+      scopesHint: '关掉的那一类不会离开这台机器。',
+      scopeAgentConfig: '智能体配置',
+      scopeChatHistory: '对话记录',
+      scopeMemorySummary: '记忆摘要',
+      lastSeen: (when: string) => `最近在线 ${when}`,
+      neverSeen: '从未连上',
+      loadFailed: '读不到设备列表',
+      actionFailed: '这一步没成功，设备列表可能不是最新的',
+      retry: '重试'
     },
     sources: {
       categories: {

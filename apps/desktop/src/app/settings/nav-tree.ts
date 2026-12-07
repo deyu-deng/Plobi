@@ -402,13 +402,16 @@ export const CHAPTERS: readonly NavChapter[] = [
       { id: 'curator', labelKey: 'nav.tabAutomationCurator', nodeIds: [] }
     ]
   },
-  // 12 连接（41 项 / 3 子 tab）：网关、代理、服务端变量、信源——对外既是出向通道，也是入向采集。
+  // 12 连接（41 项 / 4 子 tab）：网关、设备、代理、服务端变量、信源——对外既是出向通道，也是入向信源。
   {
     id: 'connections',
     labelKey: 'nav.chapterConnections',
     icon: Route,
     nodes: [
       { icon: Send, id: 'gateway', labelKey: 'nav.gateway', view: 'gateway' },
+      // 「设备」是这一章唯一**对着另一台机器**的一格（用户 12-07：「连接下面加设备，用来
+      // 配对、统一管理连接的设备」）：它不讲本机怎么出去，讲谁跟这台机器配了对。
+      { icon: Monitor, id: 'devices', labelKey: 'nav.devices', view: 'devices' },
       { icon: Wifi, id: 'network', labelKey: 'nav.network', view: 'network' },
       {
         icon: Settings2,
@@ -421,6 +424,7 @@ export const CHAPTERS: readonly NavChapter[] = [
     ],
     tabs: [
       { id: 'gateway', labelKey: 'nav.tabConnectionsGateway', nodeIds: ['gateway'] },
+      { id: 'devices', labelKey: 'nav.tabConnectionsDevices', nodeIds: ['devices'] },
       { id: 'network', labelKey: 'nav.tabConnectionsNetwork', nodeIds: ['network', 'kview:settings'] },
       { id: 'sources', labelKey: 'nav.tabConnectionsCollectors', nodeIds: ['sources'] },
       { id: 'panels', labelKey: 'nav.tabConnectionsPanels', nodeIds: [] },

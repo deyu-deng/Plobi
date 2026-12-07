@@ -20,6 +20,7 @@ import { SKILLS_ROUTE } from '../routes'
 import { AboutSettings } from './about-settings'
 import { AppearanceSettings } from './appearance-settings'
 import { ConfigSettings } from './config-settings'
+import { DevicesSettings } from './devices-settings'
 import { GatewaySettings } from './gateway-settings'
 import { KEYS_VIEWS, KeysSettings, type KeysView } from './keys-settings'
 import { buildSettingsNav, type SettingsNavContext, settingsNavTabs } from './nav-tree'
@@ -43,6 +44,7 @@ import { useSettingsSections } from './use-settings-sections'
 const HOST_SETTINGS_VIEWS: readonly SettingsViewId[] = [
   'providers',
   'gateway',
+  'devices',
   'network',
   'keys',
   'notifications',
@@ -298,6 +300,8 @@ export function SettingsView({ onClose, onConfigSaved, onMainModelChanged }: Set
             <AboutSettings />
           ) : activeView === 'gateway' ? (
             <GatewaySettings />
+          ) : activeView === 'devices' ? (
+            <DevicesSettings />
           ) : activeView === 'network' ? (
             <NetworkSettings />
           ) : activeView === 'config:plugins' ? (

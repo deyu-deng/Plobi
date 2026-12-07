@@ -498,6 +498,7 @@ export const ja = defineLocale({
       about: 'バージョン情報',
       notifications: '通知',
       network: 'プロキシ',
+      devices: 'デバイス',
       plugins: 'インストール済み',
       chapterAppearance: '外観',
       chapterAbout: 'アプリ',
@@ -515,9 +516,35 @@ export const ja = defineLocale({
       pluginMarket: 'プラグインマーケット',
       chapterRuntime: '実行環境',
       chapterSound: 'サウンド',
-      tabConnectionsCollectors: '取り込み',
+      tabConnectionsGateway: 'ゲートウェイ',
+      tabConnectionsDevices: 'デバイス',
+      tabConnectionsCollectors: 'ソース',
       tabPluginsInstalled: 'インストール済み',
       tabPluginsMarket: 'マーケット'
+    },
+    /** 接続章の「デバイス」枠（12-07）：二台のマシンの間の線だけを語る。トークンは一度だけ、
+     *  同期を許した種類、最後に繋がった時刻。マージの規則はバックエンドの話でここには書かない。 */
+    devices: {
+      title: 'デバイス',
+      description: 'ペアリング済みのデバイスは設定と記憶の要約を相互に同期できます。トークンはペアリング時に一度だけ表示されます。',
+      empty: 'デバイスはまだありません',
+      emptyHint: 'デバイスのフォルダーがマウントされた、またはこのマシンでペアリングされると、ここに表示されます。',
+      pair: 'ペアリング',
+      pairing: 'ペアリング中…',
+      paired: 'ペアリング済み',
+      unpaired: '未ペアリング',
+      tokenTitle: 'ペアリングトークン',
+      tokenHint: 'このトークンを相手のデバイスに入力するとペアリングが完了します。この画面を閉じると二度と表示されません。',
+      scopesTitle: '同期を許可',
+      scopesHint: 'オフにした種類はこのマシンから出ません。',
+      scopeAgentConfig: 'エージェント設定',
+      scopeChatHistory: 'チャット履歴',
+      scopeMemorySummary: '記憶の要約',
+      lastSeen: (when: string) => `最終接続 ${when}`,
+      neverSeen: '未接続',
+      loadFailed: 'デバイス一覧を読み込めません',
+      actionFailed: 'この操作は完了しませんでした。一覧が最新でない可能性があります',
+      retry: '再試行'
     },
     sources: {
       categories: {
