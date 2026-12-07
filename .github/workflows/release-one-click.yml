@@ -139,6 +139,10 @@ jobs:
           sha="$(cat "$RUNNER_TEMP/release_sha")"
           stamp="$(date +%Y-%m-%d)"
 
+          # 打注释 tag 要一个 tagger 身份；runner 上默认没有，写死成机器人。
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
           if git ls-remote --exit-code --tags origin "refs/tags/v$VERSION" >/dev/null 2>&1; then
             echo "::error::远端已经有 v$VERSION 这个 tag——发过了就换号，别覆盖"
             exit 1
