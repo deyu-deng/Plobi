@@ -16,6 +16,8 @@ vi.mock('@/i18n', () => ({
     t: {
       common: { loading: 'Loading…' },
       settings: {
+        // 12-07：屏名对齐左导航那一格（真字典里是 settings.nav.devices），mock 补上。
+        nav: { devices: 'Connected devices' },
         devices: {
           title: 'Connected devices',
           description: 'Paired devices can mirror config.',

@@ -6,7 +6,7 @@ import type { EnvVarInfo } from '@/types/plobi'
 import { CredentialKeyCard, credentialPlaceholder, credentialRowLabel } from './credential-key-ui'
 import { useEnvCredentials } from './env-credentials'
 import { asText } from './helpers'
-import { LoadingState, SettingsContent } from './primitives'
+import { LoadingState, SettingsContent, SettingsPageHeader } from './primitives'
 
 // Sub-views surfaced as sidebar subnav under Tools & Keys (see settings/index.tsx).
 export const KEYS_VIEWS = ['tools', 'settings'] as const
@@ -60,6 +60,11 @@ export function KeysSettings({ view }: KeysSettingsProps) {
 
   return (
     <SettingsContent>
+      {/* 12-07 起每一格顶部都有同一种抬头；这一屏原来一进来就是凭据卡，不说这是哪儿。 */}
+      <SettingsPageHeader
+        description={t.settings.pageIntros.keys}
+        title={t.settings.nav.apiKeys}
+      />
       {visible.map(group => (
         <div className="grid gap-2" key={group.category}>
           {group.entries.map(([key, info]: [string, EnvVarInfo]) => {

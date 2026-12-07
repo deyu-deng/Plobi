@@ -35,7 +35,7 @@ import {
   setOffloadAgentEnabled,
   startOffloadLogin
 } from './offload/api'
-import { ListRow, LoadingState, SettingsContent, SettingsGroup } from './primitives'
+import { ListRow, LoadingState, SettingsContent, SettingsGroup, SettingsPageHeader } from './primitives'
 
 const CAPTION =
   'mt-1 text-[length:var(--conversation-caption-font-size)] leading-[var(--dl-leading-row-desc)] text-(--ui-text-tertiary)'
@@ -289,6 +289,8 @@ export function OffloadSettings() {
 
   return (
     <SettingsContent>
+      {/* 12-07：那一句「交给外部应用跑」的说明搬到统一抬头；组抬头只剩组名与探测时间。 */}
+      <SettingsPageHeader description={s.note} title={t.settings.nav.offload} />
       <SettingsGroup
         action={
           <div className="flex items-center gap-2">

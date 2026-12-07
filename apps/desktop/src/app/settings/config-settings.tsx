@@ -29,7 +29,7 @@ import { enumOptionsFor, getNested, prettyName, setNested } from './helpers'
 import { MemoryConnect } from './memory/connect'
 import { MemoryBoundary, MemoryLedgers } from './memory/ledgers'
 import { ModelSettings, ModelSettingsSkeleton } from './model-settings'
-import { EmptyState, ListRow, LoadingState, SettingsContent, SettingsGroup } from './primitives'
+import { EmptyState, ListRow, LoadingState, SettingsContent, SettingsGroup, SettingsPageHeader } from './primitives'
 import { ProviderConfigPanel } from './provider-config-panel'
 import { groupValue } from './section-groups'
 import { useSettingsSections } from './use-settings-sections'
@@ -529,6 +529,13 @@ export function ConfigSettings({
 
   return (
     <SettingsContent>
+      {/* 这一段是通用渲染器，七八个导航项共用一张壳；抬头也只写这一处：
+          名字取 `settings.sections.<id>`（与左导航同一格同一个词），说明取
+          `settings.pageIntros.<id>`（用户 12-07：有的屏写了"这一屏是什么"，有的没有）。 */}
+      <SettingsPageHeader
+        description={translatePath(t, `settings.pageIntros.${activeSectionId}`) || undefined}
+        title={translatePath(t, `settings.sections.${activeSectionId}`) || activeSectionId}
+      />
       {sectionOverrideFor(activeSectionId)?.banner === 'model-settings' && (
         <div className="mb-6">
           <ModelSettings onMainModelChanged={onMainModelChanged} />

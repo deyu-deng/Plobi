@@ -82,7 +82,14 @@ import {
 } from '@/plobi'
 
 import { ConfigCard } from './config-card'
-import { EmptyState, ListRow, LoadingState, SettingsContent, SettingsGroup } from './primitives'
+import {
+  EmptyState,
+  ListRow,
+  LoadingState,
+  SettingsContent,
+  SettingsGroup,
+  SettingsPageHeader
+} from './primitives'
 import type { SettingsView } from './types'
 
 /** 每项能力**一枚图标**（既有那套码字形，不新造）。 */
@@ -742,7 +749,12 @@ export function PluginsSettings({ mode = 'installed', onOpenView }: PluginsSetti
   if (mode === 'market') {
     return (
       <SettingsContent>
-        <SettingsGroup description={t.settings.plugins.marketNote} title={t.settings.plugins.marketTitle}>
+        {/* 12-07：屏名与那句说明搬到统一抬头，卡上只剩能操作的那一行。 */}
+        <SettingsPageHeader
+          description={t.settings.plugins.marketNote}
+          title={t.settings.plugins.marketTitle}
+        />
+        <SettingsGroup>
           <div className="flex flex-col gap-2 py-3">
             <div className="flex items-center gap-1.5">
               <Input
@@ -1145,7 +1157,14 @@ export function PluginsSettings({ mode = 'installed', onOpenView }: PluginsSetti
 
   return (
     <SettingsContent>
-      <SettingsGroup action={actions} description={t.settings.plugins.description} title={t.settings.plugins.title}>
+      {/* 12-07：屏名、那句说明与右侧那排按钮（安装／导入／刷新）同住一条抬头，
+          卡里只留清单本体；原来「组名 + 说明」写在卡上方，和别的屏长得不一样。 */}
+      <SettingsPageHeader
+        action={actions}
+        description={t.settings.plugins.description}
+        title={t.settings.plugins.title}
+      />
+      <SettingsGroup>
         {total === 0 ? (
           <EmptyState description={t.settings.plugins.empty} title={t.settings.plugins.emptyTitle} />
         ) : null}

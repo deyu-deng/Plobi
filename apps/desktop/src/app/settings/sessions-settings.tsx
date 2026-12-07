@@ -13,7 +13,15 @@ import { untombstoneSessions } from '@/store/projects'
 import { applyConfiguredDefaultProjectDir, ensureDefaultWorkspaceCwd, setSessions } from '@/store/session'
 import type { SessionInfo } from '@/types/plobi'
 
-import { EmptyState, ListRow, LoadingState, Pill, SettingsContent, SettingsGroup } from './primitives'
+import {
+  EmptyState,
+  ListRow,
+  LoadingState,
+  Pill,
+  SettingsContent,
+  SettingsGroup,
+  SettingsPageHeader
+} from './primitives'
 import { useDeepLinkHighlight } from './use-deep-link-highlight'
 
 const ARCHIVED_FETCH_LIMIT = 200
@@ -113,14 +121,13 @@ export function SessionsSettings() {
 
   return (
     <SettingsContent>
+      {/* 12-07：屏名与那句「归档意味着什么」搬到统一抬头，卡上只留条数徽标。 */}
+      <SettingsPageHeader description={s.archivedIntro} title={t.settings.nav.archivedChats} />
       <DefaultProjectDirSetting />
 
-      {/* 一组一张卡（用户 11-02 拍「外壳 + 设置」）：组名与说明在卡**上方**，原来那枚条数
-          徽标跟着组名走，落在抬头右侧；卡内相邻两行之间一条虚线。 */}
+      {/* 一组一张卡（用户 11-02 拍「外壳 + 设置」）：卡内相邻两行之间一条虚线。 */}
       <SettingsGroup
         action={sessions.length ? <Pill>{String(sessions.length)}</Pill> : null}
-        description={s.archivedIntro}
-        title={s.archivedTitle}
       >
 
       {sessions.length === 0 ? (

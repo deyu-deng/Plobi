@@ -22,7 +22,7 @@ import {
   startActiveUpdate
 } from '@/store/updates'
 
-import { ListRow, SectionHeading, SettingsContent } from './primitives'
+import { ListRow, SectionHeading, SettingsContent, SettingsPageHeader } from './primitives'
 import { UninstallSection } from './uninstall-section'
 
 const RELEASE_NOTES_URL = 'https://github.com/deyu-deng/Plobi/releases'
@@ -145,11 +145,13 @@ export function AboutSettings() {
 
   return (
     <SettingsContent>
-      <div className="flex flex-col items-center gap-3 pt-6 pb-2 text-center">
+      {/* 12-07：这一屏原来自己写了一个居中的 `h2` 当抬头，和别的屏不是一回事。
+          现在产品名交给统一抬头，下面只留标与版本号（版本号仍然只印一个，见下）。 */}
+      <SettingsPageHeader description={t.settings.pageIntros.about} title={a.heading} />
+      <div className="flex flex-col items-center gap-3 pt-2 pb-2 text-center">
         <BrandMark className="size-16" />
         <div>
-          <h2 className="text-lg font-semibold tracking-tight">{a.heading}</h2>
-          <p className="mt-1 text-xs text-muted-foreground">
+          <p className="text-xs text-muted-foreground">
             {version?.appVersion ? a.version(version.appVersion) : a.versionUnavailable}
           </p>
           {/* ONE product version, and only one — ever.  The shell and the backend

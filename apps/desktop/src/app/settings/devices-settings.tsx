@@ -6,7 +6,15 @@ import { useI18n } from '@/i18n'
 import type { DevicesPayload, PeerDevice } from '@/types/plobi'
 
 import { gatewayRequester } from './magpie-import-row'
-import { EmptyState, ListRow, LoadingState, Pill, SettingsContent, SettingsGroup } from './primitives'
+import {
+  EmptyState,
+  ListRow,
+  LoadingState,
+  Pill,
+  SettingsContent,
+  SettingsGroup,
+  SettingsPageHeader
+} from './primitives'
 
 /**
  * 连接章的「设备」格（用户 12-07：「连接下面加个设备，用来配对、统一管理连接的设备」）。
@@ -115,7 +123,10 @@ export function DevicesSettings() {
 
   return (
     <SettingsContent>
-      <SettingsGroup description={copy.description} title={copy.title}>
+      {/* 12-07 起设置里每一格顶部都是同一种抬头：屏名对齐左导航（「设备」），
+          那句说明（"配过对的设备可以互相同步…"）从组抬头搬上来，只写一遍。 */}
+      <SettingsPageHeader description={copy.description} title={t.settings.nav.devices} />
+      <SettingsGroup title={copy.title}>
         {devices.length === 0 ? (
           <EmptyState description={copy.emptyHint} title={failed ? copy.loadFailed : copy.empty} />
         ) : (

@@ -697,8 +697,11 @@ export function SkillsView({
       activeTab={mode}
       onSearchChange={setQuery}
       onTabChange={id => setMode(id as (typeof SKILLS_MODES)[number])}
-      // 表头只写 Agent 名（用户 11-05）。设置里嵌进去的那一份是全局真源，不传。
-      pageTitle={embedded ? undefined : scopedAgent?.name}
+      // 表头只写 Agent 名（用户 11-05）。设置里嵌进去的那一份是全局真源，不出现 Agent 名；
+      // 但 12-07 起设置各 tab 统一成「屏名 + 一句说明」，所以那一份写屏名（与左导航同一格
+      // 同一个词）加 `pageIntros.capabilities` 那句，别让这一格成了唯一没抬头的屏。
+      pageDescription={embedded ? t.settings.pageIntros.capabilities : undefined}
+      pageTitle={embedded ? t.settings.nav.capabilities : scopedAgent?.name}
       // MCP manages a handful of entries with the editor right there —
       // searching it is noise. 名手那一格只有四行，搜它也是噪声。
       searchHidden={mode === 'mcp' || mode === 'virtuosos'}

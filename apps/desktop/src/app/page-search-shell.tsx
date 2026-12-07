@@ -41,6 +41,11 @@ interface PageSearchShellProps extends React.ComponentProps<'section'> {
   showBack?: boolean
   /** 表头：这一屏属于哪个 Agent（主界面侧边栏点进来的能力页）。只写 Agent 名，不加修饰。 */
   pageTitle?: string
+  /**
+   * 表头下面那句人话（用户 12-07：设置里各 tab 统一成「屏名 + 一句说明」两层，
+   * 这一页从设置左导航点进来时也走同一套；其他页面不传就不画）。
+   */
+  pageDescription?: string
 }
 
 function ShellTabs({
@@ -77,6 +82,7 @@ export function PageSearchShell({
   searchTrailingAction,
   showBack = true,
   pageTitle,
+  pageDescription,
   ...props
 }: PageSearchShellProps) {
   const hasTabs = (tabs?.length ?? 0) > 0
@@ -134,11 +140,20 @@ export function PageSearchShell({
           {hasTabs ? <ShellTabs activeTab={activeTab} onTabChange={onTabChange} tabs={tabs!} /> : <span />}
           <div className="flex min-w-0 items-center justify-end">{searchTrailingAction}</div>
         </div>
-        {pageTitle ? (
-          // 表头：一行 Agent 名。主界面侧边栏点进来的能力页才有；设置里那份全局的
-          // 不传（用户 11-05：全局页不加任何标识）。
-          <div className="flex min-w-0 items-center px-3 pb-2">
-            <h2 className="truncate text-[0.92rem] font-medium text-(--ui-text-primary)">{pageTitle}</h2>
+        {pageTitle || pageDescription ? (
+          // 表头：一行屏名（＋一句人话）。主界面侧边栏点进来的能力页只写 Agent 名；
+          // 设置左导航点进来的那一份写「扩展」加一句说明（用户 12-07：设置各 tab 统一
+          // 成「屏名 + 一句说明」，11-05 说的"全局页不加标识"指的是不出现 Agent 名，
+          // 屏名与说明照留）。
+          <div className="flex min-w-0 flex-col gap-0.5 px-3 pb-2">
+            {pageTitle ? (
+              <h2 className="truncate text-[0.92rem] font-medium text-(--ui-text-primary)">{pageTitle}</h2>
+            ) : null}
+            {pageDescription ? (
+              <p className="text-[length:var(--conversation-caption-font-size)] leading-(--conversation-caption-line-height) text-(--ui-text-tertiary)">
+                {pageDescription}
+              </p>
+            ) : null}
           </div>
         ) : null}
         {filters ? <div className="flex flex-wrap items-center gap-x-2 gap-y-1 px-3 pb-2">{filters}</div> : null}

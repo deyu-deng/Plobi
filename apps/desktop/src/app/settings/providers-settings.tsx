@@ -35,7 +35,7 @@ import { isKeyVar, ProviderKeyRows } from './credential-key-ui'
 import { useEnvCredentials } from './env-credentials'
 import { providerGroup, providerMeta, providerPriority } from './helpers'
 import { gatewayRequester, MagpieImportRow } from './magpie-import-row'
-import { ListRow, LoadingState, SettingsContent, SettingsGroup } from './primitives'
+import { ListRow, LoadingState, SettingsContent, SettingsGroup, SettingsPageHeader } from './primitives'
 import { QuotaAppIcon } from './quota-app-icon'
 import {
   buildLoginCards,
@@ -705,15 +705,16 @@ function SubscriptionsView({ onOpenNetwork }: { onOpenNetwork?: () => void }) {
 
   return (
     <SettingsContent>
-      {/* 一组一张卡（用户 11-02 拍「外壳 + 设置」）：组名与那句说明在卡**上方**，
-          卡内相邻两行之间一条虚线。OAuth 那一屏与 API 密钥那一屏不在此列（见各自注释）。 */}
+      {/* 一组一张卡（用户 11-02 拍「外壳 + 设置」）：卡内相邻两行之间一条虚线。
+          12-07 起屏名与那句说明统一走 `SettingsPageHeader`（同一格与左导航同词）。 */}
+      <SettingsPageHeader description={subs.intro} title={t.settings.nav.providerSubscriptions} />
       <SearchField
         aria-label={t.settings.providers.searchKeys}
         onChange={setQuery}
         placeholder={t.settings.providers.searchKeys}
         value={query}
       />
-      <SettingsGroup description={subs.intro} title={subs.title}>
+      <SettingsGroup>
 
       {authCatalog === null ? (
         // The screen does not guess what is on this machine, so while the shell has
@@ -967,6 +968,10 @@ export function ProvidersSettings({
 
     return (
       <SettingsContent>
+        <SettingsPageHeader
+          description={t.settings.pageIntros.providers}
+          title={t.settings.nav.providerApiKeys}
+        />
         {keyGroups.length > 0 ? (
           <div className="grid gap-3">
             <SearchField
@@ -1009,6 +1014,10 @@ export function ProvidersSettings({
 
   return (
     <SettingsContent>
+      <SettingsPageHeader
+        description={t.settings.pageIntros.providers}
+        title={t.settings.nav.providerAccounts}
+      />
       {/* 引导页那枚入口的常驻版：当时点了「稍后」的人，后来还会回到这一页。 */}
       <div className="grid gap-3">
         <MagpieImportRow onImported={() => void refreshOAuthProviders()} requestGateway={gatewayRequester} />

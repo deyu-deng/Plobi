@@ -27,6 +27,39 @@ export function SettingsContent({ children }: { children: ReactNode }) {
   )
 }
 
+/**
+ * 一屏一段抬头（用户 12-07：设置里有的那一格写了「这一屏是什么」，有的一进去就是一张卡，
+ * 得自己猜这堆开关归谁管）。
+ *
+ * 规格统一成这一种：**标题一行 + 一句人话**。标题是这一格的名字（与左导航那一格同一个词，
+ * 不再另取花名），说明只讲"这里能改什么、改完影响谁"，不写"请在此配置"这类空话。
+ * 组抬头（`SettingsGroup` 的 title/description）继续管"卡里这几行是什么"——两层各管一层，
+ * 单组的那一屏把原来组抬头上的那句话搬到这一层来，不再重复写两遍。
+ */
+export function SettingsPageHeader({
+  action,
+  description,
+  title
+}: {
+  /** 抬头右侧的徽标／按钮位（如信源那枚条数）。 */
+  action?: ReactNode
+  /** 一句人话；确实没有可说的就整行不画，不拿空字符串占位。 */
+  description?: ReactNode
+  title: ReactNode
+}) {
+  const caption = 'text-[length:var(--conversation-caption-font-size)] leading-[var(--dl-leading-row-desc)]'
+
+  return (
+    <header className="flex flex-col gap-1 px-1 pb-1" data-slot="settings-page-header">
+      <div className="flex min-h-6 items-center justify-between gap-2">
+        <h1 className="truncate text-[length:var(--conversation-text-font-size)] font-medium text-foreground">{title}</h1>
+        {action ? <div className="shrink-0">{action}</div> : null}
+      </div>
+      {description ? <p className={cn('text-(--ui-text-tertiary)', caption)}>{description}</p> : null}
+    </header>
+  )
+}
+
 export function Pill({ tone = 'muted', children }: { tone?: 'muted' | 'primary'; children: ReactNode }) {
   return <Badge variant={tone === 'primary' ? 'default' : 'muted'}>{children}</Badge>
 }

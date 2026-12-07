@@ -34,11 +34,11 @@ import { Button } from '@/components/ui/button'
 import { DisclosureCaret } from '@/components/ui/disclosure-caret'
 import { useI18n } from '@/i18n'
 import { selectDesktopPaths } from '@/lib/desktop-fs'
-import { ExternalLink, iconSize, Layers3 } from '@/lib/icons'
+import { ExternalLink, iconSize } from '@/lib/icons'
 import { notify, notifyError } from '@/store/notifications'
 
 import { ConnectionControl } from './connection-control'
-import { ListRow, SectionHeading, SettingsContent } from './primitives'
+import { ListRow, Pill, SettingsContent, SettingsPageHeader } from './primitives'
 import { getSources, importSourceFile, prepareSource, setSourceEnabled, type SourceRow, type SourcesPayload, trySource } from './sources/api'
 import { categoryIcon } from './sources/category-icons'
 import { $fold, decide, isOpen } from './sources/collapse'
@@ -174,7 +174,7 @@ export function SourcesSettings() {
     // 一个字段缺失曾经把整个应用崩进根 error boundary。
     return (
       <SettingsContent>
-        <SectionHeading icon={Layers3} title={labels.title} />
+        <SettingsPageHeader description={i18n.t.settings.pageIntros.sources} title={labels.title} />
         <p className="text-sm text-muted-foreground" data-testid="sources-failed">{labels.loadFailed}</p>
       </SettingsContent>
     )
@@ -197,9 +197,9 @@ export function SourcesSettings() {
 
   return (
     <SettingsContent>
-      <SectionHeading
-        icon={Layers3}
-        meta={String(payload.sources.filter(row => row.category !== 'file').length)}
+      <SettingsPageHeader
+        action={<Pill>{String(payload.sources.filter(row => row.category !== 'file').length)}</Pill>}
+        description={i18n.t.settings.pageIntros.sources}
         title={labels.title}
       />
 

@@ -12,7 +12,7 @@ import type {
 } from '@/types/plobi'
 
 import { NetworkStatusHeader } from './network-status-header'
-import { ListRow, SettingsContent, SettingsGroup } from './primitives'
+import { ListRow, SettingsContent, SettingsGroup, SettingsPageHeader } from './primitives'
 
 const CAPTION = 'text-[length:var(--conversation-caption-font-size)] text-(--ui-text-tertiary)'
 
@@ -439,6 +439,10 @@ export function NetworkSettings() {
 
   return (
     <SettingsContent>
+      <SettingsPageHeader
+        description={t.settings.pageIntros.network}
+        title={t.settings.nav.network}
+      />
       {/* 标题不摆 `engine.state`：`running-ours` 这类机器词不许上屏（用户 10-27 令），
           而引擎在不在跑已经由底栏那枚图标的颜色和面板上的点说了。 */}
       {!loaded ? (

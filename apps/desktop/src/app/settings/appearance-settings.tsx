@@ -24,7 +24,7 @@ import { $marketplaceInstalls, isUserTheme, removeUserTheme } from '@/themes/use
 import { MODE_OPTIONS } from './constants'
 import { KeybindsRow } from './keybinds-row'
 import { PetSettings } from './pet-settings'
-import { ListRow, SettingsContent, SettingsGroup } from './primitives'
+import { ListRow, SettingsContent, SettingsGroup, SettingsPageHeader } from './primitives'
 
 function ThemePreview({ name, mode }: { name: string; mode: 'light' | 'dark' }) {
   // Preview in the *current* mode: the dark palette in Dark, and the light
@@ -288,9 +288,11 @@ export function AppearanceSettings() {
 
   return (
     <SettingsContent>
-      {/* 一屏一张卡一组（用户 11-02 那两张 Qoder 截图照出来的约定）：组名在卡**上方**，
-          卡里行与行之间虚线分隔。原来这里是「图标 + 中黑体标题 + 一句说明 + 平铺的行」。 */}
-      <SettingsGroup description={a.intro} title={a.title}>
+      {/* 一屏一张卡一组（用户 11-02 那两张 Qoder 截图照出来的约定）：屏名与说明在卡**上方**，
+          卡里行与行之间虚线分隔。12-07 起那一行统一交给 `SettingsPageHeader`（屏名与左导航
+          同一格同一个词，说明仍是 `a.intro`），组抬头不再重复写一遍屏名。 */}
+      <SettingsPageHeader description={a.intro} title={t.settings.nav.chapterAppearance} />
+      <SettingsGroup>
         <div>
           {/* ⚠️ 「卡片式主界面」那枚开关**退役了**（用户 11-28 00:1x：「我们不要之前没有卡的
               布局了。删除了。就用现在的实现。」）⇒ 主界面**只有卡片这一副**。 */}

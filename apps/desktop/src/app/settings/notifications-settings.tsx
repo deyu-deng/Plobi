@@ -21,7 +21,7 @@ import { notify } from '@/store/notifications'
 
 import { CONTROL_TEXT } from './constants'
 import { HapticsRow } from './haptics-row'
-import { ListRow, SettingsContent, SettingsGroup } from './primitives'
+import { ListRow, SettingsContent, SettingsGroup, SettingsPageHeader } from './primitives'
 
 const CAPTION = 'text-[length:var(--conversation-caption-font-size)] text-(--ui-text-tertiary)'
 
@@ -69,9 +69,11 @@ export function NotificationsSettings() {
 
   return (
     <SettingsContent>
-      {/* 一组一张卡（用户 11-02 拍「外壳 + 设置」，形状照 Qoder 实测）：抬头那一行是
-          组名 + 一句说明，卡里行与行之间虚线分隔，末行不带。 */}
-      <SettingsGroup description={copy.intro} title={copy.title}>
+      {/* 一组一张卡（用户 11-02 拍「外壳 + 设置」，形状照 Qoder 实测）：卡里行与行之间
+          虚线分隔，末行不带。12-07 起屏名与那句说明统一走 `SettingsPageHeader`
+          （同一个词与左导航对齐，说明仍是 `copy.intro`），组抬头不再抄一遍。 */}
+      <SettingsPageHeader description={copy.intro} title={t.settings.nav.notifications} />
+      <SettingsGroup>
         <ToggleRow
           checked={prefs.enabled}
           description={copy.enableAllDesc}

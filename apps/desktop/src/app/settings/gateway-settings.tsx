@@ -15,7 +15,15 @@ import { notify, notifyError } from '@/store/notifications'
 import { $profiles, refreshActiveProfile } from '@/store/scope'
 
 import { CONTROL_TEXT } from './constants'
-import { EmptyState, ListRow, LoadingState, Pill, SettingsContent, SettingsGroup } from './primitives'
+import {
+  EmptyState,
+  ListRow,
+  LoadingState,
+  Pill,
+  SettingsContent,
+  SettingsGroup,
+  SettingsPageHeader
+} from './primitives'
 
 type Mode = 'local' | 'remote' | 'cloud'
 type AuthMode = 'oauth' | 'token'
@@ -710,11 +718,12 @@ export function GatewaySettings() {
 
   return (
     <SettingsContent>
-      {/* 一组一张卡（用户 11-02 拍「外壳 + 设置」）：组名与说明在卡**上方**，env 覆盖那枚
-          徽标跟着组名走落在抬头右侧；卡内相邻两行之间一条虚线。 */}
+      {/* 一组一张卡（用户 11-02 拍「外壳 + 设置」）：屏名与那句说明在卡**上方**（12-07 起
+          统一走 `SettingsPageHeader`），env 覆盖那枚徽标跟着组名走落在抬头右侧；
+          卡内相邻两行之间一条虚线。 */}
+      <SettingsPageHeader description={g.intro} title={t.settings.nav.gateway} />
       <SettingsGroup
         action={state.envOverride ? <Pill tone="primary">{g.envOverride}</Pill> : null}
-        description={g.intro}
         title={g.title}
       >
 

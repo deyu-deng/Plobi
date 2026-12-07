@@ -59,6 +59,8 @@ vi.mock('@/i18n', () => ({
     t: {
       agenda: { sources: { dingtalk: 'DingTalk', mubu: 'Mubu', timetable: 'Timetable', wechat: 'WeChat', zju: 'Academic affairs (ZJU)' } },
       settings: {
+        // 12-07：屏头那句人话改从 pageIntros 取（与配置章各段同一个来源），mock 补上这一格。
+        pageIntros: { sources: 'Where Plobi pulls information from, and how often.' },
         sources: {
           categories: { software: 'Software', site: 'Websites', feed: 'Feeds', email: 'Mailboxes', file: 'Files', device: 'Devices', custom: 'Bring your own' },
           tags: { class: 'Class', ddl: 'Deadline', doc: 'Document', event: 'Event', mail: 'Mail', material: 'Material', meeting: 'Meeting', message: 'Message', note: 'Note', task: 'Task' },
