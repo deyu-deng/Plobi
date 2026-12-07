@@ -182,7 +182,7 @@
     "wait-on": "^9.5.1"
   },
   "build": {
-    "electronVersion": "40.10.2",
+    "electronVersion": "43.8.13",
     "appId": "com.plobi.desktop",
     "productName": "Plobi",
     "executableName": "Plobi",
