@@ -2,50 +2,52 @@
 
 [中文](https://github.com/deyu-deng/Plobi/releases/tag/v0.3.6) | [English](https://github.com/deyu-deng/Plobi/releases/download/v0.3.6/Plobi-0.3.6-release-notes.en.md)
 
-v0.3.6 turns the interface from a fixed layout into an assembly of plugins: sidebar entries, tabs, settings sections and conversation-card entries are declared by plugin manifests, and the host only renders them. A conversation now has a defined writer when several devices are involved, so one device writing no longer collides with the other. The accent colour is green.
+### Overview
 
-Installers are attached below.
+v0.3.6 hands the layout of the interface to the plugin manifest. Entries in the sidebar, workspace tabs, settings and chat cards are declared by plugins, and appear when a plugin is installed and disappear when it is removed. When several devices open the same session, only one of them can write, and the others see their input locked. The primary colour is now green.
+
+Installer packages are listed among the assets below.
 
 ### New
 
-- **Plugin platform** — a plugin manifest declares the slots and toolsets it contributes; the frontend renders from that declaration and the backend executes from it. Sidebar entries, workspace tabs, settings pages and conversation-card entries all come from the same mechanism.
-- **Plugin interface protocol** — plugin interfaces are served over `plobi-plugin://` from a separate origin, with no access to the main interface's internal data. Plugins are shipped into `build/plugins` and distributed with the shell.
-- **Sample plugin** — `plobi-hello` ships with this release, complete with a manifest, a backend entry and an interface, and serves as a starting point for new plugins.
-- **Plugin authorisation** — each plugin card in Settings has its own authorisation switch, and approval binds the plugin's content fingerprint, so a changed manifest requires confirmation again. Rejected calls keep the 32 most recent records, and replies are rate-limited per plugin.
-- **Workspace tabs as plugins** — the file, terminal and browser panes become switchable plugins, and notes and review become the separate plugins `plobi-knowledge` and `plobi-review`; the host keeps only the render entry.
-- **Context injection entry** — a plugin can declare a context provider in its manifest or register one at runtime, and the injection point is defined in one place.
-- **Plugin changes without a restart** — a `plugin.yaml` fingerprint is compared lazily before data is read: changing slots or toolsets in the manifest, or adding a directory under the plugin root, no longer requires a process restart.
-- **Session write lease** — a conversation acquires a write lease across devices through the gateway, with heartbeat and reclaim; while another device holds the lease the input is locked, so both ends no longer write at once.
-- **Device registry and configuration mirroring** — device identity and the peer roster live in the state layer, and configuration can be mirrored into mounted folders.
-- **Ignored entries in the file tree** — files ignored by version control are visible in the file tree, marked apart from tracked files.
-- **Settings sub-screens** — the advanced, voice and memory sections are split into sub-screens by group, so a section with many fields no longer shares one page.
-- **Green accent** — the accent colour of the interface and the command-line banner is now `#4E7A49`.
+- **Plugin entries loaded and unloaded** — After a plugin is installed, its entries appear in the sidebar, workspace tabs, settings and chat cards, and disappear when it is removed. Entries and tool sets are declared in the plugin manifest, and the host renders only what is declared.
+- **A separate address for plugin interfaces** — Plugin interfaces are served over `plobi-plugin://`, which is a different origin from the main interface, so they cannot read the internal data of the main interface. Plugins are dropped into `build/plugins` and shipped with the shell.
+- **Sample plugin `plobi-hello`** — A sample plugin ships with the release, containing a manifest, a backend entry and an interface, and can serve as a reference when writing a plugin.
+- **Per-plugin permission switch** — Each plugin card in settings has its own switch. A plugin that is not yet approved sits in a pending approval state; approval binds the plugin's content fingerprint, and any change to the manifest requires approval again. The last 32 rejected calls are retained, and replies are rate limited per plugin.
+- **Workspace tabs can be installed or removed** — Files, terminal and browser become switchable plugins, and notes and review become the separate plugins `plobi-knowledge` and `plobi-review`. The host keeps only the rendering entry point.
+- **Context contributed by plugins** — A plugin can declare that it contributes context to a conversation, and can register at runtime. The insertion point is defined in one place.
+- **Editing a plugin no longer requires a restart** — After the slots or tool sets in a plugin manifest change, or a plugin directory is added, the change takes effect on the next read. Reads compare the `plugin.yaml` fingerprint lazily before use.
+- **Only one device may write to a session** — When several devices open the same session, one of them holds write access and the input fields of the others are locked. Write access carries a heartbeat and a reclaim path, and another device can take over after the holder disconnects.
+- **Device registration and configuration mirroring** — The state layer records device identities and peer rosters, and configuration can be mirrored into a mounted folder.
+- **Ignored files shown in the file tree** — Files ignored by version control are visible in the file tree and marked separately from tracked files.
+- **Settings split into sub-screens** — Advanced, voice and memory each become their own sub-screen, so a group with many fields is no longer crowded onto the same page as the others.
+- **Primary colour is now green** — The primary colour of the interface and the command-line banner is `#4E7A49`.
 
 ### Improved
 
-- **Input queues while busy** — pressing Enter while a reply is still in progress queues the input instead of interrupting the current turn.
-- **Virtuoso and guest balance** — dispatch weight leans on cumulative assignments, so one side no longer takes every job over time.
-- **Unified role names** — the repository now uses conductor, chief and guest throughout; the previous codenames are retired, and interface, copy and logs use one set of names.
-- **Dev build panel port** — the dev build panel moved to 8010, clear of the regular ports.
+- **Input entered with Enter while an answer is in progress** — Pressing Enter while an answer is still being produced queues the input instead of interrupting the current answer.
+- **Share of work between virtuosos and guests** — Dispatch weighting between virtuosos (temporary experts) and guests (externally connected agents) follows accumulated assignments, reducing long stretches in which one side takes everything.
+- **Unified role names** — Interface, copy and logs now use four role words: conductor (the agent holding the conversation), principal (the agent on a project), virtuoso (temporary expert) and guest (externally connected agent). Older code names are retired.
+- **Panel port in development builds** — The development build panel moves to 8010, separate from the regular port.
 
 ### Fixed
 
-- **Message quotes lost after reopening** — a user message's quote and rich body used to live only in memory and were lost on reopening; both are now stored with the message and survive a reopen.
-- **Delegation without parent context** — virtuoso delegation used to omit the parent agent context; it is now passed along.
-- **Tray restart waiting on itself** — a tray restart used to wait for its own helper to exit, which deadlocked in packaged builds; packaged builds now hand over and relaunch directly.
-- **Stale identity on returning to the conductor** — returning from another view left a new-session identity behind, letting another conversation take the conductor position; it is now cleared on the way back.
-- **Loopback requests through the egress proxy** — loopback traffic used to go through the egress proxy, where empty-body requests answered 502; loopback now bypasses the egress.
-- **No takeover after the gateway exits** — an abnormal gateway exit previously had no replacement; the sidecar now probes liveness and restarts it.
-- **Vision capability detection** — whether a model supports vision used to be decided by the client; the gateway registry now answers, matching upstream.
-- **Floating preview reopening itself** — a knowledge floating preview dismissed with `Esc` used to reopen; a dismissal now stays dismissed.
-- **`watch_all` overridden by specific filters** — Home Assistant `watch_all` used to be overridden by domain and entity filters; it now takes precedence.
-- **Swallowed failure causes** — dispatch fallback, state-store retries and configuration reads each keep their cause now, and retries are bounded.
+- **Message quotes no longer lost after reopening a session** — Quotes and rich bodies in user messages previously existed only in memory and vanished when a session was reopened; they are now written to storage with the message and remain after reopening.
+- **Tasks dispatched to a virtuoso carry the parent context** — Tasks received by a virtuoso previously did not include the context of the parent agent; it is now passed along with the task.
+- **Restart from the tray no longer waits on itself** — In packaged builds, restarting from the tray made the old and new processes wait for each other to exit; the new process now takes over directly.
+- **Returning to the conductor no longer shows another session** — When returning from another surface, a new session identity was not cleared and the conductor position could be taken by another session; it is now cleared on return.
+- **Local requests no longer go through the egress proxy** — Loopback traffic previously went through the egress proxy as well, and empty-body requests returned 502 from the proxy; loopback traffic now bypasses it.
+- **The gateway restarts automatically after an unexpected exit** — The gateway process previously had no one to take over after it exited; the sidecar (a local process shipped with the installer) now probes liveness and restarts it.
+- **Vision support is answered by the gateway roster** — This was previously decided by the client and disagreed with the upstream roster; the backend roster is now authoritative.
+- **A knowledge base preview closed with `Esc` no longer reappears** — The preview no longer comes back on its own, and stays closed as dismissed.
+- **`watch_all` in Home Assistant takes precedence over specific filters** — `watch_all` was previously overridden by domain and entity filters; it is no longer narrowed when it is in effect.
+- **Failures keep their cause** — Dispatch fallbacks, state store retries and configuration read/write errors previously swallowed the cause; the attribution is retained, and retries are bounded.
 
-### Install
+### Installation
 
-Download the installer below and run it — `.exe` on Windows (the data directory can be chosen) or `.msi` (default location), `.dmg` on macOS, and `.deb` / `.rpm` / `.AppImage` on Linux.
+Installer packages are provided among the assets below. Windows uses `.exe` (data directory selectable) or `.msi` (default location); macOS uses `.dmg`; Linux uses `.deb`, `.rpm` or `.AppImage`.
 
-### Docs
+### Documentation
 
 - [README](https://github.com/deyu-deng/Plobi#readme)
 - [Full changelog](https://github.com/deyu-deng/Plobi/compare/v0.3.5...v0.3.6)
