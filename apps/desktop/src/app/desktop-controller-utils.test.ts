@@ -16,6 +16,7 @@ import {
   profileListHasMaster,
   readL1MainSessionId,
   resolveL1HomeProfile,
+  resolveNewChatProfile,
   restartsMouthInPlace,
   sameCronSignature,
   secretaryShellLabel,
@@ -426,5 +427,30 @@ describe('l1ForgetsNewChatProfile', () => {
   it('裸聊（没有首席身份的那条路由）⇒ 不归这段管', () => {
     expect(l1ForgetsNewChatProfile(shellLevelForPath('/sess_20261201_213552_38e637'))).toBe(false)
     expect(l1ForgetsNewChatProfile(null)).toBe(false)
+  })
+})
+
+describe('resolveNewChatProfile', () => {
+  it('sends a conductor-screen new chat to the conductor profile, not the sticky agent', () => {
+    expect(resolveNewChatProfile('l1', null, 'resonote')).toBe('default')
+    expect(resolveNewChatProfile(shellLevelForPath('/'), null, 'resonote')).toBe('default')
+    expect(resolveNewChatProfile(shellLevelForPath('/console'), null, 'resonote')).toBe('default')
+  })
+
+  it('treats a plain session route like the conductor screen', () => {
+    expect(resolveNewChatProfile(null, null, 'resonote')).toBe('default')
+    expect(shellLevelForPath('/sess_20261201_213552_38e637')).toBeNull()
+    expect(resolveNewChatProfile(shellLevelForPath('/sess_20261201_213552_38e637'), null, 'resonote')).toBe(
+      'default'
+    )
+  })
+
+  it('follows the gateway profile inside an agent workbench', () => {
+    expect(resolveNewChatProfile(shellLevelForPath('/agent/resonote'), null, 'resonote')).toBe('resonote')
+  })
+
+  it('never overrides an explicit pick', () => {
+    expect(resolveNewChatProfile('l1', 'aura', 'resonote')).toBe('aura')
+    expect(resolveNewChatProfile(shellLevelForPath('/agent/resonote'), 'aura', 'resonote')).toBe('aura')
   })
 })

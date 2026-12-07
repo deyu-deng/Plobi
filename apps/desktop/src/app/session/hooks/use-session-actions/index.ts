@@ -51,11 +51,13 @@ import { isWatchWindow } from '@/store/windows'
 import type { SessionCreateResponse, SessionResumeResponse, UsageStats } from '@/types/plobi'
 
 import { agentScopeKey } from '../../../chat/composer/queue-key'
+import { resolveNewChatProfile } from '../../../desktop-controller-utils'
 import {
   NEW_CHAT_ROUTE,
   pathnameFromRouteToken,
   sessionRoute,
   SETTINGS_ROUTE,
+  shellLevelForPath,
   shouldSyncSessionUrl
 } from '../../../routes'
 import type { ClientSessionState, SidebarNavItem } from '../../../types'
@@ -167,13 +169,22 @@ export function useSessionActions({
       try {
         // A plain new session (top "New Session", /new, keybind) leaves
         // $newChatProfile null to mean "use the live context"; the per-profile
-        // "+" sets it explicitly. Resolve null to the active gateway profile so
-        // session.create always carries it: in global-remote mode one backend
-        // serves every profile, so an omitted profile param silently lands the
-        // chat on the launch (default) profile — the "rubberbands back to
-        // default" bug. This is a no-op for single-profile/local-pooled users:
-        // a backend resolves its own launch profile to None (_profile_home).
-        const newChatProfile = $newChatProfile.get() ?? normalizeProfileKey($scopeAgent.get())
+        // "+" sets it explicitly. session.create always carries a profile: in
+        // global-remote mode one backend serves every profile, so an omitted
+        // profile param silently lands the chat on the launch (default) profile
+        // — the "rubberbands back to default" bug. This is a no-op for
+        // single-profile/local-pooled users: a backend resolves its own launch
+        // profile to None (_profile_home).
+        //
+        // 2026-12-07：null 不再一律解析成 $scopeAgent。指挥屏与普通会话路由下它可能
+        // 还停在上一次点过的 Agent（侧栏黏住的 $newChatProfile 已被
+        // l1ForgetsNewChatProfile 清掉，$scopeAgent 却可能没归位），于是指挥界面里
+        // 新建的会话被记进那个 Agent 名下 ⇒ 见 resolveNewChatProfile。
+        const newChatProfile = resolveNewChatProfile(
+          shellLevelForPath(pathnameFromRouteToken(getRouteToken())),
+          $newChatProfile.get(),
+          normalizeProfileKey($scopeAgent.get())
+        )
         await ensureGatewayProfile(newChatProfile)
         const cwd = $currentCwd.get().trim() || workspaceCwdForNewSession()
         // The composer's model/effort/fast is sticky UI state ($currentModel,

@@ -215,6 +215,30 @@ export function l1ForgetsNewChatProfile(level: null | ShellLevel): boolean {
 }
 
 /**
+ * 新建会话该落到哪个 profile。
+ *
+ * 只有 Agent 工作台（`/agent/:id`，即 `{ l2: id }`）里「跟随当前网关」才成立——
+ * 那里的 `$scopeAgent` 就是那一格的 Agent。指挥屏（`'l1'`）与普通会话路由（`null`）
+ * 跟着它是错的：`$newChatProfile` 会黏在「上次从侧栏点过的 Agent」上，`$scopeAgent`
+ * 也可能停在那里，于是指挥界面里新建的会话被记进那个 Agent 名下（`agent_id` 非空、
+ * `cwd` 指向它的项目），指挥格按 `agent_id` 空串永远捞不到 ⇒ 每次回指挥都像
+ * 「对话被清空」（2026-12-01 报、2026-12-07 复现：指挥屏新建会话落进 resonote）。
+ *
+ * 纯函数，好让「新会话去哪」这条判定脱离 970 行的装配组件单测。
+ */
+export function resolveNewChatProfile(
+  level: null | ShellLevel,
+  explicit: null | string,
+  scopeProfile: string
+): string {
+  if (explicit) {
+    return explicit
+  }
+
+  return level && typeof level === 'object' ? scopeProfile : 'default'
+}
+
+/**
  * Never use description / model as identity.
  *
  * 2026-11-15：这里原来装着一张内置角色短名表（`agenda` / `agenda-secretary` /
