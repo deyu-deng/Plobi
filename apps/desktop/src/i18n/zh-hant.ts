@@ -853,7 +853,7 @@ export const zhHant = defineLocale({
     },
     sections: {
       plugins: '外掛',
-      model: '備援設定',
+      model: '管理',
       chat: '聊天',
       appearance: '主題與配色',
       workspace: '工作區',

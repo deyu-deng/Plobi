@@ -971,7 +971,9 @@ export const en: Translations = {
     },
     sections: {
       plugins: 'Plugins',
-      model: 'Fallback setup',
+      // Same slice as zh: this section is the model chapter's overall face
+      // (context length + fallback providers), so "Management" — not "Fallback".
+      model: 'Management',
       chat: 'Chat',
       appearance: 'Theme & colors',
       workspace: 'Workspace',

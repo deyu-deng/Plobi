@@ -867,7 +867,7 @@ export const ja = defineLocale({
     },
     sections: {
       plugins: 'プラグイン',
-      model: 'フォールバック設定',
+      model: '管理',
       chat: 'チャット',
       appearance: 'テーマと配色',
       workspace: 'ワークスペース',

@@ -952,7 +952,10 @@ export const zh: Translations = {
     },
     sections: {
       plugins: '插件',
-      model: '兜底设置',
+      // 用户 12-07：「这个兜底设置改名叫管理吧，它其实更像一个总体设置」——
+      // 这一格是模型段的总体面（上下文长度与备用线路都在里面），不该被取名成
+      // 只描述其中一半的「兜底」。
+      model: '管理',
       chat: '对话',
       appearance: '主题与配色',
       workspace: '工作区',
