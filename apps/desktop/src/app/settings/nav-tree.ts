@@ -49,6 +49,7 @@ import {
   Package,
   Palette,
   PawPrint,
+  Plug,
   Radar,
   RefreshCw,
   Route,
@@ -411,7 +412,9 @@ export const CHAPTERS: readonly NavChapter[] = [
       { icon: Send, id: 'gateway', labelKey: 'nav.gateway', view: 'gateway' },
       // 「设备」是这一章唯一**对着另一台机器**的一格（用户 12-07：「连接下面加设备，用来
       // 配对、统一管理连接的设备」）：它不讲本机怎么出去，讲谁跟这台机器配了对。
-      { icon: Monitor, id: 'devices', labelKey: 'nav.devices', view: 'devices' },
+      // 设备那格用 Plug 而不是 Monitor：Monitor 在图标库里就是 DeviceDesktop 的别名，
+      // 显示章已占着它，两个格子摆同一个图标会让人以为点错。
+      { icon: Plug, id: 'devices', labelKey: 'nav.devices', view: 'devices' },
       { icon: Wifi, id: 'network', labelKey: 'nav.network', view: 'network' },
       {
         icon: Settings2,

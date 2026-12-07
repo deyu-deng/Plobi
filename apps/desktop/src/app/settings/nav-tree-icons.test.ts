@@ -221,21 +221,23 @@ describe('设置导航的图标与命名', () => {
 
   /**
    * 规格 v2.3 §2：信源是「入向采集」，与网关/代理/服务端变量同属「和外面连什么」，
-   * 所以它是连接章的第 4 格；插件章自 v2.4 起分成「已安装 / 市场」两格（两个子 tab），
+   * 所以它在连接章里；12-07 又在网关后面插了「设备」（配对与已连设备管理），
+   * 于是信源排到第 5 格；插件章自 v2.4 起分成「已安装 / 市场」两格（两个子 tab），
    * 每个图标位各占一个图标。
    */
-  it('把信源并进连接章当第 4 格，插件章分成已安装与市场两格', () => {
+  it('把信源并进连接章当第 5 格，插件章分成已安装与市场两格', () => {
     const connections = CHAPTERS.find(chapter => chapter.id === 'connections')!
     const plugins = CHAPTERS.find(chapter => chapter.id === 'plugins')!
 
-    expect((connections.nodes ?? []).map(node => node.id)).toEqual(['gateway', 'network', 'kview:settings', 'sources'])
+    expect((connections.nodes ?? []).map(node => node.id)).toEqual(['gateway', 'devices', 'network', 'kview:settings', 'sources'])
     expect((connections.nodes ?? []).map(node => nodeIconOf(node, connections))).toEqual([
       'Send',
+      'Plug',
       'Wifi',
       'Settings2',
       'Rss'
     ])
-    expect(new Set([chapterIconOf(connections) ?? 'Route', ...(connections.nodes ?? []).map(node => nodeIconOf(node, connections) ?? '')]).size).toBe(5)
+    expect(new Set([chapterIconOf(connections) ?? 'Route', ...(connections.nodes ?? []).map(node => nodeIconOf(node, connections) ?? '')]).size).toBe(6)
 
     expect((plugins.nodes ?? []).map(node => node.id)).toEqual(['plugins', 'plugin-market'])
     expect((plugins.nodes ?? []).map(node => nodeIconOf(node, plugins))).toEqual(['Box', 'Download'])
