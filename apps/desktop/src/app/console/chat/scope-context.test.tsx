@@ -164,4 +164,34 @@ describe('ScopeChatContext — composer attach surface', () => {
 
     await waitFor(() => expect(composer.attachImageBlob).toHaveBeenCalledWith(blob))
   })
+
+  it('keeps the words a screenshot paste carries (one clipboard, image AND text)', async () => {
+    // A clipboard payload can hold a picture and a line of text at once (screenshot
+    // tools annotate; a copied web fragment is mixed). The image branch used to
+    // `return` right after attaching, so the text was dropped without a trace: the
+    // picture appeared, the sentence vanished.
+    const composer = makeComposerActions()
+
+    render(
+      <MemoryRouter>
+        <ChatSurface composer={composer} scope={L1_SCOPE} submit={vi.fn().mockResolvedValue(true)} />
+      </MemoryRouter>
+    )
+
+    const blob = new Blob(['not-a-real-png'], { type: 'image/png' })
+    const editor = screen.getByRole('textbox', { name: 'Message' })
+
+    fireEvent.paste(editor, {
+      clipboardData: {
+        items: [{ kind: 'file', type: 'image/png', getAsFile: () => blob }],
+        files: [],
+        getData: (type: string) => (type === 'text/plain' ? '这是截图里那句话' : '')
+      }
+    })
+
+    // The picture still attaches...
+    await waitFor(() => expect(composer.attachImageBlob).toHaveBeenCalledWith(blob))
+    // ...and the text survives into the composer, where the user can see it.
+    await waitFor(() => expect(editor.textContent).toContain('这是截图里那句话'))
+  })
 })

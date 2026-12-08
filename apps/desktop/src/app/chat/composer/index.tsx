@@ -359,6 +359,17 @@ export function ChatBar() {
     if (imageBlobs.length > 0) {
       event.preventDefault()
 
+      // 一张剪贴板可以同时带图和字（截图工具带说明、浏览器复制图文混排的段落）。
+      // 原来这里认了图就直接 return，剪贴板里的正文整段丢掉——用户看到图挂上了，
+      // 却没意识到自己写的那句话被吞了。现在先按原插入位置把正文写进编辑器，
+      // 再挂图：正文在前、图片在后，与剪贴板里的顺序一致。
+      const textAlongsideImages = event.clipboardData.getData('text/plain').trim()
+
+      if (textAlongsideImages && !DATA_IMAGE_URL_RE.test(textAlongsideImages)) {
+        insertPlainTextAtCaret(event.currentTarget, textAlongsideImages)
+        scheduleFlushEditorToDraft(event.currentTarget)
+      }
+
       if (onAttachImageBlob) {
         triggerHaptic('selection')
 
