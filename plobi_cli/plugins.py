@@ -1517,17 +1517,32 @@ class PluginManager:
         #   - flat: ``plugins/disk-cleanup/plugin.yaml`` (standalone)
         #   - category: ``plugins/image_gen/openai/plugin.yaml`` (backend)
         #
-        # ``memory/``, ``context_engine/``, and ``model-providers/`` are
-        # skipped at the top level — they have their own discovery systems
-        # (plugins/memory/__init__.py, providers/__init__.py). ``platforms/``
-        # is a category holding platform adapters (scanned one level deeper
-        # below).
+        # ``memory/``, ``context_engine/``, ``model-providers/``, and
+        # ``cron_providers/`` are skipped at the top level — they have their
+        # own discovery systems (plugins/memory/__init__.py,
+        # providers/__init__.py, plugins/cron_providers/__init__.py).
+        # ``platforms/`` is a category holding platform adapters (scanned one
+        # level deeper below).
+        #
+        # ``cron_providers/`` must stay in this set: its providers register
+        # through ``plugins.cron_providers`` (``discover_cron_schedulers`` /
+        # ``load_cron_scheduler``, selected by ``cron.provider``), and their
+        # ``register(ctx)`` expects a cron-provider-aware context
+        # (``ctx.register_cron_scheduler``). Letting the general loader import
+        # them raised "Failed to load plugin 'chronos': 'PluginContext' object
+        # has no attribute 'register_cron_scheduler'" on every startup.
         repo_plugins = get_bundled_plugins_dir()
         logger.debug("Scanning bundled plugins: %s", repo_plugins)
         bundled = self._scan_directory(
             repo_plugins,
             source="bundled",
-            skip_names={"memory", "context_engine", "platforms", "model-providers"},
+            skip_names={
+                "memory",
+                "context_engine",
+                "platforms",
+                "model-providers",
+                "cron_providers",
+            },
         )
         logger.debug("  bundled (top-level): %d manifest(s)", len(bundled))
         manifests.extend(bundled)
