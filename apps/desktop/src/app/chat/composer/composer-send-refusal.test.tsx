@@ -9,10 +9,15 @@ import { useComposerSubmit } from '@/app/chat/composer/hooks/use-composer-submit
 import { agentScopeKey } from '@/app/chat/composer/queue-key'
 import type { SubmitOutcome } from '@/app/chat/composer/types'
 import { ChatContext, type ChatContextValue } from '@/app/chat/context'
+import { en } from '@/i18n/en'
+import { ja } from '@/i18n/ja'
+import { zh } from '@/i18n/zh'
+import { zhHant } from '@/i18n/zh-hant'
 import type { ChatMessage } from '@/lib/chat-messages'
 import { type BusyInputMode } from '@/store/busy-input-mode'
 import { type ComposerAttachment } from '@/store/composer'
 import { clearQueuedPrompts, getQueuedPrompts } from '@/store/composer-queue'
+import { $notifications } from '@/store/notifications'
 
 // The composer's send decision tree, on the REAL hooks (`useComposerSubmit` +
 // `useComposerQueue`) and the REAL queue store — not a logic mirror.
@@ -175,6 +180,7 @@ describe('composer send — a local refusal must not swallow the message', () =>
   beforeEach(() => {
     clearQueuedPrompts(BUCKET_A)
     clearQueuedPrompts(BUCKET_B)
+    $notifications.set([])
   })
 
   afterEach(() => {
@@ -287,6 +293,50 @@ describe('composer send — a local refusal must not swallow the message', () =>
     // The message was sent — it must not be left in the bucket, or it goes out
     // twice.
     expect(getQueuedPrompts(BUCKET_A)).toEqual([])
+  })
+
+  it('says so when the message could neither be sent nor queued (no silent bounce)', async () => {
+    // The last silent corner: the submit is refused locally AND the queue is
+    // unavailable (no bucket key at all). Before the fix the words simply
+    // reappeared in the box with no explanation, so the user pressed send
+    // again and got swallowed again. Now a warning names what happened and
+    // points at the refilled composer.
+    const onSubmit = vi.fn(async (): Promise<SubmitOutcome> => 'local')
+    const scopeRef: MutableRefObject<string | null> = { current: null }
+
+    let api: HarnessApi | null = null
+    render(<Harness draft={DRAFT} onReady={a => (api = a)} onSubmit={onSubmit} scopeRef={scopeRef} />)
+
+    await act(async () => {
+      api!.submitDraft()
+    })
+
+    expect(getQueuedPrompts(BUCKET_A)).toEqual([])
+    expect(api!.loadIntoComposer).toHaveBeenCalledWith(DRAFT, [])
+
+    const notice = $notifications.get().find(entry => entry.id === 'composer-queue-unavailable')
+    expect(notice).toBeDefined()
+    expect(notice?.kind).toBe('warning')
+
+    // The copy comes from the i18n catalogue, in whichever language is active:
+    // pin the three lines as a matched triple so a stray half-translation and a
+    // hard-coded string both fail here.
+    const copy = [
+      [en, 'en'],
+      [zh, 'zh'],
+      [zhHant, 'zh-hant'],
+      [ja, 'ja']
+    ].map(([dict]) => {
+      const composer = (dict as typeof en).composer
+
+      return [composer.queueUnavailableTitle, composer.queueUnavailableBody, composer.queueUnavailableDetail]
+    })
+
+    expect(copy).toContainEqual([notice?.title, notice?.message, notice?.detail])
+    // The explanation rides on `detail` — the notification renders it behind
+    // the expandable "details" summary, i.e. the hover/secondary line.
+    expect(notice?.detail).toBeTruthy()
+    expect(notice?.detail).not.toBe(notice?.message)
   })
 
   it('still restores a gateway-rejected message into the box (the error surface already spoke)', async () => {

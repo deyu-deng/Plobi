@@ -3037,6 +3037,9 @@ export const ja = defineLocale({
     queueStuckTitle: 'キュー内のメッセージを送信できません',
     queueStuckBody:
       'キューに入れたターンの送信が繰り返し失敗しました。まだキューに残っています。もう一度送信してください。',
+    queueUnavailableTitle: 'メッセージをキューに追加できません',
+    queueUnavailableBody: '会話が実行中のため、このメッセージはキューに入りませんでした。',
+    queueUnavailableDetail: '本文は入力欄に戻しています。現在のターンが終わってから送信してください。',
     previewUnavailable: 'プレビューは利用できません',
     previewLabel: label => `${label} のプレビュー`,
     couldNotPreview: label => `${label} をプレビューできませんでした`,

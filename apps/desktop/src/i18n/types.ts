@@ -2659,6 +2659,9 @@ export interface Translations {
     queueDelete: string
     queueStuckTitle: string
     queueStuckBody: string
+    queueUnavailableTitle: string
+    queueUnavailableBody: string
+    queueUnavailableDetail: string
     previewUnavailable: string
     previewLabel: (label: string) => string
     couldNotPreview: (label: string) => string
