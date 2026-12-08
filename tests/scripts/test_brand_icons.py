@@ -320,3 +320,25 @@ def test_no_legacy_avatar_bytes_remain():
     r, g, b = bi.SHELL
     hits = sum(1 for p in px if abs(p[0] - r) <= 2 and abs(p[1] - g) <= 2 and abs(p[2] - b) <= 2)
     assert hits / n > 0.5, f"品牌底色只占 {hits / n:.1%}，落点上的还是旧图形"
+
+
+def test_platform_icons_carry_the_brand_color():
+    """macOS / Linux 两张平台图是手工图形（macOS：824 主体 + 大圆角 + 投影；Linux：满幅圆角），
+    生成器不产它们，所以 0.3.6 换色时被整段漏掉，一直是旧陶土底。
+
+    形状还得靠人眼验收，颜色这条用像素占比兜住：底色必须已经是当前品牌色，
+    旧陶土一点不许剩。判据取 `brand_icons.SHELL`，换色时跟主源一起走。
+    """
+    from PIL import Image
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import brand_icons as bi
+    shell, legacy = bi.SHELL, (0xCD, 0x6B, 0x43)
+    for name in ("icon-macos.png", "icon-linux.png"):
+        im = Image.open(ROOT / "apps/desktop/assets" / name).convert("RGBA")
+        visible = [p for p in im.getdata() if p[3] > 8]
+        n = len(visible)
+        near = lambda p, c: max(abs(p[i] - c[i]) for i in range(3)) <= 2  # noqa: E731
+        hits = sum(1 for p in visible if near(p, shell))
+        stale = sum(1 for p in visible if near(p, legacy))
+        assert hits / n > 0.5, f"{name} 品牌色只占 {hits / n:.1%}，平台图没跟上换色"
+        assert stale / n < 0.001, f"{name} 还有 {stale / n:.2%} 旧陶土残留"

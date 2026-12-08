@@ -351,6 +351,14 @@ def _abs(rel: str) -> Path:
 
 
 def assets():
+    """本表是本脚本**唯一**的落点清单，换色必须一次改全。
+
+    注意 `apps/desktop/assets/icon-macos.png` 与 `icon-linux.png` 不在表里：
+    那两张是手工图形（macOS 走 824 主体 + 大圆角 + 投影，Linux 走满幅圆角），
+    形状不能靠这里的 tile_image 复现，只能"换色不改形"单独改。
+    0.3.6 就是因为只认这张表，把这两张漏成了旧陶土底，所以颜色由
+    `tests/scripts/test_brand_icons.py::test_platform_icons_carry_the_brand_color` 守着。
+    """
     pxs = set(ICO_SIZES) | {180, 512, 1024}
     im = {px: tile_image(px) for px in pxs}
     ico = build_ico([(px, im[px]) for px in ICO_SIZES])
