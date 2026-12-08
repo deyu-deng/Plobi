@@ -298,6 +298,10 @@ export const zhHant = defineLocale({
       turnErrorTitle: '本輪失敗',
       backgroundDoneTitle: '背景工作已完成',
       backgroundFailedTitle: '背景工作失敗'
+    },
+    leaseLost: {
+      title: '這個會話已轉到另一台裝置',
+      body: '另一台裝置接管了這個會話，本輪內容沒有儲存。請在那台裝置上繼續，或在這裡重新傳送。'
     }
   },
 

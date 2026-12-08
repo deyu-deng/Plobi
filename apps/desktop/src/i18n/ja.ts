@@ -304,6 +304,10 @@ export const ja = defineLocale({
       turnErrorTitle: 'ターンが失敗しました',
       backgroundDoneTitle: 'バックグラウンドタスクが完了しました',
       backgroundFailedTitle: 'バックグラウンドタスクが失敗しました'
+    },
+    leaseLost: {
+      title: 'この会話は別のデバイスに移りました',
+      body: '別のデバイスがこの会話を引き継いだため、このターンは保存されませんでした。そちらで続けるか、ここでもう一度送信してください。'
     }
   },
 

@@ -298,6 +298,10 @@ export const zh: Translations = {
       turnErrorTitle: '本轮失败',
       backgroundDoneTitle: '后台任务已完成',
       backgroundFailedTitle: '后台任务失败'
+    },
+    leaseLost: {
+      title: '这个会话已转到另一台设备',
+      body: '另一台设备接管了这个会话，本轮内容没有保存。请在那台设备上继续，或在这里重新发送。'
     }
   },
 

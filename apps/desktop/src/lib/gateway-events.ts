@@ -2,6 +2,14 @@ import type { StatusbarMenuItem } from '@/app/shell/statusbar-controls'
 
 const LOG_TAIL = 5
 
+/**
+ * `notification.show` key for the base's "another device took this session over,
+ * so this turn was not persisted" notice. Must stay in sync with
+ * `run_agent.py::LEASE_LOST_NOTICE_KEY` — it is the only thing tying the two
+ * ends together, since the payload's free-form `text` is not localised.
+ */
+export const LEASE_LOST_NOTICE_KEY = 'session.lease_lost'
+
 interface RpcEventLike {
   payload?: unknown
   type?: string

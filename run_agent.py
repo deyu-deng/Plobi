@@ -338,6 +338,12 @@ def resolve_kind(message: dict = None, env: dict = None) -> Optional[str]:
 
 _DB_PERSISTED_MARKER = "_db_persisted"
 
+# Notice key for "another device took this conversation over, so this turn was
+# not persisted" (S2 multi-device lease). Drivers key their copy off it: the TUI
+# latches it on the status bar, the desktop maps it to one toast — a fixed key
+# keeps the two ends from drifting apart.
+LEASE_LOST_NOTICE_KEY = "session.lease_lost"
+
 
 # Guard so the OpenRouter metadata pre-warm thread is only spawned once per
 # process, not once per AIAgent instantiation.  Without this, long-running
@@ -2023,6 +2029,23 @@ class AIAgent:
                     "session %s is now owned by another device (%s); "
                     "this turn was not persisted",
                     getattr(self, "session_id", None), e.holder,
+                )
+                # 一条 logger.error 只写进后端日志：桌面端（以及任何 driver）看不到
+                # 这一轮为什么没留下痕迹，用户只会发现自己刚说的话不见了。把同一件事
+                # 作为结构化 notice 推给 driver —— TUI 是状态条，桌面端是通知。
+                from agent.credits_tracker import AgentNotice
+
+                self._emit_notice(
+                    AgentNotice(
+                        text=(
+                            "This conversation is now owned by another device "
+                            f"({e.holder}); this turn was not saved."
+                        ),
+                        level="error",
+                        kind="sticky",
+                        key=LEASE_LOST_NOTICE_KEY,
+                        id=LEASE_LOST_NOTICE_KEY,
+                    )
                 )
             else:
                 logger.warning("Session DB append_message failed: %s", e)

@@ -9,7 +9,7 @@ import { translateNow } from '@/i18n'
 import { type GatewayEventPayload, textPart } from '@/lib/chat-messages'
 import { coerceGatewayText, coerceThinkingText, normalizePersonalityValue } from '@/lib/chat-runtime'
 import { playCompletionSound } from '@/lib/completion-sound'
-import { gatewayEventRequiresSessionId } from '@/lib/gateway-events'
+import { gatewayEventRequiresSessionId, LEASE_LOST_NOTICE_KEY } from '@/lib/gateway-events'
 import { triggerHaptic } from '@/lib/haptics'
 import { isProviderSetupErrorMessage } from '@/lib/provider-setup-errors'
 import { clearClarifyRequest, setClarifyRequest } from '@/store/clarify'
@@ -595,6 +595,25 @@ export function useGatewayEventHandler(deps: GatewayEventDeps) {
           // The gateway's notification poller announces background process
           // completions / watch matches here — re-sync the status stack.
           void refreshBackgroundProcesses(sessionId)
+        }
+      } else if (event.type === 'notification.show') {
+        // Out-of-band AgentNotice from the base (AIAgent._emit_notice →
+        // notice_callback). The one carrying news only the base knows is the
+        // lease-loss notice: the turn was refused persistence because another
+        // device now owns the session, so no message.complete / error ever
+        // arrives and the user would just watch their message disappear.
+        // Surface that one as a sticky toast; the credits gauge notices are
+        // info/warn chatter owned by the status bar and stay out of the toast
+        // stack (dropping them here matches the pre-handler behaviour).
+        const noticeKey = coerceGatewayText(payload?.key).trim()
+
+        if (noticeKey === LEASE_LOST_NOTICE_KEY) {
+          notify({
+            id: `gateway-notice:${noticeKey}`,
+            kind: 'error',
+            title: translateNow('notifications.leaseLost.title'),
+            message: translateNow('notifications.leaseLost.body')
+          })
         }
       } else if (event.type === 'review.summary') {
         // Self-improvement background review saved something to memory/skills

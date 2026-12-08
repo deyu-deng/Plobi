@@ -256,6 +256,13 @@ export interface Translations {
       backgroundDoneTitle: string
       backgroundFailedTitle: string
     }
+    // Fired by the gateway when the base refused to persist a turn because the
+    // conversation had already moved to another device (multi-device lease).
+    // Without this the turn simply left no trace on this side.
+    leaseLost: {
+      title: string
+      body: string
+    }
   }
 
   remoteDisplayBanner: {

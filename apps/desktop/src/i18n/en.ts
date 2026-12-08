@@ -305,6 +305,10 @@ export const en: Translations = {
       turnErrorTitle: 'Turn failed',
       backgroundDoneTitle: 'Background task finished',
       backgroundFailedTitle: 'Background task failed'
+    },
+    leaseLost: {
+      title: 'This chat moved to another device',
+      body: 'Another device took this conversation over, so this turn was not saved. Carry on there, or send it again here.'
     }
   },
 

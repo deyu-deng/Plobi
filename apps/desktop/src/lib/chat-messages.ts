@@ -320,6 +320,11 @@ export type GatewayEventPayload = {
   label?: string
   index?: number
   aggregator?: string
+  // notification.show (base AgentNotice: credits gauge, lease loss) — `key`
+  // identifies the notice, `level` is info | warn | error | success.
+  key?: string
+  level?: string
+  ttl_ms?: number | null
 }
 
 export function textPart(text: string): ChatMessagePart {
