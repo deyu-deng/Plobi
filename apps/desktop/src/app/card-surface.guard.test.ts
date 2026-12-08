@@ -49,18 +49,24 @@ function toPosix(p: string) {
 function collectSourceFiles(dir: string, out: string[] = []): string[] {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const full = join(dir, entry.name)
+
     if (entry.isDirectory()) {
       if (entry.name === 'node_modules' || entry.name === 'dist') {
         continue
       }
+
       collectSourceFiles(full, out)
+
       continue
     }
+
     if (!entry.name.endsWith('.tsx') || entry.name.includes('.test.')) {
       continue
     }
+
     out.push(full)
   }
+
   return out
 }
 
@@ -145,6 +151,7 @@ describe('裁定 242 · 结构层：三套原语必须存在且有人在用', ()
       const path = join(SRC_ROOT, ...primitive.file.split('/'))
       expect(existsSync(path)).toBe(true)
       const text = readFileSync(path, 'utf8')
+
       for (const name of primitive.exports) {
         expect(text, `${primitive.file} 少了导出 ${name}`).toMatch(
           new RegExp(`export\\s+(?:function|const)\\s+${name}\\b`)
@@ -158,10 +165,12 @@ describe('裁定 242 · 结构层：三套原语必须存在且有人在用', ()
 
     it(`${primitive.purpose}原语至少被一个屏引用（防孤立/防悄悄绕过）`, () => {
       const anchor: string = primitive.anchor
+
       const moduleStem = primitive.file
         .split('/')
         .pop()!
         .replace(/\.tsx$/, '')
+
       // 导入写法有 `./primitives`、`@/app/settings/primitives`、`../settings/primitives`
       // 三种，所以判据落在「模块名尾段相等」上，而不是拼出一条规范路径再比字符串。
       const importers = sourceFiles().filter(
@@ -171,6 +180,7 @@ describe('裁定 242 · 结构层：三套原语必须存在且有人在用', ()
             file.text
           )
       )
+
       expect(importers.length, `${anchor} 没有任何调用方，说明有人绕过去自己拼了`).toBeGreaterThan(0)
     })
   }
@@ -187,6 +197,7 @@ describe('裁定 242 · 入口层：dl-card 直接使用者只减不增', () => 
       }))
       .filter(file => file.count > 0 && !(file.rel in baseline.dlCardUsers))
       .map(file => `${file.rel} (${file.count} 处)`)
+
     expect(offenders, `新卡面请改用 settings/primitives、shell/rail-kit 或 overlays/panel`).toEqual([])
   })
 
@@ -198,6 +209,7 @@ describe('裁定 242 · 入口层：dl-card 直接使用者只减不增', () => 
       }))
       .filter(file => file.rel in baseline.dlCardUsers && file.count > baseline.dlCardUsers[file.rel])
       .map(file => `${file.rel}: 基线 ${baseline.dlCardUsers[file.rel]} → 现在 ${file.count}`)
+
     expect(grown).toEqual([])
   })
 })
@@ -211,6 +223,7 @@ describe('裁定 242 · 入口层：手写卡面（圆角+边框+面）只减不
       .map(file => ({ rel: file.rel, count: handWrittenSurfaceCount(file.text) }))
       .filter(file => file.count > 0 && !(file.rel in baseline.handWrittenSurfaces))
       .map(file => `${file.rel} (${file.count} 处)`)
+
     expect(offenders, '内容卡请用 SettingsGroup / ConfigCard / RailCard / Panel，不要自己拼 rounded+border+bg').toEqual(
       []
     )
@@ -222,14 +235,17 @@ describe('裁定 242 · 入口层：手写卡面（圆角+边框+面）只减不
       .map(file => ({ rel: file.rel, count: handWrittenSurfaceCount(file.text) }))
       .filter(file => file.rel in baseline.handWrittenSurfaces && file.count > baseline.handWrittenSurfaces[file.rel])
       .map(file => `${file.rel}: 基线 ${baseline.handWrittenSurfaces[file.rel]} → 现在 ${file.count}`)
+
     expect(grown).toEqual([])
   })
 
   it('基线里的文件必须还在（改名后不许静默放行）', () => {
     const all = new Set(sourceFiles().map(file => file.rel))
+
     const stale = [...Object.keys(baseline.dlCardUsers), ...Object.keys(baseline.handWrittenSurfaces)].filter(
       rel => !all.has(rel)
     )
+
     expect(stale, '文件已改名或删除，请同步更新 card-surface.baseline.json').toEqual([])
   })
 
