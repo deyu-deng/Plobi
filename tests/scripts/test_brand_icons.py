@@ -303,15 +303,20 @@ def test_generation_is_deterministic():
 
 
 def test_no_legacy_avatar_bytes_remain():
-    """落点上的 1024 主图必须已经是"陶土底占大头"，而不是旧头像那种奶油脸铺满。
+    """落点上的 1024 主图必须已经是"品牌底色占大头"，而不是旧头像那种奶油脸铺满。
 
-    旧头像没有底板，主色是米白；新图标是满幅陶土方底。所以"陶土像素过半"就是
-    "这张已经不是旧头像"的可复跑判据——比留一个 md5 更耐改。
+    旧头像没有底板，主色是米白；新图标是带圆角遮罩的品牌色底。所以"品牌色像素过半"
+    就是"这张已经不是旧头像"的可复跑判据——比留一个 md5 更耐改。底色从
+    `brand_icons.SHELL` 取：0.3.6 那次就是因为判据里写死陶土、而换色只改了别处，
+    图标与界面各说各话了一整版，判据得跟着主源走。
     """
     from PIL import Image
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import brand_icons as bi
     im = Image.open(ROOT / "apps/desktop/assets/icon.png").convert("RGB")
     assert im.size == (1024, 1024)
     px = list(im.getdata())
     n = len(px)
-    hits = sum(1 for p in px if abs(p[0] - 0xCD) <= 2 and abs(p[1] - 0x6B) <= 2 and abs(p[2] - 0x43) <= 2)
-    assert hits / n > 0.5, f"陶土底只占 {hits / n:.1%}，落点上的还是旧图形"
+    r, g, b = bi.SHELL
+    hits = sum(1 for p in px if abs(p[0] - r) <= 2 and abs(p[1] - g) <= 2 and abs(p[2] - b) <= 2)
+    assert hits / n > 0.5, f"品牌底色只占 {hits / n:.1%}，落点上的还是旧图形"

@@ -28,10 +28,20 @@ from PIL import Image, ImageDraw
 ROOT = Path(__file__).resolve().parents[1]
 SS = 4  # 超采样倍数
 
-# ---- 色：陶土是唯一在浅底 3.36:1 与深底 4.17:1 都过 Fluent 3.0:1 的一支 ----
-SHELL = (0xCD, 0x6B, 0x43)
-CREAM = (0xFD, 0xED, 0xD2)
-INK = (0x24, 0x18, 0x12)
+# ---- 色：品牌绿 #4E7A49（2026-12-06 裁定「图标先改绿，主题随后跟」，主题已在 1ae39c69 换过）----
+# 浅底 4.62:1 / 深底 3.03:1 / 与奶油 3.80:1，三条 Fluent 3.0:1 判据都过。
+# 这里曾长期停在陶土 (0xCD,0x6B,0x43)，1ae39c69 只手改了 SVG 与 presets、没改本文件，
+# 随后 7490ae1e 按本文件重画，又把绿覆盖回陶土 —— 图标与界面因此各说各话一整版。
+SHELL = (0x4E, 0x7A, 0x49)
+# 奶油与墨跟 presets 的深/浅前景同值（#F2DEC0 / #25170F），字标与界面的字色不许漂。
+CREAM = (0xF2, 0xDE, 0xC0)
+INK = (0x25, 0x17, 0x0F)
+
+# ---- 圆角：Windows 的图标底板是圆角方块，不是满幅方图 ----
+# 0.3.6 用 `_solid()` 满幅实心方图重画，Windows 桌面/任务栏因此从圆角退回成直角。
+# 这是回归，不是新设计。0.085 是 `rounded_rectangle` 的 radius 占比：落到 256 档
+# 顶边首个不透明像素在 x=17，与 v0.3.5 那版实测一致（视觉半径 ≈ 边长 6.6%）。
+CORNER = 0.085
 
 # ---- 图元（64 网格，y 向下）：穹顶甲壳 + 肩头 + 四颗甲缘裙边 ----
 MARK = [
@@ -100,9 +110,20 @@ def _solid(size, rgba):
     return Image.new("RGBA", size, rgba)
 
 
+def corner_mask(px, ratio=CORNER):
+    """圆角底板遮罩：超采样后画圆角矩形再收敛，小档位也不会啃出锯齿。"""
+    big = px * SS
+    m = Image.new("L", (big, big), 0)
+    ImageDraw.Draw(m).rounded_rectangle(
+        [0, 0, big - 1, big - 1], radius=int(round(big * ratio)), fill=255
+    )
+    return m.resize((px, px), Image.LANCZOS)
+
+
 def tile_image(px, bg=SHELL, fg=CREAM, frac=0.62):
     im = _solid((px, px), bg + (255,))
     im.paste(_solid((px, px), fg + (255,)), (0, 0), mark_mask(px, frac))
+    im.putalpha(corner_mask(px))
     return im
 
 
@@ -159,7 +180,7 @@ def svg_tile(canvas=1024):
     s, tx, ty = _fit(canvas, *MARK_BBOX, 0.62)
     d = " ".join(_svg_path(*p) for p in MARK)
     return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {canvas} {canvas}" width="{canvas}" height="{canvas}">\n'
-            f'  <rect width="{canvas}" height="{canvas}" fill="#{hexc(SHELL)}"/>\n'
+            f'  <rect width="{canvas}" height="{canvas}" rx="{canvas * CORNER:.2f}" fill="#{hexc(SHELL)}"/>\n'
             f'  <g transform="translate({tx:.2f},{ty:.2f}) scale({s:.6f})">'
             f'<path d="{d}" fill="#{hexc(CREAM)}" fill-rule="nonzero"/></g>\n</svg>\n')
 
