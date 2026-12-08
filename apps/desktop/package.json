@@ -52,7 +52,7 @@
     "fmt": "prettier --write 'src/**/*.{ts,tsx}' 'electron/**/*.ts' 'vite.config.ts'",
     "fix": "npm run lint:fix && npm run fmt",
     "test:ui": "vitest run --environment jsdom --maxWorkers=4",
-    "test:arch": "vitest run --environment node src/app/console/architecture.guard.test.ts",
+    "test:arch": "vitest run --environment node src/app/console/architecture.guard.test.ts src/app/card-surface.guard.test.ts",
     "preview": "node scripts/assert-root-install.mjs && vite preview --host 127.0.0.1 --port 4174",
     "design:tokens": "node scripts/build-design-tokens.mjs",
     "check:payload": "node scripts/payload-size.mjs",

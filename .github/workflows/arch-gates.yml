@@ -56,6 +56,14 @@ jobs:
       - name: Install workspace deps
         run: npm ci --ignore-scripts
 
+      # 裁定 242（2026-12-08）：卡面只许来自三套原语（设置正文卡 / 侧栏内联卡 / 弹层列表）。
+      # 存量手写卡面记在 apps/desktop/src/app/card-surface.baseline.json，只减不增；
+      # 新增一处「圆角 + 边框 + 底色/阴影」即红。单独一步是为了失败时 step 名直接说出原因，
+      # 而不是埋在 test:arch 的合并日志里。
+      - name: Card surface gate (ruling 242)
+        working-directory: apps/desktop
+        run: npx vitest run --environment node src/app/card-surface.guard.test.ts
+
       - name: Frontend arch guard
         working-directory: apps/desktop
         run: npm run test:arch
