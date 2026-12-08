@@ -85,6 +85,19 @@ function groupOf(key: string): string {
   return key.split('-')[0]
 }
 
+/**
+ * 清单相对 `plugins/` 的键（`browser/browserbase/plugin.yaml` → `browser-browserbase`）。
+ *
+ * `join()` 在 Windows 上产出反斜杠，只认 `/` 会把整条路径当成键，闸门在 macOS 上绿、Windows 上全红，
+ * 所以这里两种分隔符都吃掉。
+ */
+function relativeKey(root: string, file: string): string {
+  return file
+    .slice(root.length + 1)
+    .replace(/[\\/]plugin\.yaml$/, '')
+    .replace(/[\\/]/g, '-')
+}
+
 describe('插件显示名：四语字典', () => {
   it('四份字典键集完全一致，且都不是空表', () => {
     const reference = [...Object.keys(zh.pluginNames)].sort()
@@ -157,7 +170,7 @@ describe('插件显示名：清单与字典对齐', () => {
     const missingValue: string[] = []
 
     for (const file of manifests) {
-      const relative = file.slice(root!.length + 1).replace(/\/plugin\.yaml$/, '').replace(/\//g, '-')
+      const relative = relativeKey(root!, file)
       const key = keyOfManifest(readFileSync(file, 'utf8'))
 
       if (key === undefined) {
@@ -184,14 +197,7 @@ describe('插件显示名：清单与字典对齐', () => {
   })
 
   it.skipIf(!root)('字典里没有清单之外的野键（清单删了插件，字典要跟着删）', () => {
-    const declared = new Set(
-      manifests.map(file =>
-        file
-          .slice(root!.length + 1)
-          .replace(/\/plugin\.yaml$/, '')
-          .replace(/\//g, '-')
-      )
-    )
+    const declared = new Set(manifests.map(file => relativeKey(root!, file)))
 
     expect(Object.keys(zh.pluginNames).filter(key => !declared.has(key))).toEqual([])
   })

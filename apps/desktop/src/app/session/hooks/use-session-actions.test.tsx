@@ -90,7 +90,10 @@ function Harness({
   return null
 }
 
-async function createWith(profileSetup: () => void): Promise<Record<string, unknown> | undefined> {
+async function createWith(
+  profileSetup: () => void,
+  routeToken?: string
+): Promise<Record<string, unknown> | undefined> {
   let createParams: Record<string, unknown> | undefined
 
   const requestGateway = vi.fn(async (method: string, params?: Record<string, unknown>) => {
@@ -107,7 +110,13 @@ async function createWith(profileSetup: () => void): Promise<Record<string, unkn
   profileSetup()
 
   let create: ((preview?: string | null) => Promise<string | null>) | null = null
-  render(<Harness onReady={c => (create = c)} requestGateway={requestGateway} />)
+  render(
+    <Harness
+      getRouteToken={routeToken ? () => routeToken : undefined}
+      onReady={c => (create = c)}
+      requestGateway={requestGateway}
+    />
+  )
   await waitFor(() => expect(create).not.toBeNull())
   await create!()
 
@@ -123,15 +132,25 @@ describe('createBackendSessionForSend profile routing', () => {
     vi.restoreAllMocks()
   })
 
-  it('routes a plain new chat (no explicit profile) to the live gateway profile', async () => {
-    // The "rubberband to default" bug: the top New Session button clears
-    // $newChatProfile to null. In global-remote mode one backend serves every
-    // profile, so an omitted `profile` lands the chat on the launch (default)
-    // profile. The session must instead carry the active gateway profile.
+  it('routes a plain new chat (no explicit profile) to default, not the sticky scope agent', async () => {
+    // 2026-12-07 改判（原断言是「跟随 live gateway profile」）：指挥屏与普通会话路由下
+    // $scopeAgent 可能还停在上一次从侧栏点过的 Agent，跟随它会让指挥屏新建的会话记进
+    // 别人名下（2026-12-01 报、2026-12-07 复现：新建会话落进 resonote）。三分支的判据在
+    // resolveNewChatProfile 的单测里，这里只钉住接线——显式带 profile:'default'，不是省略。
     const params = await createWith(() => {
       $scopeAgent.set('coder')
       $newChatProfile.set(null)
     })
+
+    expect(params).toMatchObject({ profile: 'default' })
+  })
+
+  it('keeps following the current agent inside an agent workbench (/agent/:id)', async () => {
+    // 只有 L2 Agent 工作台里「跟随当前网关」才成立——那格的 Agent 就是 $scopeAgent。
+    const params = await createWith(() => {
+      $scopeAgent.set('coder')
+      $newChatProfile.set(null)
+    }, '/agent/resonote:?tab=chat')
 
     expect(params).toMatchObject({ profile: 'coder' })
   })
