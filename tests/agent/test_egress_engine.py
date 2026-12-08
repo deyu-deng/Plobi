@@ -70,6 +70,27 @@ def fake_binary(tmp_path):
     return str(b)
 
 
+class _StillRunning:
+    """Stand-in for the ``Popen`` handle ``_spawn`` hands back.
+
+    ``ensure`` polls it while waiting for the listen port; ``None`` means "no exit
+    yet", which is what a healthy spawn looks like from inside that window.
+    """
+
+    def poll(self):
+        return None
+
+
+class _DiesAtOnce:
+    """A spawn that returns and is already gone — the 12-08 shape: exit inside the window."""
+
+    def __init__(self, code: int):
+        self._code = code
+
+    def poll(self):
+        return self._code
+
+
 @pytest.fixture
 def inert(monkeypatch):
     """Neutralise the side-effecting seams and record what they were asked to do."""
@@ -86,7 +107,9 @@ def inert(monkeypatch):
     def _spawn(snap, log_path):
         state["spawn"].append([snap.binary, "-d", str(snap.workdir)])
         state["up"].add(snap.port)
-        return 4242, 1000.0
+        #: `_spawn` 交回 `(句柄, pid, 创建时间)`：句柄是给 `ensure` 在启动窗口里
+        #: `poll()` 用的——进程自己走了要能读到退出码，而不是只报「没在监听」。
+        return _StillRunning(), 4242, 1000.0
 
     monkeypatch.setattr(engine, "_spawn", _spawn)
     return state
@@ -302,13 +325,34 @@ def test_a_start_that_never_carries_shows_the_engines_own_words(monkeypatch, tmp
             'time="x" level=info msg="Can\'t find GeoSite.dat, start download"\n',
             encoding="utf-8",
         )
-        return 9999, 1000.0
+        return _StillRunning(), 9999, 1000.0
 
     monkeypatch.setattr(engine, "_spawn", _silent_spawn)
     home = tmp_path / "home"
     rep = ensure(_table(include=[str(pool)], binary=fake_binary), home=home, wait_s=0)
     assert rep.state == FAILED, rep
     assert any("GeoSite.dat" in n for n in rep.notes), rep.notes
+
+
+def test_an_engine_that_dies_in_the_window_leaves_a_reason(monkeypatch, tmp_path, pool, fake_binary, inert):
+    """12-08 的死因是空的：`plobi-engine.log` 停在上一条正常请求上，没有 fatal、没有 panic。
+
+    `_spawn` 现在把句柄交回来，就为了在这一刻读一次 `poll()`——退出码是唯一一个不依赖引擎
+    愿意说话的证据。同时不许写那份"已启动"的记录：它是下一轮排查里的假线索。
+    """
+
+    def _dies(snap, log_path):
+        return _DiesAtOnce(15), 5555, 1000.0
+
+    monkeypatch.setattr(engine, "_spawn", _dies)
+    home = tmp_path / "home"
+    rep = ensure(_table(include=[str(pool)], binary=fake_binary), home=home, wait_s=0.5)
+
+    assert rep.state == FAILED, rep
+    assert any("rc=15" in n for n in rep.notes), rep.notes
+    log = (pool.parent / "plobi-engine.log").read_text(encoding="utf-8")
+    assert "rc=15" in log and "5555" in log, log
+    assert not (home / "egress" / engine.STATE_BASENAME).exists(), "死了的进程不该留下'已启动'的记录"
 
 
 class _Resp:

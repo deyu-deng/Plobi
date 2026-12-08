@@ -19159,13 +19159,19 @@ def start_server(
         from agent.egress import engine as _egress_engine
         from agent.egress.rules import load_table as _load_egress_table
 
+        #: 引擎的凭据是 `password_env` 指过来的，表能读不等于配置能编：漏读 `.env`
+        #: 的话 `compile_config` 直接抛 `EgressConfigError`，引擎一秒都没起来
+        #: （12-08 用独立进程复现过）。这里显式读一遍——幂等，已经在别处读过就什么也不做。
+        try:
+            from plobi_cli.env_loader import load_plobi_dotenv as _load_dotenv
+
+            _load_dotenv()
+        except Exception as _env_exc:  # noqa: BLE001 - 读不到 .env 也要照常起服务
+            _log.debug("dotenv not loaded before the egress engine: %s", _env_exc)
+
         _engine_report = _egress_engine.ensure(_load_egress_table())
         if _engine_report.state == _egress_engine.FAILED:
-            _log.warning(
-                "egress engine did not come up: %s%s",
-                _engine_report.detail,
-                f" | {' / '.join(_engine_report.notes)}" if _engine_report.notes else "",
-            )
+            _explain_a_dead_engine(_engine_report)
         # 整机那一格：表里说要接管系统代理，就每次开机重新接管（幂等，且 off 能原样还回去）。
         # 顺序不能反——先有能带流量的引擎，再把自己的口交给系统。
         from agent.egress import system_proxy as _system_proxy
@@ -19463,3 +19469,36 @@ def start_server(
         _runner(_serve(), loop_factory=_loop_factory)
     else:
         asyncio.run(_serve())
+
+
+def _explain_a_dead_engine(report) -> None:
+    """引擎没起来时，把它说到**用户看得见**的地方：日志 + 用户那一屏。
+
+    12-08 那台安装版：更新之后出口全断，后端只有一行 `egress engine did not come up`
+    躺在 `agent.log` 里，界面上一切正常——用户看到的现象只是「上网不通」，然后自己去
+    怀疑网络、怀疑节点、怀疑订阅。出口是这条产品的命门之一，它死了必须有人被告知。
+
+    落点用 `plobi_user_inbox` 而不是弹窗：服务这时候还没接受连接，原生通知发不出去，
+    但**话能落进用户那一屏**，等桌面连上来就能看见（这份口径见裁定 201）。
+    """
+    said = report.detail or "引擎没有起来"
+    notes = " / ".join(report.notes) if report.notes else ""
+    _log.warning("egress engine did not come up: %s%s", said, f" | {notes}" if notes else "")
+    body = (
+        "出口引擎这次没起来，这台机器现在只有直连可用。\n"
+        f"原因：{said}\n"
+        + (f"细节：{notes}\n" if notes else "")
+        + "自查：`plobi network status`，或看日志目录下 `egress\\runtime\\plobi-engine.log` 的末尾。"
+    )
+    try:
+        from plobi_user_inbox import append_user_message, notify_user
+
+        session_id, _message_id, error = append_user_message(
+            body, asked_by="Plobi 网络", label="出口引擎", kind="system",
+        )
+        if error:
+            _log.debug("engine failure could not reach the user's screen: %s", error)
+        elif session_id:
+            notify_user("出口引擎没起来，现在只有直连可用。", title="Plobi 网络", session_id=session_id)
+    except Exception as exc:  # noqa: BLE001 - 示警失败不许影响服务启动
+        _log.debug("engine failure notice failed: %s", exc)

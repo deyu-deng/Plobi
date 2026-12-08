@@ -198,7 +198,14 @@ def tick(table: Any = None, *, home: str | Path | None = None) -> str:
         log.info("watchdog: 用户主动退出了 Plobi —— 不再接管，本进程退出")
         return "idle"
 
-    if not getattr(table, "system_proxy_enabled", False):
+    system_wide = bool(getattr(table, "system_proxy_enabled", False))
+    #: 只用引擎当**出口**（规则指向节点，系统代理和 TUN 都没开）也是一种「这台机器靠它」：
+    #: 12-08 那台就是这一档，两个开关都是 false，于是 `if not system_proxy_enabled: idle`
+    #: 让监督者立刻退出，引擎一死再没有人拉起——开关看着是开的，出口是死的。
+    engine_out = bool(
+        getattr(table, "engine_enabled", False) and getattr(table, "engine_mixed_port", 0)
+    )
+    if not system_wide and not engine_out:
         # Nothing on this machine points at the engine ⇒ nothing to keep alive.
         # 「不用引擎」和「不接管系统代理」是两个开关：engine 被关掉而系统代理也关着的
         # 机器上，少这一句就没有任何一条路径去停残留进程。
@@ -227,10 +234,13 @@ def tick(table: Any = None, *, home: str | Path | None = None) -> str:
     # override list) — our takeover disappeared silently and the machine went direct
     # for ~15 hours (google dead, CN fine) while the table still said "take over".
     # The table is the source of truth (裁定 94), so re-assert it.
-    info = system_proxy.status(table, home=home)
-    if info.get("declared") and not info.get("ours"):
-        if system_proxy.enable(table, home=home).ok and verdict == "healthy":
-            verdict = "retaken"
+    #: 只在**整机接管**那一档重断言：纯出口档这台机器没有任何东西指向 7890，
+    #: 往注册表里写 ProxyServer 会顺手改掉一个用户根本没要求接管的系统代理。
+    if system_wide:
+        info = system_proxy.status(table, home=home)
+        if info.get("declared") and not info.get("ours"):
+            if system_proxy.enable(table, home=home).ok and verdict == "healthy":
+                verdict = "retaken"
     return verdict
 
 

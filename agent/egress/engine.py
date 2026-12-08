@@ -40,7 +40,7 @@ import yaml
 from agent.egress.mihomo_config import CONFIG_BASENAME, compile_config, verify_with_binary
 from agent.egress import engine_files
 from agent.egress import helper_client
-from agent.egress.rules import Table, load_table
+from agent.egress.rules import EgressConfigError, Table, load_table
 from agent.egress.winspawn import NO_WINDOW, hidden
 
 #: The known answer.  ``generate_204`` returns 204 with an empty body only if the
@@ -466,6 +466,27 @@ def _render(snap: _Snapshot, table: Table) -> tuple[bytes, tuple[str, ...]]:
     return text.encode("utf-8"), tuple(notes)
 
 
+def _config_refused(
+    current: EngineReport, snap: _Snapshot, exc: Exception
+) -> EngineReport:
+    """编不出引擎能读的配置时，把它变成一个**看得见的失败**。
+
+    12-08 实测：表里某个节点的 `password_env` 没被这个进程加载（`.env` 没读），
+    `compile_config` 抛 `EgressConfigError`，异常直接穿过 `ensure()` 冒到调用方——
+    启动路径只记一句「egress engine supervision did not start」，引擎没起来这件事
+    界面上一个字都没有。配置问题也要按「引擎起不来」这条口径报出去。
+    """
+    said = str(exc).strip().splitlines()
+    _log.warning("egress engine config refused: %s", said[0] if said else exc)
+    return replace(
+        current,
+        state=FAILED,
+        pid=None,
+        detail=f"表里这一版编不出引擎能读的配置，所以引擎没起来：{said[0] if said else exc}",
+        notes=(*snap.notes, *(said[1:3] if len(said) > 1 else ())),
+    )
+
+
 def status(table: Table, *, home: str | Path | None = None) -> EngineReport:
     snap = snapshot(table, home=home)
     if not snap.enabled:
@@ -492,7 +513,14 @@ def status(table: Table, *, home: str | Path | None = None) -> EngineReport:
                         str(snap.workdir or ""), snap.source, None, "", snap.notes)
 
 
-def _spawn(snap: _Snapshot, log_path: Path) -> tuple[int, float]:
+def _spawn(snap: _Snapshot, log_path: Path) -> tuple[Any, int, float]:
+    """Start the engine. **The handle comes back on purpose** (12-08).
+
+    `Popen` 的返回值以前被丢掉，于是「进程起来两秒就退出」这条路只剩一句
+    「started but is not carrying traffic」：退出码没人收、日志里也没有一行告诉我们
+    它为什么走。把句柄交出去，`ensure` 才能在启动窗口里 `poll()` 到那个码并把它写进
+    `plobi-engine.log` —— 下一次再出这种事故，日志里至少有一句它自己的遗言。
+    """
     cmd = [snap.binary, "-d", str(snap.workdir)]
     flags = 0
     kwargs: dict[str, Any] = {}
@@ -528,7 +556,7 @@ def _spawn(snap: _Snapshot, log_path: Path) -> tuple[int, float]:
         )
     finally:
         log.close()
-    return proc.pid, proc.create_time() if hasattr(proc, "create_time") else time.time()
+    return proc, proc.pid, proc.create_time() if hasattr(proc, "create_time") else time.time()
 
 
 def _tun_precheck(
@@ -591,15 +619,37 @@ def _tun_module():
     return _tun
 
 
+def _wants_a_supervisor(table: Table) -> bool:
+    """这台机器需不需要有人盯着引擎的进程。
+
+    三种「需要」：接过系统代理、开了 TUN、或者表本身就声明了要跑的 mixed_port。第三种
+    以前漏掉，是 12-08 那次「引擎死了三天、界面只说不承运」的根因：那一档两个开关都是
+    false，`_arm_supervisor` 直接 return，于是没有监督者、也没有任何路径再调 `ensure`。
+
+    一律 `getattr`：这条路上有人递进来的是只有两三个属性的窄假表（tests 里的 `_WideTable`
+    就是这么用的），少一个字段不该把整条启动路径打成异常。
+    """
+    if getattr(table, "system_proxy_enabled", False):
+        return True
+    if getattr(table, "engine_tun", {}).get("enabled"):
+        return True
+    return bool(getattr(table, "engine_enabled", False) and getattr(table, "engine_mixed_port", 0))
+
+
 def _arm_supervisor(table: Table, *, home: str | Path | None = None) -> None:
     """引擎活着的那两条路都顺手问一句「监督者还在吗」。
 
     11-02 这台：看门狗 10:06 被外力杀掉，日志停在一句 `healthy`，之后三小时没人挂回去——
     `enable()` 只在接管发生的那一刻起它，而接管一旦已经生效，之后任何一次 `engine.ensure()`
     都不再碰它。引擎有监督者、监督者自己没有，这一格就是补那一层。
-    只在表里要求整机承载时才问：没东西要监督就别起一个每 20 秒读注册表的进程。
+    只在这台机器真的把流量交给引擎时才问（整机接管 / TUN / 表里声明的 mixed_port）：
+    没东西要监督就别起一个每 20 秒读一次表的进程。
+
+    12-08 补上的那一格：只用引擎当**出口**（规则指向节点，系统代理和 TUN 都没开）的配置，
+    上面那两个开关都是 false —— 于是进程一死就没有任何路径把它拉回来，界面只剩一句
+    「nothing is listening on the declared port」。判据从「整机承载」改成「引擎被要求工作」。
     """
-    if not (table.system_proxy_enabled or table.engine_tun.get("enabled")):
+    if not _wants_a_supervisor(table):
         return
     from agent.egress import watchdog as _watchdog
 
@@ -682,7 +732,12 @@ def ensure(table: Table, *, home: str | Path | None = None, wait_s: float = 6.0)
         return current
     if current.state == OURS:
         recorded = snap.record or {}
-        want = _sha(_render(snap, table)[0]) if snap.config_path else ""
+        try:
+            want = _sha(_render(snap, table)[0]) if snap.config_path else ""
+        except EgressConfigError as exc:
+            # 配的表已经编不出来了：这个「活着」的引擎跑的是旧配置，属于该被叫醒的状态，
+            # 但不是靠崩溃叫醒调用方——照实报失败。
+            return _config_refused(current, snap, exc)
         if want and recorded.get("config_sha") and recorded["config_sha"] != want:
             stopped = stop_ours(table, home=home)
             if stopped.state != STOPPED:
@@ -725,7 +780,10 @@ def ensure(table: Table, *, home: str | Path | None = None, wait_s: float = 6.0)
     #: and never binds, and that download needs the egress it is supposed to provide (纸 §28).
     #: Copy only — this never reaches the network.
     seed_notes = tuple(engine_files.seed_into(snap.workdir, home=home))
-    data, render_notes = _render(snap, table)
+    try:
+        data, render_notes = _render(snap, table)
+    except EgressConfigError as exc:
+        return _config_refused(current, snap, exc)
     acl_notes: list[str] = []
     if snap.source != "pool":
         snap.config_path.write_bytes(data)
@@ -747,17 +805,25 @@ def ensure(table: Table, *, home: str | Path | None = None, wait_s: float = 6.0)
         )
 
     log_path = snap.workdir / "plobi-engine.log"
-    pid, created = _spawn(snap, log_path)
+    proc, pid, created = _spawn(snap, log_path)
     #: 要建网卡的启动不是同一种启动：11-02 这台 6 秒窗口里 wintun 还没把适配器交出来，
     #: 探针没答 ⇒ 我把它判成 failed 并回滚了，而它其实正在起来。等待必须跟着动作变。
     budget = max(wait_s, TUN_START_WAIT_SECONDS) if table.engine_tun.get("enabled") else wait_s
     deadline = time.time() + budget
+    exit_code: Optional[int] = None
     while time.time() < deadline and not listening(snap.port):
+        #: 进程先死（缺 dll、端口被人占、config 被拒）的话，等到窗口结束只是把一次
+        #: 立刻可判的死拖成 6 秒，而结局仍然是「没在监听」——一句死因都没有。
+        exit_code = proc.poll()
+        if exit_code is not None:
+            _note_exit(log_path, pid, exit_code, snap)
+            break
         time.sleep(0.2)
-    _write_record({"pid": pid, "created": created, "binary": snap.binary,
-                   "workdir": str(snap.workdir), "mixed_port": snap.port,
-                   "config_sha": _sha(data), "source": snap.source,
-                   "started_by": "plobi", "started_at": time.time()}, home=home)
+    if exit_code is None:
+        _write_record({"pid": pid, "created": created, "binary": snap.binary,
+                       "workdir": str(snap.workdir), "mixed_port": snap.port,
+                       "config_sha": _sha(data), "source": snap.source,
+                       "started_by": "plobi", "started_at": time.time()}, home=home)
     #: 端口 listen 不等于首包已经能出去：11-24 这台经美国节点探 gstatic 首包 2.4s，刚 bind 就探
     #: 会拿到一次 refused/超时，然后被当成「起来了但不承运」把 TUN 撤掉。给它三次机会，任一次 UP 即算。
     #: 这份耐心只给**要建网卡**的那种启动：普通启动的探针第一次答不上来就是真的没起来，
@@ -794,6 +860,8 @@ def ensure(table: Table, *, home: str | Path | None = None, wait_s: float = 6.0)
                                 detail, tuple(notes_extra))
     notes = [*snap.notes, *seed_notes, *render_notes, *acl_notes, *tun_notes]
     if not ok:
+        if exit_code is not None:
+            notes.append(f"engine exited before it could listen: rc={exit_code}（已写进 plobi-engine.log）")
         # Measured on this box (09:10): an engine workdir without GeoSite.dat
         # starts, prints "Can't find GeoSite.dat, start download", and never
         # binds — the download needs the egress the engine is supposed to provide.
@@ -806,6 +874,23 @@ def ensure(table: Table, *, home: str | Path | None = None, wait_s: float = 6.0)
                         "started by Plobi" if ok else "started but is not carrying traffic",
                         snap.port, str(snap.workdir), snap.source, pid,
                         detail if ok else f"FAIL {detail}", tuple(notes))
+
+
+def _note_exit(log_path: Path, pid: int, code: int, snap: _Snapshot) -> str:
+    """把「引擎在启动窗口里自己走了」这件事写进**引擎自己的日志**。
+
+    以前这条路是盲的：进程退出码没人收，`plobi-engine.log` 停在上一条正常请求上，
+    事后只能从「没有 fatal、没有 panic、没有退出原因」倒推——12-08 那次就是靠这个
+    倒推了三轮。退出码是唯一一个不依赖引擎愿意说话的证据。
+    """
+    said = (f"engine pid={pid} 在启动窗口内退出，rc={code}"
+            f"（binary={snap.binary}, workdir={snap.workdir}, port={snap.port}）")
+    try:
+        with log_path.open("a", encoding="utf-8") as fh:
+            fh.write(f"\n[{time.strftime('%Y-%m-%d %H:%M:%S')}] [plobi] {said}\n")
+    except OSError as exc:  # noqa: BLE001 - 写不进日志也不许把启动这条路带崩
+        _log.warning("could not write the engine's exit to its log: %s", exc)
+    return said
 
 
 def _log_tail(path: Path, limit: int = 400) -> str:

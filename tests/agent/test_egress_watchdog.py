@@ -157,9 +157,11 @@ def test_a_healthy_takeover_is_left_alone(fakes):
 # ── 谁来看门狗（11-02：它 10:06 被外力杀掉，之后三小时没人挂回去）──────────────
 
 class _WideTable:
-    def __init__(self, proxy: bool = False, tun: bool = False):
+    def __init__(self, proxy: bool = False, tun: bool = False, engine_out: int = 0):
         self.system_proxy_enabled = proxy
         self.engine_tun = {"enabled": tun}
+        self.engine_enabled = bool(engine_out)
+        self.engine_mixed_port = engine_out
 
 
 def test_the_supervisor_does_not_fork_itself(monkeypatch):
@@ -192,6 +194,31 @@ def test_a_table_that_takes_over_nothing_starts_no_watcher(monkeypatch):
     engine._arm_supervisor(_WideTable(proxy=True))
     engine._arm_supervisor(_WideTable(tun=True))
     assert len(calls) == 2, "两种整机承载都算「有东西要监督」"
+
+
+def test_a_mixed_port_table_takes_a_supervisor_without_any_takeover(monkeypatch):
+    """12-08：`engine.enabled: true` + `mixed_port: 7890`，系统代理和 TUN 都是 false。
+
+    引擎进程死了，`ensure` 只在启动时跑过一次，watchdog 因为「没东西要监督」没挂上，
+    于是 7890 空着、界面上只剩一句"nothing is listening on the declared port"。
+    端口还在承重，就有人要看门——这与「接没接管整机上网」是两件事。
+    """
+    calls: list = []
+    monkeypatch.setattr(watchdog, "ensure_running", lambda **kw: calls.append(kw) or (True, ""))
+
+    engine._arm_supervisor(_WideTable(engine_out=7890))
+
+    assert len(calls) == 1, "声明了要跑的端口，就得有监督者"
+
+
+def test_a_switched_on_engine_with_no_port_arms_nothing(monkeypatch):
+    """开关开着但没写端口：没有承重的口，起一个每 20 秒读注册表的进程纯属浪费。"""
+    calls: list = []
+    monkeypatch.setattr(watchdog, "ensure_running", lambda **kw: calls.append(kw) or (True, ""))
+
+    engine._arm_supervisor(_WideTable())
+
+    assert calls == []
 
 
 def test_an_already_running_engine_still_arms_its_supervisor(monkeypatch, tmp_path):
