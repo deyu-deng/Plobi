@@ -1,0 +1,253 @@
+/**
+ * 裁定 242 硬闸：卡面只有三套原语，新增卡不许自己拼。
+ *
+ * 这一条为什么需要闸：设置屏 2026-12-08 那一轮把站点卡、配额卡、外脑卡、Provider 卡
+ * 的视觉收敛到 `.dl-card` 一枚令牌之后，「看起来一样」已经不需要人工守；但结构层
+ * 没人守 —— 新屏只要手写一句 `rounded-xl border bg-card shadow`，视觉照样像，复习
+ * 时才被发现是第 N 套实现。所以这里盯的不是长相，是「卡面从哪来」。
+ *
+ * 三层判据：
+ *   ① 令牌层（硬闸）：`.dl-card` / `.dl-sheet` 在 styles.css 里各只有一处定义，
+ *      圆角与阴影各只有一枚变量。改圆角只改那一个数。
+ *   ② 结构层（硬闸）：三套原语必须各自存在且被人用 —— 设置正文卡
+ *      (`settings/primitives.tsx`)、侧栏内联卡 (`shell/rail-kit.tsx`)、
+ *      弹层列表 (`overlays/panel.tsx`)。原语被删或被孤立，闸就红。
+ *   ③ 入口层（冻结，只减不增）：`dl-card` 的直接使用者、以及手写卡面的文件计数
+ *      记在 `card-surface.baseline.json`。存量允许存在，但只许变少 —— 新增一处即红。
+ *      清理掉一处后要把基线数字下调，否则下一处同类违规会被旧数字掩盖。
+ *
+ * 为什么 `components/ui/**` 豁免：dialog / dropdown / context-menu / error-state
+ * 的圆角边框是「控件边界」，不是「内容卡」。把它们算进来只会让闸变成噪音。
+ *
+ * Run: `npm run test:arch`  (node env — no jsdom)
+ */
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { join, relative, sep } from 'node:path'
+
+import { describe, expect, it } from 'vitest'
+
+const SRC_ROOT = join(process.cwd(), 'src')
+const BASELINE_PATH = join(SRC_ROOT, 'app', 'card-surface.baseline.json')
+
+/** 控件外壳：圆角与边框是控件自身的边界，不归内容卡管。 */
+const CONTROL_SHELL_PREFIXES = ['components/ui/']
+
+/** 手写卡面的判据：同一行里圆角 + 边框 + 底色/阴影齐全。 */
+const ROUNDED = /rounded-(?:sm|md|lg|xl|2xl|3xl|full)/
+const BORDER = /\bborder(?:-[a-z0-9]+)?\b/
+const SURFACE = /\b(?:bg-[a-z0-9-]+|shadow(?:-[a-z0-9-]+)?)\b/
+
+interface Baseline {
+  dlCardUsers: Record<string, number>
+  handWrittenSurfaces: Record<string, number>
+}
+
+function toPosix(p: string) {
+  return p.split(sep).join('/')
+}
+
+function collectSourceFiles(dir: string, out: string[] = []): string[] {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = join(dir, entry.name)
+    if (entry.isDirectory()) {
+      if (entry.name === 'node_modules' || entry.name === 'dist') {
+        continue
+      }
+      collectSourceFiles(full, out)
+      continue
+    }
+    if (!entry.name.endsWith('.tsx') || entry.name.includes('.test.')) {
+      continue
+    }
+    out.push(full)
+  }
+  return out
+}
+
+function sourceFiles() {
+  return collectSourceFiles(SRC_ROOT)
+    .map(full => ({ rel: toPosix(relative(SRC_ROOT, full)), text: readFileSync(full, 'utf8') }))
+    .sort((a, b) => a.rel.localeCompare(b.rel))
+}
+
+/** 一行里是否同时具备圆角 / 边框 / 面。判定逻辑单独抽出，供自检用例喂假样本。 */
+export function isHandWrittenSurfaceLine(line: string) {
+  return ROUNDED.test(line) && BORDER.test(line) && SURFACE.test(line)
+}
+
+function handWrittenSurfaceCount(text: string) {
+  return text.split('\n').reduce((n, line) => n + (isHandWrittenSurfaceLine(line) ? 1 : 0), 0)
+}
+
+function isControlShell(rel: string) {
+  return CONTROL_SHELL_PREFIXES.some(prefix => rel.startsWith(prefix))
+}
+
+function readBaseline(): Baseline {
+  return JSON.parse(readFileSync(BASELINE_PATH, 'utf8')) as Baseline
+}
+
+function stylesCss() {
+  return readFileSync(join(SRC_ROOT, 'styles.css'), 'utf8')
+}
+
+describe('裁定 242 · 卡面令牌层：圆角/描边/阴影各只有一处定义', () => {
+  it('.dl-card 与 .dl-sheet 各只定义一次', () => {
+    const css = stylesCss()
+    const dlCardBlocks = css.match(/(?<![-\w])\.dl-card\s*\{/g) ?? []
+    const dlSheetBlocks = css.match(/(?<![-\w])\.dl-sheet\s*\{/g) ?? []
+    expect(dlCardBlocks).toHaveLength(1)
+    expect(dlSheetBlocks).toHaveLength(1)
+  })
+
+  it('圆角与阴影各只有一枚变量，且被 .dl-card 消费', () => {
+    const css = stylesCss()
+    expect(css).toMatch(/--dl-shell-radius:\s*[^;]+;/)
+    expect(css).toMatch(/--dl-card-shadow:\s*[^;]+;/)
+    const dlCardBlock = css.match(/(?<![-\w])\.dl-card\s*\{[^}]*\}/)?.[0] ?? ''
+    expect(dlCardBlock).toContain('border-radius: var(--dl-shell-radius)')
+    expect(dlCardBlock).toContain('box-shadow: var(--dl-card-shadow)')
+    expect(dlCardBlock).toContain('background: var(--dl-card-bg)')
+  })
+})
+
+describe('裁定 242 · 结构层：三套原语必须存在且有人在用', () => {
+  const PRIMITIVES = [
+    {
+      file: 'app/settings/primitives.tsx',
+      exports: ['SettingsContent', 'SettingsPageHeader', 'SettingsGroup', 'ListRow'],
+      purpose: '设置正文卡',
+      anchor: 'ListRow',
+      requiresCallers: true
+    },
+    {
+      file: 'app/shell/rail-kit.tsx',
+      exports: ['RailCard', 'RailRow', 'RailSection'],
+      purpose: '侧栏内联卡',
+      // 2026-12-08 实测：RailCard / RailRow / RailSection 在 app 层零调用方，只有测试在
+      // 覆盖它们 —— 侧栏那几张卡（egress-panel、monitor-panel）宁肯自己拼也不接原语。
+      // 这条债不放进闸里（带存量债的检查一进门就红，闸会被忽略），只做存在性硬闸：
+      // 原语可以没人用，但不许被删。收敛动作见 Docs 裁定 242 的待办。
+      anchor: null,
+      requiresCallers: false
+    },
+    {
+      file: 'app/overlays/panel.tsx',
+      exports: ['Panel', 'PanelListRow'],
+      purpose: '弹层列表',
+      anchor: 'Panel',
+      requiresCallers: true
+    }
+  ] as const
+
+  for (const primitive of PRIMITIVES) {
+    it(`${primitive.purpose}原语 ${primitive.file} 仍导出全部零件`, () => {
+      const path = join(SRC_ROOT, ...primitive.file.split('/'))
+      expect(existsSync(path)).toBe(true)
+      const text = readFileSync(path, 'utf8')
+      for (const name of primitive.exports) {
+        expect(text, `${primitive.file} 少了导出 ${name}`).toMatch(
+          new RegExp(`export\\s+(?:function|const)\\s+${name}\\b`)
+        )
+      }
+    })
+
+    if (!primitive.requiresCallers || primitive.anchor === null) {
+      continue
+    }
+
+    it(`${primitive.purpose}原语至少被一个屏引用（防孤立/防悄悄绕过）`, () => {
+      const anchor: string = primitive.anchor
+      const moduleStem = primitive.file
+        .split('/')
+        .pop()!
+        .replace(/\.tsx$/, '')
+      // 导入写法有 `./primitives`、`@/app/settings/primitives`、`../settings/primitives`
+      // 三种，所以判据落在「模块名尾段相等」上，而不是拼出一条规范路径再比字符串。
+      const importers = sourceFiles().filter(
+        file =>
+          file.rel !== primitive.file &&
+          new RegExp(`import\\s*\\{[^}]*\\b${anchor}\\b[^}]*\\}\\s*from\\s*['"][^'"]*?${moduleStem}['"]`).test(
+            file.text
+          )
+      )
+      expect(importers.length, `${anchor} 没有任何调用方，说明有人绕过去自己拼了`).toBeGreaterThan(0)
+    })
+  }
+})
+
+describe('裁定 242 · 入口层：dl-card 直接使用者只减不增', () => {
+  const baseline = readBaseline()
+
+  it('没有新增文件直接写 dl-card', () => {
+    const offenders = sourceFiles()
+      .map(file => ({
+        rel: file.rel,
+        count: (file.text.match(/(?<![-\w])dl-card(?![-\w])/g) ?? []).length
+      }))
+      .filter(file => file.count > 0 && !(file.rel in baseline.dlCardUsers))
+      .map(file => `${file.rel} (${file.count} 处)`)
+    expect(offenders, `新卡面请改用 settings/primitives、shell/rail-kit 或 overlays/panel`).toEqual([])
+  })
+
+  it('既有 dl-card 使用处只减不增', () => {
+    const grown = sourceFiles()
+      .map(file => ({
+        rel: file.rel,
+        count: (file.text.match(/(?<![-\w])dl-card(?![-\w])/g) ?? []).length
+      }))
+      .filter(file => file.rel in baseline.dlCardUsers && file.count > baseline.dlCardUsers[file.rel])
+      .map(file => `${file.rel}: 基线 ${baseline.dlCardUsers[file.rel]} → 现在 ${file.count}`)
+    expect(grown).toEqual([])
+  })
+})
+
+describe('裁定 242 · 入口层：手写卡面（圆角+边框+面）只减不增', () => {
+  const baseline = readBaseline()
+
+  it('没有新增文件手写卡面', () => {
+    const offenders = sourceFiles()
+      .filter(file => !isControlShell(file.rel))
+      .map(file => ({ rel: file.rel, count: handWrittenSurfaceCount(file.text) }))
+      .filter(file => file.count > 0 && !(file.rel in baseline.handWrittenSurfaces))
+      .map(file => `${file.rel} (${file.count} 处)`)
+    expect(offenders, '内容卡请用 SettingsGroup / ConfigCard / RailCard / Panel，不要自己拼 rounded+border+bg').toEqual(
+      []
+    )
+  })
+
+  it('既有手写卡面只减不增', () => {
+    const grown = sourceFiles()
+      .filter(file => !isControlShell(file.rel))
+      .map(file => ({ rel: file.rel, count: handWrittenSurfaceCount(file.text) }))
+      .filter(file => file.rel in baseline.handWrittenSurfaces && file.count > baseline.handWrittenSurfaces[file.rel])
+      .map(file => `${file.rel}: 基线 ${baseline.handWrittenSurfaces[file.rel]} → 现在 ${file.count}`)
+    expect(grown).toEqual([])
+  })
+
+  it('基线里的文件必须还在（改名后不许静默放行）', () => {
+    const all = new Set(sourceFiles().map(file => file.rel))
+    const stale = [...Object.keys(baseline.dlCardUsers), ...Object.keys(baseline.handWrittenSurfaces)].filter(
+      rel => !all.has(rel)
+    )
+    expect(stale, '文件已改名或删除，请同步更新 card-surface.baseline.json').toEqual([])
+  })
+
+  it('基线不许被写空', () => {
+    expect(Object.keys(baseline.handWrittenSurfaces).length).toBeGreaterThan(0)
+    expect(Object.keys(baseline.dlCardUsers).length).toBeGreaterThan(0)
+  })
+})
+
+describe('裁定 242 · 判据自检：闸自身不许变哑', () => {
+  it('能抓到典型手写卡面', () => {
+    expect(isHandWrittenSurfaceLine('className="rounded-xl border bg-card p-4 shadow-sm"')).toBe(true)
+    expect(isHandWrittenSurfaceLine("'rounded-lg border-border bg-background'")).toBe(true)
+  })
+
+  it('不误伤行级控件与纯排版', () => {
+    expect(isHandWrittenSurfaceLine('className="flex items-center gap-2 px-3 py-2 text-sm"')).toBe(false)
+    expect(isHandWrittenSurfaceLine('className="rounded-full border-border"')).toBe(false)
+    expect(isHandWrittenSurfaceLine('const ROUNDED = /rounded-(?:sm|md|lg)/')).toBe(false)
+  })
+})
