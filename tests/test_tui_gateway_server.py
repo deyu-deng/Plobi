@@ -5323,7 +5323,7 @@ def test_run_prompt_submit_registers_turn_thread_for_interrupt(monkeypatch):
 
 
 def test_interrupt_drops_queued_prompt_for_session():
-    """Explicit stop cancels a queued next turn instead of auto-draining it."""
+    """Explicit stop cancels the whole queued line instead of auto-draining it."""
     calls = {"interrupted": False}
 
     class _LiveThread:
@@ -5335,7 +5335,10 @@ def test_interrupt_drops_queued_prompt_for_session():
             interrupt=lambda: calls.__setitem__("interrupted", True)
         ),
         running=True,
-        queued_prompt={"text": "next prompt", "transport": None},
+        queued_prompts=[
+            {"text": "next prompt", "transport": None},
+            {"text": "and the one after", "transport": None},
+        ],
         _run_thread=_LiveThread(),
     )
     server._sessions["sid"] = session
@@ -5347,7 +5350,7 @@ def test_interrupt_drops_queued_prompt_for_session():
 
         assert resp.get("result"), f"got error: {resp.get('error')}"
         assert calls["interrupted"] is True
-        assert session.get("queued_prompt") is None
+        assert not session.get("queued_prompts")
     finally:
         server._sessions.pop("sid", None)
 

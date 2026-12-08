@@ -5651,24 +5651,32 @@ def _clear_inflight_turn(session: dict) -> None:
     session["inflight_turn"] = None
 
 
-def _enqueue_prompt(session: dict, text: Any, transport: Any) -> None:
-    """Stash a message to run as the very next turn once the live one ends.
+def _pending_prompts(session: dict) -> list:
+    """The prompts waiting for the live turn to end, oldest first.
 
-    Used when a prompt arrives mid-turn (see ``_handle_busy_submit``). A single
-    slot is kept; a second arrival is merged (lossless, mirroring the
-    consecutive-user merge in ``repair_message_sequence``) so nothing the user
-    typed is dropped. ``transport`` is pinned so the drained turn streams back to
-    the client that sent it even if the session transport is rebound meanwhile.
+    A queue, not the single slot this used to be. That slot merged two arrivals
+    only when both were plain ``str`` and *overwrote* in every other case — a
+    second message carrying images wiped the pending one, and any message
+    arriving after a multimodal payload was queued replaced it outright. Both
+    kinds of loss were silent: the client had already been told ``queued``.
     """
-    existing = session.get("queued_prompt")
-    if (
-        existing
-        and isinstance(existing.get("text"), str)
-        and isinstance(text, str)
-    ):
-        prev = existing["text"]
-        text = f"{prev}\n\n{text}" if prev and text else (prev or text)
-    session["queued_prompt"] = {"text": text, "transport": transport}
+    queue = session.get("queued_prompts")
+    if not isinstance(queue, list):
+        queue = []
+        session["queued_prompts"] = queue
+    return queue
+
+
+def _enqueue_prompt(session: dict, text: Any, transport: Any) -> None:
+    """Stash a message to run as the next turn once the live one ends.
+
+    Used when a prompt arrives mid-turn (see ``_handle_busy_submit``). Each
+    arrival keeps its own entry, so a later message can neither absorb nor
+    displace an earlier one. ``transport`` is pinned per entry so the drained
+    turn streams back to the client that sent it even if the session transport
+    is rebound meanwhile.
+    """
+    _pending_prompts(session).append({"text": text, "transport": transport})
 
 
 def _handle_busy_submit(rid, sid: str, session: dict, text: Any, transport: Any) -> dict:
@@ -5706,17 +5714,20 @@ def _handle_busy_submit(rid, sid: str, session: dict, text: Any, transport: Any)
 
 
 def _drain_queued_prompt(rid, sid: str, session: dict) -> bool:
-    """Fire a queued next-turn prompt if one is waiting and the session is idle.
+    """Fire the oldest queued prompt if one is waiting and the session is idle.
 
     Returns True if a queued prompt was dispatched (the caller should then skip
-    lower-priority follow-ups this cycle — the user's message wins). Mirrors the
-    claim-under-lock pattern used by the goal-continuation re-fire.
+    lower-priority follow-ups this cycle — the user's message wins). Only the
+    head of the queue goes out per drain: the turn it starts ends by calling
+    back in here, so the rest follow in arrival order instead of racing each
+    other. Mirrors the claim-under-lock pattern used by the goal-continuation
+    re-fire.
     """
     with session["history_lock"]:
-        queued = session.get("queued_prompt")
-        if not queued or session.get("running"):
+        queue = _pending_prompts(session)
+        if not queue or session.get("running"):
             return False
-        session["queued_prompt"] = None
+        queued = queue.pop(0)
         session["running"] = True
         if queued.get("transport") is not None:
             session["transport"] = queued["transport"]
@@ -8741,7 +8752,9 @@ def _(rid, params: dict) -> dict:
         session["agent"].interrupt()
     with session["history_lock"]:
         session["_turn_cancel_requested"] = True
-        session["queued_prompt"] = None
+        # Stop cancels the whole waiting line, not just its head — a user who
+        # hits stop does not expect the two messages behind it to fire next.
+        _pending_prompts(session).clear()
     if not run_thread_alive:
         with session["history_lock"]:
             if session.get("running"):
