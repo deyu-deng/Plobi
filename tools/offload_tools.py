@@ -45,6 +45,7 @@ from plobi.delegation.offload import (
     OffloadResult as LedgerResult,
     RoundLedger,
     availability,
+    availability_code,
     failure_note,
     selectable,
     summarize_round,
@@ -268,6 +269,36 @@ def pickable_guests() -> List[Dict[str, Any]]:
     return [row for row in selectable(agent_roster()) if row.get("can_use")]
 
 
+def _miss_session() -> str:
+    """这一趟没派出去该记在谁头上。读不到身份就记空串，不编一个主人出来。"""
+    try:
+        from gateway.session_context import get_session_env
+
+        return (get_session_env("PLOBI_AGENT_ID") or "").strip()
+    except Exception:  # noqa: BLE001 - 身份读不到不影响记账本身的结论
+        return ""
+
+
+def _not_sent(reason_code: str, detail: str, session_id: str = "") -> None:
+    """客席这一趟没派出去 ⇒ 原因码落账（P3）。
+
+    16 : 0 那种账原来只看得见「派出去了几次」，看不见「为什么一趟都没派出去」；
+    这里把原因写下来，究竟是没装、只装了界面、没登录，还是名册里压根没这家，
+    读账就能分。记账失败只吞掉，不许把已经要返回的错误再搅一遍。
+    """
+    try:
+        from plobi.delegation.lane_policy import record_miss
+
+        record_miss(
+            "guest",
+            reason_code,
+            detail=detail,
+            session_id=session_id or _miss_session(),
+        )
+    except Exception:  # noqa: BLE001 - 见 docstring
+        return
+
+
 def default_guest() -> Tuple[str, str]:
     """**默认那家**：本机真正可用的那一家。
 
@@ -396,6 +427,20 @@ def _vendor_facts() -> Dict[str, Dict[str, Any]]:
     return facts
 
 
+def _lane_ledger_summary() -> Dict[str, Any]:
+    """两条腿的账（P3）：派出几趟、推过几次、派不了几次、各为什么。
+
+    没有这本账时，「客席 0 趟」读不出是模型没听建议，还是这条路根本伸不出去；
+    台账读不出来就给空字典——状态面少一栏，不能因此整张清单都查不出来。
+    """
+    try:
+        from plobi.delegation.lane_policy import LaneLedger
+
+        return LaneLedger().summary()
+    except Exception:  # noqa: BLE001 - 见 docstring
+        return {}
+
+
 def _handle_status(_args: Dict[str, Any], **_kw: Any) -> str:
     rows = selectable(agent_roster())
     facts = _vendor_facts()
@@ -404,8 +449,12 @@ def _handle_status(_args: Dict[str, Any], **_kw: Any) -> str:
     return json.dumps(
         {
             "agents": rows,
+            "lanes": _lane_ledger_summary(),
             "note": (
                 "can_use=false 的那一行点了必失败，别当备选。"
+                "`lanes` 是两条腿的账：`dispatched` 真派出去的趟数、`advised` 被建议过的次数、"
+                "`missed` 派不出去的次数，`reasons` 逐条给原因码——`dispatched` 少而 `reasons` "
+                "不空＝这条路伸不出去，不是没人想派。"
                 "挑之前先看这几格：`blurb`（这一家是干什么的，空＝还没写）、"
                 "`blurb_source`（measured＝本机实测过、public＝照官方公开信息写的，"
                 "后者只保证「它是谁家的什么东西」，不含本机实测结论）、"
@@ -431,17 +480,20 @@ def _handle_run(args: Dict[str, Any], **_kw: Any) -> str:
         # 原先这里写死一家 ⇒ 本机装的不是它就必然失败，那句错还把用户引向一个他没装的东西。
         agent_name, why_not = default_guest()
         if not agent_name:
+            _not_sent("no_guest_configured", why_not)
             return json.dumps({"ok": False, "error": why_not, "asked": task[:280]},
                               ensure_ascii=False)
     cwd = str(args.get("cwd") or "").strip()
     roster = {a.name: a for a in agent_roster()}
     agent = roster.get(agent_name)
     if agent is None:
+        _not_sent("unknown_agent", agent_name)
         return json.dumps({"ok": False, "error": f"没有这个外部 Agent：{agent_name!r}。"
                            f"可交的：{'、'.join(sorted(roster)) or '（本机一个都没有）'}"},
                           ensure_ascii=False)
     usable, why_not = availability(agent)
     if not usable:
+        _not_sent(availability_code(agent) or "unavailable", why_not)
         return json.dumps({"ok": False, "agent": agent_name, "error": why_not,
                            "asked": task[:280]}, ensure_ascii=False)
 
@@ -565,6 +617,13 @@ def _handle_run(args: Dict[str, Any], **_kw: Any) -> str:
         notes.extend(assigned.get("notes") or ())
 
     detail = getattr(result, "error", "") or ""
+    if not bool(result.ok):
+        # 派出去了、但没跑成：与「没派」分开记，读账时一眼看得出是通道还是对端的事。
+        _not_sent(
+            "dispatch_failed",
+            detail or "（对端没给原因）",
+            str(session_id or reply_to or ""),
+        )
     payload: Dict[str, Any] = {
         "ok": bool(result.ok),
         "agent": agent_name,

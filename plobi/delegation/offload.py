@@ -99,23 +99,54 @@ class ExternalAgent:
         return bool(self.capabilities.get(capability))
 
 
+#: 可用性判据的**机器码**（落台账用）。话是给人读的，码是给账读的：报告里要能
+#: 按码分组答「客席为什么一趟没派」，靠中文串去猜分支迟早会漂。
+AVAIL_OK = ""
+AVAIL_DISALLOWED = "disallowed"
+AVAIL_GUI_ONLY = "gui_only"
+AVAIL_NOT_INSTALLED = "not_installed"
+AVAIL_NO_CHANNEL = "no_channel"
+AVAIL_NOT_LOGGED_IN = "not_logged_in"
+
+
+def availability_code(agent: ExternalAgent) -> str:
+    """不能用的**是哪一档**；能用返回 :data:`AVAIL_OK`。与话同一批分支，不另起判据。"""
+    if not agent.allowed:
+        return AVAIL_DISALLOWED
+    if not agent.installed:
+        # 「装了界面版」与「没装」是两件事：前者只差一个命令行入口，别让它读成没装。
+        return AVAIL_GUI_ONLY if agent.gui_installed else AVAIL_NOT_INSTALLED
+    if not agent.channel_ready:
+        return AVAIL_NO_CHANNEL
+    if agent.logged_in is False:
+        return AVAIL_NOT_LOGGED_IN
+    return AVAIL_OK
+
+
+def unavailable_note(agent: ExternalAgent, code: str) -> str:
+    """把码翻成一句话。码有数就翻得出来，码没见过的照实说，不编一句像话的理由。"""
+    if code == AVAIL_DISALLOWED:
+        return f"主人在设置里把 {agent.name} 这一格关掉了：现在不派活给它。"
+    if code == AVAIL_GUI_ONLY:
+        return (
+            "本机装的是它的图形版（界面），没有命令行入口：派活要的是能读 stdout 的那个命令，"
+            "界面版起不来。装法见这一格的安装引导。"
+        )
+    if code == AVAIL_NOT_INSTALLED:
+        return f"本机没有 {agent.name}：不是坏了，是没装。"
+    if code == AVAIL_NO_CHANNEL:
+        return failure_note(FAIL_NO_CHANNEL)
+    if code == AVAIL_NOT_LOGGED_IN:
+        return failure_note(FAIL_NOT_LOGGED_IN)
+    return f"没记到的状态 {code!r}：不去猜它属于哪一种。"
+
+
 def availability(agent: ExternalAgent) -> tuple[bool, str]:
     """现在能不能把活交给它；不能就给一句话原因。**唯一判据**，清单与工具共用。"""
-    if not agent.allowed:
-        return False, f"主人在设置里把 {agent.name} 这一格关掉了：现在不派活给它。"
-    if not agent.installed:
-        if agent.gui_installed:
-            # 「装了界面版」与「没装」是两件事：前者只差一个命令行入口，别让它读成没装。
-            return False, (
-                "本机装的是它的图形版（界面），没有命令行入口：派活要的是能读 stdout 的那个命令，"
-                "界面版起不来。装法见这一格的安装引导。"
-            )
-        return False, f"本机没有 {agent.name}：不是坏了，是没装。"
-    if not agent.channel_ready:
-        return False, failure_note(FAIL_NO_CHANNEL)
-    if agent.logged_in is False:
-        return False, failure_note(FAIL_NOT_LOGGED_IN)
-    return True, ""
+    code = availability_code(agent)
+    if not code:
+        return True, ""
+    return False, unavailable_note(agent, code)
 
 
 def selectable(agents: Iterable[ExternalAgent]) -> list[dict[str, Any]]:

@@ -288,3 +288,117 @@ def test_record_dispatch_swallows_errors(monkeypatch):
 
     monkeypatch.setattr(lane_policy, "LaneLedger", Boom)
     assert lane_policy.record_dispatch("guest") is None
+
+
+# ── 没派 vs 派不了：账上要分得开 ────────────────────────────────────────
+
+
+@pytest.fixture()
+def tmp_ledger(monkeypatch, tmp_path):
+    """把默认库指到临时盘，别写进真实的 delegation_tickets.db。"""
+    real = lane_policy.LaneLedger
+    monkeypatch.setattr(lane_policy, "LaneLedger", lambda *a, **kw: real(tmp_path / "tickets.db"))
+    return lane_policy.LaneLedger(tmp_path / "tickets.db")
+
+
+def test_record_miss_lands_a_missed_row(tmp_ledger):
+    row = lane_policy.record_miss(
+        "guest", "not_installed", detail="本机没有可执行文件", session_id="s1"
+    )
+    assert row is not None
+    assert (row.lane, row.kind, row.reason_code) == ("guest", "missed", "not_installed")
+    assert row.session_id == "s1"
+    assert len(tmp_ledger.events(kind="missed")) == 1
+
+
+def test_same_miss_is_deduped_within_window(tmp_ledger):
+    """同一轮反复注入不该把库刷成一万行同一个理由；换个会话算另一件事。"""
+    assert lane_policy.record_miss("guest", "not_installed", session_id="s1") is not None
+    assert lane_policy.record_miss("guest", "not_installed", session_id="s1") is None
+    assert len(tmp_ledger.events(kind="missed")) == 1
+    assert lane_policy.record_miss("guest", "not_installed", session_id="s2") is not None
+    assert len(tmp_ledger.events(kind="missed")) == 2
+
+
+def test_record_miss_refuses_unknown_lane(tmp_ledger):
+    with pytest.raises(ValueError):
+        lane_policy.record_miss("expert", "not_installed")
+
+
+def test_record_miss_swallows_errors(monkeypatch):
+    """记账坏了只许这一趟少一行，不许把注入带崩。"""
+
+    class Boom:
+        def __init__(self, *a, **kw):
+            raise RuntimeError("sqlite is locked")
+
+    monkeypatch.setattr(lane_policy, "LaneLedger", Boom)
+    assert lane_policy.record_miss("guest", "not_installed") is None
+
+
+def test_record_advice_lands_advised_and_unavailable(tmp_ledger):
+    advice = lane_policy.LaneAdvice(
+        lane="guest",
+        reason="客席还欠一趟",
+        counts={"virtuoso": 16, "guest": 0},
+        weights={"virtuoso": 50, "guest": 50},
+        deficits={"virtuoso": -8.0, "guest": 8.0},
+        unavailable=("guest",),
+    )
+    lane_policy.record_advice(advice, session_id="s1")
+    kinds = {e.kind for e in tmp_ledger.events()}
+    assert kinds == {"advised", "missed"}
+    missed = tmp_ledger.events(kind="missed")
+    assert missed[0].lane == "guest"
+    assert missed[0].reason_code == "unavailable"
+
+
+def test_record_advice_swallows_errors(monkeypatch):
+    class Boom:
+        def __init__(self, *a, **kw):
+            raise RuntimeError("sqlite is locked")
+
+    monkeypatch.setattr(lane_policy, "LaneLedger", Boom)
+    advice = lane_policy.LaneAdvice(
+        lane="guest",
+        reason="客席还欠一趟",
+        counts={"virtuoso": 16, "guest": 0},
+        weights={"virtuoso": 50, "guest": 50},
+        deficits={"virtuoso": -8.0, "guest": 8.0},
+    )
+    assert lane_policy.record_advice(advice, session_id="s1") is None
+
+
+def test_summary_tells_not_dispatched_from_undispatchable(tmp_ledger):
+    """16:0 要读得出区别：推过没人派（advised 有、dispatch 零）≠ 根本推不出去（missed）。"""
+    advised_only = lane_policy.LaneAdvice(
+        lane="guest",
+        reason="按差额该轮到客席",
+        counts={"virtuoso": 16, "guest": 0},
+        weights={"virtuoso": 50, "guest": 50},
+        deficits={"virtuoso": -8.0, "guest": 8.0},
+    )
+    lane_policy.record_advice(advised_only, session_id="s1")
+    summary = tmp_ledger.summary()
+    assert summary["advised"]["guest"] == 1
+    assert summary["missed"]["guest"] == 0
+    assert summary["dispatched"] == {"virtuoso": 0, "guest": 0}
+    assert summary["reasons"] == []
+
+    undispatchable = lane_policy.LaneAdvice(
+        lane="guest",
+        reason="按差额该轮到客席",
+        counts={"virtuoso": 16, "guest": 0},
+        weights={"virtuoso": 50, "guest": 50},
+        deficits={"virtuoso": -8.0, "guest": 8.0},
+        unavailable=("guest",),
+    )
+    lane_policy.record_advice(undispatchable, session_id="s2")
+    summary = tmp_ledger.summary()
+    assert summary["missed"]["guest"] == 1
+    assert summary["reasons"][0]["reason_code"] == "unavailable"
+
+
+def test_describe_miss_speaks_human_but_never_invents():
+    assert lane_policy.describe_miss("gui_only") == "只装了图形版，没有命令行入口"
+    assert "weird_code" in lane_policy.describe_miss("weird_code")

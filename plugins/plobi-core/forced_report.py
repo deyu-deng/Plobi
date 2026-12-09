@@ -192,9 +192,11 @@ def lane_advice(session_id: str = "") -> str:
         me = _current_name(session_id)
         if not _may_dispatch(me):
             return ""
-        from plobi.delegation.lane_policy import resolve
+        from plobi.delegation.lane_policy import record_advice, resolve
 
         advice = resolve()
+        # 推了谁、哪条腿伸不出去，都落账（P3）：客席 0 趟才分得清是「没派」还是「派不了」。
+        record_advice(advice, session_id=session_id or me)
         return _LANE_ADVICE.format(line=advice.render())
     except Exception as exc:  # noqa: BLE001 - 倾向算不出来就不说，别打断回合
         logger.debug("forced report: lane advice failed: %s", exc)

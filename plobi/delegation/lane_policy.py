@@ -43,6 +43,28 @@ LANES: tuple[str, ...] = ("virtuoso", "guest")
 #: 两条腿的中文名：日志与注入串里用，报告里不出现英文键。
 LANE_LABELS = {"virtuoso": "名手", "guest": "客席"}
 
+#: 「推过」与「派不了」是**两种事实**，都不是「派出去」：账上原来只有派出那一行，
+#: 于是 16 : 0 读不出是模型不肯派，还是这条路根本伸不出去。这两类另记一张表。
+EVENT_KINDS: tuple[str, ...] = ("advised", "missed")
+
+#: 派不出去的原因码。键进库（报告按码分组），值给人读——不拿中文串当键。
+MISS_CODES: dict[str, str] = {
+    "no_guest_configured": "本机还没配可派的外部软件",
+    "unknown_agent": "点的那家不在名册里",
+    "disallowed": "这一格被主人在设置里关掉了",
+    "not_installed": "本机没装",
+    "gui_only": "只装了图形版，没有命令行入口",
+    "no_channel": "通道没交",
+    "not_logged_in": "登录态没过",
+    "unavailable": "这一轮伸不出去（判定层已剔除）",
+    "dispatch_failed": "派出去了但没跑成",
+    "not_configured": "这条腿没配",
+}
+
+#: 同一条腿、同一种结局、同一个会话在这么长时间内只记一次：
+#: 注入是每回合都发生的，账要的是**事实**，不是每回合一行噪音。
+EVENT_DEDUPE_SECONDS = 300.0
+
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS lane_dispatches (
   id          TEXT PRIMARY KEY,
@@ -53,6 +75,17 @@ CREATE TABLE IF NOT EXISTS lane_dispatches (
 );
 CREATE INDEX IF NOT EXISTS idx_lane_dispatches_lane
   ON lane_dispatches(lane, created_at);
+CREATE TABLE IF NOT EXISTS lane_events (
+  id          TEXT PRIMARY KEY,
+  lane        TEXT NOT NULL,
+  kind        TEXT NOT NULL,
+  reason_code TEXT NOT NULL DEFAULT '',
+  detail      TEXT NOT NULL DEFAULT '',
+  session_id  TEXT NOT NULL DEFAULT '',
+  created_at  REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_lane_events_kind
+  ON lane_events(kind, lane, created_at);
 """
 
 
@@ -73,6 +106,26 @@ class LaneDispatch:
     def as_dict(self) -> dict:
         return {
             "id": self.id, "lane": self.lane, "weight": self.weight,
+            "session_id": self.session_id, "created_at": self.created_at,
+        }
+
+
+@dataclass(frozen=True)
+class LaneEvent:
+    """一趟「没派」或「派不了」的记账行。``reason_code`` 见 :data:`MISS_CODES`。"""
+
+    id: str
+    lane: str
+    kind: str
+    reason_code: str
+    detail: str
+    session_id: str
+    created_at: float
+
+    def as_dict(self) -> dict:
+        return {
+            "id": self.id, "lane": self.lane, "kind": self.kind,
+            "reason_code": self.reason_code, "detail": self.detail,
             "session_id": self.session_id, "created_at": self.created_at,
         }
 
@@ -177,6 +230,127 @@ class LaneLedger:
             if lane in out:
                 out[lane] = int(row["n"])
         return out
+
+    def record_event(
+        self,
+        lane: str,
+        kind: str,
+        *,
+        reason_code: str = "",
+        detail: str = "",
+        session_id: str = "",
+    ) -> Optional[LaneEvent]:
+        """记一趟「推过」或「派不了」。同键在 :data:`EVENT_DEDUPE_SECONDS` 内只记一次。
+
+        返回记下的那一行；被去重或写不进去（``sqlite`` 出错）时返回 ``None``——
+        记账是解释用的，不许反过来把派活带崩。
+        """
+        target_lane = str(lane or "").strip().lower()
+        target_kind = str(kind or "").strip().lower()
+        if target_lane not in LANES:
+            raise ValueError(f"unknown lane: {lane!r}")
+        if target_kind not in EVENT_KINDS:
+            raise ValueError(f"unknown lane event kind: {kind!r}")
+        code = str(reason_code or "").strip()[:60]
+        text = str(detail or "").strip()[:400]
+        session = str(session_id or "")[:120]
+        row = LaneEvent(
+            id="lane_evt_" + uuid.uuid4().hex[:12],
+            lane=target_lane,
+            kind=target_kind,
+            reason_code=code,
+            detail=text,
+            session_id=session,
+            created_at=time.time(),
+        )
+        try:
+            with self._connect() as conn:
+                last = conn.execute(
+                    "SELECT created_at FROM lane_events WHERE lane = ? AND kind = ? "
+                    "AND reason_code = ? AND session_id = ? "
+                    "ORDER BY created_at DESC LIMIT 1",
+                    (target_lane, target_kind, code, session),
+                ).fetchone()
+                if last is not None and row.created_at - float(last["created_at"]) < EVENT_DEDUPE_SECONDS:
+                    return None
+                conn.execute(
+                    "INSERT INTO lane_events "
+                    "(id, lane, kind, reason_code, detail, session_id, created_at) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    (row.id, row.lane, row.kind, row.reason_code, row.detail,
+                     row.session_id, row.created_at),
+                )
+        except sqlite3.Error as exc:
+            logger.debug("lane ledger: cannot record event: %s", exc)
+            return None
+        return row
+
+    def events(self, *, limit: int = 50, kind: str = "") -> list[LaneEvent]:
+        """最近的那些「推过」「派不了」。``kind`` 空着＝两类都要（记账坏了返回空表）。"""
+        sql = (
+            "SELECT * FROM lane_events"
+            + (" WHERE kind = ?" if str(kind or "").strip() else "")
+            + " ORDER BY created_at DESC, id DESC LIMIT ?"
+        )
+        params: tuple = ((str(kind).strip().lower(),) if str(kind or "").strip() else ()) + (
+            max(1, int(limit)),
+        )
+        try:
+            with self._connect() as conn:
+                rows = conn.execute(sql, params).fetchall()
+        except sqlite3.Error:
+            return []
+        return [
+            LaneEvent(
+                id=r["id"], lane=r["lane"], kind=r["kind"],
+                reason_code=r["reason_code"], detail=r["detail"],
+                session_id=r["session_id"], created_at=float(r["created_at"]),
+            )
+            for r in rows
+        ]
+
+    def summary(self) -> dict:
+        """一本书读完就答得出的账：每条腿派出几趟、推过几次、派不了几次、各为什么。
+
+        「没派」不再是一个空洞的 0：它和「派不了」是两栏——前者是模型自己没选，
+        后者带着原因码，能直接指着鼻子上说是哪一档卡住的。
+        """
+        dispatched = self.counts()
+        advised = {lane: 0 for lane in LANES}
+        missed = {lane: 0 for lane in LANES}
+        reasons: list[dict] = []
+        try:
+            with self._connect() as conn:
+                for r in conn.execute(
+                    "SELECT lane, kind, COUNT(*) AS n FROM lane_events GROUP BY lane, kind"
+                ).fetchall():
+                    lane = str(r["lane"] or "").strip().lower()
+                    kind = str(r["kind"] or "").strip().lower()
+                    if lane not in LANES:
+                        continue
+                    if kind == "advised":
+                        advised[lane] = int(r["n"])
+                    elif kind == "missed":
+                        missed[lane] = int(r["n"])
+                for r in conn.execute(
+                    "SELECT lane, reason_code, COUNT(*) AS n, MAX(detail) AS detail "
+                    "FROM lane_events WHERE kind = 'missed' "
+                    "GROUP BY lane, reason_code ORDER BY n DESC"
+                ).fetchall():
+                    reasons.append({
+                        "lane": str(r["lane"] or ""),
+                        "reason_code": str(r["reason_code"] or ""),
+                        "n": int(r["n"]),
+                        "detail": str(r["detail"] or ""),
+                    })
+        except sqlite3.Error as exc:
+            logger.debug("lane ledger: cannot read summary: %s", exc)
+        return {
+            "dispatched": dispatched,
+            "advised": advised,
+            "missed": missed,
+            "reasons": reasons,
+        }
 
     def recent(self, *, limit: int = 20) -> list[LaneDispatch]:
         with self._connect() as conn:
@@ -306,6 +480,58 @@ def advice_line(
         return resolve(counts, weights).render()
     except Exception:  # noqa: BLE001 - 判据层坏了不该连累派活
         return ""
+
+
+def describe_miss(reason_code: str) -> str:
+    """原因码翻成人话；码没见过的照实说，不编一句像话的理由。"""
+    code = str(reason_code or "").strip()
+    return MISS_CODES.get(code) or f"没记到的原因 {code!r}"
+
+
+def record_miss(
+    lane: str,
+    reason_code: str,
+    *,
+    detail: str = "",
+    session_id: str = "",
+) -> Optional[LaneEvent]:
+    """记一趟「派不了」；记不上就吞掉异常返回 ``None``（同 :func:`record_dispatch`）。
+
+    吞的是「记不上」（库锁住、盘满），不吞「记错」：腿名写错当场抛，与
+    :meth:`LaneLedger.record` 同一条规矩，免得脏账把比例算歪还没人知道。
+    """
+    if lane not in LANES:
+        raise ValueError(f"unknown lane: {lane!r}")
+    try:
+        return LaneLedger().record_event(
+            lane, "missed", reason_code=reason_code, detail=detail, session_id=session_id
+        )
+    except Exception:  # noqa: BLE001 - 记账不许带崩派活
+        return None
+
+
+def record_advice(advice: LaneAdvice, *, session_id: str = "") -> None:
+    """把一次裁决落账：**推了谁**，以及**哪条腿这一轮伸不出去**。
+
+    两个都记才分得清：「客席 0 趟」到底是模型没听建议（推过、没派），还是这条
+    路根本伸不出去（推不动，原因在这儿）。写不进去就静默——注入不能因此断掉。
+    """
+    try:
+        ledger = LaneLedger()
+        if advice.lane:
+            ledger.record_event(
+                advice.lane, "advised", detail=advice.reason, session_id=session_id
+            )
+        for lane in advice.unavailable:
+            ledger.record_event(
+                lane,
+                "missed",
+                reason_code="unavailable",
+                detail=advice.render(),
+                session_id=session_id,
+            )
+    except Exception:  # noqa: BLE001 - 见 docstring
+        return
 
 
 def record_dispatch(
