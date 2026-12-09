@@ -452,6 +452,10 @@ export const zhHant = defineLocale({
       /** 卡片里「這個外掛往工作區放的那幾格頁籤」那一行小標題。 */
       workspaceTabs: '工作區頁籤',
       saveFailed: '剛才那一步沒儲存成功，可以再試一次。',
+      remove: '卸載這個外掛',
+      removeConfirm: '確認卸載',
+      removeCancel: '算了',
+      removeNote: '從磁碟上刪掉那一份，刪了只能重新裝。',
       toggleHint: '開啟或關閉這個外掛',
       enabled: '已開啟',
       disabled: '已關閉',

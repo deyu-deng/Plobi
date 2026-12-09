@@ -466,6 +466,10 @@ export const ja = defineLocale({
       /** このプラグインがワークスペースに出すタブの見出し。 */
       workspaceTabs: 'ワークスペースタブ',
       saveFailed: '変更を保存できませんでした。もう一度お試しください。',
+      remove: 'このプラグインを削除',
+      removeConfirm: '削除を確定',
+      removeCancel: 'やめる',
+      removeNote: 'ディスク上のフォルダーごと消えます。戻すには入れ直しが必要です。',
       toggleHint: 'このプラグインをオン／オフします',
       enabled: 'オン',
       disabled: 'オフ',

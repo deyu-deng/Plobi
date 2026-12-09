@@ -538,6 +538,10 @@ export const en: Translations = {
       /** Caption above the tabs this plugin contributes to the workspace. */
       workspaceTabs: 'Workspace tabs',
       saveFailed: 'That change did not save. Please try it again.',
+      remove: 'Remove this plugin',
+      removeConfirm: 'Confirm remove',
+      removeCancel: 'Keep it',
+      removeNote: 'Deletes its folder on disk — getting it back means installing it again.',
       toggleHint: 'Turn this plugin on or off',
       enabled: 'On',
       disabled: 'Off',

@@ -49,6 +49,7 @@ import {
   installPlobiPlugin,
   type PluginCapabilityRow,
   type PluginHubRow,
+  removePlobiPlugin,
   rescanPlobiPlugins,
   setPlobiPluginEnabled
 } from '@/plobi'
@@ -302,6 +303,41 @@ export function PluginsSettings({ mode = 'installed', onOpenView }: PluginsSetti
     })
   }, [])
 
+  /**
+   * 把装进来的那个插件从磁盘上删掉（`DELETE /api/dashboard/agent-plugins/<name>`）。
+   *
+   * 界面上这条一直是缺的：`can_remove` 后端算了、hub 也给了，前端一次都没调过 ⇒
+   * 「装上来的插件卸不掉」。这里不做乐观删行——真删成功之后 `load()` 拉回来的清单里
+   * 它自己就没了，比先抹屏再回滚干净。
+   */
+  const removePlugin = useCallback(
+    (row: PluginHubRow) => {
+      const name = row.key ?? row.name
+      setBusy(name)
+      setError('')
+      clearRowError(name)
+
+      // 磁盘上少了一棵树 ⇒ slots 那册（底栏项／设置段／页签）必须显式作废，和启停同一条理由。
+      const resync = () => {
+        void queryClient.invalidateQueries({ queryKey: ['plobi-slots'] })
+        void queryClient.invalidateQueries({ queryKey: ['plobi-plugins-hub'] })
+        void load()
+      }
+
+      removePlobiPlugin(name)
+        .then(() => {
+          setBusy('')
+          resync()
+        })
+        .catch((cause: unknown) => {
+          setBusy('')
+          failRow(row, cause)
+          resync()
+        })
+    },
+    [clearRowError, failRow, load, queryClient]
+  )
+
   /** 开关拨动 ⇒ 插件本体启停（这一下就是「用户点了一下」）。 */
   const toggleEnabled = useCallback(
     (row: PluginHubRow, next: boolean) => {
@@ -506,6 +542,8 @@ export function PluginsSettings({ mode = 'installed', onOpenView }: PluginsSetti
         onClearRowError={() => clearRowError(name)}
         onFail={cause => failRow(row, cause)}
         onOpenView={onOpenView}
+        // 只有装进来的那批删得动（`can_remove`）；官方预置与项目里带的不传 ⇒ 卡片上不画卸载。
+        onRemove={row.can_remove ? () => removePlugin(row) : undefined}
         onRowError={message => setRowErrors(current => ({ ...current, [name]: message }))}
         onToggle={next => toggleEnabled(row, next)}
         onToggleCapability={(capability, granted) => toggleCapability(name, capability, granted)}

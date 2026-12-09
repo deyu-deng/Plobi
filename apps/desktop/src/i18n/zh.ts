@@ -519,6 +519,10 @@ export const zh: Translations = {
       /** 卡片里「这个插件往工作区放的那几格页签」那一行小标题。 */
       workspaceTabs: '工作区页签',
       saveFailed: '刚才那一步没存住，可以再试一次。',
+      remove: '卸载这个插件',
+      removeConfirm: '确认卸载',
+      removeCancel: '算了',
+      removeNote: '从磁盘上删掉那一份，删了只能重新装。',
       toggleHint: '打开或关闭这个插件',
       enabled: '已开启',
       disabled: '已关闭',

@@ -673,6 +673,24 @@ export function setPlobiPluginEnabled(
 }
 
 /**
+ * 卸掉一个**装进来的**插件（`DELETE /api/dashboard/agent-plugins/<name>`）。
+ *
+ * 只对 hub 里 `can_remove: true` 的行有意义：后端把「装进来的」判在
+ * `source ∈ {user, git}` 且目录落在 `~/.plobi/plugins` 之下——随包预置的
+ * （`bundled`）与项目目录里带的（`project`）一律删不动，请求会 400。
+ *
+ * 前端此前**一次都没调过**这接口（`can_remove` 那格也就成了摆设），于是
+ * 「装上来的插件卸不掉」——用户 12-09 点到的正是这条。
+ */
+export function removePlobiPlugin(name: string): Promise<{ ok?: boolean }> {
+  return window.plobiDesktop.api<{ ok?: boolean }>({
+    ...profileScoped(),
+    path: `/api/dashboard/agent-plugins/${encodeURIComponent(name)}`,
+    method: 'DELETE'
+  })
+}
+
+/**
  * 用户**点头**（或撤销）一项能力 ⇒ 落盘。
  *
  * 这条调用就是「**用户点了一下**」的那一下 ⇒ 运行期追加能力**必须走它**（插件自己

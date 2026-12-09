@@ -457,6 +457,11 @@ export interface Translations {
       /** 卡片里「这个插件往工作区放的那几格页签」那一行小标题。 */
       workspaceTabs: string
       saveFailed: string
+      /** 卸载那一条：只出现在装进来的行上（`can_remove`），两段式确认。 */
+      remove: string
+      removeConfirm: string
+      removeCancel: string
+      removeNote: string
       /** 开关那一行的悬停说明与状态词。 */
       toggleHint: string
       enabled: string
