@@ -10,6 +10,12 @@ interface ErrorBoundaryProps {
   fallback?: (props: ErrorBoundaryFallbackProps) => ReactNode
   label?: string
   onError?: (error: Error, info: ErrorInfo) => void
+  /**
+   * 自愈时怎么重载，默认 `window.location.reload()`。抽成口子只为可测：
+   * `location` 在部分宿主（jsdom 的 vm 上下文）里是只读且不可配置的绑定，
+   * 用例拦不住它，只能让被测方自己把这一下交出来。
+   */
+  onStaleReload?: () => void
 }
 
 interface ErrorBoundaryState {
@@ -67,7 +73,12 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
 
     if (!alreadyRetried) {
       console.warn('[error-boundary] 模块图被热更新搞坏了，整窗重载一次自愈')
-      window.location.reload()
+
+      if (this.props.onStaleReload) {
+        this.props.onStaleReload()
+      } else {
+        window.location.reload()
+      }
     }
   }
 

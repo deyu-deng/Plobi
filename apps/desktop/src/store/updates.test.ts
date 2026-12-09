@@ -286,14 +286,12 @@ describe('applyUpdates terminal state', () => {
     applyMock.mockReset()
     resetUpdateApplyState()
     $updateOverlayOpen.set(true)
-    ;(globalThis as unknown as { window: unknown }).window = {
-      plobiDesktop: { updates: { apply: applyMock } }
-    }
+    vi.stubGlobal('plobiDesktop', { updates: { apply: applyMock } })
     vi.useRealTimers()
   })
 
   afterEach(() => {
-    delete (globalThis as unknown as { window?: unknown }).window
+    vi.unstubAllGlobals()
   })
 
   it('holds the restart view when a relauncher hands off (no close, no toast)', async () => {
@@ -493,7 +491,7 @@ describe('desktop release (the shell itself)', () => {
   })
 
   afterEach(() => {
-    delete (globalThis as unknown as { window?: unknown }).window
+    vi.unstubAllGlobals()
   })
 
   it('tells the user once per version, and again for the next version', () => {
@@ -529,9 +527,7 @@ describe('desktop release (the shell itself)', () => {
   it('publishes what the release check found', async () => {
     const releaseCheck = vi.fn().mockResolvedValue(release({ latest: '0.3.9', tag: 'v0.3.9' }))
 
-    ;(globalThis as unknown as { window: unknown }).window = {
-      plobiDesktop: { updates: { releaseCheck } }
-    }
+    vi.stubGlobal('plobiDesktop', { updates: { releaseCheck } })
 
     const info = await checkDesktopRelease()
 
@@ -543,9 +539,7 @@ describe('desktop release (the shell itself)', () => {
   it('lands on a closeable error state when the install fails', async () => {
     const releaseInstall = vi.fn().mockResolvedValue({ ok: false, reason: 'download-failed', message: '下载失败' })
 
-    ;(globalThis as unknown as { window: unknown }).window = {
-      plobiDesktop: { updates: { releaseInstall } }
-    }
+    vi.stubGlobal('plobiDesktop', { updates: { releaseInstall } })
 
     const result = await installDesktopRelease()
 
@@ -558,9 +552,7 @@ describe('desktop release (the shell itself)', () => {
   it('holds the applying state while the helper takes over', async () => {
     const releaseInstall = vi.fn().mockResolvedValue({ ok: true, restarting: true, latest: '0.3.1' })
 
-    ;(globalThis as unknown as { window: unknown }).window = {
-      plobiDesktop: { updates: { releaseInstall } }
-    }
+    vi.stubGlobal('plobiDesktop', { updates: { releaseInstall } })
 
     const result = await installDesktopRelease()
 
@@ -576,6 +568,7 @@ describe('startUpdatePoller', () => {
   const releaseCheckMock = vi.fn()
   const onProgressMock = vi.fn()
   const listeners: Record<string, Function> = {}
+  let restoreListener: (() => void) | undefined
 
   beforeEach(() => {
     storage.clear()
@@ -592,22 +585,26 @@ describe('startUpdatePoller', () => {
     // Not newer: the poller's job here is to ASK, not to nag.
     releaseCheckMock.mockResolvedValue(release({ newer: false, latest: null }))
     $updateStatus.set(null)
-    ;(globalThis as unknown as { window: unknown }).window = {
-      plobiDesktop: {
-        updates: { check: checkMock, onProgress: onProgressMock, releaseCheck: releaseCheckMock }
-      },
-      addEventListener: vi.fn((event: string, handler: Function) => {
-        listeners[event] = handler
-      }),
-      removeEventListener: vi.fn()
-    }
+    vi.stubGlobal('plobiDesktop', {
+      updates: { check: checkMock, onProgress: onProgressMock, releaseCheck: releaseCheckMock }
+    })
+    // 焦点监听：jsdom 的 window 本身就是事件目标，拦它的 addEventListener 就够，
+    // 不必整颗换掉 window（那玩意儿在 vm 上下文里是只读绑定）。
+    const addListener = vi.spyOn(window, 'addEventListener')
+
+    addListener.mockImplementation(((event: string, handler: Function) => {
+      listeners[event] = handler
+    }) as never)
+    restoreListener = () => addListener.mockRestore()
     vi.useFakeTimers()
     stopUpdatePoller()
   })
 
   afterEach(() => {
     stopUpdatePoller()
-    delete (globalThis as unknown as { window?: unknown }).window
+    restoreListener?.()
+    restoreListener = undefined
+    vi.unstubAllGlobals()
     vi.useRealTimers()
   })
 

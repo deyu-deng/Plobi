@@ -86,7 +86,7 @@ describe('gatewayMediaDataUrl', () => {
 
   beforeEach(() => {
     api.mockClear()
-    vi.stubGlobal('window', { plobiDesktop: { api } })
+    vi.stubGlobal('plobiDesktop', { api })
     $connection.set({ mode: 'remote' } as never)
   })
 
@@ -118,7 +118,8 @@ describe('downloadGatewayMediaFile', () => {
 
   beforeEach(() => {
     api.mockClear()
-    vi.stubGlobal('window', { plobiDesktop: { api }, setTimeout: vi.fn() })
+    vi.stubGlobal('plobiDesktop', { api })
+    vi.stubGlobal('setTimeout', vi.fn())
     vi.stubGlobal(
       'fetch',
       vi.fn(async () => ({ blob: async () => new Blob(['# report'], { type: 'text/markdown' }) }))

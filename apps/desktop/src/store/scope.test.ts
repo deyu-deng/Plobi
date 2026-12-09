@@ -48,7 +48,7 @@ beforeEach(() => {
   $scopeAgent.set('default')
   $connection.set(localConn())
   $profiles.set([])
-  vi.stubGlobal('window', { plobiDesktop: { getConnection } })
+  vi.stubGlobal('plobiDesktop', { getConnection })
   vi.mocked(queryClient.invalidateQueries).mockClear()
   resetStarmapGraph.mockClear()
 })

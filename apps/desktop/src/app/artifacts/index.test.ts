@@ -77,7 +77,7 @@ describe('collectArtifactsForSession', () => {
       throw new Error(`unexpected path ${path}`)
     })
 
-    vi.stubGlobal('window', { plobiDesktop: { api } })
+    vi.stubGlobal('plobiDesktop', { api })
     $connection.set({ baseUrl: 'https://gw', mode: 'remote', token: 'secret' } as never)
 
     const path = '/Users/me/.plobi/skills/work-esab/references/images/manual-step03.jpeg'

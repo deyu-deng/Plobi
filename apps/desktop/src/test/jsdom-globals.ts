@@ -20,6 +20,8 @@
  * identical across Node versions and needs no shell setup to remember.
  */
 
+import * as webStreams from 'node:stream/web'
+
 class MemoryStorage implements Storage {
   private map = new Map<string, string>()
 
@@ -88,6 +90,21 @@ if (typeof (globalThis as Record<string, unknown>).CSS === 'undefined') {
       escape: (value: string) => String(value).replace(/[^\w-]/g, ch => `\\${ch}`),
       supports: () => false,
     },
+    writable: true,
+    configurable: true,
+  })
+}
+
+// Web streams：浏览器和现代 Node 都有，但 `pool: 'vmThreads'` 的 vm 上下文不继承，
+// 一碰 `TransformStream`（`sources/` 里的 SSE 读流）就 "TransformStream is not defined"。
+// 补上这层，环境才算跨池一致，不必为几处缺失把整套按池锁死。
+for (const name of ['ReadableStream', 'TransformStream', 'WritableStream'] as const) {
+  if (typeof (globalThis as Record<string, unknown>)[name] !== 'undefined') {
+    continue
+  }
+
+  Object.defineProperty(globalThis, name, {
+    value: (webStreams as unknown as Record<string, unknown>)[name],
     writable: true,
     configurable: true,
   })

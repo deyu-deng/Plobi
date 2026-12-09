@@ -26,10 +26,10 @@ import {
 
 const api = vi.fn()
 
-vi.stubGlobal('window', {
-  plobiDesktop: {
-    api: (request: unknown) => api(request)
-  }
+// `plobiDesktop` 挂到 globalThis 上，不整颗换掉 `window`：jsdom 里两者本是同一个对象，
+// 整颗替换会把 document 之类一并掀掉——这一档测的是桥，别把宿主一起赔进去。
+vi.stubGlobal('plobiDesktop', {
+  api: (request: unknown) => api(request)
 })
 
 /** 后端真的回的那个信封（`plobi/collectors/sources_api.py` 逐字）。 */
