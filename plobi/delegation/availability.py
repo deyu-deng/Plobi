@@ -46,9 +46,24 @@ def forget() -> None:
 
 
 def _default_probe() -> bool:
-    from agent.external_offload import has_drivable_agent
+    """客席伸不伸得出去——**直接问工具面那一格**，不另立一套口径。
 
-    return bool(has_drivable_agent())
+    原先这里只问 ``has_drivable_agent()``（命令行解得出来就算接上），结果与工具面
+    脱节：本机 agy 解得出来但**没登录**，``has_drivable_agent()`` 说能走，
+    ``pickable_guests()`` 却是一家也挑不出来（实际派不动）。提示面于是继续念
+    客席，模型照着去派、派不动，账上还是客席 0 趟——P1 要修的正是这件事。
+    ``pickable_guests()`` 与设置页、派活工具吃的是同一个 :func:`availability`，
+    问它才有意义。
+    """
+    try:
+        from tools.offload_tools import pickable_guests
+
+        return bool(pickable_guests())
+    except Exception as exc:  # noqa: BLE001 - 拿不到工具面口径再退回粗判
+        logger.debug("availability: 工具面口径不可用，退回命令行粗判: %s", exc)
+        from agent.external_offload import has_drivable_agent
+
+        return bool(has_drivable_agent())
 
 
 def guest_available(*, refresh: bool = False) -> bool:
@@ -86,4 +101,4 @@ def unavailable_summary() -> str:
     """
     if guest_available():
         return ""
-    return "客席这一侧本机没有可驱动的外部 AI 软件（没装 CLI / 没接上），这一轮只按名手派。"
+    return "客席这一侧本机没有可驱动的外部 AI 软件（没装命令行入口，或装了自己还没登录），这一轮只按名手派。"
