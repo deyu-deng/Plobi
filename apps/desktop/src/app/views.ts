@@ -116,9 +116,12 @@ const VIEW_RENDERERS: Record<string, ViewRenderer> = {
   dossier: DossierFace,
   pending: PendingTicketsFace,
   'mind-pending': MindPendingFace,
-  // 日程页签（`agenda`）：官方插件 `plobi-agenda` 声明的那一页，仍在宿主里渲染
+  // 日程页签（`agenda`）：官方插件 `plobi-agenda` 声明的那一格，仍在宿主里渲染
   // （不走 iframe）——插件只说"哪一格用什么名字"，组件归宿主。
-  agenda: lazy(async () => ({ default: (await import('./agenda')).AgendaView })),
+  // ⚠️ 这里给的是**页签脸**（`AgendaTabFace` → `AgendaBoard`，无浮层外壳）：
+  // 工作区页签必须是页签。侧栏/底栏那枚日历图标点开的**浮层**（`AgendaView`，
+  // `Panel` + 遮罩 + 右上 X）由 `desktop-controller` 的 `agendaOpen` 分支单独挂。
+  agenda: lazy(async () => ({ default: (await import('./workbench/tab-faces')).AgendaTabFace })),
   // 评审页签（`review`）：官方插件 `plobi-review` 声明的那一页（用户 12-06
   // 「review 也要插件化」）。**只能内建渲染**——它读的是 `window.plobiDesktop.git`
   // 那套 preload 桥，`plugin:` 的独立 origin iframe 根本摸不到。

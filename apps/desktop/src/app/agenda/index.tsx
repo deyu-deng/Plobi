@@ -71,7 +71,24 @@ interface AgendaViewProps extends React.ComponentProps<'section'> {
   onClose: () => void
 }
 
-export function AgendaView({ now: pinnedNow, onClose }: AgendaViewProps) {
+interface AgendaBoardProps extends React.ComponentProps<'section'> {
+  /** Test seam: the calendar anchors on this instant instead of the wall clock. */
+  now?: Date
+}
+
+/**
+ * 日程板**本体**：只有内容，没有浮层外壳。
+ *
+ * 两种呈现共用这一块板子，区别只在外壳：
+ * - 工作区页签（`plugins/plobi-agenda/plugin.yaml` 的 `workspace/tabs/agenda`）⇒
+ *   `workbench/tab-faces.tsx` 的 `AgendaTabFace`，内容是页签内容，**不是**浮层；
+ * - 侧栏/底栏那枚日历图标点开（`sidebar/bottom/agenda` → `/agenda`）⇒ `AgendaView`，
+ *   外面套 `Panel` 的居中卡（遮罩 + 右上 X + Esc）。
+ *
+ * 早先只有浮层那一份，页签也直接借它渲染 ⇒ 页签里出现一张 fixed 的居中卡，
+ * 遮罩盖住页签栏、X 又因为拿不到 `onClose` 关不掉（用户 12-09）。
+ */
+export function AgendaBoard({ now: pinnedNow }: AgendaBoardProps) {
   const { t } = useI18n()
   const a = t.agenda
   const events = useStore($agendaEvents)
@@ -223,7 +240,7 @@ export function AgendaView({ now: pinnedNow, onClose }: AgendaViewProps) {
   }
 
   return (
-    <Panel closeLabel={a.close} onClose={onClose}>
+    <>
       {loading && events.length === 0 ? (
         <PageLoader label={a.loading} />
       ) : error && events.length === 0 ? (
@@ -348,6 +365,20 @@ export function AgendaView({ now: pinnedNow, onClose }: AgendaViewProps) {
           </DialogContent>
         </Dialog>
       ) : null}
+    </>
+  )
+}
+
+/**
+ * 浮层形态：**同一块板子**，外面套 `Panel`（居中卡 + 遮罩 + 右上 X + Esc）。
+ * 只有侧栏/底栏那枚日历图标点开（`/agenda`）走这里；工作区页签是页签，不走这一层。
+ */
+export function AgendaView({ now, onClose }: AgendaViewProps) {
+  const { t } = useI18n()
+
+  return (
+    <Panel closeLabel={t.agenda.close} onClose={onClose}>
+      <AgendaBoard now={now} />
     </Panel>
   )
 }
