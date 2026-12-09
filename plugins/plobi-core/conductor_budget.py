@@ -6,7 +6,7 @@ P0-1: 关掉指挥默认 profile 的回合后 skill + memory curator（"update t
        ``agent._memory_nudge_interval`` 与 ``agent._skill_nudge_interval``
        置 0 后，``turn_finalizer.py`` 的 ``_should_review_memory / skills``
        判定直接为 False，不再进 ``_spawn_background_review``。
-       **不删** ``agent/background_review.py`` —— 首席与客席仍走原路径。
+       **不删** ``agent/background_review.py`` —— 首席与名手仍走原路径。
 
 P0-2: 把指挥的压缩触发阈值从默认 0.50 拉到 0.35，让一条桌面会话在 200K
        ctx 模型上约 70K token 时就先压缩，不必等到 100K+ 触发「这期完了」
@@ -17,7 +17,7 @@ P0-2: 把指挥的压缩触发阈值从默认 0.50 拉到 0.35，让一条桌面
        审计与 ``tests/plobi/test_conductor_budget.py`` 断言。
 
 判定指挥：**profile name 是 ``default``** 且 **plobi_core 工具集启用**。
-首席 / 客席通常有自己的 plobi profile（不在 ``default``），自然不会被误伤。
+首席 / 名手通常有自己的 plobi profile（不在 ``default``），自然不会被误伤。
 
 钩子位置：``on_session_start`` —— brand-new 会话创建后第一回合开头跑一次。
 agent 在 kwargs 里传入（``agent/conversation_loop.py`` 修改后提供），其它
@@ -50,7 +50,7 @@ CONDUCTOR_TOOLSET: str = "plobi_core"
 
 #: 指挥默认 profile 名。``plobi_cli.agent_identity.get_active_profile_name`` 在
 #: ``PLOBI_HOME`` 是 ``~/.plobi`` 或 ``~/.plobi/profiles/default/`` 时
-#: 都返回这个字符串。首席/客席用自定义 profile 名，自动豁免。
+#: 都返回这个字符串。首席/名手用自定义 profile 名，自动豁免。
 CONDUCTOR_PROFILE_NAME: str = "default"
 
 
@@ -118,7 +118,7 @@ def is_conductor_default_profile(agent: Any) -> bool:
     """Return True iff ``agent`` 看起来是 default profile 上的指挥。
 
     判定纯读 agent 属性 + ``plobi_cli.agent_identity.get_active_profile_name``
-    回落；不引入新 import 风暴。日程首席 / 客席通常在自定义 profile 上
+    回落；不引入新 import 风暴。日程首席 / 名手通常在自定义 profile 上
     （profile name != "default"），自动豁免。
     """
     if agent is None:

@@ -157,7 +157,7 @@ def register(ctx) -> None:
     # 裁定 216：ticket_report 是**旁路状态通道**，不是第三枚嘴——它不向任何
     # Agent 传提示词，只更新自己那张授权票的六态。因此不挂
     # check_channel_available（名册里一条可发的人都没有时，票仍可能来自
-    # webhook 或首席→客席，状态照样要能报）。裁定 183 的两枚嘴一个字没动。
+    # webhook 或首席→名手，状态照样要能报）。裁定 183 的两枚嘴一个字没动。
     ctx.register_tool(
         name=CH.TICKET_REPORT_SCHEMA["name"],
         toolset="channel",
@@ -168,7 +168,7 @@ def register(ctx) -> None:
     )
 
     # 裁定 222：读口同样是旁路——只 SELECT，不发提示词、不改票，所以也不挂
-    # check_channel_available（名册空时票仍可能来自 webhook／首席→客席，照样要能读）。
+    # check_channel_available（名册空时票仍可能来自 webhook／首席→名手，照样要能读）。
     ctx.register_tool(
         name=CH.TICKETS_SCHEMA["name"],
         toolset="channel",
@@ -181,7 +181,7 @@ def register(ctx) -> None:
     # 裁定 224：停口同样是旁路——**会改状态**（把票冻成 revoked），但不向任何
     # Agent 发提示词、只动自己发起的那一张票。所以它跟 ticket_report 是同类，
     # 不是第三枚嘴；也不挂 check_channel_available（名册空时票仍可能来自
-    # webhook／首席→客席，照样要能撤）。
+    # webhook／首席→名手，照样要能撤）。
     ctx.register_tool(
         name=CH.TICKET_REVOKE_SCHEMA["name"],
         toolset="channel",

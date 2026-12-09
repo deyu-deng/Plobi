@@ -1092,3 +1092,101 @@ def test_apply_direct_egress_clears_every_proxy_spelling():
         assert key not in env, key
     assert env["NO_PROXY"] == "*"
     assert env["no_proxy"] == "*"
+
+
+# ── 发现层：PATH 之外「装了就在这儿」的那些地方（P2） ────────────────────────
+#
+# 11-17 诊断的病灶：41 家里 resolve_command 全空，可 ~/.gemini/bin/agy 就在盘上。
+# 这一节钉住三件事：不在 PATH 里也找得到；图形版**不算**能派活；ACP 那一腿单独也算。
+
+
+def _make_cli(folder, name):
+    cli = Path(folder) / name
+    cli.parent.mkdir(parents=True, exist_ok=True)
+    cli.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+    cli.chmod(0o755)
+    return cli
+
+
+@pytest.fixture
+def vendor_bin_dir(tmp_path, monkeypatch):
+    folder = tmp_path / "vendor-bin"
+    folder.mkdir()
+    # 只留这一个候选目录：不把跑测试这台机器的 ~/.gemini/bin 之类混进来。
+    monkeypatch.setattr(offload, "_BUILTIN_CANDIDATE_DIRS", ())
+    monkeypatch.setattr(offload, "_versioned_bin_dirs", lambda: ())
+    monkeypatch.setenv(offload.CANDIDATE_DIRS_ENV, str(folder))
+    offload.forget_candidate_bin_dirs()
+    yield folder
+    offload.forget_candidate_bin_dirs()
+
+
+def test_a_cli_that_lives_outside_path_is_found(vendor_bin_dir, monkeypatch):
+    spec = offload.agent_spec("agy")
+    monkeypatch.delenv(spec.command_env, raising=False)
+    monkeypatch.setattr(offload, "_which_prefer_executable", lambda name="": "")
+    _make_cli(vendor_bin_dir, spec.binary_name)
+
+    found = offload.resolve_command("agy")
+
+    assert Path(found).parent == vendor_bin_dir
+    assert "agy" in offload.drivable_agents()
+
+
+def test_a_directory_that_is_not_there_is_dropped_from_the_candidates(tmp_path, monkeypatch):
+    ghost = tmp_path / "nope"
+    monkeypatch.setenv(offload.CANDIDATE_DIRS_ENV, str(ghost))
+    offload.forget_candidate_bin_dirs()
+    try:
+        assert str(ghost) not in offload.candidate_bin_dirs()
+    finally:
+        offload.forget_candidate_bin_dirs()
+
+
+def test_a_gui_bundle_alone_does_not_make_a_lane_drivable(tmp_path, monkeypatch):
+    """装了界面版 ⇒ gui_installed 为真；但它起不来命令行，所以 still 不能派活。"""
+    app = tmp_path / "Qoder.app"
+    (app / "Contents" / "MacOS").mkdir(parents=True)
+    (app / "Contents" / "MacOS" / "Qoder").write_text("", encoding="utf-8")
+    monkeypatch.setattr(offload, "APP_BUNDLE_ROOTS", (str(tmp_path),))
+    monkeypatch.setattr(offload, "_which_prefer_executable", lambda name="": "")
+    monkeypatch.setattr(offload, "_BUILTIN_CANDIDATE_DIRS", ())
+    monkeypatch.setattr(offload, "_versioned_bin_dirs", lambda: ())
+    monkeypatch.setenv(offload.CANDIDATE_DIRS_ENV, str(tmp_path / "empty"))
+    spec = offload.agent_spec("qoder")
+    monkeypatch.delenv(spec.command_env, raising=False)
+    offload.forget_app_bundles()
+    offload.forget_candidate_bin_dirs()
+    try:
+        assert offload.resolve_command("qoder") == ""
+        assert offload.gui_bundle("qoder") == str(app)
+        assert offload.gui_installed("qoder") is True
+        assert offload.can_drive("qoder") is False
+    finally:
+        offload.forget_app_bundles()
+        offload.forget_candidate_bin_dirs()
+
+
+def test_can_drive_accepts_the_acp_leg_alone(monkeypatch):
+    monkeypatch.setattr(offload, "resolve_command", lambda agent="codebuddy": "")
+    monkeypatch.setattr(offload, "acp_argv", lambda agent="codebuddy": ("/usr/bin/agy", "acp"))
+    assert offload.can_drive("agy") is True
+
+
+def test_can_drive_with_no_entry_at_all_is_false(monkeypatch):
+    monkeypatch.setattr(offload, "resolve_command", lambda agent="codebuddy": "")
+    monkeypatch.setattr(offload, "acp_argv", lambda agent="codebuddy": ())
+    assert offload.can_drive("agy") is False
+
+
+def test_a_broken_vendor_only_costs_that_one_vendor(monkeypatch):
+    def boom(agent="codebuddy"):
+        if agent == "qoder":
+            raise RuntimeError("boom")
+        return "/usr/bin/codebuddy"
+
+    monkeypatch.setattr(offload, "resolve_command", boom)
+    monkeypatch.setattr(offload, "acp_argv", lambda agent="codebuddy": ())
+    names = offload.drivable_agents()
+    assert "codebuddy" in names
+    assert "qoder" not in names

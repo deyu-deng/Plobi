@@ -278,3 +278,30 @@ class TestExternalSessionColumn:
 
         assert rows == [legacy]
         assert rows[0].get("external_session", "") == ""
+
+
+class TestGuiOnlyInstall:
+    """只装了图形版（``.app`` 界面）的那一档：不是「没装」，也不能派活（P2）。"""
+
+    def test_gui_only_is_not_read_as_missing(self):
+        rows = selectable([
+            _agent("Qoder", installed=False, channel_ready=False, gui_installed=True),
+        ])
+
+        assert rows[0]["can_use"] is False
+        assert "图形版" in rows[0]["why_not"]
+        assert "没装" not in rows[0]["why_not"]
+
+    def test_missing_still_says_not_installed(self):
+        """没界面版也没命令行的那一家，文案不改：这两件事不许混成一句。"""
+        usable, why = availability(ExternalAgent(name="Kilo"))
+
+        assert usable is False
+        assert "没装" in why
+
+    def test_a_gui_bundle_never_turns_into_a_usable_lane(self):
+        """图形版那一格只影响措辞，绝不把「不能」漂成「能」。"""
+        usable, why = availability(ExternalAgent(name="Qoder", gui_installed=True))
+
+        assert usable is False
+        assert why.strip()

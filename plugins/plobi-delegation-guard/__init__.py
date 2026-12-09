@@ -3,7 +3,7 @@
 Core already caps each *call* (``delegation.max_concurrent_children``, enforced
 by its ThreadPoolExecutor). This plugin adds what core has no notion of:
 
-* a process-wide ceiling on concurrently running guest children,
+* a process-wide ceiling on concurrently running delegate children,
 * a bounded wait so overflow queues instead of failing,
 * a quota breaker (seam here, real sources land in B3),
 * lifecycle tracking that feeds the principal left rail.
@@ -115,7 +115,7 @@ def on_pre_tool_call(
     return {
         "action": "block",
         "message": (
-            f"[Plobi] 客席委派并发已达全局上限 {admission.cap} "
+            f"[Plobi] 子代理派工并发已达全局上限 {admission.cap} "
             f"（当前 {admission.active} 个在跑），"
             f"已等待 {admission.waited:.0f}s 仍无空位。"
             f"本次委派未执行，请稍后重试；"

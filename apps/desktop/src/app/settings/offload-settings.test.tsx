@@ -13,6 +13,8 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { OffloadSettings } from './offload-settings'
 import type * as OffloadApi from './offload/api'
 import type { OffloadPayload } from './offload/api'
+import { TRANSLATIONS } from '@/i18n/catalog'
+import { DEFAULT_LOCALE } from '@/i18n/languages'
 
 // Radix 的下拉要 pointer-capture / scrollIntoView / ResizeObserver，jsdom 一个都没有；
 // 补上这几样，下拉才开得了（与 approval.test.tsx 同一套办法）。
@@ -428,5 +430,36 @@ describe('settings → offload', () => {
     await waitFor(() =>
       expect(setOffloadAgentAccount).toHaveBeenCalledWith('codebuddy', '8fabe04c-3f5f-4851-b9d6-43d3b63256d2')
     )
+  })
+  // P2：「装了界面版、没有命令行入口」不是「没装」——它自己一档。
+  it('GUI 已装而 CLI 没装时说清是哪一档，不混成「未安装」', async () => {
+    const guiRow = {
+      ...payload.agents[2],
+      name: 'qoder',
+      installed: false,
+      binary: '',
+      version: '',
+      gui_installed: true,
+      gui_bundle: '/Applications/Qoder.app',
+      dispatch_ready: true,
+      enabled: true,
+      can_use: false,
+      why_not: '本机装的是它的图形版（界面），没有命令行入口：派活要的是能读 stdout 的那个命令，界面版起不来。',
+      logged_in: { value: null, source: 'unknown', detail: '' }
+    }
+
+    getOffloadAgents.mockResolvedValue({ ...payload, agents: [guiRow] })
+    render(<OffloadSettings />)
+    await waitFor(() => expect(screen.getByText('Qoder')).toBeTruthy())
+
+    const s = TRANSLATIONS[DEFAULT_LOCALE].settings.offload
+    const expected = s.guiOnly('/Applications/Qoder.app')
+    // 悬停里带着那句「图形版」：屏上的状态句与悬停同一档说法。
+    const tips = [...document.querySelectorAll('[title]')].map(node => node.getAttribute('title') || '')
+    expect(tips.some(tip => tip.includes(expected))).toBe(true)
+    expect(tips.some(tip => tip.includes(guiRow.why_not))).toBe(true)
+
+    // 而且**不许**冒出「未安装」那一档的说法（这一屏把状态句都放在形状与悬停里）。
+    expect(tips.some(tip => tip.includes(s.notInstalled))).toBe(false)
   })
 })
