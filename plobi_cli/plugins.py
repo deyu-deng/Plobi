@@ -3483,6 +3483,10 @@ def get_plugin_slot_contributions() -> List[Dict[str, Any]]:
                 "badge",
                 "pipeline",
                 "descriptionKey",
+                # 折进另一段的某一组（12-09：外脑这类「官方插件」不自己占一屏，
+                # 声明 `attachTo: memory` ＋ `group: external` 就长在「外部服务」里）。
+                "attachTo",
+                "group",
                 # 尺寸／圆角意图（宿主那边翻成真值）
                 "size",
                 "radius",

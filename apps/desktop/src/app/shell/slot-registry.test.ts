@@ -291,15 +291,43 @@ describe('插件填进来的东西', () => {
       'plugins'
     ])
     expect(sections.find(section => section.id === 'plugins')?.providedBy).toBe('builtin')
-    // 一段＝一组配置字段（记忆那一段带四组分组）。
+    // 一段＝一组配置字段（记忆那一段带三组分组；外脑 12-09 起是插件，不是第四组）。
     const memory = sections.find(section => section.id === 'memory')
     expect(memory?.keys).toContain('memory.provider')
     expect(memory?.groups?.map(group => group.titleKey)).toEqual([
       'settings.groups.memory.working',
       'settings.groups.memory.longTerm',
-      'settings.groups.memory.mind',
       'settings.groups.memory.external'
     ])
+  })
+
+  it('外脑那块由插件声明挂进「外部服务」，宿主段与导航都不多一格', () => {
+    // 用户 12-09：「外脑降级成一个官方插件。而不是直接写死在代码里的。」「Mind 也是
+    // 外部服务的一个插件而已。」⇒ 插件只说 `attachTo: memory` ＋ `group: external`，
+    // 宿主把它折成那一组里的一张卡。
+    const sections = settingsSectionsFor(withOfficialPlugins())
+    const memory = sections.find(section => section.id === 'memory')
+    const external = memory?.groups?.find(group => group.titleKey === 'settings.groups.memory.external')
+
+    // ① 它不自己占一段：段名单里没有 mind。
+    expect(sections.map(section => section.id)).not.toContain('mind')
+
+    // ② 它长在「外部服务」那一组里，抬头取插件声明的键。
+    expect(external?.blocks?.map(block => block.id)).toEqual(['mind'])
+    expect(external?.blocks?.[0]?.labelKey).toBe('settings.pluginBlocks.mind')
+    expect(external?.blocks?.[0]?.keys).toEqual([
+      'memory.mind_enabled',
+      'memory.mind_write_approval',
+      'memory.mind_write_auto_approve'
+    ])
+
+    // ③ 那一组自己那一个字段还是宿主的 `memory.provider`，没被并进块里。
+    expect(external?.keys).toEqual(['memory.provider'])
+
+    // ④ 那三个字段仍在这一段的字段清单里（渲染器按清单取行），但没有背包成第四组。
+    expect(memory?.keys).toEqual(
+      expect.arrayContaining(['memory.mind_enabled', 'memory.mind_write_approval', 'memory.mind_write_auto_approve'])
+    )
   })
 
   it('浏览器那一段 12-08 起由浏览器插件自己声明，宿主出厂表里不再有它', () => {

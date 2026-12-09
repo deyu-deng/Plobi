@@ -412,9 +412,7 @@ export const zh: Translations = {
 
   settings: {
     seat: {
-      note: '这一屏只回答两件事：谁能接活，以及接过去的活怎么跑。',
-      tabDispatch: '派活',
-      tabDelegation: '委派底盘'
+      note: '这一屏只回答一件事：谁能接活。接过去的活怎么跑，在隔壁「子代理」那一屏。'
     },
     uninstall: {
       guiTitle: '只卸载桌面端',
@@ -692,7 +690,7 @@ export const zh: Translations = {
       chapterPermission: '安全',
       chapterPlugins: '插件',
       pluginMarket: '插件市场',
-      chapterRuntime: '运行环境',
+      chapterRuntime: '高级',
       chapterSound: '声音',
       tabAppearanceEcho: '回声',
       tabAppearanceGuide: '引导',
@@ -720,9 +718,6 @@ export const zh: Translations = {
       tabPermissionFences: '围栏',
       tabPermissionOutput: '输出',
       tabPermissionSecurity: '访问限制',
-      tabRuntimeContainer: '容器',
-      tabRuntimeImage: '镜像',
-      tabRuntimeTerminal: '命令行'
     },
     /**
      * 连接章的「设备」格（12-07 用户：「连接下面加设备，用来配对、统一管理连接的设备」）。
@@ -1082,7 +1077,7 @@ export const zh: Translations = {
     pageIntros: {
       about: '版本、更新与许可信息；这一屏只读。',
       appearance: '配色、字号、快捷键与卡片密度；改完立刻反映到界面上，不用重启。',
-      advanced: '终端后端、输出快照截多长、单轮上限这类不常动的开关。',
+      advanced: '执行后端、智能体运行、读取与输出上限——三屏都是平时不用改的开关。',
       browser: '用哪个引擎开页面、登录态能留多久、弹窗怎么应答。',
       capabilities: '技能、工具集与 MCP 服务：Plobi 多了什么本事，每样本事连到哪儿。',
       chat: '人设、时区、推理要不要展开、图片怎么进来；这几项按新会话生效。',
@@ -1108,16 +1103,22 @@ export const zh: Translations = {
       workspace: '工作区',
       browser: '页面行为',
       safety: '权限策略',
-      delegation: '任务分派',
+      delegation: '子代理',
       memory: '上下文与档案',
       voice: '听写与朗读',
       advanced: '高级'
+    },
+    /**
+     * 插件声明的设置块标题：`settings.pluginBlocks.<插件段 id>`。
+     * 12-09 起外脑降级成「外部服务」里的一条官方插件，块标题由插件声明。
+     */
+    pluginBlocks: {
+      mind: '外脑'
     },
     groups: {
       memory: {
         working: '短期上下文',
         longTerm: '长期档案',
-        mind: '外脑',
         external: '外部服务'
       },
       voice: {
@@ -1125,9 +1126,9 @@ export const zh: Translations = {
         tts: '朗读'
       },
       advanced: {
-        runtime: '终端后端',
-        agent: '并发控制',
-        output: '输出快照'
+        runtime: '执行后端',
+        agent: '智能体运行',
+        output: '读取与输出上限'
       }
     },
     searchPlaceholder: {

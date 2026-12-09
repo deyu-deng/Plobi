@@ -325,13 +325,9 @@ export function SettingsView({ onClose, onConfigSaved, onMainModelChanged }: Set
           ) : activeView === 'sources' ? (
             <SourcesSettings />
           ) : activeView === 'offload' ? (
-            // 协作 › 客席：一屏两段（派活 / 委派底盘），见 `seat-settings.tsx`。
-            <SeatSettings
-              activeGroup={groupView}
-              importInputRef={importInputRef}
-              onConfigSaved={onConfigSaved}
-              onMainModelChanged={onMainModelChanged}
-            />
+            // 协作 › 客席：一屏一段（派活），见 `seat-settings.tsx`。
+            // 委派底盘 12-09 起是隔壁那屏（`config:delegation`，协作 › 子代理）。
+            <SeatSettings />
           ) : activeView === 'plugins' ? (
             <PluginsSettings mode="installed" onOpenView={setActiveView} />
           ) : activeView === 'capabilities' ? (

@@ -424,9 +424,7 @@ export const en: Translations = {
 
   settings: {
     seat: {
-      note: 'This screen answers two things: who may take the work, and how delegated work runs.',
-      tabDispatch: 'Dispatch',
-      tabDelegation: 'Delegation'
+      note: 'This screen answers one thing: who may take the work. How delegated work runs is on the Sub-agents screen next door.'
     },
     uninstall: {
       guiTitle: 'Uninstall Chat GUI only',
@@ -712,7 +710,7 @@ export const en: Translations = {
       chapterPermission: 'Security',
       chapterPlugins: 'Plugins',
       pluginMarket: 'Plugin marketplace',
-      chapterRuntime: 'Runtime',
+      chapterRuntime: 'Advanced',
       chapterSound: 'Sound',
       tabAppearanceEcho: 'Echo',
       tabAppearanceGuide: 'Guide',
@@ -738,9 +736,6 @@ export const en: Translations = {
       tabPermissionFences: 'Fences',
       tabPermissionOutput: 'Output',
       tabPermissionSecurity: 'Access limits',
-      tabRuntimeContainer: 'Container',
-      tabRuntimeImage: 'Image',
-      tabRuntimeTerminal: 'Command line'
     },
     /** The connection chapter's Devices slot (12-07): the line between two machines only —
      *  the token shows once, what is allowed to sync, when it was last seen. How the mirror
@@ -1101,7 +1096,7 @@ export const en: Translations = {
     pageIntros: {
       about: 'Version, updates and licences. This screen is read-only.',
       appearance: 'Colours, text size, hotkeys and card density — changes land on screen right away, no restart.',
-      advanced: 'Terminal backends, output snapshot caps, per-turn limits — the switches you rarely touch.',
+      advanced: 'Execution backends, how the agent runs, and read/output caps — the switches you rarely touch.',
       browser: 'Which engine opens pages, how long a sign-in survives, and how dialogs get answered.',
       capabilities: 'Skills, toolsets and MCP servers: what Plobi can do, and where each of them connects.',
       chat: 'Persona, timezone, whether reasoning is shown, how images come in — applied to new sessions.',
@@ -1126,16 +1121,22 @@ export const en: Translations = {
       workspace: 'Workspace',
       browser: 'Page behavior',
       safety: 'Permission policy',
-      delegation: 'Task routing',
+      delegation: 'Sub-agents',
       memory: 'Context & archive',
       voice: 'Dictation & speech',
       advanced: 'Advanced'
+    },
+    /**
+     * 插件声明的设置块标题：`settings.pluginBlocks.<插件段 id>`。
+     * 12-09 起外脑降级成「外部服务」里的一条官方插件，块标题由插件声明。
+     */
+    pluginBlocks: {
+      mind: 'Exocortex'
     },
     groups: {
       memory: {
         working: 'Short-term context',
         longTerm: 'Long-term archive',
-        mind: 'Exocortex',
         external: 'External services'
       },
       voice: {
@@ -1143,9 +1144,9 @@ export const en: Translations = {
         tts: 'Speech output'
       },
       advanced: {
-        runtime: 'Terminal backends',
-        agent: 'Concurrency',
-        output: 'Output'
+        runtime: 'Execution backends',
+        agent: 'Agent runtime',
+        output: 'Read & output limits'
       }
     },
     searchPlaceholder: {

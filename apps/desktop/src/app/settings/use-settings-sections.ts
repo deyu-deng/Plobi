@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 
-import { settingsSectionsFor } from '@/app/shell/slot-registry'
+import { type SectionGroupBlock, settingsSectionsFor } from '@/app/shell/slot-registry'
 import { useSlotRegistry } from '@/app/shell/slot-registry-context'
 import type { IconComponent } from '@/lib/icons'
 import { SlidersHorizontal } from '@/lib/icons'
@@ -28,7 +28,12 @@ export interface SettingsSection {
   /** 这一段显示应用的哪一页（插件加的那一段走它）。 */
   view?: string
   /** 这一段的分组（宿主的形状契约：这一段怎么分块）。 */
-  groups?: { titleKey: string; keys: string[] }[]
+  groups?: {
+    titleKey: string
+    keys: string[]
+    /** 这一组里「长在宿主组内、由插件声明」的条目（12-09 外脑就是这么进「外部服务」的）。 */
+    blocks?: SectionGroupBlock[]
+  }[]
   /** 这一段排第几（插件供的那一段靠它插进导航的既有次序里）。 */
   order?: number
   /** 这一段是谁供的：`builtin` 是宿主那 14 段，其余值来自插件声明。 */

@@ -52,7 +52,9 @@ export function SettingsPageHeader({
   return (
     <header className="flex flex-col gap-1 px-1 pb-1" data-slot="settings-page-header">
       <div className="flex min-h-6 items-center justify-between gap-2">
-        <h1 className="truncate text-[length:var(--conversation-text-font-size)] font-medium text-foreground">{title}</h1>
+        <h1 className="truncate text-[length:var(--conversation-text-font-size)] font-medium text-foreground">
+          {title}
+        </h1>
         {action ? <div className="shrink-0">{action}</div> : null}
       </div>
       {description ? <p className={cn('text-(--ui-text-tertiary)', caption)}>{description}</p> : null}
@@ -80,7 +82,13 @@ export function ProviderStatusBadge({
   title?: string
 }) {
   const dot =
-    state === 'ok' ? 'bg-primary' : state === 'unusable' ? 'bg-destructive' : state === 'disabled' ? 'bg-muted-foreground' : 'bg-warning'
+    state === 'ok'
+      ? 'bg-primary'
+      : state === 'unusable'
+        ? 'bg-destructive'
+        : state === 'disabled'
+          ? 'bg-muted-foreground'
+          : 'bg-warning'
 
   return (
     <span
@@ -112,13 +120,22 @@ export function SettingsGroup({
   action,
   children,
   description,
-  title
+  title,
+  tone = 'default'
 }: {
   action?: ReactNode
   children: ReactNode
   description?: ReactNode
   /** 不给组名就只剩一张卡（有些屏本来就没有第二个组名可叫）。 */
   title?: ReactNode
+  /**
+   * 调性。`danger` 只给「危险区」这一类整块动作入口用：底色与描边换成破坏色，
+   * **几何仍然是卡面令牌那一份**（圆角 / 发丝边 / 阴影不改），所以危险区卡
+   * 与同屏其余卡是一个尺寸。此前卸载区自己拼了 `rounded-xl border
+   * border-destructive/30 bg-destructive/5`，圆角 12px、无阴影，是全设置页唯一
+   * 一张跟别人不一样大的卡。
+   */
+  tone?: 'default' | 'danger'
 }) {
   const caption = 'text-[length:var(--conversation-caption-font-size)] leading-[var(--dl-leading-row-desc)]'
 
@@ -133,7 +150,14 @@ export function SettingsGroup({
           {action && <div className="shrink-0">{action}</div>}
         </header>
       )}
-      <div className={cn('dl-card px-4', (title || description || action) && 'mt-2')}>
+      <div
+        className={cn(
+          'dl-card px-4',
+          // 卡面令牌定义在 @layer components 里，工具类才翻得动底色与描边（圆角/阴影不动）。
+          tone === 'danger' && 'border-destructive/30 bg-destructive/5',
+          (title || description || action) && 'mt-2'
+        )}
+      >
         {/* 虚线分隔不写在这里：判据落在"行"自己身上（`.dl-card [data-slot=settings-row]` 那条
             CSS），这样通用渲染器、骨架屏、自带 grid 包层的屏都不用为了加分隔线重排缩进。 */}
         <div className="flex flex-col">{children}</div>
@@ -231,7 +255,9 @@ export function ListRow({
           {heading}
           <DisclosureCaret className="mt-1 size-3.5 shrink-0 text-(--ui-text-tertiary)" open={expanded ?? false} />
         </button>
-      ) : heading}
+      ) : (
+        heading
+      )}
       {description && (
         <div className="mt-1 text-[length:var(--conversation-caption-font-size)] leading-[var(--dl-leading-row-desc)] text-(--ui-text-tertiary)">
           {description}

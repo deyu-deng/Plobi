@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import type { ChangeEvent, ReactNode } from 'react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 
 import { Button } from '@/components/ui/button'
@@ -529,6 +529,32 @@ export function ConfigSettings({
     )
   }
 
+  /* 组下面挂着的**插件条目**（12-09：外脑＝「外部服务」里的一个官方插件）。
+     插件能声明自己那几项字段，但宿主仍是画卡的那个人：标题是插件自己声明的名字，
+     一块一张卡，和宿主那些组内卡片同一副样子。 */
+  const renderBlockCards = (
+    fields: [string, ConfigFieldSchema][],
+    blocks: { id: string; title: string; labelKey?: string; keys: string[] }[] | undefined
+  ) =>
+    (blocks ?? []).map(block => {
+      // 取行**从这一段的全部字段里**筛，不能从「宿主这一组那几行」里筛：插件那几项本来
+      // 就不在宿主的 `group.keys` 里（它们在插件声明里），拿组内行去筛只会得到空数组。
+      const picked = fields.filter(([key]) => block.keys.includes(key))
+
+      if (picked.length === 0) {
+        return null
+      }
+
+      // 标题先用插件声明的本地化键，取不到再退回它自己写的英文名。
+      const title = (block.labelKey ? translatePath(t, block.labelKey) : '') || block.title
+
+      return (
+        <SettingsGroup key={block.id} title={title || undefined}>
+          {picked.map(renderFieldRow)}
+        </SettingsGroup>
+      )
+    })
+
   const body = (
     <>
       {/* 这一段是通用渲染器，七八个导航项共用一张壳；抬头也只写这一处：
@@ -542,10 +568,18 @@ export function ConfigSettings({
       {visibleFields.length === 0 ? (
         <EmptyState description={c.emptyDesc} title={c.emptyTitle} />
       ) : activeGroupDecl ? (
-        /* B9 拆过的段（现在是「记忆」那四组）：一组一屏，组名在左栏，卡上不再写一遍。 */
-        <SettingsGroup>
-          {visibleFields.filter(([key]) => activeGroupDecl.keys.includes(key)).map(renderFieldRow)}
-        </SettingsGroup>
+        /* B9 拆过的段（现在是「记忆」那三组）：一组一屏，组名在左栏，卡上不再写一遍；
+           组下面挂着的插件条目另起一张卡（外脑就在「外部服务」这一组里）。 */
+        (() => {
+          const rows = visibleFields.filter(([key]) => activeGroupDecl.keys.includes(key))
+
+          return (
+            <>
+              {rows.length > 0 && <SettingsGroup>{rows.map(renderFieldRow)}</SettingsGroup>}
+              {renderBlockCards(visibleFields, activeGroupDecl.blocks)}
+            </>
+          )
+        })()
       ) : sectionGroups ? (
         /* 带分组的屏（现在只有「记忆与上下文」，见 constants 的 MEMORY_GROUPS）：
            每组一张卡、卡上只有一个组名，不补解释性小字（用户 11-17 15:5x 拍）。 */
@@ -553,16 +587,19 @@ export function ConfigSettings({
           {sectionGroups.map(group => {
             const rows = visibleFields.filter(([key]) => group.keys.includes(key))
 
-            if (rows.length === 0) {
+            if (rows.length === 0 && !group.blocks?.length) {
               return null
             }
 
             const title = translatePath(t, group.titleKey)
 
             return (
-              <SettingsGroup key={group.titleKey} title={title || undefined}>
-                {rows.map(renderFieldRow)}
-              </SettingsGroup>
+              <Fragment key={group.titleKey}>
+                {rows.length > 0 && (
+                  <SettingsGroup title={title || undefined}>{rows.map(renderFieldRow)}</SettingsGroup>
+                )}
+                {renderBlockCards(visibleFields, group.blocks)}
+              </Fragment>
             )
           })}
         </>
@@ -592,7 +629,13 @@ export function ConfigSettings({
     <SettingsContent>
       <SettingsPageHeader
         description={translatePath(t, `settings.pageIntros.${activeSectionId}`) || undefined}
-        title={translatePath(t, `settings.sections.${activeSectionId}`) || activeSectionId}
+        title={
+          // 被 `splitByGroups` 拆开的段，一屏就是一个组 ⇒ 抬头取组名（与左栏那一格同一个词），
+          // 不拿段名盖在三屏上。
+          (activeGroupDecl
+            ? translatePath(t, activeGroupDecl.titleKey)
+            : translatePath(t, `settings.sections.${activeSectionId}`)) || activeSectionId
+        }
       />
       {body}
     </SettingsContent>
