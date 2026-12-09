@@ -16,7 +16,8 @@ import {
 import { clearNotifications, notify, notifyError } from '@/store/notifications'
 import { requestDesktopOnboarding } from '@/store/onboarding'
 import { quoteTextFor } from '@/store/quote'
-import { $busy, $sessionLeaseHolder, setAwaitingResponse, setBusy, setMessages } from '@/store/session'
+import { isSessionBusy } from '@/lib/session-busy'
+import { $sessionLeaseHolder, setAwaitingResponse, setBusy, setMessages } from '@/store/session'
 
 import type { ClientSessionState, LeaseConflict } from '../../../types'
 
@@ -154,8 +155,9 @@ export function useSubmitPrompt(deps: SubmitPromptDeps) {
       // **两处都读**：`busyRef` 由 `$busy` 经一个单独的 effect 同步，会慢一拍；
       // 忙一开始就按 Enter 的那一下正好落在这拍里——只认 ref 就会漏判成「空闲」，
       // 于是这句话真的发出去、把当前这一轮顶掉（用户 12-03：「不是说了会话正忙
-      // 的时候点击 Enter 应该是排队呀，怎么变成发送了」）。`$busy` 是即时值。
-      if (!options?.fromQueue && (busyRef.current || $busy.get()) && getBusyInputMode() === 'queue') {
+      // 的时候点击 Enter 应该是排队呀，怎么变成发送了」）。`isSessionBusy` 同时读
+      // `$busy` 的即时值，别在这里退回裸 `busyRef.current`。
+      if (!options?.fromQueue && isSessionBusy(busyRef) && getBusyInputMode() === 'queue') {
         return 'local'
       }
 

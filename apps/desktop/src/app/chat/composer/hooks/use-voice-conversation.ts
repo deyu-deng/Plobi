@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { useI18n } from '@/i18n'
+import { isSessionBusy } from '@/lib/session-busy'
 import { playSpeechText, stopVoicePlayback } from '@/lib/voice-playback'
 import { notify, notifyError } from '@/store/notifications'
 
@@ -144,7 +145,7 @@ export function useVoiceConversation({
         const result = await handle.stop()
 
         if (!result || (!result.heardSpeech && !forceTranscribe) || !onTranscribeAudio) {
-          if (enabledRef.current && !mutedRef.current && !busyRef.current && statusRef.current !== 'speaking') {
+          if (enabledRef.current && !mutedRef.current && !isSessionBusy(busyRef) && statusRef.current !== 'speaking') {
             pendingStartRef.current = true
           }
 
@@ -173,7 +174,7 @@ export function useVoiceConversation({
         } catch (error) {
           notifyError(error, voiceCopy.transcriptionFailed)
 
-          if (enabledRef.current && !mutedRef.current && !busyRef.current) {
+          if (enabledRef.current && !mutedRef.current && !isSessionBusy(busyRef)) {
             pendingStartRef.current = true
           }
 
@@ -189,7 +190,7 @@ export function useVoiceConversation({
   const startListening = useCallback(async () => {
     pendingStartRef.current = false
 
-    if (!enabledRef.current || mutedRef.current || busyRef.current) {
+    if (!enabledRef.current || mutedRef.current || isSessionBusy(busyRef)) {
       return
     }
 
@@ -294,7 +295,7 @@ export function useVoiceConversation({
         clearTurnTimeout()
         handle.cancel()
         setStatus('idle')
-      } else if (enabledRef.current && !busyRef.current && statusRef.current === 'idle') {
+      } else if (enabledRef.current && !isSessionBusy(busyRef) && statusRef.current === 'idle') {
         pendingStartRef.current = true
       }
 

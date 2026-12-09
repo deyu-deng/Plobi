@@ -5,6 +5,7 @@ import type { NavigateFunction } from 'react-router-dom'
 import { useI18n } from '@/i18n'
 import { preserveLocalAssistantErrors, toChatMessages } from '@/lib/chat-messages'
 import { sessionScopeKey } from '@/lib/session-agent'
+import { isSessionBusy } from '@/lib/session-busy'
 import { setSessionApproval, setSessionYolo } from '@/lib/yolo-session'
 import { deleteSession, getSessionMessages, setSessionArchived } from '@/plobi'
 import { clearQueuedPrompts } from '@/store/composer-queue'
@@ -772,7 +773,7 @@ export function useSessionActions({
         return false
       }
 
-      if (busyRef.current) {
+      if (isSessionBusy(busyRef)) {
         notify({ kind: 'warning', title: copy.sessionBusy, message: copy.branchStopCurrent })
 
         return false

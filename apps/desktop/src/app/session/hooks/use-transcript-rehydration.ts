@@ -1,6 +1,7 @@
 import { type MutableRefObject, useCallback, useRef } from 'react'
 
 import { preserveLocalAssistantErrors, toChatMessages } from '@/lib/chat-messages'
+import { isSessionBusy } from '@/lib/session-busy'
 import { isMessagingSource } from '@/lib/session-source'
 import { latestSessionTodos } from '@/lib/todos'
 import { getSessionMessages, type SessionMessage } from '@/plobi'
@@ -119,7 +120,7 @@ export function useTranscriptRehydration({
     const storedSessionId = selectedStoredSessionIdRef.current
     const runtimeSessionId = activeSessionIdRef.current
 
-    if (!storedSessionId || !runtimeSessionId || busyRef.current) {
+    if (!storedSessionId || !runtimeSessionId || isSessionBusy(busyRef)) {
       return
     }
 
