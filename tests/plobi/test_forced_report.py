@@ -44,6 +44,23 @@ def FR(pkg):
 
 
 @pytest.fixture(autouse=True)
+def _fresh_lane_availability():
+    """每条都从没探过的状态起：可用性有 30 秒缓存，残留会串到隔壁那条用例。"""
+    from plobi.delegation import availability
+
+    availability.forget()
+    yield
+    availability.forget()
+
+
+def _probe_guest(monkeypatch, available: bool) -> None:
+    from plobi.delegation import availability
+
+    monkeypatch.setattr(availability, "_probe", lambda: available)
+    availability.forget()
+
+
+@pytest.fixture(autouse=True)
 def _isolate(monkeypatch, tmp_path):
     monkeypatch.setenv("PLOBI_TICKET_DB", str(tmp_path / "tickets.db"))
     home = tmp_path / "home"
@@ -248,13 +265,36 @@ def test_anthropic_tool_use_blocks_are_counted(FR):
 def test_reminder_fires_for_a_principal_who_did_it_alone(FR, monkeypatch):
     monkeypatch.setattr(FR, "_current_name", lambda sid="": "Stithy")
     monkeypatch.setattr(FR, "_may_dispatch", lambda name: name == "Stithy")
+    _probe_guest(monkeypatch, True)
     history = [
         {"role": "user", "content": "把这些文件归档"},
         _assistant_with("write_file"),
     ]
     text = FR.dispatch_reminder("sess-a", history)
     assert "往盘上写东西" in text
-    assert "virtuoso" in text and "客席" in text, "得指回名手，并说清客席是特例"
+    assert "virtuoso" in text and "客席" in text, "客席接上了就两条腿都点名"
+    assert "external_offload_run" in text
+
+
+def test_reminder_flips_to_a_fact_when_the_guest_lane_is_not_wired(FR, monkeypatch):
+    """客席这一轮接不上 ⇒ 不再指 ``external_offload_run``（指了也派不动），改说事实。
+
+    这是 P1 的要害：提示面念出去的每条腿都必须是**现在伸得出去**的腿；否则模型
+    照着派、派失败，账上仍是客席 0 趟，事后看像是模型不肯派。
+    """
+    monkeypatch.setattr(FR, "_current_name", lambda sid="": "Stithy")
+    monkeypatch.setattr(FR, "_may_dispatch", lambda name: name == "Stithy")
+    _probe_guest(monkeypatch, False)
+    history = [
+        {"role": "user", "content": "把这些文件归档"},
+        _assistant_with("write_file"),
+    ]
+    text = FR.dispatch_reminder("sess-a2", history)
+    assert "往盘上写东西" in text
+    assert "virtuoso" in text, "名手那条腿永远在，必须继续点名"
+    assert "external_offload_run" not in text, "工具都挂不出来，别再指它"
+    assert "没有可驱动的外部 AI 软件" in text
+    assert "派完回一句" in text, "收尾那句是交付口径，不能跟着一起丢"
 
 
 def test_no_reminder_when_it_actually_dispatched(FR, monkeypatch):

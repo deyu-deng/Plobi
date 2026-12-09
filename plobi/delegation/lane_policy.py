@@ -26,12 +26,15 @@ import os
 import sqlite3
 import time
 import uuid
+import logging
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Mapping, Optional
 
 from plobi.delegation.config import lane_weights
 from plobi.delegation.tickets import DB_ENV, DB_FILENAME
+
+logger = logging.getLogger(__name__)
 
 #: 两条腿的固定顺序。差额打平时按这个顺序取前者——顺序本身就是那条「不偏」的
 #: 兜底，不留一个「随机挑」的缺口（随机挑＝这一趟为什么走这条没人答得上来）。
@@ -83,11 +86,14 @@ class LaneAdvice:
     counts: dict[str, int]
     weights: dict[str, int]
     deficits: dict[str, float]
+    #: 本轮被剔除的腿（伸不出去）。空元组=两条都可用，与 12-09 之前的行为一致。
+    unavailable: tuple[str, ...] = ()
 
     def as_dict(self) -> dict:
         return {
             "lane": self.lane, "reason": self.reason, "counts": dict(self.counts),
             "weights": dict(self.weights), "deficits": dict(self.deficits),
+            "unavailable": list(self.unavailable),
         }
 
     def render(self) -> str:
@@ -98,9 +104,13 @@ class LaneAdvice:
             for lane in LANES
         )
         ratio = " / ".join(str(self.weights.get(lane, 0)) for lane in LANES)
-        return (
+        line = (
             f"这一趟先倾向{label}（累计派活 {pairs}，目标比例 {ratio}）。{self.reason}"
         )
+        if self.unavailable:
+            names = "、".join(LANE_LABELS.get(lane, lane) for lane in self.unavailable)
+            line += f"{names}这一轮伸不出去（本机没有可驱动的外部 AI 软件），不推它。"
+        return line
 
 
 class LaneLedger:
@@ -229,25 +239,61 @@ def current_strategy() -> Optional[Callable[[dict, dict, dict], str]]:
 def resolve(
     counts: Optional[Mapping[str, int]] = None,
     weights: Optional[Mapping[str, int]] = None,
+    available: Optional[Mapping[str, bool]] = None,
 ) -> LaneAdvice:
-    """这一趟先推哪条腿。不读盘（``counts`` 传 None 才读账），纯算。"""
+    """这一趟先推哪条腿。不读盘（``counts`` 传 None 才读账），纯算。
+
+    ``available`` 是「哪条腿这一轮伸得出去」；传 ``None`` 就先探一次
+    （:func:`plobi.delegation.availability.probe_lanes`，30 秒内复用结果）。
+    伸不出去的腿**不参与竞选**：一条腿关着还继续推它，模型照着去派也派不动，
+    账上于是永远是「客席 0 趟」，而这件事看着像是模型不肯派。
+    """
     weights = dict(weights if weights is not None else lane_weights())
     counts = dict(counts if counts is not None else LaneLedger().counts())
     gaps = deficits(counts, weights)
 
-    lane = max(LANES, key=lambda item: (gaps.get(item, 0.0), -LANES.index(item)))
+    if available is None:
+        try:
+            from plobi.delegation.availability import probe_lanes
+
+            available = probe_lanes()
+        except Exception as exc:  # noqa: BLE001 - 判不出来就当两条都能走
+            logger.debug("lane policy: availability probe failed: %s", exc)
+            available = None
+    avail = {lane: True for lane in LANES}
+    if available is not None:
+        for lane in LANES:
+            avail[lane] = bool(available.get(lane, True))
+    usable = [lane for lane in LANES if avail[lane]]
+    dropped = tuple(lane for lane in LANES if not avail[lane])
+    if not usable:
+        # 两条都问不出来（探测口径过严，或配置临时坏了）：按老规矩挑，但把话
+        # 说清楚——宁可推一条可能够不着的腿，也不要在这一层把派活整个停掉。
+        usable = list(LANES)
+        dropped = ()
+
+    lane = max(usable, key=lambda item: (gaps.get(item, 0.0), -LANES.index(item)))
     reason = "落后最多的那条先补上；两条腿是平等的，比例可在设置里改。"
-    if all(abs(gap) < 1e-9 for gap in gaps.values()):
+    if all(abs(gaps.get(item, 0.0)) < 1e-9 for item in usable):
         # 零趟（或恰好打平）：说清这是**顺序**兜底，不是"名手优先"悄悄回来了。
         reason = "两条腿的差额都为零，按固定顺序取前者；比例可在设置里改。"
+    if dropped:
+        reason = "另一条腿这一轮伸不出去，只按还伸得出去的那条派（比例不因此改）。"
     strategy = _STRATEGY
     if strategy is not None:
         picked = str(strategy(dict(counts), dict(weights), dict(gaps)) or "").strip().lower()
-        if picked in LANES:
+        if picked in usable:
             lane = picked
             reason = "按已挂载的调度策略挑的腿。"
+        elif picked:
+            logger.debug("lane policy: strategy picked unavailable lane %r", picked)
     return LaneAdvice(
-        lane=lane, reason=reason, counts=counts, weights=weights, deficits=gaps
+        lane=lane,
+        reason=reason,
+        counts=counts,
+        weights=weights,
+        deficits=gaps,
+        unavailable=dropped,
     )
 
 

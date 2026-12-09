@@ -17,13 +17,20 @@ import pytest
 from plobi.delegation import lane_policy
 
 
+#: 两条腿都伸得出去。这一份文件测的是**差额法本身**，所以可用性显式喂进来——
+#: 否则结论会跟着跑测试那台机器装没装外部 CLI 走（12-09 起 resolve 会先探可用性）。
+_BOTH = {"virtuoso": True, "guest": True}
+
+
 # ── 差额法 ────────────────────────────────────────────────────────────────
 
 
 def test_deficit_counts_not_alternation():
     """名手已经领先，这一趟就该推客席——不是"上一趟名手所以轮到客席"。"""
     advice = lane_policy.resolve(
-        counts={"virtuoso": 7, "guest": 1}, weights={"virtuoso": 70, "guest": 30}
+        counts={"virtuoso": 7, "guest": 1},
+        weights={"virtuoso": 70, "guest": 30},
+        available=_BOTH,
     )
     # 共 8 趟：名手应得 5.6（实得 7，超前 1.4），客席应得 2.4（实得 1，落后 1.4）
     assert advice.deficits["virtuoso"] == pytest.approx(-1.4)
@@ -33,7 +40,9 @@ def test_deficit_counts_not_alternation():
 
 def test_deficit_favours_virtuoso_when_guest_overshoots():
     advice = lane_policy.resolve(
-        counts={"virtuoso": 1, "guest": 7}, weights={"virtuoso": 70, "guest": 30}
+        counts={"virtuoso": 1, "guest": 7},
+        weights={"virtuoso": 70, "guest": 30},
+        available=_BOTH,
     )
     assert advice.lane == "virtuoso"
 
@@ -41,7 +50,9 @@ def test_deficit_favours_virtuoso_when_guest_overshoots():
 def test_empty_ledger_is_deterministic_not_random():
     """零趟时两条腿差额都是 0：按 LANES 固定顺序取前者，且说清这是顺序兜底。"""
     advice = lane_policy.resolve(
-        counts={"virtuoso": 0, "guest": 0}, weights={"virtuoso": 70, "guest": 30}
+        counts={"virtuoso": 0, "guest": 0},
+        weights={"virtuoso": 70, "guest": 30},
+        available=_BOTH,
     )
     assert advice.lane == "virtuoso"
     assert "顺序" in advice.reason
@@ -50,7 +61,9 @@ def test_empty_ledger_is_deterministic_not_random():
 def test_render_uses_chinese_labels_and_the_ratio():
     """注入串要说人话：中文腿名 + 次数 + 目标比例，不出现英文键。"""
     line = lane_policy.resolve(
-        counts={"virtuoso": 3, "guest": 3}, weights={"virtuoso": 70, "guest": 30}
+        counts={"virtuoso": 3, "guest": 3},
+        weights={"virtuoso": 70, "guest": 30},
+        available=_BOTH,
     ).render()
     assert "名手" in line and "客席" in line
     assert "70 / 30" in line
@@ -95,7 +108,9 @@ def test_strategy_hook_overrides_the_advice():
     lane_policy.set_lane_strategy(lambda c, w, d: "guest")
     try:
         advice = lane_policy.resolve(
-            counts={"virtuoso": 0, "guest": 0}, weights={"virtuoso": 70, "guest": 30}
+            counts={"virtuoso": 0, "guest": 0},
+            weights={"virtuoso": 70, "guest": 30},
+            available=_BOTH,
         )
         assert advice.lane == "guest"
         assert "策略" in advice.reason
@@ -108,12 +123,130 @@ def test_strategy_hook_cannot_inject_a_bogus_lane():
     lane_policy.set_lane_strategy(lambda c, w, d: "deepseek")
     try:
         advice = lane_policy.resolve(
-            counts={"virtuoso": 7, "guest": 1}, weights={"virtuoso": 70, "guest": 30}
+            counts={"virtuoso": 7, "guest": 1},
+            weights={"virtuoso": 70, "guest": 30},
+            available=_BOTH,
         )
         assert advice.lane == "guest"
         assert "落后最多" in advice.reason
     finally:
         lane_policy.set_lane_strategy(None)
+
+
+def test_strategy_hook_cannot_pick_a_lane_that_is_not_stretched_out():
+    """策略说要客席、可客席这一轮伸不出去 ⇒ 这条建议无效，仍走名手。
+
+    策略插件的裁决权停在「可用腿之内」：它能改偏好，改不了「这条腿现在能不能走」。
+    """
+    lane_policy.set_lane_strategy(lambda c, w, d: "guest")
+    try:
+        advice = lane_policy.resolve(
+            counts={"virtuoso": 7, "guest": 1},
+            weights={"virtuoso": 70, "guest": 30},
+            available={"virtuoso": True, "guest": False},
+        )
+        assert advice.lane == "virtuoso"
+        assert "策略" not in advice.reason
+    finally:
+        lane_policy.set_lane_strategy(None)
+
+
+# ── 可用性（P1：提示面与工具面同频） ────────────────────────────────────────
+
+
+def test_a_lane_that_is_not_stretched_out_never_gets_pushed():
+    """客席落后最多也不推它——推一条够不着的腿，账上只会永远停在 0 趟。"""
+    advice = lane_policy.resolve(
+        counts={"virtuoso": 16, "guest": 0},
+        weights={"virtuoso": 50, "guest": 50},
+        available={"virtuoso": True, "guest": False},
+    )
+    assert advice.lane == "virtuoso"
+    assert advice.unavailable == ("guest",)
+    line = advice.render()
+    assert "伸不出去" in line and "客席" in line
+    # 剔除是「这一轮不推」，不是「这条腿不存在」：比例与次数照旧念出来。
+    assert "50 / 50" in line
+
+
+def test_the_only_stretched_out_lane_is_always_the_answer():
+    """只剩客席伸得出去时，账面怎么落后都该让它走（不因为顺序兜底永远挑名手）。"""
+    advice = lane_policy.resolve(
+        counts={"virtuoso": 3, "guest": 0},
+        weights={"virtuoso": 50, "guest": 50},
+        available={"virtuoso": False, "guest": True},
+    )
+    assert advice.lane == "guest"
+    assert advice.unavailable == ("virtuoso",)
+
+
+def test_both_lanes_unavailable_falls_back_to_the_old_rule():
+    """两条都问不出来：按老规矩挑，且不把它说成「有腿被剔除」。"""
+    advice = lane_policy.resolve(
+        counts={"virtuoso": 0, "guest": 0},
+        weights={"virtuoso": 50, "guest": 50},
+        available={"virtuoso": False, "guest": False},
+    )
+    assert advice.lane == "virtuoso"
+    assert advice.unavailable == ()
+    assert "伸不出去" not in advice.render()
+
+
+def test_resolve_probes_availability_when_not_told(monkeypatch):
+    """不喂 available 时自己去探；探到客席不可用 ⇒ 只推名手。"""
+    from plobi.delegation import availability
+
+    monkeypatch.setattr(availability, "_probe", lambda: False)
+    availability.forget()
+    try:
+        advice = lane_policy.resolve(
+            counts={"virtuoso": 9, "guest": 0}, weights={"virtuoso": 50, "guest": 50}
+        )
+        assert advice.lane == "virtuoso"
+        assert advice.unavailable == ("guest",)
+    finally:
+        monkeypatch.setattr(availability, "_probe", None)
+        availability.forget()
+
+
+def test_probe_failure_keeps_the_lane_usable(monkeypatch):
+    """探测本身炸了不等于这条腿不能走：退回「可用」，别顺手把派活停掉。"""
+    from plobi.delegation import availability
+
+    def _boom() -> bool:
+        raise RuntimeError("probe exploded")
+
+    monkeypatch.setattr(availability, "_probe", _boom)
+    availability.forget()
+    try:
+        assert availability.guest_available(refresh=True) is True
+        assert availability.probe_lanes() == {"virtuoso": True, "guest": True}
+    finally:
+        monkeypatch.setattr(availability, "_probe", None)
+        availability.forget()
+
+
+def test_availability_result_is_cached_between_rounds(monkeypatch):
+    """同一轮里反复问、反复 `which` 没意义：缓存期内只探一次。"""
+    from plobi.delegation import availability
+
+    calls: list[int] = []
+
+    def _probe() -> bool:
+        calls.append(1)
+        return False
+
+    monkeypatch.setattr(availability, "_probe", _probe)
+    availability.forget()
+    try:
+        assert availability.guest_available() is False
+        assert availability.guest_available() is False
+        assert len(calls) == 1
+        assert availability.guest_available(refresh=True) is False
+        assert len(calls) == 2
+    finally:
+        monkeypatch.setattr(availability, "_probe", None)
+        availability.forget()
 
 
 # ── 记账 ──────────────────────────────────────────────────────────────────

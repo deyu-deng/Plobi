@@ -1136,7 +1136,9 @@ def _check_drivable() -> bool:
     from agent import external_offload as channel
 
     # 遍历声明的全家，而不是写死两家：Qoder 已经是一等公民（10-23）。
-    return any(channel.resolve_command(name) for name in channel.EXTERNAL_AGENTS)
+    # 12-09 起走 channel 的同名判据——提示面（plobi.delegation.availability）问的是
+    # 同一件事，两处口径必须是一份，否则「工具挂不出来」和「提示还推客席」会打架。
+    return channel.has_drivable_agent()
 
 
 registry.register(

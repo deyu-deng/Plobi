@@ -159,6 +159,18 @@ _DISPATCH_ADVICE = (
     "派完回一句「已经派下去了，结果回来我接着看」就算是交付。"
 )
 
+#: 客席这一轮伸不出去时的结算提醒：不再指一条够不着的腿，改成一句**事实**。
+#: 12-09 之前这里无条件下发「两条腿之一」，本机一家外部软件都没接上时，模型照着
+#: 去派也派不动，账上永远是客席 0 趟，看着像模型不肯派——实际是这条腿没接上。
+_DISPATCH_ADVICE_NO_GUEST = (
+    "[上一轮结算 · 系统按工具名算好]"
+    "上一轮你自己动手了（{doing}），这一轮没派过活。"
+    "同类活下一次交给名手（delegate_virtuoso：file / browser / software / computer）。"
+    "客席这一侧本机没有可驱动的外部 AI 软件（没装 CLI / 没接上），这一轮不推它，"
+    "别说「该派客席却派了名手」——那不是偏好问题，是那条腿还没接上。"
+    "派完回一句「已经派下去了，结果回来我接着看」就算是交付。"
+)
+
 
 #: 调度倾向那一段的壳。`lane_policy.resolve()` 只算「哪条腿落后、这一趟先推谁」，
 #: 这里负责把它说成一句话——两句分开，策略插件的实现（软倾向）就只影响前一句的
@@ -210,7 +222,16 @@ def dispatch_reminder(session_id: str = "", history: Any = None) -> str:
         )
         if not doing:
             return ""
-        return _DISPATCH_ADVICE.format(doing=doing)
+        # 先问这条腿伸不伸得出去：伸不出去就别指一条够不着的腿（P1，12-09）。
+        try:
+            from plobi.delegation.availability import guest_available
+
+            guest_ok = guest_available()
+        except Exception as exc:  # noqa: BLE001 - 判据坏了退回老文案，别丢整段提醒
+            logger.debug("forced report: guest availability failed: %s", exc)
+            guest_ok = True
+        template = _DISPATCH_ADVICE if guest_ok else _DISPATCH_ADVICE_NO_GUEST
+        return template.format(doing=doing)
     except Exception as exc:  # noqa: BLE001
         logger.debug("forced report: dispatch reminder failed: %s", exc)
         return ""

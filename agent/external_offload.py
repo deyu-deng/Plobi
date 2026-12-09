@@ -502,6 +502,28 @@ def resolve_command(agent: str = AGENT_CODEBUDDY) -> str:
     return ""
 
 
+def drivable_agents() -> tuple[str, ...]:
+    """现在**真能驱动**的那几家（命令行解得出来就算）。按名字排序。
+
+    这是「客席这条腿伸不伸得出去」的判据：一家都解不出来，客席就派不出去，
+    提示面不该再推它（见 ``plobi.delegation.availability``）。
+    单家解析抛异常不影响其余的判定——一家坏不能代表全都没接上。
+    """
+    out: list[str] = []
+    for name in sorted(EXTERNAL_AGENTS):
+        try:
+            if resolve_command(name):
+                out.append(name)
+        except Exception:  # noqa: BLE001 - 一家坏了不该连累整张名单
+            continue
+    return tuple(out)
+
+
+def has_drivable_agent() -> bool:
+    """本机有没有任意一家外部 AI 软件能被驱动。"""
+    return bool(drivable_agents())
+
+
 
 def acp_argv(agent: str) -> tuple[str, ...]:
     """ACP 那一腿**在这台机器上怎么起它**——**只有一份答案**（裁定 94 族）。
