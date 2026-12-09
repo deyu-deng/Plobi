@@ -9,6 +9,7 @@ export const en: Translations = {
     'browser-browser_use': 'Browser Use',
     'browser-browserbase': 'Browserbase',
     'browser-firecrawl': 'Firecrawl Browser',
+    'collections.subscriptions': 'Subscriptions',
     'cron_providers-chronos': 'Cloud Scheduler',
     'dashboard_auth-basic': 'Panel Password Sign-in',
     'dashboard_auth-drain': 'Gateway Shutdown Token',

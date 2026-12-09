@@ -37,6 +37,12 @@ export const PLUGIN_GROUPS = ['builtin', 'integrations', 'providers', 'experimen
 export type PluginGroupId = (typeof PLUGIN_GROUPS)[number]
 
 /**
+ * 散件桶与「没写 order 的集」共用的排序位：`order` 缺省一律排在显式 order 之后，
+ * 又不能和散件桶打平（打平就要靠集名排序，散件桶没名字）。
+ */
+const LOOSE_COLLECTION_ORDER = 1000
+
+/**
  * 这一行归哪一组——**只看 hub 的字段**，五组判据互斥：
  *
  * 实验性优先（判定见 `isExperimentalPluginRow`：**来源**不是官方预置的一律算实验性，
@@ -89,6 +95,69 @@ export function groupPlugins(rows: readonly PluginHubRow[]): Record<PluginGroupI
   return buckets
 }
 
+/** 屏上的一格：一个插件集，或"没归集"的那堆散件（`id: null`）。 */
+export interface PluginCollectionBucket {
+  /** 集的 id；散件桶是 `null`。 */
+  id: string | null
+  /** 集名；散件桶是 `null`（由界面自己出文案）。 */
+  name: string | null
+  description?: string
+  order: number
+  rows: PluginHubRow[]
+}
+
+/**
+ * 把一个组里的插件再按**插件集**切一刀——屏上于是是"组 → 集 → 插件"三层。
+ *
+ * 没声明 `collection` 的散件不进任何集，单独成桶排在所有集之后：散件是多数，
+ * 把它们塞进某个集里就是藏。集内保持组内原顺序；集之间按 `order` 升序、
+ * 同 order 按集名排，保证每次开屏顺序一致。
+ */
+export function collectionBucketsOf(rows: readonly PluginHubRow[]): PluginCollectionBucket[] {
+  const buckets = new Map<string, PluginCollectionBucket>()
+  const loose: PluginHubRow[] = []
+
+  for (const row of rows) {
+    const collection = row.collection
+
+    if (!collection?.id) {
+      loose.push(row)
+      continue
+    }
+
+    const bucket = buckets.get(collection.id)
+
+    if (bucket) {
+      bucket.rows.push(row)
+      continue
+    }
+
+    buckets.set(collection.id, {
+      id: collection.id,
+      name: collection.name || collection.id,
+      description: collection.description,
+      order: typeof collection.order === 'number' ? collection.order : LOOSE_COLLECTION_ORDER,
+      rows: [row]
+    })
+  }
+
+  const ordered = [...buckets.values()].sort(
+    (left, right) =>
+      left.order - right.order || (left.name ?? '').localeCompare(right.name ?? '')
+  )
+
+  if (loose.length > 0) {
+    ordered.push({ id: null, name: null, order: LOOSE_COLLECTION_ORDER, rows: loose })
+  }
+
+  return ordered
+}
+
+/** 这组里有没有人声明插件集——没人声明就别渲染集头那一层。 */
+export function hasCollections(rows: readonly PluginHubRow[]): boolean {
+  return rows.some((row) => Boolean(row.collection?.id))
+}
+
 /** 清单 `display_name` 里写的是 i18n 键时用的前缀（值形如 `pluginNames.plobi-agenda`）。 */
 export const PLUGIN_NAME_KEY_PREFIX = 'pluginNames.'
 
@@ -102,16 +171,28 @@ export type PluginNameLookup = Record<string, string> | undefined
  * 键在的话按当前语言从字典取，取不到（老清单/第三方插件只有中文名，或字典缺这一条）
  * 就退回技术标识 `name`——**绝不把 `pluginNames.xxx` 这种键直接写上屏**。
  */
-export function displayNameOf(row: PluginHubRow, names?: PluginNameLookup): string {
-  const shown = (row.display_name ?? '').trim()
+/**
+ * 清单里写的展示名可以是 i18n 键（`pluginNames.` 前缀）。插件卡与**插件集块**共用这一条
+ * 解析规则：键解得开就用译文，解不开（or 没写）退回 `fallback`。
+ */
+export function localizedLabel(
+  raw: string | null | undefined,
+  names: PluginNameLookup | undefined,
+  fallback: string
+): string {
+  const shown = (raw ?? '').trim()
 
   if (shown.startsWith(PLUGIN_NAME_KEY_PREFIX)) {
     const translated = (names?.[shown.slice(PLUGIN_NAME_KEY_PREFIX.length)] ?? '').trim()
 
-    return translated.length > 0 ? translated : row.name
+    return translated.length > 0 ? translated : fallback
   }
 
-  return shown.length > 0 ? shown : row.name
+  return shown.length > 0 ? shown : fallback
+}
+
+export function displayNameOf(row: PluginHubRow, names?: PluginNameLookup): string {
+  return localizedLabel(row.display_name, names, row.name)
 }
 
 /** 四种状态：开着、被用户关掉（在 `disabled` 集合）、从来没启用过、以及后端报加载失败。 */
