@@ -3193,6 +3193,15 @@ export const en: Translations = {
     queueUnavailableTitle: 'Message not queued',
     queueUnavailableBody: 'The conversation is busy, and this message did not enter the queue.',
     queueUnavailableDetail: 'The text is back in the composer — send it again when the current turn ends.',
+    queueServerLabel: (depth: number, max: number) =>
+      max > 0 ? `${depth} waiting on the server (max ${max})` : `${depth} waiting on the server`,
+    queueServerDetail: 'Already handed to the server; each turn starts as soon as the running one finishes.',
+    queueClearedTitle: 'Queued messages cancelled',
+    queueClearedBody: (count: number) =>
+      `Stopping cancelled ${count} queued ${count === 1 ? 'message' : 'messages'}. ${count === 1 ? 'It' : 'They'} will not send.`,
+    queueRestoredTitle: 'Queued messages restored',
+    queueRestoredBody: (count: number) =>
+      `${count} ${count === 1 ? 'message' : 'messages'} queued before the restart ${count === 1 ? 'is' : 'are'} about to send.`,
     previewUnavailable: 'Preview unavailable',
     previewLabel: label => `Preview ${label}`,
     couldNotPreview: label => `Could not preview ${label}`,
@@ -4156,6 +4165,9 @@ export const en: Translations = {
     branchNeedsChat: 'Start or resume a chat before branching.',
     sessionBusy: 'Session busy',
     branchStopCurrent: 'Stop the current turn before branching this chat.',
+    promptQueueFullTitle: 'Message not queued — the server queue is full',
+    promptQueueFullBody: (max: number) => `The server already holds ${max} waiting turns. This message was not added to that queue.`,
+    promptQueueFullDetail: 'The text is back in the composer — retry once the running turn ends, or stop the current turn to discard the queue.',
     branchNoText: 'This message has no text to branch from.',
     branchTitle: n => `Draft: Branch #${n}`,
     branchFailed: 'Branch failed',

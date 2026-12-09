@@ -575,6 +575,66 @@ describe('usePromptActions submit / queue drain semantics', () => {
     )
   })
 
+  it('treats a full server queue as a failed send (no bubble, and it says why)', async () => {
+    // `_QUEUE_MAX_DEPTH` rejects with `status:"rejected", reason:"queue_full"`.
+    // Any ack used to count as a send: composer cleared, bubble stayed, nothing
+    // ever ran — a silent drop of the kind this whole pass is about.
+    $notifications.set([])
+
+    const seeds: Record<string, unknown>[] = []
+    const requestGateway = vi.fn(async (method: string) => {
+      if (method === 'prompt.submit') {
+        return { max: 10, queue_depth: 10, reason: 'queue_full', status: 'rejected' } as never
+      }
+
+      return {} as never
+    })
+
+    let handle: HarnessHandle | null = null
+    render(
+      <Harness
+        onReady={h => (handle = h)}
+        onSeedState={s => seeds.push(s)}
+        refreshSessions={async () => undefined}
+        requestGateway={requestGateway}
+      />
+    )
+
+    const outcome = await handle!.submitText('one too many')
+
+    // `false` = gateway refused → the composer puts the words back in the box.
+    expect(outcome).toBe(false)
+
+    const toast = $notifications.get().find(item => item.id === 'composer-server-queue-full')
+    expect(toast?.kind).toBe('warning')
+    expect(toast?.message).toContain('10')
+    // The optimistic user bubble is withdrawn, so the transcript does not keep
+    // a message that will never run.
+    expect(seeds.at(-1)?.messages).toEqual([])
+  })
+
+  it('a fromQueue drain pushed back by a full queue stays queued and repeats no toast', async () => {
+    $notifications.set([])
+
+    const requestGateway = vi.fn(async (method: string) => {
+      if (method === 'prompt.submit') {
+        return { max: 10, queue_depth: 10, reason: 'queue_full', status: 'rejected' } as never
+      }
+
+      return {} as never
+    })
+
+    let handle: HarnessHandle | null = null
+    render(
+      <Harness onReady={h => (handle = h)} refreshSessions={async () => undefined} requestGateway={requestGateway} />
+    )
+
+    const outcome = await handle!.submitText('queued message', { fromQueue: true })
+
+    expect(outcome).toBe(false)
+    expect($notifications.get().some(item => item.id === 'composer-server-queue-full')).toBe(false)
+  })
+
   it('rides out a transient "session busy" so the user never sees it (retries, no error bubble)', async () => {
     // A submit racing the settle edge can hit a transient 4009 before the turn
     // has fully wound down. It must be invisible: retried in place until the

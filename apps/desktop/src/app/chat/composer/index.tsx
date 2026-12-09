@@ -16,6 +16,7 @@ import { browseBackward, browseForward, deriveUserHistory, isBrowsingHistory } f
 import { POPOUT_WIDTH_REM } from '@/store/composer-popout'
 import { removeQueuedPrompt } from '@/store/composer-queue'
 import { toggleReview } from '@/store/review'
+import { $promptQueues } from '@/store/prompt-queue'
 import { $gatewayState } from '@/store/session'
 import { $threadScrolledUp } from '@/store/thread-scroll'
 import { $autoSpeakReplies } from '@/store/voice-prefs'
@@ -50,6 +51,7 @@ import { useSessionStatusPresence } from './hooks/use-status-presence'
 import { PermissionPill } from './permission-pill'
 import { agentScopeKey } from './queue-key'
 import { QueuePanel } from './queue-panel'
+import { ServerQueueRow } from './server-queue-row'
 import {
   composerPlainText,
   deleteChipBeforeCaret,
@@ -119,6 +121,11 @@ export function ChatBar() {
   // Coarse edge: re-renders ChatBar only when the stack shows/hides, NOT on
   // every per-item status mutation or other sessions' churn (see the hook).
   const statusPresent = useSessionStatusPresence(statusSessionId)
+
+  // The base's own waiting line (a different queue: the user cannot edit it,
+  // only see it). Keyed by runtime session id, same as the status stack.
+  const promptQueues = useStore($promptQueues)
+  const serverQueueDepth = statusSessionId ? (promptQueues[statusSessionId]?.depth ?? 0) : 0
 
   const composerRef = useRef<HTMLFormElement | null>(null)
   const composerSurfaceRef = useRef<HTMLDivElement | null>(null)
@@ -204,7 +211,12 @@ export function ChatBar() {
     sessionId
   })
 
-  const statusStackVisible = queuedPrompts.length > 0 || statusPresent
+  // Either queue can be empty on its own; the stack only exists when at least
+  // one of them (or any other status) actually has something to show.
+  const hasLocalQueue = activeQueueSessionKey !== null && queuedPrompts.length > 0
+  const hasQueueStatus = hasLocalQueue || serverQueueDepth > 0
+
+  const statusStackVisible = hasQueueStatus || statusPresent
 
   const { stacked } = useComposerMetrics({ composerRef, composerSurfaceRef, editorRef, poppedOut })
   // 有没有东西可发＝**正文里有没有东西**（11-19 起待发清单就是正文：附件也是正文里
@@ -925,19 +937,24 @@ export function ChatBar() {
               accounts for it. Collapses to nothing when every status is empty. */}
           <ComposerStatusStack
             queue={
-              activeQueueSessionKey && queuedPrompts.length > 0 ? (
-                <QueuePanel
-                  busy={busy}
-                  editingId={queueEdit?.entryId ?? null}
-                  entries={queuedPrompts}
-                  onDelete={id => {
-                    if (removeQueuedPrompt(activeQueueSessionKey, id) && queueEdit?.entryId === id) {
-                      exitQueuedEdit('cancel')
-                    }
-                  }}
-                  onEdit={beginQueuedEdit}
-                  onSendNow={id => void sendQueuedNow(id)}
-                />
+              hasQueueStatus ? (
+                <>
+                  {activeQueueSessionKey && queuedPrompts.length > 0 ? (
+                    <QueuePanel
+                      busy={busy}
+                      editingId={queueEdit?.entryId ?? null}
+                      entries={queuedPrompts}
+                      onDelete={id => {
+                        if (removeQueuedPrompt(activeQueueSessionKey, id) && queueEdit?.entryId === id) {
+                          exitQueuedEdit('cancel')
+                        }
+                      }}
+                      onEdit={beginQueuedEdit}
+                      onSendNow={id => void sendQueuedNow(id)}
+                    />
+                  ) : null}
+                  <ServerQueueRow sessionId={statusSessionId} />
+                </>
               ) : null
             }
             sessionId={statusSessionId}

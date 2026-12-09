@@ -316,6 +316,17 @@ export type GatewayEventPayload = {
   // session.title (live auto-title push) — stored session id + generated title
   session_id?: string
   title?: string
+  // session.queue / session.queue_cleared / session.queue_restored — how many
+  // prompts are waiting behind the busy turn, out of what ceiling, and whether
+  // a stop or a restart took them away.
+  depth?: number
+  max?: number
+  cleared?: number
+  restored?: number
+  // session.info carries the queue so a reconnect can seed the depth without
+  // waiting for the next push.
+  queued_prompt_count?: number
+  queued_prompt_max?: number
   // moa.reference / moa.aggregating (Mixture of Agents per-model relay)
   label?: string
   index?: number

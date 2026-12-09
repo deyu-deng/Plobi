@@ -45,6 +45,11 @@ function currentAgentName(): string | null {
 /** `prompt.submit` 的回执：`lease.held` 为真表示本机不再持有该会话的写租约。 */
 interface PromptSubmitAck {
   status?: string
+  /** `rejected` 的理由：目前只有底座排队到顶时的 `queue_full`。 */
+  reason?: string
+  /** 排队上限；`rejected/queue_full` 时一并带回，用来把「满到几条」说清楚。 */
+  max?: number
+  queue_depth?: number
   lease?: Partial<LeaseConflict>
 }
 
@@ -532,6 +537,32 @@ export function useSubmitPrompt(deps: SubmitPromptDeps) {
 
         if (submitErr !== null) {
           throw submitErr
+        }
+
+        // 底座排队满了（`_QUEUE_MAX_DEPTH`）时它明确回 `rejected/queue_full`：
+        // 这句话既没开跑也不在队里。以前这里把任何回执都当成功——输入框清了、
+        // 气泡在、然后什么也不发生，是「排队加上限」之后新长出来的一处静默丢失。
+        // 当成发送失败处理：气泡撤掉、字还给输入框、并且说出来。
+        if (ack?.reason === 'queue_full') {
+          if (options?.fromQueue) {
+            // 本地队列自己再投递时被顶回来：条目还留在本地队列，等这一轮结束
+            // 重试即可，不必把同一句「队列满了」重复提示第二遍。
+            releaseBusy()
+
+            return false
+          }
+
+          dropOptimistic(liveSessionId)
+          releaseBusy()
+          notify({
+            id: 'composer-server-queue-full',
+            kind: 'warning',
+            title: copy.promptQueueFullTitle,
+            message: copy.promptQueueFullBody(ack.max ?? 0),
+            detail: copy.promptQueueFullDetail
+          })
+
+          return false
         }
 
         applyLease(ack)

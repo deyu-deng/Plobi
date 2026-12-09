@@ -2669,6 +2669,12 @@ export interface Translations {
     queueUnavailableTitle: string
     queueUnavailableBody: string
     queueUnavailableDetail: string
+    queueServerLabel: (depth: number, max: number) => string
+    queueServerDetail: string
+    queueClearedTitle: string
+    queueClearedBody: (count: number) => string
+    queueRestoredTitle: string
+    queueRestoredBody: (count: number) => string
     previewUnavailable: string
     previewLabel: (label: string) => string
     couldNotPreview: (label: string) => string
@@ -3554,6 +3560,9 @@ export interface Translations {
     branchNeedsChat: string
     sessionBusy: string
     branchStopCurrent: string
+    promptQueueFullTitle: string
+    promptQueueFullBody: (max: number) => string
+    promptQueueFullDetail: string
     branchNoText: string
     branchTitle: (n: number) => string
     branchFailed: string

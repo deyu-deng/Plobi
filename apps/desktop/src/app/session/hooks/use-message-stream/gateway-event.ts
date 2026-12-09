@@ -22,6 +22,7 @@ import { requestDesktopOnboarding } from '@/store/onboarding'
 import { flashPetActivity, markPetUnread, setPetActivity } from '@/store/pet'
 import { followActiveSessionCwd } from '@/store/projects'
 import { clearAllPrompts, setApprovalRequest, setSecretRequest, setSudoRequest } from '@/store/prompts'
+import { seedPromptQueueFromInfo, setPromptQueue } from '@/store/prompt-queue'
 import {
   $currentCwd,
   setApprovalMode,
@@ -228,6 +229,10 @@ export function useGatewayEventHandler(deps: GatewayEventDeps) {
         }
 
         if (apply) {
+          // The base's waiting line does not replay its events to a client that
+          // was away, so the count rides on session.info — otherwise a reconnect
+          // shows an idle composer while three turns still wait behind it.
+          seedPromptQueueFromInfo(sessionId, payload?.queued_prompt_count, payload?.queued_prompt_max)
           reportInstallMethodWarning(payload?.install_warning)
         }
 
@@ -595,6 +600,43 @@ export function useGatewayEventHandler(deps: GatewayEventDeps) {
           // The gateway's notification poller announces background process
           // completions / watch matches here — re-sync the status stack.
           void refreshBackgroundProcesses(sessionId)
+        }
+      } else if (event.type === 'session.queue') {
+        // Depth of the base's waiting line. `session_id` is always stamped, so a
+        // background chat's queue can be tracked without stealing the view.
+        setPromptQueue(
+          sessionId,
+          typeof payload?.depth === 'number' ? payload.depth : 0,
+          typeof payload?.max === 'number' ? payload.max : 0
+        )
+      } else if (event.type === 'session.queue_cleared') {
+        // A stop throws away everything behind the head. The queued authors only
+        // ever saw "sent", so being told is the difference between a bug report
+        // and a lost message.
+        const cleared = typeof payload?.cleared === 'number' ? payload.cleared : 0
+
+        setPromptQueue(sessionId, 0, 0)
+
+        if (cleared > 0) {
+          notify({
+            id: `queue-cleared:${sessionId || 'active'}`,
+            kind: 'warning',
+            message: translateNow('composer.queueClearedBody', cleared),
+            title: translateNow('composer.queueClearedTitle')
+          })
+        }
+      } else if (event.type === 'session.queue_restored') {
+        // Messages that outlived a restart. They are replayed a few seconds
+        // after attach; without a word they look like the app typing on its own.
+        const restored = typeof payload?.restored === 'number' ? payload.restored : 0
+
+        if (restored > 0) {
+          notify({
+            id: `queue-restored:${sessionId || 'active'}`,
+            kind: 'info',
+            message: translateNow('composer.queueRestoredBody', restored),
+            title: translateNow('composer.queueRestoredTitle')
+          })
         }
       } else if (event.type === 'notification.show') {
         // Out-of-band AgentNotice from the base (AIAgent._emit_notice →
