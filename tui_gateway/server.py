@@ -5673,13 +5673,34 @@ _QUEUE_TTL_SECONDS = 7 * 24 * 3600
 # How many times one entry may be re-queued after a failed dispatch attempt
 # (a raise inside `_run_prompt_submit` before its own try block, say).
 _QUEUE_MAX_ATTEMPTS = 3
-# Grace period before the fallback drain fires. Long enough that the normal
-# path (the turn's tail calling back in) almost always wins, short enough that a
-# lost tail is a blink rather than "my queued message never went".
-_QUEUE_SETTLE_DELAY_S = 3.0
-# Restored-after-restart entries wait longer: the app is still painting its
-# first frame and the user deserves the "restored" notice before text appears.
-_QUEUE_RESTORE_DELAY_S = 8.0
+# Grace period before the fallback drain fires. Short on purpose: the turn's tail
+# (``prompt`` finally → drain) is the primary path and runs within milliseconds of
+# the turn ending, so this timer only has to cover a *lost* tail. The old 3s was
+# paid by every queued message even when the tail worked — the user experienced it
+# as "I sent it and nothing happened for a while". Correctness no longer hangs off
+# this number: while a turn is still running the timer re-checks instead of
+# giving up, for ``_QUEUE_FALLBACK_ATTEMPTS`` × delay = 10s.
+_QUEUE_SETTLE_DELAY_S = 0.5
+# Same for a queue that outlived the process: 8s of silence before the restored
+# text appeared was indistinguishable from a lost queue. By the time this is
+# called the transport is already bound, so the only thing left to wait for is
+# the client painting its first frame.
+_QUEUE_RESTORE_DELAY_S = 0.5
+# How many 0.5s polls the fallback drain makes while the session is still running
+# before it gives up (and says so on stderr). 20 × 0.5s keeps the old single-shot
+# 3s cover window, with interest.
+_QUEUE_FALLBACK_ATTEMPTS = 20
+# Backoff before re-dispatching an entry whose dispatch raised. Not user latency —
+# this path always emits a "retrying" notice first, so the wait is explained.
+_QUEUE_RETRY_DELAY_S = 1.0
+# Live fallback timers by session, for introspection (a stuck loop shows up here).
+_QUEUE_DRAIN_THREADS: dict = {}
+# Generation stamp per session. A new schedule bumps it; every older poll loop
+# notices on its next wake-up and exits. Cheap supersede instead of a live-thread
+# check, which loses the race against a timer re-arming itself from inside its
+# own drain (the retry after a failed dispatch) and against a loop left over from
+# an earlier turn.
+_QUEUE_DRAIN_GEN: dict = {}
 
 
 def _queue_store_path(session: dict) -> Optional[Path]:
@@ -5809,6 +5830,33 @@ def _queue_depth(session: dict) -> int:
     return len(queue) if isinstance(queue, list) else 0
 
 
+def _queue_entry_preview(text: Any) -> str:
+    """One flat line of a queued payload, for the client's queue list."""
+    try:
+        flat = " ".join(str(text if text is not None else "").split())
+    except Exception:  # noqa: BLE001 — a preview must never break the queue
+        return ""
+    return flat[:80]
+
+
+def _queue_entries_snapshot(session: dict) -> list:
+    """The waiting line as the client should show it, in running order.
+
+    ``depth`` alone only says *something* is waiting; the user's actual question is
+    "where is my message". The client cannot answer that itself — entries are
+    appended here — so each row carries the position it will run in (1 = next
+    turn) plus a short preview to recognise it by.
+    """
+    return [
+        {
+            "position": index + 1,
+            "preview": _queue_entry_preview(entry.get("text")),
+            "queued_at": entry.get("queued_at"),
+        }
+        for index, entry in enumerate(_pending_prompts(session))
+    ]
+
+
 def _emit_queue_state(sid: str, session: dict) -> None:
     """Tell the client how deep the base-side queue is, not just "queued".
 
@@ -5820,7 +5868,11 @@ def _emit_queue_state(sid: str, session: dict) -> None:
         _emit(
             "session.queue",
             sid,
-            {"depth": _queue_depth(session), "max": _QUEUE_MAX_DEPTH},
+            {
+                "depth": _queue_depth(session),
+                "entries": _queue_entries_snapshot(session),
+                "max": _QUEUE_MAX_DEPTH,
+            },
         )
     except Exception:  # noqa: BLE001 — a dead transport must not break the queue
         pass
@@ -5906,7 +5958,18 @@ def _handle_busy_submit(rid, sid: str, session: dict, text: Any, transport: Any)
     # the queue is empty.
     _schedule_queued_drain(sid, session, delay=_QUEUE_SETTLE_DELAY_S)
 
-    return _ok(rid, {"queue_depth": depth, "queue_max": _QUEUE_MAX_DEPTH, "status": "queued"})
+    # ``position`` is this message's own slot in the waiting line (it was just
+    # appended, so it is last) — the composer can then say "you are #N" instead of
+    # only "something is queued".
+    return _ok(
+        rid,
+        {
+            "position": depth,
+            "queue_depth": depth,
+            "queue_max": _QUEUE_MAX_DEPTH,
+            "status": "queued",
+        },
+    )
 
 
 def _clear_queued_prompts(sid: str, session: dict) -> int:
@@ -5963,35 +6026,68 @@ def _restore_pending_prompts(sid: str, session: dict) -> None:
 def _schedule_queued_drain(sid: str, session: dict, delay: float = _QUEUE_SETTLE_DELAY_S) -> None:
     """Fallback dispatcher: drain the queue even if no turn tail calls back in.
 
-    The primary path is still the turn's tail (``prompt``'s finally → drain),
+    The primary path is still the turn's tail (``prompt``'s finally -> drain),
     which keeps arrival order and avoids a thread per message. This timer exists
     because that path has a hole: if `_run_prompt_submit` raises in its *sync
     prologue* (before its internal `run()` gets its own try/finally), the tail
     never runs and every remaining entry sits in the queue with `running=False`
     and nobody to restart it. Same hole after a restart, when a persisted queue
     has no live turn at all to end.
+
+    ``delay`` is short (half a second) because a working tail drains in
+    milliseconds and every second spent waiting here is a second the user reads as
+    "my message went nowhere". Covering a *long* turn is the loop's job, not the
+    delay's: while the session is still running we poll again instead of
+    returning, up to ``_QUEUE_FALLBACK_ATTEMPTS`` times.
+
+    A schedule never gets refused. It stamps a new generation on the session and
+    starts its own loop; every older loop sees the mismatch on its next wake-up
+    and exits. Refusing instead (``if a timer is alive: return``) broke the retry
+    path — the retry is scheduled from *inside* the running timer, so the guard
+    matched the caller itself and the new attempt was never armed.
     """
     if not _pending_prompts(session):
-
         return
+
+    generation = _QUEUE_DRAIN_GEN.get(sid, 0) + 1
+    _QUEUE_DRAIN_GEN[sid] = generation
+
+    def _superseded() -> bool:
+        return _QUEUE_DRAIN_GEN.get(sid) != generation
 
     def _fire() -> None:
         try:
-            time.sleep(delay)
-            if not _pending_prompts(session):
-                return
-            with session["history_lock"]:
-                if session.get("running"):
+            for _ in range(_QUEUE_FALLBACK_ATTEMPTS):
+                time.sleep(delay)
+                if _superseded() or not _pending_prompts(session):
                     return
-            _drain_queued_prompt(None, sid, session)
+                with session["history_lock"]:
+                    busy = bool(session.get("running"))
+                if not busy:
+                    _drain_queued_prompt(None, sid, session)
+                    return
+            # Still running after the whole cover window (10s at the default
+            # delay). Not fatal: the turn's tail is the primary drain. Say it once
+            # rather than spinning forever with no trace.
+            print(
+                f"[tui_gateway] queued prompt fallback gave up after "
+                f"{_QUEUE_FALLBACK_ATTEMPTS} polls ({delay}s each): "
+                f"session {sid} still running",
+                file=sys.stderr,
+            )
         except Exception as exc:  # noqa: BLE001 — a timer must never raise
             print(
                 f"[tui_gateway] queued prompt fallback drain failed: "
                 f"{type(exc).__name__}: {exc}",
                 file=sys.stderr,
             )
+        finally:
+            if not _superseded():
+                _QUEUE_DRAIN_THREADS.pop(sid, None)
 
-    threading.Thread(target=_fire, daemon=True, name=f"queue-drain-{sid}").start()
+    thread = threading.Thread(target=_fire, daemon=True, name=f"queue-drain-{sid}")
+    _QUEUE_DRAIN_THREADS[sid] = thread
+    thread.start()
 
 
 def _drain_queued_prompt(rid, sid: str, session: dict) -> bool:
@@ -6063,7 +6159,7 @@ def _drain_queued_prompt(rid, sid: str, session: dict) -> bool:
                     "dropped": True,
                 },
             )
-        _schedule_queued_drain(sid, session, delay=1.0)
+        _schedule_queued_drain(sid, session, delay=_QUEUE_RETRY_DELAY_S)
     else:
         # Normal end: the turn it just started calls back into here when it ends.
         # Arm the timer anyway — if that tail is lost, the next entry still goes.

@@ -356,7 +356,12 @@ def test_clear_queued_prompts_says_how_many_were_cancelled(emitted):
     assert session["queued_prompts"] == []
     methods = [(event[0], event[2]) for event in emitted]
     assert ("session.queue_cleared", {"cleared": 2}) in methods
-    assert ("session.queue", {"depth": 0, "max": server._QUEUE_MAX_DEPTH}) in methods
+    # Every entry carries its slot now, so the cleared snapshot comes with the
+    # empty list rather than just the new depth.
+    assert (
+        "session.queue",
+        {"depth": 0, "entries": [], "max": server._QUEUE_MAX_DEPTH},
+    ) in methods
     error = next(event[2] for event in emitted if event[0] == "error")
     assert "2 queued messages were cancelled" in error["message"]
     assert error["queue_cleared"] == 2
@@ -439,6 +444,71 @@ def test_fallback_drain_fires_when_the_turn_tail_never_does(monkeypatch):
     server._schedule_queued_drain("sid", session, delay=0)
 
     assert fired == ["stranded"]
+
+
+def test_a_failed_dispatch_re_arms_the_timer_it_was_called_from(
+    monkeypatch, emitted, _isolated_queue_store
+):
+    """The retry is armed from *inside* the running timer, so it must not be refused.
+
+    Guarding with "a thread is already alive for this session" matched the caller
+    itself here, and the retry was silently never armed: one poison entry then
+    froze everyone behind it.
+    """
+    sent = []
+    calls = {"n": 0}
+
+    class _Immediate:
+        def __init__(self, target, **kwargs):
+            self._target = target
+
+        def start(self):
+            self._target()
+
+    def _submit(rid, sid, session, text):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise RuntimeError("prologue blew up")
+        sent.append(text)
+
+    monkeypatch.setattr(server.threading, "Thread", _Immediate)
+    monkeypatch.setattr(server.time, "sleep", lambda s: None)
+    monkeypatch.setattr(server, "_run_prompt_submit", _submit)
+    session = _session(queued_prompts=[{"attempts": 0, "text": "poison", "transport": None}])
+
+    server._schedule_queued_drain("sid", session, delay=0)
+
+    assert sent == ["poison"]
+    assert session["queued_prompts"] == []
+
+
+def test_a_new_schedule_supersedes_an_older_poll_loop(monkeypatch, _isolated_queue_store):
+    """One live loop per session: the older one stands down instead of racing."""
+    started = []
+    fired = []
+
+    class _Deferred:
+        def __init__(self, target, **kwargs):
+            self._target = target
+
+        def start(self):
+            started.append(self._target)
+
+    monkeypatch.setattr(server.threading, "Thread", _Deferred)
+    monkeypatch.setattr(server.time, "sleep", lambda s: None)
+    monkeypatch.setattr(
+        server, "_run_prompt_submit", lambda rid, sid, session, text: fired.append(text)
+    )
+    session = _session(queued_prompts=[{"attempts": 0, "text": "later", "transport": None}])
+
+    server._schedule_queued_drain("sid", session, delay=0)
+    server._schedule_queued_drain("sid", session, delay=0)
+
+    started[0]()
+    assert fired == []
+
+    started[1]()
+    assert fired == ["later"]
 
 
 def test_restore_announces_before_it_sends(monkeypatch, emitted, _isolated_queue_store):
