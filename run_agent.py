@@ -62,6 +62,7 @@ from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
 
+from plobi_constants import LEASE_LOST_NOTICE_KEY as plobi_constants_LEASE_LOST_NOTICE_KEY
 from plobi_constants import get_plobi_home
 
 
@@ -341,8 +342,10 @@ _DB_PERSISTED_MARKER = "_db_persisted"
 # Notice key for "another device took this conversation over, so this turn was
 # not persisted" (S2 multi-device lease). Drivers key their copy off it: the TUI
 # latches it on the status bar, the desktop maps it to one toast — a fixed key
-# keeps the two ends from drifting apart.
-LEASE_LOST_NOTICE_KEY = "session.lease_lost"
+# keeps the two ends from drifting apart. Defined in ``plobi_constants`` so the
+# desktop's copy can be generated from the same source; re-exported here because
+# drivers and tests import it from this module.
+LEASE_LOST_NOTICE_KEY = plobi_constants_LEASE_LOST_NOTICE_KEY
 
 
 # Guard so the OpenRouter metadata pre-warm thread is only spawned once per

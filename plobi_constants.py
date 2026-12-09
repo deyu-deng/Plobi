@@ -1319,6 +1319,19 @@ def apply_ipv4_preference(force: bool = False) -> None:
     socket.getaddrinfo = _ipv4_getaddrinfo  # type: ignore[assignment]
 
 
+# ─── Cross-process Notice Keys ───────────────────────────────────────────────
+
+# Keys of ``notification.show`` payloads whose rendering lives on the client.
+# A notice carries free-form ``text`` that is not localised, so the *key* is the
+# contract: the emitter and every client must agree on it byte for byte.
+#
+# Single source of truth: the desktop constant is generated from this block by
+# ``apps/desktop/scripts/gen-gateway-notices.mjs`` (``npm run gen:notices``), and
+# ``tests/test_gateway_notices_single_source.py`` fails if the two drift. Add a
+# key here, re-run the generator, and never hand-edit the generated TS.
+LEASE_LOST_NOTICE_KEY = "session.lease_lost"
+
+
 # ─── Streaming Response Constants ────────────────────────────────────────────
 
 # Response ID for partial stream stubs used during error recovery
