@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react'
+import { type ReactNode, useEffect, useState } from 'react'
 
+import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { useI18n } from '@/i18n'
 import { type IconComponent } from '@/lib/icons'
 import { deleteEnvVar, getEnvVars, probeEnvVar, revealEnvVar, setEnvVar } from '@/plobi'
@@ -54,6 +55,8 @@ export function useEnvCredentials(options: { enabled?: boolean } = {}): UseEnvCr
   // saving/edits because a verdict is only meaningful for a specific value.
   const [testing, setTesting] = useState<string | null>(null)
   const [probeResults, setProbeResults] = useState<Record<string, EnvProbeResult>>({})
+  // 清凭据是**不可逆**的：先挂起，确认框点了「确认」才真删（系统弹窗）。
+  const [pendingClear, setPendingClear] = useState<string | null>(null)
 
   // Best-effort cleanup of a retired localStorage flag (global "Show
   // advanced" toggle) — everything in these views is configuration-level.
@@ -182,10 +185,6 @@ export function useEnvCredentials(options: { enabled?: boolean } = {}): UseEnvCr
   }
 
   async function handleClear(key: string) {
-    if (!window.confirm(toolsets.removeConfirm(key))) {
-      return
-    }
-
     setSaving(key)
 
     try {
@@ -215,7 +214,22 @@ export function useEnvCredentials(options: { enabled?: boolean } = {}): UseEnvCr
     }
   }
 
+  const clearConfirm: ReactNode = (
+    <ConfirmDialog
+      destructive
+      onClose={() => setPendingClear(null)}
+      onConfirm={async () => {
+        if (pendingClear) {
+          await handleClear(pendingClear)
+        }
+      }}
+      open={pendingClear !== null}
+      title={pendingClear ? toolsets.removeConfirm(pendingClear) : ''}
+    />
+  )
+
   return {
+    clearConfirm,
     saveValue,
     vars,
     rowProps: {
@@ -226,7 +240,7 @@ export function useEnvCredentials(options: { enabled?: boolean } = {}): UseEnvCr
       probeResults,
       setEdits,
       onSave: handleSave,
-      onClear: handleClear,
+      onClear: (key: string) => setPendingClear(key),
       onReveal: handleReveal,
       onProbe: handleProbe
     }
@@ -240,6 +254,8 @@ interface CategoryHeadingProps {
 }
 
 interface UseEnvCredentials {
+  /** 清凭据那一下的确认框，调用方把它挂进自己的树里。 */
+  clearConfirm: ReactNode
   rowProps: Omit<EnvRowProps, 'varKey' | 'info'>
   saveValue: (key: string, value: string) => Promise<{ message?: string; ok: boolean }>
   vars: Record<string, EnvVarInfo> | null

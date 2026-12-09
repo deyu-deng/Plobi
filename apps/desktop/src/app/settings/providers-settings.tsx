@@ -10,6 +10,7 @@ import {
   sortProviders
 } from '@/components/onboarding'
 import { Button } from '@/components/ui/button'
+import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { SearchField } from '@/components/ui/search-field'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useI18n } from '@/i18n'
@@ -382,6 +383,8 @@ function SubscriptionsView({ onOpenNetwork }: { onOpenNetwork?: () => void }) {
   // 网关那几家软件各是一行（不再有 `bezel` 聚合行），所以这里按「还有没有任何一家
   // 可选」来判：全熄才熄。「一行都没有」仍是 `null`，不凭空编判决。
   const [hubSelectable, setHubSelectable] = useState<null | boolean>(null)
+  // 关掉一条订阅腿是「Marvis 以后不再走它」，不可逆的操作得先问一句（不走系统弹窗）。
+  const [offPending, setOffPending] = useState<LoginCard | null>(null)
 
   const readHubSelectable = useCallback(() => {
     void getGlobalModelOptions().then(({ providers }) => {
@@ -533,10 +536,10 @@ function SubscriptionsView({ onOpenNetwork }: { onOpenNetwork?: () => void }) {
   // *stop routing through this*. So it flips one flag on the store record, and
   // every read path (picker, landing spot, composer fallback) consults it.
   const handleTurnOff = (card: LoginCard) => {
-    if (!window.confirm(subs.disconnectConfirm(card.name))) {
-      return
-    }
+    setOffPending(card)
+  }
 
+  const confirmTurnOff = (card: LoginCard) => {
     for (const leg of peerLegs(card.id)) {
       markDisconnected(leg)
     }
@@ -705,6 +708,18 @@ function SubscriptionsView({ onOpenNetwork }: { onOpenNetwork?: () => void }) {
 
   return (
     <SettingsContent>
+      <ConfirmDialog
+        destructive
+        dismissOnConfirm
+        onClose={() => setOffPending(null)}
+        onConfirm={async () => {
+          if (offPending) {
+            confirmTurnOff(offPending)
+          }
+        }}
+        open={offPending !== null}
+        title={offPending ? subs.disconnectConfirm(offPending.name) : ''}
+      />
       {/* 一组一张卡（用户 11-02 拍「外壳 + 设置」）：卡内相邻两行之间一条虚线。
           12-07 起屏名与那句说明统一走 `SettingsPageHeader`（同一格与左导航同词）。 */}
       <SettingsPageHeader description={subs.intro} title={t.settings.nav.providerSubscriptions} />
@@ -833,10 +848,12 @@ export function ProvidersSettings({
   // pillar shows the hub's card list and never a key ⇒ it must not drag that
   // read in (it costs the backend a credential probe per provider, and its
   // failure is a toast nobody can act on).
-  const { rowProps, vars } = useEnvCredentials({ enabled: view !== 'desktop' })
+  const { clearConfirm, rowProps, vars } = useEnvCredentials({ enabled: view !== 'desktop' })
   const [oauthProviders, setOauthProviders] = useState<OAuthProvider[]>([])
   const [openProvider, setOpenProvider] = useState<null | string>(null)
   const [disconnecting, setDisconnecting] = useState<null | string>(null)
+  // 移除一个供应商两条路（跑官方命令 / 直接断 API），两条都先挂起再确认。
+  const [removal, setRemoval] = useState<null | { mode: 'api' | 'terminal'; provider: OAuthProvider }>(null)
   // Free-text filter for the API-keys view (provider name / env-var key / desc).
   const [keyQuery, setKeyQuery] = useState('')
   // The onboarding overlay owns the OAuth flow. Watch its `manual` flag so we
@@ -877,6 +894,15 @@ export function ProvidersSettings({
   // Instead we run the documented removal command in the embedded terminal so
   // the user sees exactly what executes, then return them to chat to watch it.
   function handleTerminalDisconnect(provider: OAuthProvider) {
+    if (!provider.disconnect_command) {
+      return
+    }
+
+    setRemoval({ mode: 'terminal', provider })
+  }
+
+  // 确认之后才真跑那条官方命令（命令与之前一模一样，只是先问一句）。
+  function runTerminalDisconnect(provider: OAuthProvider) {
     const command = provider.disconnect_command
 
     if (!command) {
@@ -884,10 +910,6 @@ export function ProvidersSettings({
     }
 
     const name = providerTitle(provider)
-
-    if (!window.confirm(t.settings.providers.removeTerminalConfirm(name, command))) {
-      return
-    }
 
     // Leave the settings overlay so the terminal pane (chat-only) is visible.
     onClose()
@@ -899,12 +921,12 @@ export function ProvidersSettings({
     })
   }
 
-  async function handleDisconnect(provider: OAuthProvider) {
-    const name = providerTitle(provider)
+  function handleDisconnect(provider: OAuthProvider) {
+    setRemoval({ mode: 'api', provider })
+  }
 
-    if (!window.confirm(t.settings.providers.removeConfirm(name))) {
-      return
-    }
+  async function runDisconnect(provider: OAuthProvider) {
+    const name = providerTitle(provider)
 
     setDisconnecting(provider.id)
 
@@ -1014,6 +1036,34 @@ export function ProvidersSettings({
 
   return (
     <SettingsContent>
+      {clearConfirm}
+      <ConfirmDialog
+        destructive
+        dismissOnConfirm
+        onClose={() => setRemoval(null)}
+        onConfirm={async () => {
+          if (!removal) {
+            return
+          }
+
+          if (removal.mode === 'terminal') {
+            runTerminalDisconnect(removal.provider)
+          } else {
+            await runDisconnect(removal.provider)
+          }
+        }}
+        open={removal !== null}
+        title={
+          removal === null
+            ? ''
+            : removal.mode === 'terminal'
+              ? t.settings.providers.removeTerminalConfirm(
+                  providerTitle(removal.provider),
+                  removal.provider.disconnect_command ?? ''
+                )
+              : t.settings.providers.removeConfirm(providerTitle(removal.provider))
+        }
+      />
       <SettingsPageHeader
         description={t.settings.pageIntros.providers}
         title={t.settings.nav.providerAccounts}

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 
 import { Button } from '@/components/ui/button'
+import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { Tip } from '@/components/ui/tooltip'
 import { useI18n } from '@/i18n'
 import { sessionTitle } from '@/lib/chat-runtime'
@@ -48,6 +49,8 @@ export function SessionsSettings() {
   const [sessions, setLocalSessions] = useState<SessionInfo[]>([])
   const [loading, setLoading] = useState(true)
   const [busyId, setBusyId] = useState<string | null>(null)
+  // 删会话是不可逆的：先挂起来问一句（系统弹窗跟这个壳不搭）。
+  const [pendingRemoval, setPendingRemoval] = useState<null | SessionInfo>(null)
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -88,12 +91,12 @@ export function SessionsSettings() {
     [s]
   )
 
-  const remove = useCallback(
-    async (session: SessionInfo) => {
-      if (!window.confirm(s.deleteConfirm(sessionTitle(session)))) {
-        return
-      }
+  const remove = useCallback(async (session: SessionInfo) => {
+    setPendingRemoval(session)
+  }, [])
 
+  const removeNow = useCallback(
+    async (session: SessionInfo) => {
       setBusyId(session.id)
 
       try {
@@ -121,6 +124,17 @@ export function SessionsSettings() {
 
   return (
     <SettingsContent>
+      <ConfirmDialog
+        destructive
+        onClose={() => setPendingRemoval(null)}
+        onConfirm={async () => {
+          if (pendingRemoval) {
+            await removeNow(pendingRemoval)
+          }
+        }}
+        open={pendingRemoval !== null}
+        title={pendingRemoval ? s.deleteConfirm(sessionTitle(pendingRemoval)) : ''}
+      />
       {/* 12-07：屏名与那句「归档意味着什么」搬到统一抬头，卡上只留条数徽标。 */}
       <SettingsPageHeader description={s.archivedIntro} title={t.settings.nav.archivedChats} />
       <DefaultProjectDirSetting />
