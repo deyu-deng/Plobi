@@ -206,3 +206,255 @@ def test_drain_releases_running_on_dispatch_failure(monkeypatch):
     assert server._drain_queued_prompt("r1", "sid", session) is True
     # Failure must not leave the session wedged as running.
     assert session["running"] is False
+
+
+# ── queue cap, persistence, clearing, fallback dispatch ────────────────────
+#
+# Everything below also pins the harness around the queue's *edges*: what happens
+# when it is full, when the process dies with messages still in it, when a stop
+# empties it, and when a dispatch blows up in the sync prologue so the turn's
+# tail never runs.
+
+import json  # noqa: E402
+
+import pytest  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def _isolated_queue_store(monkeypatch, tmp_path):
+    """Keep persisted queues out of the developer's real ~/.plobi."""
+    monkeypatch.setattr(
+        server, "_queue_store_path", lambda session: tmp_path / "queue.json"
+    )
+    return tmp_path / "queue.json"
+
+
+@pytest.fixture
+def emitted(monkeypatch):
+    """Collect emitted events instead of pushing them at a transport."""
+    events = []
+    monkeypatch.setattr(server, "_emit", lambda *a, **k: events.append(a))
+    return events
+
+
+def test_enqueue_refuses_past_the_cap():
+    session = _session()
+    for i in range(server._QUEUE_MAX_DEPTH):
+        assert server._enqueue_prompt(session, f"m{i}", "ws-1") is True
+    assert server._enqueue_prompt(session, "one-too-many", "ws-1") is False
+    # Refused, not silently dropped: the queue is untouched.
+    assert len(session["queued_prompts"]) == server._QUEUE_MAX_DEPTH
+    assert session["queued_prompts"][-1]["text"] == f"m{server._QUEUE_MAX_DEPTH - 1}"
+
+
+def test_busy_submit_reports_queue_full_instead_of_stacking_payloads(monkeypatch):
+    monkeypatch.setattr(server, "_load_busy_input_mode", lambda: "queue")
+    session = _session(agent=types.SimpleNamespace(interrupt=lambda *a, **k: None))
+    for i in range(server._QUEUE_MAX_DEPTH):
+        server._handle_busy_submit("r", "sid", session, f"m{i}", "ws-1")
+
+    resp = server._handle_busy_submit("r", "sid", session, {"text": "", "images": ["b"]}, "ws-1")
+
+    assert resp["result"]["status"] == "rejected"
+    assert resp["result"]["reason"] == "queue_full"
+    assert resp["result"]["max"] == server._QUEUE_MAX_DEPTH
+    # The rejected payload is nowhere in the queue — the client hands it back.
+    assert len(session["queued_prompts"]) == server._QUEUE_MAX_DEPTH
+
+
+def test_busy_submit_reports_depth_so_the_client_can_show_position(monkeypatch):
+    monkeypatch.setattr(server, "_load_busy_input_mode", lambda: "queue")
+    session = _session(agent=types.SimpleNamespace(interrupt=lambda *a, **k: None))
+
+    first = server._handle_busy_submit("r", "sid", session, "one", "ws-1")["result"]
+    second = server._handle_busy_submit("r", "sid", session, "two", "ws-1")["result"]
+
+    assert (first["queue_depth"], second["queue_depth"]) == (1, 2)
+    assert second["queue_max"] == server._QUEUE_MAX_DEPTH
+
+
+def test_persist_then_restore_brings_the_queue_back(_isolated_queue_store):
+    session = _session()
+    server._enqueue_prompt(session, "survive", "ws-1")
+    server._enqueue_prompt(session, "me", "ws-2")
+    assert _isolated_queue_store.exists()
+
+    revived = _session()  # fresh process: nothing in memory
+    assert [entry["text"] for entry in server._pending_prompts(revived)] == [
+        "survive",
+        "me",
+    ]
+    # Transport is process-local and must not be resurrected.
+    assert all(entry["transport"] is None for entry in revived["queued_prompts"])
+    assert all(entry["attempts"] == 0 for entry in revived["queued_prompts"])
+
+
+def test_persist_deletes_the_file_once_the_queue_is_empty(_isolated_queue_store):
+    session = _session()
+    server._enqueue_prompt(session, "only", "ws-1")
+    assert _isolated_queue_store.exists()
+
+    session["queued_prompts"].clear()
+    server._persist_pending_prompts(session)
+
+    assert not _isolated_queue_store.exists()
+
+
+def test_restore_drops_entries_past_their_ttl(_isolated_queue_store):
+    _isolated_queue_store.parent.mkdir(parents=True, exist_ok=True)
+    _isolated_queue_store.write_text(
+        json.dumps(
+            {
+                "version": server._QUEUE_FILE_VERSION,
+                "entries": [
+                    {"queued_at": 1.0, "text": "ancient"},
+                    {"queued_at": 2.0, "text": "also ancient"},
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    assert server._pending_prompts(_session()) == []
+
+
+def test_restore_drops_nothing_within_ttl(_isolated_queue_store):
+    _isolated_queue_store.parent.mkdir(parents=True, exist_ok=True)
+    import time as _time
+
+    _isolated_queue_store.write_text(
+        json.dumps(
+            {
+                "version": server._QUEUE_FILE_VERSION,
+                "entries": [{"queued_at": _time.time(), "text": "recent"}],
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    assert [entry["text"] for entry in server._pending_prompts(_session())] == ["recent"]
+
+
+def test_corrupt_queue_file_does_not_brick_the_session(_isolated_queue_store):
+    _isolated_queue_store.parent.mkdir(parents=True, exist_ok=True)
+    _isolated_queue_store.write_text("{not json", encoding="utf-8")
+
+    session = _session()
+    assert server._pending_prompts(session) == []
+    assert server._enqueue_prompt(session, "still works", "ws-1") is True
+
+
+def test_clear_queued_prompts_says_how_many_were_cancelled(emitted):
+    session = _session(
+        queued_prompts=[
+            {"text": "a", "transport": None},
+            {"text": "b", "transport": None},
+        ]
+    )
+
+    assert server._clear_queued_prompts("sid", session) == 2
+    assert session["queued_prompts"] == []
+    methods = [(event[0], event[2]) for event in emitted]
+    assert ("session.queue_cleared", {"cleared": 2}) in methods
+    assert ("session.queue", {"depth": 0, "max": server._QUEUE_MAX_DEPTH}) in methods
+    error = next(event[2] for event in emitted if event[0] == "error")
+    assert "2 queued messages were cancelled" in error["message"]
+    assert error["queue_cleared"] == 2
+
+
+def test_clear_queued_prompts_stays_quiet_when_nothing_waits(emitted):
+    session = _session()
+    assert server._clear_queued_prompts("sid", session) == 0
+    assert emitted == []
+
+
+def test_failed_dispatch_requeues_the_entry_with_an_attempt(monkeypatch, emitted):
+    def _boom(*a, **k):
+        raise RuntimeError("prologue blew up")
+
+    monkeypatch.setattr(server, "_run_prompt_submit", _boom)
+    monkeypatch.setattr(server, "_schedule_queued_drain", lambda *a, **k: None)
+    session = _session(queued_prompts=[{"attempts": 0, "text": "go", "transport": None}])
+
+    server._drain_queued_prompt("r1", "sid", session)
+
+    # Back at the head, one attempt spent, session free for the retry.
+    assert [entry["text"] for entry in session["queued_prompts"]] == ["go"]
+    assert session["queued_prompts"][0]["attempts"] == 1
+    assert session["running"] is False
+    error = next(event[2] for event in emitted if event[0] == "error")
+    assert error["retryable"] is True
+
+
+def test_entry_is_dropped_loudly_after_max_attempts(monkeypatch, emitted):
+    def _boom(*a, **k):
+        raise RuntimeError("prologue blew up")
+
+    monkeypatch.setattr(server, "_run_prompt_submit", _boom)
+    monkeypatch.setattr(server, "_schedule_queued_drain", lambda *a, **k: None)
+    session = _session(
+        queued_prompts=[
+            {"attempts": server._QUEUE_MAX_ATTEMPTS - 1, "text": "poison", "transport": None}
+        ]
+    )
+
+    server._drain_queued_prompt("r1", "sid", session)
+
+    assert session["queued_prompts"] == []
+    assert session["running"] is False
+    error = next(event[2] for event in emitted if event[0] == "error")
+    assert error["dropped"] is True
+    assert "dropped" in error["message"]
+
+
+def test_fallback_drain_does_not_start_a_thread_for_an_empty_queue(monkeypatch):
+    started = []
+    monkeypatch.setattr(
+        server.threading, "Thread", lambda *a, **k: started.append(k) or types.SimpleNamespace(start=lambda: None)
+    )
+
+    server._schedule_queued_drain("sid", _session())
+
+    assert started == []
+
+
+def test_fallback_drain_fires_when_the_turn_tail_never_does(monkeypatch):
+    """The turn tail is the normal path; when it is lost the timer must send."""
+    fired = []
+
+    class _Immediate:
+        def __init__(self, target, **kwargs):
+            self._target = target
+
+        def start(self):
+            self._target()
+
+    monkeypatch.setattr(server.threading, "Thread", _Immediate)
+    monkeypatch.setattr(server.time, "sleep", lambda s: None)
+    monkeypatch.setattr(
+        server, "_run_prompt_submit", lambda rid, sid, session, text: fired.append(text)
+    )
+    session = _session(queued_prompts=[{"attempts": 0, "text": "stranded", "transport": None}])
+
+    server._schedule_queued_drain("sid", session, delay=0)
+
+    assert fired == ["stranded"]
+
+
+def test_restore_announces_before_it_sends(monkeypatch, emitted, _isolated_queue_store):
+    scheduled = []
+    monkeypatch.setattr(
+        server, "_schedule_queued_drain", lambda sid, session, **k: scheduled.append(k)
+    )
+    server._enqueue_prompt(_session(), "from before the crash", "ws-1")
+
+    session = _session()
+    server._restore_pending_prompts("sid", session)
+
+    assert ("session.queue_restored", {"restored": 1}) in [(e[0], e[2]) for e in emitted]
+    assert scheduled == [{"delay": server._QUEUE_RESTORE_DELAY_S}]
+
+
+def test_restore_is_silent_for_a_session_with_no_queue(emitted, _isolated_queue_store):
+    server._restore_pending_prompts("sid", _session())
+    assert emitted == []
