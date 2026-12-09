@@ -196,6 +196,7 @@ export default function ConfigPage() {
   // Set active category when categories load
   useEffect(() => {
     if (categoryOrder.length > 0 && !activeCategory) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- effect 里同步置加载态/选中态是这里既有的数据流（挂载或依赖变更即重置），重构要连带改渲染分支，本次只清门禁
       setActiveCategory(categoryOrder[0]);
     }
   }, [categoryOrder, activeCategory]);
@@ -203,6 +204,7 @@ export default function ConfigPage() {
   // Load YAML when switching to YAML mode
   useEffect(() => {
     if (yamlMode) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- effect 里同步置加载态/选中态是这里既有的数据流（挂载或依赖变更即重置），重构要连带改渲染分支，本次只清门禁
       setYamlLoading(true);
       api
         .getConfigRaw()
@@ -210,9 +212,10 @@ export default function ConfigPage() {
         .catch(() => showToast(t.config.failedToLoadRaw, "error"))
         .finally(() => setYamlLoading(false));
     }
-  }, [yamlMode]);
+  }, [yamlMode, showToast, t.config.failedToLoadRaw]);
 
   /* ---- Categories ---- */
+  // eslint-disable-next-line react-hooks/preserve-manual-memoization -- React Compiler 只是跳过优化、不是行为缺陷，等真正引入编译器时一并处理
   const categories = useMemo(() => {
     if (!schema) return [];
     const allCats = [

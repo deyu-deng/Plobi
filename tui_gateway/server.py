@@ -3863,6 +3863,10 @@ def _session_info(agent, session: dict | None = None) -> dict:
         "branch": _git_branch_for_cwd(cwd),
         "personality": str(personality or ""),
         "running": bool((session or {}).get("running")),
+        # 排队深度：客户端重连/切换回来后要能立刻画出"还排着几条"，不能只
+        # 在收到 session.queue 事件的那一刻才知情（断线期间的事件收不到）。
+        "queued_prompt_count": _queue_depth(session) if session is not None else 0,
+        "queued_prompt_max": _QUEUE_MAX_DEPTH,
         "title": _session_live_title(session or {}, session_key) if session_key else "",
         "desktop_contract": DESKTOP_BACKEND_CONTRACT,
         "version": "",
@@ -5225,6 +5229,9 @@ def _init_session(
             except Exception:
                 logger.debug("failed to persist resumed session cwd", exc_info=True)
     _register_session_cwd(_sessions[sid])
+    # Same restart recovery as session.create: a resumed session may own queued
+    # messages from before the process died.
+    _restore_pending_prompts(sid, _sessions[sid])
     try:
         _attach_worker(
             sid,
@@ -5651,24 +5658,252 @@ def _clear_inflight_turn(session: dict) -> None:
     session["inflight_turn"] = None
 
 
-def _enqueue_prompt(session: dict, text: Any, transport: Any) -> None:
-    """Stash a message to run as the very next turn once the live one ends.
+# How many messages may wait behind a live turn before arrivals are refused.
+# The queue is what a *multimodal* send lands in, so an unbounded one is a slow
+# memory leak with a turn's worth of base64 per entry — and the client was told
+# "queued" for every one of them. Over the cap the submit is refused outright
+# (`reason: queue_full`) so the caller can hand the message back to the user.
+_QUEUE_MAX_DEPTH = 10
+# Queued messages are persisted per session so a gateway restart doesn't eat
+# them: the client was told they were queued, and "the app was restarted" is not
+# something the user can see as the reason their words vanished.
+_QUEUE_FILE_VERSION = 1
+# Restored entries older than this are dropped instead of firing days later.
+_QUEUE_TTL_SECONDS = 7 * 24 * 3600
+# How many times one entry may be re-queued after a failed dispatch attempt
+# (a raise inside `_run_prompt_submit` before its own try block, say).
+_QUEUE_MAX_ATTEMPTS = 3
+# Grace period before the fallback drain fires. Short on purpose: the turn's tail
+# (``prompt`` finally → drain) is the primary path and runs within milliseconds of
+# the turn ending, so this timer only has to cover a *lost* tail. The old 3s was
+# paid by every queued message even when the tail worked — the user experienced it
+# as "I sent it and nothing happened for a while". Correctness no longer hangs off
+# this number: while a turn is still running the timer re-checks instead of
+# giving up, for ``_QUEUE_FALLBACK_ATTEMPTS`` × delay = 10s.
+_QUEUE_SETTLE_DELAY_S = 0.5
+# Same for a queue that outlived the process: 8s of silence before the restored
+# text appeared was indistinguishable from a lost queue. By the time this is
+# called the transport is already bound, so the only thing left to wait for is
+# the client painting its first frame.
+_QUEUE_RESTORE_DELAY_S = 0.5
+# How many 0.5s polls the fallback drain makes while the session is still running
+# before it gives up (and says so on stderr). 20 × 0.5s keeps the old single-shot
+# 3s cover window, with interest.
+_QUEUE_FALLBACK_ATTEMPTS = 20
+# Backoff before re-dispatching an entry whose dispatch raised. Not user latency —
+# this path always emits a "retrying" notice first, so the wait is explained.
+_QUEUE_RETRY_DELAY_S = 1.0
+# Live fallback timers by session, for introspection (a stuck loop shows up here).
+_QUEUE_DRAIN_THREADS: dict = {}
+# Generation stamp per session. A new schedule bumps it; every older poll loop
+# notices on its next wake-up and exits. Cheap supersede instead of a live-thread
+# check, which loses the race against a timer re-arming itself from inside its
+# own drain (the retry after a failed dispatch) and against a loop left over from
+# an earlier turn.
+_QUEUE_DRAIN_GEN: dict = {}
 
-    Used when a prompt arrives mid-turn (see ``_handle_busy_submit``). A single
-    slot is kept; a second arrival is merged (lossless, mirroring the
-    consecutive-user merge in ``repair_message_sequence``) so nothing the user
-    typed is dropped. ``transport`` is pinned so the drained turn streams back to
-    the client that sent it even if the session transport is rebound meanwhile.
+
+def _queue_store_path(session: dict) -> Optional[Path]:
+    """Where this session's pending queue lives, or None when it has no key.
+
+    Keyed by `session_key` (the stable stored-session id the desktop resumes
+    with), inside the profile home so a remote profile's queue doesn't leak into
+    the launch profile's directory.
     """
-    existing = session.get("queued_prompt")
-    if (
-        existing
-        and isinstance(existing.get("text"), str)
-        and isinstance(text, str)
-    ):
-        prev = existing["text"]
-        text = f"{prev}\n\n{text}" if prev and text else (prev or text)
-    session["queued_prompt"] = {"text": text, "transport": transport}
+    key = str(session.get("session_key") or "").strip()
+    if not key:
+        return None
+    safe = "".join(c if (c.isalnum() or c in "._-") else "_" for c in key).strip("._")
+    if not safe:
+        return None
+    home = session.get("profile_home")
+    base = Path(str(home)) if home else get_plobi_home()
+    return base / "gateway-queue" / f"{safe[:96]}.json"
+
+
+def _persist_pending_prompts(session: dict) -> None:
+    """Mirror the in-memory queue to disk (atomic write; empty ⇒ delete).
+
+    Only `text` travels: `transport` is a live connection handle in this
+    process, meaningless after a restart. Restored entries fall back to the
+    session's current transport, which is exactly what a reconnected client is.
+    """
+    path = _queue_store_path(session)
+    if path is None:
+        return
+    queue = session.get("queued_prompts")
+    entries: list = []
+    if isinstance(queue, list):
+        for item in queue:
+            if not isinstance(item, dict):
+                continue
+            entries.append(
+                {
+                    "queued_at": float(item.get("queued_at") or time.time()),
+                    "text": item.get("text"),
+                }
+            )
+    try:
+        if not entries:
+            if path.exists():
+                path.unlink()
+
+            return
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_name(f"{path.name}.tmp")
+        tmp.write_text(
+            json.dumps(
+                {"entries": entries, "version": _QUEUE_FILE_VERSION},
+                default=str,
+                ensure_ascii=False,
+            ),
+            encoding="utf-8",
+        )
+        os.replace(tmp, path)
+    except Exception as exc:  # noqa: BLE001 — persistence is best-effort
+        print(
+            f"[tui_gateway] pending queue persist failed: {type(exc).__name__}: {exc}",
+            file=sys.stderr,
+        )
+
+
+def _load_pending_prompts(session: dict) -> list:
+    """Read back a persisted queue (empty when absent/unreadable/expired)."""
+    path = _queue_store_path(session)
+    if path is None or not path.exists():
+        return []
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except Exception as exc:  # noqa: BLE001 — a corrupt file must not brick a session
+        print(
+            f"[tui_gateway] pending queue restore failed: {type(exc).__name__}: {exc}",
+            file=sys.stderr,
+        )
+
+        return []
+    if not isinstance(raw, dict):
+        return []
+    now = time.time()
+    restored: list = []
+    for item in raw.get("entries") or []:
+        if not isinstance(item, dict):
+            continue
+        try:
+            queued_at = float(item.get("queued_at") or 0)
+        except (TypeError, ValueError):
+            queued_at = 0.0
+        if not queued_at or now - queued_at > _QUEUE_TTL_SECONDS:
+            continue
+        restored.append(
+            {
+                "attempts": 0,
+                "queued_at": queued_at,
+                "text": item.get("text"),
+                "transport": None,
+            }
+        )
+    return restored
+
+
+def _pending_prompts(session: dict) -> list:
+    """The prompts waiting for the live turn to end, oldest first.
+
+    A queue, not the single slot this used to be. That slot merged two arrivals
+    only when both were plain ``str`` and *overwrote* in every other case — a
+    second message carrying images wiped the pending one, and any message
+    arriving after a multimodal payload was queued replaced it outright. Both
+    kinds of loss were silent: the client had already been told ``queued``.
+
+    Lazily seeded from disk on first touch, so a queue that outlived the process
+    comes back without every caller having to remember to load it.
+    """
+    queue = session.get("queued_prompts")
+    if not isinstance(queue, list):
+        queue = _load_pending_prompts(session)
+        session["queued_prompts"] = queue
+    return queue
+
+
+def _queue_depth(session: dict) -> int:
+    queue = session.get("queued_prompts")
+
+    return len(queue) if isinstance(queue, list) else 0
+
+
+def _queue_entry_preview(text: Any) -> str:
+    """One flat line of a queued payload, for the client's queue list."""
+    try:
+        flat = " ".join(str(text if text is not None else "").split())
+    except Exception:  # noqa: BLE001 — a preview must never break the queue
+        return ""
+    return flat[:80]
+
+
+def _queue_entries_snapshot(session: dict) -> list:
+    """The waiting line as the client should show it, in running order.
+
+    ``depth`` alone only says *something* is waiting; the user's actual question is
+    "where is my message". The client cannot answer that itself — entries are
+    appended here — so each row carries the position it will run in (1 = next
+    turn) plus a short preview to recognise it by.
+    """
+    return [
+        {
+            "position": index + 1,
+            "preview": _queue_entry_preview(entry.get("text")),
+            "queued_at": entry.get("queued_at"),
+        }
+        for index, entry in enumerate(_pending_prompts(session))
+    ]
+
+
+def _emit_queue_state(sid: str, session: dict) -> None:
+    """Tell the client how deep the base-side queue is, not just "queued".
+
+    Without this the desktop can only say "已排队"; it cannot tell whether the
+    message is next or behind five others, and on reconnect it cannot tell at
+    all. Emitted on every enqueue/drain/clear.
+    """
+    try:
+        _emit(
+            "session.queue",
+            sid,
+            {
+                "depth": _queue_depth(session),
+                "entries": _queue_entries_snapshot(session),
+                "max": _QUEUE_MAX_DEPTH,
+            },
+        )
+    except Exception:  # noqa: BLE001 — a dead transport must not break the queue
+        pass
+
+
+def _enqueue_prompt(session: dict, text: Any, transport: Any) -> bool:
+    """Stash a message to run as the next turn once the live one ends.
+
+    Used when a prompt arrives mid-turn (see ``_handle_busy_submit``). Each
+    arrival keeps its own entry, so a later message can neither absorb nor
+    displace an earlier one. ``transport`` is pinned per entry so the drained
+    turn streams back to the client that sent it even if the session transport
+    is rebound meanwhile.
+
+    Returns False when the queue is already at ``_QUEUE_MAX_DEPTH`` — the caller
+    must then refuse instead of stacking payloads forever.
+    """
+    queue = _pending_prompts(session)
+    if len(queue) >= _QUEUE_MAX_DEPTH:
+        return False
+    queue.append(
+        {
+            "attempts": 0,
+            "queued_at": time.time(),
+            "text": text,
+            "transport": transport,
+        }
+    )
+    _persist_pending_prompts(session)
+
+    return True
 
 
 def _handle_busy_submit(rid, sid: str, session: dict, text: Any, transport: Any) -> dict:
@@ -5700,26 +5935,188 @@ def _handle_busy_submit(rid, sid: str, session: dict, text: Any, transport: Any)
             agent.interrupt()
         except Exception:
             pass
-    _enqueue_prompt(session, text, transport)
+    if not _enqueue_prompt(session, text, transport):
+        # The queue is full. Refuse loudly rather than accepting a payload we
+        # would have to drop later: the client hands the words back to the
+        # composer and the user learns *why* it didn't go.
+        session["last_active"] = time.time()
+        return _ok(
+            rid,
+            {
+                "max": _QUEUE_MAX_DEPTH,
+                "queue_depth": _queue_depth(session),
+                "reason": "queue_full",
+                "status": "rejected",
+            },
+        )
     session["last_active"] = time.time()
-    return _ok(rid, {"status": "queued"})
+    depth = _queue_depth(session)
+    _emit_queue_state(sid, session)
+    # Belt and braces for risk ④: if this turn's tail never calls back in (a
+    # raise in the sync prologue of `_run_prompt_submit`), this timer still gets
+    # the queue moving. Cheap — it exits immediately when the session is busy or
+    # the queue is empty.
+    _schedule_queued_drain(sid, session, delay=_QUEUE_SETTLE_DELAY_S)
+
+    # ``position`` is this message's own slot in the waiting line (it was just
+    # appended, so it is last) — the composer can then say "you are #N" instead of
+    # only "something is queued".
+    return _ok(
+        rid,
+        {
+            "position": depth,
+            "queue_depth": depth,
+            "queue_max": _QUEUE_MAX_DEPTH,
+            "status": "queued",
+        },
+    )
+
+
+def _clear_queued_prompts(sid: str, session: dict) -> int:
+    """Drop the whole waiting line and tell everyone it was dropped.
+
+    A stop cancels the head *and* everything behind it — and until now it did so
+    in silence: the client got ``{"status": "interrupted"}`` while the queued
+    authors never sent, never ran, and never heard why. Returns the count so the
+    caller can report it too.
+    """
+    with session["history_lock"]:
+        cleared = len(_pending_prompts(session))
+        _pending_prompts(session).clear()
+    if not cleared:
+        return 0
+    _persist_pending_prompts(session)
+    _emit("session.queue_cleared", sid, {"cleared": cleared})
+    _emit_queue_state(sid, session)
+    _emit(
+        "error",
+        sid,
+        {
+            "message": (
+                f"Stopped: {cleared} queued "
+                f"{'message was' if cleared == 1 else 'messages were'} "
+                "cancelled and will not send."
+            ),
+            "queue_cleared": cleared,
+        },
+    )
+    return cleared
+
+
+def _restore_pending_prompts(sid: str, session: dict) -> None:
+    """Bring back a queue that outlived the process, and announce it first.
+
+    Only called when a session is (re)attached, closed over ``_pending_prompts``
+    which lazily reads the persisted copy. Dispatched a few seconds later rather
+    than instantly: the user just opened the app, and a message typing itself in
+    with no explanation reads as a phantom. Hence the announcement — the queue
+    is theirs, it survived a restart, and it is about to go.
+    """
+    restored = _pending_prompts(session)
+    if not restored:
+        return
+    try:
+        _emit("session.queue_restored", sid, {"restored": len(restored)})
+    except Exception:  # noqa: BLE001 — a dead transport must not block the queue
+        pass
+    _emit_queue_state(sid, session)
+    _schedule_queued_drain(sid, session, delay=_QUEUE_RESTORE_DELAY_S)
+
+
+def _schedule_queued_drain(sid: str, session: dict, delay: float = _QUEUE_SETTLE_DELAY_S) -> None:
+    """Fallback dispatcher: drain the queue even if no turn tail calls back in.
+
+    The primary path is still the turn's tail (``prompt``'s finally -> drain),
+    which keeps arrival order and avoids a thread per message. This timer exists
+    because that path has a hole: if `_run_prompt_submit` raises in its *sync
+    prologue* (before its internal `run()` gets its own try/finally), the tail
+    never runs and every remaining entry sits in the queue with `running=False`
+    and nobody to restart it. Same hole after a restart, when a persisted queue
+    has no live turn at all to end.
+
+    ``delay`` is short (half a second) because a working tail drains in
+    milliseconds and every second spent waiting here is a second the user reads as
+    "my message went nowhere". Covering a *long* turn is the loop's job, not the
+    delay's: while the session is still running we poll again instead of
+    returning, up to ``_QUEUE_FALLBACK_ATTEMPTS`` times.
+
+    A schedule never gets refused. It stamps a new generation on the session and
+    starts its own loop; every older loop sees the mismatch on its next wake-up
+    and exits. Refusing instead (``if a timer is alive: return``) broke the retry
+    path — the retry is scheduled from *inside* the running timer, so the guard
+    matched the caller itself and the new attempt was never armed.
+    """
+    if not _pending_prompts(session):
+        return
+
+    generation = _QUEUE_DRAIN_GEN.get(sid, 0) + 1
+    _QUEUE_DRAIN_GEN[sid] = generation
+
+    def _superseded() -> bool:
+        return _QUEUE_DRAIN_GEN.get(sid) != generation
+
+    def _fire() -> None:
+        try:
+            for _ in range(_QUEUE_FALLBACK_ATTEMPTS):
+                time.sleep(delay)
+                if _superseded() or not _pending_prompts(session):
+                    return
+                with session["history_lock"]:
+                    busy = bool(session.get("running"))
+                if not busy:
+                    _drain_queued_prompt(None, sid, session)
+                    return
+            # Still running after the whole cover window (10s at the default
+            # delay). Not fatal: the turn's tail is the primary drain. Say it once
+            # rather than spinning forever with no trace.
+            print(
+                f"[tui_gateway] queued prompt fallback gave up after "
+                f"{_QUEUE_FALLBACK_ATTEMPTS} polls ({delay}s each): "
+                f"session {sid} still running",
+                file=sys.stderr,
+            )
+        except Exception as exc:  # noqa: BLE001 — a timer must never raise
+            print(
+                f"[tui_gateway] queued prompt fallback drain failed: "
+                f"{type(exc).__name__}: {exc}",
+                file=sys.stderr,
+            )
+        finally:
+            if not _superseded():
+                _QUEUE_DRAIN_THREADS.pop(sid, None)
+
+    thread = threading.Thread(target=_fire, daemon=True, name=f"queue-drain-{sid}")
+    _QUEUE_DRAIN_THREADS[sid] = thread
+    thread.start()
 
 
 def _drain_queued_prompt(rid, sid: str, session: dict) -> bool:
-    """Fire a queued next-turn prompt if one is waiting and the session is idle.
+    """Fire the oldest queued prompt if one is waiting and the session is idle.
 
     Returns True if a queued prompt was dispatched (the caller should then skip
-    lower-priority follow-ups this cycle — the user's message wins). Mirrors the
-    claim-under-lock pattern used by the goal-continuation re-fire.
+    lower-priority follow-ups this cycle — the user's message wins). Only the
+    head of the queue goes out per drain: the turn it starts ends by calling
+    back in here, so the rest follow in arrival order instead of racing each
+    other. Mirrors the claim-under-lock pattern used by the goal-continuation
+    re-fire.
+
+    A dispatch that raises in the sync prologue re-queues the entry at the head
+    (up to ``_QUEUE_MAX_ATTEMPTS``) and arms the fallback timer, so a poison
+    entry costs three attempts — and one visible error — instead of silently
+    freezing everyone behind it.
     """
     with session["history_lock"]:
-        queued = session.get("queued_prompt")
-        if not queued or session.get("running"):
+        queue = _pending_prompts(session)
+        if not queue or session.get("running"):
             return False
-        session["queued_prompt"] = None
+        queued = queue.pop(0)
         session["running"] = True
         if queued.get("transport") is not None:
             session["transport"] = queued["transport"]
+    # Out of the queue ⇒ out of the persisted copy, before the turn runs: if the
+    # process dies mid-turn the message is "already sent", not "never sent".
+    _persist_pending_prompts(session)
+    _emit_queue_state(sid, session)
     try:
         _run_prompt_submit(rid, sid, session, queued["text"])
     except Exception as exc:
@@ -5728,8 +6125,47 @@ def _drain_queued_prompt(rid, sid: str, session: dict) -> bool:
             f"{type(exc).__name__}: {exc}",
             file=sys.stderr,
         )
+        attempts = int(queued.get("attempts") or 0) + 1
+        retry = attempts < _QUEUE_MAX_ATTEMPTS
         with session["history_lock"]:
+            if retry:
+                queue.insert(0, {**queued, "attempts": attempts})
             session["running"] = False
+        _persist_pending_prompts(session)
+        _emit_queue_state(sid, session)
+        if retry:
+            _emit(
+                "error",
+                sid,
+                {
+                    "message": (
+                        "Queued message could not be dispatched "
+                        f"({type(exc).__name__}); retrying "
+                        f"{attempts + 1}/{_QUEUE_MAX_ATTEMPTS}."
+                    ),
+                    "retryable": True,
+                },
+            )
+        else:
+            _emit(
+                "error",
+                sid,
+                {
+                    "message": (
+                        "Queued message was dropped after "
+                        f"{_QUEUE_MAX_ATTEMPTS} failed dispatches "
+                        f"({type(exc).__name__}: {exc})."
+                    ),
+                    "dropped": True,
+                },
+            )
+        _schedule_queued_drain(sid, session, delay=_QUEUE_RETRY_DELAY_S)
+    else:
+        # Normal end: the turn it just started calls back into here when it ends.
+        # Arm the timer anyway — if that tail is lost, the next entry still goes.
+        if _pending_prompts(session):
+            _schedule_queued_drain(sid, session)
+
     return True
 
 
@@ -5861,6 +6297,11 @@ def _(rid, params: dict) -> dict:
             "transport": current_transport() or _stdio_transport,
         }
         _register_session_cwd(_sessions[sid])
+
+    # A queue persisted before the last shutdown belongs to this session; pick it
+    # back up now that there is a live session to deliver into. Outside the
+    # sessions lock: this reads the disk filesystem and may emit events.
+    _restore_pending_prompts(sid, _sessions[sid])
 
     # NOTE: we intentionally do NOT persist a DB row here. Every TUI/desktop
     # launch (and every "New agent" / draft) opens a session here just to paint
@@ -8741,7 +9182,10 @@ def _(rid, params: dict) -> dict:
         session["agent"].interrupt()
     with session["history_lock"]:
         session["_turn_cancel_requested"] = True
-        session["queued_prompt"] = None
+    # Stop cancels the whole waiting line, not just its head — a user who hits
+    # stop does not expect the two messages behind it to fire next. And it says
+    # so: those messages were accepted, so cancelling them silently is a lie.
+    _clear_queued_prompts(str(params.get("session_id") or ""), session)
     if not run_thread_alive:
         with session["history_lock"]:
             if session.get("running"):

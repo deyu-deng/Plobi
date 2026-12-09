@@ -6,6 +6,8 @@
  * 屏那边只管分组、搜索、排序与总闸。判据、文案、DOM 与拆之前逐字一致。
  */
 
+import { useState } from 'react'
+
 import { usePluginBridgeDenials } from '@/app/shell/plugin-bridge-log'
 import { grantFingerprintState, grantKeyOf, isExperimentalPluginRow } from '@/app/shell/plugin-grant'
 import { usePluginGrantContext } from '@/app/shell/plugin-grant-context'
@@ -93,6 +95,13 @@ export interface PluginCardProps {
   rowError: string | undefined
   /** 插件自己那段设置（`slots:` 里 `position: settings` 的那一节）。 */
   own: { id: string; label: string } | undefined
+  /**
+   * 卸掉这个插件（**只在 `can_remove` 的行上传下来**；官方预置与项目里带的不传 ⇒ 不画这一行）。
+   *
+   * 两段式：第一下只是把按钮换成「确认卸载」，第二下才真删——删的是磁盘上
+   * `~/.plobi/plugins/` 那一棵树，没有回收站。
+   */
+  onRemove?: () => void
   onOpenView?: (next: SettingsView) => void
   onActivate: () => void
   onToggle: (next: boolean) => void
@@ -113,6 +122,7 @@ export function PluginCard({
   busy,
   rowError,
   own,
+  onRemove,
   onOpenView,
   onActivate,
   onToggle,
@@ -123,6 +133,8 @@ export function PluginCard({
   onClearGlobalError
 }: PluginCardProps) {
   const { t } = useI18n()
+  // 卸载要按第二下（第一下只是把按钮换成「确认卸载」）。
+  const [arming, setArming] = useState(false)
   const grant = usePluginGrantContext()
 
   const name = row.key ?? row.name
@@ -323,6 +335,42 @@ export function PluginCard({
                   <Codicon name="settings-gear" size="0.85rem" />
                   {t.settings.plugins.openSettings}
                 </Button>
+              </div>
+            ) : null}
+            {/*
+              卸载：只给装进来的行（`can_remove`）。两段式，第一下把按钮换成「确认卸载」
+              ——删的是磁盘上那一棵树，没有回收站；随包预置的那些压根拿不到这枚按钮。
+            */}
+            {onRemove ? (
+              <div className="py-2">
+                {arming ? (
+                  <div className="flex items-center gap-1.5">
+                    <Button
+                      disabled={busy}
+                      onClick={() => {
+                        setArming(false)
+                        onRemove()
+                      }}
+                      size="sm"
+                      type="button"
+                      variant="secondary"
+                    >
+                      <Codicon name="trash" size="0.85rem" />
+                      {t.settings.plugins.removeConfirm}
+                    </Button>
+                    <Button disabled={busy} onClick={() => setArming(false)} size="sm" type="button" variant="ghost">
+                      {t.settings.plugins.removeCancel}
+                    </Button>
+                  </div>
+                ) : (
+                  <Button disabled={busy} onClick={() => setArming(true)} size="sm" type="button" variant="ghost">
+                    <Codicon name="trash" size="0.85rem" />
+                    {t.settings.plugins.remove}
+                  </Button>
+                )}
+                <p className="mt-1 text-[length:var(--conversation-caption-font-size)] text-(--ui-text-tertiary)">
+                  {t.settings.plugins.removeNote}
+                </p>
               </div>
             ) : null}
           </div>

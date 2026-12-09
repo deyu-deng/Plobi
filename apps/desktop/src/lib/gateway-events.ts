@@ -2,6 +2,10 @@ import type { StatusbarMenuItem } from '@/app/shell/statusbar-controls'
 
 const LOG_TAIL = 5
 
+// Protocol keys emitted by the base. Generated from `plobi_constants.py` so the
+// renderer cannot drift from the emitter: see scripts/gen-gateway-notices.mjs.
+export { LEASE_LOST_NOTICE_KEY } from './gateway-notices.generated'
+
 interface RpcEventLike {
   payload?: unknown
   type?: string

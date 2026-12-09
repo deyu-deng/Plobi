@@ -1,7 +1,23 @@
 import { describe, expect, it } from 'vitest'
 
+import {
+  AGENTS_ROUTE,
+  CRON_ROUTE,
+  isOverlayView,
+  KNOWLEDGE_ROUTE,
+  MESSAGING_ROUTE,
+  SETTINGS_ROUTE,
+  viewForRoute
+} from '../routes'
+
 import { registryWithOfficialPlugins as withOfficialPlugins } from './official-plugin-slots.fixture'
-import { pickRailFooterItems, RAIL_FOOTER_IDS, railFooterSlotMap, railFooterSlots } from './rail-footer'
+import {
+  pickRailFooterItems,
+  RAIL_FOOTER_IDS,
+  railFooterSlotMap,
+  railFooterSlots,
+  railSlotKey
+} from './rail-footer'
 import { HOST_PINNED_RAIL_IDS } from './slot-registry'
 import type { StatusbarItem } from './statusbar-controls'
 
@@ -16,7 +32,7 @@ import type { StatusbarItem } from './statusbar-controls'
  * ① 钉死的三件（设置／网关／子代理）**永远在最前**，设置**最左**，且**关不掉**；
  * ② 其余（日程／出口＝代理／定时任务）**来自注册表**，用户关掉就真的没有；
  * ③ 插件**能往底栏插一格**（宿主给容器，插件给内容）；
- * ④ 声明字段（icon／labelKey／props.opens）被**真的消费**，不再只读 id 与 order；
+ * ④ 声明字段（icon／labelKey／route）被**真的消费**，不再只读 id 与 order；
  * ⑤ 没挂上或该藏的那一格不占位。
  *
  * ⚠️ 这里是 12-03 之前的旧结论被推翻的地方：那版把「设置·命令中心·排程·日程」
@@ -101,20 +117,25 @@ describe('左栏底栏那一列', () => {
     expect(inserted?.labelKey).toBe('sidebar.nav.diary')
   })
 
-  it('声明字段被真的消费：icon／labelKey／props.opens 都读得到', () => {
+  it('声明字段被真的消费：icon／labelKey／route 都读得到', () => {
     const slots = railFooterSlotMap()
     const settings = slots.get('system:settings')
 
     expect(settings?.icon).toBe('gear')
     expect(settings?.labelKey).toBe('sidebar.nav.settings')
-    // 设置点开是整屏那张设置页（不是一小张面板）。
-    expect(settings?.opens).toBe('settings')
+    // 设置点开是整屏那张设置页：落点 `/settings` 落在 `OVERLAY_VIEWS` 里。
+    expect(settings?.route).toBe(SETTINGS_ROUTE)
     expect(settings?.providedBy).toBe('builtin')
 
-    // 网关／出口点开是面板，子代理是整屏 overlay。
-    expect(slots.get('gateway-health')?.opens).toBe('panel')
-    expect(slots.get('egress')?.opens).toBe('panel')
-    expect(slots.get('agents')?.opens).toBe('overlay')
+    // 「点开是整屏还是主区那一片」不再往格子上抄一份：谁要问就问路由。
+    expect(isOverlayView(viewForRoute(AGENTS_ROUTE)!)).toBe(true)
+    expect(isOverlayView(viewForRoute(MESSAGING_ROUTE)!)).toBe(false)
+    expect(isOverlayView(viewForRoute(KNOWLEDGE_ROUTE)!)).toBe(false)
+    expect(isOverlayView(viewForRoute(CRON_ROUTE)!)).toBe(true)
+
+    // 没有 route 的那几枚（网关／出口）就到此为止，声明里不许另写一个形态词。
+    expect(slots.get('gateway-health')?.route).toBeUndefined()
+    expect(slots.get('egress')?.route).toBeUndefined()
   })
 
   it('作用域：子代理是这一摊的，网关／出口是整机的', () => {
@@ -147,5 +168,35 @@ describe('左栏底栏那一列', () => {
     expect(RAIL_FOOTER_IDS).not.toContain('command-center')
     expect(RAIL_FOOTER_IDS).not.toContain('haptics')
     expect(RAIL_FOOTER_IDS).not.toContain('keybinds')
+  })
+  /**
+   * 用户 12-09：「状态栏项别靠 id 撞名」。
+   *
+   * 此前一枚管道项要落到哪一格，靠的是**它的 `id` 与槽位 id 逐字相同**——`id` 同时
+   * 当 React key、管道键、槽位键用。后果不是报错，是静悄悄少一枚：`system:settings`
+   * 那种带前缀的格子，管道那枚写个 `settings` 就没了；反过来改个显示用的键，也掉。
+   * 现在落哪一格由 `railSlotId` 说，`id` 随便起。
+   */
+  it('挂哪一格由 railSlotId 说，id 改叫什么都照样落进同一格', () => {
+    const renamed = EVERY_TODAY.map(i =>
+      i.id === 'gateway-health' ? { id: 'gateway', railSlotId: 'gateway-health' } : i
+    )
+
+    expect(railSlotKey({ id: 'gateway', railSlotId: 'gateway-health' })).toBe('gateway-health')
+    // 没写 railSlotId 的退回 id（存量那几个不炸）。
+    expect(railSlotKey({ id: 'agents' })).toBe('agents')
+    // 顺序照旧、一枚不少——`gateway-health` 那一格仍然是它，只是管道里那枚改了名。
+    expect(pickRailFooterItems(renamed).map(i => i.id)).toEqual([
+      ...RAIL_FOOTER_IDS.map(id => (id === 'gateway-health' ? 'gateway' : id))
+    ])
+  })
+
+  it('railSlotId 指错格子就不挂（错在声明，别指望它顶替别的格）', () => {
+    const mistyped = EVERY_TODAY.map(i =>
+      i.id === 'gateway-health' ? { id: 'gateway', railSlotId: 'gateway' } : i
+    )
+
+    expect(pickRailFooterItems(mistyped).map(i => i.id)).not.toContain('gateway-health')
+    expect(pickRailFooterItems(mistyped).map(i => i.id)).not.toContain('gateway')
   })
 })

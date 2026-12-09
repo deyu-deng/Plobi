@@ -32,6 +32,9 @@ export function ThemeSwitcher({ collapsed = false, dropUp = false }: ThemeSwitch
   const dropdownRef = useRef<HTMLDivElement>(null);
   const narrowViewport = useBelowBreakpoint(640);
   const useMobileSheet = Boolean(dropUp && narrowViewport);
+  // 下拉要贴着触发按钮往上翻，锚点只能在"打开的那一下"量。render 期间读 ref 会被
+  // react-hooks/refs 判非法（渲染必须纯净），所以量完的结果存 state，渲染只看 state。
+  const [anchor, setAnchor] = useState<{ bottom: number; left: number } | null>(null);
 
   const close = useCallback(() => setOpen(false), []);
 
@@ -65,7 +68,17 @@ export function ThemeSwitcher({ collapsed = false, dropUp = false }: ThemeSwitch
       <Button
         ghost
         size={collapsed ? "icon" : undefined}
-        onClick={() => setOpen((o) => !o)}
+        onClick={() => {
+          if (!open && dropUp) {
+            const rect = wrapperRef.current?.getBoundingClientRect();
+            setAnchor(
+              rect
+                ? { bottom: window.innerHeight - rect.top + 4, left: rect.left }
+                : null,
+            );
+          }
+          setOpen((o) => !o);
+        }}
         className={cn(
           collapsed
             ? "text-text-secondary hover:text-foreground hover:bg-transparent"
@@ -113,7 +126,6 @@ export function ThemeSwitcher({ collapsed = false, dropUp = false }: ThemeSwitch
       )}
 
       {open && !useMobileSheet && (() => {
-        const rect = wrapperRef.current?.getBoundingClientRect();
         const dropdown = (
           <div
             ref={dropdownRef}
@@ -126,8 +138,8 @@ export function ThemeSwitcher({ collapsed = false, dropUp = false }: ThemeSwitch
             )}
             role="listbox"
             style={
-              dropUp && rect
-                ? { bottom: window.innerHeight - rect.top + 4, left: rect.left }
+              dropUp && anchor
+                ? { bottom: anchor.bottom, left: anchor.left }
                 : undefined
             }
           >

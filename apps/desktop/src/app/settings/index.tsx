@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 
 import { SKILLS_MODES, type SkillsCounts, type SkillsMode, SkillsView } from '@/app/skills'
+import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { SearchField } from '@/components/ui/search-field'
 import { Tip } from '@/components/ui/tooltip'
 import { useI18n } from '@/i18n'
@@ -169,10 +170,6 @@ export function SettingsView({ onClose, onConfigSaved, onMainModelChanged }: Set
   }
 
   const resetConfig = async () => {
-    if (!window.confirm(t.settings.resetConfirm)) {
-      return
-    }
-
     try {
       await savePlobiConfig(await getPlobiConfigDefaults())
       triggerHaptic('success')
@@ -231,6 +228,8 @@ export function SettingsView({ onClose, onConfigSaved, onMainModelChanged }: Set
 
   // 导航过滤那一格的查询词（Qoder 的设置导航顶上就有）。
   const [navQuery, setNavQuery] = useState('')
+  // 恢复默认是全局性的覆盖：先问一句（系统弹窗跟这个壳不搭）。
+  const [confirmingReset, setConfirmingReset] = useState(false)
 
   const navFooter = (
     <>
@@ -254,7 +253,7 @@ export function SettingsView({ onClose, onConfigSaved, onMainModelChanged }: Set
           className="hover:text-destructive"
           onClick={() => {
             triggerHaptic('warning')
-            void resetConfig()
+            setConfirmingReset(true)
           }}
         >
           <RefreshCw />
@@ -265,6 +264,13 @@ export function SettingsView({ onClose, onConfigSaved, onMainModelChanged }: Set
 
   return (
     <OverlayView closeLabel={t.settings.closeSettings} onClose={onClose}>
+      <ConfirmDialog
+        destructive
+        onClose={() => setConfirmingReset(false)}
+        onConfirm={resetConfig}
+        open={confirmingReset}
+        title={t.settings.resetConfirm}
+      />
       <OverlaySplitLayout>
         <OverlayNav
           footer={navFooter}

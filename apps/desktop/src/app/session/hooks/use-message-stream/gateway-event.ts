@@ -9,7 +9,7 @@ import { translateNow } from '@/i18n'
 import { type GatewayEventPayload, textPart } from '@/lib/chat-messages'
 import { coerceGatewayText, coerceThinkingText, normalizePersonalityValue } from '@/lib/chat-runtime'
 import { playCompletionSound } from '@/lib/completion-sound'
-import { gatewayEventRequiresSessionId } from '@/lib/gateway-events'
+import { gatewayEventRequiresSessionId, LEASE_LOST_NOTICE_KEY } from '@/lib/gateway-events'
 import { triggerHaptic } from '@/lib/haptics'
 import { isProviderSetupErrorMessage } from '@/lib/provider-setup-errors'
 import { clearClarifyRequest, setClarifyRequest } from '@/store/clarify'
@@ -22,6 +22,8 @@ import { requestDesktopOnboarding } from '@/store/onboarding'
 import { flashPetActivity, markPetUnread, setPetActivity } from '@/store/pet'
 import { followActiveSessionCwd } from '@/store/projects'
 import { clearAllPrompts, setApprovalRequest, setSecretRequest, setSudoRequest } from '@/store/prompts'
+import { seedPromptQueueFromInfo, setPromptQueue } from '@/store/prompt-queue'
+import { noteQueueHasRoom, resetQueueFullNotice } from '@/store/server-queue-full'
 import {
   $currentCwd,
   setApprovalMode,
@@ -228,6 +230,10 @@ export function useGatewayEventHandler(deps: GatewayEventDeps) {
         }
 
         if (apply) {
+          // The base's waiting line does not replay its events to a client that
+          // was away, so the count rides on session.info — otherwise a reconnect
+          // shows an idle composer while three turns still wait behind it.
+          seedPromptQueueFromInfo(sessionId, payload?.queued_prompt_count, payload?.queued_prompt_max)
           reportInstallMethodWarning(payload?.install_warning)
         }
 
@@ -595,6 +601,77 @@ export function useGatewayEventHandler(deps: GatewayEventDeps) {
           // The gateway's notification poller announces background process
           // completions / watch matches here — re-sync the status stack.
           void refreshBackgroundProcesses(sessionId)
+        }
+      } else if (event.type === 'session.queue') {
+        // Depth of the base's waiting line plus the rows in the order it will run
+        // them, so the panel can show each message's own slot instead of only a
+        // count. `session_id` is always stamped, so a background chat's queue can
+        // be tracked without stealing the view.
+        const depth = typeof payload?.depth === 'number' ? payload.depth : 0
+        const max = typeof payload?.max === 'number' ? payload.max : 0
+        setPromptQueue(sessionId, depth, max, payload?.entries)
+
+        // Coming back under the cap is the other edge worth a word: the user was
+        // told "full" and has no way to learn the queue drained. Edge triggered,
+        // so this fires once per full episode rather than on every push.
+        if (max > 0 && depth < max && noteQueueHasRoom(sessionId)) {
+          notify({
+            id: `queue-has-room:${sessionId || 'active'}`,
+            kind: 'info',
+            message: translateNow('composer.queueHasRoomBody', max),
+            title: translateNow('composer.queueHasRoomTitle')
+          })
+        }
+      } else if (event.type === 'session.queue_cleared') {
+        // A stop throws away everything behind the head. The queued authors only
+        // ever saw "sent", so being told is the difference between a bug report
+        // and a lost message.
+        const cleared = typeof payload?.cleared === 'number' ? payload.cleared : 0
+
+        setPromptQueue(sessionId, 0, 0)
+        // A stop wiped the line, so any "full" episode is over; the cleared
+        // notice above already explains it, no separate "room again" toast.
+        resetQueueFullNotice(sessionId)
+
+        if (cleared > 0) {
+          notify({
+            id: `queue-cleared:${sessionId || 'active'}`,
+            kind: 'warning',
+            message: translateNow('composer.queueClearedBody', cleared),
+            title: translateNow('composer.queueClearedTitle')
+          })
+        }
+      } else if (event.type === 'session.queue_restored') {
+        // Messages that outlived a restart. They are replayed a few seconds
+        // after attach; without a word they look like the app typing on its own.
+        const restored = typeof payload?.restored === 'number' ? payload.restored : 0
+
+        if (restored > 0) {
+          notify({
+            id: `queue-restored:${sessionId || 'active'}`,
+            kind: 'info',
+            message: translateNow('composer.queueRestoredBody', restored),
+            title: translateNow('composer.queueRestoredTitle')
+          })
+        }
+      } else if (event.type === 'notification.show') {
+        // Out-of-band AgentNotice from the base (AIAgent._emit_notice →
+        // notice_callback). The one carrying news only the base knows is the
+        // lease-loss notice: the turn was refused persistence because another
+        // device now owns the session, so no message.complete / error ever
+        // arrives and the user would just watch their message disappear.
+        // Surface that one as a sticky toast; the credits gauge notices are
+        // info/warn chatter owned by the status bar and stay out of the toast
+        // stack (dropping them here matches the pre-handler behaviour).
+        const noticeKey = coerceGatewayText(payload?.key).trim()
+
+        if (noticeKey === LEASE_LOST_NOTICE_KEY) {
+          notify({
+            id: `gateway-notice:${noticeKey}`,
+            kind: 'error',
+            title: translateNow('notifications.leaseLost.title'),
+            message: translateNow('notifications.leaseLost.body')
+          })
         }
       } else if (event.type === 'review.summary') {
         // Self-improvement background review saved something to memory/skills

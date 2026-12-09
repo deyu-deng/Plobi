@@ -16,7 +16,10 @@ import {
 import { clearNotifications, notify, notifyError } from '@/store/notifications'
 import { requestDesktopOnboarding } from '@/store/onboarding'
 import { quoteTextFor } from '@/store/quote'
-import { $busy, $sessionLeaseHolder, setAwaitingResponse, setBusy, setMessages } from '@/store/session'
+import { seedPromptQueueFromInfo, setQueueSelfPosition } from '@/store/prompt-queue'
+import { noteQueueFull, noteQueueHasRoom } from '@/store/server-queue-full'
+import { isSessionBusy } from '@/lib/session-busy'
+import { $sessionLeaseHolder, setAwaitingResponse, setBusy, setMessages } from '@/store/session'
 
 import type { ClientSessionState, LeaseConflict } from '../../../types'
 
@@ -45,6 +48,15 @@ function currentAgentName(): string | null {
 /** `prompt.submit` 的回执：`lease.held` 为真表示本机不再持有该会话的写租约。 */
 interface PromptSubmitAck {
   status?: string
+  /** `rejected` 的理由：目前只有底座排队到顶时的 `queue_full`。 */
+  reason?: string
+  /** 排队上限；`rejected/queue_full` 时一并带回，用来把「满到几条」说清楚。 */
+  max?: number
+  queue_depth?: number
+  /** `queued` 时一并带回的上限，让回执自己就能把队列状态补齐（事件可能晚到）。 */
+  queue_max?: number
+  /** `queued` 时这条消息在底座队列里的位次（1 = 下一轮就跑），用来显示「你是第 N 条」。 */
+  position?: number
   lease?: Partial<LeaseConflict>
 }
 
@@ -149,8 +161,9 @@ export function useSubmitPrompt(deps: SubmitPromptDeps) {
       // **两处都读**：`busyRef` 由 `$busy` 经一个单独的 effect 同步，会慢一拍；
       // 忙一开始就按 Enter 的那一下正好落在这拍里——只认 ref 就会漏判成「空闲」，
       // 于是这句话真的发出去、把当前这一轮顶掉（用户 12-03：「不是说了会话正忙
-      // 的时候点击 Enter 应该是排队呀，怎么变成发送了」）。`$busy` 是即时值。
-      if (!options?.fromQueue && (busyRef.current || $busy.get()) && getBusyInputMode() === 'queue') {
+      // 的时候点击 Enter 应该是排队呀，怎么变成发送了」）。`isSessionBusy` 同时读
+      // `$busy` 的即时值，别在这里退回裸 `busyRef.current`。
+      if (!options?.fromQueue && isSessionBusy(busyRef) && getBusyInputMode() === 'queue') {
         return 'local'
       }
 
@@ -534,7 +547,50 @@ export function useSubmitPrompt(deps: SubmitPromptDeps) {
           throw submitErr
         }
 
+        // 底座排队满了（`_QUEUE_MAX_DEPTH`）时它明确回 `rejected/queue_full`：
+        // 这句话既没开跑也不在队里。以前这里把任何回执都当成功——输入框清了、
+        // 气泡在、然后什么也不发生，是「排队加上限」之后新长出来的一处静默丢失。
+        // 当成发送失败处理：气泡撤掉、字还给输入框、并且说出来。
+        if (ack?.reason === 'queue_full') {
+          if (options?.fromQueue) {
+            // 本地队列自己再投递时被顶回来：条目还留在本地队列，等这一轮结束
+            // 重试即可，不必把同一句「队列满了」重复提示第二遍。
+            releaseBusy()
+
+            return false
+          }
+
+          dropOptimistic(liveSessionId)
+          releaseBusy()
+
+          // 只在「刚排满」那一次说。同一条会话继续满着时，每按一次 Enter 都弹同一
+          // 条警告，用户就会学会无视它；恢复可发时 gateway-event 会补一句（见
+          // `noteQueueHasRoom`），两头都交代过，中间不必重复。
+          if (noteQueueFull(liveSessionId, ack.max ?? 0)) {
+            notify({
+              id: 'composer-server-queue-full',
+              kind: 'warning',
+              title: copy.promptQueueFullTitle,
+              message: copy.promptQueueFullBody(ack.max ?? 0),
+              detail: copy.promptQueueFullDetail
+            })
+          }
+
+          return false
+        }
+
         applyLease(ack)
+
+        // 排进去了：这条自己落在队列第几位由底座给（它才知道前面还有几条）；没排队
+        // 就是直接开跑，把上一句留下的位次清掉。顺手解除「满了」的通知状态。
+        // 先按回执把队列本身补上：`session.queue` 事件理论上先到，但两条消息抢同一
+        // 条连接时顺序不归我们管，没有队列状态时位次会被静默丢掉。
+        if (ack?.status === 'queued') {
+          seedPromptQueueFromInfo(liveSessionId, ack.queue_depth, ack.queue_max)
+        }
+
+        setQueueSelfPosition(liveSessionId, ack?.status === 'queued' ? (ack.position ?? null) : null)
+        noteQueueHasRoom(liveSessionId)
 
         if (usingComposerAttachments) {
           clearComposerAttachments()

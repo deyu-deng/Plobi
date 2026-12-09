@@ -43,6 +43,8 @@ const setEnabled = vi.hoisted(() => vi.fn())
 const rescan = vi.hoisted(() => vi.fn())
 const grantCapability = vi.hoisted(() => vi.fn())
 const installPlugin = vi.hoisted(() => vi.fn())
+/** 卸载那一路（`DELETE /api/dashboard/agent-plugins/<name>`）。 */
+const removePluginFn = vi.hoisted(() => vi.fn())
 /** 插件**贡献**的设置段（`/api/slots` 那一侧的结果）：这一屏只拿它算「打开它的设置」。 */
 const contributedSections = vi.hoisted(() => vi.fn((): unknown[] => []))
 
@@ -52,6 +54,7 @@ vi.mock('@/plobi', async importOriginal => ({
   getPlobiPluginHub: () => getHub(),
   grantPlobiPluginCapability: (...args: unknown[]) => grantCapability(...args),
   installPlobiPlugin: (...args: unknown[]) => installPlugin(...args),
+  removePlobiPlugin: (...args: unknown[]) => removePluginFn(...args),
   rescanPlobiPlugins: () => rescan(),
   setPlobiPluginEnabled: (...args: unknown[]) => setEnabled(...args)
 }))
@@ -156,6 +159,7 @@ afterEach(() => {
   rescan.mockReset()
   grantCapability.mockReset()
   installPlugin.mockReset()
+  removePluginFn.mockReset()
   contributedSections.mockReset()
   contributedSections.mockReturnValue([])
 })
@@ -338,6 +342,42 @@ describe('开关拨的是插件本体', () => {
     )
     expect(screen.getByTestId('plugin-error-plobi-agenda').textContent).toContain('再拨一次重试')
     expect(cardSwitch('plobi-agenda').getAttribute('aria-checked')).toBe('true')
+  })
+})
+
+describe('装进来的插件卸得掉（`can_remove`）', () => {
+  it('展开层给一枚卸载：第一下只换成「确认卸载」，第二下才真删，并让 slot 那册重新取数', async () => {
+    getHub.mockResolvedValue({ plugins: [hubRow({ can_remove: true, key: 'third-party', name: 'third-party' })] })
+    getCapabilities.mockResolvedValue({ plugins: [] })
+    removePluginFn.mockResolvedValue({ ok: true })
+
+    renderScreen()
+
+    await waitFor(() => expect(cardSwitch('third-party')).toBeTruthy())
+    fireEvent.click(screen.getByRole('button', { name: 'third-party' }))
+
+    fireEvent.click(await waitFor(() => screen.getByRole('button', { name: '卸载这个插件' })))
+    // 两段式：第一下只换文案，接口一次都不许调（删的是磁盘上那一棵树）。
+    expect(removePluginFn).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByRole('button', { name: '确认卸载' }))
+
+    await waitFor(() => expect(removePluginFn).toHaveBeenCalledWith('third-party'))
+    // 删完重新读清单：那一行（连同它供的底栏项／页签）自己就没了。
+    await waitFor(() => expect(getHub).toHaveBeenCalledTimes(2))
+  })
+
+  it('`can_remove` 没给（随包预置 / 项目里带的）⇒ 展开层里根本不画卸载', async () => {
+    getHub.mockResolvedValue({ plugins: [hubRow({ key: 'plobi-agenda', name: 'plobi-agenda' })] })
+    getCapabilities.mockResolvedValue({ plugins: [] })
+
+    renderScreen()
+
+    await waitFor(() => expect(cardSwitch('plobi-agenda')).toBeTruthy())
+    fireEvent.click(screen.getByRole('button', { name: 'plobi-agenda' }))
+
+    await waitFor(() => expect(screen.getByText('什么都没声明')).toBeTruthy())
+    expect(screen.queryByRole('button', { name: '卸载这个插件' })).toBeNull()
   })
 })
 

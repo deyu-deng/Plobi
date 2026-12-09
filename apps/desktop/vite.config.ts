@@ -103,6 +103,16 @@ export default defineConfig({
     // suites (run by `npm run test:desktop:platforms`). When vitest collected
     // them it reported "No test suite found" — a silently unrun file.
     include: ['src/**/*.test.{ts,tsx}'],
+    // `pool: 'vmThreads'`：jsdom 变成**每个 worker 建一次**，不再每个文件重建。
+    // 默认 forks 池下 vitest 自己会报 "jsdom was created 365 times · 88s"，那 88 秒
+    // 纯属白等；全量 environment 一项就占 40~55%，换池后这段塌下去。
+    // 代价是 vm 上下文的全局更严：`window` / `location` 是只读宿主绑定，`vi.stubGlobal
+    // ('window', …)` 与 `defineProperty(window, 'location', …)` 直接抛。旧用例里十来处
+    // 整颗换 window 只为塞一个 `plobiDesktop`，已改成只挂那一个桥；self-heal 那次
+    // `location.reload()` 改由 `ErrorBoundary` 的 `onStaleReload` 交出来。web streams
+    // 不在 vm 上下文里，已在 `src/test/jsdom-globals.ts` 补齐。
+    // `isolate: false` 更快但串味：同一批 45 文件里 10 个文件 142 例直接崩，不作候选。
+    pool: 'vmThreads',
     setupFiles: ['./src/test/jsdom-globals.ts'],
     // The default 5s is a render-speed assumption this suite outgrew. A single
     // Settings case that mounts `providers-settings` / `model-settings` takes

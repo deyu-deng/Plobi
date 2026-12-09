@@ -48,15 +48,13 @@ const api = vi.fn(async ({ path }: { path: string }) => {
 })
 
 function stubBridge() {
-  vi.stubGlobal('window', {
-    plobiDesktop: {
-      api,
-      gitRoot,
-      readDir,
-      readFileDataUrl,
-      readFileText,
-      selectPaths
-    }
+  vi.stubGlobal('plobiDesktop', {
+    api,
+    gitRoot,
+    readDir,
+    readFileDataUrl,
+    readFileText,
+    selectPaths
   })
 }
 

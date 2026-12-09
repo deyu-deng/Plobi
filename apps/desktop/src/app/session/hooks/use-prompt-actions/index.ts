@@ -9,6 +9,7 @@ import { branchGroupForUser, type ChatMessage, chatMessageText, textPart } from 
 import { pathLabel, SLASH_COMMAND_RE } from '@/lib/chat-runtime'
 import { triggerHaptic } from '@/lib/haptics'
 import { setMutableRef } from '@/lib/mutable-ref'
+import { isSessionBusy } from '@/lib/session-busy'
 import { normalize } from '@/lib/text'
 import { PROMPT_SUBMIT_REQUEST_TIMEOUT_MS, transcribeAudio } from '@/plobi'
 import { clearClarifyRequest } from '@/store/clarify'
@@ -809,7 +810,7 @@ export function usePromptActions({
       }))
 
       try {
-        await submitRewindPrompt(sessionId, text, truncateBeforeUserOrdinal, busyRef.current || $busy.get())
+        await submitRewindPrompt(sessionId, text, truncateBeforeUserOrdinal, isSessionBusy(busyRef))
       } catch (err) {
         // The rewind never landed (e.g. the gateway stayed busy past the retry
         // deadline). Roll the optimistic truncation back to the full original
@@ -887,7 +888,7 @@ export function usePromptActions({
           sessionId,
           text,
           isFailedTurn ? undefined : visibleUserOrdinal(messages, sourceIndex),
-          busyRef.current || $busy.get()
+          isSessionBusy(busyRef)
         )
       } catch (err) {
         let surfaced = err

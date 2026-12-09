@@ -52,7 +52,7 @@ vi.mock('@/plobi', () => ({
   updateAgendaEvent: (...args: unknown[]) => updateAgendaEvent(...args)
 }))
 
-import { AgendaView } from './index'
+import { AgendaBoard, AgendaView } from './index'
 
 /** The calendar anchors on this instant; fixtures are built around 2026-09-11. */
 const NOW = new Date('2026-09-11T08:00:00')
@@ -608,5 +608,38 @@ describe('AgendaView timetable import (WP-ICS-BOARD, 裁定 29.3)', () => {
     })
     expect(importTimetable).not.toHaveBeenCalled()
     expect(screen.queryByRole('button', { name: 'Import into the board' })).toBeNull()
+  })
+})
+
+// 用户 12-09：工作区页签里的日程**必须是页签**，不能是一张浮层卡。
+// 两种呈现共用同一块板子，区别只在外壳，这一组把那条界线锁住。
+describe('日程两种呈现：页签是页签，浮层才是浮层 (用户 12-09)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    $agendaEvents.set([])
+    $agendaLoading.set(false)
+    $agendaError.set(null)
+    $agendaSelectedId.set(null)
+    getAgenda.mockResolvedValue([])
+    getTimetable.mockResolvedValue(null)
+  })
+
+  afterEach(() => {
+    cleanup()
+  })
+
+  it('AgendaBoard（页签脸用）不带浮层：没有 fixed 遮罩层', () => {
+    const { container } = render(<AgendaBoard now={NOW} />)
+
+    // OverlayView 的根就是 `fixed inset-0`（+ 半透明遮罩）；页签里出现它
+    // 就会盖住页签栏，X 也拿不到 onClose。
+    expect(container.querySelector('.fixed.inset-0')).toBeNull()
+    expect(container.innerHTML).not.toBe('')
+  })
+
+  it('AgendaView（底栏/侧栏图标点开）仍是浮层：fixed 遮罩在', () => {
+    const { container } = render(<AgendaView now={NOW} onClose={() => {}} />)
+
+    expect(container.querySelector('.fixed.inset-0')).not.toBeNull()
   })
 })

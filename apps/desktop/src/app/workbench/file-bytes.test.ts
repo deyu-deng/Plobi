@@ -16,7 +16,7 @@ describe('readFileBytes', () => {
     const readFileBytesIpc = vi.fn(async () => payload.buffer)
     const readFileDataUrl = vi.fn(async () => 'data:application/pdf;base64,AAAA')
 
-    vi.stubGlobal('window', { ...window, plobiDesktop: { readFileBytes: readFileBytesIpc, readFileDataUrl } })
+    vi.stubGlobal('plobiDesktop', { readFileBytes: readFileBytesIpc, readFileDataUrl })
 
     const bytes = await readFileBytes('D:/courses/textbook.pdf')
 
@@ -28,7 +28,7 @@ describe('readFileBytes', () => {
   it('accepts a typed-array view as well as a bare ArrayBuffer', async () => {
     const view = new Uint8Array([7, 8, 9])
 
-    vi.stubGlobal('window', { ...window, plobiDesktop: { readFileBytes: async () => view } })
+    vi.stubGlobal('plobiDesktop', { readFileBytes: async () => view })
 
     expect(Array.from(await readFileBytes('D:/model.glb'))).toEqual([7, 8, 9])
   })

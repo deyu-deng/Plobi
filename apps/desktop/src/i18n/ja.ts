@@ -304,6 +304,10 @@ export const ja = defineLocale({
       turnErrorTitle: 'ターンが失敗しました',
       backgroundDoneTitle: 'バックグラウンドタスクが完了しました',
       backgroundFailedTitle: 'バックグラウンドタスクが失敗しました'
+    },
+    leaseLost: {
+      title: 'この会話は別のデバイスに移りました',
+      body: '別のデバイスがこの会話を引き継いだため、このターンは保存されませんでした。そちらで続けるか、ここでもう一度送信してください。'
     }
   },
 
@@ -460,6 +464,10 @@ export const ja = defineLocale({
       /** このプラグインがワークスペースに出すタブの見出し。 */
       workspaceTabs: 'ワークスペースタブ',
       saveFailed: '変更を保存できませんでした。もう一度お試しください。',
+      remove: 'このプラグインを削除',
+      removeConfirm: '削除を確定',
+      removeCancel: 'やめる',
+      removeNote: 'ディスク上のフォルダーごと消えます。戻すには入れ直しが必要です。',
       toggleHint: 'このプラグインをオン／オフします',
       enabled: 'オン',
       disabled: 'オフ',
@@ -3041,6 +3049,22 @@ export const ja = defineLocale({
     queueStuckTitle: 'キュー内のメッセージを送信できません',
     queueStuckBody:
       'キューに入れたターンの送信が繰り返し失敗しました。まだキューに残っています。もう一度送信してください。',
+    queueUnavailableTitle: 'メッセージをキューに追加できません',
+    queueUnavailableBody: '会話が実行中のため、このメッセージはキューに入りませんでした。',
+    queueUnavailableDetail: '本文は入力欄に戻しています。現在のターンが終わってから送信してください。',
+    queueServerLabel: (depth: number, max: number) =>
+      max > 0 ? `サーバー側で ${depth} 件待機中（上限 ${max}）` : `サーバー側で ${depth} 件待機中`,
+    queueServerDetail: 'サーバーへ渡し済みです。実行中のターンが終わり次第、順番に送信されます。',
+    queueServerEntry: (position: number, preview: string) => (preview ? `${position} 番目: ${preview}` : `${position} 番目`),
+    queueServerSelfPosition: (position: number, depth: number) =>
+      `送信したメッセージは待機中 ${depth} 件のうち ${position} 番目です`,
+    queueLocalPosition: (position: number) => `${position} 番目`,
+    queueHasRoomTitle: '待機列に空きができました',
+    queueHasRoomBody: (max: number) => `サーバー側の待機列が上限 ${max} 件を下回りました。続けて送信できます。`,
+    queueClearedTitle: '待機中のメッセージをキャンセルしました',
+    queueClearedBody: (count: number) => `停止により待機中の ${count} 件を取り消しました。送信されません。`,
+    queueRestoredTitle: '待機中のメッセージを復元しました',
+    queueRestoredBody: (count: number) => `再起動前に待機していた ${count} 件をこれから送信します。`,
     previewUnavailable: 'プレビューは利用できません',
     previewLabel: label => `${label} のプレビュー`,
     couldNotPreview: label => `${label} をプレビューできませんでした`,
@@ -4014,6 +4038,9 @@ export const ja = defineLocale({
     branchNeedsChat: 'ブランチする前にチャットを開始または再開してください。',
     sessionBusy: 'セッションが使用中',
     branchStopCurrent: 'このチャットをブランチする前に現在のターンを停止してください。',
+    promptQueueFullTitle: 'メッセージをキューに追加できません（サーバー側の上限）',
+    promptQueueFullBody: (max: number) => `サーバー側ではすでに ${max} 件が待機中です。このメッセージはキューに追加されませんでした。`,
+    promptQueueFullDetail: '本文は入力欄に戻しました。現在のターンが終わってから再送信してください。現在のターンを停止すればキューも破棄されます。',
     branchNoText: 'このメッセージにはブランチするテキストがありません。',
     branchTitle: n => `下書き: ブランチ #${n}`,
     branchFailed: 'ブランチに失敗しました',

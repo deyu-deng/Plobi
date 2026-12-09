@@ -15,6 +15,7 @@
     "typecheck": "npm run typecheck --workspace apps/desktop",
     "test": "npm run test:ui --workspace apps/desktop",
     "test:arch": "npm run test:arch --workspace apps/desktop",
+    "gen:notices": "node apps/desktop/scripts/gen-gateway-notices.mjs",
     "verify": "npm run lint && npm run typecheck && npm run test",
     "install:root": "npm install --workspaces=false",
     "install:web": "npm install --workspace web",

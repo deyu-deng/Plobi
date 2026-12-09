@@ -298,6 +298,10 @@ export const zh: Translations = {
       turnErrorTitle: '本轮失败',
       backgroundDoneTitle: '后台任务已完成',
       backgroundFailedTitle: '后台任务失败'
+    },
+    leaseLost: {
+      title: '这个会话已转到另一台设备',
+      body: '另一台设备接管了这个会话，本轮内容没有保存。请在那台设备上继续，或在这里重新发送。'
     }
   },
 
@@ -513,6 +517,10 @@ export const zh: Translations = {
       /** 卡片里「这个插件往工作区放的那几格页签」那一行小标题。 */
       workspaceTabs: '工作区页签',
       saveFailed: '刚才那一步没存住，可以再试一次。',
+      remove: '卸载这个插件',
+      removeConfirm: '确认卸载',
+      removeCancel: '算了',
+      removeNote: '从磁盘上删掉那一份，删了只能重新装。',
       toggleHint: '打开或关闭这个插件',
       enabled: '已开启',
       disabled: '已关闭',
@@ -3328,6 +3336,23 @@ export const zh: Translations = {
     queueDelete: '删除',
     queueStuckTitle: '排队消息未发送',
     queueStuckBody: '排队的对话多次发送失败。它仍在队列中，请重试发送。',
+    queueUnavailableTitle: '消息未排队',
+    queueUnavailableBody: '会话正在运行，这条消息没有进入队列。',
+    queueUnavailableDetail: '正文已放回输入框，等当前这一轮结束后再发送。',
+    queueServerLabel: (depth: number, max: number) =>
+      max > 0 ? `服务端排队 ${depth} 条（上限 ${max}）` : `服务端排队 ${depth} 条`,
+    queueServerDetail: '这些消息已经交给服务端，会在当前这一轮结束后依次发出。',
+    queueServerEntry: (position: number, preview: string) =>
+      preview ? `第 ${position} 条：${preview}` : `第 ${position} 条`,
+    queueServerSelfPosition: (position: number, depth: number) =>
+      `你刚发的这条排第 ${position} 位（共 ${depth} 条待发）`,
+    queueLocalPosition: (position: number) => `第 ${position} 条`,
+    queueHasRoomTitle: '队列有空位了',
+    queueHasRoomBody: (max: number) => `服务端排队已降到上限 ${max} 条以下，可以继续发送。`,
+    queueClearedTitle: '排队消息已取消',
+    queueClearedBody: (count: number) => `停止操作取消了 ${count} 条排队消息，它们不会再发送。`,
+    queueRestoredTitle: '排队消息已恢复',
+    queueRestoredBody: (count: number) => `重启前排队中的 ${count} 条消息即将发送。`,
     previewUnavailable: '预览不可用',
     previewLabel: label => `预览 ${label}`,
     couldNotPreview: label => `无法预览 ${label}`,
@@ -4262,6 +4287,9 @@ export const zh: Translations = {
     branchNeedsChat: '分支前请先开始或恢复一个对话。',
     sessionBusy: '会话忙碌中',
     branchStopCurrent: '分支此对话前请先停止当前回合。',
+    promptQueueFullTitle: '消息未排队（服务端队列已满）',
+    promptQueueFullBody: (max: number) => `服务端已经在等 ${max} 条消息，这条没有排进去。`,
+    promptQueueFullDetail: '正文已放回输入框：等当前这一轮结束再发；也可以停止当前回合，顺带清空排队。',
     branchNoText: '此消息没有可用于分支的文本。',
     branchTitle: n => `草稿：分支 #${n}`,
     branchFailed: '分支失败',

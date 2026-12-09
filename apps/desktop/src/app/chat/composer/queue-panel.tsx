@@ -12,6 +12,12 @@ interface QueuePanelProps {
   busy: boolean
   editingId: null | string
   entries: QueuedPromptEntry[]
+  /**
+   * 底座那边已经堆着的条数。本地队列里的第 1 条不会插队——它要等底座那几条跑完再逐
+   * 条投递，所以本地第 i 条真正排在第 `serverDepth + i` 位；不传就只显示本地序号，
+   * 至少不会和服务端报的位置互相矛盾。
+   */
+  serverDepth?: number
   onDelete: (id: string) => void
   onEdit: (entry: QueuedPromptEntry) => void
   onSendNow: (id: string) => void
@@ -20,7 +26,15 @@ interface QueuePanelProps {
 const entryPreview = (entry: QueuedPromptEntry, c: Translations['composer']) =>
   entry.text.trim() || (entry.attachments.length > 0 ? c.attachmentOnly : c.emptyTurn)
 
-export function QueuePanel({ busy, editingId, entries, onDelete, onEdit, onSendNow }: QueuePanelProps) {
+export function QueuePanel({
+  busy,
+  editingId,
+  entries,
+  onDelete,
+  onEdit,
+  onSendNow,
+  serverDepth = 0
+}: QueuePanelProps) {
   const { t } = useI18n()
   const c = t.composer
 
@@ -33,9 +47,10 @@ export function QueuePanel({ busy, editingId, entries, onDelete, onEdit, onSendN
       icon={<Codicon className="text-muted-foreground/70" name="layers" size="0.8rem" />}
       label={c.queued(entries.length)}
     >
-      {entries.map(entry => {
+      {entries.map((entry, index) => {
         const isEditing = editingId === entry.id
         const attachmentsCount = entry.attachments.length
+        const position = serverDepth + index + 1
 
         return (
           <StatusRow
@@ -89,7 +104,10 @@ export function QueuePanel({ busy, editingId, entries, onDelete, onEdit, onSendN
             trailingVisible={isEditing}
           >
             <div className="min-w-0 flex-1">
-              <p className="truncate text-[0.73rem] leading-4 text-foreground/92">{entryPreview(entry, c)}</p>
+              <p className="truncate text-[0.73rem] leading-4 text-foreground/92">
+                <span className="mr-1.5 shrink-0 text-muted-foreground/80">{c.queueLocalPosition(position)}</span>
+                {entryPreview(entry, c)}
+              </p>
               {(attachmentsCount > 0 || isEditing) && (
                 <div className="mt-0.5 flex items-center gap-1.5 text-[0.64rem] text-muted-foreground/75">
                   {attachmentsCount > 0 && <span>{c.attachments(attachmentsCount)}</span>}

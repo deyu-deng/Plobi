@@ -25,8 +25,9 @@ import type { StatusbarItem } from './statusbar-controls'
  * slot**」）：`status-item`（状态栏那一件）——形状与上面那排一样（一枚小图标按钮），
  * **宿主管的东西不同**：内容来自状态栏管道、点开是整屏或一小张面板。
  *
- * **顺序判据是声明里的一个字段**（`props.opens`：`'overlay'` ／ `'panel'`）⇒ 判据是
- * **数据**，不是测试里那份写死的清单。钉死的三件之后，其余按 `order` 升序。
+ * **顺序判据是 `order`**（不是测试里那份写死的清单，也不是别的什么字段）：钉死的三件
+ * 之后，其余按 `order` 升序。点开形态（整屏 / 主区那一片）由 `route`
+ * 算出来，不参与排序——这一格的注释此前把两件事写混了。
  *
  * ⚠️ 写脑待批那一枚**不在这一列**（`WP-MIND-CONSENT-EVENTS`）：入口搬进对话卡抬头
  * （`app/shell/chat-top-bar.tsx`），与票面待批并排——要点头的东西在说话那张卡上。
@@ -46,10 +47,8 @@ export interface RailFooterSlot {
   labelKey?: string
   /** 声明自带的纯文本文案（插件没有宿主那套 i18n key，直接给字）。 */
   label?: string
-  /** 声明里的落点（插件自己说点开去哪；内置那几格走 `opens` 那条）。 */
+  /** 声明里的落点（插件自己说点开去哪；内置那几格也写 route，点开形态由它算）。 */
   route?: string
-  /** `props.opens`：点开是整屏（`overlay`）还是一小张面板（`panel`）。 */
-  opens?: string
   providedBy?: string
   scope?: string
   declaration: SlotDeclaration
@@ -67,11 +66,21 @@ function pinnedFallback(id: string): SlotDeclaration | undefined {
   )
 }
 
+/*
+ * 这里曾经有个 `opens`：每格手写"点开是整屏还是主区那一片"（`'capabilities'`、
+ * `'settings'`、`'agent-roster'` …一堆散名字）。它唯一的去处是 `data-opens` 属性，
+ * 而那个属性全仓没人读——点击落点一直只看 `item.to ?? slot.route`。同一件事写两处，
+ * 两处说岔了也没人会发现（用户 12-09：`opens` 落地成路由驱动）。
+ *
+ * 现在只剩一个真相：`route`。点开是整屏还是主区那一块，要问就问路由
+ * （`viewForRoute` + `isOverlayView`），要么就别问——谁都别再抄一份缓存下来。
+ */
+
 function toRailSlot(slot: SlotDeclaration, pinned: boolean, content?: SlotContent): RailFooterSlot {
   // 出厂那一份与插件贡献住在两处：出厂写在 `slot.default`，插件贡献由注册表按 `contentFor`
   // 交回来（合并规则见 `createSlotRegistry`）⇒ 两处都看一眼，插件的图标与字才出得来。
   const declared = slot.default
-  const opens = slot.props.opens
+  const route = typeof content?.route === 'string' ? content.route : declared?.route
   const label = typeof content?.label === 'string' ? content.label : undefined
 
   return {
@@ -81,8 +90,7 @@ function toRailSlot(slot: SlotDeclaration, pinned: boolean, content?: SlotConten
     icon: content?.icon ?? declared?.icon,
     labelKey: content?.labelKey ?? declared?.labelKey,
     label: label ?? (typeof declared?.label === 'string' ? declared.label : undefined),
-    route: typeof content?.route === 'string' ? content.route : declared?.route,
-    opens: typeof opens === 'string' ? opens : undefined,
+    route,
     providedBy: content?.providedBy ?? declared?.providedBy,
     scope: slot.scope,
     declaration: slot
@@ -123,7 +131,7 @@ export function railFooterIds(registry: SlotRegistry = createSlotRegistry()): re
   return railFooterSlots(registry).map(slot => slot.id)
 }
 
-/** id → 那一格（渲染时按 id 取声明字段：icon／labelKey／props.opens）。 */
+/** id → 那一格（渲染时按 id 取声明字段：icon／labelKey／route）。 */
 export function railFooterSlotMap(registry?: SlotRegistry): Map<string, RailFooterSlot> {
   return new Map(railFooterSlots(registry).map(slot => [slot.id, slot]))
 }
@@ -135,12 +143,23 @@ export function railFooterSlotMap(registry?: SlotRegistry): Map<string, RailFoot
  */
 export const RAIL_FOOTER_IDS: readonly string[] = railFooterIds()
 
+/**
+ * 状态栏项 ⇒ 它挂的那一格。
+ *
+ * 管道交上来的每一枚，`id` 只该当 React key 用；它落哪一格由 `railSlotId` 说。
+ * 没写 `railSlotId` 的（老代码）退回 `id`——**这一条只是为了不炸存量**，
+ * 不要再往新项上抄：`id` 与槽位同名时，改个名就静悄悄少一枚，报错都没有。
+ */
+export function railSlotKey(item: { id: string; railSlotId?: string }): string {
+  return item.railSlotId ?? item.id
+}
+
 /** 按上面那张单子取，顺序以单子为准；没在这一刻存在的（hidden／还没挂上）就不占一格。 */
 export function pickRailFooterItems(
   items: readonly StatusbarItem[],
   registry: SlotRegistry = createSlotRegistry()
 ): StatusbarItem[] {
   return railFooterIds(registry)
-    .map(id => items.find(item => item.id === id))
+    .map(id => items.find(item => railSlotKey(item) === id))
     .filter((item): item is StatusbarItem => Boolean(item) && !item?.hidden)
 }

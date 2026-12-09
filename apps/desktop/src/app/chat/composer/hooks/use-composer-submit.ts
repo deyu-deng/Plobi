@@ -1,11 +1,13 @@
 import { type RefObject, useEffect, useRef } from 'react'
 
+import { useI18n } from '@/i18n'
 import { SLASH_COMMAND_RE } from '@/lib/chat-runtime'
 import { triggerHaptic } from '@/lib/haptics'
 import type { BusyInputMode } from '@/store/busy-input-mode'
 import { clearSessionDraft, type ComposerAttachment } from '@/store/composer'
 import { resetBrowseState } from '@/store/composer-input-history'
 import { enqueueQueuedPrompt, type QueuedPromptEntry } from '@/store/composer-queue'
+import { notify } from '@/store/notifications'
 import { removeQuoteTargets } from '@/store/quote'
 
 import { useChatContext } from '../../context'
@@ -80,6 +82,7 @@ export function useComposerSubmit({
   stashAt
 }: UseComposerSubmitArgs) {
   const { attachments: attachmentsAtom } = useChatContext()
+  const { t } = useI18n()
 
   // Shared send primitive: fire onSubmit, and if the gateway rejects (accepted
   // === false) or throws, re-load + re-stash the draft so the words survive.
@@ -128,7 +131,16 @@ export function useComposerSubmit({
         if (outcome === 'local') {
           if (!queueText(text, submittedAttachments, submittedScope)) {
             // 这一场连队列键都没有（理论上不会了：桶＝Agent 的作用域键，永远在）
-            // ⇒ 只能放回输入框。
+            // ⇒ 只能放回输入框。放回这件事必须**说出来**：用户看到字回来了却
+            // 不知道它既没发出去也没排队，只会再按一次发送、再被静默吞一次。
+            // `detail` 承接「正文已回填到输入框」这句，悬停/展开可见。
+            notify({
+              id: 'composer-queue-unavailable',
+              kind: 'warning',
+              title: t.composer.queueUnavailableTitle,
+              message: t.composer.queueUnavailableBody,
+              detail: t.composer.queueUnavailableDetail,
+            })
             restore()
           }
 

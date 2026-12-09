@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { PageLoader } from '@/components/page-loader'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { useI18n } from '@/i18n'
 import { AlertCircle } from '@/lib/icons'
 import { cn } from '@/lib/utils'
@@ -62,6 +63,8 @@ export function MaintenancePanel() {
   const [share, setShare] = useState<DebugShareResponse | null>(null)
   const [sharing, setSharing] = useState(false)
   const [error, setError] = useState('')
+  // 清记忆是**不可逆**的：先挂起（目标 + 名字），确认框点了才真清。
+  const [resetPending, setResetPending] = useState<null | { label: string; target: 'all' | 'memory' | 'user' }>(null)
 
   useEffect(() => {
     let cancelled = false
@@ -167,12 +170,12 @@ export function MaintenancePanel() {
     }
   }, [curator, mm])
 
-  const doResetMemory = useCallback(
-    async (target: 'all' | 'memory' | 'user', label: string) => {
-      if (!window.confirm(mm.resetConfirm(label))) {
-        return
-      }
+  const doResetMemory = useCallback(async (target: 'all' | 'memory' | 'user', label: string) => {
+    setResetPending({ label, target })
+  }, [])
 
+  const resetMemoryNow = useCallback(
+    async (target: 'all' | 'memory' | 'user', label: string) => {
       setMemoryBusy(true)
 
       try {
@@ -190,6 +193,17 @@ export function MaintenancePanel() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto pb-2">
+      <ConfirmDialog
+        destructive
+        onClose={() => setResetPending(null)}
+        onConfirm={async () => {
+          if (resetPending) {
+            await resetMemoryNow(resetPending.target, resetPending.label)
+          }
+        }}
+        open={resetPending !== null}
+        title={resetPending ? mm.resetConfirm(resetPending.label) : ''}
+      />
       {error && (
         <span className="inline-flex items-center gap-1 text-[length:var(--conversation-caption-font-size)] text-destructive">
           <AlertCircle className="size-3.5" />

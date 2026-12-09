@@ -24,6 +24,5 @@ slots:
     icon: folder-opened
     labelKey: workbench.tabs.files
     view: files
-    opens: files
     descriptionKey: workbench.actions.files
     shells: [l2]

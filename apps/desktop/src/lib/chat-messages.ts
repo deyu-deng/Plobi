@@ -316,10 +316,29 @@ export type GatewayEventPayload = {
   // session.title (live auto-title push) — stored session id + generated title
   session_id?: string
   title?: string
+  // session.queue / session.queue_cleared / session.queue_restored — how many
+  // prompts are waiting behind the busy turn, out of what ceiling, and whether
+  // a stop or a restart took them away.
+  depth?: number
+  max?: number
+  // Ordered rows of the base's queue (position = the slot it runs in, 1 = next
+  // turn, plus a preview so the user can recognise their own message).
+  entries?: { position?: number; preview?: string; queued_at?: number }[]
+  cleared?: number
+  restored?: number
+  // session.info carries the queue so a reconnect can seed the depth without
+  // waiting for the next push.
+  queued_prompt_count?: number
+  queued_prompt_max?: number
   // moa.reference / moa.aggregating (Mixture of Agents per-model relay)
   label?: string
   index?: number
   aggregator?: string
+  // notification.show (base AgentNotice: credits gauge, lease loss) — `key`
+  // identifies the notice, `level` is info | warn | error | success.
+  key?: string
+  level?: string
+  ttl_ms?: number | null
 }
 
 export function textPart(text: string): ChatMessagePart {

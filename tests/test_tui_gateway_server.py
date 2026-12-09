@@ -13,7 +13,7 @@ import pytest
 
 from plobi_constants import reset_plobi_home_override, set_plobi_home_override
 from plobi_cli.active_sessions import active_session_registry_snapshot
-from plobi_cli.browser_connect import ChromeDebugLaunch
+from plobi_cli.browser_connect import DEFAULT_BROWSER_CDP_PORT, ChromeDebugLaunch
 from tui_gateway import server
 
 
@@ -5323,7 +5323,7 @@ def test_run_prompt_submit_registers_turn_thread_for_interrupt(monkeypatch):
 
 
 def test_interrupt_drops_queued_prompt_for_session():
-    """Explicit stop cancels a queued next turn instead of auto-draining it."""
+    """Explicit stop cancels the whole queued line instead of auto-draining it."""
     calls = {"interrupted": False}
 
     class _LiveThread:
@@ -5335,7 +5335,10 @@ def test_interrupt_drops_queued_prompt_for_session():
             interrupt=lambda: calls.__setitem__("interrupted", True)
         ),
         running=True,
-        queued_prompt={"text": "next prompt", "transport": None},
+        queued_prompts=[
+            {"text": "next prompt", "transport": None},
+            {"text": "and the one after", "transport": None},
+        ],
         _run_thread=_LiveThread(),
     )
     server._sessions["sid"] = session
@@ -5347,7 +5350,7 @@ def test_interrupt_drops_queued_prompt_for_session():
 
         assert resp.get("result"), f"got error: {resp.get('error')}"
         assert calls["interrupted"] is True
-        assert session.get("queued_prompt") is None
+        assert not session.get("queued_prompts")
     finally:
         server._sessions.pop("sid", None)
 
@@ -7124,14 +7127,28 @@ def test_browser_manage_connect_default_local_retries_after_launch(monkeypatch):
     import urllib.request
 
     monkeypatch.setattr(urllib.request, "urlopen", _opener)
+    launches: list[int] = []
+
+    def _fake_launch(port=DEFAULT_BROWSER_CDP_PORT, system=None):  # noqa: ARG001
+        launches.append(port)
+        return ChromeDebugLaunch(launched=True)
+
+    # The gateway imports ``launch_chrome_debug`` lazily, so that is the symbol
+    # to patch. Patching ``try_launch_chrome_debug`` here used to be a no-op:
+    # the real launcher ran, spawned the system Chrome with
+    # ``--remote-debugging-port=9222`` and a throwaway profile under the test's
+    # tmpdir, and — because browser_connect detaches with
+    # ``start_new_session=True`` — left an orphan GUI Chrome (reparented to
+    # PPID=1) holding port 9222 long after the test finished.
     with patch.dict(sys.modules, {"tools.browser_tool": fake}):
         with patch(
-            "plobi_cli.browser_connect.try_launch_chrome_debug", return_value=True
+            "plobi_cli.browser_connect.launch_chrome_debug", side_effect=_fake_launch
         ):
             resp = server.handle_request(
                 {"id": "1", "method": "browser.manage", "params": {"action": "connect"}}
             )
 
+    assert launches == [DEFAULT_BROWSER_CDP_PORT], "expected exactly one launch attempt"
     assert resp["result"]["connected"] is True
     assert resp["result"]["url"] == "http://127.0.0.1:9222"
     assert resp["result"]["messages"] == [

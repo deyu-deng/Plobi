@@ -74,7 +74,6 @@ beforeEach(() => {
   listOAuthProviders.mockResolvedValue({
     providers: [provider('nous', true), provider('minimax-oauth', false)]
   })
-  vi.spyOn(window, 'confirm').mockReturnValue(true)
 })
 
 afterEach(() => {
@@ -89,6 +88,15 @@ async function renderProvidersSettings() {
   return render(<ProvidersSettings onClose={vi.fn()} onViewChange={vi.fn()} view="accounts" />)
 }
 
+/**
+ * 断开/关腿现在走自家的确认框（系统弹窗跟这个壳不搭）：第二下才真动手，
+ * 所以每处「拨一下就该生效」的地方都得补这一下。
+ */
+async function confirmTheDialog() {
+  fireEvent.click(await screen.findByRole('button', { name: 'Confirm' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+}
+
 describe('ProvidersSettings', () => {
   it('disconnects a connected provider account and refreshes the accounts list', async () => {
     await renderProvidersSettings()
@@ -97,6 +105,7 @@ describe('ProvidersSettings', () => {
     // existing confirmed disconnect path — not a second trash glyph beside a chevron.
     const toggle = await screen.findByRole('switch', { name: 'Disconnect Nous Portal' })
     fireEvent.click(toggle)
+    await confirmTheDialog()
 
     await waitFor(() => expect(disconnectOAuthProvider).toHaveBeenCalledWith('nous'))
     expect(listOAuthProviders).toHaveBeenCalledTimes(2)
@@ -498,8 +507,7 @@ describe('Subscriptions switch', () => {
 
   beforeEach(() => {
     $connectedDesktopApps.set({})
-    vi.spyOn(window, 'confirm').mockReturnValue(true)
-    auth.mockResolvedValue({ apiKey: 'sk-local-dev-key', baseUrl: 'http://127.0.0.1:8000/v1', models: ['hy3'], ok: true })
+      auth.mockResolvedValue({ apiKey: 'sk-local-dev-key', baseUrl: 'http://127.0.0.1:8000/v1', models: ['hy3'], ok: true })
     // The Electron bridge a jsdom window does not have.
     window.plobiDesktop = {
       authCatalog: vi.fn().mockResolvedValue([
@@ -550,6 +558,7 @@ describe('Subscriptions switch', () => {
 
     await renderSubscriptions()
     fireEvent.click(await screen.findByRole('switch'))
+    await confirmTheDialog()
 
     // The hub's next frame still reports the models. The flag is what decides,
     // and that is the whole reason it is a flag and not a deleted record.
@@ -566,7 +575,7 @@ describe('Subscriptions switch', () => {
     await renderSubscriptions()
     fireEvent.click(await screen.findByRole('switch'))
 
-    const asked = vi.mocked(window.confirm).mock.calls[0]?.[0] ?? ''
+    const asked = (await screen.findByText(/does not sign you out/)).textContent ?? ''
 
     expect(asked).toContain('WorkBuddy')
     // Signing out of the app is a different button, somewhere else. This copy has
@@ -575,11 +584,13 @@ describe('Subscriptions switch', () => {
   })
 
   it('stays on when the user declines the confirmation', async () => {
-    vi.mocked(window.confirm).mockReturnValue(false)
     frame('workbuddy', ['hy3'])
 
     await renderSubscriptions()
     fireEvent.click(await screen.findByRole('switch'))
+
+    // 点「取消」：一条腿也不许断，开关还得是开的。
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }))
 
     expect(quotaAppVerdict($connectedDesktopApps.get(), ['workbuddy', 'workbuddy_api'])).toEqual({
       models: ['hy3'],
@@ -593,7 +604,7 @@ describe('Subscriptions switch', () => {
 
     await renderSubscriptions()
     fireEvent.click(await screen.findByRole('switch'))
-    vi.mocked(window.confirm).mockClear()
+    await confirmTheDialog()
 
     expect(quotaAppVerdict($connectedDesktopApps.get(), ['workbuddy'])).toEqual({ state: 'off' })
 
@@ -610,7 +621,8 @@ describe('Subscriptions switch', () => {
       })
     )
     expect(quotaSelectionBlock('workbuddy/hy3')).toBeNull()
-    expect(window.confirm).not.toHaveBeenCalled()
+    // 打开方向不问：关才要问。
+    expect(screen.queryByText(/does not sign you out/)).toBeNull()
   })
 
   it('starts the sign-in through the shell and waits in the setup dialog', async () => {

@@ -12,6 +12,7 @@ import {
   isDesktopSlashCommand,
   resolveDesktopCommand
 } from '@/lib/desktop-slash-commands'
+import { isSessionBusy } from '@/lib/session-busy'
 import { setSessionYolo } from '@/lib/yolo-session'
 import { getProfiles } from '@/plobi'
 import { openCommandPalettePage } from '@/store/command-palette'
@@ -177,7 +178,7 @@ export function useSlashCommand(deps: SlashCommandDeps) {
             renderSlashOutput(`⚡ loading skill: ${dispatch.name}`)
           }
 
-          if (busyRef.current) {
+          if (isSessionBusy(busyRef)) {
             renderSlashOutput('session busy — /interrupt the current turn before sending this command')
 
             return

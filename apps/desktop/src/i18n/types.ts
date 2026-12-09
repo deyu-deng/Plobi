@@ -256,6 +256,13 @@ export interface Translations {
       backgroundDoneTitle: string
       backgroundFailedTitle: string
     }
+    // Fired by the gateway when the base refused to persist a turn because the
+    // conversation had already moved to another device (multi-device lease).
+    // Without this the turn simply left no trace on this side.
+    leaseLost: {
+      title: string
+      body: string
+    }
   }
 
   remoteDisplayBanner: {
@@ -445,6 +452,11 @@ export interface Translations {
       /** 卡片里「这个插件往工作区放的那几格页签」那一行小标题。 */
       workspaceTabs: string
       saveFailed: string
+      /** 卸载那一条：只出现在装进来的行上（`can_remove`），两段式确认。 */
+      remove: string
+      removeConfirm: string
+      removeCancel: string
+      removeNote: string
       /** 开关那一行的悬停说明与状态词。 */
       toggleHint: string
       enabled: string
@@ -2661,6 +2673,23 @@ export interface Translations {
     queueDelete: string
     queueStuckTitle: string
     queueStuckBody: string
+    queueUnavailableTitle: string
+    queueUnavailableBody: string
+    queueUnavailableDetail: string
+    queueServerLabel: (depth: number, max: number) => string
+    queueServerDetail: string
+    /** 底座队列里的第 N 条（N 为底座给的运行位次）+ 预览。 */
+    queueServerEntry: (position: number, preview: string) => string
+    /** 用户刚发的那条落在第几位，共几条待发。 */
+    queueServerSelfPosition: (position: number, depth: number) => string
+    /** 本地待发列表里的位次（续在底座那几条之后）。 */
+    queueLocalPosition: (position: number) => string
+    queueHasRoomTitle: string
+    queueHasRoomBody: (max: number) => string
+    queueClearedTitle: string
+    queueClearedBody: (count: number) => string
+    queueRestoredTitle: string
+    queueRestoredBody: (count: number) => string
     previewUnavailable: string
     previewLabel: (label: string) => string
     couldNotPreview: (label: string) => string
@@ -3546,6 +3575,9 @@ export interface Translations {
     branchNeedsChat: string
     sessionBusy: string
     branchStopCurrent: string
+    promptQueueFullTitle: string
+    promptQueueFullBody: (max: number) => string
+    promptQueueFullDetail: string
     branchNoText: string
     branchTitle: (n: number) => string
     branchFailed: string

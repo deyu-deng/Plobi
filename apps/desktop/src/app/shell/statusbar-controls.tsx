@@ -16,7 +16,7 @@ import { useI18n } from '@/i18n'
 import { cn } from '@/lib/utils'
 
 import { dockFitCount, dockItemWidth } from './dock-layout'
-import { pickRailFooterItems, type RailFooterSlot, railFooterSlotMap } from './rail-footer'
+import { pickRailFooterItems, type RailFooterSlot, railFooterSlotMap, railSlotKey } from './rail-footer'
 import { resolveSlotLabel } from './slot-labels'
 import { HOST_PINNED_RAIL_IDS, RAIL_STATUS_ITEM_FRAME } from './slot-registry'
 import { useSlotRegistry } from './slot-registry-context'
@@ -52,6 +52,15 @@ export interface StatusbarMenuItem {
 
 export interface StatusbarItem {
   id: string
+  /**
+   * 这一枚挂在底栏哪一格 `status-item` 上（`sidebar/bottom/<id>` 里的 `<id>`）。
+   *
+   * 不给就按 `id` 找——**那是历史留下的撞名依赖**：状态栏项的 `id` 同时被当成
+   * React key、管道键和槽位键三样用，于是 `system:settings` 那种带前缀的格子
+   * 写成裸 `settings` 既不报错、也不出声，只是屏上静悄悄少一枚。
+   * 新写的项请显式给 `railSlotId`，`id` 随你起（用户 12-09：「状态栏项别靠 id 撞名」）。
+   */
+  railSlotId?: string
   label?: ReactNode
   detail?: ReactNode
   icon?: ReactNode
@@ -114,7 +123,10 @@ export function StatusbarControls({
   // 造一枚最小项：图标与文案取声明，点开去哪取声明的 route。管道给了的（会话、网关、
   // 日程那些带读数与点击闭包的）一律以管道为准，这里是**只补缺口**。
   const declaredItems = useMemo<StatusbarItem[]>(() => {
-    const known = new Set(allItems.map(item => item.id))
+    // 「管道已经给了这一格」按**挂的槽位**算（`railSlotId`，没写才退回 `id`）：
+    // 拿 `id` 当键的话，管道那一枚只要改了名，这里就以为缺一格、再造一枚出来，
+    // 屏上同一格里并排两枚一样的图标。
+    const known = new Set(allItems.map(item => railSlotKey(item)))
     // 同一个落点已经有一枚（内置日程 vs 插件声明的日程入口）⇒ 只留管道那一枚：
     // 两枚一样的图标挨着，用户只会以为坏了。
     const takenRoutes = new Set(allItems.map(item => item.to).filter((to): to is string => Boolean(to)))
@@ -204,7 +216,7 @@ function StatusbarDock({
   anchor: 'rail' | 'edge'
   inline?: boolean
   items: readonly StatusbarItem[]
-  /** 每一格的声明（icon／labelKey／props.opens）——渲染真消费它，不再只有 id 与顺序。 */
+  /** 每一格的声明（icon／labelKey／label）——渲染真消费它，不再只有 id 与顺序。 */
   slots?: Map<string, RailFooterSlot>
 } & ComponentProps<'footer'>) {
   const { t } = useI18n()
@@ -250,7 +262,7 @@ function StatusbarDock({
       {...props}
     >
       {shown.map(item => (
-        <StatusbarItemView dock item={item} key={`dock:${item.id}`} navigate={navigate} slot={slots?.get(item.id)} />
+        <StatusbarItemView dock item={item} key={`dock:${item.id}`} navigate={navigate} slot={slots?.get(railSlotKey(item))} />
       ))}
       {overflow.length > 0 ? <DockOverflow items={overflow} label={t.shell.statusbar.more} /> : null}
     </footer>
@@ -381,8 +393,7 @@ function StatusbarItemView({
   const { t } = useI18n()
   const [menuOpen, setMenuOpen] = useState(false)
 
-  // 名字按**声明**兜底（用户 12-03：「让底栏渲染真正消费声明字段的 icon／labelKey／
-  // props.opens」）：状态栏管道给了 label 就用它的（会话/读数是动态文案），没给才走声明的
+  // 名字按**声明**兜底（用户 12-03：「让底栏渲染真正消费声明字段的 icon／labelKey」）：状态栏管道给了 label 就用它的（会话/读数是动态文案），没给才走声明的
   // `labelKey`，再退到 id。
   const slotLabel = slot?.labelKey ? resolveSlotLabel(t, slot.labelKey) : undefined
   const label: ReactNode = item.label ?? slotLabel ?? slot?.labelKey
@@ -395,7 +406,6 @@ function StatusbarItemView({
 
   const dockAttrs = {
     'data-dock-item': dock ? '' : undefined,
-    'data-opens': dock ? slot?.opens : undefined,
     'data-variant': dock ? (item.variant ?? 'action') : undefined
   }
 
@@ -547,8 +557,13 @@ function StatusbarItemView({
         className={cn(STATUSBAR_ACTION_CLASS, item.className)}
         disabled={item.disabled}
         onClick={event => {
-          if (item.to) {
-            navigate(item.to)
+          // 落点：管道给了 `to` 就用它；没给就退回这一格的声明（`slot.route`）——
+          // 插件贡献上来的格子只带声明、不带点击闭包（用户 12-09：点开去哪由路由说），
+          // 此前这种格子点了没反应。
+          const target = item.to ?? slot?.route
+
+          if (target) {
+            navigate(target)
           }
 
           item.onSelect?.({ shiftKey: event.shiftKey })

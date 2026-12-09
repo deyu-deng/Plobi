@@ -1,5 +1,6 @@
 /**
- * 工作区那几枚「宿主自带状态」的页签脸：评审（`review`）与笔记（`notes`）。
+ * 工作区那几枚「宿主自带状态」的页签脸：日程（`agenda`）、评审（`review`）、笔记（`notes`），
+ * 以及文件 / 终端 / 浏览器那三格。
  *
  * 为什么要这一层：`app/views.ts` 的 `VIEW_RENDERERS` 里那张表是
  * `ComponentType<any>`——按声明渲染那一刻**不带 props**（`desktop-controller`
@@ -14,6 +15,7 @@
  */
 import { useStore } from '@nanostores/react'
 
+import { AgendaBoard } from '@/app/agenda'
 import { AgentNotesList } from '@/app/chat/right-rail/notes-list'
 import { RightSidebarPane } from '@/app/right-sidebar'
 import { ReviewPane } from '@/app/right-sidebar/review'
@@ -23,6 +25,22 @@ import { useWorkbenchTabHost } from '@/app/workbench/tab-host'
 import { useI18n } from '@/i18n'
 import { useActiveAgentId } from '@/store/agent-scope'
 import { $agentCwd } from '@/store/session'
+
+/**
+ * 日程页签：官方插件 `plobi-agenda` 声明的那一格（`workspace/tabs/agenda`，`view: agenda`）。
+ *
+ * **页签就是页签**（用户 12-09）——这里只给板子本体（`AgendaBoard`），
+ * 不套 `Panel`/`OverlayView`：那套浮层外壳是**侧栏/底栏图标点开**时的形态
+ * （`desktop-controller` 里的 `AgendaView`）。早先两者共用浮层那一份 ⇒ 页签里冒出
+ * 一张 fixed 居中卡，遮罩压住页签栏，X 又拿不到 `onClose` 关不掉。
+ */
+export function AgendaTabFace() {
+  return (
+    <div className="flex min-h-0 flex-1 flex-col overflow-hidden px-3 pb-2 pt-1">
+      <AgendaBoard />
+    </div>
+  )
+}
 
 /** 评审页签：没有 cwd 就没有可评审的仓，直接不渲染（与门控同一口径）。 */
 export function ReviewTabFace() {

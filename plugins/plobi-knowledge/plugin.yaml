@@ -45,7 +45,6 @@ slots:
     icon: notebook
     labelKey: workbench.tabs.notes
     view: notes
-    opens: notes
     shells: [l2]
     descriptionKey: workbench.actions.notes
 toolsets:

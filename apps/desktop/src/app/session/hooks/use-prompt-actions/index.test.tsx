@@ -10,6 +10,8 @@ import { DEFAULT_BUSY_INPUT_MODE, setBusyInputMode } from '@/store/busy-input-mo
 import { $composerAttachments, $composerDraft, type ComposerAttachment, setComposerDraft } from '@/store/composer'
 import { $connectedDesktopApps } from '@/store/desktop-quotas'
 import { $notifications } from '@/store/notifications'
+import { $promptQueues } from '@/store/prompt-queue'
+import { isQueueFull, resetQueueFullNotice } from '@/store/server-queue-full'
 import { $busy, $connection, $currentModel, $currentProvider, $messages, $sessions, setSessions } from '@/store/session'
 import type { SessionInfo } from '@/types/plobi'
 
@@ -573,6 +575,114 @@ describe('usePromptActions submit / queue drain semantics', () => {
       },
       1_800_000
     )
+  })
+
+  it('treats a full server queue as a failed send (no bubble, and it says why)', async () => {
+    // `_QUEUE_MAX_DEPTH` rejects with `status:"rejected", reason:"queue_full"`.
+    // Any ack used to count as a send: composer cleared, bubble stayed, nothing
+    // ever ran — a silent drop of the kind this whole pass is about.
+    $notifications.set([])
+
+    const seeds: Record<string, unknown>[] = []
+    const requestGateway = vi.fn(async (method: string) => {
+      if (method === 'prompt.submit') {
+        return { max: 10, queue_depth: 10, reason: 'queue_full', status: 'rejected' } as never
+      }
+
+      return {} as never
+    })
+
+    let handle: HarnessHandle | null = null
+    render(
+      <Harness
+        onReady={h => (handle = h)}
+        onSeedState={s => seeds.push(s)}
+        refreshSessions={async () => undefined}
+        requestGateway={requestGateway}
+      />
+    )
+
+    const outcome = await handle!.submitText('one too many')
+
+    // `false` = gateway refused → the composer puts the words back in the box.
+    expect(outcome).toBe(false)
+
+    const toast = $notifications.get().find(item => item.id === 'composer-server-queue-full')
+    expect(toast?.kind).toBe('warning')
+    expect(toast?.message).toContain('10')
+    // The optimistic user bubble is withdrawn, so the transcript does not keep
+    // a message that will never run.
+    expect(seeds.at(-1)?.messages).toEqual([])
+  })
+
+  it('a fromQueue drain pushed back by a full queue stays queued and repeats no toast', async () => {
+    $notifications.set([])
+
+    const requestGateway = vi.fn(async (method: string) => {
+      if (method === 'prompt.submit') {
+        return { max: 10, queue_depth: 10, reason: 'queue_full', status: 'rejected' } as never
+      }
+
+      return {} as never
+    })
+
+    let handle: HarnessHandle | null = null
+    render(
+      <Harness onReady={h => (handle = h)} refreshSessions={async () => undefined} requestGateway={requestGateway} />
+    )
+
+    const outcome = await handle!.submitText('queued message', { fromQueue: true })
+
+    expect(outcome).toBe(false)
+    expect($notifications.get().some(item => item.id === 'composer-server-queue-full')).toBe(false)
+  })
+
+  it('says which slot a queued message took even when session.queue never arrives', async () => {
+    // Ack and event ride the same socket, and their order is not ours to decide.
+    // The slot used to be dropped when the state did not exist yet, so the one
+    // thing the user asked ("where is my message") went missing exactly then.
+    $promptQueues.set({})
+
+    const requestGateway = vi.fn(async (method: string) => {
+      if (method === 'prompt.submit') {
+        return { position: 3, queue_depth: 3, queue_max: 10, status: 'queued' } as never
+      }
+
+      return {} as never
+    })
+
+    let handle: HarnessHandle | null = null
+    render(<Harness onReady={h => (handle = h)} refreshSessions={async () => undefined} requestGateway={requestGateway} />)
+
+    expect(await handle!.submitText('third in line')).toBe(true)
+
+    const queue = $promptQueues.get()[RUNTIME_SESSION_ID]
+    expect(queue?.selfPosition).toBe(3)
+    expect(queue?.depth).toBe(3)
+    expect(queue?.max).toBe(10)
+  })
+
+  it('records the full-queue episode on rejection, which is what keeps the next press quiet', async () => {
+    // The throttle itself is tested in `store/server-queue-full.test.ts`; this
+    // pins the wiring: a rejected submit must mark the session full, otherwise
+    // every Enter raises the same toast again.
+    resetQueueFullNotice(RUNTIME_SESSION_ID)
+
+    const requestGateway = vi.fn(async (method: string) => {
+      if (method === 'prompt.submit') {
+        return { max: 10, queue_depth: 10, reason: 'queue_full', status: 'rejected' } as never
+      }
+
+      return {} as never
+    })
+
+    let handle: HarnessHandle | null = null
+    render(<Harness onReady={h => (handle = h)} refreshSessions={async () => undefined} requestGateway={requestGateway} />)
+
+    expect(await handle!.submitText('one too many')).toBe(false)
+    expect(isQueueFull(RUNTIME_SESSION_ID)).toBe(true)
+
+    resetQueueFullNotice(RUNTIME_SESSION_ID)
   })
 
   it('rides out a transient "session busy" so the user never sees it (retries, no error bubble)', async () => {

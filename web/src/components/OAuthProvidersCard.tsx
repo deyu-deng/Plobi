@@ -58,11 +58,15 @@ export function OAuthProvidersCard({ onError, onSuccess }: Props) {
     useState<OAuthProvider | null>(null);
   const { t } = useI18n();
 
+  // 回调要拿最新的，但渲染期间写 ref 属违规（渲染必须纯净），放到 effect 里同步。
   const onErrorRef = useRef(onError);
-  onErrorRef.current = onError;
+  useEffect(() => {
+    onErrorRef.current = onError;
+  }, [onError]);
 
+  // loading 初值就是 true，这里不再同步置位——effect 里同步 setState 会触发级联渲染，
+  // 而且首屏那一次本来就该由初值兜住。
   const refresh = useCallback(() => {
-    setLoading(true);
     api
       .getOAuthProviders()
       .then((resp) => setProviders(resp.providers))

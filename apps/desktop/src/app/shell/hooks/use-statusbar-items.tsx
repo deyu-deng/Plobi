@@ -31,6 +31,7 @@ import {
 import type { StatusResponse } from '@/types/plobi'
 
 import { AGENDA_ROUTE, CRON_ROUTE } from '../../routes'
+import { railSlotKey } from '../rail-footer'
 import type { StatusbarItem } from '../statusbar-controls'
 
 interface StatusbarItemsOptions {
@@ -87,17 +88,24 @@ export function DeferredLedgerRow({
 /**
  * 状态栏那一枚与侧栏底栏那一格**同生共死**（用户 12-03：「开关要真的增删」）。
  *
- * 规则是**通用**的，不认任何具体插件名：状态栏项的 `id` 若与 `sidebar/bottom`
- * 上声明的某格同名，那一格在注册表里没有内容（用户手写 `slots.removed` 关掉、
+ * 规则是**通用**的，不认任何具体插件名：状态栏项挂的那一格（`railSlotId`，没写才退回
+ * `id`）在 `sidebar/bottom` 上有声明、而注册表里没有内容（用户手写 `slots.removed` 关掉、
  * 或它背后的插件被停用），这一枚就不挂。`agenda`、`cron` 都走这一条。
+ *
+ * ⚠️ 判据从 `id` 换成 `railSlotKey` 是 12-09 那一刀：`id` 先前身兼三职（React key、
+ * 管道键、槽位键），于是改个显示用的 id 就静悄悄少一枚，屏上没人知道为什么。
  */
-export function dropStatusItemsWithoutSlot<T extends { id: string }>(
+export function dropStatusItemsWithoutSlot<T extends { id: string; railSlotId?: string }>(
   items: readonly T[],
   registry: Pick<SlotRegistry, 'slotsFor' | 'contentFor'>
 ): readonly T[] {
   const declared = new Set(registry.slotsFor('sidebar', 'bottom').map(slot => slot.id))
 
-  return items.filter(item => !declared.has(item.id) || registry.contentFor('sidebar', 'bottom', item.id) !== undefined)
+  return items.filter(item => {
+    const slotId = railSlotKey(item)
+
+    return !declared.has(slotId) || registry.contentFor('sidebar', 'bottom', slotId) !== undefined
+  })
 }
 
 export function useStatusbarItems({
@@ -329,8 +337,10 @@ export function useStatusbarItems({
         ) : (
           <AlertCircle className="size-3" />
         ),
-        id: 'gateway-health',
+        // 落哪一格由 `railSlotId` 说，`id` 只当 key（12-09：别靠 id 撞名）。
+        id: 'gateway',
         label: copy.gateway,
+        railSlotId: 'gateway-health',
         menuClassName: 'w-72',
         menuContent: gatewayMenuContent,
         title: inferenceStatus?.reason || copy.gatewayTitle,
@@ -357,6 +367,7 @@ export function useStatusbarItems({
           ),
         id: 'agents',
         label: copy.agents,
+        railSlotId: 'agents',
         onSelect: openAgents,
         title: agentsOpen ? copy.closeAgents : copy.openAgents,
         variant: 'action'
@@ -365,6 +376,7 @@ export function useStatusbarItems({
         icon: <Clock className="size-3" />,
         id: 'cron',
         label: copy.cron,
+        railSlotId: 'cron',
         title: copy.openCron,
         to: CRON_ROUTE,
         variant: 'action'
@@ -377,6 +389,7 @@ export function useStatusbarItems({
         icon: <Codicon name="calendar" size="0.75rem" />,
         id: 'agenda',
         label: copy.agenda,
+        railSlotId: 'agenda',
         title: copy.openAgenda,
         to: AGENDA_ROUTE,
         variant: 'action'

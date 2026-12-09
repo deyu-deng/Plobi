@@ -116,9 +116,12 @@ const VIEW_RENDERERS: Record<string, ViewRenderer> = {
   dossier: DossierFace,
   pending: PendingTicketsFace,
   'mind-pending': MindPendingFace,
-  // 日程页签（`agenda`）：官方插件 `plobi-agenda` 声明的那一页，仍在宿主里渲染
+  // 日程页签（`agenda`）：官方插件 `plobi-agenda` 声明的那一格，仍在宿主里渲染
   // （不走 iframe）——插件只说"哪一格用什么名字"，组件归宿主。
-  agenda: lazy(async () => ({ default: (await import('./agenda')).AgendaView })),
+  // ⚠️ 这里给的是**页签脸**（`AgendaTabFace` → `AgendaBoard`，无浮层外壳）：
+  // 工作区页签必须是页签。侧栏/底栏那枚日历图标点开的**浮层**（`AgendaView`，
+  // `Panel` + 遮罩 + 右上 X）由 `desktop-controller` 的 `agendaOpen` 分支单独挂。
+  agenda: lazy(async () => ({ default: (await import('./workbench/tab-faces')).AgendaTabFace })),
   // 评审页签（`review`）：官方插件 `plobi-review` 声明的那一页（用户 12-06
   // 「review 也要插件化」）。**只能内建渲染**——它读的是 `window.plobiDesktop.git`
   // 那套 preload 桥，`plugin:` 的独立 origin iframe 根本摸不到。
@@ -143,6 +146,16 @@ const VIEW_RENDERERS: Record<string, ViewRenderer> = {
   // 薄壳见 `workbench/tab-faces.tsx` 的 `BrowserTabFace`。
   browser: lazy(async () => ({ default: (await import('./workbench/tab-faces')).BrowserTabFace }))
 }
+
+/**
+ * 只给**页签**用的那几个 view（渲染器都是 `workbench/tab-faces` 的 `*TabFace`：
+ * 一块板子，不带浮层外壳）。
+ *
+ * 守卫测试据它断言：插件声明页签时 `view` 只许落在这一组或 `plugin:` 前缀里。
+ * `diary` / `knowledge` 这类**自带 `OverlayView` 外壳的浮层页**不许当页签落点——
+ * 那正是日程页签曾被接到 `AgendaView` 上（遮罩压住页签栏、X 关不掉）的同一个坑。
+ */
+export const TAB_FACE_VIEWS: readonly string[] = ['agenda', 'review', 'notes', 'files', 'terminal', 'browser']
 
 /**
  * 一个 view 的渲染器（没有就是没有——插件声明了一个宿主没有的 view ⇒ 那一格不渲染）。

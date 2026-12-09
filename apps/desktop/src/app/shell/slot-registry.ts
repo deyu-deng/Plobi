@@ -144,7 +144,7 @@ export function isSlotPosition(value: unknown): value is SlotPosition {
  * （DSH 那个「New Session」：透明底＋内描边的一枚整行按钮，与那些图标行一眼分得开）。
  * `status-item`＝**状态栏那一件**（用户 11-25 22:2x：「我们侧边栏底部的图标是**另一种
  * slot**」）——左栏下面那排：图标、无文字标签、**内容来自状态栏管道**（宿主自己的状态）、
- * 点开是**整屏**（`props.opens: 'overlay'`）或**一小张面板**（`'panel'`）。
+ * 点开是**整屏**还是**一小张面板**由落点路由决定。
  *
  * ⚠️ **形状像 ≠ 同一族**：左栏下面那排的**形状**与上面那排一样（一枚小图标按钮，
  * 用户 11-25 12:2x「上面和下面其实差不多」），但**宿主管的东西不同**——上面那排是
@@ -558,8 +558,6 @@ export interface SlotContribution extends SlotContent {
    * **完整配置键**（如 `plugins.entries.my-plugin.api_key`）。
    */
   keys?: string[]
-  /** 点开是什么（`props.opens`）——插件声明在顶层，落地上归 `props`。 */
-  opens?: string
   /** 角标挂哪一摊（`props.badge`）。 */
   badge?: string
   /** 走哪条状态栏管道（`props.pipeline`）。 */
@@ -613,11 +611,10 @@ export interface RawSlotContribution {
   channel?: SlotChannel
   scope?: SlotScope
   /**
-   * 这一格自己的说明（不是内容）：点开是什么／角标挂哪一摊／走哪条状态栏管道／
-   * 页签下面那行说明。出厂声明写在 `props` 里，插件在 `plugin.yaml` 写成顶层
-   * 字段，`createSlotRegistry` 负责归位（见 `contributionPropsOf`）。
+   * 这一格自己的说明（不是内容）：角标挂哪一摊／走哪条状态栏管道／页签下面那行说明。
+   * 出厂声明写在 `props` 里，插件在 `plugin.yaml` 写成顶层字段，`createSlotRegistry`
+   * 负责归位（见 `contributionPropsOf`）。
    */
-  opens?: string
   badge?: string
   pipeline?: string
   descriptionKey?: string
@@ -630,13 +627,13 @@ export interface RawSlotContribution {
  * 插件声明里那几样「这一格自己的说明」（不是内容）。
  *
  * 出厂声明把它们写在 `props` 里；插件从 `plugin.yaml` 下来时是**顶层字段**
- * （manifest 好写、也好读），所以这里归位——否则下沉之后"点开是什么"和角标
- * 会悄无声息地丢，界面上点那一格没反应、角标不亮。
+ * （manifest 好写、也好读），所以这里归位——否则下沉之后角标、状态栏管道、
+ * 页签说明会悄无声息地丢，界面上角标不亮、页签下面那行说明也不出来。
  */
 function contributionPropsOf(raw: RawSlotContribution): Record<string, unknown> {
   const props: Record<string, unknown> = {}
 
-  for (const field of ['opens', 'badge', 'pipeline', 'descriptionKey', 'attachTo', 'group'] as const) {
+  for (const field of ['badge', 'pipeline', 'descriptionKey', 'attachTo', 'group'] as const) {
     const value = raw[field]
 
     if (typeof value === 'string' && value.length > 0) {
@@ -792,7 +789,7 @@ export const DEFAULT_SLOT_DECLARATION: readonly SlotDeclaration[] = [
     kind: 'entry-row',
     order: 10,
     shape: { icon: true, label: true },
-    props: { opens: 'capabilities' },
+    props: {},
     default: {
       id: 'skills',
       icon: 'symbol-misc',
@@ -810,7 +807,7 @@ export const DEFAULT_SLOT_DECLARATION: readonly SlotDeclaration[] = [
     kind: 'entry-row',
     order: 20,
     shape: { icon: true, label: true },
-    props: { opens: 'messaging' },
+    props: {},
     default: {
       id: 'messaging',
       icon: 'comment',
@@ -827,7 +824,7 @@ export const DEFAULT_SLOT_DECLARATION: readonly SlotDeclaration[] = [
     kind: 'entry-row',
     order: 30,
     shape: { icon: true, label: true },
-    props: { opens: 'artifacts' },
+    props: {},
     default: {
       id: 'artifacts',
       icon: 'files',
@@ -842,7 +839,7 @@ export const DEFAULT_SLOT_DECLARATION: readonly SlotDeclaration[] = [
   // 其余都插件化，但我们要预置官方插件『日程』『定时任务』『代理』」。
   // ⇒ 这三条**不再是 builtin**：`providedBy` 写它们的插件名，**默认装、可以关**
   // （`slots.removed` 里关掉就没有内容，不是藏起来）。它们落在底栏（status-item），
-  // 点开是整屏还是面板照旧写在 `props.opens`。
+  // 点开去哪由 `route` 说，点开是整屏还是主区那一块也由它算。
   {
     id: 'cron',
     position: 'sidebar',
@@ -850,7 +847,7 @@ export const DEFAULT_SLOT_DECLARATION: readonly SlotDeclaration[] = [
     kind: 'status-item',
     order: 50,
     shape: { icon: true, label: false },
-    props: { pipeline: 'statusbar', opens: 'overlay' },
+    props: { pipeline: 'statusbar' },
     default: {
       id: 'cron',
       icon: 'clock',
@@ -866,7 +863,7 @@ export const DEFAULT_SLOT_DECLARATION: readonly SlotDeclaration[] = [
     kind: 'entry-row',
     order: 80,
     shape: { icon: true, label: true },
-    props: { opens: 'command-center' },
+    props: {},
     default: {
       id: 'command-center',
       icon: 'terminal',
@@ -887,7 +884,7 @@ export const DEFAULT_SLOT_DECLARATION: readonly SlotDeclaration[] = [
     kind: 'status-item',
     order: 5,
     shape: { icon: true, label: false },
-    props: { pipeline: 'statusbar', opens: 'settings' },
+    props: { pipeline: 'statusbar' },
     default: {
       id: 'system:settings',
       icon: 'gear',
@@ -907,7 +904,7 @@ export const DEFAULT_SLOT_DECLARATION: readonly SlotDeclaration[] = [
     kind: 'entry-row',
     order: 100,
     shape: { icon: true, label: true },
-    props: { opens: 'starmap' },
+    props: {},
     default: {
       id: 'starmap',
       icon: 'star-full',
@@ -929,7 +926,7 @@ export const DEFAULT_SLOT_DECLARATION: readonly SlotDeclaration[] = [
     kind: 'panel',
     order: 10,
     shape: { icon: true, label: true },
-    props: { opens: 'agent-roster' },
+    props: {},
     default: {
       id: 'agents',
       icon: 'organization',
@@ -944,7 +941,7 @@ export const DEFAULT_SLOT_DECLARATION: readonly SlotDeclaration[] = [
     kind: 'panel',
     order: 20,
     shape: { icon: true, label: true },
-    props: { opens: 'agent-roster' },
+    props: {},
     default: {
       id: 'outsourced',
       icon: 'send',
@@ -964,8 +961,8 @@ export const DEFAULT_SLOT_DECLARATION: readonly SlotDeclaration[] = [
     kind: 'entry-row',
     order: 10,
     shape: { icon: true, label: true },
+    props: {},
     scope: 'agent',
-    props: { opens: 'capabilities' },
     default: {
       id: 'capabilities',
       icon: 'extensions',
@@ -981,8 +978,8 @@ export const DEFAULT_SLOT_DECLARATION: readonly SlotDeclaration[] = [
     kind: 'entry-row',
     order: 20,
     shape: { icon: true, label: true },
+    props: {},
     scope: 'agent',
-    props: { opens: 'artifacts' },
     default: {
       id: 'agent-artifacts',
       icon: 'archive',
@@ -995,7 +992,7 @@ export const DEFAULT_SLOT_DECLARATION: readonly SlotDeclaration[] = [
   // ── 侧边栏 · 最下面那排小图标（**另一种 slot 家族**：状态栏那一件）────────────
   // 内容来自**状态栏管道**（宿主自己的状态，`use-statusbar-items.tsx`）⇒ 插件在
   // 「浅」的那一步带不了自己的一枚（它得带前端组件才画得出状态），但**可以替换
-  // 某一枚的图标与名字**。`props.opens` 说清点开是**整屏**还是**一小张面板**
+  // 某一枚的图标与名字**。点开是**整屏**还是**一小张面板**由 `route` 定
   // （用户 11-03 拍的顺序规矩：整屏的排前面，小面板的排后面）。
   //
   // ⚠️ 用户 11-27 13:0x 拍的分法：这一排＝**这一摊的 ＋ 整机的**（代理是这一摊的，
@@ -1010,7 +1007,7 @@ export const DEFAULT_SLOT_DECLARATION: readonly SlotDeclaration[] = [
     order: 10,
     shape: { icon: true, label: false },
     scope: 'agent',
-    props: { pipeline: 'statusbar', opens: 'overlay' },
+    props: { pipeline: 'statusbar' },
     default: {
       id: 'agents',
       icon: 'organization',
@@ -1027,7 +1024,7 @@ export const DEFAULT_SLOT_DECLARATION: readonly SlotDeclaration[] = [
     kind: 'status-item',
     order: 20,
     shape: { icon: true, label: false },
-    props: { pipeline: 'statusbar', opens: 'panel' },
+    props: { pipeline: 'statusbar' },
     default: { id: 'gateway-health', icon: 'pulse', providedBy: 'builtin' }
   },
   {
@@ -1037,7 +1034,7 @@ export const DEFAULT_SLOT_DECLARATION: readonly SlotDeclaration[] = [
     kind: 'status-item',
     order: 45,
     shape: { icon: true, label: false },
-    props: { pipeline: 'statusbar', opens: 'panel' },
+    props: { pipeline: 'statusbar' },
     // 官方预置插件「代理」（用户 12-03）：默认装、可以关。
     default: { id: 'egress', icon: 'globe', providedBy: 'plobi.official.proxy' }
   },
@@ -1052,7 +1049,7 @@ export const DEFAULT_SLOT_DECLARATION: readonly SlotDeclaration[] = [
     kind: 'entry-row',
     order: 20,
     shape: { icon: true, label: false },
-    props: { opens: 'pending-inbox', badge: 'pending-inbox' },
+    props: { badge: 'pending-inbox' },
     default: {
       id: 'pending',
       icon: 'inbox',

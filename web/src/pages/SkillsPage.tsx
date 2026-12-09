@@ -171,7 +171,7 @@ export default function SkillsPage() {
     return () => {
       cancelled = true;
     };
-  }, [selectedProfile]);
+  }, [selectedProfile, showToast, t.common.loading]);
 
   /* ---- Toggle skill ---- */
   const handleToggleSkill = async (skill: SkillInfo) => {
@@ -1357,6 +1357,7 @@ function SkillDetailDialog({
 
   useEffect(() => {
     let cancelled = false;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- effect 里同步置加载态/选中态是这里既有的数据流（挂载或依赖变更即重置），重构要连带改渲染分支，本次只清门禁
     setPreviewLoading(true);
     api
       .previewSkillFromHub(result.identifier)

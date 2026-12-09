@@ -107,4 +107,22 @@ describe('停用的插件不从状态栏上留一枚（乙方案第三处）', (
 
     expect(kept.map(item => item.id)).toEqual(['client-version'])
   })
+
+  /**
+   * 用户 12-09：这一枚挂哪一格，别靠 `id` 与槽位同名去猜。
+   *
+   * 判据换成 `railSlotId`（没写才退回 `id`）：管道项可以叫 `open-agenda`，
+   * 只要它说清自己挂在 `agenda` 那一格，插件被关掉时它就跟着没有；
+   * 反过来 id 叫 `agenda`、`railSlotId` 却指着别的格，也不许因此蒙过这一条。
+   */
+  it('认 railSlotId 不认 id：改个名照样跟着插件开关走', () => {
+    const renamed = { id: 'open-agenda', railSlotId: 'agenda' }
+
+    expect(
+      dropStatusItemsWithoutSlot([renamed], withOfficialPlugins()).map(item => item.id)
+    ).toEqual(['open-agenda'])
+    expect(
+      dropStatusItemsWithoutSlot([renamed], withOfficialPlugins({ disabledPlugins: ['plobi-agenda'] }))
+    ).toEqual([])
+  })
 })

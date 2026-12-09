@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { Button } from '@/components/ui/button'
+import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { Input } from '@/components/ui/input'
 import { useI18n } from '@/i18n'
 import { Check, Loader2, Save, Terminal } from '@/lib/icons'
@@ -70,6 +71,8 @@ function EnvVarField({ envVar, isSet, onSaved, onCleared }: EnvVarFieldProps) {
   const [value, setValue] = useState('')
   const [revealed, setRevealed] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  // 清掉一个凭据是不可逆的：走自己的确认框（系统弹窗跟这个壳两回事）。
+  const [confirmingClear, setConfirmingClear] = useState(false)
 
   async function handleSave() {
     if (!value) {
@@ -92,10 +95,6 @@ function EnvVarField({ envVar, isSet, onSaved, onCleared }: EnvVarFieldProps) {
   }
 
   async function handleClear() {
-    if (!window.confirm(copy.removeConfirm(envVar.key))) {
-      return
-    }
-
     setBusy(true)
 
     try {
@@ -147,7 +146,7 @@ function EnvVarField({ envVar, isSet, onSaved, onCleared }: EnvVarFieldProps) {
             isRevealed={revealed !== null}
             isSet={isSet}
             label={envVar.key}
-            onClear={() => void handleClear()}
+            onClear={() => setConfirmingClear(true)}
             onEdit={() => setEditing(true)}
             onReveal={() => void handleReveal()}
           >
@@ -181,6 +180,14 @@ function EnvVarField({ envVar, isSet, onSaved, onCleared }: EnvVarFieldProps) {
           </Button>
         </div>
       )}
+
+      <ConfirmDialog
+        destructive
+        onClose={() => setConfirmingClear(false)}
+        onConfirm={handleClear}
+        open={confirmingClear}
+        title={copy.removeConfirm(envVar.key)}
+      />
     </div>
   )
 }

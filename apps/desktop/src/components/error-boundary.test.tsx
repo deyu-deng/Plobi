@@ -4,16 +4,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { ErrorBoundary } from './error-boundary'
 
-/** jsdom 的 location 是只读的，整块换掉才拦得到 reload。 */
+/** 自愈那一下由组件交出来（`onStaleReload`）：`window.location` 是只读绑定，用例拦不住它。 */
+const staleReload = vi.fn()
+
 function stubLocationReload() {
-  const reload = vi.fn()
+  staleReload.mockClear()
 
-  Object.defineProperty(window, 'location', {
-    configurable: true,
-    value: { ...window.location, reload }
-  })
-
-  return reload
+  return staleReload
 }
 
 function Boom({ error }: { error: Error }): never {
@@ -22,7 +19,7 @@ function Boom({ error }: { error: Error }): never {
 
 function renderBoom(error: Error) {
   render(
-    <ErrorBoundary>
+    <ErrorBoundary onStaleReload={staleReload}>
       <Boom error={error} />
     </ErrorBoundary>
   )

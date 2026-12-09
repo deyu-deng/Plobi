@@ -298,6 +298,10 @@ export const zhHant = defineLocale({
       turnErrorTitle: '本輪失敗',
       backgroundDoneTitle: '背景工作已完成',
       backgroundFailedTitle: '背景工作失敗'
+    },
+    leaseLost: {
+      title: '這個會話已轉到另一台裝置',
+      body: '另一台裝置接管了這個會話，本輪內容沒有儲存。請在那台裝置上繼續，或在這裡重新傳送。'
     }
   },
 
@@ -446,6 +450,10 @@ export const zhHant = defineLocale({
       /** 卡片里「這個外掛往工作區放的那幾格頁籤」那一行小標題。 */
       workspaceTabs: '工作區頁籤',
       saveFailed: '剛才那一步沒儲存成功，可以再試一次。',
+      remove: '卸載這個外掛',
+      removeConfirm: '確認卸載',
+      removeCancel: '算了',
+      removeNote: '從磁碟上刪掉那一份，刪了只能重新裝。',
       toggleHint: '開啟或關閉這個外掛',
       enabled: '已開啟',
       disabled: '已關閉',
@@ -2976,6 +2984,23 @@ export const zhHant = defineLocale({
     queueDelete: '刪除',
     queueStuckTitle: '佇列訊息未送出',
     queueStuckBody: '佇列中的對話多次傳送失敗。它仍在佇列中，請重試傳送。',
+    queueUnavailableTitle: '訊息未排入佇列',
+    queueUnavailableBody: '對話正在執行，這則訊息沒有進入佇列。',
+    queueUnavailableDetail: '內文已放回輸入框，等目前這一輪結束後再傳送。',
+    queueServerLabel: (depth: number, max: number) =>
+      max > 0 ? `伺服端排隊 ${depth} 則（上限 ${max}）` : `伺服端排隊 ${depth} 則`,
+    queueServerDetail: '這些訊息已交給伺服端，會在目前這一輪結束後依序送出。',
+    queueServerEntry: (position: number, preview: string) =>
+      preview ? `第 ${position} 條：${preview}` : `第 ${position} 條`,
+    queueServerSelfPosition: (position: number, depth: number) =>
+      `你剛送出的這條排第 ${position} 位（共 ${depth} 條待送）`,
+    queueLocalPosition: (position: number) => `第 ${position} 條`,
+    queueHasRoomTitle: '佇列有空位了',
+    queueHasRoomBody: (max: number) => `伺服端佇列已降到上限 ${max} 條以下，可以繼續送出。`,
+    queueClearedTitle: '排隊訊息已取消',
+    queueClearedBody: (count: number) => `停止操作取消了 ${count} 則排隊訊息，它們不會再傳送。`,
+    queueRestoredTitle: '排隊訊息已還原',
+    queueRestoredBody: (count: number) => `重新啟動前排隊中的 ${count} 則訊息即將傳送。`,
     previewUnavailable: '預覽不可用',
     previewLabel: label => `預覽 ${label}`,
     couldNotPreview: label => `無法預覽 ${label}`,
@@ -3900,6 +3925,9 @@ export const zhHant = defineLocale({
     branchNeedsChat: '分支前請先開始或繼續一個聊天。',
     sessionBusy: '工作階段忙碌中',
     branchStopCurrent: '分支此聊天前請先停止目前回合。',
+    promptQueueFullTitle: '訊息未排入佇列（伺服器端佇列已滿）',
+    promptQueueFullBody: (max: number) => `伺服器端已有 ${max} 則訊息在等待，這則沒有排進去。`,
+    promptQueueFullDetail: '正文已放回輸入框：等目前這一回合結束再送出；也可以停止目前回合，一併清空佇列。',
     branchNoText: '此訊息沒有可用於分支的文字。',
     branchTitle: n => `草稿：分支 #${n}`,
     branchFailed: '分支失敗',

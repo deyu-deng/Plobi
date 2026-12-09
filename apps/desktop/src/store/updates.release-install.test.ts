@@ -72,12 +72,9 @@ type ProgressCallback = (payload: DesktopUpdateProgress) => void
 /** 一个永远不结算的 promise —— main 侧还在重试时就是这个形状。 */
 const neverSettles = (): Promise<DesktopReleaseInstallResult> => new Promise<DesktopReleaseInstallResult>(() => {})
 
+/** 桌面桥只挂 `plobiDesktop` 一个字段：jsdom 的 `window` 是只读绑定，整颗换掉会抛。 */
 const baseWindow = () => {
-  ;(globalThis as unknown as { window: unknown }).window = {
-    addEventListener: vi.fn(),
-    removeEventListener: vi.fn(),
-    plobiDesktop: { updates: {} }
-  }
+  vi.stubGlobal('plobiDesktop', { updates: {} })
 }
 
 /** 装一个假桥，并抓下 `onProgress` 注册进去的回调。 */
@@ -96,7 +93,7 @@ const setupBridge = (releaseInstall: () => Promise<DesktopReleaseInstallResult>)
     })
   }
 
-  ;(globalThis as unknown as { window: { plobiDesktop: { updates: unknown } } }).window.plobiDesktop.updates = bridge
+  vi.stubGlobal('plobiDesktop', { updates: bridge })
 
   return { bridge, callbacks }
 }
@@ -130,7 +127,7 @@ describe('release install: the button spinner must always come off', () => {
   afterEach(() => {
     stopUpdatePoller()
     vi.useRealTimers()
-    delete (globalThis as unknown as { window?: unknown }).window
+    vi.unstubAllGlobals()
   })
 
   // (a) 主进程报了一个终态（'error'）⇒ 圈必须当场收掉。
