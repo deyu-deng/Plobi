@@ -353,6 +353,9 @@ function mapBackendCheck(res: BackendUpdateCheckResponse): DesktopUpdateStatus {
     supported: res.can_apply,
     message: res.message ?? undefined,
     updateAvailable: res.update_available,
+    // 通道决定了 behind 怎么读：release 通道下它是「有没有新版」的 0/1，
+    // 拿去当提交数会写出「落后 1 个提交」这种假话。
+    channel: res.channel === 'git' ? 'git' : 'release',
     behind: behind > 0 ? behind : 0,
     targetSha: res.update_available ? `backend:${res.current_version}` : undefined,
     commits: res.commits,

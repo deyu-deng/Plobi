@@ -4034,8 +4034,9 @@ async def check_plobi_update(force: bool = False):
     # banner.check_for_updates() handles git / pypi / nix-revision paths and
     # caches the result for 6h. ``force`` busts the cache so the "Check now"
     # button reflects reality immediately.
+    channel = "release"
     try:
-        from plobi_cli.banner import check_for_updates
+        from plobi_cli.banner import check_for_updates, update_channel
 
         if force:
             try:
@@ -4043,10 +4044,13 @@ async def check_plobi_update(force: bool = False):
             except OSError:
                 pass
 
+        channel = update_channel()
         behind = await asyncio.to_thread(check_for_updates)
     except Exception:
         _log.exception("Update check failed")
         behind = None
+
+    payload["channel"] = channel
 
     payload["behind"] = behind
     if behind is None:
@@ -4056,14 +4060,18 @@ async def check_plobi_update(force: bool = False):
     else:
         payload["update_available"] = True
         # Enrich with the actual commits we're behind by, so the desktop's
-        # remote update overlay can show "what's changed". git/pip only;
-        # best-effort (empty list on any failure).
-        if install_method in ("git", "pip"):
+        # remote update overlay can show "what's changed". Only the git
+        # channel has a commit range to show — on the release channel
+        # ``behind`` means "a newer package exists", and dumping
+        # ``HEAD..origin/main`` there would advertise commits the user is
+        # not being offered.
+        if payload["channel"] == "git" and install_method in ("git", "pip"):
             payload["commits"] = await asyncio.to_thread(_recent_upstream_commits)
 
-    if not payload["can_apply"] and install_method == "git":
+    if payload["channel"] == "git" and not payload["can_apply"] and install_method == "git":
         # 看得见落后多少，但这台按不动：把"为什么按不动"那一格说具体，
         # 别让人以为点了就会更新（R-046 的原始形状是一句笼统的冻结说明）。
+        # Release 通道下不进这一支：那里根本没有"落后多少提交"这回事。
         blocker = git_update_state(PROJECT_ROOT, fetch=False)
         payload["apply_blocker"] = blocker["reason"]
         payload["message"] = blocker["detail"] or SELF_UPDATE_FROZEN_MSG
@@ -18501,6 +18509,41 @@ def _is_official_plugin_source(*, source: str, key: Any, name: Any) -> bool:
     return False
 
 
+def _plugin_collection(manifest_data: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """插件集归属（manifest 的 `collection`），没声明就是 ``None``。
+
+    插件集是**管理维度**，不是插件：一堆插件平铺在屏上谁也找不着，把它们收进
+    同一个集（订阅聚合、模型接入…）才谈得上"按功能分区"。集本身不参与启停、
+    不占授权位，只是分组，所以这里只解析四个展示字段。
+
+    清单里可以写成字符串（``collection: subscription-hub``，id 即集名），也可以
+    写成字典（``{id, name, description, order}``）。
+    """
+    raw = manifest_data.get("collection")
+    if not raw:
+        return None
+    if isinstance(raw, str):
+        raw = {"id": raw}
+    if not isinstance(raw, dict):
+        return None
+
+    collection_id = str(raw.get("id") or "").strip()
+    if not collection_id:
+        return None
+
+    collection: Dict[str, Any] = {
+        "id": collection_id,
+        "name": str(raw.get("name") or collection_id).strip() or collection_id,
+    }
+    description = raw.get("description")
+    if isinstance(description, str) and description.strip():
+        collection["description"] = description.strip()
+    order = raw.get("order")
+    if isinstance(order, (int, float)) and not isinstance(order, bool):
+        collection["order"] = int(order)
+    return collection
+
+
 def _merged_plugins_hub() -> Dict[str, Any]:
     """Agent discovery + dashboard manifests + optional provider picker metadata."""
     from plobi_cli.plugins_cmd import (
@@ -18564,6 +18607,7 @@ def _merged_plugins_hub() -> Dict[str, Any]:
         auth_required = False
         auth_command = ""
         manifest_data = _read_plugin_manifest_at(dir_path)
+        _collection = _plugin_collection(manifest_data)
         declared_capabilities = _declared_capabilities(manifest_data, name)
         # 「官方预置」与「内容指纹」都得先于这一行算好（两段都由宿主判，不看 manifest）。
         official_source = _is_official_plugin_source(source=source, key=key, name=name)
@@ -18601,6 +18645,8 @@ def _merged_plugins_hub() -> Dict[str, Any]:
             "auth_required": auth_required,
             "auth_command": auth_command,
             "user_hidden": name in hidden_plugins,
+            # 插件集归属：屏上按集分区用；没声明就不出现这一格，不输出 null 占位。
+            **({"collection": _collection} if _collection else {}),
             # 插件自己声明「还在试」（plugin.yaml: experimental: true）⇒
             # 只能**加严**：前端判实验性看来源（`official` 或 `source`），这里写 true
             # 也算实验性；写 false 救不回"来源不官方"那一条。

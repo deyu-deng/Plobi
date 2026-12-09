@@ -266,8 +266,11 @@ export function useStatusbarItems({
     }
 
     const backendVersion = statusSnapshot?.version
-    const behind = backendUpdateStatus?.behind ?? 0
-    const updateAvailable = backendUpdateStatus?.updateAvailable || behind > 0
+    // release 通道（安装版）只认「有没有新版」，behind 在那条通道上是 0/1，
+    // 拿它说「落后 N 个提交」就是瞎编，所以这里直接归零，只留「更新」这一格。
+    const releaseChannel = backendUpdateStatus?.channel === 'release'
+    const behind = releaseChannel ? 0 : (backendUpdateStatus?.behind ?? 0)
+    const updateAvailable = backendUpdateStatus?.updateAvailable || (backendUpdateStatus?.behind ?? 0) > 0
     const applying = backendUpdateApply.applying || backendUpdateApply.stage === 'restart'
 
     const base = copy.backendLabel(backendVersion ?? copy.unknown)

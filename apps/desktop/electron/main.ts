@@ -2608,6 +2608,20 @@ async function checkUpdates() {
   let { branch } = readDesktopUpdateConfig()
   const gitDir = path.join(updateRoot, '.git')
 
+  // 面向用户的安装版只跟 release 安装包更新，不查 git。
+  // 打包后的后端住在一份 shallow 检出里（$PLOBI_HOME/plobi-agent）：`git fetch`
+  // 一移动远端 tip，HEAD 就「落后」了，而清掉它只能靠开发者手工 ff —— 用户点不动。
+  // 留着这条通道，等于给用户挂一个永远消不掉的红点。
+  if (IS_PACKAGED) {
+    return {
+      supported: false,
+      reason: 'release-channel-only',
+      message: 'This build ships as an installer — updates arrive through the release channel.',
+      plobiRoot: updateRoot,
+      branch
+    }
+  }
+
   if (!directoryExists(gitDir)) {
     return {
       supported: false,
