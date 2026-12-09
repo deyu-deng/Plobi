@@ -185,6 +185,13 @@ def _path_from_file_uri(uri: str) -> Path | None:
     if not raw:
         return None
 
+    # A bare Windows path (``D:\notes.md`` / ``C:/notes.md``) parses as a
+    # one-letter URL scheme, so the drive form has to be recognised before
+    # trusting ``urlparse`` — otherwise every bare drive path is rejected as a
+    # non-file resource and the attachment is never read.
+    if len(raw) >= 2 and raw[1] == ":" and raw[0].isalpha():
+        return _windows_drive_path(raw[0], raw[2:])
+
     parsed = urlparse(raw)
     if parsed.scheme and parsed.scheme != "file":
         return None
