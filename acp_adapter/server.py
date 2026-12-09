@@ -152,12 +152,34 @@ def _image_data_url(data: bytes, mime_type: str) -> str:
     return f"data:{mime_type};base64,{base64.b64encode(data).decode('ascii')}"
 
 
+def _windows_drive_path(drive: str, rest: str) -> Path:
+    """Land a Windows drive path on whatever host this process runs on.
+
+    Zed may send Windows drive paths when it is launched through ``wsl.exe``,
+    so a Plobi running inside WSL has to read them as ``/mnt/<drive>/...``.  A
+    Plobi running on Windows itself must keep the drive path: translating
+    ``D:/Temp/x.png`` to ``/mnt/d/Temp/x.png`` there resolves to nothing and
+    every attachment silently degrades to "cannot read".  Only translate when
+    the mount point actually exists, so a readable path is never rewritten
+    into an unreadable one.
+    """
+    drive = drive.lower()
+    rest = rest.lstrip("/\\").replace("\\", "/")
+    if os.name == "nt":
+        return Path(f"{drive}:/{rest}")
+    mounted = Path("/mnt") / drive
+    if mounted.is_dir():
+        return mounted / rest
+    return Path(f"{drive}:/{rest}")
+
+
 def _path_from_file_uri(uri: str) -> Path | None:
     """Convert local file URIs/paths from ACP clients into a readable Path.
 
     Zed may send POSIX file URIs from Linux/WSL workspaces or Windows-ish paths
-    when launched through wsl.exe. Translate the common Windows drive form to
-    /mnt/<drive>/... so Plobi running in WSL can read it.
+    when launched through wsl.exe. The common Windows drive form is resolved
+    per host: ``/mnt/<drive>/...`` on WSL/Linux, plain ``<drive>:/...`` on
+    Windows (see :func:`_windows_drive_path`).
     """
     raw = (uri or "").strip()
     if not raw:
@@ -176,13 +198,9 @@ def _path_from_file_uri(uri: str) -> Path | None:
 
     # file:///C:/Users/... or C:\Users\...
     if len(path_text) >= 3 and path_text[0] == "/" and path_text[2] == ":" and path_text[1].isalpha():
-        drive = path_text[1].lower()
-        rest = path_text[3:].lstrip("/\\").replace("\\", "/")
-        return Path("/mnt") / drive / rest
+        return _windows_drive_path(path_text[1], path_text[3:])
     if len(path_text) >= 2 and path_text[1] == ":" and path_text[0].isalpha():
-        drive = path_text[0].lower()
-        rest = path_text[2:].lstrip("/\\").replace("\\", "/")
-        return Path("/mnt") / drive / rest
+        return _windows_drive_path(path_text[0], path_text[2:])
 
     return Path(path_text)
 

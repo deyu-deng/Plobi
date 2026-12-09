@@ -38,7 +38,9 @@ def test_text_only_acp_blocks_stay_string_for_legacy_prompt_path():
 
 def test_acp_resource_link_file_is_inlined_as_text(tmp_path):
     attached = tmp_path / "notes.md"
-    attached.write_text("# Notes\n\nAttached file body", encoding="utf-8")
+    # newline="\n": 不写死平台换行，否则 Windows 上 write_text 落成 CRLF，
+    # 而 inliner 按字节读会原样保留 CRLF，断言里的 LF 就对不上（Linux/mac 绿、Windows 红）。
+    attached.write_text("# Notes\n\nAttached file body", encoding="utf-8", newline="\n")
 
     content = _content_blocks_to_openai_user_content([
         TextContentBlock(type="text", text="Please read this file"),
