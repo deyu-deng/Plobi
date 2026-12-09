@@ -57,8 +57,9 @@ export const OFFICIAL_PLUGIN_SLOT_CONTRIBUTIONS: readonly RawSlotContribution[] 
     shape: { icon: true, label: true },
     icon: 'notebook',
     labelKey: 'workbench.tabs.notes',
+    // 页签的落点只写 `view`：`opens` 是底栏/状态栏那一族的语义（点开是整屏还是面板），
+    // 页签声明里写了也没人读——2026-12-09 统一去掉，别让声明撒谎。
     view: 'notes',
-    opens: 'notes',
     shells: ['l2'],
     descriptionKey: 'workbench.actions.notes',
     providedBy: 'plobi.official.knowledge'
@@ -107,7 +108,6 @@ export const OFFICIAL_PLUGIN_SLOT_CONTRIBUTIONS: readonly RawSlotContribution[] 
     icon: 'calendar',
     labelKey: 'workbench.tabs.agenda',
     view: 'agenda',
-    opens: 'agenda',
     shells: ['l1', 'l2'],
     descriptionKey: 'workbench.actions.agenda',
     providedBy: 'plobi.official.agenda'
@@ -125,7 +125,6 @@ export const OFFICIAL_PLUGIN_SLOT_CONTRIBUTIONS: readonly RawSlotContribution[] 
     icon: 'git-pull-request',
     labelKey: 'workbench.tabs.review',
     view: 'review',
-    opens: 'review',
     shells: ['l2'],
     descriptionKey: 'workbench.actions.review',
     providedBy: 'plobi.official.review'
@@ -176,7 +175,6 @@ export const OFFICIAL_PLUGIN_SLOT_CONTRIBUTIONS: readonly RawSlotContribution[] 
     icon: 'folder-opened',
     labelKey: 'workbench.tabs.files',
     view: 'files',
-    opens: 'files',
     shells: ['l2'],
     descriptionKey: 'workbench.actions.files',
     providedBy: 'plobi.official.files'
@@ -192,7 +190,6 @@ export const OFFICIAL_PLUGIN_SLOT_CONTRIBUTIONS: readonly RawSlotContribution[] 
     icon: 'globe',
     labelKey: 'workbench.tabs.browser',
     view: 'browser',
-    opens: 'browser',
     shells: ['l1', 'l2'],
     descriptionKey: 'workbench.actions.browser',
     providedBy: 'plobi.official.browser'
@@ -208,7 +205,6 @@ export const OFFICIAL_PLUGIN_SLOT_CONTRIBUTIONS: readonly RawSlotContribution[] 
     icon: 'terminal',
     labelKey: 'workbench.tabs.terminal',
     view: 'terminal',
-    opens: 'terminal',
     shells: ['l1', 'l2'],
     descriptionKey: 'workbench.actions.terminal',
     providedBy: 'plobi.official.terminal'

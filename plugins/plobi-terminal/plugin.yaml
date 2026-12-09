@@ -24,6 +24,5 @@ slots:
     icon: terminal
     labelKey: workbench.tabs.terminal
     view: terminal
-    opens: terminal
     descriptionKey: workbench.actions.terminal
     shells: [l1, l2]

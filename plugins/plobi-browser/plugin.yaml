@@ -54,6 +54,5 @@ slots:
     icon: globe
     labelKey: workbench.tabs.browser
     view: browser
-    opens: browser
     descriptionKey: workbench.actions.browser
     shells: [l1, l2]

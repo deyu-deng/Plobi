@@ -61,7 +61,6 @@ slots:
     icon: calendar
     labelKey: workbench.tabs.agenda
     view: agenda
-    opens: agenda
     shells: [l1, l2]
     descriptionKey: workbench.actions.agenda
 toolsets:

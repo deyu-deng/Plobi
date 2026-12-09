@@ -23,6 +23,5 @@ slots:
     icon: git-pull-request
     labelKey: workbench.tabs.review
     view: review
-    opens: review
     descriptionKey: workbench.actions.review
     shells: [l2]
