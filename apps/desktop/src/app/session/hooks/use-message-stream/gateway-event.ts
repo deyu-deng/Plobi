@@ -23,6 +23,7 @@ import { flashPetActivity, markPetUnread, setPetActivity } from '@/store/pet'
 import { followActiveSessionCwd } from '@/store/projects'
 import { clearAllPrompts, setApprovalRequest, setSecretRequest, setSudoRequest } from '@/store/prompts'
 import { seedPromptQueueFromInfo, setPromptQueue } from '@/store/prompt-queue'
+import { noteQueueHasRoom, resetQueueFullNotice } from '@/store/server-queue-full'
 import {
   $currentCwd,
   setApprovalMode,
@@ -602,13 +603,25 @@ export function useGatewayEventHandler(deps: GatewayEventDeps) {
           void refreshBackgroundProcesses(sessionId)
         }
       } else if (event.type === 'session.queue') {
-        // Depth of the base's waiting line. `session_id` is always stamped, so a
-        // background chat's queue can be tracked without stealing the view.
-        setPromptQueue(
-          sessionId,
-          typeof payload?.depth === 'number' ? payload.depth : 0,
-          typeof payload?.max === 'number' ? payload.max : 0
-        )
+        // Depth of the base's waiting line plus the rows in the order it will run
+        // them, so the panel can show each message's own slot instead of only a
+        // count. `session_id` is always stamped, so a background chat's queue can
+        // be tracked without stealing the view.
+        const depth = typeof payload?.depth === 'number' ? payload.depth : 0
+        const max = typeof payload?.max === 'number' ? payload.max : 0
+        setPromptQueue(sessionId, depth, max, payload?.entries)
+
+        // Coming back under the cap is the other edge worth a word: the user was
+        // told "full" and has no way to learn the queue drained. Edge triggered,
+        // so this fires once per full episode rather than on every push.
+        if (max > 0 && depth < max && noteQueueHasRoom(sessionId)) {
+          notify({
+            id: `queue-has-room:${sessionId || 'active'}`,
+            kind: 'info',
+            message: translateNow('composer.queueHasRoomBody', max),
+            title: translateNow('composer.queueHasRoomTitle')
+          })
+        }
       } else if (event.type === 'session.queue_cleared') {
         // A stop throws away everything behind the head. The queued authors only
         // ever saw "sent", so being told is the difference between a bug report
@@ -616,6 +629,9 @@ export function useGatewayEventHandler(deps: GatewayEventDeps) {
         const cleared = typeof payload?.cleared === 'number' ? payload.cleared : 0
 
         setPromptQueue(sessionId, 0, 0)
+        // A stop wiped the line, so any "full" episode is over; the cleared
+        // notice above already explains it, no separate "room again" toast.
+        resetQueueFullNotice(sessionId)
 
         if (cleared > 0) {
           notify({

@@ -2671,6 +2671,14 @@ export interface Translations {
     queueUnavailableDetail: string
     queueServerLabel: (depth: number, max: number) => string
     queueServerDetail: string
+    /** 底座队列里的第 N 条（N 为底座给的运行位次）+ 预览。 */
+    queueServerEntry: (position: number, preview: string) => string
+    /** 用户刚发的那条落在第几位，共几条待发。 */
+    queueServerSelfPosition: (position: number, depth: number) => string
+    /** 本地待发列表里的位次（续在底座那几条之后）。 */
+    queueLocalPosition: (position: number) => string
+    queueHasRoomTitle: string
+    queueHasRoomBody: (max: number) => string
     queueClearedTitle: string
     queueClearedBody: (count: number) => string
     queueRestoredTitle: string

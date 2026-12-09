@@ -3196,6 +3196,12 @@ export const en: Translations = {
     queueServerLabel: (depth: number, max: number) =>
       max > 0 ? `${depth} waiting on the server (max ${max})` : `${depth} waiting on the server`,
     queueServerDetail: 'Already handed to the server; each turn starts as soon as the running one finishes.',
+    queueServerEntry: (position: number, preview: string) => (preview ? `#${position}: ${preview}` : `#${position}`),
+    queueServerSelfPosition: (position: number, depth: number) =>
+      `Your last message is #${position} of ${depth} waiting`,
+    queueLocalPosition: (position: number) => `#${position}`,
+    queueHasRoomTitle: 'Queue has room again',
+    queueHasRoomBody: (max: number) => `The server queue is back under its ${max}-message cap, so you can send again.`,
     queueClearedTitle: 'Queued messages cancelled',
     queueClearedBody: (count: number) =>
       `Stopping cancelled ${count} queued ${count === 1 ? 'message' : 'messages'}. ${count === 1 ? 'It' : 'They'} will not send.`,

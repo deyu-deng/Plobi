@@ -2982,6 +2982,13 @@ export const zhHant = defineLocale({
     queueServerLabel: (depth: number, max: number) =>
       max > 0 ? `伺服端排隊 ${depth} 則（上限 ${max}）` : `伺服端排隊 ${depth} 則`,
     queueServerDetail: '這些訊息已交給伺服端，會在目前這一輪結束後依序送出。',
+    queueServerEntry: (position: number, preview: string) =>
+      preview ? `第 ${position} 條：${preview}` : `第 ${position} 條`,
+    queueServerSelfPosition: (position: number, depth: number) =>
+      `你剛送出的這條排第 ${position} 位（共 ${depth} 條待送）`,
+    queueLocalPosition: (position: number) => `第 ${position} 條`,
+    queueHasRoomTitle: '佇列有空位了',
+    queueHasRoomBody: (max: number) => `伺服端佇列已降到上限 ${max} 條以下，可以繼續送出。`,
     queueClearedTitle: '排隊訊息已取消',
     queueClearedBody: (count: number) => `停止操作取消了 ${count} 則排隊訊息，它們不會再傳送。`,
     queueRestoredTitle: '排隊訊息已還原',

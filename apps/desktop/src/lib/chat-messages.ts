@@ -321,6 +321,9 @@ export type GatewayEventPayload = {
   // a stop or a restart took them away.
   depth?: number
   max?: number
+  // Ordered rows of the base's queue (position = the slot it runs in, 1 = next
+  // turn, plus a preview so the user can recognise their own message).
+  entries?: { position?: number; preview?: string; queued_at?: number }[]
   cleared?: number
   restored?: number
   // session.info carries the queue so a reconnect can seed the depth without

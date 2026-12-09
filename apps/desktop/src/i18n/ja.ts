@@ -3047,6 +3047,12 @@ export const ja = defineLocale({
     queueServerLabel: (depth: number, max: number) =>
       max > 0 ? `サーバー側で ${depth} 件待機中（上限 ${max}）` : `サーバー側で ${depth} 件待機中`,
     queueServerDetail: 'サーバーへ渡し済みです。実行中のターンが終わり次第、順番に送信されます。',
+    queueServerEntry: (position: number, preview: string) => (preview ? `${position} 番目: ${preview}` : `${position} 番目`),
+    queueServerSelfPosition: (position: number, depth: number) =>
+      `送信したメッセージは待機中 ${depth} 件のうち ${position} 番目です`,
+    queueLocalPosition: (position: number) => `${position} 番目`,
+    queueHasRoomTitle: '待機列に空きができました',
+    queueHasRoomBody: (max: number) => `サーバー側の待機列が上限 ${max} 件を下回りました。続けて送信できます。`,
     queueClearedTitle: '待機中のメッセージをキャンセルしました',
     queueClearedBody: (count: number) => `停止により待機中の ${count} 件を取り消しました。送信されません。`,
     queueRestoredTitle: '待機中のメッセージを復元しました',

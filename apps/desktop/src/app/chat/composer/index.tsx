@@ -951,6 +951,7 @@ export function ChatBar() {
                       }}
                       onEdit={beginQueuedEdit}
                       onSendNow={id => void sendQueuedNow(id)}
+                      serverDepth={serverQueueDepth}
                     />
                   ) : null}
                   <ServerQueueRow sessionId={statusSessionId} />

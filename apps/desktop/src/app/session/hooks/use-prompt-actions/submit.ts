@@ -16,6 +16,8 @@ import {
 import { clearNotifications, notify, notifyError } from '@/store/notifications'
 import { requestDesktopOnboarding } from '@/store/onboarding'
 import { quoteTextFor } from '@/store/quote'
+import { seedPromptQueueFromInfo, setQueueSelfPosition } from '@/store/prompt-queue'
+import { noteQueueFull, noteQueueHasRoom } from '@/store/server-queue-full'
 import { isSessionBusy } from '@/lib/session-busy'
 import { $sessionLeaseHolder, setAwaitingResponse, setBusy, setMessages } from '@/store/session'
 
@@ -51,6 +53,10 @@ interface PromptSubmitAck {
   /** 排队上限；`rejected/queue_full` 时一并带回，用来把「满到几条」说清楚。 */
   max?: number
   queue_depth?: number
+  /** `queued` 时一并带回的上限，让回执自己就能把队列状态补齐（事件可能晚到）。 */
+  queue_max?: number
+  /** `queued` 时这条消息在底座队列里的位次（1 = 下一轮就跑），用来显示「你是第 N 条」。 */
+  position?: number
   lease?: Partial<LeaseConflict>
 }
 
@@ -556,18 +562,35 @@ export function useSubmitPrompt(deps: SubmitPromptDeps) {
 
           dropOptimistic(liveSessionId)
           releaseBusy()
-          notify({
-            id: 'composer-server-queue-full',
-            kind: 'warning',
-            title: copy.promptQueueFullTitle,
-            message: copy.promptQueueFullBody(ack.max ?? 0),
-            detail: copy.promptQueueFullDetail
-          })
+
+          // 只在「刚排满」那一次说。同一条会话继续满着时，每按一次 Enter 都弹同一
+          // 条警告，用户就会学会无视它；恢复可发时 gateway-event 会补一句（见
+          // `noteQueueHasRoom`），两头都交代过，中间不必重复。
+          if (noteQueueFull(liveSessionId, ack.max ?? 0)) {
+            notify({
+              id: 'composer-server-queue-full',
+              kind: 'warning',
+              title: copy.promptQueueFullTitle,
+              message: copy.promptQueueFullBody(ack.max ?? 0),
+              detail: copy.promptQueueFullDetail
+            })
+          }
 
           return false
         }
 
         applyLease(ack)
+
+        // 排进去了：这条自己落在队列第几位由底座给（它才知道前面还有几条）；没排队
+        // 就是直接开跑，把上一句留下的位次清掉。顺手解除「满了」的通知状态。
+        // 先按回执把队列本身补上：`session.queue` 事件理论上先到，但两条消息抢同一
+        // 条连接时顺序不归我们管，没有队列状态时位次会被静默丢掉。
+        if (ack?.status === 'queued') {
+          seedPromptQueueFromInfo(liveSessionId, ack.queue_depth, ack.queue_max)
+        }
+
+        setQueueSelfPosition(liveSessionId, ack?.status === 'queued' ? (ack.position ?? null) : null)
+        noteQueueHasRoom(liveSessionId)
 
         if (usingComposerAttachments) {
           clearComposerAttachments()

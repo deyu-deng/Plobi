@@ -3337,6 +3337,13 @@ export const zh: Translations = {
     queueServerLabel: (depth: number, max: number) =>
       max > 0 ? `服务端排队 ${depth} 条（上限 ${max}）` : `服务端排队 ${depth} 条`,
     queueServerDetail: '这些消息已经交给服务端，会在当前这一轮结束后依次发出。',
+    queueServerEntry: (position: number, preview: string) =>
+      preview ? `第 ${position} 条：${preview}` : `第 ${position} 条`,
+    queueServerSelfPosition: (position: number, depth: number) =>
+      `你刚发的这条排第 ${position} 位（共 ${depth} 条待发）`,
+    queueLocalPosition: (position: number) => `第 ${position} 条`,
+    queueHasRoomTitle: '队列有空位了',
+    queueHasRoomBody: (max: number) => `服务端排队已降到上限 ${max} 条以下，可以继续发送。`,
     queueClearedTitle: '排队消息已取消',
     queueClearedBody: (count: number) => `停止操作取消了 ${count} 条排队消息，它们不会再发送。`,
     queueRestoredTitle: '排队消息已恢复',
