@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react'
 
 import { Button } from '@/components/ui/button'
+import { OptionRow } from '@/components/ui/option-row'
 import type { DesktopUninstallMode, DesktopUninstallSummary } from '@/global'
 import { type Translations, useI18n } from '@/i18n'
 import { AlertTriangle, Loader2, Trash2 } from '@/lib/icons'
-import { cn } from '@/lib/utils'
 
-import { SectionHeading } from './primitives'
+import { SectionHeading, SettingsGroup } from './primitives'
 
 interface ModeOption {
   mode: DesktopUninstallMode
@@ -133,70 +133,62 @@ export function UninstallSection() {
   const pendingOption = OPTIONS.find(opt => opt.mode === pending) ?? null
 
   return (
-    <div className="mx-auto mt-8 w-full max-w-2xl">
+    <div className="mt-8">
       <SectionHeading icon={AlertTriangle} title={u.dangerZone} />
 
-      <div className="rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-3">
-        {loading ? (
-          <div className="flex items-center gap-2 py-2 text-sm text-muted-foreground">
-            <Loader2 className="size-3.5 animate-spin" />
-            {u.checking}
-          </div>
-        ) : pendingOption ? (
-          <div>
-            <p className="text-sm font-medium text-destructive">{u.confirmTitle}</p>
-            <p className="mt-1 text-xs text-muted-foreground">
-              {u.confirmBody(pendingOption.consequence)}
-            </p>
-            {summary?.running_app_path && (
-              <p className="mt-1 font-mono text-[0.68rem] text-muted-foreground/60">
-                {u.appPath(summary.running_app_path)}
-              </p>
-            )}
-            {error && <p className="mt-2 text-xs text-destructive">{error}</p>}
-            <div className="mt-3 flex flex-wrap items-center gap-3">
-              <Button disabled={running} onClick={() => void handleConfirm()} size="sm" variant="destructive">
-                {running && <Loader2 className="size-3 animate-spin" />}
-                {running ? u.uninstalling : u.yesUninstall}
-              </Button>
-              <Button disabled={running} onClick={() => setPending(null)} size="sm" variant="text">
-                {u.cancel}
-              </Button>
+      <SettingsGroup tone="danger">
+        <div className="py-3">
+          {loading ? (
+            <div className="flex items-center gap-2 py-2 text-sm text-muted-foreground">
+              <Loader2 className="size-3.5 animate-spin" />
+              {u.checking}
             </div>
-          </div>
-        ) : (
-          <div className="flex flex-col gap-2">
-            <p className="text-sm font-medium">{u.sectionTitle}</p>
-            <p className="text-xs text-muted-foreground">{u.sectionHint}</p>
-            <div className="mt-1 flex flex-col gap-2">
-              {visibleOptions.map(opt => (
-                <button
-                  className={cn(
-                    'flex items-start gap-3 rounded-lg border border-border/60 bg-background/40 px-3 py-2.5 text-left transition',
-                    'hover:border-destructive/40 hover:bg-destructive/5'
-                  )}
-                  key={opt.mode}
-                  onClick={() => {
-                    setError(null)
-                    setPending(opt.mode)
-                  }}
-                  type="button"
-                >
-                  <Trash2 className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-                  <span className="min-w-0">
-                    <span className="block text-sm font-medium text-foreground">
-                      {opt.title}
-                    </span>
-                    <span className="mt-0.5 block text-xs text-muted-foreground">
-                      {opt.description}
-                    </span>
-                  </span>
-                </button>
-              ))}
+          ) : pendingOption ? (
+            <div>
+              <p className="text-sm font-medium text-destructive">{u.confirmTitle}</p>
+              <p className="mt-1 text-xs text-muted-foreground">{u.confirmBody(pendingOption.consequence)}</p>
+              {summary?.running_app_path && (
+                <p className="mt-1 font-mono text-[0.68rem] text-muted-foreground/60">
+                  {u.appPath(summary.running_app_path)}
+                </p>
+              )}
+              {error && <p className="mt-2 text-xs text-destructive">{error}</p>}
+              <div className="mt-3 flex flex-wrap items-center gap-3">
+                <Button disabled={running} onClick={() => void handleConfirm()} size="sm" variant="destructive">
+                  {running && <Loader2 className="size-3 animate-spin" />}
+                  {running ? u.uninstalling : u.yesUninstall}
+                </Button>
+                <Button disabled={running} onClick={() => setPending(null)} size="sm" variant="text">
+                  {u.cancel}
+                </Button>
+              </div>
             </div>
-          </div>
-        )}
-      </div>
+          ) : (
+            <div className="flex flex-col gap-2">
+              <p className="text-sm font-medium">{u.sectionTitle}</p>
+              <p className="text-xs text-muted-foreground">{u.sectionHint}</p>
+              <div className="mt-1 flex flex-col gap-2">
+                {visibleOptions.map(opt => (
+                  <OptionRow
+                    key={opt.mode}
+                    onClick={() => {
+                      setError(null)
+                      setPending(opt.mode)
+                    }}
+                    tone="danger"
+                  >
+                    <Trash2 className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+                    <span className="min-w-0">
+                      <span className="block text-sm font-medium text-foreground">{opt.title}</span>
+                      <span className="mt-0.5 block text-xs text-muted-foreground">{opt.description}</span>
+                    </span>
+                  </OptionRow>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      </SettingsGroup>
     </div>
   )
 }

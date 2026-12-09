@@ -32,17 +32,33 @@ const BASELINE_PATH = join(SRC_ROOT, 'app', 'card-surface.baseline.json')
 /** 控件外壳：圆角与边框是控件自身的边界，不归内容卡管。 */
 const CONTROL_SHELL_PREFIXES = ['components/ui/']
 
-/** 手写卡面的判据：同一行里圆角 + 边框 + 底色/阴影齐全。 */
-const ROUNDED = /rounded-(?:sm|md|lg|xl|2xl|3xl|full)/
+/**
+ * 手写卡面的判据：同一行里圆角 + 边框 + 实体底色齐全。
+ *
+ * **`full` 不算卡面圆角**（12-09 再修）：满圆角是胶囊/徽章的外形（`rounded-full
+ * bg-primary/15` 那种「已生成」「已安装」小标签），不是卡壳。卡只有 squircle/圆角矩形
+ * 这一种外形；`pet-settings` 那枚生成标签此前被记成一处手写卡面。
+ */
+const ROUNDED = /rounded-(?:sm|md|lg|xl|2xl|3xl)/
 const BORDER = /\bborder(?:-[a-z0-9]+)?\b/
 /**
- * 面：实体底色或阴影。
+ * 面：**默认态就有的实体底色**。
  *
- * **`bg-transparent` 不算面**（12-09 修）：它没有底，是输入框、幽灵按钮这类控件的写法，
- * 不是卡壳。此前这一条把 `egress-panel` 三个 `<input>` 记成了三处手写卡面。
+ * 这一条最早写成「实体底色或阴影」，被三件事连着打穿，12-09 一次性修完：
+ *
+ * 1. **`bg-transparent` 不算面** —— 它没有底，是输入框、幽灵按钮的写法。此前
+ *    `egress-panel` 三个 `<input>` 被记成三处手写卡面。
+ * 2. **阴影不再单独算面** —— 卡面就是一层底 + 一圈发丝边；只有 `border` + `shadow`
+ *    的是画布/预览框（`appearance-settings` 的主题缩略图，底色由内联 style 给）。
+ * 3. **状态前缀的底色不算面** —— `hover:bg-*` / `focus-visible:bg-*` 是悬停反馈，
+ *    不是卡壳。此前侧栏和右键菜单的行（`border-transparent` + `hover:bg-*`）被当成
+ *    手写卡面记进基线。
+ *
+ * 反过来说，底色是 `bg-(--var)` / `bg-[color-mix(...)]` 这类 CSS 变量与任意值写法时
+ * **必须认** —— 那才是浮层和产物卡的真底色，早期版本只认 `[a-z0-9-]` 的字面量底色，
+ * 把一整批浮层卡漏成了「阴影框」。
  */
-const SURFACE = /\b(?:bg-(?!transparent\b|current\b|none\b)[a-z0-9-]+|shadow(?:-[a-z0-9-]+)?)\b/
-/** 注释行不是代码。JSDoc 里的规格表经常整行引用一串类名，不能当违规计。 */
+const SURFACE = /(?<![\w:-])bg-(?!transparent\b|current\b|none\b)[a-z0-9\-[\]()_,.%/]+/
 const COMMENT_LINE = /^\s*(?:\*|\/\/|\/\*)/
 /** 明确无描边的写法：`border-0` 的行与卡壳无关。 */
 const NO_BORDER = /\bborder(?:-0|-none)\b/
@@ -279,6 +295,31 @@ describe('裁定 242 · 判据自检：闸自身不许变哑', () => {
     expect(isHandWrittenSurfaceLine('className="flex items-center gap-2 px-3 py-2 text-sm"')).toBe(false)
     expect(isHandWrittenSurfaceLine('className="rounded-full border-border"')).toBe(false)
     expect(isHandWrittenSurfaceLine('const ROUNDED = /rounded-(?:sm|md|lg)/')).toBe(false)
+  })
+
+  it('不把胶囊徽章与画布预览框记成卡面', () => {
+    // 满圆角小标签（`pet-settings` 的「已生成」）：有底有圆角，但没有描边，也没有卡的外形
+    expect(
+      isHandWrittenSurfaceLine(
+        'className="shrink-0 rounded-full bg-primary/15 px-1.5 py-px text-[0.625rem] font-medium text-primary"'
+      )
+    ).toBe(false)
+    // 满圆角 + 描边 + 底色：这是胶囊/圆环控件，不是卡（卡只有圆角矩形一种外形）
+    expect(isHandWrittenSurfaceLine('className="rounded-full border bg-muted px-2"')).toBe(false)
+    // 只是悬停才有底的行（侧栏/右键菜单）：不是卡壳
+    expect(
+      isHandWrittenSurfaceLine(
+        'className="rounded-md border border-transparent px-2 text-left hover:bg-(--ui-control-hover-background)"'
+      )
+    ).toBe(false)
+    // 反过来，`bg-(--var)` 的默认底色必须认，否则浮层卡会被漏成阴影框
+    expect(
+      isHandWrittenSurfaceLine(
+        'className="rounded-lg border border-(--ui-stroke-secondary) bg-(--ui-chat-surface-background) p-3 shadow-lg"'
+      )
+    ).toBe(true)
+    // 主题预览缩略图（`appearance-settings`）：只有描边和阴影，底色来自内联 style
+    expect(isHandWrittenSurfaceLine('className="h-20 overflow-hidden rounded-xl border shadow-xs"')).toBe(false)
   })
 
   it('不把注释、输入框、无描边行记成卡面', () => {
