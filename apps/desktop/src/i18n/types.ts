@@ -318,6 +318,12 @@ export interface Translations {
     resetConfirm: string
     exportFailed: string
     resetFailed: string
+    /** 协作 › 客席那一屏的抬头与屏内分段（派活 / 委派底盘）。 */
+    seat: {
+      note: string
+      tabDispatch: string
+      tabDelegation: string
+    }
     nav: {
       providers: string
       providerAccounts: string
@@ -335,14 +341,14 @@ export interface Translations {
       devices: string
       sources: string
       offload: string
+      /** 协作 › 客席（12-08：自动化＝客席，与名手并排两屏）。 */
+      guestSeat: string
       capabilities: string
       plugins: string
       /** 十五章章名（规格 `settings-taxonomy.md` v2.0：单概念、不带「与」）。 */
       chapterAppearance: string
       chapterAbout: string
       chapterAgents: string
-      chapterAutomation: string
-      chapterBrowser: string
       chapterConnections: string
       chapterData: string
       chapterDisplay: string
@@ -358,11 +364,6 @@ export interface Translations {
       tabAppearanceEcho: string
       tabAppearanceGuide: string
       tabAppearanceTheme: string
-      tabAutomationCron: string
-      tabAutomationCurator: string
-      tabAutomationKanban: string
-      tabBrowserEngine: string
-      tabBrowserSession: string
       tabConnectionsGateway: string
       /** 连接章的「设备」格（12-07 新开）：配对 + 统一管理已连接设备。
        *  与导航格 `devices` 同值——两处说同一个东西，不许各叫各的。 */
@@ -386,8 +387,6 @@ export interface Translations {
       tabPermissionFences: string
       tabPermissionOutput: string
       tabPermissionSecurity: string
-      tabPluginsInstalled: string
-      tabPluginsMarket: string
       tabRuntimeContainer: string
       tabRuntimeImage: string
       tabRuntimeTerminal: string
@@ -581,6 +580,14 @@ export interface Translations {
       unpaired: string
       tokenTitle: string
       tokenHint: string
+      /** 配对是双向的：对端先铸好令牌时，这颗输入框接它。留空＝由本机现铸一枚。 */
+      tokenInput: string
+      tokenInputPlaceholder: string
+      tokenInputHint: string
+      /** 已配对设备上「同步一次」那一下（`devices.sync`）。 */
+      sync: string
+      syncing: string
+      synced: string
       scopesTitle: string
       scopesHint: string
       /** 后端 `SCOPES` 的三个名字翻成人话；没登记的名字原样显示（机器词不进这张表）。 */

@@ -44,11 +44,15 @@ describe('settings routing table', () => {
     expect(whitelisted).toContain('network')
   })
 
-  /** 十五章：章数、章名、顺序全部钉在规格 `settings-taxonomy.md` v2.0 §1 上。 */
-  it('keeps the fifteen chapters in spec order', () => {
+  /**
+   * 十三章：章数、章名、顺序全部钉在规格 §1 上。
+   * 12-08 用户裁定删掉两章——「浏览器」的设置交给浏览器插件声明，
+   * 「自动化」本身就是客席、并进协作章。剩下的章数与顺序即屏上顺序。
+   */
+  it('keeps the thirteen chapters in spec order', () => {
     const chapterKeys = [...navTree.matchAll(/labelKey: '(nav\.chapter[A-Za-z]+)'/g)].map((m) => m[1])
 
-    expect(chapterKeys).toHaveLength(15)
+    expect(chapterKeys).toHaveLength(13)
 
     const names = chapterKeys.map((key) => (zh.settings.nav as unknown as Record<string, string>)[key.slice('nav.'.length)])
 
@@ -58,12 +62,10 @@ describe('settings routing table', () => {
       '显示',
       '声音',
       '运行环境',
-      '浏览器',
       '安全',
       '协作',
       '记忆',
       '能力',
-      '自动化',
       '连接',
       '数据',
       '插件',
@@ -121,14 +123,14 @@ describe('settings routing table', () => {
   })
 
   /**
-   * 信源（`sources`）在 v2.3 由插件章迁进连接章，是章内第 4 格；插件章则自 v2.4 起按
-   * 「已安装 / 市场」两格分开。这条把两件事都钉在源码上：信源不许挪回插件章，
-   * 插件章的两个 tab 必须各自指到 `plugins` 与 `plugin-market` 两个节点。
+   * 信源（`sources`）在 v2.3 由插件章迁进连接章，排服务端变量之后；插件章按
+   * 「已安装 / 市场」两屏分开。这条把两件事都钉在源码上：信源不许挪回插件章，
+   * 插件章两条节点必须各自指到 `plugins` 与 `plugin-market` 两屏。
    *
-   * 12-07 起插件章移到**倒数第二个**（数据之后、关于之前），所以插件章的切片边界从
-   * 「到自动化章」改成「到关于章」——接收尾的那一章，边界跟着章序走。
+   * 12-08 起章级分段条整个下线：章里不再写 `tabs`，`已安装 / 市场`、`网关 / 设备 /
+   * 网络 / 服务端变量 / 信源` 都是左栏并列的**屏**，所以这里只钉节点、不钉分段。
    */
-  it('keeps 信源 as the fourth connection slot and splits 插件 into installed and market', () => {
+  it('keeps 信源 as the last connection pane and splits 插件 into installed and market panes', () => {
     const pluginsChapter = navTree.slice(
       navTree.indexOf("labelKey: 'nav.chapterPlugins'"),
       navTree.indexOf("labelKey: 'nav.chapterAbout'")
@@ -142,13 +144,10 @@ describe('settings routing table', () => {
     expect(pluginsChapter).toContain("id: 'plugins'")
     expect(pluginsChapter).not.toContain('sources')
     expect(pluginsChapter).toContain("labelKey: 'nav.pluginMarket'")
-    expect(pluginsChapter).toContain(
-      "{ id: 'installed', labelKey: 'nav.tabPluginsInstalled', nodeIds: ['plugins'] }"
-    )
-    expect(pluginsChapter).toContain("{ id: 'market', labelKey: 'nav.tabPluginsMarket', nodeIds: ['plugin-market'] }")
+    expect(pluginsChapter).not.toContain('tabs:')
 
     expect(connectionsChapter).toContain("id: 'sources'")
     expect(connectionsChapter.indexOf("id: 'sources'")).toBeGreaterThan(connectionsChapter.indexOf("id: 'kview:settings'"))
-    expect(connectionsChapter).toContain("labelKey: 'nav.tabConnectionsCollectors', nodeIds: ['sources']")
+    expect(connectionsChapter).not.toContain('tabs:')
   })
 })

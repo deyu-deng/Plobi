@@ -340,6 +340,11 @@ export const zhHant = defineLocale({
   },
 
   settings: {
+    seat: {
+      note: '這一屏只回答兩件事：誰能接活，以及接下來的活怎麼跑。',
+      tabDispatch: '派活',
+      tabDelegation: '委派底盤'
+    },
     uninstall: {
       guiTitle: '只解除安裝桌面端',
       guiDescription: '移除這個桌面應用程式。Plobi 智能體、設定與對話全部保留。',
@@ -591,6 +596,7 @@ export const zhHant = defineLocale({
       archivedChats: '已封存聊天',
       sources: '信源',
       offload: '託管任務',
+      guestSeat: '客席',
       about: '版本資訊',
       notifications: '通知',
       network: '代理',
@@ -599,8 +605,6 @@ export const zhHant = defineLocale({
       chapterAppearance: '外觀',
       chapterAbout: '關於',
       chapterAgents: '協同',
-      chapterAutomation: '自動化',
-      chapterBrowser: '瀏覽器',
       chapterConnections: '連線',
       chapterData: '資料',
       chapterDisplay: '顯示',
@@ -615,8 +619,6 @@ export const zhHant = defineLocale({
       tabConnectionsGateway: '閘道',
       tabConnectionsDevices: '裝置',
       tabConnectionsCollectors: '信源',
-      tabPluginsInstalled: '已安裝',
-      tabPluginsMarket: '市集'
     },
     /**
      * 連接章的「裝置」格（12-07）：只說兩台機器之間那條線——權杖只發一次、授了哪幾類、
@@ -633,6 +635,9 @@ export const zhHant = defineLocale({
       unpaired: '未配對',
       tokenTitle: '配對權杖',
       tokenHint: '把這串權杖填到另一台裝置上即可完成配對。關掉這一頁就再也看不到了。',
+      tokenInput: '對端權杖',
+      tokenInputPlaceholder: '留空則由這一台機器產生一枚',
+      tokenInputHint: '對方已經替你鑄好權杖？貼到這裡認領；留空就由這一台機器鑄一枚給對方。',
       scopesTitle: '允許同步',
       scopesHint: '關掉的那一類不會離開這台機器。',
       scopeAgentConfig: '智能體設定',
@@ -642,6 +647,9 @@ export const zhHant = defineLocale({
       neverSeen: '從未連上',
       loadFailed: '讀不到裝置清單',
       actionFailed: '這一步沒有成功，裝置清單可能不是最新的',
+      sync: '同步一次',
+      syncing: '同步中…',
+      synced: '同步完成：兩邊的設定項目已經對齊。',
       retry: '重試'
     },
     sources: {

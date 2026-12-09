@@ -14,7 +14,13 @@ vi.mock('@/store/gateway', () => ({
 vi.mock('@/i18n', () => ({
   useI18n: () => ({
     t: {
-      common: { loading: 'Loading…' },
+      common: {
+        loading: 'Loading…',
+        copy: 'Copy',
+        copied: 'Copied',
+        copyFailed: 'Copy failed',
+        failed: 'Failed'
+      },
       settings: {
         // 12-07：屏名对齐左导航那一格（真字典里是 settings.nav.devices），mock 补上。
         nav: { devices: 'Connected devices' },
@@ -29,6 +35,12 @@ vi.mock('@/i18n', () => ({
           unpaired: 'Not paired',
           tokenTitle: 'Pairing token',
           tokenHint: 'Enter this token on the other device.',
+          tokenInput: 'Token from the other device',
+          tokenInputPlaceholder: 'Leave empty to mint one here',
+          tokenInputHint: 'Paste the token the other device minted, or leave it empty.',
+          sync: 'Sync now',
+          syncing: 'Syncing…',
+          synced: 'Synced: both sides agree on the same config entries.',
           scopesTitle: 'Allowed to sync',
           scopesHint: 'Whatever is off never leaves this machine.',
           scopeAgentConfig: 'Agent config',
@@ -141,6 +153,57 @@ describe('DevicesSettings', () => {
 
     render(<DevicesSettings />)
     await waitFor(() => expect(screen.getByText('No devices yet')).toBeTruthy())
+  })
+
+  it('claims a token the other device minted instead of always minting one here', async () => {
+    request.mockImplementationOnce(() => listWith([device()]))
+    request.mockImplementationOnce(() =>
+      Promise.resolve({ device: device({ paired: true, token_fingerprint: 'fp:abcd' }) })
+    )
+    request.mockImplementationOnce(() => listWith([device({ paired: true, token_fingerprint: 'fp:abcd' })]))
+
+    render(<DevicesSettings />)
+
+    await waitFor(() => expect(screen.getByText('Studio')).toBeTruthy())
+
+    // 12-08：配对是双向的。对端先铸好令牌时，这边得有个地方填它，而不是只能反过来铸一枚。
+    fireEvent.change(screen.getByPlaceholderText('Leave empty to mint one here'), {
+      target: { value: '  tok-from-peer  ' }
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Pair' }))
+
+    await waitFor(() =>
+      expect(request).toHaveBeenNthCalledWith(2, 'devices.pair', {
+        device_id: 'dev-a',
+        host: '10.0.0.9',
+        name: 'Studio',
+        platform: 'darwin',
+        port: 22,
+        user: 'ciel',
+        token: 'tok-from-peer'
+      })
+    )
+    // 认领走的是别人的令牌，后端不会回铸，所以屏上不该冒出新的明文令牌。
+    await waitFor(() => expect(screen.getAllByText('Paired').length).toBeGreaterThan(0))
+    expect(screen.queryByText('Pairing token')).toBeNull()
+  })
+
+  it('syncs a paired device in one round trip and says so', async () => {
+    request.mockImplementationOnce(() => listWith([device({ paired: true, token_fingerprint: 'fp:abcd' })]))
+    request.mockImplementationOnce(() => Promise.resolve({ _ok: true, peer: device(), scopes: [] }))
+    request.mockImplementationOnce(() => listWith([device({ paired: true, token_fingerprint: 'fp:abcd' })]))
+
+    render(<DevicesSettings />)
+
+    await waitFor(() => expect(screen.getByText('Sync now')).toBeTruthy())
+    fireEvent.click(screen.getByRole('button', { name: 'Sync now' }))
+
+    await waitFor(() =>
+      expect(request).toHaveBeenNthCalledWith(2, 'devices.sync', { device_id: 'dev-a' })
+    )
+    await waitFor(() =>
+      expect(screen.getByText('Synced: both sides agree on the same config entries.')).toBeTruthy()
+    )
   })
 
   it('reports a failed read instead of pretending the machine has no devices', async () => {

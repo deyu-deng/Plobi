@@ -347,6 +347,11 @@ export const ja = defineLocale({
   },
 
   settings: {
+    seat: {
+      note: 'この画面が答えるのは二つだけ：誰が仕事を請けられるか、請けた仕事がどう走るか。',
+      tabDispatch: '受託',
+      tabDelegation: '委譲基盤'
+    },
     uninstall: {
       guiTitle: 'デスクトップのみアンインストール',
       guiDescription:
@@ -605,6 +610,7 @@ export const ja = defineLocale({
       archivedChats: 'アーカイブ済みチャット',
       sources: 'ソース',
       offload: '定期タスク',
+      guestSeat: '客席',
       about: 'バージョン情報',
       notifications: '通知',
       network: 'プロキシ',
@@ -613,8 +619,6 @@ export const ja = defineLocale({
       chapterAppearance: '外観',
       chapterAbout: 'アプリ',
       chapterAgents: '協働',
-      chapterAutomation: '自動化',
-      chapterBrowser: 'ブラウザ',
       chapterConnections: '接続',
       chapterData: 'データ',
       chapterDisplay: '表示',
@@ -629,8 +633,6 @@ export const ja = defineLocale({
       tabConnectionsGateway: 'ゲートウェイ',
       tabConnectionsDevices: 'デバイス',
       tabConnectionsCollectors: 'ソース',
-      tabPluginsInstalled: 'インストール済み',
-      tabPluginsMarket: 'マーケット'
     },
     /** 接続章の「デバイス」枠（12-07）：二台のマシンの間の線だけを語る。トークンは一度だけ、
      *  同期を許した種類、最後に繋がった時刻。マージの規則はバックエンドの話でここには書かない。 */
@@ -645,6 +647,9 @@ export const ja = defineLocale({
       unpaired: '未ペアリング',
       tokenTitle: 'ペアリングトークン',
       tokenHint: 'このトークンを相手のデバイスに入力するとペアリングが完了します。この画面を閉じると二度と表示されません。',
+      tokenInput: '相手のトークン',
+      tokenInputPlaceholder: '空欄ならこのマシンで発行します',
+      tokenInputHint: '相手がすでにトークンを発行している場合は、ここに貼り付けて引き受けます。空欄ならこのマシンが相手用に発行します。',
       scopesTitle: '同期を許可',
       scopesHint: 'オフにした種類はこのマシンから出ません。',
       scopeAgentConfig: 'エージェント設定',
@@ -654,6 +659,9 @@ export const ja = defineLocale({
       neverSeen: '未接続',
       loadFailed: 'デバイス一覧を読み込めません',
       actionFailed: 'この操作は完了しませんでした。一覧が最新でない可能性があります',
+      sync: '今すぐ同期',
+      syncing: '同期中…',
+      synced: '同期しました。両者の設定項目が揃いました。',
       retry: '再試行'
     },
     sources: {

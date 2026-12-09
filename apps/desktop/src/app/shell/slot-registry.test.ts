@@ -276,12 +276,13 @@ describe('插件填进来的东西', () => {
     // 段落本身仍是「一组配置字段」，章的聚合在 `nav-tree.ts` 里做。
     // 12-03：末尾那一段是宿主自己的「插件」页（`props.view: 'plugins'`）——
     // 它 `providedBy: 'builtin'`，所以导航树不会把它当成插件供的段再长一格。
+    // 12-08：浏览器已插件化 ⇒ 那一段从出厂表里撤走，改由
+    // `plugins/plobi-browser/plugin.yaml` 声明（见下一条用例），所以这里没有它。
     expect(sections.map(section => section.id)).toEqual([
       'model',
       'chat',
       'appearance',
       'workspace',
-      'browser',
       'safety',
       'delegation',
       'memory',
@@ -299,6 +300,37 @@ describe('插件填进来的东西', () => {
       'settings.groups.memory.mind',
       'settings.groups.memory.external'
     ])
+  })
+
+  it('浏览器那一段 12-08 起由浏览器插件自己声明，宿主出厂表里不再有它', () => {
+    // 用户 12-08：「浏览器不是插件化了吗？这个设置项要么是由浏览器插件声明的，要么就
+    // 放到对应『浏览器』的插件设置里面。」⇒ 出厂段里查不到；插件贡献进来之后那一段
+    // 才出现，字段就是 yaml 里列的那 14 个 `browser.*`。
+    expect(settingsSectionsFor(createSlotRegistry()).map(section => section.id)).not.toContain('browser')
+
+    const fromPlugin = settingsSectionsFor(
+      createSlotRegistry({
+        contributions: [
+          {
+            slotId: 'settings/sections/browser',
+            id: 'browser',
+            position: 'settings',
+            region: 'sections',
+            kind: 'section',
+            order: 45,
+            icon: 'globe',
+            label: '浏览器',
+            keys: ['browser.engine', 'browser.cdp_url'],
+            providedBy: 'plobi-browser'
+          }
+        ]
+      })
+    ).find(section => section.id === 'browser')
+
+    expect(fromPlugin?.providedBy).toBe('plobi-browser')
+    expect(fromPlugin?.label).toBe('浏览器')
+    expect(fromPlugin?.order).toBe(45)
+    expect(fromPlugin?.keys).toEqual(['browser.engine', 'browser.cdp_url'])
   })
 
   it('设置屏那一族：用户关掉的那一段**真的不在**', () => {

@@ -238,7 +238,8 @@ export function ConfigSettings({
   activeSectionId,
   onConfigSaved,
   onMainModelChanged,
-  importInputRef
+  importInputRef,
+  embedded = false
 }: {
   /** 拆成子屏的段（B9）：这一屏只看哪一组；段没拆或没带参数时为空。 */
   activeGroup?: string
@@ -246,6 +247,7 @@ export function ConfigSettings({
   onConfigSaved?: () => void
   onMainModelChanged?: (provider: string, model: string) => void
   importInputRef: React.RefObject<HTMLInputElement | null>
+  embedded?: boolean
 }) {
   const { t } = useI18n()
   const c = t.settings.config
@@ -527,15 +529,11 @@ export function ConfigSettings({
     )
   }
 
-  return (
-    <SettingsContent>
+  const body = (
+    <>
       {/* 这一段是通用渲染器，七八个导航项共用一张壳；抬头也只写这一处：
           名字取 `settings.sections.<id>`（与左导航同一格同一个词），说明取
           `settings.pageIntros.<id>`（用户 12-07：有的屏写了"这一屏是什么"，有的没有）。 */}
-      <SettingsPageHeader
-        description={translatePath(t, `settings.pageIntros.${activeSectionId}`) || undefined}
-        title={translatePath(t, `settings.sections.${activeSectionId}`) || activeSectionId}
-      />
       {sectionOverrideFor(activeSectionId)?.banner === 'model-settings' && (
         <div className="mb-6">
           <ModelSettings onMainModelChanged={onMainModelChanged} />
@@ -580,6 +578,23 @@ export function ConfigSettings({
         ref={importInputRef}
         type="file"
       />
+    </>
+  )
+
+  // `embedded`：把这一段的字段当**别的屏里的一段**渲染（12-08：协作 › 客席 屏内的
+  // 「委派底盘」就是这么进去的）。那时壳与抬头都由外面那一屏给，这里只交字段本体——
+  // 一屏一个抬头，不许两行标题打架。
+  if (embedded) {
+    return body
+  }
+
+  return (
+    <SettingsContent>
+      <SettingsPageHeader
+        description={translatePath(t, `settings.pageIntros.${activeSectionId}`) || undefined}
+        title={translatePath(t, `settings.sections.${activeSectionId}`) || activeSectionId}
+      />
+      {body}
     </SettingsContent>
   )
 }

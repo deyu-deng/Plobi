@@ -50,7 +50,7 @@ function money(value: number | null): string {
   return value === null || value === undefined ? '—' : `$${value.toFixed(2)}`
 }
 
-export function OffloadSettings() {
+export function OffloadSettings({ embedded = false }: { embedded?: boolean } = {}) {
   const { t } = useI18n()
   const s = t.settings.offload
 
@@ -287,10 +287,9 @@ export function OffloadSettings() {
       .filter(Boolean)
       .join('\n')
 
-  return (
-    <SettingsContent>
+  const body = (
+    <>
       {/* 12-07：那一句「交给外部应用跑」的说明搬到统一抬头；组抬头只剩组名与探测时间。 */}
-      <SettingsPageHeader description={s.note} title={t.settings.nav.offload} />
       <SettingsGroup
         action={
           <div className="flex items-center gap-2">
@@ -452,6 +451,19 @@ export function OffloadSettings() {
           )
         })}
       </SettingsGroup>
+    </>
+  )
+
+  // `embedded`：这一块被别的屏借去当一段时（协作 › 客席 的「派活」段），壳和抬头由
+  // 外面那一屏给，这里只交卡片本体。
+  if (embedded) {
+    return body
+  }
+
+  return (
+    <SettingsContent>
+      <SettingsPageHeader description={s.note} title={t.settings.nav.guestSeat} />
+      {body}
     </SettingsContent>
   )
 }

@@ -13,6 +13,36 @@ description: "给工作区加上浏览器页签，不想要可以关掉。"
 # 工作区那一枚随之收起。
 author: Plobi
 slots:
+  # 设置那一段（用户 12-08：浏览器已插件化 ⇒ 它的设置要么由浏览器插件自己声明，要么
+  # 放它名下，不该再作为宿主的内置全局设置孤悬）。原来这 14 个字段住在宿主
+  # `apps/desktop/src/app/shell/slot-registry.ts` 的出厂声明表里，现在整段搬到这里：
+  # 关掉本插件 ⇒ 这一段跟着消失，屏上不再留一个改不动的「浏览器」。
+  # 键是完整的配置键（屏上按它去 schema 取字段），`keys` 也支持由下面的 `config:`
+  # 自动拼成 `plugins.entries.plobi-browser.*`——这些字段属于宿主的 `browser.*`
+  # 命名空间，所以显式列出来。
+  - slot: settings/sections/browser
+    id: browser
+    position: settings
+    region: sections
+    kind: section
+    order: 45
+    icon: globe
+    label: 浏览器
+    keys:
+      - browser.engine
+      - browser.cdp_url
+      - browser.inactivity_timeout
+      - browser.command_timeout
+      - browser.record_sessions
+      - browser.dialog_policy
+      - browser.dialog_timeout_s
+      - browser.allow_unsafe_evaluate
+      - browser.camofox.managed_persistence
+      - browser.camofox.user_id
+      - browser.camofox.session_key
+      - browser.camofox.adopt_existing_tab
+      - browser.camofox.rewrite_loopback_urls
+      - browser.camofox.loopback_host_alias
   # 工作区页签（`view: browser` 落在宿主的 VIEW_RENDERERS 上：内建组件渲染，不走 iframe）
   - slot: workspace/tabs/browser
     id: browser

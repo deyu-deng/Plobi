@@ -407,6 +407,11 @@ export const zh: Translations = {
   },
 
   settings: {
+    seat: {
+      note: '这一屏只回答两件事：谁能接活，以及接过去的活怎么跑。',
+      tabDispatch: '派活',
+      tabDelegation: '委派底盘'
+    },
     uninstall: {
       guiTitle: '只卸载桌面端',
       guiDescription: '移除这个桌面应用。Plobi 智能体、配置与对话全部保留。',
@@ -658,6 +663,7 @@ export const zh: Translations = {
       archivedChats: '已归档对话',
       sources: '信源',
       offload: '托管任务',
+      guestSeat: '客席',
       about: '版本信息',
       notifications: '通知',
       network: '代理',
@@ -667,8 +673,6 @@ export const zh: Translations = {
       chapterAppearance: '外观',
       chapterAbout: '关于',
       chapterAgents: '协作',
-      chapterAutomation: '自动化',
-      chapterBrowser: '浏览器',
       chapterConnections: '连接',
       chapterData: '数据',
       chapterDisplay: '显示',
@@ -683,11 +687,6 @@ export const zh: Translations = {
       tabAppearanceEcho: '回声',
       tabAppearanceGuide: '引导',
       tabAppearanceTheme: '明暗模式',
-      tabAutomationCron: '定时',
-      tabAutomationCurator: '整理',
-      tabAutomationKanban: '看板',
-      tabBrowserEngine: '引擎',
-      tabBrowserSession: '登录会话',
       // 用户 12-07：「采集中转改信源网关，它确实是个信源网关」——章内 tab 与
       // 左侧导航格（nav.gateway / nav.sources）用同一套叫法，不再各叫各的。
       tabConnectionsGateway: '网关',
@@ -711,8 +710,6 @@ export const zh: Translations = {
       tabPermissionFences: '围栏',
       tabPermissionOutput: '输出',
       tabPermissionSecurity: '访问限制',
-      tabPluginsInstalled: '已安装',
-      tabPluginsMarket: '市场',
       tabRuntimeContainer: '容器',
       tabRuntimeImage: '镜像',
       tabRuntimeTerminal: '命令行'
@@ -732,6 +729,9 @@ export const zh: Translations = {
       unpaired: '未配对',
       tokenTitle: '配对令牌',
       tokenHint: '把这串令牌填到另一台设备上即可完成配对。关掉这一页就再也看不到了。',
+      tokenInput: '对端令牌',
+      tokenInputPlaceholder: '留空则由这台机器生成一枚',
+      tokenInputHint: '对方已经替你铸好令牌？粘到这里认领；留空就由这台机器铸一枚给对方。',
       scopesTitle: '允许同步',
       scopesHint: '关掉的那一类不会离开这台机器。',
       scopeAgentConfig: '智能体配置',
@@ -741,6 +741,9 @@ export const zh: Translations = {
       neverSeen: '从未连上',
       loadFailed: '读不到设备列表',
       actionFailed: '这一步没成功，设备列表可能不是最新的',
+      sync: '同步一次',
+      syncing: '同步中…',
+      synced: '同步完成：两边的配置条目已经对齐。',
       retry: '重试'
     },
     sources: {

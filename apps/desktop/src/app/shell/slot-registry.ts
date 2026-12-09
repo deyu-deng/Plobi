@@ -1135,39 +1135,10 @@ export const DEFAULT_SLOT_DECLARATION: readonly SlotDeclaration[] = [
       providedBy: 'builtin'
     }
   },
-  {
-    // 浏览器：16 个字段里「私网地址放不放行」那两条已经在 `safety` 里（安全策略是
-    // **准不准**，浏览器段是**怎么开**）⇒ 同一个 key 只在一段里出现，两边都能改就会被问
-    // 「以哪个为准」。
-    id: 'browser',
-    position: 'settings',
-    region: 'sections',
-    kind: 'section',
-    order: 45,
-    shape: { icon: true, label: true },
-    props: {},
-    default: {
-      id: 'browser',
-      label: 'Browser',
-      keys: [
-        'browser.engine',
-        'browser.cdp_url',
-        'browser.inactivity_timeout',
-        'browser.command_timeout',
-        'browser.record_sessions',
-        'browser.dialog_policy',
-        'browser.dialog_timeout_s',
-        'browser.allow_unsafe_evaluate',
-        'browser.camofox.managed_persistence',
-        'browser.camofox.user_id',
-        'browser.camofox.session_key',
-        'browser.camofox.adopt_existing_tab',
-        'browser.camofox.rewrite_loopback_urls',
-        'browser.camofox.loopback_host_alias'
-      ],
-      providedBy: 'builtin'
-    }
-  },
+  // 浏览器那一段**不在这里**：浏览器已插件化，它的设置由 `plugins/plobi-browser/plugin.yaml`
+  // 自己声明（`slots:` 里那条 `position: settings`），跟着插件开关走。宿主不再把它当内置
+  // 全局段——用户 12-08：「浏览器不是插件化了吗？这个设置项要么是由浏览器插件声明的，
+  // 要么就放到对应『浏览器』的插件设置里面。」字段清单原样搬进了那份 yaml。
   {
     id: 'safety',
     position: 'settings',

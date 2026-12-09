@@ -241,7 +241,6 @@ describe('设置导航的图标与命名', () => {
 
     expect((plugins.nodes ?? []).map(node => node.id)).toEqual(['plugins', 'plugin-market'])
     expect((plugins.nodes ?? []).map(node => nodeIconOf(node, plugins))).toEqual(['Box', 'Download'])
-    expect(plugins.tabs?.map(tab => tab.id)).toEqual(['installed', 'market'])
     expect(chapterIconOf(plugins)).toBe('Package')
 
     const installed = buildSettingsNav(makeContext('plugins' as SettingsView, {
@@ -251,8 +250,9 @@ describe('设置导航的图标与命名', () => {
       pview: 'accounts'
     })).find(group => group.id === 'plugins')!
 
-    // 两格 ⇒ 章是父节点，展开层只列当前那一格（已安装），标签仍用章名。
-    expect(installed.children?.map(child => child.id)).toEqual(['plugins'])
+    // 两屏 ⇒ 章是父节点，展开层把「已安装」「市场」两条一起列出来（12-08 起不再切分段），
+    // 章自己的标签仍用章名。
+    expect(installed.children?.map(child => child.id)).toEqual(['plugins', 'plugin-market'])
     expect(installed.label).toBe('nav.chapterPlugins')
     expect(installed.label).not.toBe('nav.plugins')
 
@@ -263,6 +263,6 @@ describe('设置导航的图标与命名', () => {
       pview: 'accounts'
     })).find(group => group.id === 'plugins')!
 
-    expect(market.children?.map(child => child.id)).toEqual(['plugin-market'])
+    expect(market.children?.map(child => child.id)).toEqual(['plugins', 'plugin-market'])
   })
 })

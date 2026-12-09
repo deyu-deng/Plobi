@@ -3,7 +3,6 @@ import { useLocation, useNavigate } from 'react-router-dom'
 
 import { SKILLS_MODES, type SkillsCounts, type SkillsMode, SkillsView } from '@/app/skills'
 import { SearchField } from '@/components/ui/search-field'
-import { SegmentedControl } from '@/components/ui/segmented-control'
 import { Tip } from '@/components/ui/tooltip'
 import { useI18n } from '@/i18n'
 import { triggerHaptic } from '@/lib/haptics'
@@ -23,10 +22,10 @@ import { ConfigSettings } from './config-settings'
 import { DevicesSettings } from './devices-settings'
 import { GatewaySettings } from './gateway-settings'
 import { KEYS_VIEWS, KeysSettings, type KeysView } from './keys-settings'
-import { buildSettingsNav, type SettingsNavContext, settingsNavTabs } from './nav-tree'
+import { buildSettingsNav, type SettingsNavContext } from './nav-tree'
 import { NetworkSettings } from './network-settings'
 import { NotificationsSettings } from './notifications-settings'
-import { OffloadSettings } from './offload-settings'
+import { SeatSettings } from './seat-settings'
 import { PluginsSettings } from './plugins-settings'
 import { PROVIDER_VIEWS, ProvidersSettings, type ProviderView } from './providers-settings'
 import { groupValue } from './section-groups'
@@ -230,10 +229,6 @@ export function SettingsView({ onClose, onConfigSaved, onMainModelChanged }: Set
 
   const navGroups: OverlayNavGroup[] = buildSettingsNav(navContext)
 
-  // 章内子 tab（规格 §3）：只有当前这一章真的能开两格以上时才画；
-  // 落哪一格由**当前视图**推出来（`settingsNavTabs`），不另存状态。
-  const navTabStrip = settingsNavTabs(navContext)
-
   // 导航过滤那一格的查询词（Qoder 的设置导航顶上就有）。
   const [navQuery, setNavQuery] = useState('')
 
@@ -285,15 +280,6 @@ export function SettingsView({ onClose, onConfigSaved, onMainModelChanged }: Set
         />
 
         <OverlayMain className="px-0 pb-0">
-          {navTabStrip ? (
-            <div className="shrink-0 px-5 pb-3">
-              <SegmentedControl
-                onChange={id => navTabStrip.select(id)}
-                options={navTabStrip.tabs.map(tab => ({ id: tab.id, label: tab.label }))}
-                value={navTabStrip.activeId}
-              />
-            </div>
-          ) : null}
           {activeView === 'config:appearance' ? (
             <AppearanceSettings />
           ) : activeView === 'about' ? (
@@ -333,7 +319,13 @@ export function SettingsView({ onClose, onConfigSaved, onMainModelChanged }: Set
           ) : activeView === 'sources' ? (
             <SourcesSettings />
           ) : activeView === 'offload' ? (
-            <OffloadSettings />
+            // 协作 › 客席：一屏两段（派活 / 委派底盘），见 `seat-settings.tsx`。
+            <SeatSettings
+              activeGroup={groupView}
+              importInputRef={importInputRef}
+              onConfigSaved={onConfigSaved}
+              onMainModelChanged={onMainModelChanged}
+            />
           ) : activeView === 'plugins' ? (
             <PluginsSettings mode="installed" onOpenView={setActiveView} />
           ) : activeView === 'capabilities' ? (

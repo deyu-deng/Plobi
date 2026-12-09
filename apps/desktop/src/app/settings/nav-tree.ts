@@ -1,9 +1,18 @@
 /**
- * 设置屏的**章节树**——十五章的唯一真源（规格 `Docs/specs/settings-taxonomy.md` v2.0）。
+ * 设置屏的**章节树**——十三章的唯一真源（规格 `Docs/specs/settings-taxonomy.md`）。
  *
  * 为什么要有这张表：以前十来个入口是一个手写的大数组（`settings/index.tsx`
  * 里 180 行），加一格就要动渲染层，章序与章名散在 i18n、数组顺序、slot 声明三处。
- * 现在**这一张表就是章序**：屏上依次 15 章，`about` 从页脚升成第 15 章（规格 §1）。
+ * 现在**这一张表就是章序**：屏上依次十三章。
+ *
+ * 三层，一层一个词（12-08 用户裁定，别再混用）：
+ * - **章**＝左栏最外层那一条（模型 / 外观 / … / 关于），共十三章；
+ * - **屏**＝左栏里的条目，也是导航的最小单位。一章有几屏就列几条；
+ * - **屏内分段**＝一屏里信息确实太多时才切的分段（插件「已安装」屏就是这么切的）。
+ *
+ * 章级分段条已下线：章不再切 `tabs`，`已安装 / 市场`、`网关 / 设备 / 网络 / 服务端
+ * 变量 / 信源` 这些都是**屏**，左栏直接列出来，不再藏在章顶上的分段里。
+ * 分段只准出现在屏内部，且只在那一屏真的装不下的时候。
  *
  * 三条规矩（规格 §1／§4）：
  * 1. 章名一律单概念，**不许带「与」**；一章只装同一类主体——跨主体的事靠 §5 的别名表
@@ -11,15 +20,12 @@
  * 2. 一格跟**用它的那一段**走：工具密钥跟装技能走（`kview:tools` 在「扩展」），
  *    服务端变量跟连谁走（`kview:settings` 在「连接」）。
  * 3. 加一个设置项＝**往这张表加一行**（config 段那种连这行都不用加，声明在
- *    `app/shell/slot-registry.ts` 就自动出现）。
+ *    `app/shell/slot-registry.ts` 或插件自己的 `plugin.yaml` 就自动出现）。
  *
- * 子 tab（规格 §3）：章内条目多到一列放不下时，允许**一层** `tabs`。四条规矩：
- * ① `nodeIds` 只认领本章节点，没认领到的节点落第一格（不丢）；
- * ② **能开的 tab 少于两格就不开**——一格 tab 只是让人多点一下；
- * ③ tab 不进路由（URL 里只有 `tab=` 那个视图），当前落在哪一格由**当前视图**推出来，
- *    所以刷新、深链、搜索仍然落在同一个地方；
- * ④ 分组声明（`splitByGroups`）与 tab 不叠加：记忆那种「声明里本来就分了四组」的段，
- *    四格**本身就是导航格**，再开 tab 只会与格名重复。
+ * 两处特例：
+ * - 「浏览器」不再是一章：浏览器已插件化，它的设置由浏览器插件自己声明（或落在
+ *   那个插件的设置屏里），不该作为一个内置全局章孤悬。
+ * - 「自动化」不再是一章：自动化就是客席，与名手并排放在协作下面。
  */
 import {
   Archive,
@@ -58,7 +64,7 @@ import {
   Server,
   Settings2,
   ShieldLock,
-  Sitemap,
+  
   SlidersHorizontal,
   Starmap,
   SteeringWheel,
@@ -101,21 +107,6 @@ export type NavNode = {
   meta?: 'skills' | 'toolsets'
 }
 
-/**
- * 章内一层子 tab（规格 §3）。
- *
- * 不是路由：URL 里没有它，落哪一格由**当前视图**推出来（见 `resolveChapter`）。
- * 这么定是为了「刷新／深链／搜索」三条路都不会因为 tab 多一层而丢位置。
- */
-export type NavTab = {
-  /** 稳定 id（测试与激活判定用，不进路由）。 */
-  id: string
-  /** i18n：`nav.tabXxx`。 */
-  labelKey: string
-  /** 这一格认领的节点 id；没被任何一格认领的节点落第一格。 */
-  nodeIds: readonly string[]
-}
-
 /** 一章。`nodes` 只有一格时，这章在导航上直接就是那一格（点一下就进去）。 */
 export type NavChapter = {
   id: string
@@ -133,9 +124,8 @@ export type NavChapter = {
    */
   splitByGroups?: readonly string[]
   /** 章内子 tab（规格 §3）：能开的少于两格就当没声明。 */
-  tabs?: readonly NavTab[]
   /**
-   * 章前留白（视觉分组用，慎用：十五章本身已经是分组）。
+   * 章前留白（视觉分组用，慎用：十三章本身已经是分组）。
    *
    * `true` ＝ 一档细缝（`h-2`，8px）；`'large'` ＝ 一档大缝（`h-6`，24px）。
    * 大缝只给"这一章不是配置项、而是这一屏的收尾"那种位置用（现在只有「关于」）。
@@ -144,7 +134,7 @@ export type NavChapter = {
 }
 
 /**
- * 十五章（规格 §1）。顺序＝屏上顺序，也是 `SETTINGS_CHAPTER_IDS` 的顺序。
+ * 十三章（规格 §1）。顺序＝屏上顺序，也是 `SETTINGS_CHAPTER_IDS` 的顺序。
  *
  * 每章条目数按规格契约（括号内是规格里的目标数，屏上先摆真有的节点：
  * 508 个后端字段目前只有 90 键上屏，其余等 slot 声明补，不是这张表的事）。
@@ -184,16 +174,6 @@ export const CHAPTERS: readonly NavChapter[] = [
         view: 'config:model' as SettingsView
       }
     ],
-    tabs: [
-      {
-        id: 'budget',
-        labelKey: 'nav.tabModelBudget',
-        nodeIds: ['pview:accounts', 'pview:keys', 'pview:desktop', 'config:model']
-      },
-      { id: 'auxiliary', labelKey: 'nav.tabModelAuxiliary', nodeIds: [] },
-      { id: 'behavior', labelKey: 'nav.tabModelBehavior', nodeIds: [] },
-      { id: 'validation', labelKey: 'nav.tabModelValidation', nodeIds: [] }
-    ]
   },
   // 2 外观（23 项 / 3 子 tab）：主题、宠物、回声动画——改的是「看着像什么」。
   {
@@ -209,11 +189,6 @@ export const CHAPTERS: readonly NavChapter[] = [
         view: 'config:appearance' as SettingsView
       }
     ],
-    tabs: [
-      { id: 'theme', labelKey: 'nav.tabAppearanceTheme', nodeIds: ['config:appearance'] },
-      { id: 'echo', labelKey: 'nav.tabAppearanceEcho', nodeIds: [] },
-      { id: 'guide', labelKey: 'nav.tabAppearanceGuide', nodeIds: [] }
-    ]
   },
   // 3 显示（29 项 / 4 子 tab）：推理、工具、消息怎么摆（原「通知」与「对话」两章合一）。
   {
@@ -224,12 +199,6 @@ export const CHAPTERS: readonly NavChapter[] = [
       { icon: Bell, id: 'notifications', labelKey: 'nav.notifications', view: 'notifications' },
       { id: 'config:chat', labelKey: 'section.chat', sectionId: 'chat', view: 'config:chat' as SettingsView }
     ],
-    tabs: [
-      { id: 'reasoning', labelKey: 'nav.tabDisplayReasoning', nodeIds: [] },
-      { id: 'tools', labelKey: 'nav.tabDisplayTools', nodeIds: [] },
-      { id: 'messages', labelKey: 'nav.tabDisplayMessages', nodeIds: ['notifications', 'config:chat'] },
-      { id: 'streaming', labelKey: 'nav.tabDisplayStreaming', nodeIds: [] }
-    ]
   },
   // 4 声音（11 项 / 平铺）：识别与合成，按声明自带的两组铺开。
   {
@@ -260,31 +229,8 @@ export const CHAPTERS: readonly NavChapter[] = [
     ],
     // 22 个字段（B9）：只有「高级」那一格按三组展开，终端那格不动。
     splitByGroups: ['advanced'],
-    tabs: [
-      { id: 'terminal', labelKey: 'nav.tabRuntimeTerminal', nodeIds: ['config:workspace'] },
-      { id: 'container', labelKey: 'nav.tabRuntimeContainer', nodeIds: [] },
-      { id: 'image', labelKey: 'nav.tabRuntimeImage', nodeIds: [] }
-    ]
   },
-  // 6 浏览器（16 项 / 2 子 tab）：引擎、CDP、Camofox 会话。
-  {
-    id: 'browser',
-    labelKey: 'nav.chapterBrowser',
-    icon: Globe,
-    nodes: [
-      {
-        icon: Eye,
-        id: 'config:browser',
-        labelKey: 'section.browser',
-        sectionId: 'browser',
-        view: 'config:browser' as SettingsView
-      }
-    ],
-    tabs: [
-      { id: 'engine', labelKey: 'nav.tabBrowserEngine', nodeIds: ['config:browser'] },
-      { id: 'session', labelKey: 'nav.tabBrowserSession', nodeIds: [] }
-    ]
-  },
+
   // 7 权限（33 项 / 4 子 tab）：审批、围栏、安全策略、工具输出预算——都是「准不准」。
   {
     id: 'permission',
@@ -299,26 +245,30 @@ export const CHAPTERS: readonly NavChapter[] = [
         view: 'config:safety' as SettingsView
       }
     ],
-    tabs: [
-      { id: 'approvals', labelKey: 'nav.tabPermissionApprovals', nodeIds: ['config:safety'] },
-      { id: 'fences', labelKey: 'nav.tabPermissionFences', nodeIds: [] },
-      { id: 'security', labelKey: 'nav.tabPermissionSecurity', nodeIds: [] },
-      { id: 'output', labelKey: 'nav.tabPermissionOutput', nodeIds: [] }
-    ]
   },
-  // 8 子智能体（14 项 / 平铺）：派活出去的那一套参数，自己一章（原在「高级」章里借住）。
+  // 8 协作（**两屏**）：名手 / 客席。原先「自动化」自成一章是理解错——
+  // 自动化就是客席，跟名手并排，两个屏同属协作。
+  //
+  // 12-08 再收一次：委派底盘（`delegation` 那 14 项子智能体参数）不再单占一屏——
+  // 用户要的是「两个屏」，第三屏就是我替他想出来的东西。它和客席说的是同一件事
+  // （把活派出去以后，被派的那一方怎么跑），所以搬进客席屏里当**屏内分段**：
+  // 一屏叫「派活」（谁可以接活），另一段叫「委派底盘」（接活的怎么跑）。
   {
     id: 'agents',
     labelKey: 'nav.chapterAgents',
     icon: GitBranch,
     nodes: [
+      // 名手＝这台机器自带的那几位（原在扩展章里借住）。
+      // 用户 12-08：「名手和客席都放到协作下面的两个屏里面」——两个屏，不是两格。
       {
-        icon: Sitemap,
-        id: 'config:delegation',
-        labelKey: 'section.delegation',
-        sectionId: 'delegation',
-        view: 'config:delegation' as SettingsView
-      }
+        icon: PawPrint,
+        id: 'cview:virtuosos',
+        labelKey: 'skills.tabVirtuosos',
+        sub: { fallback: 'skills', param: 'cview', value: 'virtuosos' },
+        view: 'capabilities'
+      },
+      // 客席＝派出去的那一套（定时、外包），屏内自带「派活 / 委派底盘」两段。
+      { icon: ListCheck, id: 'offload', labelKey: 'nav.guestSeat', view: 'offload' }
     ]
   },
   // 9 记忆（34 项 / 4 子 tab）：声明里本来就分了四组 ⇒ 四格就是导航格，不再套 tab。
@@ -365,13 +315,6 @@ export const CHAPTERS: readonly NavChapter[] = [
         sub: { fallback: 'skills', param: 'cview', value: 'hub' },
         view: 'capabilities'
       },
-      {
-        icon: PawPrint,
-        id: 'cview:virtuosos',
-        labelKey: 'skills.tabVirtuosos',
-        sub: { fallback: 'skills', param: 'cview', value: 'virtuosos' },
-        view: 'capabilities'
-      },
       // 工具密钥跟装技能走：填 key 时不用跨章找。
       {
         icon: Hash,
@@ -381,28 +324,8 @@ export const CHAPTERS: readonly NavChapter[] = [
         view: 'keys'
       }
     ],
-    tabs: [
-      {
-        id: 'skills',
-        labelKey: 'nav.tabExtensionsSkills',
-        nodeIds: ['cview:skills', 'cview:toolsets', 'cview:mcp', 'cview:hub', 'cview:virtuosos', 'kview:tools']
-      },
-      { id: 'web', labelKey: 'nav.tabExtensionsWeb', nodeIds: [] },
-      { id: 'goals', labelKey: 'nav.tabExtensionsGoals', nodeIds: [] }
-    ]
   },
-  // 11 自动化（29 项 / 3 子 tab）：外包（定时）先上屏，看板与整理待补。
-  {
-    id: 'automation',
-    labelKey: 'nav.chapterAutomation',
-    icon: Calendar,
-    nodes: [{ icon: ListCheck, id: 'offload', labelKey: 'nav.offload', view: 'offload' }],
-    tabs: [
-      { id: 'cron', labelKey: 'nav.tabAutomationCron', nodeIds: ['offload'] },
-      { id: 'kanban', labelKey: 'nav.tabAutomationKanban', nodeIds: [] },
-      { id: 'curator', labelKey: 'nav.tabAutomationCurator', nodeIds: [] }
-    ]
-  },
+
   // 12 连接（41 项 / 4 子 tab）：网关、设备、代理、服务端变量、信源——对外既是出向通道，也是入向信源。
   {
     id: 'connections',
@@ -425,14 +348,6 @@ export const CHAPTERS: readonly NavChapter[] = [
       },
       { icon: Rss, id: 'sources', labelKey: 'nav.sources', view: 'sources' }
     ],
-    tabs: [
-      { id: 'gateway', labelKey: 'nav.tabConnectionsGateway', nodeIds: ['gateway'] },
-      { id: 'devices', labelKey: 'nav.tabConnectionsDevices', nodeIds: ['devices'] },
-      { id: 'network', labelKey: 'nav.tabConnectionsNetwork', nodeIds: ['network', 'kview:settings'] },
-      { id: 'sources', labelKey: 'nav.tabConnectionsCollectors', nodeIds: ['sources'] },
-      { id: 'panels', labelKey: 'nav.tabConnectionsPanels', nodeIds: [] },
-      { id: 'lsp', labelKey: 'nav.tabConnectionsLsp', nodeIds: [] }
-    ]
   },
   // 13 数据（13 项 / 平铺）：存档、导入导出、维护。
   {
@@ -456,10 +371,6 @@ export const CHAPTERS: readonly NavChapter[] = [
       { icon: Box, id: 'plugins', labelKey: 'nav.plugins', sectionId: 'plugins', view: 'plugins' },
       { icon: Download, id: 'plugin-market', labelKey: 'nav.pluginMarket', view: 'plugin-market' }
     ],
-    tabs: [
-      { id: 'installed', labelKey: 'nav.tabPluginsInstalled', nodeIds: ['plugins'] },
-      { id: 'market', labelKey: 'nav.tabPluginsMarket', nodeIds: ['plugin-market'] }
-    ]
   },
   // 15 关于（10 项 / 平铺）：从页脚升成章（规格 §1：页脚不再常驻）。
   // **`gapBefore: 'large'`**：关于不是"配置项"，是这一屏的收尾（用户 12-07：「关于和上面
@@ -482,9 +393,13 @@ export const CHAPTERS: readonly NavChapter[] = [
 export const LEGACY_CHAPTER_ALIASES: Readonly<Record<string, string>> = {
   advanced: 'connections',
   appearance: 'appearance',
+  // 自动化那一章已并入协作（12-08：「自动化是客席」），旧深链落到客席所在的那一章。
+  automation: 'agents',
+  // 浏览器设置改由浏览器插件自己声明（12-08），旧深链落到插件章。
+  browser: 'plugins',
   conversation: 'display',
   data: 'data',
-  dispatch: 'automation',
+  dispatch: 'agents',
   extensions: 'extensions',
   memory: 'memory',
   notifications: 'display',
@@ -626,55 +541,25 @@ function chapterNodesOf(chapter: NavChapter, ctx: SettingsNavContext): readonly 
   })
 }
 
-/** 一章里能开的一格 tab（`nodes` 已是本章可见节点）。 */
-type ResolvedTab = { id: string; labelKey: string; nodes: readonly NavNode[] }
-
-/** 一章解析后的样子。`tabs` 少于两格＝这一章不开 tab 条。 */
-type ResolvedChapter = {
+function resolveChapter(chapter: NavChapter, ctx: SettingsNavContext): {
   chapter: NavChapter
   visible: readonly NavNode[]
-  tabs: readonly ResolvedTab[]
-  /** 该落在第几格（`tabs` 为空时无意义）。 */
-  activeTab: number
-}
-
-function resolveChapter(chapter: NavChapter, ctx: SettingsNavContext): ResolvedChapter {
+} {
   const visible = chapterNodesOf(chapter, ctx).filter(node => {
     const sectionId = nodeSectionId(node)
 
     return sectionId ? ctx.hasSection(sectionId) : true
   })
 
-  const declared = chapter.tabs ?? []
-
-  if (declared.length < 2) {
-    return { activeTab: 0, chapter, tabs: [], visible }
-  }
-
-  const claimed = new Set(declared.flatMap(tab => tab.nodeIds))
-  // 没被任何一格认领的节点落第一格：新增节点不必同时改 tab 声明，也不会凭空消失。
-  const orphans = visible.filter(node => !claimed.has(node.id))
-
-  const tabs = declared
-    .map(tab => ({ id: tab.id, labelKey: tab.labelKey, nodes: visible.filter(node => tab.nodeIds.includes(node.id)) }))
-    .filter(tab => tab.nodes.length > 0)
-    .map((tab, index) => (index === 0 && orphans.length > 0 ? { ...tab, nodes: [...tab.nodes, ...orphans] } : tab))
-
-  if (tabs.length < 2) {
-    return { activeTab: 0, chapter, tabs: [], visible }
-  }
-
-  const hit = tabs.findIndex(tab => tab.nodes.some(node => nodeActive(node, ctx)))
-
-  return { activeTab: hit < 0 ? 0 : hit, chapter, tabs, visible }
+  return { chapter, visible }
 }
 
 /**
- * 十五章 → 导航组。**这是设置导航唯一的生产者**：`index.tsx` 不再手写数组。
+ * 十三章 → 导航组。**这是设置导航唯一的生产者**：`index.tsx` 不再手写数组。
  *
  * 一章只有一格时，这章直接就是那一格（点一下就进去，不多一层展开）；
- * 多格时章是父节点，点父节点落在第一格上。开了 tab 条的章，孩子列**当前那一格**里的
- * 条目——切 tab 就是换这一组条目，tab 条自己由 `settingsNavTabs` 交给渲染层。
+ * 多格时章是父节点，孩子列**本章所有屏**——章级分段条已取消（12-08 用户裁定：
+ * 章不再切段，屏才是最小导航单位；一屏里信息确实太多时由屏内自己分段）。
  */
 export function buildSettingsNav(ctx: SettingsNavContext): OverlayNavGroup[] {
   const groups: OverlayNavGroup[] = []
@@ -695,9 +580,9 @@ export function buildSettingsNav(ctx: SettingsNavContext): OverlayNavGroup[] {
       visible[0].icon ??
       Settings2
 
-    const listed = resolved.tabs.length > 0 ? resolved.tabs[resolved.activeTab].nodes : visible
+    const listed = visible
 
-    if (resolved.tabs.length === 0 && listed.length === 1) {
+    if (listed.length === 1) {
       const only = nodeLink(listed[0], chapterIcon, ctx)
       groups.push({ ...only, gapBefore: chapter.gapBefore, label: ctx.label(chapter.labelKey) })
 
@@ -720,49 +605,5 @@ export function buildSettingsNav(ctx: SettingsNavContext): OverlayNavGroup[] {
   return groups
 }
 
-/** 导航顶上那条 tab 条（只有当前章能用上两格以上时才给）。 */
-export type SettingsNavTabStrip = {
-  tabs: readonly { id: string; label: string }[]
-  activeId: string
-  select: (id: string) => void
-}
-
-/**
- * 当前章的子 tab 条；`null` ＝ 不画。
- *
- * 落哪一格**由当前视图推出来**（不存状态、不进 URL）：所以刷新、分享深链、搜索命中
- * 都会自动停在正确的那一格上。
- */
-export function settingsNavTabs(ctx: SettingsNavContext): SettingsNavTabStrip | null {
-  for (const chapter of CHAPTERS) {
-    const resolved = resolveChapter(chapter, ctx)
-
-    if (!resolved.visible.some(node => nodeActive(node, ctx))) {
-      continue
-    }
-
-    if (resolved.tabs.length < 2) {
-      return null
-    }
-
-    const active = resolved.tabs[resolved.activeTab]
-
-    return {
-      activeId: active.id,
-      select: id => {
-        const tab = resolved.tabs.find(item => item.id === id)
-        const first = tab?.nodes[0]
-
-        if (first) {
-          selectNode(first, ctx)
-        }
-      },
-      tabs: resolved.tabs.map(tab => ({ id: tab.id, label: ctx.label(tab.labelKey) }))
-    }
-  }
-
-  return null
-}
-
-/** 十五章 id（顺序即导航顺序，也是深链校验用）。 */
+/** 十三章 id（顺序即导航顺序，也是深链校验用）。 */
 export const SETTINGS_CHAPTER_IDS = CHAPTERS.map(chapter => chapter.id) as readonly string[]

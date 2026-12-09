@@ -419,6 +419,11 @@ export const en: Translations = {
   },
 
   settings: {
+    seat: {
+      note: 'This screen answers two things: who may take the work, and how delegated work runs.',
+      tabDispatch: 'Dispatch',
+      tabDelegation: 'Delegation'
+    },
     uninstall: {
       guiTitle: 'Uninstall Chat GUI only',
       guiDescription: 'Remove this desktop app. The Plobi agent, your config, and chats all stay.',
@@ -678,6 +683,7 @@ export const en: Translations = {
       archivedChats: 'Archived Chats',
       sources: 'Sources',
       offload: 'Managed tasks',
+      guestSeat: 'Guest seat',
       about: 'Version info',
       notifications: 'Notifications',
       network: 'Proxy',
@@ -687,8 +693,6 @@ export const en: Translations = {
       chapterAppearance: 'Appearance',
       chapterAbout: 'About',
       chapterAgents: 'Collaboration',
-      chapterAutomation: 'Automation',
-      chapterBrowser: 'Browser',
       chapterConnections: 'Connections',
       chapterData: 'Data',
       chapterDisplay: 'Display',
@@ -703,11 +707,6 @@ export const en: Translations = {
       tabAppearanceEcho: 'Echo',
       tabAppearanceGuide: 'Guide',
       tabAppearanceTheme: 'Light & dark',
-      tabAutomationCron: 'Schedules',
-      tabAutomationCurator: 'Curator',
-      tabAutomationKanban: 'Boards',
-      tabBrowserEngine: 'Engine',
-      tabBrowserSession: 'Login sessions',
       tabConnectionsGateway: 'Gateway',
       tabConnectionsDevices: 'Devices',
       tabConnectionsLsp: 'Editor',
@@ -729,8 +728,6 @@ export const en: Translations = {
       tabPermissionFences: 'Fences',
       tabPermissionOutput: 'Output',
       tabPermissionSecurity: 'Access limits',
-      tabPluginsInstalled: 'Installed',
-      tabPluginsMarket: 'Marketplace',
       tabRuntimeContainer: 'Container',
       tabRuntimeImage: 'Image',
       tabRuntimeTerminal: 'Command line'
@@ -749,6 +746,9 @@ export const en: Translations = {
       unpaired: 'Not paired',
       tokenTitle: 'Pairing token',
       tokenHint: 'Enter this token on the other device to finish pairing. It disappears when you leave this page.',
+      tokenInput: 'Token from the other device',
+      tokenInputPlaceholder: 'Leave empty to mint one here',
+      tokenInputHint: 'If the other device already minted a token, paste it here to claim it. Leave it empty and this machine mints one for that device.',
       scopesTitle: 'Allowed to sync',
       scopesHint: 'Whatever is off never leaves this machine.',
       scopeAgentConfig: 'Agent config',
@@ -758,6 +758,9 @@ export const en: Translations = {
       neverSeen: 'Never connected',
       loadFailed: 'Could not read the device list',
       actionFailed: 'That step did not go through, so the list may be stale',
+      sync: 'Sync now',
+      syncing: 'Syncing…',
+      synced: 'Synced: both sides agree on the same config entries.',
       retry: 'Retry'
     },
     sources: {
