@@ -1,10 +1,17 @@
 import { describe, expect, it } from 'vitest'
 
-import { AGENTS_ROUTE, CRON_ROUTE, KNOWLEDGE_ROUTE, MESSAGING_ROUTE } from '../routes'
+import {
+  AGENTS_ROUTE,
+  CRON_ROUTE,
+  isOverlayView,
+  KNOWLEDGE_ROUTE,
+  MESSAGING_ROUTE,
+  SETTINGS_ROUTE,
+  viewForRoute
+} from '../routes'
 
 import { registryWithOfficialPlugins as withOfficialPlugins } from './official-plugin-slots.fixture'
 import {
-  opensForRoute,
   pickRailFooterItems,
   RAIL_FOOTER_IDS,
   railFooterSlotMap,
@@ -25,7 +32,7 @@ import type { StatusbarItem } from './statusbar-controls'
  * ① 钉死的三件（设置／网关／子代理）**永远在最前**，设置**最左**，且**关不掉**；
  * ② 其余（日程／出口＝代理／定时任务）**来自注册表**，用户关掉就真的没有；
  * ③ 插件**能往底栏插一格**（宿主给容器，插件给内容）；
- * ④ 声明字段（icon／labelKey／props.opens）被**真的消费**，不再只读 id 与 order；
+ * ④ 声明字段（icon／labelKey／route）被**真的消费**，不再只读 id 与 order；
  * ⑤ 没挂上或该藏的那一格不占位。
  *
  * ⚠️ 这里是 12-03 之前的旧结论被推翻的地方：那版把「设置·命令中心·排程·日程」
@@ -110,40 +117,25 @@ describe('左栏底栏那一列', () => {
     expect(inserted?.labelKey).toBe('sidebar.nav.diary')
   })
 
-  it('声明字段被真的消费：icon／labelKey／由 route 算出的 opens 都读得到', () => {
+  it('声明字段被真的消费：icon／labelKey／route 都读得到', () => {
     const slots = railFooterSlotMap()
     const settings = slots.get('system:settings')
 
     expect(settings?.icon).toBe('gear')
     expect(settings?.labelKey).toBe('sidebar.nav.settings')
-    // 设置点开是整屏那张设置页（用户 12-09：opens 由 route 算，不再抄声明里那个
-    // `'settings'` 散名字——`/settings` 落在 `OVERLAY_VIEWS` 里就是整屏）。
-    expect(settings?.opens).toBe('overlay')
+    // 设置点开是整屏那张设置页：落点 `/settings` 落在 `OVERLAY_VIEWS` 里。
+    expect(settings?.route).toBe(SETTINGS_ROUTE)
     expect(settings?.providedBy).toBe('builtin')
 
-    // 网关／出口点开是面板，子代理是整屏 overlay。
-    expect(slots.get('gateway-health')?.opens).toBe('panel')
-    expect(slots.get('egress')?.opens).toBe('panel')
-    expect(slots.get('agents')?.opens).toBe('overlay')
-  })
+    // 「点开是整屏还是主区那一片」不再往格子上抄一份：谁要问就问路由。
+    expect(isOverlayView(viewForRoute(AGENTS_ROUTE)!)).toBe(true)
+    expect(isOverlayView(viewForRoute(MESSAGING_ROUTE)!)).toBe(false)
+    expect(isOverlayView(viewForRoute(KNOWLEDGE_ROUTE)!)).toBe(false)
+    expect(isOverlayView(viewForRoute(CRON_ROUTE)!)).toBe(true)
 
-  it('opens 路由驱动：有 route 的一律按落点算，不认声明里手写的散名字', () => {
-    // 落点在整屏里的那几个（`OVERLAY_VIEWS`）——含 `cron` 与 `agents`。
-    expect(opensForRoute(CRON_ROUTE)).toBe('overlay')
-    expect(opensForRoute(AGENTS_ROUTE)).toBe('overlay')
-    // 主区那一片的（`SHELL_PAGE_VIEWS` 之类）算 panel。
-    expect(opensForRoute(MESSAGING_ROUTE)).toBe('panel')
-    expect(opensForRoute(KNOWLEDGE_ROUTE)).toBe('panel')
-    // 不在路由表里 / 没给 route ⇒ 交给声明自己说。
-    expect(opensForRoute(undefined)).toBeUndefined()
-    expect(opensForRoute('/not-a-route')).toBeUndefined()
-
-    // 整列里凡是写得出 route 的那几格，opens 必须与路由算出来的一致。
-    for (const slot of railFooterSlots()) {
-      if (slot.route) {
-        expect(`${slot.id}=${slot.opens}`).toBe(`${slot.id}=${opensForRoute(slot.route)}`)
-      }
-    }
+    // 没有 route 的那几枚（网关／出口）就到此为止，声明里不许另写一个形态词。
+    expect(slots.get('gateway-health')?.route).toBeUndefined()
+    expect(slots.get('egress')?.route).toBeUndefined()
   })
 
   it('作用域：子代理是这一摊的，网关／出口是整机的', () => {

@@ -40,7 +40,6 @@ export const OFFICIAL_PLUGIN_SLOT_CONTRIBUTIONS: readonly RawSlotContribution[] 
     icon: 'book',
     labelKey: 'sidebar.nav.knowledge',
     route: '/knowledge',
-    opens: 'knowledge',
     action: 'nav.knowledge',
     providedBy: 'plobi.official.knowledge'
   },
@@ -76,7 +75,6 @@ export const OFFICIAL_PLUGIN_SLOT_CONTRIBUTIONS: readonly RawSlotContribution[] 
     icon: 'edit',
     labelKey: 'sidebar.nav.diary',
     route: '/diary',
-    opens: 'diary',
     action: 'nav.diary',
     providedBy: 'plobi.official.diary'
   },
@@ -93,7 +91,6 @@ export const OFFICIAL_PLUGIN_SLOT_CONTRIBUTIONS: readonly RawSlotContribution[] 
     labelKey: 'sidebar.nav.agenda',
     route: '/agenda',
     pipeline: 'statusbar',
-    opens: 'overlay',
     providedBy: 'plobi.official.agenda'
   },
   // 日程：工作区那一个页签（`view: agenda` 落在宿主的 VIEW_RENDERERS 上，内建组件渲染）
@@ -141,7 +138,6 @@ export const OFFICIAL_PLUGIN_SLOT_CONTRIBUTIONS: readonly RawSlotContribution[] 
     icon: 'book',
     labelKey: 'surface.agentDossier',
     view: 'dossier',
-    opens: 'dossier',
     shells: ['l2'],
     providedBy: 'plobi.official.dossier'
   },
@@ -157,7 +153,6 @@ export const OFFICIAL_PLUGIN_SLOT_CONTRIBUTIONS: readonly RawSlotContribution[] 
     icon: 'checklist',
     labelKey: 'mindPending.title',
     view: 'mind-pending',
-    opens: 'mind-pending',
     badge: 'mind-pending',
     providedBy: 'plobi.official.mind'
   },

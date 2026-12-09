@@ -101,9 +101,9 @@ export function isOverlayView(view: AppView): boolean {
 /**
  * 路由路径 ⇒ 那一屏（不在路由表里就是 `undefined`）。
  *
- * 给"点开是什么"用：底栏 / 侧栏那几格此前各自手写一个 `props.opens`（`'capabilities'`、
+ * 「点开是什么」唯一真相：底栏 / 侧栏那几格此前各自手写一个 `props.opens`（`'capabilities'`、
  * `'agent-roster'`、`'settings'` …散名字，谁也不读），跟 `route` 说的是不是一件事全靠自觉。
- * 现在一律由落点算（见 `shell/rail-footer.ts` 的 `opensForRoute`）。
+ * 那个字段已删，要判形态就问 `viewForRoute` + `isOverlayView`，别再抄一份缓存。
  */
 export function viewForRoute(path: string): AppView | undefined {
   return APP_VIEW_BY_PATH.get(path)

@@ -216,7 +216,7 @@ function StatusbarDock({
   anchor: 'rail' | 'edge'
   inline?: boolean
   items: readonly StatusbarItem[]
-  /** 每一格的声明（icon／labelKey／由 route 算出的 opens）——渲染真消费它，不再只有 id 与顺序。 */
+  /** 每一格的声明（icon／labelKey／label）——渲染真消费它，不再只有 id 与顺序。 */
   slots?: Map<string, RailFooterSlot>
 } & ComponentProps<'footer'>) {
   const { t } = useI18n()
@@ -393,8 +393,7 @@ function StatusbarItemView({
   const { t } = useI18n()
   const [menuOpen, setMenuOpen] = useState(false)
 
-  // 名字按**声明**兜底（用户 12-03：「让底栏渲染真正消费声明字段的 icon／labelKey／
-  // props.opens」）：状态栏管道给了 label 就用它的（会话/读数是动态文案），没给才走声明的
+  // 名字按**声明**兜底（用户 12-03：「让底栏渲染真正消费声明字段的 icon／labelKey」）：状态栏管道给了 label 就用它的（会话/读数是动态文案），没给才走声明的
   // `labelKey`，再退到 id。
   const slotLabel = slot?.labelKey ? resolveSlotLabel(t, slot.labelKey) : undefined
   const label: ReactNode = item.label ?? slotLabel ?? slot?.labelKey
@@ -407,7 +406,6 @@ function StatusbarItemView({
 
   const dockAttrs = {
     'data-dock-item': dock ? '' : undefined,
-    'data-opens': dock ? slot?.opens : undefined,
     'data-variant': dock ? (item.variant ?? 'action') : undefined
   }
 
@@ -560,7 +558,7 @@ function StatusbarItemView({
         disabled={item.disabled}
         onClick={event => {
           // 落点：管道给了 `to` 就用它；没给就退回这一格的声明（`slot.route`）——
-          // 插件贡献上来的格子只带声明、不带点击闭包（用户 12-09：`opens` 落地成路由驱动），
+          // 插件贡献上来的格子只带声明、不带点击闭包（用户 12-09：点开去哪由路由说），
           // 此前这种格子点了没反应。
           const target = item.to ?? slot?.route
 
