@@ -3,7 +3,14 @@ import { describe, expect, it } from 'vitest'
 import { AGENTS_ROUTE, CRON_ROUTE, KNOWLEDGE_ROUTE, MESSAGING_ROUTE } from '../routes'
 
 import { registryWithOfficialPlugins as withOfficialPlugins } from './official-plugin-slots.fixture'
-import { opensForRoute, pickRailFooterItems, RAIL_FOOTER_IDS, railFooterSlotMap, railFooterSlots } from './rail-footer'
+import {
+  opensForRoute,
+  pickRailFooterItems,
+  RAIL_FOOTER_IDS,
+  railFooterSlotMap,
+  railFooterSlots,
+  railSlotKey
+} from './rail-footer'
 import { HOST_PINNED_RAIL_IDS } from './slot-registry'
 import type { StatusbarItem } from './statusbar-controls'
 
@@ -169,5 +176,35 @@ describe('左栏底栏那一列', () => {
     expect(RAIL_FOOTER_IDS).not.toContain('command-center')
     expect(RAIL_FOOTER_IDS).not.toContain('haptics')
     expect(RAIL_FOOTER_IDS).not.toContain('keybinds')
+  })
+  /**
+   * 用户 12-09：「状态栏项别靠 id 撞名」。
+   *
+   * 此前一枚管道项要落到哪一格，靠的是**它的 `id` 与槽位 id 逐字相同**——`id` 同时
+   * 当 React key、管道键、槽位键用。后果不是报错，是静悄悄少一枚：`system:settings`
+   * 那种带前缀的格子，管道那枚写个 `settings` 就没了；反过来改个显示用的键，也掉。
+   * 现在落哪一格由 `railSlotId` 说，`id` 随便起。
+   */
+  it('挂哪一格由 railSlotId 说，id 改叫什么都照样落进同一格', () => {
+    const renamed = EVERY_TODAY.map(i =>
+      i.id === 'gateway-health' ? { id: 'gateway', railSlotId: 'gateway-health' } : i
+    )
+
+    expect(railSlotKey({ id: 'gateway', railSlotId: 'gateway-health' })).toBe('gateway-health')
+    // 没写 railSlotId 的退回 id（存量那几个不炸）。
+    expect(railSlotKey({ id: 'agents' })).toBe('agents')
+    // 顺序照旧、一枚不少——`gateway-health` 那一格仍然是它，只是管道里那枚改了名。
+    expect(pickRailFooterItems(renamed).map(i => i.id)).toEqual([
+      ...RAIL_FOOTER_IDS.map(id => (id === 'gateway-health' ? 'gateway' : id))
+    ])
+  })
+
+  it('railSlotId 指错格子就不挂（错在声明，别指望它顶替别的格）', () => {
+    const mistyped = EVERY_TODAY.map(i =>
+      i.id === 'gateway-health' ? { id: 'gateway', railSlotId: 'gateway' } : i
+    )
+
+    expect(pickRailFooterItems(mistyped).map(i => i.id)).not.toContain('gateway-health')
+    expect(pickRailFooterItems(mistyped).map(i => i.id)).not.toContain('gateway')
   })
 })

@@ -16,7 +16,7 @@ import { useI18n } from '@/i18n'
 import { cn } from '@/lib/utils'
 
 import { dockFitCount, dockItemWidth } from './dock-layout'
-import { pickRailFooterItems, type RailFooterSlot, railFooterSlotMap } from './rail-footer'
+import { pickRailFooterItems, type RailFooterSlot, railFooterSlotMap, railSlotKey } from './rail-footer'
 import { resolveSlotLabel } from './slot-labels'
 import { HOST_PINNED_RAIL_IDS, RAIL_STATUS_ITEM_FRAME } from './slot-registry'
 import { useSlotRegistry } from './slot-registry-context'
@@ -52,6 +52,15 @@ export interface StatusbarMenuItem {
 
 export interface StatusbarItem {
   id: string
+  /**
+   * 这一枚挂在底栏哪一格 `status-item` 上（`sidebar/bottom/<id>` 里的 `<id>`）。
+   *
+   * 不给就按 `id` 找——**那是历史留下的撞名依赖**：状态栏项的 `id` 同时被当成
+   * React key、管道键和槽位键三样用，于是 `system:settings` 那种带前缀的格子
+   * 写成裸 `settings` 既不报错、也不出声，只是屏上静悄悄少一枚。
+   * 新写的项请显式给 `railSlotId`，`id` 随你起（用户 12-09：「状态栏项别靠 id 撞名」）。
+   */
+  railSlotId?: string
   label?: ReactNode
   detail?: ReactNode
   icon?: ReactNode
@@ -114,7 +123,10 @@ export function StatusbarControls({
   // 造一枚最小项：图标与文案取声明，点开去哪取声明的 route。管道给了的（会话、网关、
   // 日程那些带读数与点击闭包的）一律以管道为准，这里是**只补缺口**。
   const declaredItems = useMemo<StatusbarItem[]>(() => {
-    const known = new Set(allItems.map(item => item.id))
+    // 「管道已经给了这一格」按**挂的槽位**算（`railSlotId`，没写才退回 `id`）：
+    // 拿 `id` 当键的话，管道那一枚只要改了名，这里就以为缺一格、再造一枚出来，
+    // 屏上同一格里并排两枚一样的图标。
+    const known = new Set(allItems.map(item => railSlotKey(item)))
     // 同一个落点已经有一枚（内置日程 vs 插件声明的日程入口）⇒ 只留管道那一枚：
     // 两枚一样的图标挨着，用户只会以为坏了。
     const takenRoutes = new Set(allItems.map(item => item.to).filter((to): to is string => Boolean(to)))
@@ -250,7 +262,7 @@ function StatusbarDock({
       {...props}
     >
       {shown.map(item => (
-        <StatusbarItemView dock item={item} key={`dock:${item.id}`} navigate={navigate} slot={slots?.get(item.id)} />
+        <StatusbarItemView dock item={item} key={`dock:${item.id}`} navigate={navigate} slot={slots?.get(railSlotKey(item))} />
       ))}
       {overflow.length > 0 ? <DockOverflow items={overflow} label={t.shell.statusbar.more} /> : null}
     </footer>

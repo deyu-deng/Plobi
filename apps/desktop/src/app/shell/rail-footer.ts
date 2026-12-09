@@ -163,12 +163,23 @@ export function railFooterSlotMap(registry?: SlotRegistry): Map<string, RailFoot
  */
 export const RAIL_FOOTER_IDS: readonly string[] = railFooterIds()
 
+/**
+ * 状态栏项 ⇒ 它挂的那一格。
+ *
+ * 管道交上来的每一枚，`id` 只该当 React key 用；它落哪一格由 `railSlotId` 说。
+ * 没写 `railSlotId` 的（老代码）退回 `id`——**这一条只是为了不炸存量**，
+ * 不要再往新项上抄：`id` 与槽位同名时，改个名就静悄悄少一枚，报错都没有。
+ */
+export function railSlotKey(item: { id: string; railSlotId?: string }): string {
+  return item.railSlotId ?? item.id
+}
+
 /** 按上面那张单子取，顺序以单子为准；没在这一刻存在的（hidden／还没挂上）就不占一格。 */
 export function pickRailFooterItems(
   items: readonly StatusbarItem[],
   registry: SlotRegistry = createSlotRegistry()
 ): StatusbarItem[] {
   return railFooterIds(registry)
-    .map(id => items.find(item => item.id === id))
+    .map(id => items.find(item => railSlotKey(item) === id))
     .filter((item): item is StatusbarItem => Boolean(item) && !item?.hidden)
 }
