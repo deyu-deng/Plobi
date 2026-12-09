@@ -311,3 +311,39 @@ def test_the_install_facts_of_a_row_are_the_ones_in_the_source_table():
         assert install is not None
         assert install["command"] == spec.command
         assert install["homepage"] == spec.homepage
+
+
+# ── 「装了界面版、没有命令行入口」自己一档（P2）────────────────────────────
+
+def test_a_gui_only_vendor_is_its_own_row_not_a_missing_one(monkeypatch):
+    """本机有它的 ``.app``、没有 CLI ⇒ ``gui_installed`` 为真而 ``installed`` 仍为假。
+
+    这两件事**不许混成一句「没装」**：一个说「你还没配」，一个说「配了界面版也派不了活」。
+    """
+    offload_surface.forget_rows_cache()
+    monkeypatch.setattr(channel, "resolve_command", lambda agent="codebuddy": "")
+    monkeypatch.setattr(channel, "resolve_launcher", lambda name="": "")
+    monkeypatch.setattr(channel, "gui_bundle", lambda agent="": "/Applications/Qoder.app" if agent == "qoder" else "")
+    monkeypatch.setattr(offload_surface, "cached_answers", lambda vendors=None: {})
+
+    rows = {row["name"]: row for row in offload_surface.external_agent_rows()["agents"]}
+    qoder = rows["qoder"]
+
+    assert qoder["gui_installed"] is True
+    assert qoder["gui_bundle"] == "/Applications/Qoder.app"
+    assert qoder["installed"] is False
+    assert qoder["can_use"] is False
+    assert "图形版" in qoder["why_not"]
+
+
+def test_a_vendor_with_no_app_and_no_cli_keeps_the_plain_missing_wording(monkeypatch):
+    offload_surface.forget_rows_cache()
+    monkeypatch.setattr(channel, "resolve_command", lambda agent="codebuddy": "")
+    monkeypatch.setattr(channel, "resolve_launcher", lambda name="": "")
+    monkeypatch.setattr(channel, "gui_bundle", lambda agent="": "")
+    monkeypatch.setattr(offload_surface, "cached_answers", lambda vendors=None: {})
+
+    rows = {row["name"]: row for row in offload_surface.external_agent_rows()["agents"]}
+    for row in rows.values():
+        assert row["gui_installed"] is False
+        assert "图形版" not in row["why_not"]

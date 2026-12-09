@@ -590,6 +590,8 @@ export const ja = defineLocale({
       notWired: 'この1件はまだ派遣に未対応です。',
       loginGuide: 'インストール済みですが未ログインです。アプリ側でログインしてから、ここに戻って更新してください。',
       notInstalled: 'このマシンにはインストールされていません',
+      /** GUI 版（.app）だけがあり、コマンドライン入口がない状態。 */
+      guiOnly: (path: string) => `GUI 版 ${path} のみで、コマンドライン入口がありません`,
       sessionsTitle: '外部の会話',
       sessionsNote: '各アプリがこのマシンのどこに会話を保存しているか、読めるか、ここから話せるか。',
       sessionsReadable: '読める',

@@ -576,6 +576,8 @@ export const zhHant = defineLocale({
       notWired: '這一格還沒接派活腿。',
       loginGuide: '裝好了但還沒登入：在它自己的介面裡登入一次，回來重新整理一次。',
       notInstalled: '本機未安裝',
+      /** 只裝了圖形版（.app 介面）、沒有命令列入口：單獨一檔，不併成「未安裝」。 */
+      guiOnly: (path: string) => `只裝了圖形版 ${path}，沒有命令列入口`,
       sessionsTitle: '外部會話',
       sessionsNote: '這些軟體把對話存在本機哪裡、能不能讀、能不能從這裡說話。',
       sessionsReadable: '可讀',

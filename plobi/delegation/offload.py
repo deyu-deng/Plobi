@@ -91,6 +91,9 @@ class ExternalAgent:
     capabilities: dict[str, bool] = field(default_factory=dict)
     # 主人这一格的开关（设置 → 外包）。默认允许；关掉只是「不派活」，不动装没装这些事实。
     allowed: bool = True
+    #: 本机只有**图形版**（``.app`` 界面）、没有命令行入口（P2 单列的那一档）。
+    #: 它**不等于** ``installed``：界面派不了活，起起来也没有能读 stdout 的入口。
+    gui_installed: bool = False
 
     def can(self, capability: str) -> bool:
         return bool(self.capabilities.get(capability))
@@ -101,6 +104,12 @@ def availability(agent: ExternalAgent) -> tuple[bool, str]:
     if not agent.allowed:
         return False, f"主人在设置里把 {agent.name} 这一格关掉了：现在不派活给它。"
     if not agent.installed:
+        if agent.gui_installed:
+            # 「装了界面版」与「没装」是两件事：前者只差一个命令行入口，别让它读成没装。
+            return False, (
+                "本机装的是它的图形版（界面），没有命令行入口：派活要的是能读 stdout 的那个命令，"
+                "界面版起不来。装法见这一格的安装引导。"
+            )
         return False, f"本机没有 {agent.name}：不是坏了，是没装。"
     if not agent.channel_ready:
         return False, failure_note(FAIL_NO_CHANNEL)

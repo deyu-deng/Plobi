@@ -643,6 +643,8 @@ export const zh: Translations = {
       accountTip: (count: number) => `这一族下面有 ${count} 个身份；派活时用它选中的那个。`,
       loginGuide: '装好了但还没登录：在它自己的界面里登录一次，回来刷新一次。',
       notInstalled: '本机未安装',
+      /** 只装了图形版（.app 界面）、没有命令行入口：这件事单列一档，不混成「未安装」。 */
+      guiOnly: (path: string) => `只装了图形版 ${path}，没有命令行入口`,
       sessionsTitle: '外部会话',
       sessionsNote: '这些软件把对话存在本机哪里、能不能读、能不能从这里说话。',
       sessionsReadable: '可读',

@@ -262,7 +262,12 @@ export function OffloadSettings({ embedded = false }: { embedded?: boolean } = {
   // 屏上只留「这是什么」——状态由控件的形状说话，坏了才在控件旁一颗红点。
   const agentTip = (agent: OffloadAgent): string =>
     [
-      agent.installed ? `${agent.binary}${agent.version ? ` · ${agent.version}` : ''}` : s.notInstalled,
+      agent.installed
+        ? `${agent.binary}${agent.version ? ` · ${agent.version}` : ''}`
+        // 「装了界面版、没有命令行入口」自己一档：它不是「没装」，也不等于能用。
+        : agent.gui_installed
+          ? s.guiOnly(agent.gui_bundle || agent.name)
+          : s.notInstalled,
       // 这一族下面有几个身份（机器细节，进悬停，不上屏）。
       agent.accounts.length ? s.accountTip(agent.accounts.length) : '',
       agent.permission_flag,
@@ -323,7 +328,9 @@ export function OffloadSettings({ embedded = false }: { embedded?: boolean } = {
                 ? agent.logged_in.value === false
                   ? s.loginNo
                   : s.loginUnknown
-                : s.notInstalled
+                : agent.gui_installed
+                  ? s.guiOnly(agent.gui_bundle || agent.name)
+                  : s.notInstalled
               : !agent.enabled
                 ? ''
                 : agent.can_use

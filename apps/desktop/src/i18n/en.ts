@@ -663,6 +663,8 @@ export const en: Translations = {
       notWired: 'This one is not wired for dispatch yet.',
       loginGuide: 'Installed but not signed in — sign in inside its own app, then come back and refresh here.',
       notInstalled: 'not installed on this machine',
+      /** Desktop app only (a .app window), no command-line entry: its own line, not folded into "not installed". */
+      guiOnly: (path: string) => `desktop app only at ${path}, no command-line entry`,
       sessionsTitle: 'External conversations',
       sessionsNote: 'Where each app keeps its conversations on this machine, whether they can be read, and whether you can speak to them from here.',
       sessionsReadable: 'Readable',

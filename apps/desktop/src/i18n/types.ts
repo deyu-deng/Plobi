@@ -569,6 +569,8 @@ export interface Translations {
       accountTip: (count: number) => string
       loginGuide: string
       notInstalled: string
+      /** 只装了图形版（.app 界面）、没有命令行入口（P2 单列那一档）。 */
+      guiOnly: (path: string) => string
       sessionsTitle: string
       sessionsNote: string
       sessionsReadable: string

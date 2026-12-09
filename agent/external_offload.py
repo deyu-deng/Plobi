@@ -293,6 +293,213 @@ def _which_prefer_executable(name: str) -> str:
     return shutil.which(name) or ""
 
 
+# ── 发现层：PATH 之外「装了就在这儿」的那些地方（P2） ────────────────────────
+#
+# 11-17 诊断（本机实测）：``EXTERNAL_AGENTS`` 41 家里 ``resolve_command`` **全部**解不出来，
+# 可 ``~/.gemini/bin/agy`` 明明在盘上（229MB 可执行文件）。原因是这一层只问
+# ``shutil.which``——厂商把 CLI 装进 ``~/.gemini/bin``／npm 全局 bin 这类**不在 PATH 里**
+# 的目录时，它就永远算「没装」，客席这条腿于是永远伸不出去（台账 16:0 里的那个 0）。
+#
+# 口径不变：**只认命令行起得来的东西**。图形版的 ``.app`` 主程序**不算**能派活
+# （起起来是界面、argv 语义完全不同）——它是另一格读数（见 :func:`gui_bundle`）。
+
+#: 追加候选目录（``os.pathsep`` 分隔）：给「装在别处」的机器一个不用改 PATH 的口子。
+CANDIDATE_DIRS_ENV = "PLOBI_EXTERNAL_BIN_DIRS"
+
+#: 这份目录清单缓存多久（秒）。目录里有没有东西会变，但不必每问一家就重扫一遍。
+CANDIDATE_DIRS_TTL = 300.0
+
+#: 厂商把 CLI 放进去的那几个约定俗成的目录（都在用户家里或包管理器的默认落点上）。
+_BUILTIN_CANDIDATE_DIRS = (
+    "~/.gemini/bin",
+    "~/.qoder/bin",
+    "~/.codebuddy/bin",
+    "~/.local/bin",
+    "~/.npm-global/bin",
+    "~/Library/pnpm",
+    "~/.local/share/pnpm",
+    "~/.volta/bin",
+    "~/.bun/bin",
+    "/opt/homebrew/bin",
+    "/usr/local/bin",
+)
+
+_CANDIDATE_CACHE: dict[str, Any] = {"at": 0.0, "dirs": ()}
+
+
+def _expand_path(raw: str) -> str:
+    """``~``／``$VAR`` 展开成绝对路径（空串 ⇒ 空串，不拿当前目录充数）。"""
+    text = str(raw or "").strip()
+    if not text:
+        return ""
+    return os.path.expanduser(os.path.expandvars(text))
+
+
+def _versioned_bin_dirs() -> tuple[str, ...]:
+    """node 版本管理器下面那一层层 ``.../bin``（``nvm``／``volta``／``fnm``）。
+
+    **不跑 `npm prefix -g`**：那是起一个子进程去问，而这一层每屏要问 41 家。
+    这些是它们各自的固定布局，扫目录比问进程快三个数量级。
+    """
+    out: list[str] = []
+    for pattern in ("~/.nvm/versions/node", "~/.volta/tools/image/node", "~/.fnm/node-versions"):
+        root = Path(_expand_path(pattern))
+        if not root.is_dir():
+            continue
+        try:
+            for child in sorted(root.iterdir()):
+                if child.is_dir():
+                    out.append(str(child / "bin"))
+        except OSError:
+            continue
+    return tuple(out)
+
+
+def _path_dirs() -> set[str]:
+    """PATH 里已经有的目录（realpath 归一）——有了就不再当作候选目录重复找一遍。"""
+    out: set[str] = set()
+    for part in (os.environ.get("PATH") or "").split(os.pathsep):
+        text = _expand_path(part)
+        if text:
+            out.add(os.path.realpath(text))
+    return out
+
+
+def candidate_bin_dirs(refresh: bool = False) -> tuple[str, ...]:
+    """PATH 之外**还要找**的命令目录（只留真实存在的那些），按优先级排好。
+
+    顺序就是查找顺序：厂商自己的 CLI 目录排在包管理器默认落点前面
+    （``~/.gemini/bin`` 里的 ``agy`` 比 homebrew 里同名程序更可能是我们要的那一个）。
+    """
+    now = time.monotonic()
+    if not refresh and _CANDIDATE_CACHE["dirs"]:
+        if now - float(_CANDIDATE_CACHE["at"]) < CANDIDATE_DIRS_TTL:
+            return tuple(_CANDIDATE_CACHE["dirs"])
+    skip = _path_dirs()
+    seen: set[str] = set()
+    out: list[str] = []
+    for raw in (*_BUILTIN_CANDIDATE_DIRS, *_versioned_bin_dirs(),
+                *os.environ.get(CANDIDATE_DIRS_ENV, "").split(os.pathsep)):
+        text = _expand_path(raw)
+        if not text:
+            continue
+        real = os.path.realpath(text)
+        if real in seen or real in skip:
+            continue
+        if not os.path.isdir(real):
+            continue
+        seen.add(real)
+        out.append(real)
+    _CANDIDATE_CACHE.update({"at": now, "dirs": tuple(out)})
+    return tuple(out)
+
+
+def forget_candidate_bin_dirs() -> None:
+    """丢掉候选目录缓存（刚装完一家、或测试塞了一个假目录之后用）。"""
+    _CANDIDATE_CACHE.update({"at": 0.0, "dirs": ()})
+
+
+def _which_with_dirs(name: str) -> str:
+    """在候选目录里找同名命令：先无后缀（macOS／Linux），再 Windows 那三个扩展名。"""
+    if not name:
+        return ""
+    dirs = candidate_bin_dirs()
+    if not dirs:
+        return ""
+    for ext in ("", ".exe", ".cmd", ".bat"):
+        for folder in dirs:
+            hit = os.path.join(folder, name + ext)
+            if not os.path.isfile(hit):
+                continue
+            if os.name != "nt" and not os.access(hit, os.X_OK):
+                continue
+            return hit
+    return ""
+
+
+def resolve_launcher(name: str) -> str:
+    """一个命令名的落点：PATH 优先，其次候选目录。找不到 ⇒ 空串（不猜一个）。"""
+    found = _which_prefer_executable(name)
+    if found:
+        return found
+    return _which_with_dirs(name)
+
+
+#: 图形版住在哪儿（macOS 的 App 目录；别的系统上这些目录通常不存在，扫了也是空）。
+APP_BUNDLE_ROOTS = ("/Applications", "~/Applications", "/System/Applications")
+
+#: App 目录这一层缓存多久（秒）。
+APP_BUNDLE_TTL = 300.0
+
+_APP_BUNDLE_CACHE: dict[str, Any] = {"at": 0.0, "by_name": {}}
+
+
+def _app_bundles() -> dict[str, str]:
+    """``{小写名字: .app 路径}``：bundle 名与 ``Contents/MacOS`` 下每个可执行名各登记一份。"""
+    now = time.monotonic()
+    if _APP_BUNDLE_CACHE["by_name"]:
+        if now - float(_APP_BUNDLE_CACHE["at"]) < APP_BUNDLE_TTL:
+            return dict(_APP_BUNDLE_CACHE["by_name"])
+    index: dict[str, str] = {}
+    for raw in APP_BUNDLE_ROOTS:
+        root = _expand_path(raw)
+        if not root or not os.path.isdir(root):
+            continue
+        try:
+            entries = sorted(os.listdir(root))
+        except OSError:
+            continue
+        for entry in entries:
+            if not entry.endswith(".app"):
+                continue
+            app = os.path.join(root, entry)
+            index.setdefault(entry[: -len(".app")].lower(), app)
+            try:
+                inner = sorted(os.listdir(os.path.join(app, "Contents", "MacOS")))
+            except OSError:
+                continue
+            for bin_name in inner:
+                index.setdefault(bin_name.lower(), app)
+    _APP_BUNDLE_CACHE.update({"at": now, "by_name": index})
+    return dict(index)
+
+
+def forget_app_bundles() -> None:
+    """丢掉 App 目录缓存（测试塞了假 App、或主人刚装完图形版之后用）。"""
+    _APP_BUNDLE_CACHE.update({"at": 0.0, "by_name": {}})
+
+
+def _gui_base_name(binary_name: str) -> str:
+    """``qodercli`` → ``qoder``：图形版的名字通常就是去掉 ``cli`` 那一段的那个词。"""
+    base = (binary_name or "").lower()
+    for suffix in ("-cli", "cli"):
+        if base.endswith(suffix) and len(base) > len(suffix):
+            return base[: -len(suffix)]
+    return base
+
+
+def gui_bundle(agent: str) -> str:
+    """本机装了它的**图形版**吗：装了就回那个 ``.app`` 的路径，没有就空串。
+
+    **它不参与「能不能派活」的判定**：图形版起起来是界面，没有命令行接口，
+    派活要的是能读 stdout 的那个入口（:func:`resolve_command`）。这一格只用来
+    把「界面版装了、命令行没装」这件事说清楚（P2：单列一档，别混成「没装」）。
+    """
+    spec = agent_spec(agent)
+    if spec is None:
+        return ""
+    index = _app_bundles()
+    for key in (spec.binary_name.lower(), _gui_base_name(spec.binary_name)):
+        if key and key in index:
+            return index[key]
+    return ""
+
+
+def gui_installed(agent: str) -> bool:
+    """本机有没有它的图形版（只有界面、派不了活的那一档）。"""
+    return bool(gui_bundle(agent))
+
+
 def agent_spec(agent: str) -> Optional[ExternalAgentSpec]:
     """认不出的一家 ⇒ ``None``，由调用方决定怎么报——不猜一个默认的。"""
     return EXTERNAL_AGENTS.get(agent)
@@ -487,13 +694,18 @@ def build_argv(agent: str, binary: str, task: str, flags: tuple[str, ...],
 
 
 def resolve_command(agent: str = AGENT_CODEBUDDY) -> str:
+    """这一家**在本机怎么起**：主人手写的覆盖 → PATH → 候选目录 → 便携落点。
+
+    候选目录那一层是 P2 加的：厂商把 CLI 装进了 ``~/.gemini/bin``／npm 全局 bin
+    这种不在 PATH 里的地方时，老口径一律算「没装」（本机 agy 就是这么被漏掉的）。
+    """
     spec = agent_spec(agent)
     if spec is None:
         return ""
     override = os.environ.get(spec.command_env, "").strip()
     if override:
         return override
-    found = _which_prefer_executable(spec.binary_name)
+    found = resolve_launcher(spec.binary_name)
     if found:
         return found
     portable = PORTABLES_FALLBACK.get(spec.binary_name, "")
@@ -502,8 +714,26 @@ def resolve_command(agent: str = AGENT_CODEBUDDY) -> str:
     return ""
 
 
+def can_drive(agent: str) -> bool:
+    """这一家**此刻能不能被驱动**——两条腿都算，不只命令行那一条：
+
+    * 命令行入口解得出来（PATH／候选目录／主人手写的覆盖／便携落点）；
+    * 或者 **ACP 那一腿的入口**解得出来（``acp_command`` 是**另一个可执行文件**的那种：
+      官方 ACP 注册表里 agy 那一家是 ``agy_acp_server``，本机没有 ``agy`` 也能走 ACP）。
+    """
+    try:
+        if resolve_command(agent):
+            return True
+    except Exception:  # noqa: BLE001 - 一家算不出来就是不能驱动，不连累整张名单
+        return False
+    try:
+        return bool(acp_argv(agent))
+    except Exception:  # noqa: BLE001 - 入口拼不出来同样只是「不能驱动」
+        return False
+
+
 def drivable_agents() -> tuple[str, ...]:
-    """现在**真能驱动**的那几家（命令行解得出来就算）。按名字排序。
+    """现在**真能驱动**的那几家（命令行或 ACP 入口解得出来就算）。按名字排序。
 
     这是「客席这条腿伸不伸得出去」的判据：一家都解不出来，客席就派不出去，
     提示面不该再推它（见 ``plobi.delegation.availability``）。
@@ -512,7 +742,7 @@ def drivable_agents() -> tuple[str, ...]:
     out: list[str] = []
     for name in sorted(EXTERNAL_AGENTS):
         try:
-            if resolve_command(name):
+            if can_drive(name):
                 out.append(name)
         except Exception:  # noqa: BLE001 - 一家坏了不该连累整张名单
             continue

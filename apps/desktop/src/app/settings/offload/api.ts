@@ -49,6 +49,15 @@ export interface OffloadAgent {
   name: string
   installed: boolean
   binary: string
+  /**
+   * 本机只装了它的**图形版**（``.app`` 界面）、没有命令行入口（P2 单列那一档）。
+   *
+   * 它与 ``installed`` 是两件事：界面派不了活（没有能读 stdout 的入口），
+   * 所以 ``installed`` 照实为 false，这一格只用来把话说清楚。
+   */
+  gui_installed?: boolean
+  /** 那个 ``.app`` 的路径（``gui_installed`` 为真时给，进悬停不上屏）。 */
+  gui_bundle?: string
   version: string
   logged_in: OffloadLogin
   /** 存在性猜的那个（凭据痕迹非空）；**只是提示，不是判据**（10-22 它绿着骗过一回）。 */

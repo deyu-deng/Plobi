@@ -99,13 +99,15 @@ def _start_acp_sweep(vendors: list[str]) -> None:
 
 
 def _which(binary: str) -> str:
-    """找得到它的命令吗（找得到才算装上了；Windows 上 ``which`` 会按 PATHEXT 找 ``.cmd``）。"""
-    import shutil
+    """找得到它的命令吗（找得到才算装上了）。
 
+    走通道那一层的解析器（PATH → 候选目录 → 便携落点）：厂商把 CLI 装进
+    ``~/.gemini/bin`` 这类不在 PATH 里的地方时，这里也看得见（P2）。
+    """
     if not binary:
         return ""
     try:
-        return shutil.which(binary) or ""
+        return channel.resolve_launcher(binary) or ""
     except OSError:
         return ""
 
@@ -246,6 +248,9 @@ def external_agent_rows(*, refresh: bool = False) -> dict[str, Any]:
         login = _login_evidence(last, getattr(base, "logged_in", None), acp_answers.get(name))
 
         capabilities = base.capabilities if base is not None else {}
+        # 图形版（界面）与命令行是两回事：只装了 ``.app`` 的家派不了活，
+        # 但也不该读成「没装」（P2 单列一档）。
+        gui = channel.gui_bundle(name)
         decision = ExternalAgent(
             name=name,
             installed=bool(binary),
@@ -254,6 +259,7 @@ def external_agent_rows(*, refresh: bool = False) -> dict[str, Any]:
             permission_flag=base.permission_flag if base is not None else "",
             capabilities=capabilities,
             allowed=bool(getattr(base, "allowed", True)),
+            gui_installed=bool(gui),
         )
         can_use, why_not = availability(decision)
         day_rows = [r for r in mine if str(r.get("ts") or "")[:10] == today]
@@ -271,6 +277,9 @@ def external_agent_rows(*, refresh: bool = False) -> dict[str, Any]:
             "name": name,
             "installed": bool(binary),
             "binary": binary,
+            # 「装了界面版、没有命令行入口」单列一格：``installed`` 仍然照实为 False。
+            "gui_installed": bool(gui),
+            "gui_bundle": gui,
             "version": _version_of(binary, getattr(spec, "scrub_env", ()) or ()) if binary else "",
             "logged_in": login,
             "login_hint": bool(base.logged_in) if base is not None else False,
@@ -316,10 +325,13 @@ def external_agent_rows(*, refresh: bool = False) -> dict[str, Any]:
             continue
         spec = INSTALL_SPECS[row.id]
         binary = _which(spec.binary or row.binary_name)
+        gui = channel.gui_bundle(row.id)
         rows.append({
             "name": row.id,
             "installed": bool(binary),
             "binary": binary,
+            "gui_installed": bool(gui),
+            "gui_bundle": gui,
             "version": "",
             "logged_in": {
                 "value": None,
