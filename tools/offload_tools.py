@@ -255,6 +255,9 @@ def agent_roster() -> List[ExternalAgent]:
                     CAP_STREAMING: False,
                 },
                 allowed=name not in disabled,
+                # 只装了图形版也是一条事实：界面起起来派不了活，但**不是「没装」**
+                # （P2 单列一档）。这一格不参与能不能派活的判定，只负责别说错话。
+                gui_installed=bool(channel.gui_bundle(name)),
             )
         )
     return roster
