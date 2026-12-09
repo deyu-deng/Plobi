@@ -629,7 +629,13 @@ export function ConfigSettings({
     <SettingsContent>
       <SettingsPageHeader
         description={translatePath(t, `settings.pageIntros.${activeSectionId}`) || undefined}
-        title={translatePath(t, `settings.sections.${activeSectionId}`) || activeSectionId}
+        title={
+          // 被 `splitByGroups` 拆开的段，一屏就是一个组 ⇒ 抬头取组名（与左栏那一格同一个词），
+          // 不拿段名盖在三屏上。
+          (activeGroupDecl
+            ? translatePath(t, activeGroupDecl.titleKey)
+            : translatePath(t, `settings.sections.${activeSectionId}`)) || activeSectionId
+        }
       />
       {body}
     </SettingsContent>

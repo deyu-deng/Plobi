@@ -612,7 +612,7 @@ export const zhHant = defineLocale({
       chapterPermission: '安全',
       chapterPlugins: '外掛',
       pluginMarket: '外掛市集',
-      chapterRuntime: '執行環境',
+      chapterRuntime: '進階',
       chapterSound: '聲音',
       tabConnectionsGateway: '閘道',
       tabConnectionsDevices: '裝置',
@@ -976,7 +976,7 @@ export const zhHant = defineLocale({
     pageIntros: {
       about: '版本、更新與授權資訊；這一屏唯讀。',
       appearance: '配色、字級、快速鍵與卡片密度；改完立刻反映到介面上，不用重啟。',
-      advanced: '終端後端、輸出差照截多長、單輪上限這類不常動的開關。',
+      advanced: '執行後端、智慧體執行、讀取與輸出上限——三屏都是平時不用改的開關。',
       browser: '用哪個引擎開頁面、登入狀態能留多久、彈窗怎麼應答。',
       capabilities: '技能、工具集與 MCP 服務：Plobi 多了什麼本事，每樣本事連到哪兒。',
       chat: '人設、時區、推理要不要展開、圖片怎麼進來；這幾項按新工作階段生效。',
@@ -1022,9 +1022,9 @@ export const zhHant = defineLocale({
         tts: '朗讀'
       },
       advanced: {
-        runtime: '終端後端',
-        agent: '併發控制',
-        output: '輸出快照'
+        runtime: '執行後端',
+        agent: '智慧體執行',
+        output: '讀取與輸出上限'
       }
     },
     searchPlaceholder: {

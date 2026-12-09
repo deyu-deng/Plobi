@@ -148,7 +148,7 @@ describe('settings nav tree', () => {
     expect(sound?.label).toBe('nav.chapterSound')
   })
 
-  /** 运行环境章：只有「高级」那一格原地展开成三格，终端那格不动。 */
+  /** 高级章：只有「高级」那一格原地展开成三格，工作区那格不动。 */
   it('splits only the advanced pane in place and keeps the chapter siblings', () => {
     const nav = buildSettingsNav(makeContext({ activeView: 'config:advanced' as SettingsView }))
     const runtime = nav.find(group => group.id === 'runtime')

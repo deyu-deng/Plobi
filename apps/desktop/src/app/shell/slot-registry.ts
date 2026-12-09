@@ -1140,8 +1140,7 @@ export const DEFAULT_SLOT_DECLARATION: readonly SlotDeclaration[] = [
         'terminal.cwd',
         'code_execution.mode',
         'terminal.persistent_shell',
-        'terminal.env_passthrough',
-        'file_read_max_chars'
+        'terminal.env_passthrough'
       ],
       providedBy: 'builtin'
     }
@@ -1170,7 +1169,9 @@ export const DEFAULT_SLOT_DECLARATION: readonly SlotDeclaration[] = [
         'security.allow_private_urls',
         'browser.allow_private_urls',
         'browser.auto_local_for_private_urls',
-        'checkpoints.enabled'
+        'checkpoints.enabled',
+        'checkpoints.max_snapshots',
+        'updates.non_interactive_local_changes'
       ],
       providedBy: 'builtin'
     }
@@ -1383,13 +1384,12 @@ export const DEFAULT_SLOT_DECLARATION: readonly SlotDeclaration[] = [
     kind: 'section',
     order: 80,
     shape: { icon: true, label: true },
-    // 22 个字段一屏滚不完（B9）：按「执行环境 / 并发控制 / 输出快照」三组拆子屏。
+    // 15 个字段一屏滚不完（B9）：按「执行后端 / 智能体运行 / 读取与输出上限」三组拆子屏。
     props: {
       groups: [
         {
           titleKey: 'settings.groups.advanced.runtime',
           keys: [
-            'toolsets',
             'terminal.backend',
             'terminal.timeout',
             'terminal.docker_image',
@@ -1400,11 +1400,11 @@ export const DEFAULT_SLOT_DECLARATION: readonly SlotDeclaration[] = [
         },
         {
           titleKey: 'settings.groups.advanced.agent',
-          keys: ['agent.max_turns', 'agent.api_max_retries', 'agent.service_tier', 'agent.tool_use_enforcement']
+          keys: ['toolsets', 'agent.max_turns', 'agent.api_max_retries', 'agent.service_tier', 'agent.tool_use_enforcement']
         },
         {
           titleKey: 'settings.groups.advanced.output',
-          keys: ['tool_output.max_bytes', 'tool_output.max_lines', 'tool_output.max_line_length', 'checkpoints.max_snapshots', 'updates.non_interactive_local_changes']
+          keys: ['file_read_max_chars', 'tool_output.max_bytes', 'tool_output.max_lines', 'tool_output.max_line_length']
         }
       ]
     },
@@ -1421,13 +1421,12 @@ export const DEFAULT_SLOT_DECLARATION: readonly SlotDeclaration[] = [
         'terminal.daytona_image',
         'tool_output.max_bytes',
         'tool_output.max_lines',
+        'file_read_max_chars',
         'tool_output.max_line_length',
-        'checkpoints.max_snapshots',
         'agent.max_turns',
         'agent.api_max_retries',
         'agent.service_tier',
-        'agent.tool_use_enforcement',
-        'updates.non_interactive_local_changes'
+        'agent.tool_use_enforcement'
       ],
       providedBy: 'builtin'
     }

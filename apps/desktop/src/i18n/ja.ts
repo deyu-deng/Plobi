@@ -626,7 +626,7 @@ export const ja = defineLocale({
       chapterPermission: 'セキュリティ',
       chapterPlugins: 'プラグイン',
       pluginMarket: 'プラグインマーケット',
-      chapterRuntime: '実行環境',
+      chapterRuntime: '高度',
       chapterSound: 'サウンド',
       tabConnectionsGateway: 'ゲートウェイ',
       tabConnectionsDevices: 'デバイス',
@@ -990,7 +990,7 @@ export const ja = defineLocale({
     pageIntros: {
       about: 'バージョン・更新・ライセンス。この画面は読み取り専用です。',
       appearance: '配色・文字サイズ・ホットキー・カードの密度。変更はすぐ画面に反映され、再起動は不要です。',
-      advanced: 'ターミナルのバックエンド、出力スナップショットの上限、1 ターンの上限など、普段触らない設定。',
+      advanced: '実行バックエンド、エージェントの動かし方、読み取りと出力の上限。普段は触らない設定。',
       browser: 'ページを開くエンジン、ログイン状態の保持時間、ダイアログへの応答。',
       capabilities: 'スキル・ツールセット・MCP サーバー。Plobi に何ができて、それぞれどこに繋がるか。',
       chat: '人格・タイムゾーン・推論の表示・画像の扱い。新しい会話から効きます。',
@@ -1036,9 +1036,9 @@ export const ja = defineLocale({
         tts: '読み上げ'
       },
       advanced: {
-        runtime: 'ターミナルバックエンド',
-        agent: '同時実行',
-        output: '出力'
+        runtime: '実行バックエンド',
+        agent: 'エージェント実行',
+        output: '読み取りと出力の上限'
       }
     },
     searchPlaceholder: {

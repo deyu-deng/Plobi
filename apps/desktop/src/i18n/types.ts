@@ -385,9 +385,6 @@ export interface Translations {
       tabPermissionFences: string
       tabPermissionOutput: string
       tabPermissionSecurity: string
-      tabRuntimeContainer: string
-      tabRuntimeImage: string
-      tabRuntimeTerminal: string
     }
     /** 设置屏里**「插件」那一段**（深档机制第四刀）：已装插件要什么能力。 */
     plugins: {

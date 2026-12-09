@@ -59,13 +59,13 @@ import {
   Rss,
   Send,
   Server,
+  Settings,
   Settings2,
   ShieldLock,
   Sitemap,
   SlidersHorizontal,
   SteeringWheel,
   Sun,
-  Terminal,
   Users,
   Versions,
   Volume2,
@@ -204,11 +204,12 @@ export const CHAPTERS: readonly NavChapter[] = [
     nodes: [],
     splitByGroups: ['voice']
   },
-  // 5 运行环境（27 项 / 3 子 tab）：终端、容器镜像、执行面。
+  // 5 高级（19 项 / 四屏）：工作区、执行后端、智能体运行、读取与输出上限。
+  // 章名只说「平时不用改」，屏名才说清每一屏是什么；章内早就不止终端，图标也一并换掉。
   {
     id: 'runtime',
     labelKey: 'nav.chapterRuntime',
-    icon: Terminal,
+    icon: Settings,
     nodes: [
       {
         id: 'config:workspace',
@@ -223,7 +224,7 @@ export const CHAPTERS: readonly NavChapter[] = [
         view: 'config:advanced' as SettingsView
       }
     ],
-    // 22 个字段（B9）：只有「高级」那一格按三组展开，终端那格不动。
+    // 15 个字段（B9）：只有「高级」那一格按三组展开，工作区那格不动。
     splitByGroups: ['advanced'],
   },
 
