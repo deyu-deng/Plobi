@@ -898,6 +898,69 @@ def _live_system_guard(request, monkeypatch):
     def _program_name(token) -> str:
         return str(token).rsplit("/", 1)[-1].rsplit("\\", 1)[-1].lower()
 
+    # Chromium-family binaries that open a *visible* browser window.
+    # ``plobi_cli.browser_connect.launch_chrome_debug`` deliberately spawns the
+    # real system Chrome (it is a developer convenience for actual users) and
+    # detaches it with ``start_new_session=True``. A test that reaches that code
+    # path therefore pops a GUI window + Keychain prompt on the developer's
+    # desktop and leaves an orphan Chrome reparented to PPID=1 holding the debug
+    # port, invisible to pytest's process tree and reclaimed by nobody.
+    # Headless launches stay allowed — that is how the supervisor e2e tests
+    # drive real CDP — so only the windowed form is blocked.
+    _browser_programs = {
+        "chrome",
+        "chrome.exe",
+        "google-chrome",
+        "google-chrome-stable",
+        "chromium",
+        "chromium-browser",
+        "brave",
+        "brave-browser",
+        "msedge",
+        "msedge.exe",
+        "microsoft-edge",
+        "microsoft-edge-stable",
+    }
+
+    # macOS GUI launches run through the app bundle, whose path contains a
+    # space (".../Google Chrome.app/Contents/MacOS/Google Chrome"), so a naive
+    # whitespace split of the command line never sees the real binary name.
+    _browser_bundle_markers = (
+        "/google chrome.app/contents/macos/google chrome",
+        "/google chrome canary.app/contents/macos/google chrome canary",
+        "/chromium.app/contents/macos/chromium",
+        "/microsoft edge.app/contents/macos/microsoft edge",
+        "/brave browser.app/contents/macos/brave browser",
+    )
+
+    def _browser_exe_name(raw) -> str:
+        """Best-effort program name of one argv element / command word."""
+        exe = str(raw).strip().strip("\"'").lower().replace("\\", "/")
+        if ".app/contents/macos/" in exe:  # macOS bundle -> real binary name
+            exe = exe.split(".app/contents/macos/", 1)[1]
+        return exe.rsplit("/", 1)[-1].replace(" ", "-").strip()
+
+    def _is_gui_browser_launch(cmd) -> bool:
+        text = _cmd_to_string(cmd).strip()
+        if not text:
+            return False
+        low = text.lower()
+        if "--headless" in low or "-headless" in low:
+            return False
+        if any(marker in low for marker in _browser_bundle_markers):
+            return True
+        # Only the program in command position counts; a path or argument that
+        # merely mentions a browser name must not trip this.
+        if isinstance(cmd, (list, tuple)):
+            return bool(cmd) and _browser_exe_name(cmd[0]) in _browser_programs
+        head = text
+        for sep in ("&&", "||", ";", "|", "\n"):
+            head = head.split(sep, 1)[0]
+        words = head.split()
+        if not words:
+            return False
+        return _browser_exe_name(words[0]) in _browser_programs
+
     def _skip_prefixes(tokens):
         i = 0
         while i < len(tokens):
@@ -953,6 +1016,21 @@ def _live_system_guard(request, monkeypatch):
                 "targeting plobi/python could hit the live gateway. "
                 "Mark with @pytest.mark.live_system_guard_bypass if "
                 "intentional."
+            )
+        if _is_gui_browser_launch(cmd):
+            raise RuntimeError(
+                f"tests/conftest.py live-system guard: blocked "
+                f"subprocess.{name}({cmd!r}) — launching a windowed "
+                "Chromium-family browser from a test opens a real browser "
+                "window (with a Keychain prompt on macOS) on the developer's "
+                "desktop and detaches an orphan that keeps holding the debug "
+                "port after pytest exits. Mock "
+                "``plobi_cli.browser_connect.launch_chrome_debug`` — the "
+                "gateway imports it lazily, so patching "
+                "``try_launch_chrome_debug`` is a no-op and the real launcher "
+                "still runs. If a test genuinely needs a live browser, launch "
+                "it with ``--headless=new`` plus a throwaway "
+                "``--user-data-dir`` and reap it in a finally block."
             )
         # Block any subprocess that would run `plobi update` (or the
         # equivalent `python -m plobi_cli.main update`).  These commands

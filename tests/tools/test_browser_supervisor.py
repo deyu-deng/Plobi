@@ -18,6 +18,7 @@ import asyncio
 import base64
 import json
 import shutil
+import socket
 import subprocess
 import tempfile
 import time
@@ -39,94 +40,115 @@ def _find_chrome() -> str:
     pytest.skip("no Chrome binary found")
 
 
-@pytest.fixture
-def chrome_cdp(request):
-    """Start a headless Chrome with --remote-debugging-port, yield its WS URL.
+def _free_port() -> int:
+    """Ask the kernel for an unused loopback port.
 
-    Uses a unique port per xdist worker to avoid cross-worker collisions.
-    Always launches with ``--site-per-process`` so cross-origin iframes
-    become real OOPIFs (needed by the iframe interaction tests).
+    The fixture used to pin ``9225 + xdist worker index``. Any stale listener
+    (a developer's GUI Chrome, a leftover test browser, an unrelated process)
+    could swallow that port, and these tests would then talk to a foreign
+    browser instead of the instance they just spawned — or die on a confusing
+    CDP timeout.
     """
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.bind(("127.0.0.1", 0))
+        return int(sock.getsockname()[1])
 
-    # xdist worker_id is "master" in single-process mode or "gw0".."gwN" otherwise.
-    # Under subprocess-per-file isolation there's no xdist, so we fall back
-    # to "master" via the session-scoped fixture below.
-    worker_id = request.getfixturevalue("worker_id") if "worker_id" in request.fixturenames else "master"
-    if worker_id == "master":
-        port_offset = 0
-    else:
-        port_offset = int(worker_id.lstrip("gw"))
-    port = 9225 + port_offset
-    profile = tempfile.mkdtemp(prefix="plobi-supervisor-test-")
-    proc = subprocess.Popen(
-        [
-            _find_chrome(),
-            f"--remote-debugging-port={port}",
-            f"--user-data-dir={profile}",
-            "--no-first-run",
-            "--no-default-browser-check",
-            "--headless=new",
-            "--disable-gpu",
-            "--site-per-process",  # force OOPIFs for cross-origin iframes
-        ],
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-    )
 
-    ws_url = None
-    deadline = time.monotonic() + 15
-    while time.monotonic() < deadline:
-        try:
-            import urllib.request
-            with urllib.request.urlopen(
-                f"http://127.0.0.1:{port}/json/version", timeout=1
-            ) as r:
-                info = json.loads(r.read().decode())
-                ws_url = info["webSocketDebuggerUrl"]
-                break
-        except Exception:
-            time.sleep(0.25)
-    if ws_url is None:
-        try:
-            proc.terminate()
-            proc.wait(timeout=5)
-        except (subprocess.TimeoutExpired, AssertionError, Exception):
-            try:
-                proc.kill()
-            except Exception:
-                pass
-            try:
-                proc.wait(timeout=2)
-            except (AssertionError, Exception):
-                pass
-        shutil.rmtree(profile, ignore_errors=True)
-        pytest.skip("Chrome didn't expose CDP in time")
+def _reap_chrome(proc) -> None:
+    """Terminate ``proc`` and always reap it, tolerating the stdlib wait race.
 
-    yield ws_url, port
-
-    # Tear down Chrome. The stdlib `subprocess._wait()` POSIX implementation
-    # has a known race (https://bugs.python.org/issue38630): when SIGCHLD
-    # arrives concurrently with `proc.wait()`, `_try_wait(WNOHANG)` can
-    # return a foreign pid and the `assert pid == self.pid or pid == 0`
-    # fires. We saw this in CI on slice 1 after this fixture's teardown
-    # (PR #33661 follow-up). Swallow the stdlib race + force-kill if wait
-    # hangs, then always reap so we don't leak a zombie.
+    The stdlib ``subprocess._wait()`` POSIX implementation has a known race
+    (https://bugs.python.org/issue38630): when SIGCHLD arrives concurrently with
+    ``proc.wait()``, ``_try_wait(WNOHANG)`` can return a foreign pid and the
+    ``assert pid == self.pid or pid == 0`` fires. We saw that in CI on slice 1
+    right after this fixture's teardown, so swallow it and force-kill if wait
+    hangs. Nothing inside Chrome is worth leaking a detached browser for.
+    """
+    if proc is None:
+        return
     try:
         proc.terminate()
     except Exception:
         pass
     try:
         proc.wait(timeout=3)
+        return
     except (subprocess.TimeoutExpired, AssertionError, Exception):
-        try:
-            proc.kill()
-        except Exception:
-            pass
-        try:
-            proc.wait(timeout=2)
-        except (AssertionError, Exception):
-            pass
-    shutil.rmtree(profile, ignore_errors=True)
+        pass
+    try:
+        proc.kill()
+    except Exception:
+        pass
+    try:
+        proc.wait(timeout=2)
+    except (AssertionError, Exception):
+        pass
+
+
+@pytest.fixture
+def chrome_cdp(request):
+    """Start a headless Chrome with --remote-debugging-port, yield WS URL + port.
+
+    Two invariants keep this fixture off the developer's desktop:
+
+    * ``--headless=new`` — never a visible window and no macOS Keychain prompt,
+      even when the suite is run interactively on a workstation;
+    * a kernel-assigned free port — never the shared default 9222, so these
+      tests can neither attach to a stray Chrome nor leave one behind that
+      holds the port a later browser task would want.
+
+    ``--site-per-process`` stays on so cross-origin iframes become real OOPIFs
+    (needed by the iframe interaction tests). Teardown lives in a ``finally``
+    block, so a failing assertion still reaps the browser and removes the
+    throwaway profile.
+    """
+
+    # xdist worker_id is "master" in single-process mode or "gw0".."gwN"
+    # otherwise; kept only to label the profile dir for post-mortem debugging.
+    worker_id = (
+        request.getfixturevalue("worker_id")
+        if "worker_id" in request.fixturenames
+        else "master"
+    )
+    port = _free_port()
+    profile = tempfile.mkdtemp(prefix=f"plobi-supervisor-test-{worker_id}-")
+    proc = None
+    try:
+        proc = subprocess.Popen(
+            [
+                _find_chrome(),
+                f"--remote-debugging-port={port}",
+                f"--user-data-dir={profile}",
+                "--no-first-run",
+                "--no-default-browser-check",
+                "--headless=new",
+                "--disable-gpu",
+                "--site-per-process",  # force OOPIFs for cross-origin iframes
+            ],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+
+        ws_url = None
+        deadline = time.monotonic() + 15
+        while time.monotonic() < deadline:
+            try:
+                import urllib.request
+                with urllib.request.urlopen(
+                    f"http://127.0.0.1:{port}/json/version", timeout=1
+                ) as r:
+                    info = json.loads(r.read().decode())
+                    ws_url = info["webSocketDebuggerUrl"]
+                    break
+            except Exception:
+                time.sleep(0.25)
+        if ws_url is None:
+            pytest.skip("Chrome didn't expose CDP in time")
+
+        yield ws_url, port
+    finally:
+        _reap_chrome(proc)
+        shutil.rmtree(profile, ignore_errors=True)
 
 
 def _test_page_url() -> str:
