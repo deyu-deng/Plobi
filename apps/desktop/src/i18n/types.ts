@@ -318,11 +318,9 @@ export interface Translations {
     resetConfirm: string
     exportFailed: string
     resetFailed: string
-    /** 协作 › 客席那一屏的抬头与屏内分段（派活 / 委派底盘）。 */
+    /** 协作 › 客席那一屏的屏内说明（一屏一段：只说谁能接活）。 */
     seat: {
       note: string
-      tabDispatch: string
-      tabDelegation: string
     }
     nav: {
       providers: string
@@ -862,6 +860,13 @@ export interface Translations {
      * "这张卡不带抬头"，不会把键名印上屏；缺翻译由 `settings/memory/copy.test.ts` 拦下。
      */
     groups: Record<string, Record<string, string>>
+    /**
+     * 插件声明的设置块标题：`settings.pluginBlocks.<插件段 id>`。
+     *
+     * 12-09 起外脑这类「官方插件」不自己占一屏，而是折进宿主的某一组（`attachTo`
+     * ＋ `group`）；那张卡的抬头是**插件自己**报上来的名字，宿主不写死。
+     */
+    pluginBlocks: Record<string, string>
     searchPlaceholder: Record<'about' | 'config' | 'gateway' | 'keys' | 'mcp' | 'sessions', string>
     modeOptions: Record<'light' | 'dark' | 'system', ModeOptionCopy>
     appearance: {

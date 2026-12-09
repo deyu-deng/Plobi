@@ -566,6 +566,14 @@ export interface SlotContribution extends SlotContent {
   pipeline?: string
   /** 页签／设置段下面那行说明（`props.descriptionKey`）。 */
   descriptionKey?: string
+  /**
+   * 这一段不自己占屏，折进另一段的某一组（`props.attachTo` ＋ `props.group`）。
+   * 12-09 起给「外部服务里的官方插件」用：插件声明 `attachTo: memory` ＋
+   * `group: external`，就在「记忆 › 外部服务」里长成一张分组卡。
+   */
+  attachTo?: string
+  /** 折进目标段的哪一组（组名末段，如 `external`；不给就每组都挂）。 */
+  group?: string
 }
 
 /**
@@ -613,6 +621,9 @@ export interface RawSlotContribution {
   badge?: string
   pipeline?: string
   descriptionKey?: string
+  /** 折进另一段的某一组（`props.attachTo` ＋ `props.group`，见 `SectionDef`）。 */
+  attachTo?: string
+  group?: string
 }
 
 /**
@@ -625,7 +636,7 @@ export interface RawSlotContribution {
 function contributionPropsOf(raw: RawSlotContribution): Record<string, unknown> {
   const props: Record<string, unknown> = {}
 
-  for (const field of ['opens', 'badge', 'pipeline', 'descriptionKey'] as const) {
+  for (const field of ['opens', 'badge', 'pipeline', 'descriptionKey', 'attachTo', 'group'] as const) {
     const value = raw[field]
 
     if (typeof value === 'string' && value.length > 0) {
@@ -1203,8 +1214,13 @@ export const DEFAULT_SLOT_DECLARATION: readonly SlotDeclaration[] = [
     kind: 'section',
     order: 60,
     shape: { icon: true, label: true },
-    // 记忆那一段带**分组**（工作记忆／长期记忆／Mind／外部记忆四组）——分组是**宿主的
+    // 记忆那一段带**分组**（短期上下文／长期档案／外部服务三组）——分组是**宿主的
     // 形状契约**（这一段怎么分块由宿主说了算），字段清单在 `default.keys`。
+    //
+    // 12-09 改判：原来的第四组「外脑」不再由宿主写死。外脑降级成官方插件
+    // （`plugins/plobi-mind`），那三项字段由插件自己声明，并靠 `attachTo: memory` ＋
+    // `group: external` 挂到「外部服务」这一组的下面——所以这里既没有 `mind` 组，
+    // `default.keys` 里也不再有那三项（它们跟着插件那一段进来，见 `foldAttachedSections`）。
     props: {
       groups: [
         {
@@ -1233,10 +1249,6 @@ export const DEFAULT_SLOT_DECLARATION: readonly SlotDeclaration[] = [
           ]
         },
         {
-          titleKey: 'settings.groups.memory.mind',
-          keys: ['memory.mind_enabled', 'memory.mind_write_approval', 'memory.mind_write_auto_approve']
-        },
-        {
           titleKey: 'settings.groups.memory.external',
           keys: ['memory.provider']
         }
@@ -1261,9 +1273,6 @@ export const DEFAULT_SLOT_DECLARATION: readonly SlotDeclaration[] = [
         'memory.conductor_status_char_limit',
         'memory.squeeze_pressure',
         'memory.nudge_interval',
-        'memory.mind_enabled',
-        'memory.mind_write_approval',
-        'memory.mind_write_auto_approve',
         'memory.provider'
       ],
       providedBy: 'builtin'
@@ -1893,6 +1902,24 @@ export function sidebarMiddleItems(registry: SlotRegistry, t: unknown): SidebarM
 // 设置屏那几段：从声明派生
 // ─────────────────────────────────────────────────────────────────────────────
 
+/**
+ * 组里挂着的一条**插件条目**（12-09：外脑从「宿主写死的一组」降级成
+ * 「外部服务里的一条官方插件」）。
+ *
+ * 形状是宿主给的：标题（谁挂的）、正文（它自己声明的那几项字段）——和宿主那些
+ * 组内卡片同一副样子，所以屏上看起来是一张普通的分组，而不是另立一族。
+ */
+export interface SectionGroupBlock {
+  /** 插件那一段的 id（`settings/sections/mind` 的 `mind`）。 */
+  id: string
+  /** 块标题：插件自己声明在 `label` 里的名字。 */
+  title: string
+  /** 插件声明的本地化键（完整 i18n 路径）；渲染层照它取四语，取不到退回 `title`。 */
+  labelKey?: string
+  /** 这块显示哪几项（插件 `keys` 声明的那几项）。 */
+  keys: string[]
+}
+
 /** 一段（一枚导航项＋一块内容）的声明解析结果。 */
 export interface SectionDef {
   /** 这一段的 id（`config:<id>`／`?section=<id>` 那个寻址用它）。 */
@@ -1906,7 +1933,18 @@ export interface SectionDef {
   /** 这一段显示应用的哪一页（命令中心那一族；插件加的那一段也走它）。 */
   view?: string
   /** 这一段的分组（宿主的形状契约：这一段怎么分块）。 */
-  groups?: { titleKey: string; keys: string[] }[]
+  groups?: { titleKey: string; keys: string[]; blocks?: SectionGroupBlock[] }[]
+  /**
+   * 插件声明「我不单占一屏，我挂在某一段的某一组下面」（`plugin.yaml` 的
+   * `attachTo` ＋ `group`）。
+   *
+   * 12-09：外脑不再是宿主写死的一组——它的三项字段归插件声明，宿主把这一段
+   * **折进**目标组里当一条插件条目（标题取插件自己的 `label`）。挂着的段不再
+   * 单独出现在 `settingsSectionsFor` 里，所以导航上也没有它一格。
+   */
+  attachTo?: string
+  /** 挂到哪一组（组名的末段，与 `groupValue` 同一套取值）。不写＝挂到这一段整体。 */
+  group?: string
   /** 这一段排第几（声明里的 `order`；插件新供的那一段靠它插进导航的既有次序里）。 */
   order?: number
   /** 这一段是谁供的（`builtin` ＝ 宿主自己那 14 段；其余＝插件装进来的）。 */
@@ -1926,7 +1964,7 @@ export interface SectionDef {
  * 那一族**同一种形状**（用户 11-27 12:5x：不为每一段另立家族）。
  */
 export function sectionsFor(registry: SlotRegistry, position: SlotPosition, region = 'sections'): SectionDef[] {
-  return registry
+  const declared = registry
     .slotsFor(position, region)
     .filter(slot => slot.kind === 'section')
     .flatMap(slot => {
@@ -1937,8 +1975,11 @@ export function sectionsFor(registry: SlotRegistry, position: SlotPosition, regi
       }
 
       const groups = Array.isArray(slot.props.groups)
-        ? (slot.props.groups as { titleKey: string; keys: string[] }[])
+        ? (slot.props.groups as { titleKey: string; keys: string[]; blocks?: SectionGroupBlock[] }[])
         : undefined
+
+      const attachTo = typeof slot.props.attachTo === 'string' ? slot.props.attachTo.trim() : ''
+      const group = typeof slot.props.group === 'string' ? slot.props.group.trim() : ''
 
       return [
         {
@@ -1948,6 +1989,8 @@ export function sectionsFor(registry: SlotRegistry, position: SlotPosition, regi
           keys: Array.isArray(content.keys) ? content.keys : undefined,
           view: content.view ?? (typeof slot.props.view === 'string' ? slot.props.view : undefined),
           groups,
+          ...(attachTo ? { attachTo } : {}),
+          ...(group ? { group } : {}),
           order: slot.order,
           providedBy: content.providedBy,
           scope: content.scope ?? slotScopeOf(slot),
@@ -1956,6 +1999,60 @@ export function sectionsFor(registry: SlotRegistry, position: SlotPosition, regi
         }
       ]
     })
+
+  return foldAttachedSections(declared)
+}
+
+/**
+ * 把「声明了 `attachTo` 的段」折进目标段的那一组，并从段名单里摘掉它自己。
+ *
+ * 为什么要有这一步：外脑原来是宿主在记忆段里写死的第四组（`settings.groups.memory.mind`），
+ * 12-09 用户改判——「外脑降级成一个官方插件，而不是直接写死在代码里的」「Mind 也是
+ * 外部服务的一个插件而已」。插件能声明自己那几项字段（`keys`），但**它不该因此长成
+ * 独立一屏**：那条声明带 `attachTo: memory` ＋ `group: external`，就落到「外部服务」
+ * 这一组的下面。
+ *
+ * 字段清单同样并进目标段的 `keys`——渲染器按段取行，不并进去那些行就不会出现。
+ */
+function foldAttachedSections(defs: SectionDef[]): SectionDef[] {
+  const attached = defs.filter(def => def.attachTo)
+
+  if (attached.length === 0) {
+    return defs
+  }
+
+  return defs
+    .filter(def => !def.attachTo)
+    .map(def => {
+      const mine = attached.filter(item => item.attachTo === def.id)
+
+      if (mine.length === 0) {
+        return def
+      }
+
+      const groups = (def.groups ?? []).map(group => {
+        const blocks = mine
+          .filter(item => !item.group || lastSegment(group.titleKey) === item.group)
+          .map(item => ({ id: item.id, title: item.label, labelKey: item.labelKey, keys: item.keys ?? [] }))
+
+        return blocks.length === 0 ? group : { ...group, blocks: [...(group.blocks ?? []), ...blocks] }
+      })
+
+      const extraKeys = mine.flatMap(item => item.keys ?? [])
+
+      return {
+        ...def,
+        ...(def.groups ? { groups } : {}),
+        ...(extraKeys.length === 0 ? {} : { keys: [...(def.keys ?? []), ...extraKeys] })
+      }
+    })
+}
+
+/** 组名的末段（`settings.groups.memory.external` ⇒ `external`）——与 `groupValue` 同一套取值。 */
+function lastSegment(titleKey: string): string {
+  const parts = titleKey.split('.')
+
+  return parts[parts.length - 1] ?? titleKey
 }
 
 /** 设置屏那几段（用户 11-25 23:3x：一段＝一组配置字段）。 */

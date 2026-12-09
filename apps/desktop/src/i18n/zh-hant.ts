@@ -341,9 +341,7 @@ export const zhHant = defineLocale({
 
   settings: {
     seat: {
-      note: '這一屏只回答兩件事：誰能接活，以及接下來的活怎麼跑。',
-      tabDispatch: '派活',
-      tabDelegation: '委派底盤'
+      note: '這一屏只回答一件事：誰能接活。接下來的活怎麼跑，在隔壁「子代理」那一屏。'
     },
     uninstall: {
       guiTitle: '只解除安裝桌面端',
@@ -1001,16 +999,22 @@ export const zhHant = defineLocale({
       workspace: '工作區',
       browser: '頁面行為',
       safety: '權限策略',
-      delegation: '任務分派',
+      delegation: '子代理',
       memory: '上下文與檔案',
       voice: '聽寫與朗讀',
       advanced: '進階'
+    },
+    /**
+     * 插件声明的设置块标题：`settings.pluginBlocks.<插件段 id>`。
+     * 12-09 起外脑降级成「外部服务」里的一条官方插件，块标题由插件声明。
+     */
+    pluginBlocks: {
+      mind: '外腦'
     },
     groups: {
       memory: {
         working: '短期上下文',
         longTerm: '長期檔案',
-        mind: '外腦',
         external: '外部服務'
       },
       voice: {

@@ -15,7 +15,6 @@ import type { SettingsView } from './types'
 const MEMORY_GROUPS = [
   { titleKey: 'settings.groups.memory.working', keys: ['a'] },
   { titleKey: 'settings.groups.memory.longTerm', keys: ['b'] },
-  { titleKey: 'settings.groups.memory.mind', keys: ['c'] },
   { titleKey: 'settings.groups.memory.external', keys: ['d'] }
 ]
 
@@ -63,7 +62,7 @@ const VIEWS = [
 
 const SUB_VALUES = {
   cview: ['skills', 'toolsets', 'mcp', 'hub', 'virtuosos'],
-  gview: ['stt', 'tts', 'working', 'longTerm', 'mind', 'external', 'runtime', 'agent', 'output'],
+  gview: ['stt', 'tts', 'working', 'longTerm', 'external', 'runtime', 'agent', 'output'],
   kview: ['tools', 'settings'],
   pview: ['accounts', 'keys', 'desktop']
 }
@@ -147,7 +146,7 @@ function collect() {
     }
   }
 
-  // 渲染层补的分组格（记忆四格、声音两格、高级三格）不走 CHAPTERS.nodes
+  // 渲染层补的分组格（记忆三格、声音两格、高级三格）不走 CHAPTERS.nodes
   for (const view of VIEWS) {
     for (const pview of SUB_VALUES.pview) {
       for (const cview of SUB_VALUES.cview) {

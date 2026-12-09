@@ -408,9 +408,7 @@ export const zh: Translations = {
 
   settings: {
     seat: {
-      note: '这一屏只回答两件事：谁能接活，以及接过去的活怎么跑。',
-      tabDispatch: '派活',
-      tabDelegation: '委派底盘'
+      note: '这一屏只回答一件事：谁能接活。接过去的活怎么跑，在隔壁「子代理」那一屏。'
     },
     uninstall: {
       guiTitle: '只卸载桌面端',
@@ -1098,16 +1096,22 @@ export const zh: Translations = {
       workspace: '工作区',
       browser: '页面行为',
       safety: '权限策略',
-      delegation: '任务分派',
+      delegation: '子代理',
       memory: '上下文与档案',
       voice: '听写与朗读',
       advanced: '高级'
+    },
+    /**
+     * 插件声明的设置块标题：`settings.pluginBlocks.<插件段 id>`。
+     * 12-09 起外脑降级成「外部服务」里的一条官方插件，块标题由插件声明。
+     */
+    pluginBlocks: {
+      mind: '外脑'
     },
     groups: {
       memory: {
         working: '短期上下文',
         longTerm: '长期档案',
-        mind: '外脑',
         external: '外部服务'
       },
       voice: {

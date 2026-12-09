@@ -348,9 +348,7 @@ export const ja = defineLocale({
 
   settings: {
     seat: {
-      note: 'この画面が答えるのは二つだけ：誰が仕事を請けられるか、請けた仕事がどう走るか。',
-      tabDispatch: '受託',
-      tabDelegation: '委譲基盤'
+      note: 'この画面が答えるのは一つだけ：誰が仕事を請けられるか。請けた仕事がどう走るかは、隣の「サブエージェント」画面にあります。'
     },
     uninstall: {
       guiTitle: 'デスクトップのみアンインストール',
@@ -1015,16 +1013,22 @@ export const ja = defineLocale({
       workspace: 'ワークスペース',
       browser: 'ページの動作',
       safety: '権限ポリシー',
-      delegation: 'タスク配分',
+      delegation: 'サブエージェント',
       memory: 'コンテキストと記録',
       voice: '書き起こしと読み上げ',
       advanced: '詳細'
+    },
+    /**
+     * 插件声明的设置块标题：`settings.pluginBlocks.<插件段 id>`。
+     * 12-09 起外脑降级成「外部服务」里的一条官方插件，块标题由插件声明。
+     */
+    pluginBlocks: {
+      mind: '外脳'
     },
     groups: {
       memory: {
         working: '短期コンテキスト',
         longTerm: '長期アーカイブ',
-        mind: '外脳',
         external: '外部サービス'
       },
       voice: {

@@ -33,16 +33,13 @@ import {
   Bell,
   Box,
   Brain,
-  Calendar,
   Cloud,
   Command,
   Cpu,
   Download,
-  Eye,
   FileText,
   Gauge,
   GitBranch,
-  Globe,
   Hash,
   History,
   Info,
@@ -64,9 +61,8 @@ import {
   Server,
   Settings2,
   ShieldLock,
-  
+  Sitemap,
   SlidersHorizontal,
-  Starmap,
   SteeringWheel,
   Sun,
   Terminal,
@@ -246,13 +242,14 @@ export const CHAPTERS: readonly NavChapter[] = [
       }
     ],
   },
-  // 8 协作（**两屏**）：名手 / 客席。原先「自动化」自成一章是理解错——
-  // 自动化就是客席，跟名手并排，两个屏同属协作。
+  // 8 协作（**三屏**）：名手 / 子代理 / 客席。原先「自动化」自成一章是理解错——
+  // 自动化就是客席，跟名手并排，同属协作。
   //
-  // 12-08 再收一次：委派底盘（`delegation` 那 14 项子智能体参数）不再单占一屏——
-  // 用户要的是「两个屏」，第三屏就是我替他想出来的东西。它和客席说的是同一件事
-  // （把活派出去以后，被派的那一方怎么跑），所以搬进客席屏里当**屏内分段**：
-  // 一屏叫「派活」（谁可以接活），另一段叫「委派底盘」（接活的怎么跑）。
+  // 12-08 曾把这章收成两屏，把委派底盘（`delegation` 那 14 项子智能体参数）当客席屏的
+  // 屏内第二段；12-09 用户拍回三屏（A 方案）：「协作不是还有一屏应该是子代理的吗？」
+  // ——委派底盘说的是**被派出去的那一支怎么跑**（派几层、同时几个、每个多久、换不换模型），
+  // 它既不是「谁能接活」，也不是名手，**自己就是一屏**，屏名就叫「子代理」。
+  // 客席那一屏因此回到单段：只说派活。
   {
     id: 'agents',
     labelKey: 'nav.chapterAgents',
@@ -267,11 +264,17 @@ export const CHAPTERS: readonly NavChapter[] = [
         sub: { fallback: 'skills', param: 'cview', value: 'virtuosos' },
         view: 'capabilities'
       },
-      // 客席＝派出去的那一套（定时、外包），屏内自带「派活 / 委派底盘」两段。
+      // 子代理＝委派底盘本身（`delegation` 那 14 项）：派出去以后那一支怎么跑。
+      // 屏名与这一段的名字同一个词（`settings.sections.delegation`），左栏与抬头不打架。
+      { icon: Sitemap, id: 'delegation', labelKey: 'section.delegation', view: 'config:delegation' },
+      // 客席＝派出去的那一套（定时、外包）；一屏一段，只回答「谁可以接活」。
       { icon: ListCheck, id: 'offload', labelKey: 'nav.guestSeat', view: 'offload' }
     ]
   },
-  // 9 记忆（34 项 / 4 子 tab）：声明里本来就分了四组 ⇒ 四格就是导航格，不再套 tab。
+  // 9 记忆（三组三格）：组声明就是导航格，不再套 tab。
+  //
+  // 12-09 改判：原来的「外脑」不再由宿主写死成第四组——外脑降级成官方插件
+  // （`plugins/plobi-mind`），它的那几项挂在「外部服务」这一组下面，导航上不再单独占一格。
   {
     id: 'memory',
     labelKey: 'nav.chapterMemory',
@@ -399,6 +402,8 @@ export const LEGACY_CHAPTER_ALIASES: Readonly<Record<string, string>> = {
   browser: 'plugins',
   conversation: 'display',
   data: 'data',
+  // 委派底盘 12-09 起自己就是一屏（协作 › 子代理），旧 `config:delegation` 深链落到那一章。
+  delegation: 'agents',
   dispatch: 'agents',
   extensions: 'extensions',
   memory: 'memory',
@@ -484,7 +489,6 @@ const GROUP_ICONS: Record<string, IconComponent> = {
   'advanced.runtime': Command,
   'memory.external': Cloud,
   'memory.longTerm': NotebookTabs,
-  'memory.mind': Starmap,
   'memory.working': RefreshCw,
   'voice.stt': Mic,
   'voice.tts': AudioLines

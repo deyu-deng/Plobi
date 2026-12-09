@@ -162,6 +162,25 @@ export const OFFICIAL_PLUGIN_SLOT_CONTRIBUTIONS: readonly RawSlotContribution[] 
     badge: 'mind-pending',
     providedBy: 'plobi.official.mind'
   },
+  // Mind：设置屏那一块——12-09 起外脑不再是宿主的第四组，而是「记忆 › 外部服务」里
+  // 的一张官方插件卡。插件只声明 `attachTo: memory` ＋ `group: external`，宿主据此把它
+  // 折进目标那一段的目标那一组，**不自己占一屏、不进导航**（`plugins/plobi-mind/plugin.yaml`
+  // 同款；后端那一侧由 pytest 钉住）。
+  {
+    slotId: 'settings/sections/mind',
+    id: 'mind',
+    position: 'settings',
+    region: 'sections',
+    kind: 'section',
+    order: 61,
+    attachTo: 'memory',
+    group: 'external',
+    label: 'Mind',
+    labelKey: 'settings.pluginBlocks.mind',
+    icon: 'checklist',
+    keys: ['memory.mind_enabled', 'memory.mind_write_approval', 'memory.mind_write_auto_approve'],
+    providedBy: 'plobi.official.mind'
+  },
   // 文件／终端／浏览器：工作区那三格（用户 12-06「文件、终端、浏览器做成可自由开关的
   // 真插件」）。宿主出厂声明里已经没有它们——`view: files|terminal|browser` 落在
   // `VIEW_RENDERERS` 上（内建组件渲染，因为三者都要摸 `window.plobiDesktop`）。

@@ -25,9 +25,9 @@ import { KEYS_VIEWS, KeysSettings, type KeysView } from './keys-settings'
 import { buildSettingsNav, type SettingsNavContext } from './nav-tree'
 import { NetworkSettings } from './network-settings'
 import { NotificationsSettings } from './notifications-settings'
-import { SeatSettings } from './seat-settings'
 import { PluginsSettings } from './plugins-settings'
 import { PROVIDER_VIEWS, ProvidersSettings, type ProviderView } from './providers-settings'
+import { SeatSettings } from './seat-settings'
 import { groupValue } from './section-groups'
 import { SessionsSettings } from './sessions-settings'
 import { SourcesSettings } from './sources-settings'
@@ -319,13 +319,9 @@ export function SettingsView({ onClose, onConfigSaved, onMainModelChanged }: Set
           ) : activeView === 'sources' ? (
             <SourcesSettings />
           ) : activeView === 'offload' ? (
-            // 协作 › 客席：一屏两段（派活 / 委派底盘），见 `seat-settings.tsx`。
-            <SeatSettings
-              activeGroup={groupView}
-              importInputRef={importInputRef}
-              onConfigSaved={onConfigSaved}
-              onMainModelChanged={onMainModelChanged}
-            />
+            // 协作 › 客席：一屏一段（派活），见 `seat-settings.tsx`。
+            // 委派底盘 12-09 起是隔壁那屏（`config:delegation`，协作 › 子代理）。
+            <SeatSettings />
           ) : activeView === 'plugins' ? (
             <PluginsSettings mode="installed" onOpenView={setActiveView} />
           ) : activeView === 'capabilities' ? (

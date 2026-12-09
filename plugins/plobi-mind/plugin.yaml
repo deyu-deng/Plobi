@@ -20,6 +20,27 @@ slots:
     view: mind-pending
     opens: mind-pending
     badge: mind-pending
+  # 设置 → 记忆 › 外部服务 里那张「外脑」卡：三项字段原来写在宿主的 memory 段里
+  # （四组中的第四组「外脑」，导航上单占一格）。12-09 起改成插件声明——
+  # 宿主不再知道外脑有没有、叫什么、有哪几项，全靠这一条：
+  #   attachTo: memory   折进「记忆」那一段，不自己占屏、不进导航
+  #   group: external    落到那一段的「外部服务」组里，与 provider 同组
+  # 抬头走 `labelKey`（`settings.pluginBlocks.mind`，四语在 i18n 里）。
+  - slot: settings/sections/mind
+    id: mind
+    position: settings
+    region: sections
+    kind: section
+    order: 61
+    attachTo: memory
+    group: external
+    label: Mind
+    labelKey: settings.pluginBlocks.mind
+    icon: checklist
+    keys:
+      - memory.mind_enabled
+      - memory.mind_write_approval
+      - memory.mind_write_auto_approve
 toolsets:
   - key: mind
     label: Mind
