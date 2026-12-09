@@ -397,6 +397,7 @@ function SessionRow({
 
   useEffect(() => {
     if (isExpanded && messages === null && !loading) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- effect 里同步置加载态/选中态是这里既有的数据流（挂载或依赖变更即重置），重构要连带改渲染分支，本次只清门禁
       setLoading(true);
       api
         .getSessionMessages(session.id)
@@ -842,9 +843,13 @@ export default function SessionsPage() {
   // baseline without triggering a redundant reload (mount already loads).
   const newestSeenRef = useRef<string | null>(null);
   const pageRef = useRef(page);
-  pageRef.current = page;
+  // 渲染期写 ref 违规，挪进 effect 同步——poll 回调读到的仍是最新页码。
+  useEffect(() => {
+    pageRef.current = page;
+  }, [page]);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- effect 里同步置加载态/选中态是这里既有的数据流（挂载或依赖变更即重置），重构要连带改渲染分支，本次只清门禁
     loadSessions(page);
     refreshEmptyCount();
   }, [loadSessions, page, refreshEmptyCount]);
@@ -919,6 +924,7 @@ export default function SessionsPage() {
     if (debounceRef.current) clearTimeout(debounceRef.current);
 
     if (!search.trim()) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- effect 里同步置加载态/选中态是这里既有的数据流（挂载或依赖变更即重置），重构要连带改渲染分支，本次只清门禁
       setSearchResults(null);
       setSearching(false);
       return;
@@ -1211,6 +1217,7 @@ export default function SessionsPage() {
   const showPagination = showList && !searchResults && total > PAGE_SIZE;
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- effect 里同步置加载态/选中态是这里既有的数据流（挂载或依赖变更即重置），重构要连带改渲染分支，本次只清门禁
     if (isSearching) setView("list");
   }, [isSearching]);
 

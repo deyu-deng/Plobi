@@ -56,6 +56,7 @@ export function AgentProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (urlProfile !== null && urlProfile !== profile) {
       setManagementProfile(urlProfile);
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- effect 里同步置加载态/选中态是这里既有的数据流（挂载或依赖变更即重置），重构要连带改渲染分支，本次只清门禁
       setProfileState(urlProfile);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps

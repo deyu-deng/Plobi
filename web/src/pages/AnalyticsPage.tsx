@@ -478,6 +478,7 @@ export default function AnalyticsPage() {
   }, [days, loading, load, setAfterTitle, setEnd, t.common.refresh, showTokens]);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- effect 里同步置加载态/选中态是这里既有的数据流（挂载或依赖变更即重置），重构要连带改渲染分支，本次只清门禁
     load();
   }, [load]);
 

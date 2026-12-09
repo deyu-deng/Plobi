@@ -1165,6 +1165,10 @@ export default function ChatPage({ isActive = true }: { isActive?: boolean }) {
         reconnectTimerRef.current = null;
       }
     };
+  // 依赖刻意收窄：补上 searchParams / terminalTheme 会让 socket 和整个 xterm 实例
+  // 随着 URL 抖动或换主题重建（主题另有 1270 行的 effect 就地改 options.theme），
+  // 那样每敲一个搜索参数都要重连 PTY。
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- 见上：补全会重建终端与 PTY 连接
   }, [channel, clearReconnectTimer, resumeParam, scopedProfile, reconnectNonce]);
 
   // When the user returns to the chat tab (isActive: false → true), the

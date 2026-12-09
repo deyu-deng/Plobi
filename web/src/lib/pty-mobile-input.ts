@@ -16,6 +16,9 @@ function removeLastChar(text: string): string {
 }
 
 function isPlainText(data: string): boolean {
+  // 这一格问的就是「里面有没有控制字符」，所以控制字符必须出现在字符类里——
+  // `no-control-regex` 在这儿属于规则用错地方，关掉一处，别改判据。
+  // eslint-disable-next-line no-control-regex -- 判据本身就是控制字符范围
   return !/[\x00-\x1f\x7f]/.test(data);
 }
 
