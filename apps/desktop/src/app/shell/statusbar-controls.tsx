@@ -204,7 +204,7 @@ function StatusbarDock({
   anchor: 'rail' | 'edge'
   inline?: boolean
   items: readonly StatusbarItem[]
-  /** 每一格的声明（icon／labelKey／props.opens）——渲染真消费它，不再只有 id 与顺序。 */
+  /** 每一格的声明（icon／labelKey／由 route 算出的 opens）——渲染真消费它，不再只有 id 与顺序。 */
   slots?: Map<string, RailFooterSlot>
 } & ComponentProps<'footer'>) {
   const { t } = useI18n()
@@ -547,8 +547,13 @@ function StatusbarItemView({
         className={cn(STATUSBAR_ACTION_CLASS, item.className)}
         disabled={item.disabled}
         onClick={event => {
-          if (item.to) {
-            navigate(item.to)
+          // 落点：管道给了 `to` 就用它；没给就退回这一格的声明（`slot.route`）——
+          // 插件贡献上来的格子只带声明、不带点击闭包（用户 12-09：`opens` 落地成路由驱动），
+          // 此前这种格子点了没反应。
+          const target = item.to ?? slot?.route
+
+          if (target) {
+            navigate(target)
           }
 
           item.onSelect?.({ shiftKey: event.shiftKey })

@@ -98,6 +98,17 @@ export function isOverlayView(view: AppView): boolean {
   return OVERLAY_VIEWS.has(view)
 }
 
+/**
+ * 路由路径 ⇒ 那一屏（不在路由表里就是 `undefined`）。
+ *
+ * 给"点开是什么"用：底栏 / 侧栏那几格此前各自手写一个 `props.opens`（`'capabilities'`、
+ * `'agent-roster'`、`'settings'` …散名字，谁也不读），跟 `route` 说的是不是一件事全靠自觉。
+ * 现在一律由落点算（见 `shell/rail-footer.ts` 的 `opensForRoute`）。
+ */
+export function viewForRoute(path: string): AppView | undefined {
+  return APP_VIEW_BY_PATH.get(path)
+}
+
 // Main-pane pages that replace the center column but keep the session sidebar.
 // Plobi always left the left rail mounted on these routes; U6/WP-A gated the
 // sidebar on `chatOpen` / secretary `level`, which hid it on /skills and made

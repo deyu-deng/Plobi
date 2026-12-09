@@ -148,6 +148,16 @@ const VIEW_RENDERERS: Record<string, ViewRenderer> = {
 }
 
 /**
+ * 只给**页签**用的那几个 view（渲染器都是 `workbench/tab-faces` 的 `*TabFace`：
+ * 一块板子，不带浮层外壳）。
+ *
+ * 守卫测试据它断言：插件声明页签时 `view` 只许落在这一组或 `plugin:` 前缀里。
+ * `diary` / `knowledge` 这类**自带 `OverlayView` 外壳的浮层页**不许当页签落点——
+ * 那正是日程页签曾被接到 `AgendaView` 上（遮罩压住页签栏、X 关不掉）的同一个坑。
+ */
+export const TAB_FACE_VIEWS: readonly string[] = ['agenda', 'review', 'notes', 'files', 'terminal', 'browser']
+
+/**
  * 一个 view 的渲染器（没有就是没有——插件声明了一个宿主没有的 view ⇒ 那一格不渲染）。
  *
  * **命名空间的优先级**（P1 定死，不随声明变）：

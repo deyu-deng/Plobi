@@ -3,7 +3,7 @@ import { resolve } from 'node:path'
 
 import { describe, expect, it } from 'vitest'
 
-import { PLUGIN_VIEW_PREFIX, viewRenderer } from '../views'
+import { PLUGIN_VIEW_PREFIX, TAB_FACE_VIEWS, viewRenderer } from '../views'
 
 import { OFFICIAL_PLUGIN_SLOT_CONTRIBUTIONS } from './official-plugin-slots.fixture'
 
@@ -145,5 +145,39 @@ describe('workspace tab declarations', () => {
     ).map(contribution => contribution.slotId)
 
     expect(offenders).toEqual([])
+  })
+
+  /**
+   * 病根那条守卫（用户 12-09）：**页签只许接"页签脸"**。
+   *
+   * `views.ts` 里 `diary` / `knowledge` 指向的是自带 `OverlayView` 外壳（`fixed inset-0`
+   * + 遮罩 + 右上 X）的浮层页；页签格子拿到那种组件，就会出现"遮罩压住页签栏、X 关不掉"
+   * ——日程页签当初正是这么坏的。所以页签声明里的 `view` 只许落在 `TAB_FACE_VIEWS`
+   * （`workbench/tab-faces` 的 `*TabFace`，纯板子）或 `plugin:` 前缀（插件自己的 iframe）。
+   */
+  it.skipIf(skipIfNoPlugins)('point every tab slot at a tab face, never at a shell-wrapped page', () => {
+    const offenders = tabSlots
+      .filter(slot => {
+        const view = slot.fields.view
+
+        if (!view || view.startsWith(PLUGIN_VIEW_PREFIX)) {
+          return false
+        }
+
+        return !TAB_FACE_VIEWS.includes(view)
+      })
+      .map(slot => `${slot.plugin}:${slot.path} → view: ${slot.fields.view}`)
+
+    expect(offenders).toEqual([])
+  })
+
+  it('keeps every declared tab face resolvable by `views`', () => {
+    // 页签脸写在 `TAB_FACE_VIEWS` 里、渲染器却不在 `VIEW_RENDERERS` ⇒ 那一格渲染不出东西。
+    const unresolvable = TAB_FACE_VIEWS.filter(view => viewRenderer(view) === undefined)
+
+    expect(unresolvable).toEqual([])
+    // 浮层页（`diary` / `knowledge`）不许混进页签脸那一组。
+    expect(TAB_FACE_VIEWS).not.toContain('diary')
+    expect(TAB_FACE_VIEWS).not.toContain('knowledge')
   })
 })
