@@ -35,7 +35,17 @@ const CONTROL_SHELL_PREFIXES = ['components/ui/']
 /** 手写卡面的判据：同一行里圆角 + 边框 + 底色/阴影齐全。 */
 const ROUNDED = /rounded-(?:sm|md|lg|xl|2xl|3xl|full)/
 const BORDER = /\bborder(?:-[a-z0-9]+)?\b/
-const SURFACE = /\b(?:bg-[a-z0-9-]+|shadow(?:-[a-z0-9-]+)?)\b/
+/**
+ * 面：实体底色或阴影。
+ *
+ * **`bg-transparent` 不算面**（12-09 修）：它没有底，是输入框、幽灵按钮这类控件的写法，
+ * 不是卡壳。此前这一条把 `egress-panel` 三个 `<input>` 记成了三处手写卡面。
+ */
+const SURFACE = /\b(?:bg-(?!transparent\b|current\b|none\b)[a-z0-9-]+|shadow(?:-[a-z0-9-]+)?)\b/
+/** 注释行不是代码。JSDoc 里的规格表经常整行引用一串类名，不能当违规计。 */
+const COMMENT_LINE = /^\s*(?:\*|\/\/|\/\*)/
+/** 明确无描边的写法：`border-0` 的行与卡壳无关。 */
+const NO_BORDER = /\bborder(?:-0|-none)\b/
 
 interface Baseline {
   dlCardUsers: Record<string, number>
@@ -78,6 +88,10 @@ function sourceFiles() {
 
 /** 一行里是否同时具备圆角 / 边框 / 面。判定逻辑单独抽出，供自检用例喂假样本。 */
 export function isHandWrittenSurfaceLine(line: string) {
+  if (COMMENT_LINE.test(line) || NO_BORDER.test(line)) {
+    return false
+  }
+
   return ROUNDED.test(line) && BORDER.test(line) && SURFACE.test(line)
 }
 
@@ -265,5 +279,25 @@ describe('裁定 242 · 判据自检：闸自身不许变哑', () => {
     expect(isHandWrittenSurfaceLine('className="flex items-center gap-2 px-3 py-2 text-sm"')).toBe(false)
     expect(isHandWrittenSurfaceLine('className="rounded-full border-border"')).toBe(false)
     expect(isHandWrittenSurfaceLine('const ROUNDED = /rounded-(?:sm|md|lg)/')).toBe(false)
+  })
+
+  it('不把注释、输入框、无描边行记成卡面', () => {
+    // JSDoc 规格表整行引用类名
+    expect(
+      isHandWrittenSurfaceLine(
+        ' * | 浮层 | `fixed z-[1000] w-[280px] rounded-lg border border-border-tertiary bg-bg-container shadow-lg` |'
+      )
+    ).toBe(false)
+    expect(
+      isHandWrittenSurfaceLine(' * 浮层壳（`rounded-lg border border-border-tertiary bg-bg-container shadow-lg`）。')
+    ).toBe(false)
+    // 输入框：有圆角有描边，但没有底
+    expect(
+      isHandWrittenSurfaceLine(
+        'className="min-w-0 flex-1 rounded-lg border border-(--stroke-nous) bg-transparent px-2 py-1.5 font-mono text-xs outline-none"'
+      )
+    ).toBe(false)
+    // 行级按钮：border-0 明确无描边
+    expect(isHandWrittenSurfaceLine("'rounded-md border-0 bg-transparent px-1 text-left text-xs'")).toBe(false)
   })
 })
