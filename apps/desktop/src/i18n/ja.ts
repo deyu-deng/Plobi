@@ -9,6 +9,7 @@ export const ja = defineLocale({
     'browser-browser_use': 'Browser Use',
     'browser-browserbase': 'Browserbase',
     'browser-firecrawl': 'Firecrawl ブラウザ',
+    'collections.subscriptions': 'サブスク',
     'cron_providers-chronos': 'クラウド定時実行',
     'dashboard_auth-basic': 'パネルのパスワードログイン',
     'dashboard_auth-drain': 'ゲートウェイ停止トークン',

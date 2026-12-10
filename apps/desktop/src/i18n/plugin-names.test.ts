@@ -80,6 +80,27 @@ function keyOfManifest(text: string): string | undefined {
   return value?.startsWith(KEY_PREFIX) ? value.slice(KEY_PREFIX.length) : undefined
 }
 
+/**
+ * 清单里声明的**插件集名**键（`collection:\n  name: pluginNames.collections.xxx` → `collections.xxx`）。
+ *
+ * 插件集是管理人员维度：集名同样进 `pluginNames` 字典，但不占插件路径，所以下面的野键闸
+ * 必须把它们并进「清单声明过的键」，否则每加一个集就要被闸门判成野键。
+ */
+function collectionKeysOf(text: string): string[] {
+  const keys: string[] = []
+
+  for (const line of text.split(/\r?\n/)) {
+    const match = /^\s+name:\s*(\S+)\s*$/.exec(line)
+    const value = match?.[1]?.replace(/^['"]|['"]$/g, '')
+
+    if (value?.startsWith(KEY_PREFIX)) {
+      keys.push(value.slice(KEY_PREFIX.length))
+    }
+  }
+
+  return keys
+}
+
 /** 同一个分组的判据：键的第一段（`model-providers-deepseek` → `model`）。 */
 function groupOf(key: string): string {
   return key.split('-')[0]
@@ -199,6 +220,32 @@ describe('插件显示名：清单与字典对齐', () => {
   it.skipIf(!root)('字典里没有清单之外的野键（清单删了插件，字典要跟着删）', () => {
     const declared = new Set(manifests.map(file => relativeKey(root!, file)))
 
+    // 插件集名由清单的 `collection.name` 声明，和插件路径一样属于「清单声明过的键」。
+    for (const file of manifests) {
+      for (const key of collectionKeysOf(readFileSync(file, 'utf8'))) {
+        declared.add(key)
+      }
+    }
+
     expect(Object.keys(zh.pluginNames).filter(key => !declared.has(key))).toEqual([])
+  })
+
+  it.skipIf(!root)('插件集声明的集名在四份字典里都有值', () => {
+    const missing: string[] = []
+    const keys = new Set<string>()
+
+    for (const file of manifests) {
+      for (const key of collectionKeysOf(readFileSync(file, 'utf8'))) {
+        keys.add(key)
+
+        for (const locale of LOCALES) {
+          if (!locale.names[key]) {
+            missing.push(`${locale.id}:${key}`)
+          }
+        }
+      }
+    }
+
+    expect({ missing, empty: keys.size === 0 }).toEqual({ missing: [], empty: false })
   })
 })

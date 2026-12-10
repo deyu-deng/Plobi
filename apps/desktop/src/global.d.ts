@@ -473,6 +473,13 @@ export interface DesktopUpdateCommit {
 export interface DesktopUpdateStatus {
   supported: boolean
   updateAvailable?: boolean
+  /**
+   * 这份状态是从哪条通道算出来的。
+   * `release` = 只跟已发布安装包比版本，`behind` 只表示「有没有新版」(0/1)，
+   * 不代表落后几个提交；`git` = 真按 `origin/<branch>` 数提交。
+   * 文案必须分通道说话，别把 1 说成「落后 1 个提交」。
+   */
+  channel?: 'release' | 'git'
   branch?: string
   currentBranch?: string
   reason?: string

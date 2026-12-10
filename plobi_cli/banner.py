@@ -296,20 +296,80 @@ def check_via_pypi() -> Optional[int]:
         return 1 if latest != VERSION else 0
 
 
+_UPDATE_CHANNEL_ENV = "PLOBI_UPDATE_CHANNEL"
+_RELEASES_API_LATEST = "https://api.github.com/repos/deyu-deng/Plobi/releases/latest"
+
+
+def update_channel() -> str:
+    """Which update channel drives the "new version" surfaces.
+
+    ``release`` (the default) compares this build against the latest published
+    release tag — the same thing the desktop installer ships, so a user who
+    installed the package is told about the package and nothing else.
+
+    ``git`` opts into the behind-counting path and is meant for developer
+    checkouts (``PLOBI_UPDATE_CHANNEL=git``).
+    """
+    raw = (os.environ.get(_UPDATE_CHANNEL_ENV) or "").strip().lower()
+    return "git" if raw == "git" else "release"
+
+
+def _check_via_github_release() -> Optional[int]:
+    """Compare ``VERSION`` against the latest published release tag.
+
+    Returns ``1`` when a newer release exists, ``0`` when this build is the
+    latest, or ``None`` when the lookup fails (offline, rate-limited, no
+    release published yet). ``None`` renders as "say nothing", which is the
+    safe default: a failed lookup must never look like an available update.
+    """
+    try:
+        import urllib.request
+
+        req = urllib.request.Request(
+            _RELEASES_API_LATEST,
+            headers={
+                "Accept": "application/vnd.github+json",
+                "User-Agent": f"plobi-agent/{VERSION}",
+            },
+        )
+        with urllib.request.urlopen(req, timeout=5) as resp:
+            data = json.loads(resp.read())
+    except Exception:
+        return None
+
+    tag = str(data.get("tag_name") or "").strip().lstrip("vV")
+    if not tag:
+        return None
+    try:
+        return 1 if _version_tuple(tag) > _version_tuple(VERSION) else 0
+    except Exception:
+        return 0 if tag == VERSION else 1
+
+
 def check_for_updates() -> Optional[int]:
     """Check whether a Plobi update is available.
 
-    Two paths: if ``PLOBI_REVISION`` is set (nix builds embed it), compare
-    it to upstream main via ``git ls-remote``. Otherwise look for a local
-    git checkout and count commits behind ``origin/main``.
+    **Release channel by default; git behind-counting is opt-in.**
 
-    Returns the number of commits behind, ``UPDATE_AVAILABLE_NO_COUNT`` (-1)
-    if behind but the count is unknown, ``0`` if up-to-date, or ``None`` if
-    the check failed or doesn't apply. Cached for 6 hours.
+    Every installed desktop runs its backend out of a *shallow* checkout
+    (``$PLOBI_HOME/plobi-agent``). There ``git fetch`` moves the remote tip
+    while ``HEAD`` stays put, so the behind count turns non-zero the moment
+    anyone pushes — and the only thing that clears it is a developer
+    ``merge --ff-only``. End users cannot act on it, so surfacing it only
+    paints a permanent "update available" badge. Hence ``release`` is the
+    default and ``PLOBI_UPDATE_CHANNEL=git`` restores the old behaviour for
+    developer checkouts (with ``PLOBI_REVISION`` compared to upstream main via
+    ``git ls-remote``, otherwise a local checkout counted against
+    ``origin/main``).
+
+    Returns the behind count (git channel: commit count, or
+    ``UPDATE_AVAILABLE_NO_COUNT`` (-1) when unknown; release channel: 1/0),
+    or ``None`` if the check failed or doesn't apply. Cached for 6 hours.
     """
     plobi_home = get_plobi_home()
     cache_file = plobi_home / ".update_check"
     embedded_rev = os.environ.get("PLOBI_REVISION") or None
+    channel = update_channel()
 
     # Docker images have no working tree to count commits against — the
     # published image excludes `.git` (see .dockerignore) and sets no
@@ -343,12 +403,22 @@ def check_for_updates() -> Optional[int]:
                 now - cached.get("ts", 0) < _UPDATE_CHECK_CACHE_SECONDS
                 and cached.get("rev") == embedded_rev
                 and cached.get("ver") == VERSION
+                # Entries written before the channel split carry no channel and
+                # are dropped here on purpose: a stale git-derived count must
+                # not survive the switch to the release channel (it would keep
+                # the "new version" badge alive for up to 6 more hours).
+                and cached.get("channel") == channel
             ):
                 return cached.get("behind")
     except Exception:
         pass
 
-    if embedded_rev:
+    if channel != "git":
+        # Release channel: the only thing a packaged user should hear about is
+        # a new published release. No git, no commit math, no shallow-clone
+        # false positives.
+        behind = _check_via_github_release()
+    elif embedded_rev:
         behind = _check_via_rev(embedded_rev)
     else:
         # Prefer the running code's location over the profile-scoped path.
@@ -364,7 +434,13 @@ def check_for_updates() -> Optional[int]:
 
     try:
         cache_file.write_text(
-            json.dumps({"ts": now, "behind": behind, "rev": embedded_rev, "ver": VERSION})
+            json.dumps({
+                "ts": now,
+                "behind": behind,
+                "rev": embedded_rev,
+                "ver": VERSION,
+                "channel": channel,
+            })
         )
     except Exception:
         pass

@@ -9,6 +9,7 @@ export const zh: Translations = {
     'browser-browser_use': 'Browser Use',
     'browser-browserbase': 'Browserbase',
     'browser-firecrawl': 'Firecrawl Browser',
+    'collections.subscriptions': '订阅服务',
     'cron_providers-chronos': '云端定时',
     'dashboard_auth-basic': '面板密码登录',
     'dashboard_auth-drain': '网关停机令牌',

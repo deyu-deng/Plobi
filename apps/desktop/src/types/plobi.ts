@@ -1233,6 +1233,8 @@ export interface BackendUpdateCommit {
 export interface BackendUpdateCheckResponse {
   install_method: string
   current_version: string
+  /** `release` 通道下只表示「有没有新版」的 0/1，不是提交数。 */
+  channel?: 'release' | 'git'
   behind: number | null
   update_available: boolean
   can_apply: boolean

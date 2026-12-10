@@ -57,7 +57,16 @@ import {
 import { ConfigCard } from './config-card'
 import { PluginCard } from './plugin-card'
 import { assignPluginIcons } from './plugins-icons'
-import { arrangePlugins, displayNameOf, PLUGIN_GROUPS, type PluginSort } from './plugins-list-model'
+import {
+  arrangePlugins,
+  collectionBucketsOf,
+  displayNameOf,
+  hasCollections,
+  localizedLabel,
+  PLUGIN_GROUPS,
+  type PluginNameLookup,
+  type PluginSort
+} from './plugins-list-model'
 import { EmptyState, LoadingState, SettingsContent, SettingsGroup, SettingsPageHeader } from './primitives'
 import type { SettingsView } from './types'
 
@@ -93,6 +102,46 @@ export interface PluginsSettingsProps {
  * 一组插件卡（普通组）：组名带数量、一句说明，卡按传入的顺序摆。
  * 没有卡就整组不渲染——不摆空标题。
  */
+/**
+ * 组里的卡：先按**插件集**切块——集名 + 一句说明当块抬头，块内才是卡片；没声明集的
+ * 散件直接铺在后面，不塞进任何集（散件是多数，塞进集里就是藏）。整组没人声明集时，
+ * 返回的就是原来那一串卡，屏上不多任何东西。
+ */
+function renderGroupCards(
+  rows: readonly PluginHubRow[],
+  renderCard: (row: PluginHubRow) => ReactElement,
+  names?: PluginNameLookup
+): ReactElement[] {
+  if (!hasCollections(rows)) {
+    return rows.map(renderCard)
+  }
+
+  return collectionBucketsOf(rows).flatMap(bucket => {
+    if (bucket.id === null) {
+      return bucket.rows.map(renderCard)
+    }
+
+    return [
+      <div className="flex flex-col gap-1 pt-2" key={`collection:${bucket.id}`}>
+        <div className="flex items-baseline gap-2">
+          <span className="text-[length:var(--conversation-caption-font-size)] font-medium text-(--ui-text-secondary)">
+            {localizedLabel(bucket.name, names, bucket.id ?? '')}
+          </span>
+          <span className="text-[length:var(--conversation-caption-font-size)] text-(--ui-text-tertiary)">
+            {bucket.rows.length}
+          </span>
+        </div>
+        {bucket.description ? (
+          <p className="text-[length:var(--conversation-caption-font-size)] text-(--ui-text-tertiary)">
+            {bucket.description}
+          </p>
+        ) : null}
+      </div>,
+      ...bucket.rows.map(renderCard)
+    ]
+  })
+}
+
 function PluginGroupSection({
   description,
   renderCard,
@@ -104,13 +153,15 @@ function PluginGroupSection({
   rows: readonly PluginHubRow[]
   title: string
 }) {
+  const { t } = useI18n()
+
   if (rows.length === 0) {
     return null
   }
 
   return (
     <SettingsGroup description={description} title={title}>
-      {rows.map(renderCard)}
+      {renderGroupCards(rows, renderCard, t.pluginNames)}
     </SettingsGroup>
   )
 }
@@ -154,7 +205,7 @@ function CollapsiblePluginGroup({
       title={title}
     >
       {open ? (
-        rows.map(renderCard)
+        renderGroupCards(rows, renderCard, t.pluginNames)
       ) : (
         <div className="py-[var(--dl-row-pad-y)]">
           <p className="text-[length:var(--conversation-caption-font-size)] text-(--ui-text-tertiary)">

@@ -605,6 +605,21 @@ export interface PluginHubRow {
    * 缺 `view` 的那条后端已经丢掉了，所以收进来的每一条都带 `view`。
    */
   workspace_tabs?: PluginHubWorkspaceTab[]
+  /**
+   * 这个插件归哪个**插件集**（`plugin.yaml` 的 `collection`），没声明就是没有。
+   *
+   * 插件集是管理维度：一堆插件平铺在屏上谁也找不着，凑成一个集才有"按功能分区"
+   * 可言（订阅聚合、模型接入…）。集不是插件，不参与启停、不占授权位。
+   */
+  collection?: PluginCollection
+}
+
+/** 插件集（分组）的展示信息，由该集里第一个声明它的插件带出来。 */
+export interface PluginCollection {
+  id: string
+  name: string
+  description?: string
+  order?: number
 }
 
 /**

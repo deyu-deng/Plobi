@@ -9,6 +9,7 @@ export const zhHant = defineLocale({
     'browser-browser_use': 'Browser Use',
     'browser-browserbase': 'Browserbase',
     'browser-firecrawl': 'Firecrawl 瀏覽器',
+    'collections.subscriptions': '訂閱服務',
     'cron_providers-chronos': '雲端定時',
     'dashboard_auth-basic': '面板密碼登入',
     'dashboard_auth-drain': '閘道停機權杖',

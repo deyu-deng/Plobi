@@ -7,6 +7,14 @@ description: "连上 Spotify，让助手放歌、搜歌、管歌单。"
 # description: "Native Spotify integration — 7 tools (playback, devices, queue, search, playlists, albums, library) using Spotify Web API + PKCE OAuth. Auth via `plobi auth spotify`. Tools gate on `providers.spotify` in ~/.plobi/auth.json."
 author: NousResearch
 kind: backend
+# 插件集（`collection`）：管理人员维度，把「同一类东西」的插件在插件屏上聚成一块。
+# 同 id 的插件归同一个集；集**不是插件**——不参与启停、不占授权位、不单独安装。
+# 集名走 i18n 键：`pluginNames.collections.<id>`（四份字典各给一个值）。
+# `order` 越小越靠前，不写就排在显式 order 之后。
+collection:
+  id: subscriptions
+  name: pluginNames.collections.subscriptions
+  order: 10
 provides_tools:
   - spotify_playback
   - spotify_devices
