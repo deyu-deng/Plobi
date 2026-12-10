@@ -149,13 +149,20 @@ def test_desktop_dropdown_does_not_offer_the_official_provider():
     text = io.open(DESKTOP_CONSTANTS, encoding="utf-8").read()
     assert "'memory.provider':" not in text, "桌面又留了一份手抄的外脑清单"
 
-    # 键清单只有槽位注册表那一份；Mind 组第一个键必须是那个常驻开关，
-    # 而不是十选一里的一个可选项。
-    registry = io.open(DESKTOP_SLOT_REGISTRY, encoding="utf-8").read()
-    at = registry.index("titleKey: 'settings.groups.memory.mind'")
-    mind_group = registry[at:at + 400]
-    assert "memory.mind_enabled" in mind_group, "Mind 组里没有那个常驻开关"
-    assert _memory_surface_keys().count("memory.mind_enabled") == 1, "Mind 开关重复出现在多处"
+    # 12-09 之后宿主的第四组「外脑」整段下沉给了插件（`plugins/plobi-mind`）：
+    # 宿主不再知道外脑有没有、叫什么、有哪几项。所以键清单要去那份声明里看——
+    # 组还得折进「记忆」那一段（不自己占一格），第一个键必须仍是那个常驻开关。
+    plugin_yaml = REPO / "plugins" / "plobi-mind" / "plugin.yaml"
+    yaml_text = io.open(plugin_yaml, encoding="utf-8").read()
+    at = yaml_text.index("slot: settings/sections/mind")
+    block = yaml_text[at:yaml_text.index("toolsets:", at)]
+    assert "attachTo: memory" in block, "外脑那条不该自己占一格，得折进「记忆」那一段"
+    assert "group: external" in block, "外脑要落在「外部服务」组里，与 provider 同组"
+    keys = [line.strip().lstrip("- ").strip() for line in block.splitlines() if line.strip().startswith("- memory.")]
+    assert keys and keys[0] == "memory.mind_enabled", "Mind 组里没有那个常驻开关，或者它不再是第一个"
+    # 宿主槽位里不许再抄一份：同一个开关在设置面上只该有插件这一处声明。
+    assert "memory.mind_enabled" not in _memory_surface_keys(), "宿主槽位又留了一份 Mind 开关"
+    assert yaml_text.count("memory.mind_enabled") == 1, "Mind 开关重复出现在多处"
 
 
 def test_desktop_memory_surface_only_exposes_keys_the_backend_reads():

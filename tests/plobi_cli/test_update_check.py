@@ -27,7 +27,11 @@ def test_check_for_updates_uses_cache(tmp_path, monkeypatch):
     (repo_dir / ".git").mkdir()
 
     cache_file = tmp_path / ".update_check"
-    cache_file.write_text(json.dumps({"ts": time.time(), "behind": 3, "ver": __version__}))
+    # 12-10：缓存条目要带 `rev` 与 `channel`——没有 channel 的旧条目会被**故意**丢弃
+    # （渠道一切换，旧的 git 落后数就不该继续给用户看），这条守的是"新鲜就复用"。
+    cache_file.write_text(json.dumps({
+        "ts": time.time(), "behind": 3, "ver": __version__, "rev": None, "channel": "release",
+    }))
 
     monkeypatch.setenv("PLOBI_HOME", str(tmp_path))
     with patch("plobi_cli.banner.subprocess.run") as mock_run:
@@ -46,7 +50,7 @@ def test_check_for_updates_invalidates_on_version_change(tmp_path, monkeypatch):
     """
     import plobi_cli.banner as banner
 
-    # No local git checkout -> the PyPI path is exercised (pip-install class).
+    # No local git checkout -> the release path is exercised (pip-install class).
     fake_banner = tmp_path / "plobi_cli" / "banner.py"
     fake_banner.parent.mkdir(parents=True, exist_ok=True)
     fake_banner.touch()
@@ -55,18 +59,21 @@ def test_check_for_updates_invalidates_on_version_change(tmp_path, monkeypatch):
     # Fresh (within TTL) cache that says "behind", but stamped with an OLD version.
     cache_file = tmp_path / ".update_check"
     cache_file.write_text(
-        json.dumps({"ts": time.time(), "behind": 1, "rev": None, "ver": "0.0.1-old"})
+        json.dumps({
+            "ts": time.time(), "behind": 1, "rev": None, "ver": "0.0.1-old", "channel": "release",
+        })
     )
 
     monkeypatch.setenv("PLOBI_HOME", str(tmp_path))
+    monkeypatch.delenv("PLOBI_UPDATE_CHANNEL", raising=False)
     monkeypatch.delenv("PLOBI_REVISION", raising=False)
     with patch("plobi_cli.banner.subprocess.run") as mock_run, \
-         patch("plobi_cli.banner.check_via_pypi", return_value=0) as mock_pypi:
+         patch("plobi_cli.banner._check_via_github_release", return_value=0) as mock_release:
         result = banner.check_for_updates()
 
     # Stale-version cache rejected -> fresh check ran -> up-to-date result.
     assert result == 0
-    mock_pypi.assert_called_once()
+    mock_release.assert_called_once()
     mock_run.assert_not_called()
 
     # Cache rewritten with the current installed version.
@@ -89,6 +96,10 @@ def test_check_for_updates_expired_cache(tmp_path, monkeypatch):
     mock_result = MagicMock(returncode=0, stdout="5\n")
 
     monkeypatch.setenv("PLOBI_HOME", str(tmp_path))
+    # 12-10：默认渠道是 release（只问发布包，压根不跑 git）。这条守的是 git 渠道下
+    # 缓存过期就重新探一遍，所以渠道得显式开成 git。
+    monkeypatch.setenv("PLOBI_UPDATE_CHANNEL", "git")
+    monkeypatch.delenv("PLOBI_REVISION", raising=False)
     with patch("plobi_cli.banner.subprocess.run", return_value=mock_result) as mock_run:
         result = check_for_updates()
 
@@ -250,6 +261,12 @@ def test_check_for_updates_fallback_to_project_root(tmp_path, monkeypatch):
 
     # Point PLOBI_HOME at a temp dir with no plobi-agent/.git
     monkeypatch.setenv("PLOBI_HOME", str(tmp_path))
+    # 没有仓库的空 PLOBI_HOME 会被 `detect_install_method` 认成 docker，而 docker 那条
+    # 直接 `return None`（容器里由外部管更新）。这条守的是「开发检出」那条路，先把
+    # 安装方式钉成 git，否则一进函数就被那道闸挡回来了。
+    monkeypatch.setattr("plobi_cli.config.detect_install_method", lambda *a, **k: "git")
+    # 同理，release 渠道不会去跑 git——「回退到源码目录」这条只在 git 渠道下才存在。
+    monkeypatch.setenv("PLOBI_UPDATE_CHANNEL", "git")
     with patch("plobi_cli.banner.subprocess.run") as mock_run:
         mock_run.return_value = MagicMock(returncode=0, stdout="0\n")
         result = banner.check_for_updates()
@@ -291,25 +308,28 @@ def test_check_for_updates_non_docker_still_checks(tmp_path, monkeypatch):
     """The docker guard must NOT over-broaden: a pip install still version-checks.
 
     Invariant guarding against the guard firing for non-docker methods — pip
-    installs legitimately reach check_via_pypi() and surface a real update.
+    installs legitimately reach the update source and surface a real update.
+    12-10：那个来源换成了发布的 release（默认渠道），不再是 PyPI 版本号比对；
+    守的不变式是「非 docker 真的去查了，而且没走 git 那套」。
     """
     import plobi_cli.banner as banner
 
-    # No local git checkout -> the PyPI (pip-install) path is exercised.
+    # No local git checkout -> the release (package) path is exercised.
     fake_banner = tmp_path / "plobi_cli" / "banner.py"
     fake_banner.parent.mkdir(parents=True, exist_ok=True)
     fake_banner.touch()
     monkeypatch.setattr(banner, "__file__", str(fake_banner))
     monkeypatch.setenv("PLOBI_HOME", str(tmp_path))
+    monkeypatch.delenv("PLOBI_UPDATE_CHANNEL", raising=False)
     monkeypatch.delenv("PLOBI_REVISION", raising=False)
 
     with patch("plobi_cli.config.detect_install_method", return_value="pip"), \
          patch("plobi_cli.banner.subprocess.run") as mock_run, \
-         patch("plobi_cli.banner.check_via_pypi", return_value=1) as mock_pypi:
+         patch("plobi_cli.banner._check_via_github_release", return_value=1) as mock_release:
         result = banner.check_for_updates()
 
     assert result == 1
-    mock_pypi.assert_called_once()
+    mock_release.assert_called_once()
     mock_run.assert_not_called()
 
 

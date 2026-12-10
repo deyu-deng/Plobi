@@ -702,8 +702,9 @@ def test_the_review_tab_is_declared_by_plobi_review_itself():
     assert slot.get("region") == "tabs"
     # `l1`（按目录铺的壳）里没有工位，评审页只在 `l2` 出现。
     assert slot.get("shells") == ["l2"]
-    # `opens` 与 `labelKey` 缺一条，点开就没反应／栏上没字——功能下沉后这两样必须由插件给。
-    assert slot.get("opens") == "review"
+    # `labelKey` 缺一条，栏上就没字；而 `opens` 是底栏/状态栏那一族的语义，页签写它
+    # 是抄错了族（前端 `plugin-tab-declarations` 也拦这一条，12-10 起宿主不再读它）。
+    assert "opens" not in slot, "页签只写 view，别把 opens 那族的字段抄过来"
     assert slot.get("labelKey") == "workbench.tabs.review"
 
 
@@ -731,7 +732,7 @@ def test_the_notes_tab_and_the_knowledge_entry_belong_to_one_plugin():
     assert slot.get("region") == "tabs"
     # `l1`（按目录铺的壳）里没有工位，笔记是按 agent 归属的投影，只在 `l2` 出现。
     assert slot.get("shells") == ["l2"]
-    assert slot.get("opens") == "notes"
+    assert "opens" not in slot, "页签只写 view，别把 opens 那族的字段抄过来"
     assert slot.get("labelKey") == "workbench.tabs.notes"
 
     # 同一个插件里还有侧栏那枚「知识库」——两条入口同源，不是两个插件各供一格。
@@ -821,7 +822,7 @@ def test_the_workbench_tabs_are_declared_by_their_own_plugins():
         assert slot.get("position") == "workspace"
         assert slot.get("region") == "tabs"
         assert slot.get("shells") == shells, f"{name} 的 shells 要和出厂表里那一格一致"
-        assert slot.get("opens") == view
+        assert "opens" not in slot, f"{name} 是页签，只写 view：opens 是底栏那一族的语义"
         assert slot.get("labelKey") == f"workbench.tabs.{view}"
         assert slot.get("descriptionKey") == f"workbench.actions.{view}"
 

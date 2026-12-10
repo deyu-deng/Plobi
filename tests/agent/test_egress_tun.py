@@ -29,6 +29,17 @@ _BASE = {
 _OUR_TUN = {"enabled": True, "name": "plobi-tun", "stack": "system"}
 
 
+class _FakeProc:
+    """桩进程只回答一件事：还没死（`poll()` 返回 None 就是「还在」）。"""
+
+    def poll(self):
+        return None
+
+
+def _fake_proc() -> _FakeProc:
+    return _FakeProc()
+
+
 def _table(**extra):
     egress = {**_BASE, **extra}
     return load_table(config={"network": {"egress": egress}}, force_reload=True)
@@ -239,7 +250,8 @@ def inert(monkeypatch, tmp_path):
     def _spawn(snap, log_path):
         state["spawn"].append(str(snap.workdir))
         state["up"].add(snap.port)
-        return 4242, 1000.0
+        #: `_spawn` 现在把进程句柄也交出来（12-08：退出码要有人收），桩得跟着给三个。
+        return _fake_proc(), 4242, 1000.0
 
     monkeypatch.setattr("agent.egress.engine._spawn", _spawn)
     monkeypatch.setattr("agent.egress.engine.verify_with_binary", lambda b, p: ("VERIFIED", ""))
@@ -509,7 +521,7 @@ def test_a_tun_start_waits_longer_than_a_plain_one(monkeypatch, tmp_path, quiet_
     monkeypatch.setattr("agent.egress.engine.time.sleep", lambda s: (slept.append(s), ticks.__setitem__("now", ticks["now"] + s)))
     monkeypatch.setattr("agent.egress.engine.time.time", lambda: ticks["now"])
     monkeypatch.setattr("agent.egress.engine.listening", lambda port, **kw: False)  # 一直不监听 ⇒ 走完整个窗口
-    monkeypatch.setattr("agent.egress.engine._spawn", lambda snap, log_path: (4242, 1000.0))
+    monkeypatch.setattr("agent.egress.engine._spawn", lambda snap, log_path: (_fake_proc(), 4242, 1000.0))
     monkeypatch.setattr("agent.egress.engine.probe_engine", lambda port, **kw: (False, "no listener"))
     monkeypatch.setattr("agent.egress.engine.verify_with_binary", lambda b, p: ("VERIFIED", ""))
     binary = tmp_path / "mihomo.exe"

@@ -839,6 +839,9 @@ class TestUpdateCheckEndpoint:
         import plobi_cli.banner as banner
 
         monkeypatch.setattr(ws, "detect_install_method", lambda *a, **k: "git")
+        # `apply_blocker` 只在 git 渠道下报：release 那支压根没有「落后几笔提交」这回事，
+        # 也就谈不上「哪条前置挡住了」。要把渠道显式开成 git 才走到这段。
+        monkeypatch.setenv("PLOBI_UPDATE_CHANNEL", "git")
         monkeypatch.setattr(banner, "check_for_updates", lambda: 3)
         monkeypatch.setattr(ws, "local_self_update_applies", lambda method, root=None: False)
         monkeypatch.setattr(ws, "git_update_state", lambda root, fetch=False: {
@@ -917,6 +920,9 @@ class TestUpdateCheckEndpoint:
 
         monkeypatch.setattr(ws, "detect_install_method", lambda *a, **k: "git")
         monkeypatch.setattr(banner, "check_for_updates", lambda: 3)
+        # 12-10：release 是默认渠道。`commits` 只在 git 渠道下有意义——release 的
+        # behind 是「有新版包」，不是「落后几个提交」，那条不列改动清单。
+        monkeypatch.setattr(banner, "update_channel", lambda: "git")
         monkeypatch.setattr(
             ws,
             "_recent_upstream_commits",
