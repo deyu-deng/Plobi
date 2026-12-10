@@ -378,16 +378,26 @@ _NO_ACCOUNT_WORDS = {
     "not_probed": "还没问过它的登录状态，稍等一下再发",
     # 10-29 23:5x 实测：凭据好的、节点也是好的，上游对每一个模型都回 429
     # RESOURCE_EXHAUSTED —— 是那个账号的额度用完了，既不是没登录也不是线路问题。
-    "quota_exhausted": "那个账号的额度用完了，等它恢复再试",
+    # 12-10 实测：`hy4flash-free` 被回 429 后整条腿冷却 30 s，卡片却写"登录租约刚过期"，
+    # 用户照着去重登了一遍，而真正该做的是换个模型 —— 所以这里直接说结论和动作。
+    "quota_exhausted": "请切换模型。免费额度用尽了。",
 }
 
 
-def _no_account_detail(prov) -> str:
-    """The provider's own answer to "why can't this leg serve right now", in Chinese."""
+def _no_account_detail(prov, reason: str = "") -> str:
+    """The provider's own answer to "why can't this leg serve right now", in Chinese.
+
+    ``reason`` is the scheduler's verdict on the pool (``quota_exhausted`` when the
+    seats were parked by an upstream 429); it wins over the credential probe, because
+    "your allowance is spent" is something a user can act on and "the lease may be
+    stale" is not.
+    """
+    if reason and reason in _NO_ACCOUNT_WORDS:
+        return _NO_ACCOUNT_WORDS[reason]
     if prov is None:
         return ""
     try:
-        live, reason = prov.credential_health()
+        live, reason_probe = prov.credential_health()
     except Exception:  # noqa: BLE001 — a probe crash must not mask the original 503
         return ""
     if live:
@@ -395,7 +405,9 @@ def _no_account_detail(prov) -> str:
         # (a stale lease the owner could not re-push, an account the upstream just
         # retired). That is not English's job to explain.
         return "这条腿现在没有一个能服务回合的账号——通常是它的登录租约刚过期，稍后再发"
-    return _NO_ACCOUNT_WORDS.get(str(reason), "") or (str(reason) if reason and not str(reason).isascii() else "")
+    return _NO_ACCOUNT_WORDS.get(str(reason_probe), "") or (
+        str(reason_probe) if reason_probe and not str(reason_probe).isascii() else ""
+    )
 
 
 def _quota_retry_after(prov) -> int | None:
@@ -773,7 +785,7 @@ async def chat_completions(request: Request, authorization: str = Header(None)):
         # in 4-96 ms, never reaching the network). 429 + Retry-After states the truth:
         # this account has spent its allowance, come back in N seconds.
         _wait = _quota_retry_after(prov0)
-        _detail = _no_account_detail(prov0) or f"no upstream account available: {e}"
+        _detail = _no_account_detail(prov0, getattr(e, "reason", "")) or f"no upstream account available: {e}"
         if _wait is not None:
             raise HTTPException(429, _detail, headers={"Retry-After": str(_wait)})
         # Not "spent" (that is the 429 above) but "cooling": the leg says when it can
@@ -872,7 +884,9 @@ async def embeddings(request: Request, authorization: str = Header(None)):
         raise HTTPException(503, f"no provider for '{prov_name}'")
     acc = next((a for a in prov.accounts if a.schedulable()), None)
     if acc is None:
-        raise HTTPException(503, _no_account_detail(prov) or "no upstream account available")
+        _sched = STATE.get("sched")
+        _reason = _sched.spent_reason([prov_name]) if _sched is not None else ""
+        raise HTTPException(503, _no_account_detail(prov, _reason) or "no upstream account available")
     try:
         result = await prov.embeddings(acc, body)
         return JSONResponse(result)

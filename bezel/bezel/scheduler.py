@@ -31,11 +31,17 @@ class NoAccountAvailable(Exception):
     is a cooldown rather than a dead credential. Without it the caller can only say
     "503, try again" and leave the client guessing: on 2026-11-14 that guess was
     three attempts inside 9 seconds against a window that was 3 m 46 s long.
+
+    ``reason`` names the *cause* when the pool knows one (``quota_exhausted`` when
+    every cooling seat was stopped by an upstream 429), so the error card can say
+    "switch models, the free allowance is spent" instead of "the lease probably
+    expired" — the latter sent a user to re-login on 2026-12-10 over a spent quota.
     """
 
-    def __init__(self, message: str, *, retry_after: float | None = None):
+    def __init__(self, message: str, *, retry_after: float | None = None, reason: str = ""):
         super().__init__(message)
         self.retry_after = retry_after
+        self.reason = reason
 
 
 class Scheduler:
@@ -141,6 +147,49 @@ class Scheduler:
         soonest = min(waits) if waits else 0.0
         return soonest if soonest > 0 else None
 
+    #: Words an upstream uses when the seat is *spent* rather than *broken*: it will
+    #: serve again on its own, the allowance for this period is gone. Measured
+    #: 2026-12-10: workbuddy answered 429 "…将在 2026-12-10 14:03:32 UTC+8 重置" for
+    #: ``hy4flash-free`` and the leg cooled for 30 s; the card then blamed the login
+    #: lease, so the fix the user needed (pick another model) never got named.
+    _SPENT_WORDS = (
+        "quota",
+        "freeusage",
+        "free_usage",
+        "free-tier",
+        "free tier",
+        "额度",
+        "限流",
+        "credits",
+        "resource_exhausted",
+        "rate limit",
+        "too many requests",
+        "allowance",
+    )
+
+    def spent_reason(self, prov_list: list[str]) -> str:
+        """``"quota_exhausted"`` when the pool has nothing left to serve *for now*.
+
+        Only claims it when every cooling seat was stopped by a 429-ish refusal the
+        upstream worded as a limit — a seat parked by a 5xx is a different story and
+        must not be sold to the user as "your free allowance ran out".
+        """
+        cooling = [
+            acc
+            for name in prov_list
+            for acc in (getattr(self.providers.get(name), "accounts", None) or [])
+            if acc.state == AccountState.COOLDOWN
+        ]
+        refusals = [acc.refusal for acc in cooling if acc.refusal]
+        if not refusals:
+            return ""
+        if not all(r.startswith("429") for r in refusals):
+            return ""
+        joined = " ".join(refusals).lower()
+        if any(word in joined for word in self._SPENT_WORDS):
+            return "quota_exhausted"
+        return ""
+
     async def dispatch(self, provider, oai_req: dict, session_id: str | None, stream: bool):
         """provider may be a single provider name or a list of names (cross-provider
         failover). Returns a dict (non-stream) or an async iterator (stream)."""
@@ -163,7 +212,9 @@ class Scheduler:
                     if await self._revive(prov_list):
                         continue
                 last_err = NoAccountAvailable(
-                    f"no more accounts for {prov_list}", retry_after=self._soonest_retry(prov_list)
+                    f"no more accounts for {prov_list}",
+                    retry_after=self._soonest_retry(prov_list),
+                    reason=self.spent_reason(prov_list),
                 )
                 break
             acc, chosen = self._select(candidates, session_id)
@@ -196,7 +247,9 @@ class Scheduler:
                 continue
 
         raise last_err or NoAccountAvailable(
-            f"exhausted accounts for {prov_list}", retry_after=self._soonest_retry(prov_list)
+            f"exhausted accounts for {prov_list}",
+            retry_after=self._soonest_retry(prov_list),
+            reason=self.spent_reason(prov_list),
         )
 
     async def _run_stream(self, prov: Provider, acc: Account, oai_req: dict) -> AsyncIterator[dict]:
@@ -235,7 +288,7 @@ class Scheduler:
             health = Health.DEAD
         elif e.cooldown:
             backoff = e.cooldown * (2 ** min(acc.fail_count, 5))
-            acc.trip(backoff)
+            acc.trip(backoff, refusal=f"{e.status} {e}")
             health = Health.DEGRADED
         else:
             acc.fail_count += 1
