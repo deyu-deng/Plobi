@@ -15,8 +15,8 @@ import { $busyInputMode } from '@/store/busy-input-mode'
 import { browseBackward, browseForward, deriveUserHistory, isBrowsingHistory } from '@/store/composer-input-history'
 import { POPOUT_WIDTH_REM } from '@/store/composer-popout'
 import { removeQueuedPrompt } from '@/store/composer-queue'
-import { toggleReview } from '@/store/review'
 import { $promptQueues } from '@/store/prompt-queue'
+import { toggleReview } from '@/store/review'
 import { $gatewayState } from '@/store/session'
 import { $threadScrolledUp } from '@/store/thread-scroll'
 import { $autoSpeakReplies } from '@/store/voice-prefs'
@@ -51,7 +51,6 @@ import { useSessionStatusPresence } from './hooks/use-status-presence'
 import { PermissionPill } from './permission-pill'
 import { agentScopeKey } from './queue-key'
 import { QueuePanel } from './queue-panel'
-import { ServerQueueRow } from './server-queue-row'
 import {
   composerPlainText,
   deleteChipBeforeCaret,
@@ -61,6 +60,7 @@ import {
   RICH_INPUT_SLOT,
   syncChipUploadStates
 } from './rich-editor'
+import { ServerQueueRow } from './server-queue-row'
 import { ComposerStatusStack } from './status-stack'
 import { CodingStatusRow } from './status-stack/coding-row'
 import { extractClipboardImageBlobs } from './text-utils'

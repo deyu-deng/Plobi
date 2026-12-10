@@ -21,8 +21,8 @@ import { notify } from '@/store/notifications'
 import { requestDesktopOnboarding } from '@/store/onboarding'
 import { flashPetActivity, markPetUnread, setPetActivity } from '@/store/pet'
 import { followActiveSessionCwd } from '@/store/projects'
-import { clearAllPrompts, setApprovalRequest, setSecretRequest, setSudoRequest } from '@/store/prompts'
 import { seedPromptQueueFromInfo, setPromptQueue } from '@/store/prompt-queue'
+import { clearAllPrompts, setApprovalRequest, setSecretRequest, setSudoRequest } from '@/store/prompts'
 import { noteQueueHasRoom, resetQueueFullNotice } from '@/store/server-queue-full'
 import {
   $currentCwd,

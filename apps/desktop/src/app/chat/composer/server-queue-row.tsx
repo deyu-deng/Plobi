@@ -4,7 +4,6 @@ import { StatusRow } from '@/components/chat/status-row'
 import { StatusSection } from '@/components/chat/status-section'
 import { Codicon } from '@/components/ui/codicon'
 import { useI18n } from '@/i18n'
-
 import { $promptQueues } from '@/store/prompt-queue'
 
 interface ServerQueueRowProps {
