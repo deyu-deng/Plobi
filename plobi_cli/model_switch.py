@@ -1351,8 +1351,13 @@ def switch_model(
         override = False
         if user_providers:
             # user_providers is a dict: {provider_slug: config_dict}
+            current_slug = (current_provider or "").strip().lower()
             for slug, cfg in user_providers.items():
-                if slug == target_provider:
+                # 模型名自带厂商前缀（`moonshotai/Kimi-K2.6-ACED`）时，
+                # `detect_provider_for_model` 会把 target_provider 带偏成那个官方厂商，
+                # 可这名字就写在用户**当前这个**自建端点的 `models:` 里——那份声明同样
+                # 算数，否则私有模型全名带前缀的端点永远切不过去。
+                if slug == target_provider or slug == current_slug:
                     if new_model in _declared_model_ids(cfg.get("models", {})):
                         override = True
                         break
