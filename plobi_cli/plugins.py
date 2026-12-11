@@ -2477,6 +2477,11 @@ class PluginManager:
                     "kind": loaded.manifest.kind,
                     "version": loaded.manifest.version,
                     "description": loaded.manifest.description,
+                    # **数据根与展示名**：插件说自己在哪儿放数据、界面上叫什么。
+                    # 宿主只如实转述清单里的声明，不推断、不改写（空字符串＝没声明）。
+                    "data_root": loaded.manifest.data_root,
+                    "provides_memory_provider": loaded.manifest.provides_memory_provider,
+                    "display_name": loaded.manifest.display_name,
                     "source": loaded.manifest.source,
                     "enabled": loaded.enabled,
                     "tools": len(loaded.tools_registered),
