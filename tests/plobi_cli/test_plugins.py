@@ -558,9 +558,10 @@ class TestPluginLoading:
 
         A plugin that calls ``ctx.register_memory_provider`` in its
         ``__init__.py`` should be auto-detected and treated as
-        ``kind: exclusive`` so the general loader records the manifest but
-        does not import/register() it. The real activation happens through
-        ``plugins/memory/__init__.py`` via ``memory.provider`` config.
+        ``kind: memory`` so the general loader records the manifest (plugin
+        screen / enable-disable / slots) but does not import/register() it.
+        The module itself is still loaded by ``plugins/memory/__init__.py``
+        via ``memory.provider`` config.
         """
         plugins_dir = tmp_path / "plobi_test" / "plugins"
         plugin_dir = plugins_dir / "mempalace"
@@ -586,13 +587,16 @@ class TestPluginLoading:
 
         assert "mempalace" in mgr._plugins
         entry = mgr._plugins["mempalace"]
-        assert entry.manifest.kind == "exclusive", (
-            f"Expected auto-coerced kind='exclusive', got {entry.manifest.kind}"
+        # Since the memory-scan-skip removal, memory providers get their own
+        # ``kind`` (an ordinary, individually toggleable plugin row) instead of
+        # the historic ``exclusive`` marker.
+        assert entry.manifest.kind == "memory", (
+            f"Expected auto-coerced kind='memory', got {entry.manifest.kind}"
         )
         # Not loaded by general manager (no register() call, no AttributeError).
         assert not entry.enabled
         assert entry.module is None
-        assert "exclusive" in (entry.error or "").lower()
+        assert "memory" in (entry.error or "").lower()
 
     def test_explicit_standalone_kind_not_coerced(self, tmp_path, monkeypatch):
         """If a plugin explicitly declares ``kind: standalone`` in its

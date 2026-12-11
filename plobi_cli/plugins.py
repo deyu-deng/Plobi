@@ -310,7 +310,14 @@ def _get_enabled_plugins() -> Optional[set]:
 # Data classes
 # ---------------------------------------------------------------------------
 
-_VALID_PLUGIN_KINDS: Set[str] = {"standalone", "backend", "exclusive", "platform", "model-provider"}
+_VALID_PLUGIN_KINDS: Set[str] = {
+    "standalone",
+    "backend",
+    "exclusive",
+    "memory",
+    "platform",
+    "model-provider",
+}
 
 
 # ── 深档插件的**能力清单**（闭集 · 规格 specs/plugin-sandbox.md §2.1）──────────
@@ -378,10 +385,13 @@ class PluginManifest:
     # ``backend``: pluggable backend for an existing core tool (e.g.
     #              image_gen). Built-in (bundled) backends auto-load;
     #              user-installed still gated by ``plugins.enabled``.
-    # ``exclusive``: category with exactly one active provider (memory).
-    #              Selection via ``<category>.provider`` config key; the
-    #              category's own discovery system handles loading and the
-    #              general scanner skips these.
+    # ``memory``: memory provider (``plugins/memory/<name>/`` 或用户自装的同形态
+    #              单目录）。模块本身由 ``plugins/memory`` 的注册表装载（供
+    #              ``MemoryProvider`` 契约用），这里只登记 manifest 供插件页/
+    #              启停/slot 用 —— 与 ``exclusive`` 的区别是它是**可逐个启停的
+    #              一等类别**，不再是"整枝跳过、只能靠 memory.provider 选一个"。
+    # ``exclusive``: 类别里只有一个 active provider 的历史形态。仍受支持
+    #              （老版本插件的 ``kind: exclusive`` 不失效），语义同 memory。
     # ``platform``: gateway messaging platform adapter (e.g. IRC). Bundled
     #              platform plugins auto-load so every shipped platform is
     #              available out of the box; user-installed platform plugins
@@ -1517,12 +1527,20 @@ class PluginManager:
         #   - flat: ``plugins/disk-cleanup/plugin.yaml`` (standalone)
         #   - category: ``plugins/image_gen/openai/plugin.yaml`` (backend)
         #
-        # ``memory/``, ``context_engine/``, ``model-providers/``, and
-        # ``cron_providers/`` are skipped at the top level — they have their
-        # own discovery systems (plugins/memory/__init__.py,
-        # providers/__init__.py, plugins/cron_providers/__init__.py).
+        # ``context_engine/``, ``model-providers/``, and ``cron_providers/`` are
+        # skipped at the top level — they have their own discovery systems
+        # (providers/__init__.py, plugins/cron_providers/__init__.py).
         # ``platforms/`` is a category holding platform adapters (scanned one
         # level deeper below).
+        #
+        # ``memory/`` is **no longer skipped**: memory providers are ordinary
+        # plugin rows now (可逐个启停、可贡献 slot). The general loader still
+        # does not import their modules — ``plugins/memory/__init__.py`` owns
+        # loading for the ``MemoryProvider`` contract (see the ``kind: memory``
+        # branch below) — but their manifests must reach the registry so the
+        # plugin screen, ``plugins enable/disable`` and slot contributions can
+        # see them. 裁定：P0/P1 硬阻塞清理（memory 扫描跳过 / 无 per-provider
+        # 启停 / 记忆插件无法贡献 slot）。
         #
         # ``cron_providers/`` must stay in this set: its providers register
         # through ``plugins.cron_providers`` (``discover_cron_schedulers`` /
@@ -1537,7 +1555,6 @@ class PluginManager:
             repo_plugins,
             source="bundled",
             skip_names={
-                "memory",
                 "context_engine",
                 "platforms",
                 "model-providers",
@@ -1600,18 +1617,27 @@ class PluginManager:
                 logger.debug("Skipping disabled plugin '%s'", lookup_key)
                 continue
 
-            # Exclusive plugins (memory providers) have their own
-            # discovery/activation path. The general loader records the
-            # manifest for introspection but does not load the module.
-            if manifest.kind == "exclusive":
+            # Memory provider plugins (``plugins/memory/<name>/`` and the
+            # historic ``kind: exclusive`` form) are imported by
+            # ``plugins/memory``'s own registry. The general loader records the
+            # manifest for introspection (plugin screen, enable/disable, slot
+            # contributions) but never imports the module, so a provider's
+            # ``register(ctx)`` — which expects ``ctx.register_memory_provider``
+            # — never runs against a general ``PluginContext``.
+            if manifest.kind in ("exclusive", "memory"):
                 loaded = LoadedPlugin(manifest=manifest, enabled=False)
                 loaded.error = (
-                    "exclusive plugin — activate via <category>.provider config"
+                    "memory provider plugin — module loaded by plugins/memory "
+                    "(activate via memory.provider); enable/disable here only "
+                    "gates availability"
+                    if manifest.kind == "memory"
+                    else "exclusive plugin — activate via <category>.provider config"
                 )
                 self._plugins[lookup_key] = loaded
                 logger.debug(
-                    "Skipping '%s' (exclusive, handled by category discovery)",
+                    "Skipping '%s' (%s, handled by category discovery)",
                     lookup_key,
+                    manifest.kind,
                 )
                 continue
 
@@ -1797,42 +1823,52 @@ class PluginManager:
                 )
                 kind = "standalone"
 
-            # Auto-coerce user-installed memory providers to kind="exclusive"
-            # so they're routed to plugins/memory discovery instead of being
-            # loaded by the general PluginManager (which has no
+            # Auto-coerce memory providers to kind="memory" so they're routed
+            # to plugins/memory discovery for module loading instead of being
+            # imported by the general PluginManager (which has no
             # register_memory_provider on PluginContext). Mirrors the
             # heuristic in plugins/memory/__init__.py:_is_memory_provider_dir.
-            # Bundled memory providers are already skipped via skip_names.
+            #
+            # Two ways in: the bundled category (key prefix ``memory/``, whose
+            # dirs always are providers) and a user-installed single dir that
+            # looks like one.
             if kind == "standalone" and "kind" not in data:
-                init_file = plugin_dir / "__init__.py"
-                if init_file.exists():
-                    try:
-                        source_text = init_file.read_text(errors="replace")[:8192]
-                        if (
-                            "register_memory_provider" in source_text
-                            or "MemoryProvider" in source_text
-                        ):
-                            kind = "exclusive"
-                            logger.debug(
-                                "Plugin %s: detected memory provider, "
-                                "treating as kind='exclusive'",
-                                key,
-                            )
-                        elif (
-                            "register_provider" in source_text
-                            and "ProviderProfile" in source_text
-                        ):
-                            # Model provider plugin (calls register_provider()
-                            # from ``providers`` with a ProviderProfile). Route
-                            # to providers/__init__.py discovery.
-                            kind = "model-provider"
-                            logger.debug(
-                                "Plugin %s: detected model provider, "
-                                "treating as kind='model-provider'",
-                                key,
-                            )
-                    except Exception:
-                        pass
+                if prefix and prefix.split("/")[-1] == "memory":
+                    kind = "memory"
+                    logger.debug(
+                        "Plugin %s: under plugins/memory/, treating as kind='memory'",
+                        key,
+                    )
+                else:
+                    init_file = plugin_dir / "__init__.py"
+                    if init_file.exists():
+                        try:
+                            source_text = init_file.read_text(errors="replace")[:8192]
+                            if (
+                                "register_memory_provider" in source_text
+                                or "MemoryProvider" in source_text
+                            ):
+                                kind = "memory"
+                                logger.debug(
+                                    "Plugin %s: detected memory provider, "
+                                    "treating as kind='memory'",
+                                    key,
+                                )
+                            elif (
+                                "register_provider" in source_text
+                                and "ProviderProfile" in source_text
+                            ):
+                                # Model provider plugin (calls register_provider()
+                                # from ``providers`` with a ProviderProfile). Route
+                                # to providers/__init__.py discovery.
+                                kind = "model-provider"
+                                logger.debug(
+                                    "Plugin %s: detected model provider, "
+                                    "treating as kind='model-provider'",
+                                    key,
+                                )
+                        except Exception:
+                            pass
 
             logger.debug(
                 "Parsed manifest: key=%s name=%s kind=%s source=%s path=%s",
