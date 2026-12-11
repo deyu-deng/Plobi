@@ -500,6 +500,174 @@ def _require_installed_plugin(name: str, plugins_dir: Path, console) -> Path:
 # ---------------------------------------------------------------------------
 
 
+# 本地目录装法只把这几种东西留在原地：``.git`` 是版本史、``__pycache__``/``*.pyc``
+# 是编译垃圾、``.venv``/``node_modules`` 是依赖树 —— 都不该跟着插件进
+# ``~/.plobi/plugins``，否则一次安装能把几十兆别人的依赖树搬进用户家目录。
+_LOCAL_COPY_IGNORE = (
+    ".git",
+    "__pycache__",
+    "*.pyc",
+    "*.pyo",
+    ".venv",
+    "venv",
+    "node_modules",
+    ".DS_Store",
+)
+
+
+def _looks_like_local_path(identifier: str) -> bool:
+    """这条标识符是不是**本机上的一个目录**（而不是 ``owner/repo`` 或 Git URL）。
+
+    认两种：写得像路径（``/`` ``~`` ``./`` ``../``、Windows 盘符），或者它**真的存在**。
+    后者照顾 ``plobi plugins install Projects/Poyi`` 这种相对写法。URL 形态先排除，
+    免得把 ``https://…`` 当目录去找。
+    """
+    if not identifier:
+        return False
+    if identifier.startswith(("https://", "http://", "git@", "ssh://", "file://")):
+        return False
+    if identifier.startswith(("/", "~", "./", "../", ".\\", "..\\")):
+        return True
+    if len(identifier) > 1 and identifier[1] == ":" and identifier[0].isalpha():
+        return True  # Windows 盘符
+    try:
+        return Path(identifier).expanduser().is_dir()
+    except OSError:
+        return False
+
+
+def _plugin_package_dir_in(root: Path) -> Path:
+    """整仓里**哪一层才是插件包** —— 找那份带 ``plugin.yaml`` 的目录。
+
+    依次看：仓根 → ``plugin/``（Poyi 这种「仓库带一个插件包」的形态）→ 恰好一个一级
+    子目录带清单。都不中就把看过的位置**列出来**再报错，绝不递归乱翻：整仓里常有别人的
+    清单（模板、测试夹具、构建副本），挑错了装进去的就是别人的插件。
+    """
+    for probe in (root, root / "plugin"):
+        if (probe / "plugin.yaml").is_file() or (probe / "plugin.yml").is_file():
+            return probe
+
+    subdirs = [
+        d
+        for d in sorted(root.iterdir())
+        if d.is_dir()
+        and not d.name.startswith(".")
+        and ((d / "plugin.yaml").is_file() or (d / "plugin.yml").is_file())
+    ]
+    if len(subdirs) == 1:
+        return subdirs[0]
+    if len(subdirs) > 1:
+        listing = "、".join(str(d) for d in subdirs)
+        raise PluginOperationError(
+            f"Ambiguous plugin source: {root} has several subdirectories with a "
+            f"plugin.yaml ({listing}). Point the install command at the one you mean."
+        )
+    raise PluginOperationError(
+        f"No plugin.yaml found in {root} (looked at the repo root, plugin/, and its "
+        f"first-level subdirectories)."
+    )
+
+
+def _validate_install_target(
+    manifest: dict,
+    plugin_name: str,
+    plugins_dir: Path,
+) -> Path:
+    """只做**校验**、只答「该装到哪个路径」，不碰磁盘上的东西。
+
+    版本钉（规格 §2.5）、名称合法性、``manifest_version`` 三条校验都收在这里，
+    Git 装法与本地目录装法共用 —— 新加一条校验时只要加在这里，两条路一起生效。
+    """
+    # **版本钉**（规格 §2.5）：宿主版本不够 ⇒ **挡住并说清**（不自动降级）。
+    _check_package_engine(manifest, plugin_name)
+
+    try:
+        target = _sanitize_plugin_name(plugin_name, plugins_dir)
+    except ValueError as e:
+        raise PluginOperationError(str(e)) from e
+
+    mv = manifest.get("manifest_version")
+    if mv is not None:
+        try:
+            mv_int = int(mv)
+        except (ValueError, TypeError):
+            raise PluginOperationError(
+                f"Plugin '{plugin_name}' has invalid manifest_version "
+                f"'{mv}' (expected an integer).",
+            ) from None
+        if mv_int > _SUPPORTED_MANIFEST_VERSION:
+            from plobi_cli.config import recommended_update_command
+
+            raise PluginOperationError(
+                f"Plugin '{plugin_name}' requires manifest_version {mv}, "
+                f"but this installer only supports up to {_SUPPORTED_MANIFEST_VERSION}. "
+                f"Run {recommended_update_command()} to update Plobi.",
+            ) from None
+
+    return target
+
+
+def _finish_install(target: Path, *, plugin_name: str) -> tuple[Path, dict, str]:
+    """收尾：形状检查、``.example`` 落成真文件、回读装好的清单。
+
+    Git 装法与本地目录装法都走到这里 —— 装完之后的收尾只有一套。
+    """
+    has_yaml = (target / "plugin.yaml").exists() or (target / "plugin.yml").exists()
+    if not has_yaml and not (target / "__init__.py").exists():
+        logger.warning(
+            "%s has no plugin.yaml / __init__.py; may not be a valid plugin",
+            plugin_name,
+        )
+
+    from rich.console import Console
+
+    _copy_example_files(target, Console())
+    installed_manifest = _read_manifest(target)
+    installed_name = installed_manifest.get("name") or target.name
+    return target, installed_manifest, installed_name
+
+
+def _install_from_local_dir(source: Path) -> tuple[Path, dict, str]:
+    """本地目录装法：**只拷插件目录本身**，不搬整仓。
+
+    ``/Users/ciel/Projects/Poyi`` 这种整仓里，Vault/Loom 是**数据面**，插件的
+    ``plugin.yaml`` 用 ``data_root:`` 指着它。把整仓复制进 ``~/.plobi/plugins`` 只会造出
+    一份数据副本、并让「哪一份才是真的」变得说不清 —— 所以这里只拿带清单的那层目录，
+    数据根仍留在原处，装完前后指的是同一处。
+
+    已装过同名插件时**不覆盖**（本地装法没有 ``--force`` 语义）：请先
+    ``plobi plugins remove <name>``。装到一半的目录比装不上更难查。
+    """
+    package = _plugin_package_dir_in(source)
+    manifest = _read_manifest(package)
+    plugin_name = str(manifest.get("name") or package.name)
+
+    plugins_dir = _plugins_dir()
+    target = _validate_install_target(manifest, plugin_name, plugins_dir)
+
+    if target.exists():
+        if package.resolve() == target.resolve():
+            raise PluginOperationError(
+                f"Plugin source {package} is already the install target; nothing to copy."
+            )
+        raise PluginOperationError(
+            f"Plugin '{plugin_name}' already exists at {target}. Run "
+            f"`plobi plugins remove {plugin_name}` first, then install again."
+        )
+
+    try:
+        shutil.copytree(
+            package,
+            target,
+            ignore=shutil.ignore_patterns(*_LOCAL_COPY_IGNORE),
+        )
+    except OSError as e:
+        raise PluginOperationError(f"Failed to copy {package} -> {target}: {e}") from e
+
+    logger.info("Installed plugin '%s' from local path %s", plugin_name, package)
+    return _finish_install(target, plugin_name=plugin_name)
+
+
 def _install_plugin_core(identifier: str, *, force: bool) -> tuple[Path, dict, str]:
     """Clone Git plugin into ``~/.plobi/plugins``.
 
@@ -553,31 +721,9 @@ def _install_plugin_core(identifier: str, *, force: bool) -> tuple[Path, dict, s
             subdir.rstrip("/").rsplit("/", 1)[-1] if subdir else _repo_name_from_url(git_url)
         )
 
-        # **版本钉**（规格 §2.5）：宿主版本不够 ⇒ **挡住并说清**（不自动降级）。
-        _check_package_engine(manifest, str(plugin_name))
-
-        try:
-            target = _sanitize_plugin_name(plugin_name, plugins_dir)
-        except ValueError as e:
-            raise PluginOperationError(str(e)) from e
-
-        mv = manifest.get("manifest_version")
-        if mv is not None:
-            try:
-                mv_int = int(mv)
-            except (ValueError, TypeError):
-                raise PluginOperationError(
-                    f"Plugin '{plugin_name}' has invalid manifest_version "
-                    f"'{mv}' (expected an integer).",
-                ) from None
-            if mv_int > _SUPPORTED_MANIFEST_VERSION:
-                from plobi_cli.config import recommended_update_command
-
-                raise PluginOperationError(
-                    f"Plugin '{plugin_name}' requires manifest_version {mv}, "
-                    f"but this installer only supports up to {_SUPPORTED_MANIFEST_VERSION}. "
-                    f"Run {recommended_update_command()} to update Plobi.",
-                ) from None
+        # 装到哪、能不能装：三条校验都收在 ``_validate_install_target`` 里，与本地目录
+        # 装法共用同一段，免得两条路的校验越走越偏。
+        target = _validate_install_target(manifest, str(plugin_name), plugins_dir)
 
         if target.exists():
             if not force:
@@ -589,19 +735,7 @@ def _install_plugin_core(identifier: str, *, force: bool) -> tuple[Path, dict, s
 
         shutil.move(str(tmp_target), str(target))
 
-    has_yaml = (target / "plugin.yaml").exists() or (target / "plugin.yml").exists()
-    if not has_yaml and not (target / "__init__.py").exists():
-        logger.warning(
-            "%s has no plugin.yaml / __init__.py; may not be a valid plugin",
-            plugin_name,
-        )
-
-    from rich.console import Console
-
-    _copy_example_files(target, Console())
-    installed_manifest = _read_manifest(target)
-    installed_name = installed_manifest.get("name") or target.name
-    return target, installed_manifest, installed_name
+    return _finish_install(target, plugin_name=str(plugin_name))
 
 
 def cmd_install(
@@ -618,31 +752,47 @@ def cmd_install(
 
     console = Console()
 
-    try:
-        git_url, _subdir = _resolve_git_url(identifier)
-    except ValueError as e:
-        console.print(f"[red]Error:[/red] {e}")
-        sys.exit(1)
+    is_local = _looks_like_local_path(identifier)
 
-    if git_url.startswith(("http://", "file://")):
-        console.print(
-            "[yellow]Warning:[/yellow] Using insecure/local URL scheme. "
-            "Consider using https:// or git@ for production installs.",
-        )
-
-    if _subdir:
-        console.print(f"[dim]Cloning {git_url} (subdir: {_subdir})...[/dim]")
+    if is_local:
+        source = Path(identifier).expanduser()
+        console.print(f"[dim]Installing from local path {source}...[/dim]")
+        if force:
+            console.print(
+                "[yellow]Note:[/yellow] --force does not apply to local path installs; "
+                "remove the plugin first to reinstall.",
+            )
+        try:
+            target, installed_manifest, installed_name = _install_from_local_dir(source)
+        except PluginOperationError as e:
+            console.print(f"[red]Error:[/red] {e}")
+            sys.exit(1)
     else:
-        console.print(f"[dim]Cloning {git_url}...[/dim]")
+        try:
+            git_url, _subdir = _resolve_git_url(identifier)
+        except ValueError as e:
+            console.print(f"[red]Error:[/red] {e}")
+            sys.exit(1)
 
-    try:
-        target, installed_manifest, installed_name = _install_plugin_core(
-            identifier,
-            force=force,
-        )
-    except PluginOperationError as e:
-        console.print(f"[red]Error:[/red] {e}")
-        sys.exit(1)
+        if git_url.startswith(("http://", "file://")):
+            console.print(
+                "[yellow]Warning:[/yellow] Using insecure/local URL scheme. "
+                "Consider using https:// or git@ for production installs.",
+            )
+
+        if _subdir:
+            console.print(f"[dim]Cloning {git_url} (subdir: {_subdir})...[/dim]")
+        else:
+            console.print(f"[dim]Cloning {git_url}...[/dim]")
+
+        try:
+            target, installed_manifest, installed_name = _install_plugin_core(
+                identifier,
+                force=force,
+            )
+        except PluginOperationError as e:
+            console.print(f"[red]Error:[/red] {e}")
+            sys.exit(1)
 
     if not (target / "plugin.yaml").exists() and not (target / "plugin.yml").exists() and not (
         target / "__init__.py"
