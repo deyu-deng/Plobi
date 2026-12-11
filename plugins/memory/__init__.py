@@ -87,6 +87,48 @@ def _is_memory_provider_dir(path: Path) -> bool:
         return False
 
 
+# ---------------------------------------------------------------------------
+# Per-provider enable / disable（插件式启停通道）
+# ---------------------------------------------------------------------------
+# 记忆 provider 从硬阻塞清理之后就是**普通插件行**：每个 provider 在插件管理器里
+# 有一条 `memory/<name>`，走的是与别的插件同一套 ``plugins.enabled`` /
+# ``plugins.disabled`` 开关。这里把那个开关接进记忆侧的发现与加载，否则
+# "能 disable" 只是清单上看着关了、记忆里照样可用。
+#
+# 默认值沿用既有语义：**装着即可用**（bundled 八家不需要先 opt-in，
+# ``apps/desktop`` 的 provider 选择器一直按这个前提工作），只有
+# ``plugins.disabled`` 是真正的关闭键；``plugins.enabled`` 里显式列出的条目可以
+# 把一条被通配规则误伤的 provider 拉回来。
+
+def _normalize_gate_keys(raw) -> set:
+    """Normalize a config list of plugin keys into a set of strings."""
+    try:
+        from plobi_cli.plugins import _normalize_plugin_keys
+        return set(_normalize_plugin_keys(raw) or ())
+    except Exception:
+        return {str(x).strip() for x in (raw or []) if str(x).strip()}
+
+
+def _provider_switch() -> Tuple[set, set]:
+    """Return ``(enabled_keys, disabled_keys)`` from the plugin config."""
+    try:
+        from plobi_cli.plugins import _get_disabled_plugins, _get_enabled_plugins
+        enabled = _normalize_gate_keys(_get_enabled_plugins())
+        disabled = _normalize_gate_keys(_get_disabled_plugins())
+        return enabled, disabled
+    except Exception:
+        return set(), set()
+
+
+def is_provider_disabled(name: str) -> bool:
+    """True when the plugin switch says this memory provider is off."""
+    enabled, disabled = _provider_switch()
+    keys = (f"memory/{name}", name)
+    if any(k in enabled for k in keys):
+        return False
+    return any(k in disabled for k in keys)
+
+
 def _iter_provider_dirs() -> List[Tuple[str, Path]]:
     """Yield ``(name, path)`` for all discovered provider directories.
 
@@ -103,6 +145,12 @@ def _iter_provider_dirs() -> List[Tuple[str, Path]]:
                 continue
             if not (child / "__init__.py").exists():
                 continue
+            if is_provider_disabled(child.name):
+                logger.debug(
+                    "Memory provider '%s' disabled via plugins.disabled — hidden",
+                    child.name,
+                )
+                continue
             seen.add(child.name)
             dirs.append((child.name, child))
 
@@ -116,6 +164,12 @@ def _iter_provider_dirs() -> List[Tuple[str, Path]]:
                 continue  # bundled takes precedence
             if not _is_memory_provider_dir(child):
                 continue  # skip non-memory plugins
+            if is_provider_disabled(child.name):
+                logger.debug(
+                    "Memory provider '%s' disabled via plugins.disabled — hidden",
+                    child.name,
+                )
+                continue
             dirs.append((child.name, child))
 
     return dirs
@@ -203,6 +257,13 @@ def load_memory_provider(name: str) -> Optional["MemoryProvider"]:
         except Exception as exc:  # noqa: BLE001
             logger.warning("Core memory provider '%s' failed to load: %s", name, exc)
             return None
+    if is_provider_disabled(name):
+        logger.info(
+            "Memory provider '%s' is disabled (plugins.disabled) — not loading",
+            name,
+        )
+        return None
+
     provider_dir = find_provider_dir(name)
     if not provider_dir:
         logger.debug("Memory provider '%s' not found in bundled or user plugins", name)

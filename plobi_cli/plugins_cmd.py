@@ -1013,6 +1013,33 @@ def cmd_disable(name: str) -> None:
         f"[yellow]\u2298[/yellow] Plugin [bold]{key}[/bold] disabled. "
         "Takes effect on next session."
     )
+    _warn_if_active_memory_provider(key, console)
+
+
+def _warn_if_active_memory_provider(key: str, console) -> None:
+    """告知（不自动改）"关掉的正好是当前生效的记忆 provider"这件事。
+
+    ``memory.provider`` 仍是单值选择键（这一层语义本轮不动），所以 disable 不会
+    替用户清空它；下一次会话里 provider 会加载失败并回落，用户需要自己重选。
+    """
+    if not key.startswith("memory/"):
+        return
+    name = key.split("/")[-1]
+    try:
+        from plobi_cli.config import load_config
+        from agent.memory_manager import resolve_external_provider_name
+        config = load_config()
+        active = resolve_external_provider_name(
+            (config.get("memory") or {}).get("provider", "") if isinstance(config.get("memory"), dict) else ""
+        )
+    except Exception:
+        return
+    if active and active == name:
+        console.print(
+            f"[yellow]注意[/yellow] 这个 provider 正是当前 [bold]memory.provider[/bold] "
+            f"({name})。本命令只关插件开关，不会改写 memory.provider；"
+            "下次会话记忆侧会因 provider 不可用而回落，需要重新选择。"
+        )
 
 
 def _plugin_exists(name: str) -> bool:

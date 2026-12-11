@@ -1625,17 +1625,23 @@ class PluginManager:
             # ``register(ctx)`` — which expects ``ctx.register_memory_provider``
             # — never runs against a general ``PluginContext``.
             if manifest.kind in ("exclusive", "memory"):
-                loaded = LoadedPlugin(manifest=manifest, enabled=False)
-                loaded.error = (
-                    "memory provider plugin — module loaded by plugins/memory "
-                    "(activate via memory.provider); enable/disable here only "
-                    "gates availability"
-                    if manifest.kind == "memory"
-                    else "exclusive plugin — activate via <category>.provider config"
-                )
+                if manifest.kind == "memory":
+                    # 记忆 provider 是**可逐个启停的一等插件行**：默认装着即可用
+                    # （bundled 八家不需要先 opt-in，provider 选择器按这个前提
+                    # 工作），``plugins.disabled`` 是关闭键；命中关闭的条目已在上
+                    # 面的 disabled 分支带着 error 记过一笔。这里只把"开关状态"
+                    # 如实写进 loaded.enabled —— slot 贡献（
+                    # ``get_plugin_slot_contributions``）与插件页都按它判断，
+                    # 而 module 始终由 plugins/memory 导入，不经通用装载器。
+                    loaded = LoadedPlugin(manifest=manifest, enabled=True)
+                else:
+                    loaded = LoadedPlugin(manifest=manifest, enabled=False)
+                    loaded.error = (
+                        "exclusive plugin — activate via <category>.provider config"
+                    )
                 self._plugins[lookup_key] = loaded
                 logger.debug(
-                    "Skipping '%s' (%s, handled by category discovery)",
+                    "Recorded '%s' (%s): module loading owned by category discovery",
                     lookup_key,
                     manifest.kind,
                 )

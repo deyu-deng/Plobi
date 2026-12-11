@@ -549,7 +549,7 @@ class TestPluginLoading:
 
         assert "plobi_plugins.ns_plugin" in sys.modules
 
-    def test_user_memory_plugin_auto_coerced_to_exclusive(self, tmp_path, monkeypatch):
+    def test_user_memory_plugin_auto_coerced_to_memory(self, tmp_path, monkeypatch):
         """User-installed memory plugins must NOT be loaded by the general
         PluginManager — they belong to plugins/memory discovery.
 
@@ -558,8 +558,8 @@ class TestPluginLoading:
 
         A plugin that calls ``ctx.register_memory_provider`` in its
         ``__init__.py`` should be auto-detected and treated as
-        ``kind: memory`` so the general loader records the manifest (plugin
-        screen / enable-disable / slots) but does not import/register() it.
+        ``kind: memory``: the general loader records the manifest (plugin
+        screen / enable-disable / slots) but never imports/register()s it.
         The module itself is still loaded by ``plugins/memory/__init__.py``
         via ``memory.provider`` config.
         """
@@ -575,7 +575,7 @@ class TestPluginLoading:
             "    ctx.register_memory_provider('mempalace', MemPalaceProvider)\n"
         )
         # Even if the user explicitly enables it in config, the loader
-        # should still treat it as exclusive and skip general loading.
+        # should still treat it as a memory plugin and skip general loading.
         plobi_home = tmp_path / "plobi_test"
         (plobi_home / "config.yaml").write_text(
             yaml.safe_dump({"plugins": {"enabled": ["mempalace"]}})
@@ -593,10 +593,13 @@ class TestPluginLoading:
         assert entry.manifest.kind == "memory", (
             f"Expected auto-coerced kind='memory', got {entry.manifest.kind}"
         )
-        # Not loaded by general manager (no register() call, no AttributeError).
-        assert not entry.enabled
+        # The manifest row is *enabled* (a memory provider is usable by
+        # default and this one is even allow-listed) …
+        assert entry.enabled is True
+        assert entry.error is None
+        # … but the module is still not imported by the general manager
+        # (no register() call, no AttributeError).
         assert entry.module is None
-        assert "memory" in (entry.error or "").lower()
 
     def test_explicit_standalone_kind_not_coerced(self, tmp_path, monkeypatch):
         """If a plugin explicitly declares ``kind: standalone`` in its
