@@ -7569,8 +7569,15 @@ async function startPlobi() {
     // Must run BEFORE ensureRuntime: the align installer replaces source files
     // under plobi-agent, which must not be locked by a backend we just spawned.
     if (IS_PACKAGED && INSTALL_STAMP) {
-      await import('./backend-align').then(({ launchBackendAlign }) => {
-        launchBackendAlign(
+      // 必须 await。对齐 installer 会删掉并重写 plobi-agent 下的源码树，而下一行
+      // 的 ensureRuntime 马上就要在同一棵树里起后端。原来是 fire-and-forget：
+      // 后端进程先把 python.exe / .py 句柄锁住，installer 的 Remove-Item 静默失败
+      // 后照旧 Copy-Item -Recurse，源码被复制进旧目录（<dir>\<dir> 嵌套），
+      // installer 还报 ok:true —— 桌面端于是永远卡在 CONNECTING（0.3.6 现场）。
+      try {
+        const { launchBackendAlign } = await import('./backend-align')
+
+        const outcome = await launchBackendAlign(
           {
             agentDir: path.join(PLOBI_HOME, 'plobi-agent'),
             bundledBackend: path.join(process.resourcesPath, 'backend'),
@@ -7578,7 +7585,25 @@ async function startPlobi() {
           },
           line => rememberLog(line)
         )
-      }).catch(err => rememberLog(`[backend-align] check failed: ${String(err)}`))
+
+        if (outcome.aligned) {
+          // 源码树刚被换成包内那份，凭证也要跟着落到当前桌面版本，否则下次启动
+          // evaluateBootstrapMarker() 会判成「运行时属于别的版本」并触发重建。
+          try {
+            writeBootstrapMarker({ pinnedBranch: '', pinnedCommit: 'bundled' })
+            rememberLog('[backend-align] bootstrap marker refreshed for this desktop version')
+          } catch (err) {
+            rememberLog(`[backend-align] could not write bootstrap marker: ${(err as Error).message}`)
+          }
+        } else if (!outcome.skipped) {
+          rememberLog(
+            `[backend-align] live backend is STILL stale after the align (exit=${String(outcome.exitCode)}). ` +
+            'The desktop is about to start the old source in ' + path.join(PLOBI_HOME, 'plobi-agent') + '.'
+          )
+        }
+      } catch (err) {
+        rememberLog(`[backend-align] check failed: ${String(err)}`)
+      }
     }
 
     const token = crypto.randomBytes(32).toString('base64url')

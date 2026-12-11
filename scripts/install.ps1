@@ -1614,12 +1614,71 @@ function Copy-BundledBackend {
 
         $dest = Join-Path $Destination $item.Name
 
+        # 0.3.6 field failure: the old target was held open by a live backend
+        # process, Remove-Item failed SILENTLY, and the following
+        # Copy-Item -Recurse copied the source directory INTO the existing
+        # target, producing <dest>\<item.Name> nesting. The installer still
+        # reported ok:true while no core source file was actually replaced --
+        # the desktop then sat on "Connecting" forever. Deleting must therefore
+        # be verified before anything is copied.
         if (Test-Path $dest) {
-            Remove-Item -LiteralPath $dest -Recurse -Force -ErrorAction SilentlyContinue
+            $cleared = $false
+
+            for ($attempt = 1; $attempt -le 4; $attempt++) {
+                Remove-Item -LiteralPath $dest -Recurse -Force -ErrorAction SilentlyContinue
+
+                if (-not (Test-Path $dest)) {
+                    $cleared = $true
+                    break
+                }
+
+                Start-Sleep -Milliseconds (250 * $attempt)
+            }
+
+            if (-not $cleared) {
+                throw "Cannot clear stale path '$dest' -- still locked after 4 attempts. Close Plobi and every backend python.exe / bezel process, then re-run the installer. Refusing to copy into a non-empty directory."
+            }
         }
 
-        Copy-Item -LiteralPath $item.FullName -Destination $dest -Recurse -Force
+        if ($item.PSIsContainer) {
+            Copy-Item -LiteralPath $item.FullName -Destination $dest -Recurse -Force -ErrorAction Stop
+        } else {
+            Copy-Item -LiteralPath $item.FullName -Destination $dest -Force -ErrorAction Stop
+        }
+
+        # Belt and braces: if nesting somehow still happens, fail here instead
+        # of letting a corrupted runtime tree continue to the dependency stage.
+        $nested = Join-Path $dest $item.Name
+
+        if (Test-Path $nested) {
+            throw "Copy of '$($item.Name)' landed inside itself at '$nested' -- the destination was not empty. Aborting before the runtime keeps a corrupted source tree."
+        }
     }
+
+    # Hash the files that decide whether the runtime is the shipped one. This is
+    # cheap (4 files) and it is exactly the class of silent staleness that made
+    # 0.3.6 unbootable while pyproject.toml still claimed 0.3.6.
+    $verified = @('pyproject.toml', 'plobi_cli\main.py', 'plobi_cli\web_server.py', 'tui_gateway\server.py')
+
+    foreach ($rel in $verified) {
+        $srcFile = Join-Path $Source $rel
+        $dstFile = Join-Path $Destination $rel
+
+        if (-not (Test-Path $srcFile)) { continue }
+
+        if (-not (Test-Path $dstFile)) {
+            throw "Bundled backend copy missed '$rel' -- the install dir does not match the shipped source."
+        }
+
+        $srcHash = (Get-FileHash -LiteralPath $srcFile -Algorithm SHA256).Hash
+        $dstHash = (Get-FileHash -LiteralPath $dstFile -Algorithm SHA256).Hash
+
+        if ($srcHash -ne $dstHash) {
+            throw "Bundled backend copy left '$rel' stale (SHA256 mismatch) -- the runtime would silently keep running the old source."
+        }
+    }
+
+    Write-Success "Bundled backend copied and verified (shipped source hashes match)."
 }
 
 function Install-Repository {
