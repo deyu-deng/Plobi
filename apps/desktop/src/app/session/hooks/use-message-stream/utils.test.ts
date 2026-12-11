@@ -20,6 +20,16 @@ describe('completionErrorText', () => {
     expect(completionErrorText('here is your answer')).toBeNull()
     expect(completionErrorText('   ')).toBeNull()
   })
+
+  it('flags bare Error: summaries and provider credential failures', () => {
+    expect(completionErrorText('Error: invalid model slug')).toMatch(/^Error:/)
+    expect(
+      completionErrorText('unauthorized [upstream body: refresh token revoked]')
+    ).not.toBeNull()
+    expect(
+      completionErrorText('Provider error: the provider refused this account’s sign-in')
+    ).toMatch(/^Provider error/)
+  })
 })
 
 describe('toTodoPayload', () => {

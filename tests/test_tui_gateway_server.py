@@ -6356,7 +6356,12 @@ def test_prompt_submit_skips_auto_title_when_response_empty(monkeypatch):
 def test_prompt_submit_surfaces_backend_error_as_visible_text(monkeypatch):
     """When the backend fails with no visible response (e.g. invalid model slug
     → provider 4xx), the TUI must surface result['error'] as visible text
-    instead of emitting a blank message.complete turn."""
+    instead of emitting a blank message.complete turn.
+
+    The text has to open with a marker the desktop recognises — it only paints
+    an error bubble (and persists one) for ``Provider error:``/``HTTP nnn``/
+    ``Error:`` style prefixes, so the summary must not arrive as a plain
+    assistant sentence."""
 
     class _Agent:
         def run_conversation(
@@ -6396,7 +6401,7 @@ def test_prompt_submit_surfaces_backend_error_as_visible_text(monkeypatch):
     assert complete_events, "expected message.complete to be emitted"
     payload = complete_events[-1][2]
     assert payload.get("status") == "error"
-    assert payload.get("text", "").startswith("Error:")
+    assert payload.get("text", "").startswith("Provider error:")
     assert "kimi-k2.6" in payload.get("text", "")
 
 
