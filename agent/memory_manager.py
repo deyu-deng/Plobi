@@ -37,6 +37,12 @@ from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Callable, Dict, List, Optional
 
 from agent.memory_provider import MemoryProvider
+from agent.basic_memory_tier import (
+    BasicMemoryWriteConflict,
+    build_context as build_basic_memory_context,
+    get_tier_registry,
+    resolve_provider_tier,
+)
 from agent.skill_commands import extract_user_instruction_from_skill_message
 from tools.registry import tool_error
 
@@ -487,6 +493,9 @@ class MemoryManager:
     def __init__(self) -> None:
         self._providers: List[MemoryProvider] = []
         self._tool_to_provider: Dict[str, MemoryProvider] = {}
+        # 按档位构造出来的基础记忆上下文（provider 名 → 窄上下文）。没声明档位的
+        # provider 不在这张表里 —— 它们走老路，不受档位约束。
+        self._basic_memory_contexts: Dict[str, Any] = {}
         self._has_third_party: bool = False  # True once a non-builtin, non-official provider is added
         # Background executor for end-of-turn sync/prefetch. Lazily created on
         # first use so the common builtin-only path spawns no extra threads.
@@ -513,6 +522,25 @@ class MemoryManager:
         is_builtin = name == "builtin"
         is_official = name == OFFICIAL_MEMORY_PROVIDER
 
+        # 基础记忆档位（装配期）。**声明了**档位才受管；没声明（老插件）照旧，
+        # 不做任何裁剪 —— 不让已经在跑的 provider 升级后悄悄失去写入镜像。
+        # write 档的租约在**这里**就要抢：同一时刻只能有一个持有者，抢不到
+        # ⇒ 这家 provider **加载被拒**（而不是两个都装上、等运行期互相踩）。
+        tier = resolve_provider_tier(provider)
+        acquired_write_lease = False
+        if tier == "write":
+            try:
+                get_tier_registry().acquire_write(name)
+                acquired_write_lease = True
+            except BasicMemoryWriteConflict as exc:
+                logger.warning(
+                    "Rejected memory provider '%s' — %s. Basic-memory write access is "
+                    "exclusive by design: two holders would make host memory and the "
+                    "projection disagree, and nobody could say which one is right.",
+                    name, exc,
+                )
+                return
+
         if not is_builtin and not is_official:
             if self._has_third_party:
                 existing = next(
@@ -528,6 +556,8 @@ class MemoryManager:
                     "memory.mind_enabled.)",
                     name, existing,
                 )
+                if acquired_write_lease:
+                    get_tier_registry().release_write(name)
                 return
             self._has_third_party = True
         else:
@@ -535,7 +565,23 @@ class MemoryManager:
             # 否则 sync_all 会把同一份记忆写两遍。
             if any(p.name == name for p in self._providers):
                 logger.debug("Memory provider '%s' already registered; ignored", name)
+                if acquired_write_lease:
+                    get_tier_registry().release_write(name)
                 return
+
+        # 装配期按档位构造上下文：**超档的接口在构造时就不存在**
+        # （``hasattr(ctx, "write_basic_memory_projection")`` 为假），不是运行期
+        # 才抛 PermissionError。provider 拿到的就是它该拿的那一份。
+        if tier is not None:
+            context = build_basic_memory_context(name, tier)
+            self._basic_memory_contexts[name] = context
+            try:
+                provider.basic_memory_context = context
+            except AttributeError:  # provider 不让挂属性也不影响宿主侧的裁决
+                logger.debug(
+                    "Memory provider '%s' did not accept the basic-memory context "
+                    "attribute; host-side context is still registered", name,
+                )
 
         self._providers.append(provider)
 
@@ -592,6 +638,18 @@ class MemoryManager:
             if p.name == name:
                 return p
         return None
+
+    def basic_memory_context(self, name: str) -> Optional[Any]:
+        """按档位构造的那份基础记忆上下文；没声明档位的 provider 返回 ``None``。
+
+        宽窄在装配期就定了：``read`` 档的上下文里没有写接口，``none`` 档没有读接口，
+        任何档位都没有墓碑接口（``deletions.jsonl`` 归宿主）。
+        """
+        return self._basic_memory_contexts.get(name)
+
+    def basic_memory_tier_of(self, name: str) -> Optional[str]:
+        context = self._basic_memory_contexts.get(name)
+        return getattr(context, "tier", None) if context is not None else None
 
     # -- System prompt -------------------------------------------------------
 

@@ -43,6 +43,13 @@ logger = logging.getLogger(__name__)
 class MemoryProvider(ABC):
     """Abstract base class for memory providers."""
 
+    #: 这个 provider 要宿主基础记忆的哪一档（``none`` / ``read`` / ``write``）。
+    #:
+    #: ``None``（默认）= **没声明**，按老行为处理（不被档位裁剪）。一旦子类或
+    #: ``plugin.yaml`` 显式声明，宿主就按档位在**装配期**只注入相应接口 ——
+    #: 见 :mod:`agent.basic_memory_tier`。``write`` 档同一时刻只能有一个持有者。
+    basic_memory_access: Optional[str] = None
+
     @property
     @abstractmethod
     def name(self) -> str:

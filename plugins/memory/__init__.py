@@ -241,6 +241,37 @@ def discover_memory_providers() -> List[Tuple[str, str, bool]]:
 CORE_PROVIDERS = {"mind": ("plobi.mind.provider", "MindProvider")}
 
 
+def _apply_manifest_basic_memory_access(provider, provider_dir: Path) -> None:
+    """把 ``plugin.yaml`` 里声明的基础记忆档位贴到 provider 实例上。
+
+    优先级：**provider 类自己声明的**（非 ``None``）> 清单声明的 > 都没有（``None``）。
+    类比清单更接近事实，所以类说了就不覆盖。两边都没有 ⇒ 保持 ``None``，
+    走老行为、不受档位裁剪（不让老插件升级后悄悄少掉写入镜像）。
+    """
+    if getattr(provider, "basic_memory_access", None) is not None:
+        return
+    manifest_file = Path(provider_dir) / "plugin.yaml"
+    try:
+        if not manifest_file.exists():
+            return
+        from utils import fast_safe_load
+
+        data = fast_safe_load(manifest_file.read_text(encoding="utf-8")) or {}
+    except Exception as exc:  # 清单读不动不该拦住加载本身
+        logger.debug("Could not read %s for basic_memory_access: %s", manifest_file, exc)
+        return
+    if not isinstance(data, dict) or "basic_memory_access" not in data:
+        return
+    from agent.basic_memory_tier import normalize_tier
+
+    try:
+        provider.basic_memory_access = normalize_tier(data.get("basic_memory_access"))
+    except AttributeError:  # 只读实例也无妨：档位按未声明处理
+        logger.debug(
+            "Memory provider in %s does not accept basic_memory_access", provider_dir
+        )
+
+
 def load_memory_provider(name: str) -> Optional["MemoryProvider"]:
     """Return the memory face for ``name``.
 
@@ -272,6 +303,7 @@ def load_memory_provider(name: str) -> Optional["MemoryProvider"]:
     try:
         provider = _load_provider_from_dir(provider_dir)
         if provider:
+            _apply_manifest_basic_memory_access(provider, provider_dir)
             return provider
         logger.warning("Memory provider '%s' loaded but no provider instance found", name)
         return None

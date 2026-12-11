@@ -50,6 +50,11 @@ from plobi_constants import get_plobi_home
 from utils import env_var_enabled, fast_safe_load
 from plobi_cli.config import cfg_get
 from plobi_cli.middleware import OBSERVER_SCHEMA_VERSION, VALID_MIDDLEWARE
+from agent.basic_memory_tier import (  # noqa: E402  (import order: agent sits below CLI)
+    BASIC_MEMORY_TIERS,
+    is_valid_tier,
+    normalize_tier,
+)
 from plobi_cli.plugin_capabilities import (
     PLUGIN_CAPABILITIES,
     build_plugin_capabilities,
@@ -409,6 +414,21 @@ class PluginManifest:
     # 不再靠"读 __init__.py 前 8K 找 MemoryProvider 字样"猜——猜的那条路留着做兜底，
     # 但自己说了算的插件应当说出来（`_parse_manifest` 里按它归到 kind="memory"）。
     provides_memory_provider: bool = False
+    # **基础记忆能力档位**（`basic_memory_access: none|read|write`，默认 `none`）。
+    # 与 `kind` / `data_root` 平级：说的是"这家记忆 provider 要宿主那份基础记忆
+    # （GLOBAL.md / USER.md / agents/<slug>/MEMORY.md + deletions.jsonl）的哪一档"。
+    #   * `none`  —— 不给。装配期什么基础记忆接口都不注入；
+    #   * `read`  —— 只读。注入快照接口，能看不能写；
+    #   * `write` —— 接管写入（宿主基础记忆降为投影）。同一时刻只能有一个持有者，
+    #                第二个声明者**加载被拒**；删除一律回宿主裁决，
+    #                `deletions.jsonl` 的墓碑权威**永远**是宿主。
+    # 机制实现：`agent/basic_memory_tier.py`（装配期裁剪 + 互斥 + 升降档对账）。
+    # 写错值 ⇒ 当 `none`（fail closed），日志说清是哪个值。
+    basic_memory_access: str = "none"
+    # 上面那项**到底在清单里写没写**。没写 = 老插件，按老行为处理（不做档位裁剪）；
+    # 写了（哪怕是 `none`）= 显式声明，宿主严格按档位注入。这条区分是为了不让
+    # 已经在跑的 provider 升级后悄悄失去写入镜像。
+    basic_memory_access_declared: bool = False
     # Registry key — path-derived, used by ``plugins.enabled``/``disabled``
     # lookups and by ``plobi plugins list``. For a flat plugin at
     # ``plugins/disk-cleanup/`` the key is ``disk-cleanup``; for a nested
@@ -1870,6 +1890,27 @@ class PluginManager:
                         raw_data_root,
                     )
 
+            # **基础记忆能力档位**（`basic_memory_access: none|read|write`）：
+            # 与 `kind` / `data_root` 平级的声明字段。这里只负责"读出来、记住它
+            # 到底写没写"；真正的装配期裁剪、write 档互斥、升降档对账在
+            # `agent/basic_memory_tier.py`。写错值 ⇒ 当 `none`（fail closed，
+            # 绝不猜成 write）。
+            declared_basic_memory_access = "none"
+            declared_basic_memory_access_seen = False
+            raw_basic_memory_access = data.get("basic_memory_access")
+            if raw_basic_memory_access is not None:
+                declared_basic_memory_access_seen = True
+                if is_valid_tier(raw_basic_memory_access):
+                    declared_basic_memory_access = normalize_tier(raw_basic_memory_access)
+                else:
+                    logger.warning(
+                        "Plugin %s: basic_memory_access %r is not one of %s — "
+                        "treated as 'none'",
+                        key,
+                        raw_basic_memory_access,
+                        "/".join(BASIC_MEMORY_TIERS),
+                    )
+
             # Auto-coerce memory providers to kind="memory" so they're routed
             # to plugins/memory discovery for module loading instead of being
             # imported by the general PluginManager (which has no
@@ -1932,6 +1973,20 @@ class PluginManager:
                                 )
                         except Exception:
                             pass
+
+            # 档位只在"确实是记忆 provider"时有意义。声明了 read/write 却完全
+            # 不像 provider ⇒ 如实告警（不静默吞掉，也不擅自替它改 kind）。
+            if (
+                declared_basic_memory_access != "none"
+                and kind not in ("memory", "exclusive")
+            ):
+                logger.warning(
+                    "Plugin %s: declares basic_memory_access=%s but is not a memory "
+                    "provider (kind=%s) — the tier will have no effect",
+                    key,
+                    declared_basic_memory_access,
+                    kind,
+                )
 
             logger.debug(
                 "Parsed manifest: key=%s name=%s kind=%s source=%s path=%s",
@@ -2059,6 +2114,8 @@ class PluginManager:
                 kind=kind,
                 data_root=declared_data_root,
                 provides_memory_provider=declared_memory_provider,
+                basic_memory_access=declared_basic_memory_access,
+                basic_memory_access_declared=declared_basic_memory_access_seen,
                 display_name=str(data.get("display_name") or ""),
                 key=key,
             )
@@ -2481,6 +2538,12 @@ class PluginManager:
                     # 宿主只如实转述清单里的声明，不推断、不改写（空字符串＝没声明）。
                     "data_root": loaded.manifest.data_root,
                     "provides_memory_provider": loaded.manifest.provides_memory_provider,
+                    # 基础记忆档位：none / read / write。宿主据此在**装配期**裁剪
+                    # provider 上下文，并做 write 档互斥；前端只用来如实展示。
+                    "basic_memory_access": loaded.manifest.basic_memory_access,
+                    "basic_memory_access_declared": (
+                        loaded.manifest.basic_memory_access_declared
+                    ),
                     "display_name": loaded.manifest.display_name,
                     "source": loaded.manifest.source,
                     "enabled": loaded.enabled,
