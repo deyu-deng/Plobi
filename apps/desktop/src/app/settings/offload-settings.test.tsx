@@ -10,11 +10,12 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 
+import { TRANSLATIONS } from '@/i18n/catalog'
+import { DEFAULT_LOCALE } from '@/i18n/languages'
+
 import { OffloadSettings } from './offload-settings'
 import type * as OffloadApi from './offload/api'
 import type { OffloadPayload } from './offload/api'
-import { TRANSLATIONS } from '@/i18n/catalog'
-import { DEFAULT_LOCALE } from '@/i18n/languages'
 
 // Radix 的下拉要 pointer-capture / scrollIntoView / ResizeObserver，jsdom 一个都没有；
 // 补上这几样，下拉才开得了（与 approval.test.tsx 同一套办法）。

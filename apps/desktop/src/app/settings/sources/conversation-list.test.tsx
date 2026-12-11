@@ -126,8 +126,18 @@ describe('the conversation panel', () => {
 
     expect(rows.indexOf('工程组')).toBeLessThan(rows.indexOf('老群'))
     // 分钟级绝对时间：167 行里"3 小时前"要心算，而名单要问的就是"哪一扇还活着"。
-    expect(screen.getByTestId('conversation-time-room-1').textContent).toMatch(/^10-26 15:48$/)
-    expect(screen.getByTestId('conversation-time-room-2').textContent).toMatch(/^2020-03-04$/)
+    // 期望值按本地时区现算：`clockLabel` 用的是 getHours()/getDate()，同一串 ISO
+    // 在 CI 的 UTC runner 与开发机的 UTC+8 上差 8 小时，写死 "10-26 15:48"
+    // 等于把开发机的时区焊进断言。
+    const pad = (n: number) => String(n).padStart(2, '0')
+    const roomClock = new Date(ROOM.last_at)
+    const oldDate = new Date(OLD.last_at)
+    expect(screen.getByTestId('conversation-time-room-1').textContent).toBe(
+      `${pad(roomClock.getMonth() + 1)}-${pad(roomClock.getDate())} ${pad(roomClock.getHours())}:${pad(roomClock.getMinutes())}`,
+    )
+    expect(screen.getByTestId('conversation-time-room-2').textContent).toBe(
+      `${oldDate.getFullYear()}-${pad(oldDate.getMonth() + 1)}-${pad(oldDate.getDate())}`,
+    )
   })
 
   it('draws no time at all when the source did not report one', async () => {

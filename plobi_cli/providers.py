@@ -409,6 +409,9 @@ _LABEL_OVERRIDES: Dict[str, str] = {
     "local": "Local endpoint",
     "bedrock": "AWS Bedrock",
     "ollama-cloud": "Ollama Cloud",
+    #: 12-10：models.dev 把这家改名叫 `SpaceXSI` 了，选择器里就真给用户看这个
+    #: 名字。品牌名要钉住——上游目录是社区维护的，改一次名不该改一次产品文案。
+    "xai": "xAI",
     "xai-oauth": "xAI Grok OAuth (SuperGrok / Premium+)",
 }
 

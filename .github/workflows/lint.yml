@@ -25,6 +25,12 @@ on:
 permissions:
   contents: read
 
+# 与 ui-tests.yml 同一个理由：连续推送时只留最新那一轮的闸，旧的直接取消。
+# 理由写在 ui-tests.yml 的 concurrency 注释里（一次重排不再换来一串失败邮件）。
+concurrency:
+  group: lint-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   ruff-plw1514:
     name: ruff check PLW1514 (UTF-8 explicit open)

@@ -23,6 +23,14 @@ on:
 permissions:
   contents: read
 
+# 连推时旧轮次必须让位。没有这一段时，00:0x 那串连续推送的每一笔都会把整套
+# vitest 从头跑完（两平台各 3.5 分钟），哪怕它比的是已经被覆盖掉的那个 HEAD；
+# 每一笔跑完都发一次失败邮件，于是一次重排就换来五六封信。test-suite.yml 一直
+# 有这一段，本文件与 lint.yml 漏了 —— 同一棵树上两套行为，漏的那套才是噪音源。
+concurrency:
+  group: ui-tests-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   vitest:
     name: Frontend vitest (${{ matrix.os }})

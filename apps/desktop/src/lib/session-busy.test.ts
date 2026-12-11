@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 
-import { isSessionBusy } from './session-busy'
 import { $busy } from '@/store/session'
+
+import { isSessionBusy } from './session-busy'
 
 function ref(value: boolean) {
   return { current: value }

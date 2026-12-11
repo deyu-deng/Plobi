@@ -58,6 +58,12 @@ class Account:
     state: AccountState = AccountState.ACTIVE
     cooldown_until: float = 0.0
     fail_count: int = 0
+    # The last thing the upstream said when it stopped serving this seat ("429 rate
+    # limited [upstream body: ...]"). Kept so a later "no account available" can tell
+    # the user *why* instead of guessing "the lease probably expired" — measured
+    # 2026-12-10: the seat was cooling from a free-tier 429 while the card claimed the
+    # login lease was stale, which sends the user to re-login over a spent allowance.
+    refusal: str = ""
     # passive quota view, refreshed from upstream rate-limit headers (Sub2API style)
     quota: dict = field(default_factory=dict)
     lock: asyncio.Lock = field(default_factory=asyncio.Lock, repr=False)
@@ -68,6 +74,7 @@ class Account:
         if self.state == AccountState.COOLDOWN and time.time() >= self.cooldown_until:
             self.state = AccountState.ACTIVE
             self.fail_count = 0
+            self.refusal = ""
             return True
         return False
 
@@ -81,11 +88,17 @@ class Account:
         """
         return False
 
-    def trip(self, seconds: float):
-        """Circuit-break this account for `seconds` (exponential caller-side)."""
+    def trip(self, seconds: float, refusal: str = ""):
+        """Circuit-break this account for `seconds` (exponential caller-side).
+
+        ``refusal`` is what the upstream answered, kept verbatim so the error card can
+        explain the refusal later instead of inventing a cause.
+        """
         self.state = AccountState.COOLDOWN
         self.cooldown_until = time.time() + seconds
         self.fail_count += 1
+        if refusal:
+            self.refusal = refusal
 
 
 class UpstreamError(Exception):

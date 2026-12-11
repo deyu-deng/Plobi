@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
+import type { PluginHubRow } from '@/plobi'
+
 import {
   collectionBucketsOf,
   groupPlugins,
@@ -7,7 +9,6 @@ import {
   localizedLabel,
   PLUGIN_GROUPS
 } from './plugins-list-model'
-import type { PluginHubRow } from '@/plobi'
 
 /**
  * 插件集（`collection`）的门。
