@@ -66,6 +66,27 @@ CATEGORY_LABELS: dict[str, str] = {
 # Cap on what any single read may contribute to a prompt.
 MAX_EXCERPT_CHARS = 4000
 
+# Persona paths already reported as missing. The slice is re-read on every
+# turn, but a missing persona is a stable state (the condensed copy in the L0
+# ``USER.md`` still ships), so only the first miss per path is worth a warning.
+_PERSONA_MISSES_WARNED: set[str] = set()
+
+
+def _note_persona_missing(path: Path) -> None:
+    """Warn the first time a persona pointer misses, then drop to debug.
+
+    The first miss has to stay loud: this pointer once named a file the real
+    surface never had, so the slice was silently empty in production while the
+    test fixture (which created the phantom path) stayed green. Repeating that
+    warning every turn is the other failure — it buries agent.log.
+    """
+    key = str(path)
+    if key in _PERSONA_MISSES_WARNED:
+        logger.debug("Mind persona slice missing: %s", path)
+        return
+    _PERSONA_MISSES_WARNED.add(key)
+    logger.warning("Mind persona slice missing: %s", path)
+
 
 @dataclass
 class ProjectBrief:
@@ -148,10 +169,7 @@ class MindReader:
             return ""
         path = real_target(PERSONA_RELATIVE, root)
         if not path.is_file():
-            # Loud on purpose: this pointer used to name a file the real surface never
-            # had, while the test fixture created that phantom path — so the slice was
-            # silently empty in production and green in tests.
-            logger.warning("Mind persona slice missing: %s", path)
+            _note_persona_missing(path)
             return ""
         return _read_excerpt(path)
 
