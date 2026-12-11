@@ -26,6 +26,21 @@ def fake_home(tmp_path, monkeypatch):
     return home
 
 
+@pytest.fixture(autouse=True)
+def _restore_plugin_singletons():
+    """本文件的用例会建自己的 PluginManager；跑完把全局单例与磁盘指纹还原，
+    免得后面的用例（`test_plugins.py` 那几个惰性发现）拿到本文件留下的管理器。"""
+    import plobi_cli.plugins as plugin_mod
+
+    saved_manager = plugin_mod._plugin_manager
+    saved_fp = plugin_mod._PLUGIN_DISK_FINGERPRINT
+    try:
+        yield
+    finally:
+        plugin_mod._plugin_manager = saved_manager
+        plugin_mod._PLUGIN_DISK_FINGERPRINT = saved_fp
+
+
 def _write_plugins_cfg(home, *, enabled=None, disabled=None) -> None:
     import yaml
 

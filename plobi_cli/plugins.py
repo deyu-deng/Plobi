@@ -3489,6 +3489,14 @@ def get_plugin_slot_contributions() -> List[Dict[str, Any]]:
 
     The screen merges these into its own slot table; a plugin that fills a
     slot nobody declared is ignored (the host only mounts what it declared).
+
+    **记忆类插件也算数**（``kind == "memory"``，形如 ``memory/<provider>``）：
+    它们和别的插件走同一条路——``plugin.yaml`` 里声明 ``slots:`` 就供得出东西，
+    ``plugins.disabled`` 关掉之后这一行 ``enabled`` 变 False，这里就不再看它
+    （关掉的那一格真的不在）。两处口径要记清：角标 ``badge`` 写的是**宿主铸过的
+    id**（``pending-inbox`` / ``mind-pending``，数由宿主给，插件只说"这一格的数
+    从哪一摊来"）；设置段靠 ``attachTo: <目标段>`` ＋ ``group: <组名>`` 折进既有
+    那一段，**不自己占一屏**。
     """
     manager = get_plugin_manager()
     contributions: List[Dict[str, Any]] = []
