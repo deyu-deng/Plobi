@@ -132,16 +132,18 @@ if _loaded_env_paths:
 else:
     logger.info("No .env file found. Using system environment variables.")
 
-# 脑在第一次启动时还不存在（装机版装完即用就是这一种：家有、脑没有），这里补建最小结构
-# 再往下走。不建的话 ``resolve_root`` 答 ``None``，笔记页与日记页会一起报
-# 「MIND_ROOT 未设置或无 Mind surface」。放在 .env 加载之后，因为 ``MIND_ROOT`` 可能就写在
-# 那份 .env 里；延迟 import 是因为要等环境变量落定，模块顶部那个时点还太早。
-from plobi.mind.paths import ensure_root as _ensure_mind_root
-
-try:
-    _ensure_mind_root()
-except Exception as _mind_init_exc:  # 建脑失败不该挡住整个后端起来
-    logger.warning("[mind] initialisation skipped: %s", _mind_init_exc)
+# 数据根归插件自己：**宿主不再替任何插件建目录**（P2 起）。
+#
+# 从前这里是 ``plobi.mind.paths.ensure_root()`` —— 宿主在第一次启动时替「脑」把最小结构
+# 补出来（装机版装完即用就靠这一手）。插件化之后那条路不再成立：
+#   * **数据放哪**由插件自己的 ``plugin.yaml`` 说（``data_root:`` 字段，宿主只读不猜）；
+#   * **目录长什么样**由插件自己的 ``initialize()`` 补（Poyi 那边是
+#     ``paths.ensure_data_root()``，幂等、只补缺、不覆盖）；
+#   * 宿主既不知道某个插件的目录结构，也不该替它猜 —— 猜错就是往用户目录里凭空写字，
+#     而不声明数据面的插件根本不该被宿主塞进一个目录。
+#
+# 于是这里只剩一句话：想要数据面的插件，自己去声明、自己去建。宿主管的只有一件事 ——
+# 它不替任何人建，也不替任何人删。
 
 
 # Import our tool system

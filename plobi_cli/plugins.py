@@ -398,12 +398,27 @@ class PluginManifest:
     #              in ~/.plobi/plugins/ still gated by ``plugins.enabled``
     #              (untrusted code).
     kind: str = "standalone"
+    # **数据根声明**（通用字段，`data_root: /abs/path`）：插件自己的数据放哪儿。
+    # 从前这件事由宿主**替**插件猜（`plobi/mind/paths.py` 里那套硬编码解析）——
+    # 插件被搬出宿主仓之后没有"相对宿主哪一层"可言，所以改由插件自己说，宿主只读。
+    # 语义三条：① 必须是**绝对路径**（`~` 会展开；相对路径 ⇒ 视为没声明并说清）；
+    # ② 只是**声明**，宿主**不替插件建目录**（谁的数据谁的结构，插件自己在
+    # initialize 里补）；③ 空 ⇒ 这个插件没这份数据面，宿主管不着。
+    data_root: str = ""
+    # 这个插件**是一家记忆 provider**（`provides_memory_provider: true`）。必显声明，
+    # 不再靠"读 __init__.py 前 8K 找 MemoryProvider 字样"猜——猜的那条路留着做兜底，
+    # 但自己说了算的插件应当说出来（`_parse_manifest` 里按它归到 kind="memory"）。
+    provides_memory_provider: bool = False
     # Registry key — path-derived, used by ``plugins.enabled``/``disabled``
     # lookups and by ``plobi plugins list``. For a flat plugin at
     # ``plugins/disk-cleanup/`` the key is ``disk-cleanup``; for a nested
     # category plugin at ``plugins/image_gen/openai/`` the key is
     # ``image_gen/openai``. When empty, falls back to ``name``.
     key: str = ""
+    # 面向人看的名字（`display_name: Poyi / 珀忆`）。老插件写的是 i18n key
+    # （`pluginNames.plobi-mind`），新插件可以直接写人话；两种都原样收下，由前端
+    # 决定要不要翻译 —— 宿主这里不做二次解释，也不拿它当 id。
+    display_name: str = ""
 
 
 @dataclass
@@ -1829,16 +1844,58 @@ class PluginManager:
                 )
                 kind = "standalone"
 
+            # **数据根声明**：通用字段，任何插件都能写。宿主只读不猜、更不代建 ——
+            # 从前宿主替插件解析"数据放哪"（`plobi/mind/paths.py` 那套），插件搬出去以后
+            # 那套解析没有意义，所以改成"谁的数据谁声明"。相对路径 ⇒ 视为没声明并说清
+            # （相对谁全凭 cwd，宁可当没写也不猜）。
+            declared_data_root = ""
+            raw_data_root = data.get("data_root")
+            if raw_data_root is not None:
+                if isinstance(raw_data_root, str) and raw_data_root.strip():
+                    candidate = Path(os.path.expandvars(raw_data_root.strip())).expanduser()
+                    if candidate.is_absolute():
+                        declared_data_root = str(candidate)
+                    else:
+                        logger.warning(
+                            "Plugin %s: data_root %r is not an absolute path — "
+                            "treated as undeclared",
+                            key,
+                            raw_data_root,
+                        )
+                else:
+                    logger.warning(
+                        "Plugin %s: data_root must be a non-empty string, got %r — "
+                        "treated as undeclared",
+                        key,
+                        raw_data_root,
+                    )
+
             # Auto-coerce memory providers to kind="memory" so they're routed
             # to plugins/memory discovery for module loading instead of being
             # imported by the general PluginManager (which has no
             # register_memory_provider on PluginContext). Mirrors the
             # heuristic in plugins/memory/__init__.py:_is_memory_provider_dir.
             #
-            # Two ways in: the bundled category (key prefix ``memory/``, whose
-            # dirs always are providers) and a user-installed single dir that
-            # looks like one.
-            if kind == "standalone" and "kind" not in data:
+            # Three ways in, in order of authority:
+            #   (a) the manifest **says so** (``provides_memory_provider: true``) —
+            #       the plugin knows what it is; no guessing;
+            #   (b) the bundled category (key prefix ``memory/``, whose dirs
+            #       always are providers);
+            #   (c) a user-installed single dir that *looks* like one (source
+            #       sniffing — kept as fallback for manifests written before the
+            #       explicit field existed).
+            declared_memory_provider = data.get("provides_memory_provider") is True
+            if (
+                kind == "standalone"
+                and "kind" not in data
+                and declared_memory_provider
+            ):
+                kind = "memory"
+                logger.debug(
+                    "Plugin %s: declares provides_memory_provider — kind='memory'",
+                    key,
+                )
+            elif kind == "standalone" and "kind" not in data:
                 if prefix and prefix.split("/")[-1] == "memory":
                     kind = "memory"
                     logger.debug(
@@ -2000,6 +2057,9 @@ class PluginManager:
                 source=source,
                 path=str(plugin_dir),
                 kind=kind,
+                data_root=declared_data_root,
+                provides_memory_provider=declared_memory_provider,
+                display_name=str(data.get("display_name") or ""),
                 key=key,
             )
         except Exception as exc:
