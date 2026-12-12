@@ -1051,6 +1051,10 @@ let poolIdleReaper = null
 // window so the user can read the error / quit.
 const RENDERER_RELOAD_WINDOW_MS = 60_000
 const RENDERER_RELOAD_MAX = 3
+// Grace window for a hung (not dead) renderer. Chromium fires 'unresponsive'
+// after ~30s without a main-thread ack, but a large state rehydrate can still
+// finish on its own; only a renderer still hung after this long gets reloaded.
+const UNRESPONSIVE_RELOAD_GRACE_MS = 15_000
 let rendererReloadTimes = []
 // Latched bootstrap failure: when the first-launch install fails, we hold
 // onto the error so subsequent startPlobi() calls (e.g. the renderer's
@@ -9038,37 +9042,92 @@ function createWindow({ hidden = false }: { hidden?: boolean } = {}) {
 
   wireCommonWindowHandlers(mainWindow)
 
+  // Reload the renderer at most RENDERER_RELOAD_MAX times per rolling window,
+  // shared by the crash path and the hang path. A deterministically broken
+  // page (bad bundle, wedged state) must not turn into a reload loop.
+  const reloadRendererGuarded = why => {
+    const now = Date.now()
+
+    rendererReloadTimes = rendererReloadTimes.filter(t => now - t < RENDERER_RELOAD_WINDOW_MS)
+
+    if (rendererReloadTimes.length >= RENDERER_RELOAD_MAX) {
+      rememberLog(
+        `[renderer] suppressing reload: ${rendererReloadTimes.length} reloads within ${RENDERER_RELOAD_WINDOW_MS}ms (likely a crash loop) — ${why}`
+      )
+
+      return
+    }
+
+    rendererReloadTimes.push(now)
+
+    setImmediate(() => {
+      if (!mainWindow || mainWindow.isDestroyed()) {
+        return
+      }
+
+      try {
+        mainWindow.webContents.reload()
+      } catch (err) {
+        rememberLog(`[renderer] reload after ${why} failed: ${err?.message || err}`)
+      }
+    })
+  }
+
   mainWindow.webContents.on('render-process-gone', (_event, details) => {
     rememberLog(`[renderer] render-process-gone reason=${details?.reason} exitCode=${details?.exitCode}`)
 
     if (details?.reason === 'crashed' || details?.reason === 'oom') {
-      const now = Date.now()
-      rendererReloadTimes = rendererReloadTimes.filter(t => now - t < RENDERER_RELOAD_WINDOW_MS)
-
-      if (rendererReloadTimes.length >= RENDERER_RELOAD_MAX) {
-        rememberLog(
-          `[renderer] suppressing reload: ${rendererReloadTimes.length} crashes within ${RENDERER_RELOAD_WINDOW_MS}ms (likely a crash loop)`
-        )
-
-        return
-      }
-
-      rendererReloadTimes.push(now)
-      setImmediate(() => {
-        if (!mainWindow || mainWindow.isDestroyed()) {
-          return
-        }
-
-        try {
-          mainWindow.webContents.reload()
-        } catch (err) {
-          rememberLog(`[renderer] reload after crash failed: ${err?.message || err}`)
-        }
-      })
+      reloadRendererGuarded('crash')
     }
   })
 
-  mainWindow.webContents.on('unresponsive', () => rememberLog('[renderer] webContents became unresponsive'))
+  // ── A hung renderer is a frozen window, and it must heal itself too ──────
+  // The crash handler above only fires when the *process* dies. A renderer
+  // whose main thread is wedged keeps its process alive, so nothing reloads
+  // it and the window just sits there: spinner frozen, composer dead, no
+  // error anywhere — only a log line nobody reads.
+  //
+  // Measured 2026-12-12: after a sleep/wake (02:14 suspend → 08:38 resume)
+  // 'unresponsive' fired four times between 09:11 and 09:51, each logged and
+  // dropped; the user had to kill the app by hand. So: give the page the
+  // grace window to come back, then reload it through the same limiter the
+  // crash path uses.
+  let unresponsiveReloadTimer = null
+
+  const cancelUnresponsiveReload = () => {
+    if (unresponsiveReloadTimer) {
+      clearTimeout(unresponsiveReloadTimer)
+      unresponsiveReloadTimer = null
+    }
+  }
+
+  mainWindow.webContents.on('unresponsive', () => {
+    rememberLog('[renderer] webContents became unresponsive')
+
+    cancelUnresponsiveReload()
+
+    unresponsiveReloadTimer = setTimeout(() => {
+      unresponsiveReloadTimer = null
+
+      if (!mainWindow || mainWindow.isDestroyed()) {
+        return
+      }
+
+      rememberLog(`[renderer] still unresponsive after ${UNRESPONSIVE_RELOAD_GRACE_MS}ms — reloading`)
+
+      reloadRendererGuarded('hang')
+    }, UNRESPONSIVE_RELOAD_GRACE_MS)
+  })
+
+  mainWindow.webContents.on('responsive', () => {
+    rememberLog('[renderer] webContents responsive again')
+
+    cancelUnresponsiveReload()
+  })
+
+  mainWindow.on('closed', () => {
+    cancelUnresponsiveReload()
+  })
 
   // ── A white window is a dead renderer, and it must heal itself ──────────
   // In dev, a half-saved module (an editor writes a file in two steps) makes
