@@ -43,7 +43,7 @@ import sys
 import threading
 import types
 from dataclasses import dataclass, field
-from pathlib import Path
+from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any, Callable, Dict, List, Optional, Set, Tuple, Union
 
 from plobi_constants import get_plobi_home
@@ -370,6 +370,13 @@ class PluginManifest:
     # **版本钉**（规格 §2.5）：这个包要哪个版本的宿主（`engines.plobi`）。
     # 空 ⇒ 不钉（浅档插件照旧能装能跑）；写坏了 ⇒ **那个插件装不上**（fail closed）。
     engines: Dict[str, Any] = field(default_factory=dict)
+    # **自带测试在哪**（相对插件目录的路径，可指文件或目录）。
+    # 声明它 ⇒ 测试/CI 才知道「关掉这个插件，它的测试就该从测试集里一起消失」；
+    # 不声明 ⇒ 这个插件的测试留在根 `tests/` 里，跟 `plugins.enabled` 脱钩（今天
+    # 2400+ 个测试全压在这条路上）。这项**只服务测试基建**，因此写坏了**不影响
+    # 装载**——测不出来是测试侧的事，不该让功能下线。这与 `permissions` 的
+    # fail-closed 刻意相反：能力声明错了要拒绝加载，测试声明错了只告警并丢弃。
+    tests: List[str] = field(default_factory=list)
     source: str = ""        # "user", "project", or "entrypoint"
     path: Optional[str] = None
     # Plugin kind — see plugins.py module docstring for semantics.
@@ -1938,6 +1945,41 @@ class PluginManager:
                         reason,
                     )
                     return None
+            # **自带测试声明**（`tests:`）：相对插件目录的路径，交出去给 pytest 跑。
+            # 因此只收**留在插件目录内**的路径——绝对路径与带 `..` 的跳转一律丢弃，
+            # 否则一张清单就能让测试跑在任何位置。同一路径去重。
+            # 注意：这里**不** fail closed（见 `PluginManifest.tests` 注释）。
+            raw_tests = data.get("tests")
+            declared_tests: List[str] = []
+            if raw_tests is not None:
+                entries = raw_tests if isinstance(raw_tests, list) else [raw_tests]
+                for index, entry in enumerate(entries):
+                    rel = str(entry or "").strip().replace("\\", "/")
+                    if not rel:
+                        continue
+                    # 绝对路径判定要**两种语义都查**：清单可能是在别的平台写的，
+                    # 而 Windows 上 ``Path("/etc/passwd").is_absolute() is False``
+                    # （没有盘符 ⇒ 被当成「当前盘下的相对路径」）。只信本平台那个
+                    # 类，一张 POSIX 写法的清单就能把测试指到插件目录外面去。
+                    posix_rel = PurePosixPath(rel)
+                    if posix_rel.is_absolute() or PureWindowsPath(rel).is_absolute():
+                        logger.warning(
+                            "Plugin %s: tests[%d] %r is an absolute path — ignored",
+                            key,
+                            index,
+                            rel,
+                        )
+                        continue
+                    if ".." in posix_rel.parts:
+                        logger.warning(
+                            "Plugin %s: tests[%d] %r escapes the plugin directory — ignored",
+                            key,
+                            index,
+                            rel,
+                        )
+                        continue
+                    if rel not in declared_tests:
+                        declared_tests.append(rel)
             return PluginManifest(
                 name=name,
                 version=str(data.get("version", "")),
@@ -1955,6 +1997,7 @@ class PluginManager:
                 optional_permissions=optional_permissions,
                 limits=declared_limits,
                 engines=declared_engines,
+                tests=declared_tests,
                 source=source,
                 path=str(plugin_dir),
                 kind=kind,
@@ -2385,6 +2428,66 @@ class PluginManager:
                 }
             )
         return result
+
+    # -----------------------------------------------------------------------
+    # 自带测试（`plugin.yaml` 的 `tests:`）
+    # -----------------------------------------------------------------------
+
+    def declared_test_targets(
+        self, *, enabled_only: bool = True
+    ) -> List[Dict[str, Any]]:
+        """把清单里声明的自带测试解析成绝对路径，交给测试运行器。
+
+        每一项形如::
+
+            {"key", "name", "enabled", "root", "targets": [...], "missing": [...]}
+
+        ``targets`` 是**真的存在**的目标（文件或目录），``missing`` 是**声明了
+        却找不到、或解析后跑到插件目录外面**的那些。两者必须分开返回：把
+        ``missing`` 当空处理，就等于「插件说测过了、实际一个都没跑」的假绿。
+        调用方应当把非空 ``missing`` 当失败报出来。
+
+        ``enabled_only`` 默认 True —— 关掉的插件，它的测试也没必要跑。
+        """
+        out: List[Dict[str, Any]] = []
+        for key, loaded in sorted(self._plugins.items()):
+            manifest = loaded.manifest
+            if not manifest.tests:
+                continue
+            if enabled_only and not loaded.enabled:
+                continue
+
+            targets: List[str] = []
+            missing: List[str] = []
+            root = Path(manifest.path).resolve() if manifest.path else None
+            for rel in manifest.tests:
+                if root is None:
+                    missing.append(rel)
+                    continue
+                target = (root / rel).resolve()
+                # 解析期已挡掉 `..` 与绝对路径；这里再核一次，防的是符号链接
+                # 把目标牵到插件目录外面（清单本身是可信的，文件系统不是）。
+                try:
+                    target.relative_to(root)
+                except ValueError:
+                    missing.append(rel)
+                    continue
+                if target.exists():
+                    targets.append(str(target))
+                else:
+                    missing.append(rel)
+
+            out.append(
+                {
+                    "key": manifest.key or key,
+                    "name": manifest.name,
+                    "enabled": loaded.enabled,
+                    "root": str(root) if root else "",
+                    "targets": targets,
+                    "missing": missing,
+                }
+            )
+        return out
 
     # -----------------------------------------------------------------------
     # Plugin skill lookups
