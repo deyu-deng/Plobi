@@ -698,15 +698,39 @@ async def host_header_middleware(request: Request, call_next):
     return await call_next(request)
 
 
+# Official bundled plugin API prefixes mounted at app import time.
+# Ordered longest-prefix-first so more specific paths (e.g. /api/memory/pending)
+# resolve to their owning plugin before broader prefixes (/api/memory).
+_OFFICIAL_PLUGIN_API_PREFIXES: tuple[tuple[str, str], ...] = (
+    (f"{HANDSET_API_PREFIX}/agenda", "plobi-agenda"),
+    ("/api/memory/pending", "plobi-pending"),
+    ("/api/surface/agents", "plobi-dossier"),
+    ("/api/surface/notes", "plobi-knowledge"),
+    ("/api/surface/diary", "plobi-diary"),
+    ("/api/agenda", "plobi-agenda"),
+    ("/api/memory", "plobi-mind"),
+)
+
+
+def _match_official_plugin_api(path: str) -> str | None:
+    """Return the bundled plugin name owning ``path``, or ``None`` if host-owned."""
+    for prefix, plugin_name in _OFFICIAL_PLUGIN_API_PREFIXES:
+        if path == prefix or path.startswith(prefix + "/"):
+            return plugin_name
+    return None
+
+
 @app.middleware("http")
 async def _plugin_api_runtime_gate(request: Request, call_next):
     """Block requests to disabled plugin API routes at request time.
 
-    :func:`_mount_plugin_api_routes` gates at import time, but if a plugin
-    is disabled *after* the dashboard is already running, its FastAPI router
-    remains mounted until restart.  This middleware enforces the enabled/
-    disabled policy on every request to ``/api/plugins/{name}/...`` so that
-    runtime config changes take effect immediately.
+    :func:`_mount_plugin_api_routes` gates at import time, and official bundled
+    feature routers are mounted at startup, so if a plugin is disabled *after*
+    the dashboard is already running its FastAPI router remains mounted until
+    restart. This middleware enforces the enabled/disabled policy on every
+    request to ``/api/plugins/{name}/...`` and to official bundled plugin API
+    prefixes (:data:`_OFFICIAL_PLUGIN_API_PREFIXES`) so runtime toggles take
+    effect immediately.
 
     Registered BEFORE the auth middlewares (so it executes AFTER them): a
     request that hasn't cleared auth must get auth's 401 first, never this
@@ -715,7 +739,10 @@ async def _plugin_api_runtime_gate(request: Request, call_next):
     the enabled/disabled check for a request that auth already let through.
     """
     path = request.url.path
-    if path.startswith("/api/plugins/"):
+    is_plugin_namespace = path.startswith("/api/plugins/")
+    official_plugin = None if is_plugin_namespace else _match_official_plugin_api(path)
+
+    if is_plugin_namespace or official_plugin is not None:
         # Only gate authenticated requests. Unauthenticated ones fall
         # through so auth_middleware / the OAuth gate return 401 first and
         # this route can't be used as a plugin-name oracle.
@@ -726,42 +753,54 @@ async def _plugin_api_runtime_gate(request: Request, call_next):
             or _has_valid_query_token(request, path)
         )
         if _authed:
-            # Extract plugin name from /api/plugins/<name>/...
-            parts = path.split("/")
-            # parts: ['', 'api', 'plugins', '<name>', ...]
-            if len(parts) >= 4:
-                plugin_name = parts[3]
-                if plugin_name:
-                    try:
-                        from plobi_cli.plugins_cmd import (
-                            _get_enabled_set,
-                            _get_disabled_set,
-                        )
-                        enabled_set = _get_enabled_set()
-                        disabled_set = _get_disabled_set()
-                    except Exception:
-                        enabled_set = set()
-                        disabled_set = set()
-                    # Determine plugin source.  Check the cached plugin list;
-                    # if not found, assume user plugin (safe default — blocks).
-                    plugins = _get_dashboard_plugins()
-                    plugin = next(
-                        (p for p in plugins if p.get("name") == plugin_name),
-                        None,
+            if official_plugin is not None:
+                try:
+                    from plobi_cli.plugins_cmd import _get_disabled_set
+                    disabled_set = _get_disabled_set()
+                except Exception:
+                    disabled_set = set()
+                if official_plugin in disabled_set:
+                    return JSONResponse(
+                        status_code=404,
+                        content={"detail": "Plugin not found"},
                     )
-                    source = plugin.get("source") if plugin else "user"
-                    if source == "user":
-                        if plugin_name in disabled_set or plugin_name not in enabled_set:
-                            return JSONResponse(
-                                status_code=404,
-                                content={"detail": "Plugin not found"},
+            else:
+                # Extract plugin name from /api/plugins/<name>/...
+                parts = path.split("/")
+                # parts: ['', 'api', 'plugins', '<name>', ...]
+                if len(parts) >= 4:
+                    plugin_name = parts[3]
+                    if plugin_name:
+                        try:
+                            from plobi_cli.plugins_cmd import (
+                                _get_enabled_set,
+                                _get_disabled_set,
                             )
-                    elif source == "bundled":
-                        if plugin_name in disabled_set:
-                            return JSONResponse(
-                                status_code=404,
-                                content={"detail": "Plugin not found"},
-                            )
+                            enabled_set = _get_enabled_set()
+                            disabled_set = _get_disabled_set()
+                        except Exception:
+                            enabled_set = set()
+                            disabled_set = set()
+                        # Determine plugin source.  Check the cached plugin list;
+                        # if not found, assume user plugin (safe default — blocks).
+                        plugins = _get_dashboard_plugins()
+                        plugin = next(
+                            (p for p in plugins if p.get("name") == plugin_name),
+                            None,
+                        )
+                        source = plugin.get("source") if plugin else "user"
+                        if source == "user":
+                            if plugin_name in disabled_set or plugin_name not in enabled_set:
+                                return JSONResponse(
+                                    status_code=404,
+                                    content={"detail": "Plugin not found"},
+                                )
+                        elif source == "bundled":
+                            if plugin_name in disabled_set:
+                                return JSONResponse(
+                                    status_code=404,
+                                    content={"detail": "Plugin not found"},
+                                )
     return await call_next(request)
 
 

@@ -34,6 +34,7 @@ so plugin-defined tools appear alongside the built-in tools.
 from __future__ import annotations
 
 import asyncio
+import importlib
 import importlib.metadata
 import importlib.util
 import inspect
@@ -798,288 +799,145 @@ class PluginContext:
             self.manifest.name, engine.name,
         )
 
-    # -- image gen provider registration ------------------------------------
+    # -- unified provider registration ---------------------------------------
+
+    # Data-driven dispatch table for every plugin-contributed provider/source
+    # category. Tuple fields:
+    #   (base_module, base_class, registry_module, register_fn_name,
+    #    label, catch_value_error, check_bool_result, log_display_name)
+    _PROVIDER_REGISTRY_SPECS: Dict[str, Tuple[str, str, str, str, str, bool, bool, bool]] = {
+        "image_gen": (
+            "agent.image_gen_provider", "ImageGenProvider",
+            "agent.image_gen_registry", "register_provider",
+            "image_gen provider", False, False, False,
+        ),
+        "dashboard_auth": (
+            "plobi_cli.dashboard_auth", "DashboardAuthProvider",
+            "plobi_cli.dashboard_auth", "register_provider",
+            "dashboard-auth provider", True, False, True,
+        ),
+        "video_gen": (
+            "agent.video_gen_provider", "VideoGenProvider",
+            "agent.video_gen_registry", "register_provider",
+            "video_gen provider", False, False, False,
+        ),
+        "web_search": (
+            "agent.web_search_provider", "WebSearchProvider",
+            "agent.web_search_registry", "register_provider",
+            "web provider", False, False, False,
+        ),
+        "browser": (
+            "agent.browser_provider", "BrowserProvider",
+            "agent.browser_registry", "register_provider",
+            "browser provider", False, False, False,
+        ),
+        "secret_source": (
+            "agent.secret_sources.base", "SecretSource",
+            "agent.secret_sources.registry", "register_source",
+            "secret source", False, True, False,
+        ),
+        "tts": (
+            "agent.tts_provider", "TTSProvider",
+            "agent.tts_registry", "register_provider",
+            "TTS provider", False, False, False,
+        ),
+        "transcription": (
+            "agent.transcription_provider", "TranscriptionProvider",
+            "agent.transcription_registry", "register_provider",
+            "transcription provider", False, False, False,
+        ),
+    }
+
+    def register_provider(self, category: str, provider) -> bool:
+        """Unified entry point for registering a plugin provider or source.
+
+        ``category`` must be a key in :attr:`_PROVIDER_REGISTRY_SPECS`
+        (``image_gen``, ``dashboard_auth``, ``video_gen``, ``web_search``,
+        ``browser``, ``secret_source``, ``tts``, ``transcription``).
+        Misbehaving providers are logged at WARNING and ignored so a broken
+        plugin cannot crash the host.
+        """
+        spec = self._PROVIDER_REGISTRY_SPECS.get(category)
+        if spec is None:
+            logger.warning(
+                "Plugin '%s' tried to register unknown provider category %r. Ignoring.",
+                self.manifest.name, category,
+            )
+            return False
+
+        (
+            base_mod_name, base_cls_name,
+            reg_mod_name, reg_fn_name,
+            label, catch_value_error, check_bool_result, log_display_name,
+        ) = spec
+        base_cls = getattr(importlib.import_module(base_mod_name), base_cls_name)
+        reg_fn = getattr(importlib.import_module(reg_mod_name), reg_fn_name)
+
+        if not isinstance(provider, base_cls):
+            logger.warning(
+                "Plugin '%s' tried to register a %s that does not inherit from %s. Ignoring.",
+                self.manifest.name, label, base_cls_name,
+            )
+            return False
+
+        if catch_value_error:
+            try:
+                result = reg_fn(provider)
+            except (TypeError, ValueError) as e:
+                logger.warning(
+                    "Plugin '%s' failed to register %s %r: %s",
+                    self.manifest.name, label, getattr(provider, "name", "?"), e,
+                )
+                return False
+        else:
+            result = reg_fn(provider)
+
+        if check_bool_result and not result:
+            return False
+
+        if log_display_name:
+            logger.info(
+                "Plugin '%s' registered %s: %s (%s)",
+                self.manifest.name, label, provider.name, getattr(provider, "display_name", ""),
+            )
+        else:
+            logger.info(
+                "Plugin '%s' registered %s: %s",
+                self.manifest.name, label, provider.name,
+            )
+        return True
 
     def register_image_gen_provider(self, provider) -> None:
-        """Register an image generation backend.
-
-        ``provider`` must be an instance of
-        :class:`agent.image_gen_provider.ImageGenProvider`. The
-        ``provider.name`` attribute is what ``image_gen.provider`` in
-        ``config.yaml`` matches against when routing ``image_generate``
-        tool calls.
-        """
-        from agent.image_gen_provider import ImageGenProvider
-        from agent.image_gen_registry import register_provider
-
-        if not isinstance(provider, ImageGenProvider):
-            logger.warning(
-                "Plugin '%s' tried to register an image_gen provider that does "
-                "not inherit from ImageGenProvider. Ignoring.",
-                self.manifest.name,
-            )
-            return
-        register_provider(provider)
-        logger.info(
-            "Plugin '%s' registered image_gen provider: %s",
-            self.manifest.name, provider.name,
-        )
-
-    # -- dashboard auth provider registration --------------------------------
+        """Register an image generation backend (:class:`agent.image_gen_provider.ImageGenProvider`)."""
+        self.register_provider("image_gen", provider)
 
     def register_dashboard_auth_provider(self, provider) -> None:
-        """Register a dashboard authentication provider.
-
-        ``provider`` must be an instance of
-        :class:`plobi_cli.dashboard_auth.DashboardAuthProvider`. Used by
-        the dashboard OAuth auth gate, which engages when the dashboard
-        binds to a non-loopback host without ``--insecure``.
-
-        Misbehaving providers (wrong type, duplicate name) are logged at
-        WARNING and silently ignored — never raised — so a broken plugin
-        cannot crash the host. Same convention as
-        ``register_image_gen_provider``.
-        """
-        from plobi_cli.dashboard_auth import (
-            DashboardAuthProvider, register_provider,
-        )
-
-        if not isinstance(provider, DashboardAuthProvider):
-            logger.warning(
-                "Plugin '%s' tried to register a dashboard-auth provider "
-                "that does not inherit from DashboardAuthProvider. Ignoring.",
-                self.manifest.name,
-            )
-            return
-        try:
-            register_provider(provider)
-        except (TypeError, ValueError) as e:
-            logger.warning(
-                "Plugin '%s' failed to register dashboard-auth provider "
-                "%r: %s",
-                self.manifest.name, getattr(provider, "name", "?"), e,
-            )
-            return
-        logger.info(
-            "Plugin '%s' registered dashboard-auth provider: %s (%s)",
-            self.manifest.name, provider.name, provider.display_name,
-        )
-
-    # -- video gen provider registration -------------------------------------
+        """Register a dashboard authentication provider (:class:`plobi_cli.dashboard_auth.DashboardAuthProvider`)."""
+        self.register_provider("dashboard_auth", provider)
 
     def register_video_gen_provider(self, provider) -> None:
-        """Register a video generation backend.
-
-        ``provider`` must be an instance of
-        :class:`agent.video_gen_provider.VideoGenProvider`. The
-        ``provider.name`` attribute is what ``video_gen.provider`` in
-        ``config.yaml`` matches against when routing ``video_generate``
-        tool calls.
-        """
-        from agent.video_gen_provider import VideoGenProvider
-        from agent.video_gen_registry import register_provider as _register_video_provider
-
-        if not isinstance(provider, VideoGenProvider):
-            logger.warning(
-                "Plugin '%s' tried to register a video_gen provider that does "
-                "not inherit from VideoGenProvider. Ignoring.",
-                self.manifest.name,
-            )
-            return
-        _register_video_provider(provider)
-        logger.info(
-            "Plugin '%s' registered video_gen provider: %s",
-            self.manifest.name, provider.name,
-        )
-
-    # -- web search/extract provider registration ----------------------------
+        """Register a video generation backend (:class:`agent.video_gen_provider.VideoGenProvider`)."""
+        self.register_provider("video_gen", provider)
 
     def register_web_search_provider(self, provider) -> None:
-        """Register a web search/extract backend.
-
-        ``provider`` must be an instance of
-        :class:`agent.web_search_provider.WebSearchProvider`. The
-        ``provider.name`` attribute is what ``web.search_backend`` /
-        ``web.extract_backend`` / ``web.backend`` in ``config.yaml``
-        matches against when routing ``web_search`` / ``web_extract``
-        tool calls.
-        """
-        from agent.web_search_provider import WebSearchProvider
-        from agent.web_search_registry import register_provider as _register_web_provider
-
-        if not isinstance(provider, WebSearchProvider):
-            logger.warning(
-                "Plugin '%s' tried to register a web provider that does "
-                "not inherit from WebSearchProvider. Ignoring.",
-                self.manifest.name,
-            )
-            return
-        _register_web_provider(provider)
-        logger.info(
-            "Plugin '%s' registered web provider: %s",
-            self.manifest.name, provider.name,
-        )
-
-    # -- browser provider registration ---------------------------------------
+        """Register a web search/extract backend (:class:`agent.web_search_provider.WebSearchProvider`)."""
+        self.register_provider("web_search", provider)
 
     def register_browser_provider(self, provider) -> None:
-        """Register a cloud browser backend.
-
-        ``provider`` must be an instance of
-        :class:`agent.browser_provider.BrowserProvider`. The
-        ``provider.name`` attribute is what ``browser.cloud_provider`` in
-        ``config.yaml`` matches against when routing cloud-mode
-        ``browser_*`` tool calls.
-
-        Mirrors :meth:`register_web_search_provider` exactly — same
-        registration shape, same gating, same logging. The browser
-        subsystem's dispatcher (:func:`tools.browser_tool._get_cloud_provider`)
-        consults the registry built up by these calls.
-        """
-        from agent.browser_provider import BrowserProvider
-        from agent.browser_registry import register_provider as _register_browser_provider
-
-        if not isinstance(provider, BrowserProvider):
-            logger.warning(
-                "Plugin '%s' tried to register a browser provider that does "
-                "not inherit from BrowserProvider. Ignoring.",
-                self.manifest.name,
-            )
-            return
-        _register_browser_provider(provider)
-        logger.info(
-            "Plugin '%s' registered browser provider: %s",
-            self.manifest.name, provider.name,
-        )
-
-    # -- secret source registration -------------------------------------------
+        """Register a cloud browser backend (:class:`agent.browser_provider.BrowserProvider`)."""
+        self.register_provider("browser", provider)
 
     def register_secret_source(self, source) -> None:
-        """Register an external secret-manager backend.
-
-        ``source`` must be an instance of
-        :class:`agent.secret_sources.base.SecretSource`.  Registered
-        sources run during ``load_plobi_dotenv()`` startup — after
-        ``~/.plobi/.env`` loads, before Plobi reads credentials — when
-        their ``secrets.<source.name>`` config section is enabled.  The
-        orchestrator (``agent.secret_sources.registry.apply_all``) owns
-        ordering, mapped-vs-bulk precedence, conflict warnings, and
-        provenance; the source only fetches.
-
-        NOTE ON TIMING: plugin discovery happens later in startup than
-        the first ``load_plobi_dotenv()`` call, so a plugin-registered
-        source is not consulted by the initial env load of the process
-        that discovers it.  It IS consulted by every subsequently
-        spawned Plobi process (gateway children, cron sessions,
-        subagents), and immediately after a
-        ``reset_secret_source_cache()`` re-pull.  Plugin sources are
-        therefore best for supplying credentials to the running fleet;
-        the bundled sources cover first-process bootstrap.
-
-        Contract requirements (rejected with a warning otherwise):
-        inherit from ``SecretSource``, ``api_version`` matching
-        ``SECRET_SOURCE_API_VERSION``, lowercase unique ``name``,
-        ``shape`` of ``"mapped"`` or ``"bulk"``, unique ``scheme`` (when
-        set), and a ``fetch()`` that never raises and never prompts.
-        See the base-module docstring for the full contract.
-        """
-        from agent.secret_sources.base import SecretSource
-        from agent.secret_sources.registry import register_source
-
-        if not isinstance(source, SecretSource):
-            logger.warning(
-                "Plugin '%s' tried to register a secret source that does "
-                "not inherit from SecretSource. Ignoring.",
-                self.manifest.name,
-            )
-            return
-        if register_source(source):
-            logger.info(
-                "Plugin '%s' registered secret source: %s",
-                self.manifest.name, source.name,
-            )
-
-    # -- TTS provider registration -------------------------------------------
+        """Register an external secret-manager backend (:class:`agent.secret_sources.base.SecretSource`)."""
+        self.register_provider("secret_source", source)
 
     def register_tts_provider(self, provider) -> None:
-        """Register a text-to-speech backend.
-
-        ``provider`` must be an instance of
-        :class:`agent.tts_provider.TTSProvider`. The ``provider.name``
-        attribute is what ``tts.provider`` in ``config.yaml`` matches
-        against when routing ``text_to_speech`` tool calls — **but
-        only when**:
-
-        1. ``provider.name`` is NOT a built-in TTS provider name
-           (``edge``, ``openai``, ``elevenlabs``, …). Built-ins always
-           win — the registry rejects shadowing names with a warning.
-        2. There is NO ``tts.providers.<name>: type: command`` entry
-           with the same name. Command-providers (PR #17843) win on
-           name collision because config is more local than plugin
-           install.
-
-        Coexists with the command-provider registry rather than
-        replacing it — see issue #30398 for the full design rationale.
-        """
-        from agent.tts_provider import TTSProvider
-        from agent.tts_registry import register_provider as _register_tts_provider
-
-        if not isinstance(provider, TTSProvider):
-            logger.warning(
-                "Plugin '%s' tried to register a TTS provider that does "
-                "not inherit from TTSProvider. Ignoring.",
-                self.manifest.name,
-            )
-            return
-        _register_tts_provider(provider)
-        logger.info(
-            "Plugin '%s' registered TTS provider: %s",
-            self.manifest.name, provider.name,
-        )
-
-    # -- transcription (STT) provider registration ---------------------------
+        """Register a text-to-speech backend (:class:`agent.tts_provider.TTSProvider`)."""
+        self.register_provider("tts", provider)
 
     def register_transcription_provider(self, provider) -> None:
-        """Register a speech-to-text backend.
-
-        ``provider`` must be an instance of
-        :class:`agent.transcription_provider.TranscriptionProvider`.
-        The ``provider.name`` attribute is what ``stt.provider`` in
-        ``config.yaml`` matches against when routing
-        :func:`tools.transcription_tools.transcribe_audio` calls —
-        **but only when**:
-
-        1. ``provider.name`` is NOT a built-in STT provider name
-           (``local``, ``local_command``, ``groq``, ``openai``,
-           ``mistral``, ``xai``). Built-ins always win — the registry
-           rejects shadowing names with a warning.
-        2. There is NO ``stt.providers.<name>: type: command`` entry
-           with the same name. Command-providers win on name
-           collision because config is more local than plugin install
-           — same precedence rule as TTS.
-
-        Coexists with the in-tree dispatcher and the STT
-        command-provider registry rather than replacing them. The 6
-        built-in STT backends keep their native implementations in
-        ``tools/transcription_tools.py``; this hook is for *new* Python
-        engines (OpenRouter, SenseAudio, Gemini-STT, custom proprietary
-        backends).
-        """
-        from agent.transcription_provider import TranscriptionProvider
-        from agent.transcription_registry import register_provider as _register_stt_provider
-
-        if not isinstance(provider, TranscriptionProvider):
-            logger.warning(
-                "Plugin '%s' tried to register a transcription provider that "
-                "does not inherit from TranscriptionProvider. Ignoring.",
-                self.manifest.name,
-            )
-            return
-        _register_stt_provider(provider)
-        logger.info(
-            "Plugin '%s' registered transcription provider: %s",
-            self.manifest.name, provider.name,
-        )
+        """Register a speech-to-text backend (:class:`agent.transcription_provider.TranscriptionProvider`)."""
+        self.register_provider("transcription", provider)
 
     # -- platform adapter registration ---------------------------------------
 
