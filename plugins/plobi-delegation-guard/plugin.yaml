@@ -9,6 +9,7 @@ description: "限制同时派出的子代理数量，避免一次跑爆额度。
 # failing, trips a quota breaker, and tracks child lifecycle for the principal left
 # rail. Never limits how many children an principal may delegate in total — only
 # concurrency and budget.
+developer: Plobi
 author: Plobi
 hooks:
   - pre_tool_call

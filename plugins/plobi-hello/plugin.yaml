@@ -10,6 +10,7 @@ description: "示例插件：往工作区加一枚演示页签，默认不开启
 #
 # 默认不启用（不在 config.yaml 的 plugins.enabled 名单里 ⇒ 状态 not enabled），
 # 这枚页签不会出现在任何人的工作区里；想手动试，把它加进那个名单即可。
+developer: Plobi
 author: Plobi
 slots:
   - slot: workspace/tabs/hello

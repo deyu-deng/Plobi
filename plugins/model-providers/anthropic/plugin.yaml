@@ -2,9 +2,9 @@ name: anthropic-provider
 # 界面显示名走 i18n：apps/desktop/src/i18n/{zh,en,ja,zh-hant}.ts 的 pluginNames 段
 display_name: pluginNames.model-providers-anthropic
 collection:
-  id: model-providers
-  name: pluginNames.collections.model-providers
-  order: 10
+  id: provider-api-keys
+  name: pluginNames.collections.provider-api-keys
+  order: 20
 kind: model-provider
 version: 1.0.0
 description: "Anthropic Claude 系列模型，含最新 Claude 家族。"

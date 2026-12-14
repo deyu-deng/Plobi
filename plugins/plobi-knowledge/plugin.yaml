@@ -17,6 +17,7 @@ description: "把散落的资料收成知识库，侧栏随时检索。"
 # `apps/desktop/src/app/chat/right-rail/notes-list.tsx`），这一份插件只负责
 # 【声明】——它占哪几格、图标是什么、点开去哪儿，以及它接管哪个工具集。
 # 默认装、可以关；关掉之后侧栏那枚与工作区那格一起收起。
+developer: Plobi
 author: Plobi
 slots:
   # 入口一：侧栏那枚（知识库页面）

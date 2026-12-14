@@ -166,6 +166,13 @@ class ChatlogPipeline:
         推送照样落池）。2026-11-17（`WP-COLLECT-UNIFY`）收进公共触发面之后，
         那一族自己的 `collect()` 说了算 ⇒ 开关是**真的**开关。
         """
+        try:
+            from plobi_cli.plugins_cmd import _get_disabled_set
+
+            if {"sources/wechat", "wechat-source"} & _get_disabled_set():
+                return False, "plugin-disabled"
+        except Exception:
+            pass
         from plobi.collectors import sources_config
 
         return sources_config.effective_enabled("wechat")

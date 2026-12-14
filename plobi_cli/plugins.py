@@ -346,7 +346,10 @@ class PluginManifest:
     version: str = ""
     description: str = ""
     author: str = ""
+    developer: str = ""
     requires_env: List[Union[str, Dict[str, Any]]] = field(default_factory=list)
+    skills: List[Dict[str, Any]] = field(default_factory=list)
+    mcp_servers: Dict[str, Dict[str, Any]] = field(default_factory=dict)
     provides_tools: List[str] = field(default_factory=list)
     provides_hooks: List[str] = field(default_factory=list)
     # UI slots this plugin fills — what the plugin puts into the shell's
@@ -1293,6 +1296,21 @@ class PluginContext:
             self.manifest.name, qualified,
         )
 
+    def register_mcp_server(self, name: str, config: Dict[str, Any]) -> None:
+        """Register an MCP server contributed by this plugin."""
+        server_name = str(name or "").strip()
+        if not server_name or not isinstance(config, dict):
+            logger.warning(
+                "Plugin '%s' tried to register an invalid MCP server %r. Ignoring.",
+                self.manifest.name, name,
+            )
+            return
+        self._manager._plugin_mcp_servers[server_name] = dict(config)
+        logger.debug(
+            "Plugin '%s' registered MCP server: %s",
+            self.manifest.name, server_name,
+        )
+
 
 # ---------------------------------------------------------------------------
 # PluginManager
@@ -1317,6 +1335,8 @@ class PluginManager:
         self._cli_ref = None  # Set by CLI after plugin discovery
         # Plugin skill registry: qualified name → metadata dict.
         self._plugin_skills: Dict[str, Dict[str, Any]] = {}
+        # Plugin-contributed MCP servers: server_name → server config dict.
+        self._plugin_mcp_servers: Dict[str, Dict[str, Any]] = {}
         # Plugin-registered auxiliary tasks: key → {key, display_name,
         # description, defaults, plugin}. See PluginContext.register_auxiliary_task.
         self._aux_tasks: Dict[str, Dict[str, Any]] = {}
@@ -1400,6 +1420,7 @@ class PluginManager:
             self._cli_commands.clear()
             self._plugin_commands.clear()
             self._plugin_skills.clear()
+            self._plugin_mcp_servers.clear()
             self._aux_tasks.clear()
             self._slack_action_handlers.clear()
             self._context_engine = None
@@ -1882,6 +1903,20 @@ class PluginManager:
                 for entry in raw_toolsets:
                     if isinstance(entry, dict) and str(entry.get("key") or "").strip():
                         declared_toolsets.append(entry)
+            raw_skills = data.get("skills")
+            declared_skills: List[Dict[str, Any]] = []
+            if isinstance(raw_skills, list):
+                for entry in raw_skills:
+                    if isinstance(entry, dict) and str(entry.get("name") or "").strip():
+                        declared_skills.append(entry)
+                    elif isinstance(entry, str) and entry.strip():
+                        declared_skills.append({"name": entry.strip()})
+            raw_mcp_servers = data.get("mcp_servers")
+            declared_mcp_servers: Dict[str, Dict[str, Any]] = {}
+            if isinstance(raw_mcp_servers, dict):
+                for srv_name, srv_cfg in raw_mcp_servers.items():
+                    if isinstance(srv_name, str) and srv_name.strip() and isinstance(srv_cfg, dict):
+                        declared_mcp_servers[srv_name.strip()] = dict(srv_cfg)
             raw_slots = data.get("slots")
             declared_slots: List[Dict[str, Any]] = []
             if isinstance(raw_slots, list):
@@ -2016,7 +2051,10 @@ class PluginManager:
                 version=str(data.get("version", "")),
                 description=data.get("description", ""),
                 author=data.get("author", ""),
+                developer=str(data.get("developer") or data.get("author") or ""),
                 requires_env=data.get("requires_env", []),
+                skills=declared_skills,
+                mcp_servers=declared_mcp_servers,
                 provides_tools=data.get("provides_tools", []),
                 provides_hooks=data.get("provides_hooks", []),
                 slots=declared_slots,
@@ -2557,6 +2595,18 @@ class PluginManager:
     def remove_plugin_skill(self, qualified_name: str) -> None:
         """Remove a stale registry entry (silently ignores missing keys)."""
         self._plugin_skills.pop(qualified_name, None)
+
+    def get_plugin_mcp_servers(self) -> Dict[str, Dict[str, Any]]:
+        """Return merged MCP servers from all active plugins (declarative + imperative)."""
+        merged: Dict[str, Dict[str, Any]] = {}
+        for loaded in self._plugins.values():
+            if not loaded.enabled:
+                continue
+            for srv_name, srv_cfg in (loaded.manifest.mcp_servers or {}).items():
+                merged[srv_name] = dict(srv_cfg)
+        for srv_name, srv_cfg in self._plugin_mcp_servers.items():
+            merged[srv_name] = dict(srv_cfg)
+        return merged
 
 
 # ---------------------------------------------------------------------------

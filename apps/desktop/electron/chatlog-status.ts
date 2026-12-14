@@ -98,12 +98,11 @@ export function chatlogLedgerRow(answer: CollectorAnswer): { level: LedgerLevel;
     return { level: 'ready', body: '微信消息采集服务已就绪' }
   }
 
-  // 开关关着（`sources.yaml`: `wechat.enabled: false`）—— 第四档，不是四种病之一。
-  // 11-11 装机版在这一档上弹了「Service fault · 微信消息采集」：boot 无条件来问健康，
-  // 不健康就去拉起 sidecar，拉不起来落红。开关关着的时候人根本没开始，红牌是冤枉他
-  // （用户 11-05 原话「相关的采集腿也不要反复报错了」）。句子逐字用服务端那句。
+  // 开关关着（`sources.yaml`: `wechat.enabled: false` 或插件页关掉了 `sources/wechat`）：
+  // 用户主动关闭的信源不是“本机未运行的服务”，返回 ready 使其从网关未运行列表消失，
+  // 既不 spawn、也不在状态栏弹窗里反复刷存在感。
   if (answer.state === 'disabled') {
-    return { level: 'deferred', body: answer.note ?? '微信信源未启用，不采集' }
+    return { level: 'ready', body: answer.note ?? '微信信源未启用，不采集' }
   }
 
   if (ATTEMPTED_STATES.has(answer.state)) {

@@ -1,0 +1,11 @@
+name: email_gmail-source
+display_name: pluginNames.sources-email_gmail
+collection:
+  id: sources
+  name: pluginNames.collections.sources
+  order: 10
+version: "0.1.0"
+description: "Gmail IMAP collector."
+developer: Plobi
+author: Plobi
+kind: backend

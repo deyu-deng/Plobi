@@ -709,6 +709,8 @@ _OFFICIAL_PLUGIN_API_PREFIXES: tuple[tuple[str, str], ...] = (
     ("/api/surface/diary", "plobi-diary"),
     ("/api/agenda", "plobi-agenda"),
     ("/api/memory", "plobi-mind"),
+    ("/api/chatlog", "sources/wechat"),
+    ("/api/collect", "sources/wechat"),
 )
 
 
@@ -759,7 +761,10 @@ async def _plugin_api_runtime_gate(request: Request, call_next):
                     disabled_set = _get_disabled_set()
                 except Exception:
                     disabled_set = set()
-                if official_plugin in disabled_set:
+                aliases = {official_plugin}
+                if official_plugin.startswith("sources/"):
+                    aliases.add(f"{official_plugin.split('/', 1)[1]}-source")
+                if aliases & disabled_set:
                     return JSONResponse(
                         status_code=404,
                         content={"detail": "Plugin not found"},
@@ -18674,6 +18679,7 @@ def _merged_plugins_hub() -> Dict[str, Any]:
             "display_name": manifest_data.get("display_name") or name,
             "version": version or "",
             "description": description or "",
+            "developer": str(manifest_data.get("developer") or manifest_data.get("author") or ""),
             "source": source,
             "runtime_status": runtime_status,
             "has_dashboard_manifest": has_dash_manifest,

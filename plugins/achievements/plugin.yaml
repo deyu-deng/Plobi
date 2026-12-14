@@ -1,0 +1,8 @@
+name: achievements
+display_name: pluginNames.achievements
+version: "0.4.0"
+description: "Steam-style achievements for vibe coding and agentic workflows."
+developer: Plobi
+author: Plobi
+kind: standalone
+icon: star

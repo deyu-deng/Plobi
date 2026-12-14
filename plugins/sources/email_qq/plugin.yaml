@@ -1,0 +1,11 @@
+name: email_qq-source
+display_name: pluginNames.sources-email_qq
+collection:
+  id: sources
+  name: pluginNames.collections.sources
+  order: 10
+version: "0.1.0"
+description: "QQ Mail IMAP collector."
+developer: Plobi
+author: Plobi
+kind: backend

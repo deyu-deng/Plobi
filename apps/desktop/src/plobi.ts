@@ -545,6 +545,8 @@ export interface PluginHubRow {
   display_name: string
   version: string
   description: string
+  /** 插件开发者（清单 `developer` 字段，缺省回退 `author`，如 `Plobi`）。 */
+  developer?: string
   /** 从哪来：`bundled`（随包）／`user`（装进来的）／`git`／`project`。 */
   source: string
   /** 后端算过的状态：`enabled` 开着／`disabled` 用户关掉／`inactive` 没启用过。 */

@@ -3760,8 +3760,20 @@ def _load_mcp_config() -> Dict[str, dict]:
         if _env_enabled("PLOBI_SAFE_MODE"):
             return {}
         config = load_config()
-        servers = config.get("mcp_servers")
-        if not servers or not isinstance(servers, dict):
+        raw_user_servers = config.get("mcp_servers")
+        user_servers = raw_user_servers if isinstance(raw_user_servers, dict) else {}
+
+        # 收敛插件声明的 MCP 服务器（仅启用中的插件生效；用户 config.yaml 同名项优先）。
+        plugin_servers: Dict[str, dict] = {}
+        try:
+            from plobi_cli.plugins import get_plugin_manager
+
+            plugin_servers = get_plugin_manager().get_plugin_mcp_servers()
+        except Exception as exc:
+            logger.debug("plugin MCP servers lookup skipped: %s", exc)
+
+        servers = {**plugin_servers, **user_servers}
+        if not servers:
             return {}
         # per-agent 减法（2026-10-19 全局真源裁定）：``mcp_servers`` 是这台机器的
         # 一张全局表，装一个全员可见；名册行只记「这个 Agent 关掉了哪些」，

@@ -3,6 +3,7 @@ name: plobi-pending
 display_name: pluginNames.plobi-pending
 version: "0.1.0"
 description: "对话卡右上角的待放行收件箱，集中审批待确认操作。"
+developer: Plobi
 author: Plobi
 slots:
   - slot: chat-card/top-right/pending

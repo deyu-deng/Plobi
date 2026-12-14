@@ -3,6 +3,7 @@ name: plobi-agents
 display_name: pluginNames.plobi-agents
 version: "0.1.0"
 description: "子代理管理入口与委派参数设置，按需开关多代理协作能力。"
+developer: Plobi
 author: Plobi
 slots:
   - slot: sidebar/bottom/agents

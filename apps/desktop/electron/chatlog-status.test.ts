@@ -137,6 +137,16 @@ test('11-08 — 前置缺失是「还没开始」，不弹红牌', () => {
   }
 })
 
+test('用户主动关闭微信信源（disabled）不进入本机未运行服务列表', () => {
+  const row = chatlogLedgerRow({
+    state: 'disabled',
+    note: '微信信源没有打开（sources.yaml：config），不采集，也不报故障。',
+    binary: null
+  })
+
+  assert.equal(row.level, 'ready')
+})
+
 test('spawn uses only the binary the server named, and never while it claims ready', () => {
   assert.equal(spawnableBinary({ state: 'build_missing', note: 'x', binary: 'D:/Tools/chatlog.exe' }), 'D:/Tools/chatlog.exe')
   assert.equal(spawnableBinary({ state: 'build_missing', note: 'x', binary: null }), null)

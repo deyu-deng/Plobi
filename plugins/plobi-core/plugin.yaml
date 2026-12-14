@@ -7,6 +7,7 @@ description: "Plobi 的运行时底座：任务队列、算力调度与手机遥
 # Plobi core runtime: Master helpers, risk/stage task queue, HID worker
 # abstraction (Pico 2W), compute routing, preview bus, mobile command surface,
 # night autonomy hooks. Edge capability — does not grow the agent core waist.
+developer: Plobi
 author: Plobi
 hooks:
   - pre_gateway_dispatch

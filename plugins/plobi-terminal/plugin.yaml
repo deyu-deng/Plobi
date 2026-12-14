@@ -11,6 +11,7 @@ description: "给工作区加上终端页签，不想要可以关掉。"
 # 会话），跑不到 `plobi-plugin://` 的 iframe 里，所以这一份插件只负责
 # 【声明】:占哪一格、图标是什么、点开是哪个 view。默认装、可以关；关掉之后
 # 工作区那一枚随之收起。
+developer: Plobi
 author: Plobi
 slots:
   # 工作区页签（`view: terminal` 落在宿主的 VIEW_RENDERERS 上：内建组件渲染，不走 iframe）
