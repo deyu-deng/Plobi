@@ -31,11 +31,11 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 # fresh checkout can report handset access without installing anything.
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
+#: 额度网关的运行配置。12-13 摘壳后真源在宿主 `providers/hub/`，两条候选是同一目录下的
+#: 实跑配置与模板——原来那份清单把旧仓与新仓各写了两遍，删壳后只剩一处可看。
 BEZEL_CONFIG_CANDIDATES = (
-    REPO_ROOT / "bezel" / "config.yaml",
-    REPO_ROOT / "bezel" / "config.example.yaml",
-    REPO_ROOT / "bezel" / "config.yaml",
-    REPO_ROOT / "bezel" / "config.example.yaml",
+    REPO_ROOT / "providers" / "hub" / "config.yaml",
+    REPO_ROOT / "providers" / "hub" / "config.example.yaml",
 )
 CHATLOG_HEALTH_PATHS = ("/health", "/api/v1/health")
 DEFAULT_CHATLOG_URL = "http://127.0.0.1:5030"
@@ -426,7 +426,7 @@ def bezel_base_from_env_or_config() -> str:
 # The credential itself is NOT resolved here.  ``plobi.agents.registry`` holds the
 # one order (explicit env vars → the gateway's own configured key → the shipped
 # development default); this table only reports on it, so a rotated
-# ``bezel/config.yaml`` key cannot leave doctor and the runtime disagreeing
+# ``providers/hub/config.yaml`` key cannot leave doctor and the runtime disagreeing
 # (WP-BEZEL-CRED-SOURCE / 裁定 81).
 def bezel_api_key() -> str:
     from plobi.agents.registry import bezel_api_key as _shared
@@ -756,10 +756,11 @@ def _desktop_token_status() -> dict[str, Any]:
 
     Never returns a token — see ``antigravity_desktop_token_status``.
     """
-    hub_root = REPO_ROOT / "bezel"
-    if str(hub_root) not in sys.path:
-        sys.path.insert(0, str(hub_root))
-    from bezel.tokens import desktop_stores as ds
+    # `providers.hub` is importable from the repo root -- not from the package
+    # directory itself, which would just shadow `providers` with `providers.hub`.
+    if str(REPO_ROOT) not in sys.path:
+        sys.path.insert(0, str(REPO_ROOT))
+    from providers.hub.tokens import desktop_stores as ds
 
     return ds.antigravity_desktop_token_status()
 
@@ -857,7 +858,7 @@ def _bezel_quota_apps(rows: list[Any]) -> tuple[list[str], list[str]]:
 
     Grouping is by the ``provider`` field, **not** by the ``<app>/`` id prefix.
     This is not a style choice: the gateway's mock channel serves
-    ``workbuddy/deepseek-chat`` (see ``bezel/config.yaml``), so prefix matching
+    ``workbuddy/deepseek-chat`` (see ``providers/hub/config.yaml``), so prefix matching
     reports a demo channel as a real one and the row goes green with zero actual
     quota. Same rule ``plobi.quota.gateway`` derives by.
     """

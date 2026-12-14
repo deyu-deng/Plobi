@@ -237,7 +237,13 @@ def external_agent_rows(*, refresh: bool = False) -> dict[str, Any]:
     today = datetime.now(timezone.utc).date().isoformat()
     rows: list[dict[str, Any]] = []
 
+    # 插件页把这一家的客席声明关掉之后，客席屏就不该再列出它：
+    # 「装着的插件」和「能在客席屏看见」必须是同一件事，否则关掉的开关等于没关。
+    from agent.guest_plugins import guest_is_disabled
+
     for name in channel.EXTERNAL_AGENTS:
+        if guest_is_disabled(name):
+            continue
         base = roster.get(name)
         binary = channel.resolve_command(name)
         spec = channel.agent_spec(name)
@@ -322,6 +328,8 @@ def external_agent_rows(*, refresh: bool = False) -> dict[str, Any]:
 
     for row in VENDOR_ROWS:
         if row.offloadable or row.id not in INSTALL_SPECS:
+            continue
+        if guest_is_disabled(row.id):
             continue
         spec = INSTALL_SPECS[row.id]
         binary = _which(spec.binary or row.binary_name)

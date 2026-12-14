@@ -9927,7 +9927,7 @@ const PRODUCT_QUOTA_PORT = Number(process.env.PLOBI_BEZEL_PORT || 8000)
 const PRODUCT_QUOTA_BASE = `http://127.0.0.1:${PRODUCT_QUOTA_PORT}/v1`
 
 function productQuotaApiKey(): string {
-  return process.env.BEZEL_API_KEY || process.env.PLOBI_BEZEL_API_KEY || 'sk-local-dev-key'
+  return process.env.PLOBI_PROVIDER_KEY || process.env.BEZEL_API_KEY || process.env.PLOBI_BEZEL_API_KEY || 'sk-local-dev-key'
 }
 
 // WP-AIGW-KEY-LITERALS (consumer's half, 裁定 94). Both sides of one rule:
@@ -10352,57 +10352,66 @@ function stopQuotaAppsPolling(): void {
 }
 
 /**
- * The default gateway config this app ships (`extraResources`: electron/bezel-config.default.yaml
- * → `resources/bezel-config.default.yaml`), in the order worth trying.
+ * The default gateway config this app ships (`extraResources`: electron/hub-config.default.yaml
+ * → `resources/hub-config.default.yaml`), in the order worth trying.
  */
 function defaultBezelConfigCandidates(): string[] {
   return [
     // Packaged: electron-builder copies it to the resources root.
-    path.join(process.resourcesPath, 'bezel-config.default.yaml'),
+    path.join(process.resourcesPath, 'hub-config.default.yaml'),
     // Dev: dist/electron-main.mjs -> ../electron/bezel-config.default.yaml, and the
     // source tree itself when the app path is the desktop package.
     // The main is bundled as ESM, where `__dirname` does not exist — asking for it
     // threw `__dirname is not defined` and took the whole gateway down with it
     // (the packaged path above hits first, which is why only the dev run saw it).
-    path.resolve(ELECTRON_DIR, '..', 'electron', 'bezel-config.default.yaml'),
-    path.join(app.getAppPath(), 'electron', 'bezel-config.default.yaml')
+    path.resolve(ELECTRON_DIR, '..', 'electron', 'hub-config.default.yaml'),
+    path.join(app.getAppPath(), 'electron', 'hub-config.default.yaml')
   ]
 }
 
 /**
  * Which config file the product hub should run with.
  *
- * An existing `config.yaml` inside the bezel directory always wins -- that is the
+ * An existing `config.yaml` inside `providers/hub/` always wins -- that is the
  * developer's file, or the one a previous run left behind. When it is missing:
  *
- * - hub in the repo (dev): write next to the code, where bezel/ would have it;
- * - hub inside a packaged app: `resources/bezel` is install-directory content.
+ * - hub in the repo (dev): write next to the code, where `providers/hub/` has it;
+ * - hub inside a packaged app: `resources/backend/providers/hub` is install-directory content.
  *   On a Program Files layout it is not writable by the user at all, and on every
  *   layout an upgrade replaces it. So the config goes to
  *   `<PLOBI_HOME>/plobi-agent/bezel/config.yaml` -- the same place the
  *   bootstrap clone keeps it -- and the code keeps running from the bundle.
  */
 function productBezelConfigPath(hubDir: string): string {
-  const inHub = path.join(hubDir, 'config.yaml')
+  const inHub = path.join(hubDir, 'providers', 'hub', 'config.yaml')
 
   if (fs.existsSync(inHub)) {
     return inHub
   }
 
+  // Pre-de-shell installs kept the config at <PLOBI_HOME>/plobi-agent/bezel/config.yaml.
+  // An installed copy must keep reading its own settings instead of silently
+  // starting from the ToS-safe profile, so the old file wins while it exists.
+  const legacy = path.join(PLOBI_HOME, 'plobi-agent', 'bezel', 'config.yaml')
+
+  if (IS_PACKAGED && fs.existsSync(legacy)) {
+    return legacy
+  }
+
   const packaged = IS_PACKAGED && path.resolve(hubDir).toLowerCase().startsWith(path.resolve(process.resourcesPath).toLowerCase())
 
-  return packaged ? path.join(PLOBI_HOME, 'plobi-agent', 'bezel', 'config.yaml') : inHub
+  return packaged ? path.join(PLOBI_HOME, 'plobi-agent', 'providers', 'hub', 'config.yaml') : inHub
 }
 
 /**
- * Write the shipped default config when bezel/ has none, and say so.
+ * Write the shipped default config when `providers/hub/` has none, and say so.
  *
  * A fresh install has no `config.yaml` — before this, the only copy was a
  * developer's file in the repo, so on a user's machine the gateway simply could
  * not start and the whole Desktop Quotas pillar stayed blank with nothing the
  * user could do. Writing the default here is not a workaround: the config is not
  * user data (every leg reads its credentials from that machine's own app store),
- * so the file we write is the same one bezel/ would have had.
+ * so the file we write is the same one `providers/hub/` would have had.
  *
  * Never overwrites: a config that exists is somebody's choice, possibly edited.
  */
@@ -10581,88 +10590,129 @@ const logBezel = (s: string) => {
 // True if `dir` looks like a usable bezel source tree: it exists and contains the
 // desktop config we ship. We check for the config (not just the folder) so a
 // stale empty directory doesn't shadow a real one.
+/**
+ * Which directory a config file belongs to, i.e. the cwd `python -m providers.hub`
+ * needs. Configs live at `<hubRoot>/providers/hub/config.yaml`, so two levels up
+ * is the answer in every layout we ship; the walk-up is only there so a caller
+ * that hands us a config from somewhere else still starts the hub from a real
+ * root instead of from `providers/hub` (where `providers` is not importable).
+ */
+function hubRootFromConfigPath(configPath: string): string {
+  let cursor = path.dirname(configPath)
+
+  for (let i = 0; i < 5; i++) {
+    if (isBezelDir(cursor)) {return cursor}
+    const parent = path.dirname(cursor)
+
+    if (parent === cursor) {break}
+    cursor = parent
+  }
+
+  return path.resolve(path.dirname(configPath), '..', '..')
+}
+
 function isBezelDir(dir: string): boolean {
   try {
-    return fs.existsSync(path.join(dir, 'config.antigravity-desktop.yaml')) ||
-           fs.existsSync(path.join(dir, 'bezel', '__init__.py'))
+    // A hub root is the directory that makes `python -m providers.hub` importable.
+    return fs.existsSync(path.join(dir, 'providers', 'hub', 'main.py'))
   } catch {
     return false
   }
 }
 
 /**
- * Where the bezel sources live, or `null` when this build cannot find one.
+ * The import root for the local quota hub, or `null` when this build cannot find
+ * one. "Hub dir" everywhere else in this file means this value: the `cwd` the
+ * hub is spawned in, and the directory `providers/hub/config.yaml` resolves
+ * under. Note that it is the *grandparent* of the package -- `python -m
+ * providers.hub` needs `providers` importable, not the package itself.
  *
  * The rungs, top first:
- *  1. `PLOBI_BEZEL_DIR` / `PLOBI_BEZEL_DIR` — explicit override, wins everywhere
+ *  1. `PLOBI_HUB_DIR` / `PLOBI_BEZEL_DIR` -- explicit override, wins everywhere
  *     (packaged builds, non-standard layouts, tests).
- *  2. Packaged: `<resources>/bezel` — the bundle this app ships
- *     (`extraResources`: `build/bezel` → `resources/bezel`, gathered by
- *     scripts/collect-backend-bundle.mjs). An installed copy must find the hub
- *     *inside itself*: before this rung existed, a fresh install had no
- *     `resources/bezel` at all, fell through to a developer path that does
- *     not exist on a user's machine, reported `deferred`, and left the whole
- *     Desktop Quotas screen empty — the bug this fixes.
- *  3. Dev layout: apps/desktop -> apps -> repo root -> bezel.
- *  4. Walk up from the app path looking for a repo-root `bezel/` sibling. This
- *     covers running win-unpacked from inside the source tree, where the repo's
- *     checkout carries a working .venv while a bootstrap clone may not.
- *  5. Bootstrap-installed clone (`PLOBI_HOME/plobi-agent/bezel`).
+ *  2. Packaged: `<resources>/backend` -- the runtime tree this app ships.
+ *     `providers/` is one of the collected `RUNTIME_DIRS`, so the hub is already
+ *     inside; before it was, a fresh install fell through to a developer path
+ *     that does not exist on a user's machine, reported `deferred`, and left the
+ *     whole Desktop Quotas screen empty.
+ *  3. Dev layout: apps/desktop -> apps -> repo root (then `<repo>/Code`, where
+ *     the sources actually live).
+ *  4. Walk up from the app path looking for the same shape. This covers running
+ *     win-unpacked from inside the source tree, where the checkout carries a
+ *     working .venv while a bootstrap clone may not.
+ *  5. Bootstrap-installed clone (`PLOBI_HOME/plobi-agent`).
  *
- * Returns `null` — never a made-up path — when nothing matched. The old final rung
- * handed back `devPath` unconditionally, so "config missing" and "we looked in a
- * directory that cannot exist here" were the same message, and nothing upstream
- * could tell them apart. Callers must now say what they do without a hub.
+ * Returns `null` -- never a made-up path -- when nothing matched. The old final
+ * rung handed back `devPath` unconditionally, so "config missing" and "we looked
+ * in a directory that cannot exist here" were the same message, and nothing
+ * upstream could tell them apart. Callers must now say what they do without a hub.
  */
 function resolveBezelDir(): string | null {
   // 1) Explicit override (for packaged builds or non-standard layouts).
-  const explicitDir = process.env.PLOBI_BEZEL_DIR || process.env.PLOBI_BEZEL_DIR
+  const explicitDir = process.env.PLOBI_HUB_DIR || process.env.PLOBI_BEZEL_DIR
 
   if (explicitDir) {
     return explicitDir
   }
 
-  // 2) Packaged: the hub we ship next to the app's other resources.
+  // Two levels of indirection worth spelling out: the *package* is
+  // `providers/hub`, but the import root -- the `cwd` for `python -m
+  // providers.hub`, and the anchor `productBezelConfigPath` walks back down from
+  // -- is its grandparent. Every rung therefore tests a candidate root, and the
+  // source tree keeps that root one level deeper (`<repo>/Code`) than the
+  // shipped layout (`<resources>/backend`).
+  const hubRootIn = (dir: string): string | null => {
+    if (isBezelDir(dir)) {return dir}
+
+    const nested = path.join(dir, 'Code')
+
+    return isBezelDir(nested) ? nested : null
+  }
+
+  // 2) Packaged: the runtime tree we ship next to the app's other resources.
+  //    `providers/` travels with the backend bundle, so the hub is already in
+  //    there -- the pre-de-shell `resources/bezel` copy is gone, nothing to keep in sync.
   if (IS_PACKAGED) {
-    const packagedDir = path.join(process.resourcesPath, 'bezel')
+    const packagedDir = path.join(process.resourcesPath, 'backend')
 
     if (isBezelDir(packagedDir)) {
       return packagedDir
     }
 
-    rememberLog(`[sidecar] packaged bezel not usable at ${packagedDir} — falling through`)
+    rememberLog(`[sidecar] packaged hub not usable at ${packagedDir} — falling through`)
   }
 
-  // 3) Dev layout: apps/desktop -> apps -> repo root -> bezel
-  const devPath = path.resolve(app.getAppPath(), '..', '..', 'bezel')
+  // 3) Dev layout: apps/desktop -> apps -> repo root -> Code.
+  const devRoot = hubRootIn(path.resolve(app.getAppPath(), '..', '..'))
 
-  if (isBezelDir(devPath)) {
-    return devPath
+  if (devRoot) {
+    return devRoot
   }
 
-  // 4) Walk up from the app path looking for a repo-root `bezel/` sibling.
+  // 4) Walk up from the app path. Covers running win-unpacked from inside the
+  //    source tree, where the checkout carries a working .venv.
   let cursor = app.getAppPath()
 
   for (let i = 0; i < 8; i++) {
     const parent = path.dirname(cursor)
 
     if (parent === cursor) {break}
-    const candidate = path.join(parent, 'bezel')
+    const candidate = hubRootIn(parent)
 
-    if (isBezelDir(candidate)) {
+    if (candidate) {
       return candidate
     }
 
     cursor = parent
   }
 
-  // 5) Bootstrap-installed backend clone (PLOBI_HOME/plobi-agent/bezel).
+  // 5) Bootstrap-installed backend clone (PLOBI_HOME/plobi-agent).
   //    After first-launch bootstrap the full Plobi repo is cloned into PLOBI_HOME,
   //    so a packaged desktop can find a hub there too.
   const plobiHome = process.env.PLOBI_HOME?.trim()
 
   if (plobiHome) {
-    const bootstrapPath = path.join(plobiHome, 'plobi-agent', 'bezel')
+    const bootstrapPath = path.join(plobiHome, 'plobi-agent')
 
     if (isBezelDir(bootstrapPath)) {
       return bootstrapPath
@@ -10687,7 +10737,7 @@ function resolveBezelDir(): string | null {
  *
  * Walking *up* from the bezel directory reaches `<repoRoot>/.venv` (uv-managed 3.13,
  * httpx present), which is the interpreter `uv sync` owns and what `cd bezel &&
- * uv run python -m bezel start` uses.
+ * uv run python -m providers.hub start` uses.
  *
  * @param {string} bezelDir - The bezel directory that will be the child's cwd.
  * @returns {{python: null | string, reason: null | string}}
@@ -10713,7 +10763,7 @@ function resolveBezelConfig(bezelDir: string, appId?: string): string {
   // prefer it so the Desktop Quotas connect flow and the auto-start resume
   // path use the same per-app gateway config.
   if (appId) {
-    const appCfg = path.join(bezelDir, `config.${appId}-desktop.yaml`)
+    const appCfg = path.join(bezelDir, 'providers', 'hub', `config.${appId}-desktop.yaml`)
 
     if (fs.existsSync(appCfg)) {
       return appCfg
@@ -10723,13 +10773,13 @@ function resolveBezelConfig(bezelDir: string, appId?: string): string {
   // Otherwise prefer an explicit local config.yaml; fall back to the
   // ToS-safe profile (mock + CLI only) so first-run onboarding does not
   // enable reverse / token-scrape providers by default.
-  const preferred = path.join(bezelDir, 'config.yaml')
+  const preferred = path.join(bezelDir, 'providers', 'hub', 'config.yaml')
 
   if (fs.existsSync(preferred)) {
     return preferred
   }
 
-  const safe = path.join(bezelDir, 'profiles', 'safe.yaml')
+  const safe = path.join(bezelDir, 'providers', 'hub', 'profiles', 'safe.yaml')
 
   if (fs.existsSync(safe)) {
     return safe
@@ -10944,11 +10994,11 @@ async function startBezelGateway(
   }
 
   // The code directory and the config file are not the same thing once the hub
-  // ships inside the app: the copy in `resources/bezel` is read-only in a
+  // ships inside the app: the shipped `providers/hub` tree is read-only in a
   // Program Files layout and is replaced on every upgrade, while the config has
-  // to survive both. `hubDir` is where `python -m bezel` must run; `configPath`
+  // to survive both. `hubDir` is where `python -m providers.hub` must run; `configPath`
   // is whatever file the caller decided the user's settings live in.
-  const bezelDir = opts.hubDir ?? path.dirname(configPath)
+  const bezelDir = opts.hubDir ?? hubRootFromConfigPath(configPath)
   // R-051: a gateway we cannot even import must fail *now*, with the reason, rather
   // than spawning an interpreter that dies on the first import and burns the whole
   // health-poll timeout. The reason string is what the deferred ledger shows.
@@ -10971,7 +11021,7 @@ async function startBezelGateway(
   // unreachable`). The watchdog is what makes "the sidecar is up" a state we
   // keep, not a fact we assumed at boot.
   startMagpieWatchdog(PLOBI_HOME)
-  const env = { ...magpieEnv(PLOBI_HOME, magpie.port), PLOBI_HOME, ...resolveSystemProxyEnv(), BEZEL_CONFIG: configPath, PYTHONUNBUFFERED: '1', ...(token ? { ANTIGRAVITY_REFRESH_TOKEN: token } : {}), ...(magpie.binary ? { PLOBI_MAGPIE_BINARY: magpie.binary } : {}), ...extraEnv }
+  const env = { ...magpieEnv(PLOBI_HOME, magpie.port), PLOBI_HOME, ...resolveSystemProxyEnv(), PLOBI_PROVIDER_CONFIG: configPath, BEZEL_CONFIG: configPath, PYTHONUNBUFFERED: '1', ...(token ? { ANTIGRAVITY_REFRESH_TOKEN: token } : {}), ...(magpie.binary ? { PLOBI_MAGPIE_BINARY: magpie.binary } : {}), ...extraEnv }
   const baseUrl = `http://127.0.0.1:${opts.port}/v1`
 
   let child: ReturnType<typeof spawn>
@@ -10979,7 +11029,7 @@ async function startBezelGateway(
   try {
     child = spawn(
       python,
-      ['-m', 'bezel', 'start', '--config', configPath, '--host', '127.0.0.1', '--port', String(opts.port)],
+      ['-m', 'providers.hub', 'start', '--config', configPath, '--host', '127.0.0.1', '--port', String(opts.port)],
       hiddenWindowsChildOptions({ cwd: bezelDir, env, stdio: ['ignore', 'pipe', 'pipe'], detached: false })
     )
   } catch (err) {
@@ -11441,7 +11491,7 @@ async function authAntigravity(bezelDir: string): Promise<{
   code?: string
   error?: string
 }> {
-  const configPath = path.join(bezelDir, 'config.antigravity-desktop.yaml')
+  const configPath = path.join(bezelDir, 'providers', 'hub', 'config.antigravity-desktop.yaml')
 
   if (!fs.existsSync(configPath)) {
     return { ok: false, error: `Local quota hub config not found at ${configPath}` }
@@ -11516,7 +11566,7 @@ async function authCursor(bezelDir: string): Promise<{
   installHint?: string
   error?: string
 }> {
-  const configPath = path.join(bezelDir, 'config.cursor-desktop.yaml')
+  const configPath = path.join(bezelDir, 'providers', 'hub', 'config.cursor-desktop.yaml')
 
   if (!fs.existsSync(configPath)) {
     return { ok: false, error: `Local quota hub config not found at ${configPath}` }
@@ -11609,7 +11659,7 @@ function runBezelProbe(
   return new Promise((resolve, reject) => {
     const child = spawn(
       python,
-      ['-m', 'bezel', 'probe', '--json'],
+      ['-m', 'providers.hub', 'probe', '--json'],
       hiddenWindowsChildOptions({
         cwd: bezelDir,
         env: { ...process.env, PLOBI_HOME, ...resolveSystemProxyEnv(), PYTHONUNBUFFERED: '1' },
@@ -11667,7 +11717,7 @@ function runBezelAuthAntigravity(python: string, bezelDir: string): Promise<bool
   return new Promise((resolve, reject) => {
     const child = spawn(
       python,
-      ['-m', 'bezel', 'auth', 'antigravity'],
+      ['-m', 'providers.hub', 'auth', 'antigravity'],
       hiddenWindowsChildOptions({ cwd: bezelDir, env: { ...process.env, PLOBI_HOME, ...resolveSystemProxyEnv(), PYTHONUNBUFFERED: '1' }, stdio: ['ignore', 'pipe', 'pipe'], detached: false })
     )
 

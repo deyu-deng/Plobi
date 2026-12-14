@@ -1,0 +1,30 @@
+# 这一家外部软件的「客席面」：怎么装、用什么身份、有几条腿、会话落在哪个库。
+# 这里是这一家客席事实的唯一真源——从前它散在 agent/vendor_registry.py 的 VENDOR_ROWS 里。
+# 有的家还有额度面（plugins/model-providers/<id>/plugin.yaml）：两半只共享 software_id，互不 import。
+# order 决定客席屏上的名册顺序（＝搬进插件之前那一行的位置），不要随手重排。
+name: poolside-guest
+display_name: pluginNames.guests-poolside
+kind: guest-surface
+version: 1.0.0
+description: Poolside 的编码 agent
+author: NousResearch
+software_id: poolside
+order: 45
+guest:
+  id: poolside
+  binary_name: pool-windows-amd64
+  command_env: PLOBI_OFFLOAD_POOLSIDE_COMMAND
+  extra_args_env: PLOBI_OFFLOAD_POOLSIDE_EXTRA_ARGS
+  blurb: Poolside 的编码 agent
+  install:
+    homepage: https://poolside.ai
+    binary: pool-windows-amd64
+    note: ACP 官方注册表收录（id「poolside」）；官方分发是二进制压缩包，按官网装。派活腿走 ACP（入口 pool-windows-amd64 acp，照官方注册表写的，未实测）
+    verified: true
+  acp_registry_id: poolside
+  acp_args:
+  - acp
+  acp_note: 官方 ACP 注册表收录（id「poolside」）；入口 pool-windows-amd64 acp（照注册表写的，本机没装 ⇒ 未实测）
+  legs:
+  - acp
+  resume_note: 这一家还没有实测过的回跳旗标

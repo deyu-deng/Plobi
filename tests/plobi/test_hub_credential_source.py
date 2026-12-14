@@ -7,7 +7,7 @@ path and the model-probing path enter through the same resolver.  Nothing may
 visible rather than skipped.
 
 Assertions are relational on purpose: they compare *sources* and *who answered*,
-never a key literal — the real values stay in ``.env`` and ``bezel/config.yaml``.
+never a key literal — the real values stay in ``.env`` and ``providers/hub/config.yaml``.
 """
 
 from __future__ import annotations
@@ -326,7 +326,7 @@ def test_electron_reads_the_same_env_names_in_the_same_order():
 
     两张表是同一份约定写了两遍，历史上各演化过一次：Python 认
     ``PLOBI_QUOTA_BEZEL_KEY``，electron 认 ``PLOBI_BEZEL_API_KEY``。只设一个
-    名字的用户，另一端静默回退到 ``bezel/config.yaml`` 或 dev default ——
+    名字的用户，另一端静默回退到 ``providers/hub/config.yaml`` 或 dev default ——
     症状是「key 明明配了，网关还 401」。11-19 合并到 ``PLOBI_BEZEL_API_KEY``
     且不留别名；这条断言钉的是**名字本身**，不是解析逻辑（解析逻辑早有
     parity 覆盖，名字没有，才让分叉活了下来）。
@@ -344,10 +344,11 @@ def test_main_process_ladder_reads_no_key_name_outside_that_list():
     """主进程那条 ``a || b || dev-default`` 阶梯不许再冒出第三个名字。
 
     阶梯是手写的 ``process.env.X || process.env.Y``，最容易成为下一次分叉的
-    出生地：加一个名字不报错、也不影响任何 parity 断言。这里只取以
-    ``BEZEL_API_KEY`` 结尾的 env 名（``PLOBI_BEZEL_DIR`` / ``_PORT`` 不是凭据，
-    归别的配置管）。
+    出生地：加一个名字不报错、也不影响任何 parity 断言。这里取所有以
+    ``BEZEL_API_KEY`` / ``PROVIDER_KEY`` 结尾的 env 名（摘壳后正式名是
+    ``PLOBI_PROVIDER_KEY``；``PLOBI_BEZEL_DIR`` / ``_PORT`` 不是凭据，归别的
+    配置管）。
     """
     source = (REPO / "apps/desktop/electron/main.ts").read_text(encoding="utf-8")
-    names = set(re.findall(r"process\.env\.([A-Z0-9_]*BEZEL_API_KEY)", source))
+    names = set(re.findall(r"process\.env\.([A-Z0-9_]*(?:BEZEL_API_KEY|PROVIDER_KEY))", source))
     assert names == set(registry.BEZEL_KEY_ENV_VARS)

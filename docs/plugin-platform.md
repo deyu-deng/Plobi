@@ -20,26 +20,27 @@ AIGC:
 
 ## 一、本轮已完成：插件设置页改造
 
-### 1.1 已安装页：四组平铺卡片
+### 1.1 已安装页：六组平铺卡片（12-12 复核行号）
 
-`apps/desktop/src/app/settings/plugins-settings.tsx`
+`apps/desktop/src/app/settings/` 下 `plugins-list-model.ts` 与 `plugins-settings.tsx`（行号按 12-12 双插件落地后的工作树核对）
 
 | 位置 | 内容 |
 |---|---|
-| `:49` | `import { ConfigCard } from './config-card'` |
-| `:66` | `PLUGIN_GROUPS = ['builtin','integrations','providers','experimental']` |
-| `:76` | `pluginGroupOf(row)`：判定顺序 experimental → `kind==='model-provider'` → `kind==='backend'\|'platform'` → `source==='bundled' && (kind ?? 'standalone')==='standalone'` → 其余归 integrations |
-| `:99 / :115` | `groupPlugins` 四桶、`monogramOf`（`plobi-agenda`→`PA`，`deepseek`→`D`，`observability/nemo_relay`→`ON`） |
-| `:455–:524` | 单卡渲染：`ConfigCard`，`mode="toggle"`，`checked` 取 `runtime_status==='enabled'`，`onToggle` 走 `toggleEnabled` 乐观更新链路，`onActivate` 展开，`below` 放能力清单与「打开它的设置」 |
-| `:544–:596` | 四组按序渲染；模型供应商组默认折叠并在标题显示数量；实验性组 `length > 0` 才渲染 |
+| `plugins-settings.tsx:57` | `import { ConfigCard } from './config-card'` |
+| `plugins-list-model.ts:36` | `PLUGIN_GROUPS = ['builtin','integrations','providers','guests','experimental','system']`（六组） |
+| `plugins-list-model.ts:54` | `pluginGroupOf(row)`：判定顺序 experimental → `kind==='model-provider'` → `kind==='backend'\|'platform'` → `kind==='guest-surface'`（归 guests） → `source==='bundled' && (kind ?? 'standalone')==='standalone'` → 其余归 integrations |
+| `plugins-list-model.ts:88 / :284` | `groupPlugins` 六桶、`monogramOf`（`plobi-agenda`→`PA`，`deepseek`→`D`，`observability/nemo_relay`→`ON`） |
+| `plugins-settings.tsx:145 / :173` | `PluginGroupSection`（平铺组）、`CollapsiblePluginGroup`（默认折叠组） |
+| `plugins-settings.tsx:728` | 单卡渲染：`ConfigCard`，`mode="toggle"`，`checked` 取 `runtime_status==='enabled'`，`onToggle` 走 `toggleEnabled` 乐观更新链路，`onActivate` 展开，`below` 放能力清单与「打开它的设置」 |
+| `plugins-settings.tsx:793–:847` | 六组按序渲染（793 / 800 / 807 / 817 / 827 / 836 六处）；模型供应商、客席、实验性三组默认折叠并在标题显示数量；实验性组 `length > 0` 才渲染 |
 
-分组数量（真实清单）：**内置 10 / 能力与集成 44 / 模型供应商 35 / 实验性 0**。
+分组数量（12-12 实测，口径＝`plugins/*/*/plugin.yaml` 逐份解析后按 `pluginGroupOf` 规则归档）：**内置 11 / 能力与集成 43 / 模型供应商 36 / 客席 50 / 实验性 0**，共 140 份清单。
 断言位置：`plugins-settings.test.tsx:149–:176`。
 
 分组依据（数据事实，勿再凭印象）：
 
-- 97 份 `plugin.yaml`，其中 8 个 memory 插件被 `_discover_all_plugins` 排除，hub 实际可列 89 个。
-- `kind` 分布：model-provider 35、backend 24、platform 20、显式 standalone 2、缺省 16（按 standalone 处理）。
+- 140 份 `plugin.yaml`；`kind` 分布：`guest-surface` 50、`model-provider` 36、`backend` 23、`platform` 20、`standalone` 11（含缺省的，按 standalone 处理）。
+- 客席 50 家单独成组，是 12-12「一家软件两个插件」落地后的结果：客席面在 `plugins/guests/<id>/plugin.yaml`，额度面在 `plugins/model-providers/<id>/plugin.yaml`，两侧只共享 `software_id`，见 `docs/software-dual-plugin.md` 与 `docs/guest-layer.md`。
 - `display_name`、插件级 `icon`、`experimental: true` 全库 **0 个**；`dashboard_manifest.json` **0 个**；声明 `slots` 的只有 `plobi-agenda` 1 个（且是设置段，不是工作区页签）。
 
 ### 1.2 插件章拆两个子页签

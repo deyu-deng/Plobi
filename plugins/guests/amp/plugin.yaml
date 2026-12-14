@@ -1,0 +1,26 @@
+# 这一家外部软件的「客席面」：怎么装、用什么身份、有几条腿、会话落在哪个库。
+# 这里是这一家客席事实的唯一真源——从前它散在 agent/vendor_registry.py 的 VENDOR_ROWS 里。
+# 有的家还有额度面（plugins/model-providers/<id>/plugin.yaml）：两半只共享 software_id，互不 import。
+# order 决定客席屏上的名册顺序（＝搬进插件之前那一行的位置），不要随手重排。
+name: amp-guest
+display_name: pluginNames.guests-amp
+kind: guest-surface
+version: 1.0.0
+description: Sourcegraph 的终端编码 agent（Amp；npm 包已迁到 @ampcode/cli）
+author: NousResearch
+software_id: amp
+order: 15
+guest:
+  id: amp
+  binary_name: amp
+  command_env: PLOBI_OFFLOAD_AMP_COMMAND
+  extra_args_env: PLOBI_OFFLOAD_AMP_EXTRA_ARGS
+  offloadable: false
+  blurb: Sourcegraph 的终端编码 agent（Amp；npm 包已迁到 @ampcode/cli）
+  install:
+    command: npm i -g @sourcegraph/amp
+    package: '@sourcegraph/amp'
+    homepage: https://ampcode.com/
+    binary: amp
+    note: ACP 官方注册表收录（id「amp-acp」，那是社区维护的适配器；本体这一家还没接派活腿）
+    verified: true

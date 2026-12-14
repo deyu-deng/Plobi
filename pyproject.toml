@@ -165,14 +165,13 @@ hindsight = ["hindsight-client==0.6.1"]
 dev = ["debugpy==1.8.20", "pytest==9.0.3", "pytest-asyncio==1.3.0", "pytest-timeout==2.4.0", "mcp==1.30.0", "starlette==1.3.1", "ty==0.0.21", "ruff==0.15.10", "setuptools==84.1.0", "grimp==3.17"]  # starlette: CVE-2026-48710; setuptools: 84.1.0 (CVE-fixed; torch is not a dependency of this lock); grimp: scripts/build_repo_map.py 建 Python 半（exact pin 自带上界，见 Dependency Pinning Policy）
 messaging = ["python-telegram-bot[webhooks]==22.6", "discord.py==2.7.1", "aiohttp==3.14.4", "brotlicffi==1.2.1.0", "slack-bolt==1.27.0", "slack-sdk==3.40.1", "qrcode==7.4.2"]  # aiohttp 3.14.1: CVE-2026-34513/34518/34519/34520/34525 + 34993(RCE)/47265; discord: removed [voice] to drop PyNaCl (CVE-2025-69277) blocker
 cron = []  # croniter is now a core dependency; this extra kept for back-compat
-# The local quota hub (`bezel/`, the desktop's "Local Quota Hub" sidecar) is a
-# separate pyproject whose dependencies do NOT join this project's lock
-# closure. It declares `httpx[http2]>=0.27`, and its FastAPI lifespan builds
-# `httpx.AsyncClient(http2=True)` — without the h2/hpack/hyperframe stack the
-# whole gateway dies at startup with ImportError, which the desktop surfaces
-# as "gateway did not become healthy in time" (a 20s timeout, no reason shown).
-# The installed venv is built from THIS project's lock, so the http2 stack has
-# to be requested here. See bezel/bezel/main.py's startup.
+# The local quota hub (the desktop's "Local Quota Hub" sidecar) now lives in
+# this project as `providers/hub/` — 12-13 摘壳后它不再是另一个 pyproject，
+# 依赖随本工程的 lock closure 走。它的 FastAPI lifespan 仍建
+# `httpx.AsyncClient(http2=True)`，没有 h2/hpack/hyperframe 栈整条网关会在启动
+# 阶段 ImportError，桌面只报 "gateway did not become healthy in time"（20s 超时、
+# 不给原因）。extra 名 `bezel` 保留：打包链与已装环境按这个名字装，
+# 改名的收益只有好看，代价是装出来缺 h2。见 providers/hub/main.py 的 startup。
 bezel = ["h2==4.4.1"]
 slack = ["slack-bolt==1.27.0", "slack-sdk==3.40.1", "aiohttp==3.14.4"]
 matrix = ["mautrix[encryption]==0.21.0", "aiosqlite==0.22.1", "asyncpg==0.31.0", "aiohttp-socks==0.11.0", "aiohttp==3.14.4"]  # aiohttp 3.14.1: CVE-2026-34993(RCE)/47265 + 34513/34518/34519/34520/34525 (mautrix/aiohttp-socks only cap aiohttp<4 / >=3.10, so pin the patched floor directly)
@@ -316,7 +315,7 @@ all = [
   "plobi-agent[google]",
   "plobi-agent[web]",
   "plobi-agent[youtube]",
-  "plobi-agent[bezel]",
+  "plobi-agent[bezel]",  # 名字保留；现在装的是 providers/hub 的 http2 栈
 ]
 
 [project.scripts]

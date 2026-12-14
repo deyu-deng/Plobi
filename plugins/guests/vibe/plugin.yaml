@@ -1,0 +1,28 @@
+# 这一家外部软件的「客席面」：怎么装、用什么身份、有几条腿、会话落在哪个库。
+# 这里是这一家客席事实的唯一真源——从前它散在 agent/vendor_registry.py 的 VENDOR_ROWS 里。
+# 有的家还有额度面（plugins/model-providers/<id>/plugin.yaml）：两半只共享 software_id，互不 import。
+# order 决定客席屏上的名册顺序（＝搬进插件之前那一行的位置），不要随手重排。
+name: vibe-guest
+display_name: pluginNames.guests-vibe
+kind: guest-surface
+version: 1.0.0
+description: Mistral 的开源编码助手（Mistral Vibe）
+author: NousResearch
+software_id: vibe
+order: 41
+guest:
+  id: vibe
+  binary_name: vibe-acp
+  command_env: PLOBI_OFFLOAD_VIBE_COMMAND
+  extra_args_env: PLOBI_OFFLOAD_VIBE_EXTRA_ARGS
+  blurb: Mistral 的开源编码助手（Mistral Vibe）
+  install:
+    homepage: https://github.com/mistralai/mistral-vibe
+    binary: vibe-acp
+    note: ACP 官方注册表收录（id「mistral-vibe」）；官方分发是二进制压缩包，按官网装。派活腿走 ACP（入口 vibe-acp（入口就是它自己，无旗标），照官方注册表写的，未实测）
+    verified: true
+  acp_registry_id: mistral-vibe
+  acp_note: 官方 ACP 注册表收录（id「mistral-vibe」）；入口 vibe-acp（入口就是它自己，无旗标）（照注册表写的，本机没装 ⇒ 未实测）
+  legs:
+  - acp
+  resume_note: 这一家还没有实测过的回跳旗标

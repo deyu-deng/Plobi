@@ -291,6 +291,8 @@ export function PluginsSettings({ mode = 'installed', onOpenView }: PluginsSetti
   const [expanded, setExpanded] = useState('')
   /** 模型供应商那一组默认折叠（35 张卡摊开会把上面两组挤到看不见）。 */
   const [providersOpen, setProvidersOpen] = useState(false)
+  /** 客席软件那一组默认折叠（一家外部软件一张声明书，五十张摊开同样挤）。 */
+  const [guestsOpen, setGuestsOpen] = useState(false)
   const [addOpen, setAddOpen] = useState(false)
   const [installOpen, setInstallOpen] = useState(false)
   const [identifier, setIdentifier] = useState('')
@@ -810,6 +812,16 @@ export function PluginsSettings({ mode = 'installed', onOpenView }: PluginsSetti
         renderCard={cardFor}
         rows={grouped.providers}
         title={groupTitle(t.settings.plugins.providersSection, grouped.providers.length)}
+      />
+
+      <CollapsiblePluginGroup
+        collapsedNote={t.settings.plugins.guestsCollapsed}
+        description={t.settings.plugins.guestsSectionNote}
+        onToggle={() => setGuestsOpen(open => !open)}
+        open={guestsOpen}
+        renderCard={cardFor}
+        rows={grouped.guests}
+        title={groupTitle(t.settings.plugins.guestsSection, grouped.guests.length)}
       />
 
       <PluginGroupSection

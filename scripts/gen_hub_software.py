@@ -2,7 +2,7 @@
 """从网关名册生成 ``providers/hub_software.py`` 里的 ``HUB_SOFTWARE`` 表。
 
 谁是「软件」这件事，真源只有一份：网关自己的
-``bezel/bezel/providers/apps/magpie/providers.yaml``
+``providers/apps/magpie/providers.yaml``
 （左边是我们的 id = **模型 id 前缀**，``name`` 是屏上读的名字）。
 ``providers/hub_software.py`` 里那张表必须由本脚本生成 —— 手抄一次就会错一次：
 2026-11-18 之前手抄的 9 项里，有 6 项的名字与真源对不上
@@ -25,10 +25,12 @@ import sys
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-ROSTER_PATH = REPO_ROOT / "bezel" / "bezel" / "providers" / "apps" / "magpie" / "providers.yaml"
+#: 真源已在宿主：``providers/apps/magpie/providers.yaml``（阶段 2 搬过来的）。
+#: 别再指回 bezel 里那份 —— 那会让真源跟着执行层一起被摘壳摘掉。
+ROSTER_PATH = REPO_ROOT / "providers" / "apps" / "magpie" / "providers.yaml"
 TARGET_PATH = REPO_ROOT / "providers" / "hub_software.py"
 
-BEGIN = "# >>> HUB_SOFTWARE (generated from bezel/bezel/providers/apps/magpie/providers.yaml) >>>"
+BEGIN = "# >>> HUB_SOFTWARE (generated from providers/apps/magpie/providers.yaml) >>>"
 END = "# <<< HUB_SOFTWARE <<<"
 
 

@@ -1,0 +1,26 @@
+# 这一家外部软件的「客席面」：怎么装、用什么身份、有几条腿、会话落在哪个库。
+# 这里是这一家客席事实的唯一真源——从前它散在 agent/vendor_registry.py 的 VENDOR_ROWS 里。
+# 有的家还有额度面（plugins/model-providers/<id>/plugin.yaml）：两半只共享 software_id，互不 import。
+# order 决定客席屏上的名册顺序（＝搬进插件之前那一行的位置），不要随手重排。
+name: minion-code-guest
+display_name: pluginNames.guests-minion-code
+kind: guest-surface
+version: 1.0.0
+description: minion 那几个包里的 ACP 入口（PyPI 包 minion-code）；官方没给产品定位
+author: NousResearch
+software_id: minion-code
+order: 40
+guest:
+  id: minion-code
+  binary_name: minion-code
+  command_env: PLOBI_OFFLOAD_MINION_CODE_COMMAND
+  extra_args_env: PLOBI_OFFLOAD_MINION_CODE_EXTRA_ARGS
+  offloadable: false
+  blurb: minion 那几个包里的 ACP 入口（PyPI 包 minion-code）；官方没给产品定位
+  install:
+    command: uvx minion-code@0.1.44 acp
+    package: minion-code@0.1.44
+    homepage: https://github.com/femto/minion-code
+    binary: minion-code
+    note: ACP 官方注册表收录（id「minion-code」）；安装命令照官方分发写的（registry 现核），没在本机实测过。这一家还没接派活腿
+    verified: true

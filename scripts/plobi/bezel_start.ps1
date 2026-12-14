@@ -3,7 +3,7 @@
     Start the local quota hub (OpenAI-compatible desktop-quota gateway).
 
 .DESCRIPTION
-    Reads port from Code/bezel/config.yaml (do not assume 8000).
+    Reads port from Code/providers/hub/config.yaml (do not assume 8000).
     If that port is already listening, print 已在跑 and probe /v1/models
     instead of starting a second copy. Pass -Recycle to stop that listener
     when its command line contains "bezel start", then start again so a
@@ -44,7 +44,10 @@ try {
 
 $ErrorActionPreference = "Stop"
 $repoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
-$quotaHubDir = Join-Path $repoRoot "bezel"
+# 12-13 摘壳后网关住在 `providers/hub/`（`python -m providers.hub`），而它的
+# import root 是 `Code/` 本身 —— 所以「跑在哪」和「配置在哪」不再是同一个目录：
+# $repoRoot 是 cwd，$quotaHubDir 只用来找 config.yaml。
+$quotaHubDir = Join-Path (Join-Path $repoRoot "providers") "hub"
 if (-not $Config) {
     $Config = Join-Path $quotaHubDir "config.yaml"
 }
@@ -127,7 +130,7 @@ function Stop-BezelListeners {
     $stopChild = New-Object System.Collections.Generic.List[int]
     foreach ($listenerId in $listenerPids) {
         $cmd = Get-ProcessCommandLine -ProcessId $listenerId
-        if (-not $cmd -or ($cmd -notlike "*bezel start*")) {
+        if (-not $cmd -or (($cmd -notlike "*providers.hub start*") -and ($cmd -notlike "*bezel start*"))) {
             Write-Error "Recycle refused: PID $listenerId on :$Port is not a bezel start process. cmd=$cmd"
             exit 1
         }
@@ -136,7 +139,7 @@ function Stop-BezelListeners {
         if ($proc -and $proc.ParentProcessId) {
             $parentId = [int]$proc.ParentProcessId
             $parentCmd = Get-ProcessCommandLine -ProcessId $parentId
-            if ($parentCmd -and ($parentCmd -like "*bezel start*")) {
+            if ($parentCmd -and (($parentCmd -like "*providers.hub start*") -or ($parentCmd -like "*bezel start*"))) {
                 $stopParent.Add($parentId)
             }
         }
@@ -146,7 +149,7 @@ function Stop-BezelListeners {
     foreach ($stopId in @($stopParent + $stopChild)) {
         if ($seen.ContainsKey($stopId)) { continue }
         $seen[$stopId] = $true
-        Write-Host "Recycle: stopping PID $stopId (cmdline matches bezel start)"
+        Write-Host "Recycle: stopping PID $stopId (cmdline matches the quota hub start)"
         Stop-Process -Id $stopId -Force -ErrorAction SilentlyContinue
     }
 
@@ -332,6 +335,8 @@ if (Test-LocalPortListening -Port $port) {
     exit 0
 }
 
-Set-Location $quotaHubDir
+# cwd 必须是 import root（`providers` 的父目录），不是包目录：从 `providers/hub`
+# 里跑 `-m providers.hub` 会先把 `providers` 解析成 `providers.hub` 自己。
+Set-Location $repoRoot
 Write-Host "Starting quota hub with $Config using $python (port $port)"
-& $python -m bezel start --config $Config
+& $python -m providers.hub start --config $Config

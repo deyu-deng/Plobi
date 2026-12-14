@@ -21,7 +21,7 @@ They drive the real PowerShell script through `powershell.exe -File`, but only i
 `-KeyCheck` mode: that path reads a config file and asks the interpreter, it does
 not open a socket, does not start the gateway, and does not send a chat request.
 Every config it reads is a file in a pytest tmp dir, so the real
-`bezel/config.yaml` never has to be edited to prove the contract.
+`providers/hub/config.yaml` never has to be edited to prove the contract.
 """
 
 from __future__ import annotations

@@ -32,8 +32,8 @@ export function isSystemPluginRow(row: PluginHubRow): boolean {
   return SYSTEM_PLUGIN_NAMES.includes(row.name)
 }
 
-/** 五个具名组（顺序即屏上的顺序）。 */
-export const PLUGIN_GROUPS = ['builtin', 'integrations', 'providers', 'experimental', 'system'] as const
+/** 六个具名组（顺序即屏上的顺序）。 */
+export const PLUGIN_GROUPS = ['builtin', 'integrations', 'providers', 'guests', 'experimental', 'system'] as const
 export type PluginGroupId = (typeof PLUGIN_GROUPS)[number]
 
 /**
@@ -62,6 +62,12 @@ export function pluginGroupOf(row: PluginHubRow): PluginGroupId {
     return 'providers'
   }
 
+  if (kind === 'guest-surface') {
+    // 客席插件是「一家外部软件一张声明书」，五十家一起上来会把内置与集成挤爆，
+    // 单开一组，和额度插件那一组对称。
+    return 'guests'
+  }
+
   if (isSystemPluginRow(row)) {
     return 'system'
   }
@@ -84,6 +90,7 @@ export function groupPlugins(rows: readonly PluginHubRow[]): Record<PluginGroupI
     builtin: [],
     integrations: [],
     providers: [],
+    guests: [],
     experimental: [],
     system: []
   }

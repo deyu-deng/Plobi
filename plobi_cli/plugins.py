@@ -322,6 +322,10 @@ _VALID_PLUGIN_KINDS: Set[str] = {
     "memory",
     "platform",
     "model-provider",
+    # 客席插件：一家外部 AI 软件的**声明书**（装法、身份、腿、会话落点、路由），
+    # 里面没有要跑的代码 ⇒ 装载器不 import 它，由 ``agent/guest_plugins.py`` 读。
+    # 与 ``model-provider`` 对称：那边是"借它的模型"，这边是"指挥它的会话"。
+    "guest-surface",
 }
 
 
@@ -1700,6 +1704,21 @@ class PluginManager:
                 self._plugins[lookup_key] = loaded
                 logger.debug(
                     "Skipping '%s' (model-provider, handled by providers/ discovery)",
+                    lookup_key,
+                )
+                continue
+
+            # Guest-surface plugins are declarations, not code: the manifest
+            # says how one external AI app is installed, identified, driven and
+            # where its sessions live. agent/guest_plugins.py reads them and
+            # folds them into vendor_registry's tables, so there is nothing to
+            # import here — importing would just look for an __init__.py that
+            # this plugin kind deliberately does not have.
+            if manifest.kind == "guest-surface":
+                loaded = LoadedPlugin(manifest=manifest, enabled=True)
+                self._plugins[lookup_key] = loaded
+                logger.debug(
+                    "Skipping '%s' (guest-surface, handled by agent/guest_plugins.py)",
                     lookup_key,
                 )
                 continue
@@ -3570,7 +3589,48 @@ def reload_plugins() -> Dict[str, Any]:
     # 刚按磁盘重扫过 ⇒ 把基线指纹对上，免得下一次取数再白扫一遍。
     _PLUGIN_DISK_FINGERPRINT = plugin_disk_fingerprint()
 
+    _forget_plugin_derived_caches()
+
     return {"ok": True, "loaded_before": before, "loaded_after": after}
+
+
+def _forget_plugin_derived_caches() -> None:
+    """把**由插件声明派生**的那几张缓存一起忘掉。
+
+    客席清单被启停之后要跟着变的不止插件页：派活路由表、HID 适配器表、客席屏
+    名册都是从这里读出来的。只重扫插件、不舍弃这几张缓存，就等于开关只改了半边——
+    界面灭了，路由还亮着。每一处失败都只记日志，不让一次缓存清理搞垮重扫。
+    """
+    try:
+        from agent.guest_plugins import forget_guest_plugins
+
+        forget_guest_plugins()
+    except Exception:  # noqa: BLE001
+        logger.warning("清客席插件缓存失败", exc_info=True)
+    try:
+        from plobi.delegation.offload_surface import forget_rows_cache
+
+        forget_rows_cache()
+    except Exception:  # noqa: BLE001
+        logger.warning("清客席屏名册缓存失败", exc_info=True)
+    try:
+        from plugins.plobi_core.lib.compute_router import forget_route_table
+
+        forget_route_table()
+    except Exception:  # noqa: BLE001
+        logger.debug("清派活路由表缓存失败", exc_info=True)
+    try:
+        from plugins.plobi_core.lib.hid.adapters import forget_adapters
+
+        forget_adapters()
+    except Exception:  # noqa: BLE001
+        logger.debug("清 HID 适配器缓存失败", exc_info=True)
+    try:
+        from providers import refresh_plugin_provider_registry
+
+        refresh_plugin_provider_registry()
+    except Exception:  # noqa: BLE001
+        logger.warning("重扫额度插件失败", exc_info=True)
 
 
 # ---------------------------------------------------------------------------

@@ -228,11 +228,16 @@ def agent_roster() -> List[ExternalAgent]:
     就该在名册里出现，两处各列一份迟早不一致（裁 94）。
     """
     from agent import external_offload as channel
+    from agent.guest_plugins import guest_is_disabled
     from plobi.delegation.config import offload_disabled
 
     disabled = offload_disabled()
     roster: List[ExternalAgent] = []
     for name in channel.EXTERNAL_AGENTS:
+        # 插件页把这张客席声明关掉，它就不该再出现在可派活名册里——
+        # 与客席屏、路由表、HID 表同一个判据，不各判一次。
+        if guest_is_disabled(name):
+            continue
         binary = channel.resolve_command(name)
         try:
             flags = channel.permission_flags(name)

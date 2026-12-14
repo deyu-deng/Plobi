@@ -1,0 +1,46 @@
+# 这一家外部软件的「客席面」：怎么装、用什么身份、有几条腿、会话落在哪个库。
+# 这里是这一家客席事实的唯一真源——从前它散在 agent/vendor_registry.py 的 VENDOR_ROWS 里。
+# 有的家还有额度面（plugins/model-providers/<id>/plugin.yaml）：两半只共享 software_id，互不 import。
+# order 决定客席屏上的名册顺序（＝搬进插件之前那一行的位置），不要随手重排。
+name: qwen-guest
+display_name: pluginNames.guests-qwen
+kind: guest-surface
+version: 1.0.0
+description: 阿里 Qwen 的终端编码 agent（Qwen Code）
+author: NousResearch
+software_id: qwen
+order: 12
+guest:
+  id: qwen
+  binary_name: qwen
+  command_env: PLOBI_OFFLOAD_QWEN_COMMAND
+  extra_args_env: PLOBI_OFFLOAD_QWEN_EXTRA_ARGS
+  blurb: 阿里 Qwen 的终端编码 agent（Qwen Code）
+  install:
+    command: npm i -g @qwen-code/qwen-code
+    package: '@qwen-code/qwen-code'
+    homepage: https://github.com/QwenLM/qwen-code
+    binary: qwen
+    verified: true
+  skip_flag:
+  - --approval-mode
+  - yolo
+  skip_permissions_env: PLOBI_OFFLOAD_QWEN_YOLO
+  artifact_required: false
+  argv_template:
+  - -o
+  - json
+  - '{flags}'
+  - '{extra}'
+  - '{task}'
+  login_hints:
+  - ~/.qwen/oauth_creds.json
+  acp_registry_id: qwen-code
+  acp_args:
+  - --acp
+  acp_note: '11-16 真跑：session/new 被拒，原话「Authentication required: Use Qwen Code CLI to authenticate first.」（它自己说没登录）；11-16
+    它的派活腿接上 ACP'
+  legs:
+  - cli
+  - acp
+  resume_note: 这一家还没有实测过的回跳旗标

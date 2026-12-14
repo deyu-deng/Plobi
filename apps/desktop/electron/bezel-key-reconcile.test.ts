@@ -136,15 +136,18 @@ test('the shell ladder keeps BEZEL_API_KEY ahead of PLOBI_BEZEL_API_KEY', () => 
 const mainTs = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'main.ts'), 'utf-8')
 
 test('main.ts productQuotaApiKey() is still the ladder this module mirrors', () => {
-  const wanted = `process.env.${ENV_ORDER[0]} || process.env.${ENV_ORDER[1]} || '${DEV_DEFAULT_API_KEY}'`
+  // 12-13 摘壳：阶梯从两段变三段（新增摘壳后的正式名 PLOBI_PROVIDER_KEY），
+  // 所以这里不再硬编号 ENV_ORDER[0]/[1]，而是按整张表拼——表长多少，钉多少。
+  const wanted = `${ENV_ORDER.map((name) => `process.env.${name}`).join(' || ')} || '${DEV_DEFAULT_API_KEY}'`
   assert.ok(mainTs.includes(wanted), `main.ts 的取值阶梯与本模块不同：要找「${wanted}」`)
 })
 
 // ── 已退役的旧名不再占位（11-19 彻底剔除，不做兼容） ─────────────────────────────
 test('the ladder carries only the live names', () => {
-  // BEZEL_API_KEY 是正主，PLOBI_BEZEL_API_KEY 是带前缀的老写法；更早那两个网关
-  // 机器标识（配额中枢那代的 key 名）11-19 连同 Python 侧名单一起删了，别再长回来。
-  assert.deepEqual([...ENV_ORDER], ['BEZEL_API_KEY', 'PLOBI_BEZEL_API_KEY'])
+  // PLOBI_PROVIDER_KEY 是 12-13 摘壳后的正式名（排第一）；BEZEL_API_KEY 是它之前的正主，
+  // PLOBI_BEZEL_API_KEY 是带前缀的老写法——后两个作为已装环境的兼容回退保留，相对顺序不变。
+  // 更早那两个网关机器标识（配额中枢那代的 key 名）11-19 连同 Python 侧名单一起删了，别再长回来。
+  assert.deepEqual([...ENV_ORDER], ['PLOBI_PROVIDER_KEY', 'BEZEL_API_KEY', 'PLOBI_BEZEL_API_KEY'])
   assert.ok(
     mainTs.includes('PLOBI_BEZEL_API_KEY'),
     'main.ts 不再认 PLOBI_BEZEL_API_KEY —— 那就与本表与 Python 名单一起统一，别只改一边',

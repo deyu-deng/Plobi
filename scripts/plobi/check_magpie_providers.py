@@ -26,9 +26,10 @@ import sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
-TABLE = REPO / "bezel" / "bezel" / "providers" / "apps" / "magpie" / "providers.yaml"
+#: 名册真源在宿主（阶段 2 搬过来的）；``their_list.py`` 还是腿代码，留在 bezel 到阶段 5。
+TABLE = REPO / "providers" / "apps" / "magpie" / "providers.yaml"
 BINARY_NAMES = ("magpie-cli.exe", "magpie-cli")
-THEIR_LIST = REPO / "bezel" / "bezel" / "providers" / "apps" / "magpie" / "their_list.py"
+THEIR_LIST = REPO / "providers" / "hub" / "providers" / "apps" / "magpie" / "their_list.py"
 
 
 def their_list_module():

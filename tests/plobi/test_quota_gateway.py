@@ -32,7 +32,7 @@ from plobi.quota.pool import GATEWAY_RETRY_SECONDS, QuotaPool
 from plobi.quota.sources import BezelSource, CheapApiSource, HealthStatus
 
 # Captured shape from the running gateway (uvicorn on 127.0.0.1:8000). The mock
-# entry serving a workbuddy/ id is real, not invented — see bezel/config.yaml.
+# entry serving a workbuddy/ id is real, not invented — see providers/hub/config.yaml.
 LIVE_CATALOG = {
     "object": "list",
     "data": [

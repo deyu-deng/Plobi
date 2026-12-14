@@ -1,0 +1,33 @@
+# 这一家外部软件的「客席面」：怎么装、用什么身份、有几条腿、会话落在哪个库。
+# 这里是这一家客席事实的唯一真源——从前它散在 agent/vendor_registry.py 的 VENDOR_ROWS 里。
+# 有的家还有额度面（plugins/model-providers/<id>/plugin.yaml）：两半只共享 software_id，互不 import。
+# order 决定客席屏上的名册顺序（＝搬进插件之前那一行的位置），不要随手重排。
+name: agoragentic-guest
+display_name: pluginNames.guests-agoragentic
+kind: guest-surface
+version: 1.0.0
+description: agent 能力市场（Agoragentic）：174+ 个 AI 能力可浏览、可调用，按 USDC 结算
+author: NousResearch
+software_id: agoragentic
+order: 21
+guest:
+  id: agoragentic
+  binary_name: agoragentic-mcp
+  command_env: PLOBI_OFFLOAD_AGORAGENTIC_COMMAND
+  extra_args_env: PLOBI_OFFLOAD_AGORAGENTIC_EXTRA_ARGS
+  blurb: agent 能力市场（Agoragentic）：174+ 个 AI 能力可浏览、可调用，按 USDC 结算
+  install:
+    command: npm i -g agoragentic-mcp@1.3.0
+    package: agoragentic-mcp
+    homepage: https://agoragentic.com
+    binary: agoragentic-mcp
+    note: ACP 官方注册表收录（id「agoragentic-acp」）；安装命令照官方分发写的（registry 与 npm 现核），没在本机实测过。派活腿走 ACP（入口 agoragentic-mcp
+      --acp，照官方注册表写的，未实测）
+    verified: true
+  acp_registry_id: agoragentic-acp
+  acp_args:
+  - --acp
+  acp_note: 官方 ACP 注册表收录（id「agoragentic-acp」）；入口 agoragentic-mcp --acp（照注册表写的，本机没装 ⇒ 未实测）
+  legs:
+  - acp
+  resume_note: 这一家还没有实测过的回跳旗标

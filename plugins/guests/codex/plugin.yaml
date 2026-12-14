@@ -1,0 +1,44 @@
+# 这一家外部软件的「客席面」：怎么装、用什么身份、有几条腿、会话落在哪个库。
+# 这里是这一家客席事实的唯一真源——从前它散在 agent/vendor_registry.py 的 VENDOR_ROWS 里。
+# 有的家还有额度面（plugins/model-providers/<id>/plugin.yaml）：两半只共享 software_id，互不 import。
+# order 决定客席屏上的名册顺序（＝搬进插件之前那一行的位置），不要随手重排。
+name: codex-guest
+display_name: pluginNames.guests-codex
+kind: guest-surface
+version: 1.0.0
+description: OpenAI 的终端编码 agent（Codex），这一行是它的 ACP 适配器
+author: NousResearch
+software_id: codex
+order: 7
+guest:
+  id: codex
+  binary_name: codex
+  command_env: PLOBI_OFFLOAD_CODEX_COMMAND
+  extra_args_env: PLOBI_OFFLOAD_CODEX_EXTRA_ARGS
+  blurb: OpenAI 的终端编码 agent（Codex），这一行是它的 ACP 适配器
+  install:
+    command: npm i -g @openai/codex
+    package: '@openai/codex'
+    homepage: https://github.com/openai/codex
+    binary: codex
+    verified: true
+  skip_flag:
+  - --full-auto
+  skip_permissions_env: PLOBI_OFFLOAD_CODEX_FULL_AUTO
+  artifact_required: false
+  argv_template:
+  - exec
+  - --json
+  - --skip-git-repo-check
+  - '{flags}'
+  - '{extra}'
+  - '{task}'
+  acp_registry_id: codex-acp
+  acp_command:
+  - codex-acp
+  acp_note: 官方 ACP 注册表里**有**这一家（id 是 codex-acp；11-14 那次按产品名找，漏了带 -acp 后缀的那几家）；11-16 真跑：入口起得来（**另一个可执行文件**
+    codex-acp），但它说「Authentication required」⇒ 没登录；11-16 它的派活腿接上 ACP
+  legs:
+  - cli
+  - acp
+  resume_note: 这一家还没有实测过的回跳旗标
