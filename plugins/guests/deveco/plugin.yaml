@@ -1,0 +1,38 @@
+# 这一家外部软件的「客席面」：怎么装、用什么身份、有几条腿、会话落在哪个库。
+# 这里是这一家客席事实的唯一真源——从前它散在 agent/vendor_registry.py 的 VENDOR_ROWS 里。
+# 有的家还有额度面（plugins/model-providers/<id>/plugin.yaml）：两半只共享 software_id，互不 import。
+# order 决定客席屏上的名册顺序（＝搬进插件之前那一行的位置），不要随手重排。
+name: deveco-guest
+display_name: pluginNames.guests-deveco
+kind: guest-surface
+version: 1.0.0
+description: 华为面向 HarmonyOS 开发场景的 AI Agent（DevEco Code）
+author: NousResearch
+software_id: deveco
+order: 49
+guest:
+  id: deveco
+  binary_name: deveco
+  command_env: PLOBI_OFFLOAD_DEVECO_COMMAND
+  extra_args_env: PLOBI_OFFLOAD_DEVECO_EXTRA_ARGS
+  blurb: 华为面向 HarmonyOS 开发场景的 AI Agent（DevEco Code）
+  install:
+    command: npm i -g @deveco/deveco-code@stable
+    package: '@deveco/deveco-code'
+    homepage: https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/ide-deveco-code-install
+    binary: deveco
+    note: 华为的 HarmonyOS 开发 AI Agent（11-15 官方文档现读 ＋ npm registry 现核：stable 0.3.0-stable）；它自己实现了 ACP（deveco
+      acp）但不在 ACP 官方注册表里 ⇒ 派活腿走 ACP（11-16 接上）
+    verified: true
+  acp_args:
+  - acp
+  direct_egress: true
+  acp_note: 11-15 本机实测：握手通了、开出了会话，档是 ACP 的 session mode，但它那四档（build／ask／goal／plan）是 agent 模式不是权限档；11-16
+    它的派活腿接上 ACP（这一族没有一条跑通的命令行腿）；**11-17 实测：直连下它真的回话**（回「OK」，end_turn）——原先那句「发一句 prompt 它回 refusal」是**服务协议变更**要人接受（主人
+    11-17 授权后已接受）；带出口代理时 session/new 被拒 -32603「DevEco Code service failure」⇒ 真源表里给它写了「直连」那一格
+  legs:
+  - acp
+  acp_modes:
+    kind: agent
+    note: 11-15 现读：它的四档（build／ask／goal／plan）是 agent 模式（干活的那个／问答的那个／出主意的那个），不是权限档 ⇒ 我们不替它选那一档
+  resume_note: 这一家还没有实测过的回跳旗标

@@ -1,0 +1,70 @@
+# 这一家外部软件的「客席面」：怎么装、用什么身份、有几条腿、会话落在哪个库。
+# 这里是这一家客席事实的唯一真源——从前它散在 agent/vendor_registry.py 的 VENDOR_ROWS 里。
+# 有的家还有额度面（plugins/model-providers/<id>/plugin.yaml）：两半只共享 software_id，互不 import。
+# order 决定客席屏上的名册顺序（＝搬进插件之前那一行的位置），不要随手重排。
+name: gemini-guest
+display_name: pluginNames.guests-gemini
+kind: guest-surface
+version: 1.0.0
+description: 在客席设置里挂上 Gemini CLI，首席可以指挥它里面的会话。
+author: NousResearch
+software_id: gemini
+order: 5
+guest:
+  id: gemini
+  binary_name: gemini
+  command_env: PLOBI_OFFLOAD_GEMINI_COMMAND
+  extra_args_env: PLOBI_OFFLOAD_GEMINI_EXTRA_ARGS
+  install:
+    command: npm i -g @google/gemini-cli
+    package: '@google/gemini-cli'
+    homepage: https://github.com/google-gemini/gemini-cli
+    binary: gemini
+    verified: true
+  skip_flag:
+  - -y
+  skip_permissions_env: PLOBI_OFFLOAD_GEMINI_YOLO
+  artifact_required: false
+  argv_template:
+  - -p
+  - '{task}'
+  - --skip-trust
+  - '{flags}'
+  - '{extra}'
+  login_hints:
+  - json-field:~/.gemini/settings.json#auth.selectedType=oauth-personal
+  - json-field:~/.gemini/settings.json#auth.selectedType=gemini-api-key
+  - env:GEMINI_API_KEY
+  - env:GOOGLE_GENAI_USE_VERTEXAI
+  - env:GOOGLE_GENAI_USE_GCA
+  acp_registry_id: gemini
+  acp_args:
+  - --acp
+  acp_note: 11-16 真跑：session/new 被拒，原话「Gemini API key is missing or not configured.」——它那条腿要 API key（不是
+    OAuth 登录）；11-16 它的派活腿接上 ACP
+  legs:
+  - cli
+  - acp
+  resume_note: 这一家还没有实测过的回跳旗标
+  session:
+    vendor: gemini
+    shape: jsonl-dir
+    transcript_shape: jsonl-dialogue
+    jsonl_subdir: chats
+    order: 10
+    root_rule:
+      candidates:
+      - home:.gemini|tmp
+    root_resolver: gemini_root
+    title_source: jsonl-role
+    title_strip_wrapper: session_context
+    strip_wrapper_mode: outside
+    accept_types:
+    - user
+    role_from_type: true
+    ts_field: timestamp
+    header_id_field: sessionId
+    header_updated_field: lastUpdated
+    project_file: .project_root
+    transcript_glob: '*/chats/session-*-{session_id8}.jsonl'
+    strip_wrapper: session_context

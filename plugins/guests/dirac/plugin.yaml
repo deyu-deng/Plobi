@@ -1,0 +1,32 @@
+# 这一家外部软件的「客席面」：怎么装、用什么身份、有几条腿、会话落在哪个库。
+# 这里是这一家客席事实的唯一真源——从前它散在 agent/vendor_registry.py 的 VENDOR_ROWS 里。
+# 有的家还有额度面（plugins/model-providers/<id>/plugin.yaml）：两半只共享 software_id，互不 import。
+# order 决定客席屏上的名册顺序（＝搬进插件之前那一行的位置），不要随手重排。
+name: dirac-guest
+display_name: pluginNames.guests-dirac
+kind: guest-surface
+version: 1.0.0
+description: Dirac：靠 hash 锚定的并行编辑与 AST 索引压 API 成本、提速（官方称省一半以上）
+author: NousResearch
+software_id: dirac
+order: 31
+guest:
+  id: dirac
+  binary_name: dirac
+  command_env: PLOBI_OFFLOAD_DIRAC_COMMAND
+  extra_args_env: PLOBI_OFFLOAD_DIRAC_EXTRA_ARGS
+  blurb: Dirac：靠 hash 锚定的并行编辑与 AST 索引压 API 成本、提速（官方称省一半以上）
+  install:
+    command: npm i -g dirac-cli@0.6.0
+    package: dirac-cli
+    homepage: https://dirac.run
+    binary: dirac
+    note: ACP 官方注册表收录（id「dirac」）；安装命令照官方分发写的（registry 与 npm 现核），没在本机实测过。派活腿走 ACP（入口 dirac --acp，照官方注册表写的，未实测）
+    verified: true
+  acp_registry_id: dirac
+  acp_args:
+  - --acp
+  acp_note: 官方 ACP 注册表收录（id「dirac」）；入口 dirac --acp（照注册表写的，本机没装 ⇒ 未实测）
+  legs:
+  - acp
+  resume_note: 这一家还没有实测过的回跳旗标

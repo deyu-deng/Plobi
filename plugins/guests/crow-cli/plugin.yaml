@@ -1,0 +1,30 @@
+# 这一家外部软件的「客席面」：怎么装、用什么身份、有几条腿、会话落在哪个库。
+# 这里是这一家客席事实的唯一真源——从前它散在 agent/vendor_registry.py 的 VENDOR_ROWS 里。
+# 有的家还有额度面（plugins/model-providers/<id>/plugin.yaml）：两半只共享 software_id，互不 import。
+# order 决定客席屏上的名册顺序（＝搬进插件之前那一行的位置），不要随手重排。
+name: crow-cli-guest
+display_name: pluginNames.guests-crow-cli
+kind: guest-surface
+version: 1.0.0
+description: 极简的 ACP 原生编码 agent（crow-cli）
+author: NousResearch
+software_id: crow-cli
+order: 27
+guest:
+  id: crow-cli
+  binary_name: crow-cli
+  command_env: PLOBI_OFFLOAD_CROW_CLI_COMMAND
+  extra_args_env: PLOBI_OFFLOAD_CROW_CLI_EXTRA_ARGS
+  blurb: 极简的 ACP 原生编码 agent（crow-cli）
+  install:
+    homepage: https://crow-ai.dev
+    binary: crow-cli
+    note: ACP 官方注册表收录（id「crow-cli」）；官方分发是二进制压缩包，按官网装。派活腿走 ACP（入口 crow-cli acp，照官方注册表写的，未实测）
+    verified: true
+  acp_registry_id: crow-cli
+  acp_args:
+  - acp
+  acp_note: 官方 ACP 注册表收录（id「crow-cli」）；入口 crow-cli acp（照注册表写的，本机没装 ⇒ 未实测）
+  legs:
+  - acp
+  resume_note: 这一家还没有实测过的回跳旗标

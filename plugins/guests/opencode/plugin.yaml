@@ -1,0 +1,95 @@
+# 这一家外部软件的「客席面」：怎么装、用什么身份、有几条腿、会话落在哪个库。
+# 这里是这一家客席事实的唯一真源——从前它散在 agent/vendor_registry.py 的 VENDOR_ROWS 里。
+# 有的家还有额度面（plugins/model-providers/<id>/plugin.yaml）：两半只共享 software_id，互不 import。
+# order 决定客席屏上的名册顺序（＝搬进插件之前那一行的位置），不要随手重排。
+name: opencode-guest
+display_name: pluginNames.guests-opencode
+kind: guest-surface
+version: 1.0.0
+description: 在客席设置里挂上 OpenCode，首席可以指挥它里面的会话。
+author: NousResearch
+software_id: opencode
+order: 6
+guest:
+  id: opencode
+  binary_name: opencode
+  command_env: PLOBI_OFFLOAD_OPENCODE_COMMAND
+  extra_args_env: PLOBI_OFFLOAD_OPENCODE_EXTRA_ARGS
+  install:
+    homepage: https://opencode.ai/docs
+    binary: opencode
+    note: 官方安装脚本（见官网）。这台机器上是 v2.0.32 的独立构建，npm 上的 opencode-ai 停在 1.19.5 ⇒ 版本对不上，所以不给 npm 那条
+    verified: true
+  skip_flag:
+  - --auto
+  skip_permissions_env: PLOBI_OFFLOAD_OPENCODE_AUTO
+  artifact_required: false
+  argv_template:
+  - run
+  - --format
+  - json
+  - '{flags}'
+  - '{extra}'
+  - '{task}'
+  portable_fallback: D:/Portables/cli/opencode/opencode.exe
+  acp_registry_id: opencode
+  acp_args:
+  - acp
+  direct_egress: true
+  acp_note: '11-16 现核：握手登录着（它自己开了会话），但真派活那一趟 session/new 被拒，原话「Internal error: Internal service failure」（连跑两趟一样）；11-16
+    它的派活腿接上 ACP；**11-17 实测：根因是我们这边**——这条腿把 network.egress 的出口代理投影给客席子进程，它走那个出口连不上自己的服务（session/new 当场
+    -32603）；直连（不走出口）⇒ **走我们那条腿真派活成了**（15.1s，回「OK」，end_turn，8,539 in / 3 out）⇒ 真源表里给它写了「直连」那一格；**11-17
+    再测：它的 ACP server 宣告 ``loadSession`` ⇒ ACP 的 ``session/load`` 真能续**（续接后它还记得上一轮的暗号），而且它开出来的会话**落进它自己的会话库**
+    ⇒ 会话面看得见、能接着说（能力表那一格 ``acp_resume`` 就是这么来的）'
+  legs:
+  - cli
+  - acp
+  resume_note: 这一家还没有实测过的回跳旗标
+  session:
+    vendor: opencode
+    shape: sqlite-rows
+    transcript_shape: sqlite-dialogue
+    order: 6
+    db_rule:
+      candidates:
+      - env:OPENCODE_HOME|opencode.db
+      - xdg:XDG_DATA_HOME|opencode/opencode.db
+      - darwin:home:Library/Application Support/opencode|opencode.db
+      - other:home:.local/share/opencode|opencode.db
+      pick: first-existing
+    db_resolver: opencode_db
+    id_column: id
+    title_source: first-user
+    title_column: title
+    title_norm: first-line
+    title_write: sqlite-column
+    first_user:
+      table: session_message
+      id_column: session_id
+      role_column: type
+      role_value: user
+      order_column: seq
+      content_column: data
+      text_mode: json-field
+      text_field: text
+    project_mode: column
+    project_column: directory
+    updated_mode: column-epoch-ms
+    updated_column: time_updated
+    table: session_v2
+    order_by: time_updated desc
+    emit_source_title: true
+    sendable_mode: capability
+    readable_mode: db-and-sessions
+    missing_reason: 没找到 OpenCode 的会话库
+    empty_reason: OpenCode 这台机器上没留下可读的对话
+    transcript_table: session_message
+    transcript_id_column: session_id
+    transcript_role_column: type
+    transcript_content_column: data
+    transcript_order_column: seq
+    transcript_ts_column: time_created
+    transcript_ts_mode: epoch
+    user_text_mode: json-field
+    user_text_field: text
+    assistant_text_mode: json-parts

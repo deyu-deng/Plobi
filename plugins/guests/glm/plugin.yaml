@@ -1,0 +1,43 @@
+# 这一家外部软件的「客席面」：怎么装、用什么身份、有几条腿、会话落在哪个库。
+# 这里是这一家客席事实的唯一真源——从前它散在 agent/vendor_registry.py 的 VENDOR_ROWS 里。
+# 有的家还有额度面（plugins/model-providers/<id>/plugin.yaml）：两半只共享 software_id，互不 import。
+# order 决定客席屏上的名册顺序（＝搬进插件之前那一行的位置），不要随手重排。
+name: glm-guest
+display_name: pluginNames.guests-glm
+kind: guest-surface
+version: 1.0.0
+description: 智谱 GLM 编码套餐驱动的 ACP agent（GLM Agent）
+author: NousResearch
+software_id: glm
+order: 33
+guest:
+  id: glm
+  binary_name: glm-acp-agent
+  command_env: PLOBI_OFFLOAD_GLM_COMMAND
+  extra_args_env: PLOBI_OFFLOAD_GLM_EXTRA_ARGS
+  blurb: 智谱 GLM 编码套餐驱动的 ACP agent（GLM Agent）
+  install:
+    command: npm i -g glm-acp-agent@1.17.1
+    package: glm-acp-agent
+    homepage: https://github.com/stefandevo/glm-acp-agent
+    binary: glm-acp-agent
+    note: ACP 官方注册表收录（id「glm-acp-agent」）；11-15 本机实测：握手通了，也开出了会话，权限档是 ACP 的 session mode（default／accept_edits／bypass_permissions）；但发一句
+      prompt 报「No API key found」⇒ 派活腿走 ACP（11-16 接上）
+    verified: true
+  acp_registry_id: glm-acp-agent
+  acp_note: 11-15 本机实测：握手通了，也开出了会话，权限档是 ACP 的 session mode（default／accept_edits／bypass_permissions）；但发一句
+    prompt 报「No API key found」；11-16 它的派活腿接上 ACP（这一族没有一条跑通的命令行腿）
+  legs:
+  - acp
+  acp_modes:
+    kind: permission
+    mapping:
+    - - read_only
+      - default
+    - - edit
+      - accept_edits
+    - - full_auto
+      - bypass_permissions
+    default: bypass_permissions
+    note: 11-15 现读：它的三档就是权限档（default＝问一句；accept_edits＝自动改文件；bypass_permissions＝全放开）
+  resume_note: 这一家还没有实测过的回跳旗标
