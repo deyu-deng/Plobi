@@ -1244,24 +1244,58 @@ def config_provider_name(provider_id: str, model_id: str = "") -> str:
 # that is not already in the list above.  Adding plugins/model-providers/<name>/
 # is sufficient to expose a new provider in the model picker, /model, and all
 # downstream consumers — no edits to this file needed.
-_canonical_slugs = {p.slug for p in CANONICAL_PROVIDERS}
-try:
-    from providers import list_providers as _list_providers_for_canonical
-    for _pp in _list_providers_for_canonical():
-        if _pp.name in _canonical_slugs:
-            continue
-        if _pp.auth_type in {"oauth_device_code", "oauth_external", "external_process", "aws_sdk", "copilot", "vertex"}:
-            continue  # non-api-key flows need bespoke picker UX; skip auto-inject
-        _label = _pp.display_name or _pp.name
-        _desc = _pp.description or f"{_label} (direct API)"
-        CANONICAL_PROVIDERS.append(ProviderEntry(_pp.name, _label, _desc))
-        _canonical_slugs.add(_pp.name)
-except Exception:
-    pass
+_BASE_CANONICAL_SLUGS: frozenset[str] = frozenset(p.slug for p in CANONICAL_PROVIDERS)
+_NON_API_KEY_AUTH_TYPES: frozenset[str] = frozenset(
+    {"oauth_device_code", "oauth_external", "external_process", "aws_sdk", "copilot", "vertex"}
+)
 
-# Derived dicts — used throughout the codebase
-_PROVIDER_LABELS = {p.slug: p.label for p in CANONICAL_PROVIDERS}
-_PROVIDER_LABELS["custom"] = "Custom endpoint"  # special case: not a named provider
+# Derived dicts — used throughout the codebase (kept in sync by sync_canonical_providers_from_registry)
+_PROVIDER_LABELS: dict[str, str] = {}
+
+
+def sync_canonical_providers_from_registry() -> None:
+    """Reconcile ``CANONICAL_PROVIDERS`` and ``_PROVIDER_LABELS`` with ``providers/``.
+
+    Called at module import time and again whenever
+    :func:`providers.refresh_plugin_provider_registry` toggles a model-provider
+    plugin at runtime, keeping the single provider registry in lockstep with
+    model pickers and label lookups.
+    """
+    try:
+        from providers import list_providers as _list_providers_for_canonical
+
+        active_plugin_profiles = [
+            pp for pp in _list_providers_for_canonical()
+            if pp.name not in _BASE_CANONICAL_SLUGS
+            and pp.auth_type not in _NON_API_KEY_AUTH_TYPES
+        ]
+    except Exception:
+        active_plugin_profiles = []
+
+    active_plugin_slugs = {pp.name for pp in active_plugin_profiles}
+
+    # Preserve all base canonical providers; drop any plugin-injected entry
+    # whose provider plugin was disabled at runtime.
+    CANONICAL_PROVIDERS[:] = [
+        entry for entry in CANONICAL_PROVIDERS
+        if entry.slug in _BASE_CANONICAL_SLUGS or entry.slug in active_plugin_slugs
+    ]
+
+    existing_slugs = {entry.slug for entry in CANONICAL_PROVIDERS}
+    for pp in active_plugin_profiles:
+        if pp.name in existing_slugs:
+            continue
+        label = pp.display_name or pp.name
+        desc = pp.description or f"{label} (direct API)"
+        CANONICAL_PROVIDERS.append(ProviderEntry(pp.name, label, desc))
+        existing_slugs.add(pp.name)
+
+    _PROVIDER_LABELS.clear()
+    _PROVIDER_LABELS.update({p.slug: p.label for p in CANONICAL_PROVIDERS})
+    _PROVIDER_LABELS["custom"] = "Custom endpoint"  # special case: not a named provider
+
+
+sync_canonical_providers_from_registry()
 
 
 # ---------------------------------------------------------------------------

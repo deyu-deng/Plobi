@@ -263,19 +263,16 @@ def _import_plugin_dir(plugin_dir: Path, source: str) -> None:
 def _plugin_disabled(plugin_dir_name: str) -> bool:
     """插件页的 deny-list 里有没有这家额度插件。
 
-    插件页两种键名都认：``model-providers/<目录名>``（首目录命名空间的路径键）
-    与清单里的 ``name``（例：``cursor-provider``）。
+    委托给 ``plobi_cli.plugins_cmd._get_disabled_set`` 作为唯一禁用真源，
+    避免在此处重复读取和解析 ``config.yaml``。两种键名都认：
+    ``model-providers/<目录名>`` 与清单 ``name``（例：``cursor-provider``）。
     """
     try:
-        from plobi_cli.config import load_config_readonly
+        from plobi_cli.plugins_cmd import _get_disabled_set
 
-        config = load_config_readonly()
+        disabled = _get_disabled_set()
     except Exception:  # noqa: BLE001 - 读不到配置就当没人被关
         logger.warning("读 plugins.disabled 失败，额度插件按全开处理", exc_info=True)
-        return False
-    plugins_cfg = config.get("plugins") if isinstance(config, dict) else None
-    disabled = plugins_cfg.get("disabled") if isinstance(plugins_cfg, dict) else None
-    if not isinstance(disabled, list):
         return False
     names = {str(item).strip() for item in disabled}
     stem = plugin_dir_name.replace("-", "_")
@@ -287,7 +284,7 @@ def _plugin_disabled(plugin_dir_name: str) -> bool:
 
 
 def refresh_plugin_provider_registry() -> None:
-    """插件页按下启停之后对账一遍：关掉的撤下，刚开的装上。
+    """插件页按下启停之后对账一遍：关掉的撤下，刚开的装上，并同步给 models 名册。
 
     只动**插件贡献过**的那几个 provider 名字（``_PLUGIN_PROVIDER_NAMES`` 记着），
     手写在 ``providers/`` 里的老式 profile 一概不碰 —— 它们跟插件开关无关。
@@ -324,6 +321,16 @@ def refresh_plugin_provider_registry() -> None:
             if not child.is_dir() or child.name.startswith(("_", ".")):
                 continue
             _import_plugin_dir(child, "user")
+
+    # 若 plobi_cli.models 已加载，同步更新 CANONICAL_PROVIDERS 与 _PROVIDER_LABELS，
+    # 避免模型选择器继续展示已禁用的插件供应商或漏掉刚启用的供应商。
+    models_mod = sys.modules.get("plobi_cli.models")
+    sync_fn = getattr(models_mod, "sync_canonical_providers_from_registry", None)
+    if callable(sync_fn):
+        try:
+            sync_fn()
+        except Exception:  # noqa: BLE001
+            logger.debug("sync_canonical_providers_from_registry failed", exc_info=True)
 
 
 def _drop_plugin_modules(plugin_dir_name: str) -> None:
