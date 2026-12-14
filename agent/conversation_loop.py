@@ -27,7 +27,10 @@ import time
 import uuid
 from typing import Any, Dict, List, Optional, Sequence, Union
 
-from agent.context_providers import render_turn_context
+from agent.context_providers import (
+    compose_effective_system_prompt,
+    render_turn_message_content,
+)
 from agent.codex_responses_adapter import _summarize_user_message_for_log
 from agent.conversation_compression import conversation_history_after_compression
 from agent.display import KawaiiSpinner
@@ -633,10 +636,9 @@ def _sync_failover_system_message(agent, api_messages, active_system_prompt):
     if not isinstance(sp, str) or not sp:
         return active_system_prompt
     if api_messages and api_messages[0].get("role") == "system":
-        effective = sp
-        if agent.ephemeral_system_prompt:
-            effective = (effective + "\n\n" + agent.ephemeral_system_prompt).strip()
-        api_messages[0]["content"] = effective
+        api_messages[0]["content"] = compose_effective_system_prompt(
+            sp, agent.ephemeral_system_prompt
+        )
     return sp
 
 
@@ -928,20 +930,18 @@ def run_conversation(
             # 排序、按字符预算裁剪后一次拼进本轮 user message。
             # API-call-time only：原始 message 永不改动，UI 气泡与持久化都干净。
             if idx == current_turn_user_idx and msg.get("role") == "user":
-                _base = api_msg.get("content", "")
-                if isinstance(_base, str):
-                    api_msg["content"] = render_turn_context(
-                        _base,
-                        memory_prefetch_cache=_ext_prefetch_cache,
-                        plugin_hook_context=_plugin_user_context,
-                        user_message=(
-                            msg.get("content")
-                            if isinstance(msg.get("content"), str)
-                            else ""
-                        ),
-                        session_id=getattr(agent, "session_id", None),
-                        workspace=getattr(agent, "session_cwd", None),
-                    )
+                api_msg["content"] = render_turn_message_content(
+                    api_msg.get("content", ""),
+                    memory_prefetch_cache=_ext_prefetch_cache,
+                    plugin_hook_context=_plugin_user_context,
+                    user_message=(
+                        msg.get("content")
+                        if isinstance(msg.get("content"), str)
+                        else ""
+                    ),
+                    session_id=getattr(agent, "session_id", None),
+                    workspace=getattr(agent, "session_cwd", None),
+                )
 
             # For ALL assistant messages, pass reasoning back to the API
             # This ensures multi-turn reasoning context is preserved
@@ -981,9 +981,9 @@ def run_conversation(
         # every turn.  We send it as a single content string so the
         # bytes are byte-stable across turns and upstream prompt caches
         # stay warm.
-        effective_system = active_system_prompt or ""
-        if agent.ephemeral_system_prompt:
-            effective_system = (effective_system + "\n\n" + agent.ephemeral_system_prompt).strip()
+        effective_system = compose_effective_system_prompt(
+            active_system_prompt, agent.ephemeral_system_prompt
+        )
         if effective_system:
             api_messages = [{"role": "system", "content": effective_system}] + api_messages
 

@@ -41,9 +41,12 @@ __all__ = [
     "CollectedContext",
     "ContextProvider",
     "ContextProviderRegistry",
+    "collect_pre_llm_hook_context",
+    "compose_effective_system_prompt",
     "get_context_registry",
     "register_host_providers",
     "render_turn_context",
+    "render_turn_message_content",
 ]
 
 
@@ -465,6 +468,87 @@ def get_context_registry() -> ContextProviderRegistry:
         return _FALLBACK_REGISTRY
 
 
+def collect_pre_llm_hook_context(
+    *,
+    session_id: Optional[str],
+    task_id: Optional[str],
+    turn_id: Optional[str],
+    user_message: str,
+    conversation_history: List[Dict[str, Any]],
+    is_first_turn: bool,
+    model: Optional[str],
+    platform: str = "",
+    sender_id: str = "",
+) -> str:
+    """Invoke ``pre_llm_call`` plugin hooks and spill oversized chunks to disk.
+
+    Centralizes legacy hook-based turn context collection alongside
+    :func:`render_turn_context` so all turn-level context injection stays
+    owned by ``agent.context_providers`` (never mutating the cached system
+    prompt).
+    """
+    try:
+        from plobi_cli.plugins import invoke_hook as _invoke_hook
+
+        pre_results = _invoke_hook(
+            "pre_llm_call",
+            session_id=session_id,
+            task_id=task_id,
+            turn_id=turn_id,
+            user_message=user_message,
+            conversation_history=conversation_history,
+            is_first_turn=is_first_turn,
+            model=model,
+            platform=platform,
+            sender_id=sender_id,
+        )
+        ctx_parts: List[str] = []
+        try:
+            from tools.hook_output_spill import (
+                get_spill_config as _spill_cfg,
+                spill_if_oversized as _spill_if_oversized,
+            )
+            spill_config_cached = _spill_cfg()
+        except Exception:
+            _spill_if_oversized = None  # type: ignore[assignment]
+            spill_config_cached = None
+
+        for result in pre_results:
+            piece = ""
+            if isinstance(result, dict) and result.get("context"):
+                piece = str(result["context"])
+            elif isinstance(result, str) and result.strip():
+                piece = result
+            else:
+                continue
+            if _spill_if_oversized is not None:
+                try:
+                    piece = _spill_if_oversized(
+                        piece,
+                        session_id=session_id,
+                        source="plugin hook",
+                        config=spill_config_cached,
+                    )
+                except Exception as spill_exc:
+                    logger.warning("hook context spill failed: %s", spill_exc)
+            ctx_parts.append(piece)
+        return "\n\n".join(ctx_parts) if ctx_parts else ""
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("pre_llm_call hook failed: %s", exc)
+        return ""
+
+
+def compose_effective_system_prompt(
+    base_system_prompt: Optional[str],
+    ephemeral_system_prompt: Optional[str] = None,
+) -> str:
+    """Combine the cached system prompt with an optional ephemeral suffix."""
+    effective = base_system_prompt or ""
+    if ephemeral_system_prompt:
+        effective = (effective + "\n\n" + ephemeral_system_prompt).strip()
+    return effective
+
+
 def render_turn_context(
     base: str,
     *,
@@ -485,3 +569,31 @@ def render_turn_context(
     except Exception as exc:  # noqa: BLE001
         logger.warning("turn context rendering failed, using base message: %s", exc)
         return base
+
+
+def render_turn_message_content(
+    content: Any,
+    *,
+    registry: Optional[ContextProviderRegistry] = None,
+    **context: Any,
+) -> Any:
+    """Inject turn context into either a ``str`` or multimodal ``list`` content.
+
+    For multimodal content blocks (``[{"type": "text", "text": ...}, ...]``),
+    returns a shallow-copied list with turn context rendered into the first
+    text block (or appended as a new text block if none exists), so the
+    persisted original message is never mutated.
+    """
+    if isinstance(content, str):
+        return render_turn_context(content, registry=registry, **context)
+    if isinstance(content, list):
+        new_blocks = [dict(b) if isinstance(b, dict) else b for b in content]
+        for block in new_blocks:
+            if isinstance(block, dict) and block.get("type") == "text" and isinstance(block.get("text"), str):
+                block["text"] = render_turn_context(block["text"], registry=registry, **context)
+                return new_blocks
+        rendered = render_turn_context("", registry=registry, **context)
+        if rendered:
+            new_blocks.append({"type": "text", "text": rendered})
+        return new_blocks
+    return content
