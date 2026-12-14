@@ -8,7 +8,7 @@
   ``opencode_api`` vs ``opencode-zen-free``…），还漏了 13 家；本机自己就在跑
   ``opencode-zen-free/mimo-v2.6-flash-free``，前缀不在名单里 ⇒ 迁移只打一句 warning
   就放弃。现在这张表由 ``scripts/gen_hub_software.py`` 从
-  ``bezel/bezel/providers/apps/magpie/providers.yaml`` 生成，本文件负责「漂了就红」。
+  ``providers/apps/magpie/providers.yaml`` 生成，本文件负责「漂了就红」。
 * **迁移是死代码** —— 它写在 ``resolve_provider`` 的 ``auto`` 段里，而显式 provider
   早在上一屏就 ``raise AuthError("Unknown provider")`` 了，所以现役传输名
   ``provider: bezel`` 永远走不到迁移。现在前置到显式分支之前。
@@ -25,7 +25,8 @@ from plobi_cli.models import HUB_SOFTWARE, HUB_SOFTWARE_IDS
 from providers.hub_software import hub_group
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-ROSTER = os.path.join(REPO_ROOT, "bezel", "bezel", "providers", "apps", "magpie", "providers.yaml")
+#: 名册真源在宿主（阶段 2 已从 bezel 搬过来）。漂了这里就红。
+ROSTER = os.path.join(REPO_ROOT, "providers", "apps", "magpie", "providers.yaml")
 
 
 def _write_config(home, provider, default="workbuddy/hy4free"):

@@ -10,7 +10,8 @@
   自己的名字、自己的屏上标签、自己的模型前缀（``opencode-zen-free/mimo-...``）。
 * ``bezel`` 是组 owner，**不是**并列的一条 provider：它不进 ``_REGISTRY``、
   不上屏、不进 picker，只在「查不到 provider」时作为组级兜底身份出现。
-* 名册只有一份真源：``bezel/bezel/providers/apps/magpie/providers.yaml``。
+* 名册只有一份真源：``providers/apps/magpie/providers.yaml``（2026-12-12 由阶段 2
+  从 ``providers/hub/providers/apps/magpie/`` 搬过来：真源不能住在将来要被摘掉的壳里）。
   下面那张表由 ``scripts/gen_hub_software.py`` 生成，手抄一次错一次。
 
 **外部不要再判 ``is_hub_software`` 了**：要问的是 ``hub_group().owns(name)``
@@ -19,11 +20,14 @@
 
 from __future__ import annotations
 
+import logging
 from typing import Any
 from urllib.parse import urlparse
 
-from providers import register_provider, register_provider_group
+from providers import plugin_software_ids, register_provider, register_provider_group
 from providers.base import ProviderGroup, ProviderProfile
+
+logger = logging.getLogger(__name__)
 
 from plobi.agents.registry import (
     BEZEL_KEY_ENV_VARS,
@@ -46,7 +50,7 @@ _BASE_URL = bezel_base_url()
 #: id 就是网关名册里的 app id，也正是**模型 id 的前缀**（``workbuddy/hy4free`` ⇒
 #: ``workbuddy``）—— 「哪一家软件在服务这个模型」这件事，数据里本来就有。
 #: **这张表由 `scripts/gen_hub_software.py` 生成，不许手改。**
-# >>> HUB_SOFTWARE (generated from bezel/bezel/providers/apps/magpie/providers.yaml) >>>
+# >>> HUB_SOFTWARE (generated from providers/apps/magpie/providers.yaml) >>>
 HUB_SOFTWARE: dict[str, str] = {
     "workbuddy":           'WorkBuddy',
     "workbuddy-ai":        'WorkBuddy AI',
@@ -197,8 +201,19 @@ def hub_group() -> ProviderGroup:
 
 
 def register_software_providers() -> None:
-    """把名册里那几家软件注册成 provider（幂等）。"""
+    """把名册里那几家软件注册成 provider（幂等）—— 除非插件已经认领了它。
+
+    认领（清单写 ``software_id``）之后，那家软件的 provider 身份住在
+    ``plugins/model-providers/<id>/``。插件发现是**本模块之后**跑的一步，让名册
+    照旧注册等于让模板把插件覆盖掉，所以这里跳过被认领的名字。``HUB_SOFTWARE``
+    这张生成表本身不动：它仍然是「哪几家在用这个网关」的全集，组的 ``members``
+    也照旧，变的只是「身份由谁声明」。
+    """
+    claimed = plugin_software_ids()
     for sid in HUB_SOFTWARE:
+        if sid in claimed:
+            logger.debug("名册里的 %s 已由插件认领，跳过模板注册", sid)
+            continue
         register_provider(software_profile(sid))
 
 

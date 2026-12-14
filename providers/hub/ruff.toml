@@ -1,0 +1,36 @@
+# 额度网关（`providers/hub/`，原 `bezel/` 子工程）的 lint 门。
+#
+# 12-13 摘壳把源码并进宿主，`bezel/pyproject.toml` 随之删除——它原来既是子工程
+# 依赖清单，也是这套质量门的唯一真源。门不能跟着清单一起消失（那等于偷偷把
+# `select` 从 E/F/I/B/UP/C4/SIM/RUF/ASYNC 放回宿主的 PLW1514 一条），所以按 ruff
+# 的「最近祖先配置」规则在包目录留一份，只作用于本目录下的文件。
+#
+# 注意这是独立的 `ruff.toml`：键直接是 `line-length` / `[lint]`，不是 `[tool.ruff]`。
+# 跑法：`ruff check providers/hub && ruff format --check providers/hub`
+#
+# 现状：**没全绿**。12-13 摘壳当天实测 110 条历史欠账（B904 19、RUF100 14、
+# RUF012 10、UP041 9、RUF052 7、I001 6、ASYNC109 5、F401 5、SIM105 5 等），
+# 都是搬过来的老代码自带的，不是摘壳引入的。这里不假装门是绿的，也**不**用
+# `--fix` 一把刷过去：F401 会删掉转发层刻意保留的 import（`tokens/__init__.py`
+# 那类），自动修等于制造新的 ImportError。要清就单独立项按类别清。
+preview = true  # PLW1514 属 preview 规则，不开等于白写
+line-length = 100
+target-version = "py311"
+src = ["."]
+exclude = ["providers/apps/cursor/proto/*_pb2.py", "__pycache__"]
+
+[lint]
+# E/F: pycodestyle + pyflakes（错误）。I: isort。B: bugbear。UP: pyupgrade。
+# C4: comprehension。SIM: simplify。RUF: ruff 自有规则。ASYNC: async 安全。
+# PLW1514: 文本模式 open 必须写 encoding（Windows 上是 cp1252，会静默咬坏非 ASCII）。
+select = ["E", "F", "I", "B", "UP", "C4", "SIM", "RUF", "ASYNC", "PLW1514"]
+# RUF001/2/3 是「歧义 Unicode」族：本仓注释与文案是中文，全角标点必然命中，
+# 对着 265 条中文注释喊"歧义字符"没有信息量，整体忽略。
+ignore = ["E501", "RUF001", "RUF002", "RUF003"]   # E501 由 formatter 管
+
+# 测试（`tests/hub/`）住在本配置的父级之外，路径越界 ruff 不认；
+# 那批文件的断言/宽 except 由宿主根配置管，别在这里写一条永远不生效的忽略。
+
+[format]
+quote-style = "double"
+indent-style = "space"

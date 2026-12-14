@@ -159,89 +159,14 @@ const TOOLCHAIN_DIR = path.join(DESKTOP_ROOT, 'build', 'toolchain')
 fs.mkdirSync(TOOLCHAIN_DIR, { recursive: true })
 
 // --- the local quota hub (`Desktop Quotas` sidecar) -------------------------
-// The gateway is spawned as `python -m bezel start --config <dir>/config.yaml`
-// with cwd=<this dir> (see electron/main.ts startBezelGateway). Shipping the
-// source directory -- the `bezel/` package *and* config.yaml beside it -- is what
-// makes a fresh install able to start the hub from `resources/bezel`
-// instead of falling back to a developer checkout that does not exist.
-//
-// What is NOT copied: caches, virtualenvs, the test suite and build metadata.
-const BEZEL_SRC = path.join(REPO_ROOT, 'bezel')
-const BEZEL_OUT = path.join(DESKTOP_ROOT, 'build', 'bezel')
+// The gateway is spawned as `python -m providers.hub start --config <cfg>` with
+// cwd = the directory that makes `providers` importable. Since the de-shell the
+// hub lives *inside* the runtime tree (`providers/hub`), so it ships as part of
+// `RUNTIME_DIRS` above -- there is no second copy to collect and no
+// the pre-de-shell `resources/bezel` copy to keep in sync with the real package. The check below runs
+// after the copy and fails loudly when the hub went missing, because an installed
+// build with an empty hub starts and then serves nothing.
 
-const BEZEL_SKIP_DIRS = new Set([
-  '.git',
-  '.venv',
-  '.venv-bak-broken',
-  'venv',
-  '__pycache__',
-  'node_modules',
-  'tests',
-  'dist',
-  '.mypy_cache',
-  '.pytest_cache',
-  '.ruff_cache',
-  '.tox',
-  // 11-20：退役的九条自研腿连同其专属测试一起进了 `_archive/` / `_archive_legsource/`。
-  // 归档是为了留着翻实现细节，**不是**要随包发 —— 打进包里只是白送的体积。
-  '_archive',
-  '_archive_legsource',
-])
-
-/** Files the gateway needs at runtime, or the interpreter probe reads. */
-const BEZEL_RUNTIME_FILES = [
-  'config.yaml',
-  'config.antigravity-desktop.yaml',
-  'pyproject.toml',
-  'requirements.txt',
-]
-
-function copyQuotaHub(src, dest) {
-  fs.mkdirSync(dest, { recursive: true })
-
-  for (const entry of fs.readdirSync(src, { withFileTypes: true })) {
-    if (BEZEL_SKIP_DIRS.has(entry.name) || entry.name.endsWith('.egg-info')) continue
-    const from = path.join(src, entry.name)
-    const to = path.join(dest, entry.name)
-
-    if (entry.isDirectory()) {
-      copyQuotaHub(from, to)
-    } else if (entry.isSymbolicLink()) {
-      fs.copyFileSync(fs.realpathSync(from), to)
-    } else if (!entry.name.endsWith('.pyc')) {
-      fs.copyFileSync(from, to)
-    }
-  }
-}
-
-fs.rmSync(BEZEL_OUT, { recursive: true, force: true })
-
-if (fs.existsSync(BEZEL_SRC)) {
-  copyQuotaHub(BEZEL_SRC, BEZEL_OUT)
-  const hubPkg = path.join(BEZEL_OUT, 'bezel')
-  const missingHub = BEZEL_RUNTIME_FILES.filter(f => !fs.existsSync(path.join(BEZEL_OUT, f)))
-  console.log(`[collect-backend-bundle] wrote ${BEZEL_OUT}`)
-  console.log(`  size: ${dirSizeMB(BEZEL_OUT).toFixed(1)} MB`)
-  console.log(`  importable package: ${fs.existsSync(path.join(hubPkg, '__init__.py'))}`)
-
-  if (missingHub.length) {
-    console.warn(`  WARNING: quota hub is missing ${missingHub.join(', ')}`)
-  }
-
-  // `python -m bezel` needs the package itself, not just the directory.
-  if (!fs.existsSync(path.join(hubPkg, '__main__.py')) || !fs.existsSync(path.join(BEZEL_OUT, 'config.yaml'))) {
-    console.warn(
-      '[collect-backend-bundle] WARNING: bezel bundle is incomplete (need bezel/__main__.py + config.yaml) -- ' +
-        'the packaged desktop could not start the Desktop Quotas gateway.'
-    )
-  }
-} else {
-  fs.mkdirSync(BEZEL_OUT, { recursive: true })
-  console.warn(
-    `[collect-backend-bundle] WARNING: ${BEZEL_SRC} not found -- resources/bezel will be empty and ` +
-      'Desktop Quotas cannot start on this build.'
-  )
-}
 
 const missing = []
 let copied = 0
@@ -263,6 +188,21 @@ for (const file of [...RUNTIME_FILES, ...RUNTIME_MODULES]) {
     continue
   }
   fs.copyFileSync(from, path.join(OUT_DIR, file))
+}
+
+// `python -m providers.hub` needs the package (with `__main__.py`) plus a config
+// file next to it; the interpreter probe additionally imports
+// `providers.hub.cli`. All three are checked against the produced bundle, not
+// the source tree, so a bad copy step cannot pass unnoticed.
+const HUB_PKG = path.join(OUT_DIR, 'providers', 'hub')
+const HUB_RUNTIME_FILES = ['__main__.py', 'cli.py', 'config.yaml']
+const missingHub = HUB_RUNTIME_FILES.filter(f => !fs.existsSync(path.join(HUB_PKG, f)))
+
+if (missingHub.length) {
+  console.warn(
+    `[collect-backend-bundle] WARNING: quota hub is missing ${missingHub.join(', ')} under ` +
+      `providers/hub -- the packaged desktop could not start the Desktop Quotas gateway.`
+  )
 }
 
 // The locked requirements (the universal export the CI produced) travel WITH

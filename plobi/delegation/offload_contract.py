@@ -66,7 +66,7 @@ from typing import Any, Optional
 #: 见 :func:`_looks_like_auth_refusal`）。
 ACP_AUTH_ERROR_CODE = -32000
 
-#: 认证类措辞。与额度线那一支（``bezel/bezel/acp.py``）同一口径。
+#: 认证类措辞。与额度线那一支（``providers/hub/acp.py``）同一口径。
 _AUTH_MARKERS = ("authentication required", "call authenticate", "not authenticated", "not logged in")
 
 #: 一次握手给多少秒。实测 qwen 3.0s、cline 2.4s、kiro 8.4s、copilot 10.5s、qoder 12s 没回话。
@@ -220,7 +220,7 @@ def _looks_like_auth_refusal(err: Any) -> bool:
     ——那是「这条 ACP 腿要 API key」，**不是**「那家软件没登录」（它自己的 OAuth 登录
     可能好着）。把它说成「没登录」就是在说假话。
 
-    与额度线那一支（``bezel/bezel/acp.py``）同一口径。
+    与额度线那一支（``providers/hub/acp.py``）同一口径。
     """
     if not isinstance(err, dict):
         return False

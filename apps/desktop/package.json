@@ -254,10 +254,6 @@
         "to": "plugins"
       },
       {
-        "from": "build/bezel",
-        "to": "bezel"
-      },
-      {
         "from": "build/magpie",
         "to": "magpie"
       },
@@ -266,8 +262,8 @@
         "to": "magpie-plugins"
       },
       {
-        "from": "electron/bezel-config.default.yaml",
-        "to": "bezel-config.default.yaml"
+        "from": "electron/hub-config.default.yaml",
+        "to": "hub-config.default.yaml"
       },
       {
         "from": "build/wheelhouse",

@@ -421,6 +421,11 @@ export interface Translations {
       providersSectionNote: string
       /** 折叠着时卡里那一句（默认折起来不占屏）。 */
       providersCollapsed: string
+      /** 分区标题：客席插件（一家外部 AI 软件一张声明书，声明 `kind: guest-surface`）。 */
+      guestsSection: string
+      /** 说清「装一张就等于让首席能指挥这一家的会话」。 */
+      guestsSectionNote: string
+      guestsCollapsed: string
       expandGroup: string
       collapseGroup: string
       /** 卡片里那颗「打开它的设置」（插件自己声明了设置段才画）。 */

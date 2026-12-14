@@ -1,7 +1,7 @@
 """跨语言对照（裁定 94 第 1 条）：Python 侧这一半表。
 
 TS 那一半在 `apps/desktop/electron/bezel-key-reconcile.test.ts`，同一批用例、同一批期望值。
-两个解析器读同一个文件（`bezel/config.yaml` 的 `server.api_key`），只要有一侧改了语义而
+两个解析器读同一个文件（`providers/hub/config.yaml` 的 `server.api_key`），只要有一侧改了语义而
 没同步这张表，就会有一侧红 —— 这是裁定 94 明确接受的成本，不是税。
 
 值全部现测于 `gateway_declared_api_key()`（2026-10-08，本机），不是从注释抄的。

@@ -1,7 +1,7 @@
 """The hub's roster answers "which models read pictures" — per model, not per leg.
 
 The fact lives where the serving leg wrote it: every catalogue row carries
-`capabilities.vision`, produced by `bezel/bezel/providers/base.py:capabilities_for`
+`capabilities.vision`, produced by `providers/hub/providers/base.py:capabilities_for`
 (which normalises the three spellings a vendor may use). Reading it here is what
 lets `~/.plobi/config.yaml` go back to being the user's *override* instead of the
 load-bearing copy of a fact the user never owned.

@@ -11,10 +11,10 @@ load-bearing:
 
 * Group by the ``provider`` field, **not** by the ``<app>/`` id prefix. The mock
   provider currently serves ``workbuddy/deepseek-chat`` (see
-  ``bezel/config.yaml``), so prefix-matching reads a fake channel as a real one.
+  ``providers/hub/config.yaml``), so prefix-matching reads a fake channel as a real one.
 * ``capabilities`` is a *claim about the adapter*, not proof a chat round-trip
   works. A derived source is therefore at best DEGRADED (「存在 ≠ 能用」,
-  ``bezel/docs/README.md`` 诚实清单).
+  ``docs/hub/README.md`` 诚实清单).
 
 Three outcomes are kept distinct on purpose — 埋雷清单 R-048 forbids both folding
 a fault into "not wired yet" and painting "not wired yet" as a fault:
@@ -162,7 +162,7 @@ def sources_from_catalog(
             tuning[model_id] = dict(row["tuning"])
         # The hub answers the picture question per model (`capabilities.vision` on the
         # row). Carrying it here is what lets a leg stop declaring one uniform answer
-        # for a whole roster — see `bezel/bezel/registry.py:_caps_of`.
+        # for a whole roster — see `providers/hub/registry.py:_caps_of`.
         if isinstance(caps.get("vision"), bool):
             vision[model_id] = bool(caps["vision"])
 
@@ -297,7 +297,7 @@ def catalog_vision(
 
     The one place that knows the answer for a fleet of models is the fleet's own
     roster: every row carries `capabilities`, written by the leg that serves it
-    (`bezel/bezel/providers/base.py:capabilities_for`). Reading it here keeps the
+    (`providers/hub/providers/base.py:capabilities_for`). Reading it here keeps the
     runtime from having to be told by hand in `config.yaml` which of a vendor's
     models take pictures — that file is the user's override, not the fact.
 

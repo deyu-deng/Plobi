@@ -2204,7 +2204,7 @@ def bezel_base_url() -> str:
 # Single definition point for the local quota gateway's credential
 # (WP-BEZEL-CRED-SOURCE / 裁定 81).  Order, and only order:
 #   1. an explicit env var, in ``BEZEL_KEY_ENV_VARS`` precedence;
-#   2. the gateway's own configured key (``bezel/config.yaml`` → ``server.api_key``);
+#   2. the gateway's own configured key (``providers/hub/config.yaml`` → ``server.api_key``);
 #   3. the development default that ships with the gateway config.
 # Anything that needs "which key do we send to bezel" calls :func:`bezel_api_key` —
 # the agents layer, the ``model-providers/bezel`` profile (as the api-key
@@ -2219,11 +2219,13 @@ def bezel_base_url() -> str:
 # entry would keep the split alive and hide the next drift).  The mirror is
 # asserted in ``tests/plobi/test_hub_credential_source.py``.
 BEZEL_KEY_ENV_VARS: tuple[str, ...] = (
+    # 阶段 5：摘壳后的正式名。旧名保留在后，已装环境里写死的那份 key 继续生效。
+    "PLOBI_PROVIDER_KEY",
     "BEZEL_API_KEY",
     "PLOBI_BEZEL_API_KEY",
 )
 BEZEL_DEV_DEFAULT_API_KEY = "sk-local-dev-key"
-BEZEL_GATEWAY_CONFIG_PATH = Path(__file__).resolve().parents[2] / "bezel" / "config.yaml"
+BEZEL_GATEWAY_CONFIG_PATH = Path(__file__).resolve().parents[2] / "providers" / "hub" / "config.yaml"
 
 # ``api_key: ${BEZEL_KEY:-sk-local-dev-key}`` is a valid form in the gateway's own
 # config (the gateway expands it at startup), so the reader expands it too —

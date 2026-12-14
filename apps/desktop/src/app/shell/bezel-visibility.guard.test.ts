@@ -142,10 +142,10 @@ function isLogLine(lines: string[], line: number): boolean {
 const ALLOWED_LITERALS: ReadonlyArray<{ pattern: RegExp; reason: string }> = [
   { pattern: /^bezel$/, reason: 'machine-read sidecar ledger id (reportDeferredSubsystem / DEFERRED_SUBSYSTEMS key)' },
   { pattern: /^bezel-key$/, reason: 'machine-read sidecar ledger id of the key-reconcile row (KEY_RECONCILE_ROW_ID)' },
-  { pattern: /^import bezel\.cli$/, reason: 'Python module name used by the interpreter liveness probe' },
+  { pattern: /^import providers\.hub\.cli$/, reason: 'Python module name used by the interpreter liveness probe' },
   { pattern: /^bezel-token\.txt$/, reason: 'filename of the persisted OAuth token on disk' },
   {
-    pattern: /^bezel-config\.default\.yaml$/,
+    pattern: /^hub-config\.default\.yaml$/,
     reason: 'filename of the default gateway config on disk (electron-builder ships it into resources/)'
   },
   { pattern: /^\.\/bezel-key-reconcile$/, reason: 'TypeScript module path the main process imports (filename on disk)' },

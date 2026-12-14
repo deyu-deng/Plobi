@@ -202,7 +202,7 @@ function plobiProbeVerdict(outcome: ProbeOutcome): boolean {
 }
 
 /**
- * How an bezel probe verdict is read -- deliberately the OPPOSITE policy.
+ * How a hub probe verdict is read -- deliberately the OPPOSITE policy.
  *
  * This rung's fallback is an explainable `deferred` row (the gateway has
  * its own health poll), not a reinstall. So a timeout here means "don't
@@ -265,24 +265,24 @@ function canImportPlobiCli(
 }
 
 /**
- * Python snippet that proves an interpreter can actually load the bezel
- * gateway, as opposed to merely existing. `bezel.cli` is the module that pulls
+ * Python snippet that proves an interpreter can actually load the quota hub
+ * gateway, as opposed to merely existing. `providers.hub.cli` is the module that pulls
  * in the OAuth providers and therefore httpx -- the exact import chain that
  * raised `ModuleNotFoundError: No module named 'httpx'` on macOS when the
  * desktop resolved the CommandLineTools 3.9 interpreter (R-051). Probing
- * `<python> -m bezel --help` would be slower and would also parse config; a
+ * `<python> -m providers.hub --help` would be slower and would also parse config; a
  * plain import is enough to separate "has the dependencies" from "does not".
  *
  * @returns {string}
  */
 function bezelRuntimeImportProbe() {
-  return 'import bezel.cli'
+  return 'import providers.hub.cli'
 }
 
 /**
- * Return true iff `pythonPath` can import bezel's CLI module, run with *cwd*
- * pointing at the bezel checkout so `-m bezel` / `import bezel` resolve the local
- * package exactly the way the gateway spawn does.
+ * Return true iff `pythonPath` can import the hub CLI module, run with *cwd*
+ * pointing at the import root (`Code/`) so `-m providers.hub` / `import providers.hub`
+ * resolve the local package exactly the way the gateway spawn does.
  *
  * Used by R-051's bezel interpreter resolution: a candidate venv that fails
  * this probe is skipped instead of spawned, turning a 20-second health-poll
@@ -290,7 +290,7 @@ function bezelRuntimeImportProbe() {
  *
  * @param {string} pythonPath - Absolute path to a python binary.
  * @param {object} [opts]
- * @param {string} [opts.cwd] - Directory to probe from (the bezel checkout).
+ * @param {string} [opts.cwd] - Directory to probe from (the repo root / import root).
  * @param {object} [opts.env] - Extra environment for the probe.
  * @returns {boolean}
  */

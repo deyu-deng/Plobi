@@ -9,8 +9,8 @@
   正解一律是 `agent.process_bootstrap._get_proxy_for_base_url` —— 只有它先看 `network.egress`
   表、再退环境变量，也只有它尊重表里的 `NO_PROXY` 展开。重复那三份只读 env，于是**表配了它们不认**
   （与桌面昨天那件「配了不生效」同族）。
-* ③ 网关子工程（`bezel/`，11-15 由 `quota_hub/` 改名）按名字碰过 `*_PROXY` —— 它是**另一个产品**
-  （自带 venv 与自己的出口解析），不归 ① 那一处读数管；但名单要跟着现况点到位（`_BEZEL_READERS`）。
+* ③ 额度网关（`providers/hub/`，原 `bezel/` 于 12-13 摘壳并入宿主）按名字碰过 `*_PROXY` —— 它仍是**另一条出口**：
+  `providers/hub/egress.py::proxy_url` 读的是设置里那个节点，不归 ① 那一处读数管；名单按现况点名（`_BEZEL_READERS`）。
 """
 
 from __future__ import annotations
@@ -54,20 +54,17 @@ _DUPLICATE_READERS = {
     "gateway/platforms/qqbot/adapter.py",  # QQ 机器人 WebSocket（另造了一个 WSS_PROXY 名字）
 }
 
-#: 网关子工程（`bezel/`，11-15 由 `quota_hub/` 改名）**自带 venv 与自己的出口解析**
-#: （`bezel/bezel/egress.py::proxy_url` 读的是设置里那个节点，不是环境变量），
+#: 额度网关（`providers/hub/`，原 `bezel/`；12-13 摘壳后源码已并入宿主，仍是自己那条出口解析）
+#: （`providers/hub/egress.py::proxy_url` 读的是设置里那个节点，不是环境变量），
 #: 它那一族不归本仓「一处读数」管。但它确实按名字碰过 `*_PROXY`
 #: （Antigravity 那条腿读环境变量，其余几处是理由串 `"no_proxy"` 与它给子进程写的 env），
 #: 所以**点名在册**：名单跟着现况走，它那边多一处照样红。
 _BEZEL_READERS = {
-    "bezel/bezel/egress.py",
-    "bezel/bezel/main.py",
-    "bezel/bezel/providers/apps/antigravity/network.py",
-    "bezel/bezel/providers/apps/antigravity/oauth.py",
-    "bezel/bezel/providers/apps/antigravity/tool_bridge.py",
-    # 11-20 网关那批腿退场，gemini 这条挪进了 `_archive/`——档还是那一档
-    # （同样不碰单一读法），名单跟着路径走，别把挪动读成「少了一条」。
-    "bezel/bezel/providers/apps/_archive/gemini/oauth.py",
+    "providers/hub/egress.py",
+    "providers/hub/main.py",
+    "providers/hub/providers/apps/antigravity/network.py",
+    "providers/hub/providers/apps/antigravity/oauth.py",
+    "providers/hub/providers/apps/antigravity/tool_bridge.py",
 }
 
 
@@ -82,7 +79,7 @@ def _tracked_sources(suffixes: tuple[str, ...]) -> list[Path]:
             path = Path(root) / name
             rel = path.relative_to(REPO).as_posix()
             # 测试档不算「产品代码里自己按名字读」：主仓的 `tests/` 与子工程各自的
-            # `tests/`（`bezel/tests/`）都是——里面的 `monkeypatch.setenv("HTTPS_PROXY")`
+            # `tests/`（`tests/hub/`）都是——里面的 `monkeypatch.setenv("HTTPS_PROXY")`
             # 是被测行为的一部分，不是第二条读数。
             if rel.startswith("tests/") or "/tests/" in rel or ".test." in rel:
                 continue
