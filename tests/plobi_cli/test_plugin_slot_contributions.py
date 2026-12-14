@@ -638,6 +638,9 @@ OFFICIAL_DECLARATIVE_PLUGINS = (
     "plobi-files",
     "plobi-terminal",
     "plobi-browser",
+    # 待放行与子代理下沉为官方声明式插件。
+    "plobi-pending",
+    "plobi-agents",
 )
 
 

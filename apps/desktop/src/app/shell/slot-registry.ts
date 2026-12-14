@@ -39,7 +39,6 @@
  */
 
 import {
-  AGENTS_ROUTE,
   APP_ROUTES,
   ARTIFACTS_ROUTE,
   COMMAND_CENTER_ROUTE,
@@ -252,12 +251,12 @@ export const RAIL_STATUS_ITEM_FRAME = {
 } as const
 
 /**
- * 宿主钉死的三件（用户 12-03：「宿主规定肯定要有设置、网关、子代理」）。
+ * 宿主钉死的两件（设置、网关）。
  *
- * 顺序也由宿主定（设置最左）。用户 `slots.removed` 与插件贡献都**动不了**这三格；
- * 其余每一格（日程／定时任务／代理……）都是**官方预置插件**，默认装、可以关。
+ * 顺序由宿主定（设置最左）。用户 `slots.removed` 与插件贡献都**动不了**这两格；
+ * 其余每一格（子代理／日程／定时任务／代理……）都是**官方预置插件**，默认装、可以关。
  */
-export const HOST_PINNED_RAIL_IDS: readonly string[] = ['system:settings', 'gateway-health', 'agents']
+export const HOST_PINNED_RAIL_IDS: readonly string[] = ['system:settings', 'gateway-health']
 
 /** 形状家族给的默认档（比位置更近，优先级高于位置默认）。 */
 const KIND_FRAME_DEFAULTS: Readonly<Record<SlotKind, SlotFrame>> = {
@@ -999,24 +998,7 @@ export const DEFAULT_SLOT_DECLARATION: readonly SlotDeclaration[] = [
   // 网关／出口是这台机器的）⇒ 整机的两条**不挪走**（窗口那条状态栏在卡片布局里
   // 根本不渲染，挪过去就够不着了）；全局的那几条（设置·命令中心·排程·日程）
   // **上到上面那排**了。
-  {
-    id: 'agents',
-    position: 'sidebar',
-    region: 'bottom',
-    kind: 'status-item',
-    order: 10,
-    shape: { icon: true, label: false },
-    scope: 'agent',
-    props: { pipeline: 'statusbar' },
-    default: {
-      id: 'agents',
-      icon: 'organization',
-      labelKey: 'agents.title',
-      providedBy: 'builtin',
-      route: AGENTS_ROUTE,
-      action: 'nav.agents'
-    }
-  },
+  // 子代理（`agents`）已下沉成官方插件 `plugins/plobi-agents`，不再由宿主出厂声明。
   {
     id: 'gateway-health',
     position: 'sidebar',
@@ -1039,25 +1021,9 @@ export const DEFAULT_SLOT_DECLARATION: readonly SlotDeclaration[] = [
     default: { id: 'egress', icon: 'globe', providedBy: 'plobi.official.proxy' }
   },
 
-  // ── 对话卡右上角那三枚 ──────────────────────────────────────────────────
-  // 每一枚说清三件事：**显示应用的哪一页**（view）、**角标那个数从哪儿来**（badge）、
-  // **在哪些壳里出现**（shells）——档案那一枚只在首席（指挥没有档案，用户 11-19 22:3x）。
-  {
-    id: 'pending',
-    position: 'chat-card',
-    region: 'top-right',
-    kind: 'entry-row',
-    order: 20,
-    shape: { icon: true, label: false },
-    props: { badge: 'pending-inbox' },
-    default: {
-      id: 'pending',
-      icon: 'inbox',
-      labelKey: 'surface.pendingTickets',
-      view: 'pending',
-      providedBy: 'builtin'
-    }
-  },
+  // ── 对话卡右上角 ────────────────────────────────────────────────────────
+  // 档案（plobi-dossier）、待放行（plobi-pending）、写脑待批（plobi-mind）均已下沉为
+  // 官方预置插件，宿主出厂声明不再硬编码这三枚。
 
   // ── 工作区页签 ────────────────────────────────────────────────────────────
   // ⚠️ **一枚出厂声明都不留了**（用户 12-06：「文件、终端、浏览器做成可自由开关的
@@ -1173,38 +1139,8 @@ export const DEFAULT_SLOT_DECLARATION: readonly SlotDeclaration[] = [
       providedBy: 'builtin'
     }
   },
-  {
-    // 子智能体：那 14 个参数原来借住在「高级」章的「代理」分组里，与 `agent.*` 挤在一起
-    // ⇒ 用户找不到「派活给谁、能派几层」。搬出来独立成段，与 `advanced` 互不重叠。
-    id: 'delegation',
-    position: 'settings',
-    region: 'sections',
-    kind: 'section',
-    order: 55,
-    shape: { icon: true, label: true },
-    props: {},
-    default: {
-      id: 'delegation',
-      label: 'Delegation',
-      keys: [
-        'delegation.model',
-        'delegation.provider',
-        'delegation.base_url',
-        'delegation.api_key',
-        'delegation.api_mode',
-        'delegation.inherit_mcp_toolsets',
-        'delegation.max_iterations',
-        'delegation.max_summary_chars',
-        'delegation.child_timeout_seconds',
-        'delegation.reasoning_effort',
-        'delegation.max_concurrent_children',
-        'delegation.max_spawn_depth',
-        'delegation.orchestrator_enabled',
-        'delegation.subagent_auto_approve'
-      ],
-      providedBy: 'builtin'
-    }
-  },
+  // 子智能体（`delegation`）设置段已下沉至官方插件 `plugins/plobi-agents/plugin.yaml`，
+  // 与底栏子代理入口跟着同一开关启停。
   {
     id: 'memory',
     position: 'settings',

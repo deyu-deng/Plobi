@@ -62,11 +62,9 @@ describe('slot 声明表', () => {
   it('覆盖宿主留下的三个位置 ＋ 设置屏、命令中心、输入框那一排那几块（**外壳仍是三个**）', () => {
     const positions = new Set(DEFAULT_SLOT_DECLARATION.map(slot => slot.position))
 
-    // 12-07 起 `workspace` 不在这一眼里了：工作区页签全部改由官方插件声明
-    // （日程／评审／笔记／文件／终端／浏览器），宿主的出厂表里一格都不留。
-    // 位置本身（`SLOT_LAYOUT.workspace`）还在，插件照旧往那儿放。
+    // 工作区页签与对话卡右上角（档案／待放行／待批改动）均已全部下沉为官方插件，
+    // 宿主出厂表不再硬编码这两个位置的格子；位置定义仍在 `SLOT_LAYOUT` 中。
     expect([...positions].sort()).toEqual([
-      'chat-card',
       'command-center',
       'composer',
       'settings',
@@ -284,7 +282,6 @@ describe('插件填进来的东西', () => {
       'appearance',
       'workspace',
       'safety',
-      'delegation',
       'memory',
       'voice',
       'advanced',
@@ -394,7 +391,7 @@ describe('左栏分层（用户 12-03 起的口径）', () => {
     }
   })
 
-  it('底栏＝钉死三件 ＋ 官方预置插件（设置／网关／子代理 ＋ 日程／代理／定时任务）', () => {
+  it('底栏＝钉死两件 ＋ 官方预置插件（设置／网关 ＋ 子代理／日程／代理／定时任务）', () => {
     const registry = withOfficialPlugins()
     const strip = registry.slotsFor('sidebar', 'bottom')
 
@@ -411,14 +408,14 @@ describe('左栏分层（用户 12-03 起的口径）', () => {
     // 设置在最左：order 5 是这一排最小的那个。
     expect(strip.find(slot => slot.id === 'system:settings')?.order).toBe(5)
     expect(Math.min(...strip.map(slot => slot.order))).toBe(5)
-    // 宿主自己那三格＝builtin；日程／代理／定时任务＝官方预置插件（默认装、可以关）。
-    // 日程那一格的内容**来自插件**（不再有出厂声明），所以按 `contentFor` 问它是谁供的。
+    // 宿主自己那两格＝builtin；子代理／日程／代理／定时任务＝官方预置插件（默认装、可以关）。
     expect(
       strip
         .filter(slot => registry.contentFor('sidebar', 'bottom', slot.id)?.providedBy === 'builtin')
         .map(slot => slot.id)
         .sort()
-    ).toEqual(['agents', 'gateway-health', 'system:settings'])
+    ).toEqual(['gateway-health', 'system:settings'])
+    expect(registry.contentFor('sidebar', 'bottom', 'agents')?.providedBy).toBe('plobi.official.agents')
     expect(registry.contentFor('sidebar', 'bottom', 'agenda')?.providedBy).toBe('plobi.official.agenda')
     expect(strip.find(slot => slot.id === 'cron')?.default?.providedBy).toBe('plobi.official.cron')
     expect(strip.find(slot => slot.id === 'egress')?.default?.providedBy).toBe('plobi.official.proxy')
@@ -499,6 +496,24 @@ describe('插件开关真的增删格子（乙方案）', () => {
 
   it('停用插件 ⇒ 它那段设置也不在（`settingsSectionsFor` 走同一条路）', () => {
     expect(settingsSectionsFor(createSlotRegistry()).map(section => section.id)).not.toContain('plobi-agenda')
+  })
+
+  it('停用 plobi-agents ⇒ 底栏子代理与设置屏 delegation 段一起收起', () => {
+    const on = withOfficialPlugins()
+    expect(on.contentFor('sidebar', 'bottom', 'agents')).toBeTruthy()
+    expect(settingsSectionsFor(on).map(section => section.id)).toContain('delegation')
+
+    const off = withOfficialPlugins({ disabledPlugins: ['plobi-agents'] })
+    expect(off.contentFor('sidebar', 'bottom', 'agents')).toBeUndefined()
+    expect(settingsSectionsFor(off).map(section => section.id)).not.toContain('delegation')
+  })
+
+  it('停用 plobi-pending ⇒ 对话卡右上角待放行入口收起', () => {
+    const on = withOfficialPlugins()
+    expect(on.contentFor('chat-card', 'top-right', 'pending')).toBeTruthy()
+
+    const off = withOfficialPlugins({ disabledPlugins: ['plobi-pending'] })
+    expect(off.contentFor('chat-card', 'top-right', 'pending')).toBeUndefined()
   })
 })
 

@@ -222,5 +222,64 @@ export const OFFICIAL_PLUGIN_SLOT_CONTRIBUTIONS: readonly RawSlotContribution[] 
     shells: ['l1', 'l2'],
     descriptionKey: 'workbench.actions.terminal',
     providedBy: 'plobi.official.terminal'
+  },
+  // 待放行：对话卡右上角那一枚（已下沉成官方插件 `plugins/plobi-pending`）
+  {
+    slotId: 'chat-card/top-right/pending',
+    id: 'pending',
+    position: 'chat-card',
+    region: 'top-right',
+    kind: 'entry-row',
+    order: 20,
+    shape: { icon: true, label: false },
+    icon: 'inbox',
+    labelKey: 'surface.pendingTickets',
+    view: 'pending',
+    badge: 'pending-inbox',
+    providedBy: 'plobi.official.pending'
+  },
+  // 子代理：底栏状态项 + 委派设置段（已下沉成官方插件 `plugins/plobi-agents`）
+  {
+    slotId: 'sidebar/bottom/agents',
+    id: 'agents',
+    position: 'sidebar',
+    region: 'bottom',
+    kind: 'status-item',
+    order: 10,
+    shape: { icon: true, label: false },
+    scope: 'agent',
+    icon: 'organization',
+    labelKey: 'agents.title',
+    route: '/agents',
+    action: 'nav.agents',
+    pipeline: 'statusbar',
+    providedBy: 'plobi.official.agents'
+  },
+  {
+    slotId: 'settings/sections/delegation',
+    id: 'delegation',
+    position: 'settings',
+    region: 'sections',
+    kind: 'section',
+    order: 55,
+    shape: { icon: true, label: true },
+    label: 'Delegation',
+    keys: [
+      'delegation.model',
+      'delegation.provider',
+      'delegation.base_url',
+      'delegation.api_key',
+      'delegation.api_mode',
+      'delegation.inherit_mcp_toolsets',
+      'delegation.max_iterations',
+      'delegation.max_summary_chars',
+      'delegation.child_timeout_seconds',
+      'delegation.reasoning_effort',
+      'delegation.max_concurrent_children',
+      'delegation.max_spawn_depth',
+      'delegation.orchestrator_enabled',
+      'delegation.subagent_auto_approve'
+    ],
+    providedBy: 'plobi.official.agents'
   }
 ]

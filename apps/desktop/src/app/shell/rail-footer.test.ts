@@ -59,39 +59,40 @@ const EVERY_TODAY = [
 ]
 
 describe('左栏底栏那一列', () => {
-  it('钉死的三件排最前，设置在最左边（用户 12-03）', () => {
-    expect(HOST_PINNED_RAIL_IDS).toEqual(['system:settings', 'gateway-health', 'agents'])
+  it('钉死的两件排最前，设置在最左边（设置、网关）', () => {
+    expect(HOST_PINNED_RAIL_IDS).toEqual(['system:settings', 'gateway-health'])
     expect(RAIL_FOOTER_IDS.slice(0, HOST_PINNED_RAIL_IDS.length)).toEqual([...HOST_PINNED_RAIL_IDS])
     expect(RAIL_FOOTER_IDS[0]).toBe('system:settings')
-    // 钉死的三件不能被写成"普通一格"。
+    // 钉死的两件不能被写成"普通一格"。
     expect(railFooterSlots(withOfficialPlugins()).filter(slot => slot.pinned).map(slot => slot.id)).toEqual([...HOST_PINNED_RAIL_IDS])
   })
 
-  it('其余按 order 升序：日程 → 出口（代理）→ 定时任务，都是官方预置插件', () => {
+  it('其余按 order 升序：子代理 → 日程 → 出口（代理）→ 定时任务，都是官方预置插件', () => {
     const rest = railFooterSlots(withOfficialPlugins()).filter(slot => !slot.pinned)
 
-    expect(rest.map(slot => slot.id)).toEqual(['agenda', 'egress', 'cron'])
-    expect(rest.map(slot => slot.order)).toEqual([40, 45, 50])
+    expect(rest.map(slot => slot.id)).toEqual(['agents', 'agenda', 'egress', 'cron'])
+    expect(rest.map(slot => slot.order)).toEqual([10, 40, 45, 50])
     expect(rest.map(slot => slot.providedBy)).toEqual([
+      'plobi.official.agents',
       'plobi.official.agenda',
       'plobi.official.proxy',
       'plobi.official.cron'
     ])
   })
 
-  it('官方预置插件默认装、可以关；钉死的三件关不掉', () => {
+  it('官方预置插件默认装、可以关；钉死的两件关不掉', () => {
     const registry = withOfficialPlugins({
-      removed: ['sidebar/bottom/agenda', 'sidebar/bottom/cron', 'sidebar/bottom/gateway-health']
+      removed: ['sidebar/bottom/agents', 'sidebar/bottom/agenda', 'sidebar/bottom/cron', 'sidebar/bottom/gateway-health']
     })
 
     const ids = railFooterSlots(registry).map(slot => slot.id)
 
+    expect(ids).not.toContain('agents')
     expect(ids).not.toContain('agenda')
     expect(ids).not.toContain('cron')
-    // 宿主自己那三格：别人把它删了也照旧在。
+    // 宿主自己那两格：别人把它删了也照旧在。
     expect(ids).toContain('system:settings')
     expect(ids).toContain('gateway-health')
-    expect(ids).toContain('agents')
   })
 
   it('插件能往底栏插一格（宿主给容器，插件给内容）', () => {

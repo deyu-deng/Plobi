@@ -46,6 +46,7 @@ describe('命令面板「跳到某一处」：清单由声明表说了算', () =
       'skills',
       'messaging',
       'artifacts',
+      'agents',
       'agenda',
       'cron',
       'knowledge',
@@ -53,8 +54,7 @@ describe('命令面板「跳到某一处」：清单由声明表说了算', () =
       'command-center',
       // 宿主固定件改用 `system:` 前缀，避开与插件 id 撞名。
       'system:settings',
-      'starmap',
-      'agents'
+      'starmap'
     ])
   })
 
