@@ -1379,6 +1379,47 @@ def _status_update(sid: str, kind: str, text: str | None = None):
     _emit("status.update", sid, {"kind": out_kind, "text": body})
 
 
+# Failure details that mean "the provider will keep saying no until the
+# account is re-authorised" — worth spelling out the recovery step, because
+# retrying the same message is guaranteed to fail again.
+_TURN_AUTH_FAILURE_MARKERS = (
+    "unauthorized",
+    "401",
+    "invalid_grant",
+    "refresh token",
+    "api key",
+    "authentication",
+)
+
+
+def _format_turn_error_text(result: dict) -> str:
+    """Render a failed turn as text the desktop paints as an error bubble.
+
+    ``run_conversation`` returns ``failed`` results with no streamed text, so
+    ``message.complete``'s ``text`` is the only thing the client can show. The
+    desktop treats that text as an error only when it starts with a marker it
+    knows (``Provider error:`` / ``Gateway error:`` / ``HTTP 4xx``); otherwise
+    it lands in the transcript as a normal assistant sentence and a dead
+    provider looks like the assistant ignored the user.
+    """
+    detail = str(result.get("error") or result.get("final_response") or "").strip()
+    if detail.startswith("Error:"):
+        detail = detail[len("Error:") :].strip()
+    if not detail:
+        return "Provider error: the model provider returned no response."
+
+    lowered = detail.lower()
+    if any(marker in lowered for marker in _TURN_AUTH_FAILURE_MARKERS):
+        return (
+            "Provider error: the provider refused this account's sign-in, so "
+            "this turn could not run.\n\n"
+            "Sign in to the provider again (Providers → the affected account "
+            "→ Sign in again), then send the message once more.\n\n"
+            f"Details: {detail}"
+        )
+    return f"Provider error: {detail}"
+
+
 def _estimate_image_tokens(width: int, height: int) -> int:
     """Very rough UI estimate for image prompt cost.
 
@@ -10290,18 +10331,16 @@ def _run_prompt_submit(rid, sid: str, session: dict, text: Any, reply_to: Option
                     if result.get("interrupted")
                     else "error" if result.get("error") else "complete"
                 )
-                # When the backend produced no visible response AND reported a
-                # real error (e.g. invalid model slug → provider 4xx), surface
-                # that error as the visible text instead of shipping an empty
-                # turn to Ink. Mirrors classic CLI behavior at cli.py where
-                # (failed|partial) + no final_response → "Error: <detail>".
-                # Leaves the None-with-no-error path untouched: an empty
-                # successful turn still renders as empty, and the existing
-                # "(empty)" sentinel handling stays in its own lane.
-                if (not raw) and result.get("error") and (
-                    result.get("failed") or result.get("partial")
-                ):
-                    raw = f"Error: {result.get('error')}"
+                # A failed turn carries no streamed text of its own, so
+                # ``message.complete`` is the only channel left. The desktop
+                # paints that text as an error bubble only when it opens with
+                # a marker it recognises (``Provider error:`` /
+                # ``Gateway error:`` / ``HTTP 4xx``) — ship a bare summary and
+                # a dead provider (401, revoked refresh token) reads as a
+                # normal assistant sentence, or as an empty turn that looks
+                # like the assistant ignored the user entirely.
+                if status == "error":
+                    raw = _format_turn_error_text(result)
                 lr = result.get("last_reasoning")
                 if isinstance(lr, str) and lr.strip():
                     last_reasoning = lr.strip()

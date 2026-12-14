@@ -644,6 +644,22 @@ def test_reader_reports_missing_persona_instead_of_going_quiet(surface, caplog):
     assert "profile.md" in caplog.text
 
 
+def test_reader_warns_once_per_missing_persona_path(surface, caplog):
+    """每轮都重新读这一档：第一次缺失必须喊出来，之后不能把 agent.log 淹掉。"""
+    from plobi.mind import reader as reader_mod
+
+    (surface / "persona" / "profile.md").unlink()
+    path = surface / "persona" / "profile.md"
+    reader_mod._PERSONA_MISSES_WARNED.discard(str(path))
+
+    with caplog.at_level(logging.WARNING, logger="plobi.mind.reader"):
+        assert MindReader(surface).persona() == ""
+        caplog.clear()
+        assert MindReader(surface).persona() == ""
+
+    assert "persona slice missing" not in caplog.text
+
+
 def test_reader_is_quiet_when_surface_absent(tmp_path):
     reader = MindReader(tmp_path / "absent")
 

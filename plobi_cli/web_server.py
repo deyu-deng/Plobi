@@ -19445,13 +19445,34 @@ def start_server(
             _hb_stall_log_interval = 60.0
             _last_stall_log = 0.0
             _hb_loop = asyncio.get_running_loop()
+            # 睡觉和卡死在 drift 上长得一模一样。Windows 的 modern standby 期间
+            # QueryPerformanceCounter 照走，于是「02:14 睡下、08:38 醒来」被心跳
+            # 记成 "event loop stalled 23068.1s (GIL pressure suspected)"（12-09
+            # 那条 26331.5s 同理，都是夜里挂起），把我们引去查一个不存在的 GIL
+            # 风暴。两者的差别在**时钟偏移量**上：真卡死时 wall 与 monotonic 一起
+            # 往前走，两者的差恒定；而睡眠/唤醒时 wall 被 RTC 校回来，这个差会
+            # 被顶偏。所以拿偏移量的变化来分流，睡眠记 INFO 一笔带过，不再冒充
+            # GIL 压力。
+            _hb_wall_offset = time.time() - _hb_loop.time()
+            _hb_suspend_gate = max(30.0, _hb_stall_threshold * 6)
 
             def _loop_heartbeat(expected: float) -> None:
-                nonlocal _last_stall_log
+                nonlocal _last_stall_log, _hb_wall_offset
                 now = _hb_loop.time()
                 drift = now - expected
                 if drift > _hb_stall_threshold:
-                    if now - _last_stall_log >= _hb_stall_log_interval:
+                    wall_offset = time.time() - now
+                    offset_shift = abs(wall_offset - _hb_wall_offset)
+                    _hb_wall_offset = wall_offset
+                    if offset_shift >= _hb_suspend_gate:
+                        # 时钟偏移被顶偏：系统挂起过，loop 没被谁卡住。
+                        _log.info(
+                            "event loop paused %.1fs across a system suspend "
+                            "(wall/monotonic offset shifted %.1fs) — not a GIL stall",
+                            drift,
+                            offset_shift,
+                        )
+                    elif now - _last_stall_log >= _hb_stall_log_interval:
                         _last_stall_log = now
                         _log.warning(
                             "event loop stalled %.1fs (GIL pressure suspected) — "
@@ -19461,6 +19482,8 @@ def start_server(
                         )
                     else:
                         _log.debug("event loop stalled %.1fs (repeat, muted)", drift)
+                else:
+                    _hb_wall_offset = time.time() - now
                 _hb_loop.call_later(
                     _hb_interval, _loop_heartbeat, now + _hb_interval
                 )

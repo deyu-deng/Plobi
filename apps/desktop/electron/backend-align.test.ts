@@ -43,12 +43,12 @@ describe('launchBackendAlign', () => {
     }
   }
 
-  it('does nothing when the two trees are byte-identical', () => {
+  it('does nothing when the two trees are byte-identical', async () => {
     tree(bundled, '_pool = fixed\n')
     tree(agent, '_pool = fixed\n')
     fs.writeFileSync(marker, 'ok')
 
-    const out = launchBackendAlign(inputs())
+    const out = await launchBackendAlign(inputs())
 
     assert.equal(out.skipped, true)
     assert.equal(out.reason, 'already-aligned')
@@ -56,15 +56,16 @@ describe('launchBackendAlign', () => {
     assert.equal(spawns.length, 0)
   })
 
-  it('launches a repository-stage align once when the trees drift', () => {
+  it('launches a repository-stage align once when the trees drift', async () => {
     tree(bundled, '_pool = fixed\n')
     tree(agent, '_pool = concurrent.futures.ThreadPoolExecutor()\n')
     fs.writeFileSync(marker, 'ok')
 
     const logs: string[] = []
-    const out = launchBackendAlign(inputs(), line => logs.push(line))
+    const out = await launchBackendAlign(inputs(), line => logs.push(line))
 
     assert.equal(out.skipped, false)
+    assert.equal(out.launched, true)
     assert.equal(out.aligned, true)
     assert.notEqual(out.hashes?.bundled, out.hashes?.live)
     assert.equal(spawns.length, 1)
@@ -80,34 +81,39 @@ describe('launchBackendAlign', () => {
     assert.match(logs.join('\n'), /\[backend-align\]/)
   })
 
-  it('skips a source checkout (no bundled backend) even if the live tree differs', () => {
+  it('skips a source checkout (no bundled backend) even if the live tree differs', async () => {
     tree(agent, 'old\n')
     fs.writeFileSync(marker, 'ok')
 
-    const out = launchBackendAlign({ ...inputs(), bundledBackend: null })
+    const out = await launchBackendAlign({ ...inputs(), bundledBackend: null })
 
     assert.equal(out.skipped, true)
     assert.equal(out.reason, 'no-bundled-backend')
     assert.equal(spawns.length, 0)
   })
 
-  it('skips when the live tree was never bootstrapped', () => {
+  // 2026-12-11：marker 缺失不再挡对齐。`-Stage repository` 从来就不写 marker
+  // （finalize 阶段才写），旧逻辑在这里直接放弃纠偏，于是两棵树漂移的机器
+  // 永远没有机会自愈 —— 0.3.6 现场就是 marker 缺失 + 源码没换新。
+  it('still aligns when the bootstrap marker is missing (it only gates diagnostics)', async () => {
     tree(bundled, 'new\n')
     tree(agent, 'old\n')
 
-    const out = launchBackendAlign(inputs())
+    const logs: string[] = []
+    const out = await launchBackendAlign(inputs(), line => logs.push(line))
 
-    assert.equal(out.skipped, true)
-    assert.equal(out.reason, 'no-bootstrap-marker')
-    assert.equal(spawns.length, 0)
+    assert.equal(out.skipped, false)
+    assert.equal(out.aligned, true)
+    assert.equal(spawns.length, 1)
+    assert.match(logs.join('\n'), /bootstrap marker missing/)
   })
 
-  it('skips when the sentinel is missing from the live tree', () => {
+  it('skips when the sentinel is missing from the live tree', async () => {
     tree(bundled, 'new\n')
     fs.mkdirSync(path.join(agent, 'scripts'), { recursive: true })
     fs.writeFileSync(marker, 'ok')
 
-    const out = launchBackendAlign(inputs())
+    const out = await launchBackendAlign(inputs())
 
     assert.equal(out.skipped, true)
     assert.equal(out.reason, 'no-live-backend')

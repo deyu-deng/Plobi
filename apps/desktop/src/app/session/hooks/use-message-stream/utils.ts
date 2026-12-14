@@ -72,7 +72,15 @@ export const STREAM_DELTA_FLUSH_MS = 33
 const COMPLETION_ERROR_PATTERNS = [
   /^API call failed after \d+ retries:/i,
   /^HTTP\s+\d{3}\b/i,
-  /^(Provider|Gateway)\s+error:/i
+  /^(Provider|Gateway)\s+error:/i,
+  // Bare "Error: <detail>" — how a failed turn reached the transcript before
+  // the gateway started leading with the "Provider error:" marker.
+  /^Error:\s/i,
+  // Provider credential failures (revoked refresh token, expired key). They
+  // arrive as plain prose, so without these a dead provider renders as a
+  // normal assistant sentence and the turn looks unanswered.
+  /\bunauthorized\b/i,
+  /\b(?:invalid_grant|refresh token)\b/i
 ]
 
 export function completionErrorText(finalText: string): string | null {
