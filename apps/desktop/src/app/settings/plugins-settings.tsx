@@ -287,6 +287,8 @@ export function PluginsSettings({ mode = 'installed', onOpenView }: PluginsSetti
   const [error, setError] = useState('')
   /** 正在拨的那一行（防连点；拨完清空）。 */
   const [busy, setBusy] = useState('')
+  /** 正在执行独立更新的插件（防连点；更新完清空）。 */
+  const [updatingPlugin, setUpdatingPlugin] = useState('')
   /** 点开着的那一张卡（展开才显示它的能力清单与设置入口）。 */
   const [expanded, setExpanded] = useState('')
   /** 模型供应商那一组默认折叠（35 张卡摊开会把上面两组挤到看不见）。 */
@@ -557,6 +559,36 @@ export function PluginsSettings({ mode = 'installed', onOpenView }: PluginsSetti
             ? t.settings.plugins.failed
             : ''
 
+  /** 统一插件更新：Magpie 走独立适配器更新 IPC，其余可更新插件走重载/扫描。 */
+  const updatePlugin = useCallback(
+    async (row: PluginHubRow) => {
+      const name = row.key ?? row.name
+      setUpdatingPlugin(name)
+      clearRowError(name)
+      try {
+        if (row.name === 'magpie' && typeof window !== 'undefined' && window.plobiDesktop?.checkMagpieUpdate) {
+          const check = await window.plobiDesktop.checkMagpieUpdate()
+          if (check.ok && check.updateAvailable && window.plobiDesktop.applyMagpieUpdate) {
+            const applied = await window.plobiDesktop.applyMagpieUpdate()
+            if (!applied.ok && applied.reason) {
+              setRowErrors(current => ({ ...current, [name]: applied.reason! }))
+            }
+          } else if (!check.ok && check.reason) {
+            setRowErrors(current => ({ ...current, [name]: check.reason! }))
+          }
+        } else {
+          await rescanPlobiPlugins()
+        }
+        await load()
+      } catch (cause) {
+        failRow(row, cause)
+      } finally {
+        setUpdatingPlugin('')
+      }
+    },
+    [clearRowError, failRow, load]
+  )
+
   if (rows === null) {
     return (
       <SettingsContent>
@@ -582,6 +614,7 @@ export function PluginsSettings({ mode = 'installed', onOpenView }: PluginsSetti
   /** 一张插件卡：状态都在这边取好，判定与文案交给 `PluginCard`。 */
   const cardFor = (row: PluginHubRow): ReactElement => {
     const name = row.key ?? row.name
+    const canUpdate = Boolean(row.updatable || row.source === 'git' || row.name === 'magpie')
 
     return (
       <PluginCard
@@ -600,9 +633,12 @@ export function PluginsSettings({ mode = 'installed', onOpenView }: PluginsSetti
         onRowError={message => setRowErrors(current => ({ ...current, [name]: message }))}
         onToggle={next => toggleEnabled(row, next)}
         onToggleCapability={(capability, granted) => toggleCapability(name, capability, granted)}
+        onUpdate={canUpdate ? () => void updatePlugin(row) : undefined}
         own={ownSections.get(pluginIdOf(name))}
         row={row}
         rowError={rowErrors[name]}
+        updating={updatingPlugin === name}
+        updateTitle={t.shell.statusbar.update}
       />
     )
   }

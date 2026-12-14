@@ -22,6 +22,7 @@ export const ja = defineLocale({
     'collections.subscriptions': 'サブスク',
     'collections.web-search': 'Web 検索・取得',
     'kanban': 'カンバン',
+    'magpie': 'Magpie クォータ',
     'sources-dingtalk': 'DingTalk 収集',
     'sources-email_163': 'NetEase 163 メール収集',
     'sources-email_gmail': 'Gmail 収集',

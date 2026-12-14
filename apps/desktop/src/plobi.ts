@@ -570,6 +570,8 @@ export interface PluginHubRow {
   has_dashboard_manifest?: boolean
   /** 装进来的才能删／更新。 */
   can_remove?: boolean
+  /** 声明支持独立更新（如 Magpie 或 git 来源插件）。 */
+  updatable?: boolean
   /** 它要的工具还没授权（行上给一句提示）。 */
   auth_required?: boolean
   auth_command?: string

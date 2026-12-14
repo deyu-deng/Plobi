@@ -16,7 +16,7 @@ import { Button } from '@/components/ui/button'
 import { Codicon } from '@/components/ui/codicon'
 import { Switch } from '@/components/ui/switch'
 import { useI18n } from '@/i18n'
-import type { IconComponent } from '@/lib/icons'
+import { type IconComponent, Loader2, RefreshCw } from '@/lib/icons'
 import type { PluginCapabilityRow, PluginHubRow } from '@/plobi'
 
 import { ConfigCard } from './config-card'
@@ -102,6 +102,10 @@ export interface PluginCardProps {
    * `~/.plobi/plugins/` 那一棵树，没有回收站。
    */
   onRemove?: () => void
+  /** 卡片右侧纯矢量图标更新按钮（悬浮显字，替代独立适配器更新栏）。 */
+  onUpdate?: () => void
+  updating?: boolean
+  updateTitle?: string
   onOpenView?: (next: SettingsView) => void
   onActivate: () => void
   onToggle: (next: boolean) => void
@@ -123,6 +127,9 @@ export function PluginCard({
   rowError,
   own,
   onRemove,
+  onUpdate,
+  updating,
+  updateTitle,
   onOpenView,
   onActivate,
   onToggle,
@@ -424,7 +431,7 @@ export function PluginCard({
           })()
         )
       }
-      hint={[row.version ? `v${row.version}` : '', t.settings.plugins.technicalId(row.name)]
+      hint={[row.developer || '', row.version ? `v${row.version}` : '', t.settings.plugins.technicalId(row.name)]
         .filter(part => part.length > 0)
         .join(' · ')}
       mode="toggle"
@@ -434,6 +441,28 @@ export function PluginCard({
       onToggle={onToggle}
       testId={`plugin-card-${name}`}
       toggleLabel={`${displayNameOf(row, t.pluginNames)} · ${t.settings.plugins.toggleHint}`}
+      trailingAction={
+        onUpdate ? (
+          <button
+            aria-label={updateTitle}
+            className="inline-flex size-7 items-center justify-center rounded-md text-(--ui-text-secondary) transition-colors hover:bg-(--ui-hover) hover:text-(--ui-text) disabled:opacity-40"
+            data-testid={`plugin-update-${name}`}
+            disabled={updating}
+            onClick={event => {
+              event.stopPropagation()
+              onUpdate()
+            }}
+            title={updateTitle}
+            type="button"
+          >
+            {updating ? (
+              <Loader2 aria-hidden className="animate-spin" size={14} stroke={1.75} />
+            ) : (
+              <RefreshCw aria-hidden size={14} stroke={1.75} />
+            )}
+          </button>
+        ) : undefined
+      }
     />
   )
 }

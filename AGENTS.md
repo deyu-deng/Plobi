@@ -55,6 +55,12 @@ is the exception**: it has exactly one path of its own — see **§14 Release**.
     single fix. Fixes accumulate on `main` and go out together in one versioned
     release. Driving the installed copy from the dev tree is diagnosis, never
     delivery — and whatever it changed must be reverted before that release ships.
+12. **Vector icons first; hover for text.** Whenever an action, state, or piece of
+    metadata in the UI can be communicated clearly with a vector icon, render the
+    vector icon without inline text clutter, and reveal the text explanation on
+    mouse hover (`title` / tooltip + `aria-label` for accessibility). Keep plugin
+    updates and controls on unified card icon actions rather than bespoke banner
+    or popover blocks.
 
 ### Footprint ladder (new capability decision)
 

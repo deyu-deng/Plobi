@@ -4,19 +4,15 @@ import { useMemo } from 'react'
 import type { CommandCenterSection } from '@/app/command-center'
 import { egressRailItem } from '@/app/shell/egress-panel'
 import { GatewayMenuPanel } from '@/app/shell/gateway-menu-panel'
-import { MagpieUpdateBlock } from '@/app/shell/magpie-update-block'
 import type { SlotRegistry } from '@/app/shell/slot-registry'
 import { useSlotRegistry } from '@/app/shell/slot-registry-context'
 import { Codicon } from '@/components/ui/codicon'
 import { GlyphSpinner } from '@/components/ui/glyph-spinner'
-import type { DesktopDeferredSubsystem } from '@/global'
-import { type Translations, useI18n } from '@/i18n'
-import { deferredRowLabel, readDeferredLedgerView } from '@/lib/desktop-deferred-sidecars'
+import { useI18n } from '@/i18n'
 import { Activity, AlertCircle, Clock, Command, Hash, Loader2 } from '@/lib/icons'
 import type { RuntimeReadinessResult } from '@/lib/runtime-readiness'
 import { cn } from '@/lib/utils'
 import { $agendaPendingCount } from '@/store/agenda'
-import { $desktopBoot } from '@/store/boot'
 import { $connection } from '@/store/session'
 import { $subagentsBySession, activeSubagentCount, failedSubagentCount } from '@/store/subagents'
 import { $gatewayRestarting } from '@/store/system-actions'
@@ -49,41 +45,6 @@ interface StatusbarItemsOptions {
   toggleCommandCenter: () => void
 }
 
-/**
- * WP-DEFERRED-PLAINTEXT-RENDER — 状态栏那一格里的一行。
- *
- * 原来第四段位置直接印 `{row.state}`，屏幕上就是 `deferred` / `red` 两个英文字面——
- * 那是状态码，不是话。裁定 162 换掉的是**理由**（那句 R-047 的假话），这一处漏的是**标签**。
- * 现在两种状态各说一句人话：「这一波还没接」／「试过，没起来」。
- *
- * 抽成单独一档是为了能拿一条**注入的假红**去验这句话——裁 176 说绿时不显示才是正确形状，
- * 所以不许为了验收去把真 sidecar 弄坏。
- */
-export function DeferredLedgerRow({
-  copy,
-  row
-}: {
-  copy: Translations['boot']['sidecars']
-  row: DesktopDeferredSubsystem
-}) {
-  return (
-    <li className="flex flex-col gap-0.5 text-xs" data-testid={`deferred-row-${row.id}`}>
-      <span className="flex items-center justify-between gap-2">
-        <span className="truncate">{`${deferredRowLabel(row)}${row.port > 0 ? ` (:${row.port})` : ''}`}</span>
-        <span
-          className={cn(
-            'shrink-0 text-[0.66rem]',
-            row.state === 'red' ? 'text-destructive' : 'text-muted-foreground'
-          )}
-        >
-          {row.state === 'red' ? copy.stateRed : copy.stateDeferred}
-        </span>
-      </span>
-      <span className="leading-snug text-muted-foreground">{row.observed}</span>
-      <span className="leading-snug text-muted-foreground/80">{`${copy.enableLabel}: ${row.enableHint}`}</span>
-    </li>
-  )
-}
 
 /**
  * 状态栏那一枚与侧栏底栏那一格**同生共死**（用户 12-03：「开关要真的增删」）。
@@ -131,51 +92,22 @@ export function useStatusbarItems({
   const backendUpdateApply = useStore($backendUpdateApply)
   const desktopVersion = useStore($desktopVersion)
   const connection = useStore($connection)
-  // R-048/R-052 — the sidecar ledger rides this SAME gateway dot instead of
-  // raising a card: `deferred` means "nothing here could even be started", which
-  // is a priority decision, not a fault. `red` rows are listed beside them so the
-  // dot menu carries the reason and the enable steps for both.
-  const bootSidecars = useStore($desktopBoot).sidecars
-  const sidecarView = useMemo(() => readDeferredLedgerView(bootSidecars), [bootSidecars])
   // 状态栏这一枚与侧栏底栏那一格**同生共死**：插件被关掉后，注册表里 `sidebar/bottom/agenda`
   // 就没有内容了，这里也不再挂一枚（用户 12-03：「开关要真的增删」）。
   const slotRegistry = useSlotRegistry()
 
   const gatewayMenuContent = useMemo(
     () => (close: () => void) => (
-      <>
-        <GatewayMenuPanel
-          gatewayState={gatewayState}
-          inferenceStatus={inferenceStatus}
-          onClose={close}
-          onOpenSystem={() => openCommandCenterSection('system')}
-          statusSnapshot={statusSnapshot}
-        />
-        {sidecarView.noted.length > 0 && (
-          <div className="border-t border-border/50 px-3 py-2">
-            <div className="text-[0.62rem] font-semibold uppercase tracking-[0.14em] text-muted-foreground/80">
-              {t.boot.sidecars.deferredTitle}
-            </div>
-            <p className="mt-1 text-[0.66rem] leading-snug text-muted-foreground">{t.boot.sidecars.deferredHint}</p>
-            <ul className="mt-1.5 space-y-1.5">
-              {sidecarView.noted.map(row => (
-                <DeferredLedgerRow copy={t.boot.sidecars} key={row.id} row={row} />
-              ))}
-            </ul>
-          </div>
-        )}
-        {/* 侧车健康条旁边：上面那半截回答「谁没在跑」，这一格回答「跑的是不是
-            最新」。上游适配器层一天几版，换它不该等于换一个 Plobi 安装包。 */}
-        <MagpieUpdateBlock />
-      </>
+      <GatewayMenuPanel
+        gatewayState={gatewayState}
+        inferenceStatus={inferenceStatus}
+        onClose={close}
+        onOpenSystem={() => openCommandCenterSection('system')}
+        statusSnapshot={statusSnapshot}
+      />
     ),
-    [gatewayState, inferenceStatus, openCommandCenterSection, sidecarView, statusSnapshot, t.boot.sidecars]
+    [gatewayState, inferenceStatus, openCommandCenterSection, statusSnapshot]
   )
-
-  // The dot's one-line note: how many sidecars the gateway is carrying for. Null
-  // when every row is ready/probing, which is what makes the dot go quiet again.
-  const sidecarNote =
-    sidecarView.noted.length > 0 ? t.boot.sidecars.statusbarDeferred(sidecarView.noted.length) : null
 
   // The indicator must speak the same scope as the Spawn-tree panel it opens:
   // every session's subagents, never background system actions (gateway
@@ -323,16 +255,8 @@ export function useStatusbarItems({
         variant: 'action'
       },
       {
-        className: gatewayRestarting
-          ? undefined
-          : sidecarView.red.length > 0
-            ? 'text-destructive hover:text-destructive'
-            : gatewayClassName,
-        detail: gatewayRestarting
-          ? copy.gatewayRestarting
-          : sidecarNote
-            ? `${gatewayDetail} · ${sidecarNote}`
-            : gatewayDetail,
+        className: gatewayRestarting ? undefined : gatewayClassName,
+        detail: gatewayRestarting ? copy.gatewayRestarting : gatewayDetail,
         icon: gatewayRestarting ? (
           <GlyphSpinner ariaLabel={copy.gatewayRestarting} className="size-3" />
         ) : inferenceReady ? (
@@ -417,8 +341,6 @@ export function useStatusbarItems({
       inferenceReady,
       inferenceStatus?.reason,
       openAgents,
-      sidecarNote,
-      sidecarView.red.length,
       subagentsFailed,
       subagentsRunning,
       toggleCommandCenter

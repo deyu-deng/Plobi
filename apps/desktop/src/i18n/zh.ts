@@ -22,6 +22,7 @@ export const zh: Translations = {
     'collections.subscriptions': '订阅服务',
     'collections.web-search': '联网搜索与抓取',
     'kanban': '协作看板',
+    'magpie': 'Magpie 订阅额度',
     'sources-dingtalk': '钉钉采集',
     'sources-email_163': '网易 163 邮箱采集',
     'sources-email_gmail': 'Gmail 邮箱采集',

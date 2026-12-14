@@ -1,0 +1,13 @@
+name: magpie
+display_name: pluginNames.magpie
+collection:
+  id: provider-subscriptions
+  name: pluginNames.collections.provider-subscriptions
+  order: 30
+version: "1.0.0"
+description: "Magpie subscription quota & multi-account gateway adapter with independent updates."
+developer: Plobi
+author: Plobi
+kind: model-provider
+icon: plug
+updatable: true

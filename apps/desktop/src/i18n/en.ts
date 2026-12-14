@@ -22,6 +22,7 @@ export const en: Translations = {
     'collections.subscriptions': 'Subscriptions',
     'collections.web-search': 'Web Search & Fetch',
     'kanban': 'Kanban Board',
+    'magpie': 'Magpie Quotas',
     'sources-dingtalk': 'DingTalk Source',
     'sources-email_163': 'NetEase 163 Mail Source',
     'sources-email_gmail': 'Gmail Source',

@@ -60,6 +60,8 @@ export interface ConfigCardProps {
   below?: ReactNode
   /** 名字旁的一行提示（语气不进正文，由调用方决定）。 */
   hint?: ReactNode
+  /** 右侧主控件旁的可选辅助矢量图标按钮（如插件更新按钮，悬浮显示文字说明）。 */
+  trailingAction?: ReactNode
   testId?: string
 }
 
@@ -85,23 +87,35 @@ export function ConfigCard({
   onConfigure,
   onToggle,
   testId,
-  toggleLabel
+  toggleLabel,
+  trailingAction
 }: ConfigCardProps) {
+  const control = (
+    <ConnectionControl
+      busy={busy}
+      checked={checked}
+      configureLabel={configureLabel}
+      configureTestId={configureTestId}
+      error={error}
+      errorTitle={errorTitle}
+      mode={mode}
+      onConfigure={onConfigure}
+      onToggle={onToggle}
+      toggleLabel={toggleLabel}
+    />
+  )
+
   return (
     <ListRow
       action={
-        <ConnectionControl
-          busy={busy}
-          checked={checked}
-          configureLabel={configureLabel}
-          configureTestId={configureTestId}
-          error={error}
-          errorTitle={errorTitle}
-          mode={mode}
-          onConfigure={onConfigure}
-          onToggle={onToggle}
-          toggleLabel={toggleLabel}
-        />
+        trailingAction ? (
+          <span className="inline-flex items-center gap-1.5">
+            {trailingAction}
+            {control}
+          </span>
+        ) : (
+          control
+        )
       }
       below={below}
       description={description}

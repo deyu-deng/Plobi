@@ -22,6 +22,7 @@ export const zhHant = defineLocale({
     'collections.subscriptions': '訂閱服務',
     'collections.web-search': '聯網搜尋與擷取',
     'kanban': '協作看板',
+    'magpie': 'Magpie 訂閱額度',
     'sources-dingtalk': '釘釘採集',
     'sources-email_163': '網易 163 信箱採集',
     'sources-email_gmail': 'Gmail 信箱採集',
