@@ -1,6 +1,10 @@
 name: photon-platform
 # 界面显示名走 i18n：apps/desktop/src/i18n/{zh,en,ja,zh-hant}.ts 的 pluginNames 段
 display_name: pluginNames.platforms-photon
+collection:
+  id: platforms
+  name: pluginNames.collections.platforms
+  order: 20
 label: iMessage via Photon
 kind: platform
 version: 0.3.0

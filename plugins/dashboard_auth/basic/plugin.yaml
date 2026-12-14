@@ -1,6 +1,10 @@
 name: basic
 # 界面显示名走 i18n：apps/desktop/src/i18n/{zh,en,ja,zh-hant}.ts 的 pluginNames 段
 display_name: pluginNames.dashboard_auth-basic
+collection:
+  id: dashboard-auth
+  name: pluginNames.collections.dashboard-auth
+  order: 40
 version: 1.0.0
 description: "给面板加一道账号密码，只放自己人进来。"
 # ── 原描述（开发记录，勿上屏） ──────────────────────────────

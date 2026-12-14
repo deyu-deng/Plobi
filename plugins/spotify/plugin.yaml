@@ -1,6 +1,10 @@
 name: spotify
 # 界面显示名走 i18n：apps/desktop/src/i18n/{zh,en,ja,zh-hant}.ts 的 pluginNames 段
 display_name: pluginNames.spotify
+collection:
+  id: subscriptions
+  name: pluginNames.collections.subscriptions
+  order: 50
 version: 1.0.0
 description: "连上 Spotify，让助手放歌、搜歌、管歌单。"
 # ── 原描述（开发记录，勿上屏） ──────────────────────────────
@@ -11,10 +15,6 @@ kind: backend
 # 同 id 的插件归同一个集；集**不是插件**——不参与启停、不占授权位、不单独安装。
 # 集名走 i18n 键：`pluginNames.collections.<id>`（四份字典各给一个值）。
 # `order` 越小越靠前，不写就排在显式 order 之后。
-collection:
-  id: subscriptions
-  name: pluginNames.collections.subscriptions
-  order: 10
 provides_tools:
   - spotify_playback
   - spotify_devices

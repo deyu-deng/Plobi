@@ -1,6 +1,10 @@
 name: web-xai
 # 界面显示名走 i18n：apps/desktop/src/i18n/{zh,en,ja,zh-hant}.ts 的 pluginNames 段
 display_name: pluginNames.web-xai
+collection:
+  id: sources
+  name: pluginNames.collections.sources
+  order: 10
 version: 1.0.0
 description: "xAI 联网搜索，用 Grok 替你查网页。"
 # ── 原描述（开发记录，勿上屏） ──────────────────────────────
