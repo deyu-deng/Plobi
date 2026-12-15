@@ -44,7 +44,7 @@ const SCREEN_WORKSPACE = ['agenda', 'browser', 'files', 'notes', 'review', 'term
  * 一格工作区页签都不声明了。这一条不是"少了几行"，是"关闭插件必须真的没有那格"
  * 的前提——宿主再藏一枚兜底，关掉插件就只是换成了宿主那一枚。
  */
-const HOST_WORKSPACE: readonly string[] = []
+const HOST_WORKSPACE: readonly string[] = ['files']
 
 /** 设置屏那八段（用户 11-25 23:3x：设置屏＝第四个位置，一段＝一组配置字段）。 */
 const SCREEN_SETTINGS_SECTIONS = [
@@ -68,7 +68,8 @@ describe('slot 声明表', () => {
       'command-center',
       'composer',
       'settings',
-      'sidebar'
+      'sidebar',
+      'workspace'
     ])
   })
 
@@ -529,16 +530,15 @@ describe('工作区页签的 view 承载（P1 承载层）', () => {
     // 宿主留了任何一枚兜底页签，关掉插件就只是换个名字，用户看不到"真的收起了"。
     expect(defs.map(def => def.id)).toEqual([...HOST_WORKSPACE])
     expect(defs).toHaveLength(HOST_WORKSPACE.length)
+    expect(defs.map(def => def.id)).toContain('files')
     expect(defs.map(def => def.id)).not.toContain('agenda')
     expect(defs.map(def => def.id)).not.toContain('review')
     expect(defs.map(def => def.id)).not.toContain('notes')
-    expect(defs.map(def => def.id)).not.toContain('files')
     expect(defs.map(def => def.id)).not.toContain('terminal')
     expect(defs.map(def => def.id)).not.toContain('browser')
 
-    for (const def of defs) {
-      expect(def.view, def.id).toBeUndefined()
-    }
+    expect(defs.find(def => def.id === 'files')?.view).toBe('files')
+    expect(defs.find(def => def.id === 'files')?.providedBy).toBe('builtin')
   })
 
   it('日程页签由官方插件声明，`view` 落在宿主内建的 `agenda` 上（内建组件渲染，不走 iframe）', () => {

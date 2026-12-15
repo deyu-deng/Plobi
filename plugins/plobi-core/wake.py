@@ -415,14 +415,40 @@ def wake_agent(entry, session_id: str, *, sender: str,
     # 免得两条路给出两种交代。跑道锁交给对面自己拿——只有它知道是不是
     # 已经有一轮在跑（那一轮该排队，不该被拒）。
     pending_inline = _pending_for(entry.name)
-    inline_ok, inline_why = _inline_deliver(
-        session_id,
-        wake_prompt(sender, ticket_id, expect_answer) + _pending_prompt(pending_inline),
-    )
+    wake_text = wake_prompt(sender, ticket_id, expect_answer) + _pending_prompt(pending_inline)
+    inline_ok, inline_why = _inline_deliver(session_id, wake_text)
     if inline_ok:
         _clear_pending(pending_inline)
         logger.info("say: 内联起轮 %s（%s）", entry.name, inline_why)
         return True, f"它那一屏本来就开着，已经在原地接着干了（{inline_why}）。"
+
+    # 通道二（统一后台常驻通道）：即使该 Agent 的聊天窗口没有打开，也直接交由
+    # 常驻桌面后端的 AgentDispatcher 串行队列在进程内执行，与用户消息完全平等，
+    # 不再依赖易失败的子进程 spawn。
+    try:
+        from plobi.agents.dispatcher import DispatchRequest, dispatch_remote_or_local
+
+        disp_ok, disp_why, _disp_data = dispatch_remote_or_local(
+            DispatchRequest(
+                agent_name=entry.name,
+                content="",
+                sender_kind="agent",
+                sender_name=sender,
+                session_id=session_id,
+                extra_prompt=wake_text,
+                persist_user_message=False,
+                asked_by=sender,
+                message_kind="agent",
+                wait=False,
+            ),
+            root=_plobi_root(),
+        )
+        if disp_ok:
+            _clear_pending(pending_inline)
+            logger.info("say: 统一后台通道起轮 %s（%s）", entry.name, disp_why)
+            return True, f"已通过统一后台消息通道唤醒「{entry.name}」（{disp_why}）。"
+    except Exception as exc:  # noqa: BLE001
+        logger.debug("say: 统一后台调度器不可用，回退到子进程唤醒（%s）", exc)
 
     # 与 cron 共用同一把「这一屏同时只跑一轮」的锁（`plobi_round_lock`）：
     # 两个回合同时落进同一屏＝两份钱 + 两条互相打架的历史。

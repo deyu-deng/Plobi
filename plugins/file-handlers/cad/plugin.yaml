@@ -1,0 +1,18 @@
+name: file-handler-cad
+display_name: pluginNames.file-handlers-cad
+collection:
+  id: file-handlers
+  name: pluginNames.collections.file-handlers
+  order: 25
+version: "0.1.0"
+description: "CAD engineering drawing and solid model inspection & launcher (.step, .stp, .iges, .igs, .dxf, .dwg)."
+developer: Plobi
+author: Plobi
+kind: ui
+extensions:
+  - .step
+  - .stp
+  - .iges
+  - .igs
+  - .dxf
+  - .dwg

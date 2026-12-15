@@ -715,7 +715,7 @@ class PlobiACPAgent(acp.Agent):
     async def _run_inline_wake_turn(self, session_id: str, prompt_text: str, marker) -> None:
         """替 `say` 把那一条跑掉——走的就是用户打字那条 `prompt()`。"""
         try:
-            await self.prompt(prompt_text, session_id)
+            await self.prompt([TextContentBlock(type="text", text=prompt_text)], session_id)
         except Exception:  # noqa: BLE001 - 这一轮跑挂了不许连累宿主
             logger.exception("内联唤醒那一轮跑挂了（%s）", session_id)
         finally:

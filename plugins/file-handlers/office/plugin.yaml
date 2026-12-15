@@ -1,0 +1,24 @@
+name: file-handler-office
+display_name: pluginNames.file-handlers-office
+collection:
+  id: file-handlers
+  name: pluginNames.collections.file-handlers
+  order: 25
+version: "0.1.0"
+description: "Preview and edit Office documents, spreadsheets, presentations, and delimited tables (.docx, .xlsx, .xls, .pptx, .doc, .ppt, .csv, .tsv)."
+developer: Plobi
+author: Plobi
+kind: ui
+extensions:
+  - .docx
+  - .xlsx
+  - .xls
+  - .pptx
+  - .doc
+  - .ppt
+  - .rtf
+  - .odt
+  - .odp
+  - .xlsm
+  - .csv
+  - .tsv

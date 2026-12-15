@@ -229,6 +229,17 @@ async def _lifespan(app: "FastAPI"):
     # the server socket is already open and accepting probes.
     asyncio.get_event_loop().run_in_executor(None, _warm_gateway_module)
 
+    # Always-on unified equal message dispatcher: user, say, ask, and cron all
+    # converge here so unopened Agents still respond immediately in-process.
+    try:
+        from plobi.agents.dispatcher import start_dispatcher_server, stop_dispatcher_server
+
+        app.state.agent_dispatcher = start_dispatcher_server()
+    except Exception as exc:
+        _log.warning("plobi: AgentDispatcher startup failed: %s", exc)
+        app.state.agent_dispatcher = None
+        stop_dispatcher_server = None  # type: ignore[assignment]
+
     # Desktop-spawned backends (PLOBI_DESKTOP=1) fire cron jobs themselves,
     # since the app has no gateway running the scheduler. Server `plobi
     # dashboard` is unaffected — it relies on its own gateway.
@@ -254,6 +265,11 @@ async def _lifespan(app: "FastAPI"):
         await PTY_REGISTRY.close_all()
         if cron_stop is not None:
             cron_stop.set()
+        if stop_dispatcher_server is not None:
+            try:
+                stop_dispatcher_server()
+            except Exception:
+                pass
 
 
 def _get_event_state(app: "FastAPI"):
@@ -4571,6 +4587,39 @@ def get_sessions(
     except Exception:
         _log.exception("GET /api/sessions failed")
         raise HTTPException(status_code=500, detail="Internal server error")
+
+
+class AgentDispatchBody(BaseModel):
+    agent: str
+    content: str
+    sender_kind: str = "user"  # "user" | "agent" | "cron"
+    sender_name: str = "user"
+    session_id: str = ""
+    reply_to: str = ""
+    wait: bool = False
+    timeout: float = 180.0
+
+
+@app.post("/api/agents/dispatch")
+async def dispatch_agent_message(body: AgentDispatchBody):
+    """Unified equal message entry point for user, agent (say/ask), and cron."""
+    from plobi.agents.dispatcher import DispatchRequest, dispatch_remote_or_local
+
+    req = DispatchRequest(
+        agent_name=body.agent,
+        content=body.content,
+        sender_kind=body.sender_kind if body.sender_kind in ("user", "agent", "cron") else "user",
+        sender_name=body.sender_name or body.sender_kind or "user",
+        session_id=body.session_id,
+        reply_to=body.reply_to,
+        persist_user_message=True,
+        wait=body.wait,
+        timeout=body.timeout,
+    )
+    ok, detail, data = await run_in_threadpool(dispatch_remote_or_local, req)
+    if not ok:
+        raise HTTPException(status_code=400, detail=data.get("error") or detail)
+    return {"ok": True, "detail": detail, **data}
 
 
 @app.get("/api/agents/sessions")

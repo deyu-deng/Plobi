@@ -16,7 +16,7 @@ import { useResizeObserver } from '@/hooks/use-resize-observer'
 import { useI18n } from '@/i18n'
 import { askedByBadge, externalSenderOf, splitFilePointers, splitSpeakerPrefix } from '@/lib/chat-messages'
 import { triggerHaptic } from '@/lib/haptics'
-import { StopFilled } from '@/lib/icons'
+import { AlarmClock, StopFilled } from '@/lib/icons'
 import { cn } from '@/lib/utils'
 import { notifyThreadEditOpen } from '@/store/thread-scroll'
 import { isWatchWindow } from '@/store/windows'
@@ -429,7 +429,7 @@ export const UserMessage: FC<{
           title={label}
         >
           {externalSpeaker.kind === 'cron' ? (
-            <Codicon name="clock" size="0.75rem" />
+            <AlarmClock aria-hidden className="size-3.5" />
           ) : roster?.icon ? (
             <Codicon name={roster.icon} size="0.75rem" />
           ) : (

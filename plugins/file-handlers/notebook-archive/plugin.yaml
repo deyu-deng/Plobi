@@ -1,0 +1,16 @@
+name: file-handler-notebook-archive
+display_name: pluginNames.file-handlers-notebook-archive
+collection:
+  id: file-handlers
+  name: pluginNames.collections.file-handlers
+  order: 25
+version: "0.1.0"
+description: "Preview Jupyter notebooks and inspect archive packages (.ipynb, .zip, .tar, .gz)."
+developer: Plobi
+author: Plobi
+kind: ui
+extensions:
+  - .ipynb
+  - .zip
+  - .tar
+  - .gz

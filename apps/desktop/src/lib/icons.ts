@@ -1,5 +1,6 @@
 import {
   IconActivity as Activity,
+  IconAlarm as AlarmClock,
   IconAlertCircle as AlertCircle,
   IconAlertTriangle as AlertTriangle,
   IconArchive as Archive,
@@ -140,6 +141,7 @@ import {
 
 export {
   Activity,
+  AlarmClock,
   AlertCircle,
   AlertTriangle,
   Archive,

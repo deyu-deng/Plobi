@@ -185,6 +185,8 @@ import { useGroupRegistry } from './shell/use-group-registry'
 import { resolveWorkbenchAsideClass } from './shell/workbench-aside-class'
 import { UpdatesOverlay } from './updates-overlay'
 import { parsePluginView, viewRenderer } from './views'
+import { FileHandlerFallback } from './workbench/file-handler-fallback'
+import { resolveFileHandler, useDisabledPluginIds } from './workbench/file-handler-registry'
 import { fileKindForPath } from './workbench/file-kind'
 import { LocalFilePreview } from './workbench/file-preview'
 import { queryGenOfficeDirty } from './workbench/genoffice-dirty'
@@ -488,6 +490,7 @@ export function DesktopController() {
   // **全应用一册**（`slot-registry-context.tsx` 拉那一次 `/api/slots` ＋ 配置里的
   // `slots.removed`）——侧边栏与对话卡那一列读的是同一册。
   const slotRegistry = useSlotRegistry()
+  const disabledPlugins = useDisabledPluginIds()
 
   const l1TabDefs = useMemo(
     () => workspaceTabDefsFor(slotRegistry, 'l1', t),
@@ -537,7 +540,7 @@ export function DesktopController() {
     for (const slot of slotRegistry.slotsFor('workspace', 'tabs')) {
       const content = slotRegistry.contentFor('workspace', 'tabs', slot.id)
 
-      if (!content || content.providedBy === 'builtin') {
+      if (!content) {
         continue
       }
 
@@ -1019,11 +1022,24 @@ export function DesktopController() {
 
   const fileTabContents: Record<string, ReactNode> = Object.fromEntries(
     Object.entries(openFiles).map(([id, { target }]) => {
-      const media = mediaKind(target.path ?? '')
+      const filePath = target.path ?? ''
+      const resolved = resolveFileHandler(filePath, disabledPlugins)
+      const textFallbackWhenDisabled = /\.(csv|tsv|ipynb)$/iu.test(filePath)
+
+      if (resolved && !resolved.inlineAvailable && !textFallbackWhenDisabled) {
+        return [id, <FileHandlerFallback key={id} path={filePath} resolved={resolved} />]
+      }
+
+      const media = mediaKind(filePath)
       const isMedia = media === 'audio' || media === 'video'
-      const isArchive = /\.zip$/iu.test(target.path ?? '')
-      const is3d = isModelPath(target.path ?? '')
-      const office = !isMedia && !isArchive && !is3d && fileKindForPath(target.path ?? '') !== 'other'
+      const isArchive = /\.zip$/iu.test(filePath) && Boolean(resolved?.inlineAvailable)
+      const is3d = isModelPath(filePath) && Boolean(resolved?.inlineAvailable)
+      const office =
+        !isMedia &&
+        !isArchive &&
+        !is3d &&
+        fileKindForPath(filePath) !== 'other' &&
+        Boolean(resolved?.inlineAvailable)
 
       return [
         id,

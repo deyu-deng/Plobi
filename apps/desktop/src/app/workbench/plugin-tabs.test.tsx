@@ -46,11 +46,11 @@ describe('文件／终端／浏览器：三份插件各自管一格', () => {
     expect(idsWith([]).l1).toEqual(['agenda', 'browser', 'terminal'])
   })
 
-  it('关掉 plobi-files，文件那一格从首席栏里消失（指挥栏本来就没有它）', () => {
-    const { l1, l2 } = idsWith(['files'])
+  it('基础文件页签为宿主内置能力，停用普通插件不会使其消失', () => {
+    const { l1, l2 } = idsWith(['terminal', 'browser'])
 
-    expect(l2).not.toContain('files')
-    expect(l2).toEqual(['agenda', 'review', 'browser', 'terminal', 'notes'])
+    expect(l2).toContain('files')
+    expect(l2).toEqual(['files', 'agenda', 'review', 'notes'])
     expect(l1).not.toContain('files')
   })
 
@@ -68,21 +68,18 @@ describe('文件／终端／浏览器：三份插件各自管一格', () => {
     expect(l2).not.toContain('browser')
   })
 
-  it('三份全关：栏里还剩日程／评审／笔记，**不是空的，也不落回 files**', () => {
-    const { l1, l2 } = idsWith(['files', 'terminal', 'browser'])
+  it('终端与浏览器全关：首席栏保留宿主文件与日程／评审／笔记，指挥栏保留日程', () => {
+    const { l1, l2 } = idsWith(['terminal', 'browser'])
 
-    expect(l2).toEqual(['agenda', 'review', 'notes'])
+    expect(l2).toEqual(['files', 'agenda', 'review', 'notes'])
     expect(l2.length).toBeGreaterThan(0)
     expect(l1).toEqual(['agenda'])
 
-    // 关闭插件后「review 没了 / 没有 cwd / 预览清空」这三处回落实际落到哪一格：
-    // 不能再有 `'files'` 这个字面量兜底（那会落到一个不存在的页签上，栏里一片空白）。
     const fallback = fallbackWorkbenchTabId(
-      workspaceTabDefsFor(registryWithOfficialPlugins({ disabledPlugins: ['files'] }), 'l2', LABELS)
+      workspaceTabDefsFor(registryWithOfficialPlugins({ disabledPlugins: ['terminal', 'browser'] }), 'l2', LABELS)
     )
 
-    expect(fallback).not.toBe('files')
-    expect(fallback).toBe('agenda')
+    expect(fallback).toBe('files')
   })
 
   it('回落判据本身：挑第一枚不是 review 的，栏里只剩 review 时给 null（交给右栏空态）', () => {

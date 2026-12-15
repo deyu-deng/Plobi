@@ -1,0 +1,13 @@
+name: file-handler-pdf
+display_name: pluginNames.file-handlers-pdf
+collection:
+  id: file-handlers
+  name: pluginNames.collections.file-handlers
+  order: 25
+version: "0.1.0"
+description: "Preview, search, highlight, and annotate PDF documents (.pdf)."
+developer: Plobi
+author: Plobi
+kind: ui
+extensions:
+  - .pdf

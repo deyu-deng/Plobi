@@ -175,24 +175,7 @@ export const OFFICIAL_PLUGIN_SLOT_CONTRIBUTIONS: readonly RawSlotContribution[] 
     keys: ['memory.mind_enabled', 'memory.mind_write_approval', 'memory.mind_write_auto_approve'],
     providedBy: 'plobi.official.mind'
   },
-  // 文件／终端／浏览器：工作区那三格（用户 12-06「文件、终端、浏览器做成可自由开关的
-  // 真插件」）。宿主出厂声明里已经没有它们——`view: files|terminal|browser` 落在
-  // `VIEW_RENDERERS` 上（内建组件渲染，因为三者都要摸 `window.plobiDesktop`）。
-  {
-    slotId: 'workspace/tabs/files',
-    id: 'files',
-    position: 'workspace',
-    region: 'tabs',
-    kind: 'entry-row',
-    order: 10,
-    shape: { icon: true, label: true },
-    icon: 'folder-opened',
-    labelKey: 'workbench.tabs.files',
-    view: 'files',
-    shells: ['l2'],
-    descriptionKey: 'workbench.actions.files',
-    providedBy: 'plobi.official.files'
-  },
+  // 终端／浏览器：工作区那两格（基础文件浏览已提升为宿主内置能力，专有文件格式按插件集拆分）。
   {
     slotId: 'workspace/tabs/browser',
     id: 'browser',

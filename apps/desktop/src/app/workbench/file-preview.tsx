@@ -53,6 +53,8 @@ import { notifyWorkspaceChanged } from '@/store/workspace-events'
 
 import { delimitedKind, parseDelimited } from './delimited'
 import { DelimitedGrid } from './delimited-grid'
+import { FileHandlerFallback } from './file-handler-fallback'
+import { resolveFileHandler, useDisabledPluginIds } from './file-handler-registry'
 
 const SHIKI_THEME = { dark: 'github-dark-default', light: 'github-light-default' } as const
 const TEXT_PREVIEW_MAX_BYTES = 512 * 1024
@@ -818,15 +820,21 @@ function LocalFileTargetPreview({ reloadKey, target }: { reloadKey: number; targ
   const readViewRef = useRef<HTMLDivElement>(null)
   const hoverRef = useRef(false)
   const filePath = filePathForTarget(target)
+  const disabledPlugins = useDisabledPluginIds()
+  const resolvedHandler = resolveFileHandler(filePath, disabledPlugins)
   const isImage = target.previewKind === 'image'
   const delimited = delimitedKind(filePath)
-  const isNotebook = /\.ipynb$/iu.test(filePath.split(/[?#]/u)[0] ?? filePath)
+  const isRawNotebook = /\.ipynb$/iu.test(filePath.split(/[?#]/u)[0] ?? filePath)
+  const isNotebook = isRawNotebook && Boolean(resolvedHandler?.inlineAvailable)
   const isHtmlFile = /\.html?$/iu.test(filePath.split(/[?#]/u)[0] ?? filePath)
   const isRichPreview = isNotebook || isHtmlFile
   const mediaType = mediaKind(filePath)
   const isMedia = mediaType === 'audio' || mediaType === 'video'
-  const isArchive = /\.zip$/iu.test(filePath.split(/[?#]/u)[0] ?? filePath)
-  const is3d = isModelPath(filePath)
+  const isArchive = /\.zip$/iu.test(filePath.split(/[?#]/u)[0] ?? filePath) && Boolean(resolvedHandler?.inlineAvailable)
+  const is3d = isModelPath(filePath) && Boolean(resolvedHandler?.inlineAvailable)
+  const showHandlerFallback = Boolean(
+    resolvedHandler && !resolvedHandler.inlineAvailable && !delimited && !isRawNotebook
+  )
   const [gridMode, setGridMode] = useState(false)
 
   const delimitedTooLarge = useMemo(
@@ -834,7 +842,10 @@ function LocalFileTargetPreview({ reloadKey, target }: { reloadKey: number; targ
     [delimited, state.text]
   )
 
-  const canUseGrid = Boolean(delimited) && !delimitedTooLarge
+  const canUseGrid =
+    Boolean(delimited) &&
+    !delimitedTooLarge &&
+    (resolvedHandler?.handler.id === 'office' ? resolvedHandler.inlineAvailable : true)
   const { change: diskChange } = useFileRevision(filePath)
   const lastDiskChange = useRef(0)
 
@@ -903,7 +914,7 @@ function LocalFileTargetPreview({ reloadKey, target }: { reloadKey: number; targ
         return
       }
 
-      if (isMedia || isArchive || is3d) {
+      if (isMedia || isArchive || is3d || showHandlerFallback) {
         setState({ loading: false })
 
         return
@@ -969,7 +980,21 @@ function LocalFileTargetPreview({ reloadKey, target }: { reloadKey: number; targ
     return () => {
       active = false
     }
-  }, [blockedByTarget, filePath, forcePreview, isImage, isText, reloadKey, selfReload, target.dataUrl, target.language])
+  }, [
+    blockedByTarget,
+    filePath,
+    forcePreview,
+    is3d,
+    isArchive,
+    isImage,
+    isMedia,
+    isText,
+    reloadKey,
+    selfReload,
+    showHandlerFallback,
+    target.dataUrl,
+    target.language
+  ])
 
   // Editing is only offered for whole, readable text — never images, binaries,
   // or files we only loaded the first 512 KB of (saving would drop the tail).
@@ -1273,6 +1298,10 @@ function LocalFileTargetPreview({ reloadKey, target }: { reloadKey: number; targ
         path={filePath}
       />
     )
+  }
+
+  if (showHandlerFallback && resolvedHandler) {
+    return <FileHandlerFallback path={filePath} resolved={resolvedHandler} />
   }
 
   if (state.loading) {

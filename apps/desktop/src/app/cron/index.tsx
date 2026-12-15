@@ -20,7 +20,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { type Translations, useI18n } from '@/i18n'
-import { AlertTriangle } from '@/lib/icons'
+import { AlarmClock, AlertTriangle, Calendar, Clock, SlidersHorizontal, Terminal } from '@/lib/icons'
+import { cn } from '@/lib/utils'
 import { asText } from '@/lib/text'
 import {
   createCronJob,
@@ -62,20 +63,16 @@ import type { SetStatusbarItemGroup } from '../shell/statusbar-controls'
 import { jobState, jobTitle, STATE_DOT } from './job-state'
 import { cronOutputView } from './output-status'
 import { RECIPIENT_NONE, recipientInitialValue, recipientOptions, recipientToPayload } from './recipient-options'
+import {
+  buildScheduleFromDraft,
+  defaultScheduleDraft,
+  type IntervalUnit,
+  parseScheduleToDraft,
+  type ScheduleDraft,
+  type ScheduleMode
+} from './schedule-builder'
 
 const DEFAULT_DELIVER = 'local'
-
-const DELIVERY_VALUES: readonly string[] = ['local', 'user', 'telegram', 'discord', 'slack', 'email']
-
-const SCHEDULE_OPTIONS: ReadonlyArray<ScheduleOption> = [
-  { expr: '0 9 * * *', value: 'daily' },
-  { expr: '0 9 * * 1-5', value: 'weekdays' },
-  { expr: '0 9 * * 1', value: 'weekly' },
-  { expr: '0 9 1 * *', value: 'monthly' },
-  { expr: '0 * * * *', value: 'hourly' },
-  { expr: '*/15 * * * *', value: 'every-15-minutes' },
-  { value: 'custom' }
-]
 
 const STATE_TONE: Record<string, PanelPillTone> = {
   enabled: 'good',
@@ -109,120 +106,7 @@ function jobDeliver(job: CronJob): string {
   return asText(job.deliver) || DEFAULT_DELIVER
 }
 
-function cronParts(expr: string): null | string[] {
-  const parts = expr.trim().replace(/\s+/g, ' ').split(' ')
-
-  return parts.length === 5 ? parts : null
-}
-
-function dayName(value: string, c: Translations['cron']): string {
-  return c.days[value] ?? c.dayFallback(value)
-}
-
-function formatCronTime(minute: string, hour: string): string {
-  const numericHour = Number(hour)
-  const numericMinute = Number(minute)
-
-  if (!Number.isInteger(numericHour) || !Number.isInteger(numericMinute)) {
-    return `${hour}:${minute}`
-  }
-
-  return new Date(2000, 0, 1, numericHour, numericMinute).toLocaleTimeString(undefined, {
-    hour: 'numeric',
-    minute: '2-digit'
-  })
-}
-
-function isIntegerToken(value: string): boolean {
-  return /^\d+$/.test(value)
-}
-
-function scheduleOptionForExpr(expr: string): ScheduleOption {
-  const normalized = expr.trim().replace(/\s+/g, ' ')
-  const exactMatch = SCHEDULE_OPTIONS.find(option => option.expr === normalized)
-
-  if (exactMatch) {
-    return exactMatch
-  }
-
-  const parts = cronParts(normalized)
-
-  if (!parts) {
-    return SCHEDULE_OPTIONS[SCHEDULE_OPTIONS.length - 1]
-  }
-
-  const [minute, hour, dayOfMonth, month, dayOfWeek] = parts
-
-  if (dayOfMonth === '*' && month === '*' && dayOfWeek === '*' && isIntegerToken(minute) && isIntegerToken(hour)) {
-    return SCHEDULE_OPTIONS.find(option => option.value === 'daily') ?? SCHEDULE_OPTIONS[0]
-  }
-
-  if (dayOfMonth === '*' && month === '*' && dayOfWeek === '1-5' && isIntegerToken(minute) && isIntegerToken(hour)) {
-    return SCHEDULE_OPTIONS.find(option => option.value === 'weekdays') ?? SCHEDULE_OPTIONS[0]
-  }
-
-  if (
-    dayOfMonth === '*' &&
-    month === '*' &&
-    isIntegerToken(dayOfWeek) &&
-    isIntegerToken(minute) &&
-    isIntegerToken(hour)
-  ) {
-    return SCHEDULE_OPTIONS.find(option => option.value === 'weekly') ?? SCHEDULE_OPTIONS[0]
-  }
-
-  if (
-    month === '*' &&
-    dayOfWeek === '*' &&
-    isIntegerToken(dayOfMonth) &&
-    isIntegerToken(minute) &&
-    isIntegerToken(hour)
-  ) {
-    return SCHEDULE_OPTIONS.find(option => option.value === 'monthly') ?? SCHEDULE_OPTIONS[0]
-  }
-
-  if (hour === '*' && dayOfMonth === '*' && month === '*' && dayOfWeek === '*' && isIntegerToken(minute)) {
-    return SCHEDULE_OPTIONS.find(option => option.value === 'hourly') ?? SCHEDULE_OPTIONS[0]
-  }
-
-  if (normalized === '*/15 * * * *') {
-    return SCHEDULE_OPTIONS.find(option => option.value === 'every-15-minutes') ?? SCHEDULE_OPTIONS[0]
-  }
-
-  return SCHEDULE_OPTIONS[SCHEDULE_OPTIONS.length - 1]
-}
-
-function scheduleSummary(option: ScheduleOption, expr: string, c: Translations['cron']): string {
-  const parts = cronParts(expr)
-
-  if (!parts) {
-    return c.scheduleHints[option.value] ?? ''
-  }
-
-  const [minute, hour, dayOfMonth, , dayOfWeek] = parts
-
-  if (option.value === 'daily') {
-    return c.everyDayAt(formatCronTime(minute, hour))
-  }
-
-  if (option.value === 'weekdays') {
-    return c.weekdaysAt(formatCronTime(minute, hour))
-  }
-
-  if (option.value === 'weekly') {
-    return c.everyDayOfWeekAt(dayName(dayOfWeek, c), formatCronTime(minute, hour))
-  }
-
-  if (option.value === 'monthly') {
-    return c.monthlyOnDayAt(dayOfMonth, formatCronTime(minute, hour))
-  }
-
-  if (option.value === 'hourly') {
-    return minute === '0' ? c.topOfHour : c.everyHourAt(minute.padStart(2, '0'))
-  }
-
-  return c.scheduleHints[option.value] ?? ''
-}
+const WEEKDAY_ORDER = [1, 2, 3, 4, 5, 6, 7] as const
 
 function formatTime(iso?: null | string): string {
   if (!iso) {
@@ -583,7 +467,6 @@ function CronJobDetail({
 }) {
   const state = jobState(job)
   const isPaused = state === 'paused'
-  const deliver = jobDeliver(job)
   const prompt = jobPrompt(job)
   // 后端没写这一格时是 undefined/null；只认「to 是个字符串」那一种形状，别把半截记录渲染成 `undefined · `。
   const delivery = job.last_delivery && typeof job.last_delivery.to === 'string' ? job.last_delivery : null
@@ -614,7 +497,9 @@ function CronJobDetail({
         <PanelMeta
           rows={[
             { label: c.frequencyLabel, value: jobScheduleDisplay(job) },
+            { label: c.recipientRowLabel, value: asText(job.recipient) || c.recipientRowUnset },
             { label: c.last.replace(/:$/, ''), value: formatTime(job.last_run_at) },
+            { label: c.next.replace(/:$/, ''), value: formatTime(job.next_run_at) },
             {
               label: c.missedPolicyLabel,
               value:
@@ -622,9 +507,6 @@ function CronJobDetail({
                   ? `${c.missedSkip}${job.missed_runs ? ` · ${job.missed_runs}` : ''}`
                   : c.missedCatchUp
             },
-            { label: c.next.replace(/:$/, ''), value: formatTime(job.next_run_at) },
-            { label: c.deliverLabel, value: c.deliveryLabels[deliver] ?? deliver },
-            { label: c.recipientRowLabel, value: asText(job.recipient) || c.recipientRowUnset },
             ...(delivery
               ? [{ label: c.deliveredRowLabel, value: `${delivery.to} · ${formatTime(delivery.at)}` }]
               : [])
@@ -826,23 +708,28 @@ function CronEditorDialog({
   onClose: () => void
   onSave: (values: EditorValues) => Promise<void>
 }) {
-  const { t } = useI18n()
+  const { locale, t } = useI18n()
   const c = t.cron
+  const isZh = String(locale).toLowerCase().startsWith('zh')
   const open = editor.mode !== 'closed'
   const isEdit = editor.mode === 'edit'
   const initial = isEdit ? editor.job : null
 
   const [name, setName] = useState('')
   const [prompt, setPrompt] = useState('')
-  const [schedule, setSchedule] = useState('')
-  const [schedulePreset, setSchedulePreset] = useState('daily')
-  const [deliver, setDeliver] = useState(DEFAULT_DELIVER)
+  const [draft, setDraft] = useState<ScheduleDraft>(() => defaultScheduleDraft())
   const [recipient, setRecipient] = useState(RECIPIENT_NONE)
   const [catchUp, setCatchUp] = useState(true)
   const [graceMinutes, setGraceMinutes] = useState('')
+  const [showAdvanced, setShowAdvanced] = useState(false)
   const rosterAgents = useStore($consoleAgents)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<null | string>(null)
+
+  const defaultAgentId = useMemo(() => {
+    const options = recipientOptions(rosterAgents)
+    return options[0]?.id ?? RECIPIENT_NONE
+  }, [rosterAgents])
 
   useEffect(() => {
     if (!open) {
@@ -851,27 +738,27 @@ function CronEditorDialog({
 
     setName(initial ? jobName(initial) : '')
     setPrompt(initial ? jobPrompt(initial) : '')
-    setSchedule(initial ? jobScheduleExpr(initial) : (SCHEDULE_OPTIONS[0].expr ?? ''))
-    setSchedulePreset(initial ? scheduleOptionForExpr(jobScheduleExpr(initial)).value : 'daily')
-    setDeliver(initial ? jobDeliver(initial) : DEFAULT_DELIVER)
-    setRecipient(initial ? recipientInitialValue(initial.recipient) : RECIPIENT_NONE)
+    setDraft(initial ? parseScheduleToDraft(jobScheduleExpr(initial)) : defaultScheduleDraft())
+    const initRecipient = initial ? recipientInitialValue(initial.recipient) : defaultAgentId
+    setRecipient(initRecipient)
     setCatchUp(initial ? initial.catch_up !== false : true)
     setGraceMinutes(initial && initial.grace_minutes != null ? String(initial.grace_minutes) : '')
+    setShowAdvanced(Boolean(initial && (initial.catch_up === false || initial.grace_minutes != null)))
     setError(null)
     setSaving(false)
 
-    // 名册那一页平时没人看（左栏那份 store 由聊天面喂），单独打开定时任务页时
-    // 它可能是空的——空下拉比"看起来没有 Agent 能跑"更难查，所以这里自己拉一次。
     if ($consoleAgents.get().length === 0) {
       void refreshConsoleAgents()
     }
-  }, [initial, open])
+  }, [defaultAgentId, initial, open])
 
-  const selectedScheduleOption =
-    SCHEDULE_OPTIONS.find(candidate => candidate.value === schedulePreset) ?? SCHEDULE_OPTIONS[0]
+  // Auto-select the first available Agent (conductor) once the roster finishes loading on create.
+  useEffect(() => {
+    if (open && !isEdit && !recipient && defaultAgentId) {
+      setRecipient(defaultAgentId)
+    }
+  }, [defaultAgentId, isEdit, open, recipient])
 
-  // 名册里查不到那个人（改名／归档／后端还没升级）时把原值列出来并标一句——
-  // 静默把它改成「不指定」等于替用户改了一份正在跑的归属。
   const recipientChoices = useMemo(() => {
     const options = recipientOptions(rosterAgents)
 
@@ -882,29 +769,43 @@ function CronEditorDialog({
     return options
   }, [c.recipientNotInRoster, recipient, rosterAgents])
 
-  function handleSchedulePresetChange(nextPreset: string) {
-    setSchedulePreset(nextPreset)
+  const computedSchedule = useMemo(() => buildScheduleFromDraft(draft), [draft])
+
+  const modeButtons: Array<{ mode: Exclude<ScheduleMode, 'raw'>; label: string }> = useMemo(
+    () => [
+      { mode: 'once', label: isZh ? '单次' : 'Once' },
+      { mode: 'daily', label: c.scheduleLabels.daily ?? (isZh ? '每天' : 'Daily') },
+      { mode: 'weekly', label: c.scheduleLabels.weekly ?? (isZh ? '每周' : 'Weekly') },
+      { mode: 'monthly', label: c.scheduleLabels.monthly ?? (isZh ? '每月' : 'Monthly') },
+      { mode: 'interval', label: isZh ? '间隔' : 'Interval' }
+    ],
+    [c.scheduleLabels.daily, c.scheduleLabels.monthly, c.scheduleLabels.weekly, isZh]
+  )
+
+  function setMode(nextMode: ScheduleMode) {
     setError(null)
-
-    const option = SCHEDULE_OPTIONS.find(candidate => candidate.value === nextPreset)
-
-    if (option?.expr) {
-      setSchedule(option.expr)
-    } else if (scheduleOptionForExpr(schedule).value !== 'custom') {
-      setSchedule('')
-    }
+    setDraft(prev => ({
+      ...prev,
+      mode: nextMode,
+      raw: nextMode === 'raw' ? buildScheduleFromDraft(prev) : prev.raw
+    }))
   }
 
-  const scheduleHint = scheduleSummary(selectedScheduleOption, schedule, c)
+  function toggleWeekday(day: number) {
+    setDraft(prev => {
+      const has = prev.weekdays.includes(day)
+      const next = has ? prev.weekdays.filter(d => d !== day) : [...prev.weekdays, day]
+      return { ...prev, weekdays: next.length > 0 ? next : [day] }
+    })
+  }
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault()
     const trimmedPrompt = prompt.trim()
-    const trimmedSchedule = schedule.trim()
+    const trimmedSchedule = computedSchedule.trim()
 
     if (!trimmedPrompt || !trimmedSchedule) {
       setError(c.promptScheduleRequired)
-
       return
     }
 
@@ -914,7 +815,7 @@ function CronEditorDialog({
     try {
       await onSave({
         catchUp,
-        deliver,
+        deliver: DEFAULT_DELIVER,
         graceMinutes,
         name: name.trim(),
         prompt: trimmedPrompt,
@@ -930,26 +831,49 @@ function CronEditorDialog({
 
   return (
     <Dialog onOpenChange={value => !value && !saving && onClose()} open={open}>
-      <DialogContent className="max-w-lg">
+      <DialogContent className="max-w-md">
         <DialogHeader>
-          <DialogTitle>{isEdit ? c.editTitle : c.createTitle}</DialogTitle>
-          <DialogDescription>{isEdit ? c.editDesc : c.createDesc}</DialogDescription>
+          <DialogTitle className="flex items-center gap-2">
+            <AlarmClock aria-hidden className="size-4 text-muted-foreground" />
+            <span>{isEdit ? c.editTitle : c.createTitle}</span>
+          </DialogTitle>
         </DialogHeader>
 
-        <form className="grid gap-4" onSubmit={handleSubmit}>
-          <Field htmlFor="cron-name" label={c.nameLabel} optional optionalLabel={c.optional}>
-            <Input
-              autoFocus
-              id="cron-name"
-              onChange={event => setName(event.target.value)}
-              placeholder={c.namePlaceholder}
-              value={name}
-            />
-          </Field>
+        <form className="grid gap-3.5" onSubmit={handleSubmit}>
+          <div className="grid grid-cols-[1fr_auto] items-end gap-2.5">
+            <Field htmlFor="cron-name" label={c.nameLabel} optional optionalLabel={c.optional}>
+              <Input
+                autoFocus
+                id="cron-name"
+                onChange={event => setName(event.target.value)}
+                placeholder={c.namePlaceholder}
+                value={name}
+              />
+            </Field>
+
+            <Field htmlFor="cron-recipient" label={c.recipientRowLabel}>
+              <Select onValueChange={setRecipient} value={recipient}>
+                <SelectTrigger
+                  className="h-9 min-w-36 rounded-md"
+                  id="cron-recipient"
+                  title={c.recipientLabel}
+                >
+                  <SelectValue placeholder={c.recipientRowUnset} />
+                </SelectTrigger>
+                <SelectContent>
+                  {recipientChoices.map(option => (
+                    <SelectItem key={option.id} value={option.id}>
+                      {option.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
+          </div>
 
           <Field htmlFor="cron-prompt" label={c.promptLabel}>
             <Textarea
-              className="min-h-24 font-mono"
+              className="min-h-20 resize-y"
               id="cron-prompt"
               onChange={event => setPrompt(event.target.value)}
               placeholder={c.promptPlaceholder}
@@ -957,93 +881,192 @@ function CronEditorDialog({
             />
           </Field>
 
-          <div className="grid items-start gap-4 sm:grid-cols-2">
-            <Field htmlFor="cron-frequency" label={c.frequencyLabel}>
-              <Select onValueChange={handleSchedulePresetChange} value={schedulePreset}>
-                <SelectTrigger className="h-9 rounded-md" id="cron-frequency">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {SCHEDULE_OPTIONS.map(option => (
-                    <SelectItem key={option.value} value={option.value}>
-                      {c.scheduleLabels[option.value]}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </Field>
-
-            <Field htmlFor="cron-deliver" label={c.deliverLabel}>
-              <Select onValueChange={setDeliver} value={deliver}>
-                <SelectTrigger className="h-9 rounded-md" id="cron-deliver">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {DELIVERY_VALUES.map(value => (
-                    <SelectItem key={value} value={value}>
-                      {c.deliveryLabels[value]}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </Field>
-          </div>
-
-          <Field htmlFor="cron-recipient" label={c.recipientLabel}>
-            <Select onValueChange={setRecipient} value={recipient}>
-              <SelectTrigger className="h-9 rounded-md" id="cron-recipient">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={RECIPIENT_NONE}>{c.recipientNone}</SelectItem>
-                {recipientChoices.map(option => (
-                  <SelectItem key={option.id} value={option.id}>
-                    {option.name}
-                  </SelectItem>
+          {/* 2-DOF Schedule Builder: (1) Frequency pills + (2) Time picker */}
+          <div className="grid gap-2.5 rounded-lg bg-(--ui-bg-quinary)/60 p-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="inline-flex flex-wrap items-center gap-1">
+                {modeButtons.map(btn => (
+                  <button
+                    className={cn(
+                      'rounded-md px-2.5 py-1 text-xs font-medium transition-colors',
+                      draft.mode === btn.mode
+                        ? 'bg-primary text-primary-foreground shadow-xs'
+                        : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+                    )}
+                    key={btn.mode}
+                    onClick={() => setMode(btn.mode)}
+                    type="button"
+                  >
+                    {btn.label}
+                  </button>
                 ))}
-              </SelectContent>
-            </Select>
-            <FieldHint>{c.recipientHint}</FieldHint>
-          </Field>
-
-          <div className="grid grid-cols-2 gap-3">
-            <Field htmlFor="cron-catch-up" label={c.catchUpLabel}>
-              <div className="flex h-9 items-center">
-                <Switch checked={catchUp} id="cron-catch-up" onCheckedChange={setCatchUp} />
               </div>
-              <FieldHint>{c.catchUpHint}</FieldHint>
-            </Field>
-            <Field htmlFor="cron-grace" label={c.graceLabel}>
-              <Input
-                id="cron-grace"
-                inputMode="numeric"
-                onChange={event => setGraceMinutes(event.target.value.replace(/[^0-9]/g, ''))}
-                placeholder={c.gracePlaceholder}
-                value={graceMinutes}
-              />
-              <FieldHint>{c.graceHint}</FieldHint>
-            </Field>
-          </div>
-
-          {schedulePreset === 'custom' ? (
-            <Field htmlFor="cron-schedule" label={c.customScheduleLabel}>
-              <Input
-                className="font-mono"
-                id="cron-schedule"
-                onChange={event => setSchedule(event.target.value)}
-                placeholder={c.customPlaceholder}
-                value={schedule}
-              />
-              <FieldHint>{c.customHint}</FieldHint>
-            </Field>
-          ) : (
-            <div className="rounded-md bg-(--ui-bg-quinary) px-3 py-2">
-              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                <span className="font-medium text-foreground">{scheduleHint}</span>
-                <span className="font-mono text-muted-foreground">{schedule}</span>
+              <div className="flex items-center gap-1">
+                <button
+                  aria-pressed={draft.mode === 'raw'}
+                  className={cn(
+                    'grid size-7 place-items-center rounded-md transition-colors',
+                    draft.mode === 'raw'
+                      ? 'bg-primary/15 text-primary'
+                      : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+                  )}
+                  onClick={() => setMode(draft.mode === 'raw' ? 'daily' : 'raw')}
+                  title={c.customScheduleLabel}
+                  type="button"
+                >
+                  <Terminal className="size-3.5" />
+                </button>
+                <button
+                  aria-expanded={showAdvanced}
+                  className={cn(
+                    'grid size-7 place-items-center rounded-md transition-colors',
+                    showAdvanced
+                      ? 'bg-primary/15 text-primary'
+                      : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+                  )}
+                  onClick={() => setShowAdvanced(v => !v)}
+                  title={`${c.catchUpLabel} · ${c.graceLabel}`}
+                  type="button"
+                >
+                  <SlidersHorizontal className="size-3.5" />
+                </button>
               </div>
             </div>
-          )}
+
+            {draft.mode === 'raw' ? (
+              <Input
+                className="h-8 font-mono text-xs"
+                id="cron-schedule"
+                onChange={event => setDraft(prev => ({ ...prev, raw: event.target.value }))}
+                placeholder={c.customPlaceholder}
+                title={c.customHint}
+                value={draft.raw}
+              />
+            ) : draft.mode === 'interval' ? (
+              <div className="flex items-center gap-2">
+                <Clock aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+                <Input
+                  className="h-8 w-20 text-center font-mono text-xs"
+                  inputMode="numeric"
+                  min={1}
+                  onChange={event => {
+                    const n = Number(event.target.value.replace(/[^0-9]/g, ''))
+                    setDraft(prev => ({ ...prev, intervalValue: n || 1 }))
+                  }}
+                  type="number"
+                  value={draft.intervalValue}
+                />
+                <Select
+                  onValueChange={val => setDraft(prev => ({ ...prev, intervalUnit: val as IntervalUnit }))}
+                  value={draft.intervalUnit}
+                >
+                  <SelectTrigger className="h-8 w-24 text-xs">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="m">{isZh ? '分钟' : 'min'}</SelectItem>
+                    <SelectItem value="h">{isZh ? '小时' : 'hr'}</SelectItem>
+                  </SelectContent>
+                </Select>
+                <span className="ml-auto font-mono text-[0.68rem] text-muted-foreground">{computedSchedule}</span>
+              </div>
+            ) : (
+              <div className="grid gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  {draft.mode === 'once' && (
+                    <div className="flex items-center gap-1.5">
+                      <Calendar aria-hidden className="size-3.5 text-muted-foreground" />
+                      <Input
+                        className="h-8 w-36 font-mono text-xs"
+                        onChange={event => setDraft(prev => ({ ...prev, date: event.target.value }))}
+                        type="date"
+                        value={draft.date}
+                      />
+                    </div>
+                  )}
+                  {draft.mode === 'monthly' && (
+                    <div className="flex items-center gap-1.5">
+                      <Calendar aria-hidden className="size-3.5 text-muted-foreground" />
+                      <Input
+                        className="h-8 w-16 text-center font-mono text-xs"
+                        max={31}
+                        min={1}
+                        onChange={event => {
+                          const n = Math.min(31, Math.max(1, Number(event.target.value) || 1))
+                          setDraft(prev => ({ ...prev, monthDay: n }))
+                        }}
+                        title={isZh ? '每月几号 (1-31)' : 'Day of month (1-31)'}
+                        type="number"
+                        value={draft.monthDay}
+                      />
+                      <span className="text-xs text-muted-foreground">{isZh ? '日' : ''}</span>
+                    </div>
+                  )}
+                  <div className="flex items-center gap-1.5">
+                    <Clock aria-hidden className="size-3.5 text-muted-foreground" />
+                    <Input
+                      className="h-8 w-28 font-mono text-xs"
+                      onChange={event => setDraft(prev => ({ ...prev, time: event.target.value }))}
+                      type="time"
+                      value={draft.time}
+                    />
+                  </div>
+                  <span className="ml-auto font-mono text-[0.68rem] text-muted-foreground">{computedSchedule}</span>
+                </div>
+
+                {draft.mode === 'weekly' && (
+                  <div className="flex items-center gap-1">
+                    {WEEKDAY_ORDER.map(day => {
+                      const active = draft.weekdays.includes(day)
+                      const key = day === 7 ? '0' : String(day)
+                      const label = (c.days[key] ?? String(day)).replace(/^周/, '')
+                      return (
+                        <button
+                          aria-pressed={active}
+                          className={cn(
+                            'grid size-7 place-items-center rounded-md text-xs font-medium transition-colors',
+                            active
+                              ? 'bg-primary text-primary-foreground'
+                              : 'bg-background/70 text-muted-foreground hover:bg-muted hover:text-foreground'
+                          )}
+                          key={day}
+                          onClick={() => toggleWeekday(day)}
+                          title={c.days[key]}
+                          type="button"
+                        >
+                          {label}
+                        </button>
+                      )
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {showAdvanced && (
+              <div className="grid grid-cols-2 gap-3 border-t border-border/60 pt-2.5">
+                <div className="flex items-center justify-between gap-2" title={c.catchUpHint}>
+                  <label className="text-xs text-muted-foreground" htmlFor="cron-catch-up">
+                    {c.catchUpLabel}
+                  </label>
+                  <Switch checked={catchUp} id="cron-catch-up" onCheckedChange={setCatchUp} />
+                </div>
+                <div className="flex items-center gap-2" title={c.graceHint}>
+                  <label className="shrink-0 text-xs text-muted-foreground" htmlFor="cron-grace">
+                    {c.graceLabel}
+                  </label>
+                  <Input
+                    className="h-7 font-mono text-xs"
+                    id="cron-grace"
+                    inputMode="numeric"
+                    onChange={event => setGraceMinutes(event.target.value.replace(/[^0-9]/g, ''))}
+                    placeholder={c.gracePlaceholder}
+                    value={graceMinutes}
+                  />
+                </div>
+              </div>
+            )}
+          </div>
 
           {error && (
             <div className="flex items-start gap-2 rounded-md bg-destructive/10 px-3 py-2 text-xs text-destructive">
@@ -1090,26 +1113,14 @@ function Field({
   )
 }
 
-function FieldHint({ children }: { children: React.ReactNode }) {
-  return <p className="text-[0.66rem] leading-4 text-muted-foreground">{children}</p>
-}
-
 type EditorState = { mode: 'closed' } | { mode: 'create' } | { job: CronJob; mode: 'edit' }
 
 interface EditorValues {
   deliver: string
   name: string
   prompt: string
-  /** 错过一轮补不补跑（缺省跟后端老行为：补跑一次）。 */
   catchUp: boolean
-  /** 宽限分钟；空串＝按频率算（后端默认）。 */
   graceMinutes: string
-  /** 空串＝不指定（那一格干脆不给后端）。 */
   recipient: string
   schedule: string
-}
-
-interface ScheduleOption {
-  expr?: string
-  value: string
 }
