@@ -12,7 +12,8 @@
   "scripts": {
     "postinstall": "echo '✅ Browser tools ready. Run: python run_agent.py --help'",
     "lint": "npm run lint --workspace apps/desktop -- --quiet",
-    "typecheck": "npm run typecheck --workspace apps/desktop",
+    "typecheck": "npm run typecheck --workspace apps/desktop && npm run typecheck:web",
+    "typecheck:web": "npm run typecheck --workspace web",
     "test": "npm run test:ui --workspace apps/desktop",
     "test:arch": "npm run test:arch --workspace apps/desktop",
     "gen:notices": "node apps/desktop/scripts/gen-gateway-notices.mjs",
