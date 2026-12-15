@@ -202,23 +202,26 @@ Plobi 是 **[Hermes Agent](https://github.com/NousResearch/hermes-agent)** 的 f
 
 ## 7. 项目级文档在哪（重要）
 
-Plobi 的项目级真源文档（SPEC、ROADMAP、DECISIONS、ADR）**不在本仓库内**，
-在仓库同级目录 `../Docs/`。也就是说：
+文档按**能否公开**分成两处：
 
-- `git clone` 之后**拿不到**形态契约、裁定记录、路线图。
-- 仓内 `docs/plobi/README.md` 是指向 `../Docs/` 的指路牌，clone 后不可达。
+**在本仓库内**（`docs/`，clone 就有）：形态契约、路线图、ADR、实现规格、发版手册。
+**在仓库同级 `../Plobi-Internal/`**（独立 git 仓，只 commit 不 push）：进展流水、
+裁定原文与作废链、设计草案、上游 PR 参考、含机器特有权重的运行手册。
 
-仓内 `docs/` 只放「实现级细节」——模块说明、运行手册这类必须随代码走才能保持正确的内容。
-这是刻意的分工，不是遗漏。
+拆开的理由是后者含个人运行时细节（本机绝对路径、运行时数据规模、事故记录），
+不适合随公开仓分发；不是遗漏。两边共用同一套命名与登记纪律。
 
 | 想找 | 去哪 |
 |---|---|
 | 模块级实现细节、机制说明 | 本仓 `docs/`（本文件就是入口） |
-| 最终形态契约、派工骨架 | `../Docs/SPEC-FINAL.md` |
-| 范围与排期、M1 四条标准 | `../Docs/ROADMAP.md` |
-| 架构裁定与作废链（现至裁定 48） | `../Docs/DECISIONS.md` |
-| ADR | `../Docs/adr/00xx-*.md` |
+| 最终形态契约、派工骨架 | [`SPEC-FINAL.md`](./SPEC-FINAL.md) |
+| 范围与排期、M1 四条标准 | [`ROADMAP.md`](./ROADMAP.md) |
+| 子系统实现规格 | [`specs/`](./specs/) |
+| ADR（12 份） | [`adr/00xx-*.md`](./adr/) |
 | 采集黑名单与隐私边界、三层 Agent | ADR 0010、0011 |
+| 发版流程 | [`runbooks/release.md`](./runbooks/release.md) |
+| 架构裁定与作废链（现至裁定 48） | `../Plobi-Internal/DECISIONS.md` |
+| 进展流水、设计草案、其余手册 | `../Plobi-Internal/` |
 
 ---
 

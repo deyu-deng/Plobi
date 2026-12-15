@@ -11,10 +11,12 @@ AIGC:
 
 # docs/
 
-仓内技术文档。这里只放**实现级细节**——必须跟着代码走才能保持正确的内容。
+本目录分两层：**可公开的项目级文档**与**实现级细节**。
 
-> 项目级真源（形态契约、路线图、裁定记录、ADR）在仓库同级 `../Docs/`，
-> 不在本仓库内。分工原因见 [ARCHITECTURE.md §7](./ARCHITECTURE.md#7-项目级文档在哪重要)。
+> **内部文档不在本仓库。** 进展流水、裁定原文、设计草案、上游 PR 参考、
+> 含机器特有权重的运行手册，都在仓库同级的 `../Plobi-Internal/`
+> （独立 git 仓，只 commit 不 push）。分工原因见
+> [ARCHITECTURE.md §7](./ARCHITECTURE.md#7-项目级文档在哪重要)。
 
 ## 先读这个
 
@@ -23,7 +25,47 @@ AIGC:
 
 新贡献者请从这里开始，不要直接翻代码。
 
-## 按主题
+## 项目级文档（公开）
+
+### 形态与路线
+
+| 文档 | 内容 |
+|---|---|
+| [`SPEC-FINAL.md`](./SPEC-FINAL.md) | 产品形态契约（已冻结）。三条主轴、L1/L2/L3 分层、验收面 |
+| [`ROADMAP.md`](./ROADMAP.md) | 路线图与当前真实状态快照 |
+
+### 架构决策记录
+
+[`adr/`](./adr/) —— 12 份 ADR，一份一个不可逆决策，含被否决的备选方案。
+
+新增 ADR 用 [`templates/adr.md`](./templates/adr.md)。
+
+### 实现规格
+
+[`specs/`](./specs/) —— 18 份实现级规格，一份一个子系统：
+
+| 主题 | 文档 |
+|---|---|
+| 底座架构 | [`specs/architecture.md`](./specs/architecture.md) |
+| 日程与计划 | [`specs/agenda-board.md`](./specs/agenda-board.md)、[`specs/planning-layer.md`](./specs/planning-layer.md) |
+| 多 Agent 协作 | [`specs/agent-coordination.md`](./specs/agent-coordination.md) |
+| 记忆与水合 | [`specs/memory-adapter.md`](./specs/memory-adapter.md) |
+| 会话历史 | [`specs/session-history-sync.md`](./specs/session-history-sync.md) |
+| 能力与风险闸门 | [`specs/capabilities.md`](./specs/capabilities.md)、[`specs/risk-and-gates.md`](./specs/risk-and-gates.md)、[`specs/hard-gates.md`](./specs/hard-gates.md) |
+| 桌面 UI | [`specs/ui-master.md`](./specs/ui-master.md)、[`specs/console-ui.md`](./specs/console-ui.md)、[`specs/desktop-design-system.md`](./specs/desktop-design-system.md)、[`specs/settings-taxonomy.md`](./specs/settings-taxonomy.md)、[`specs/shell-slots.md`](./specs/shell-slots.md) |
+| 插件与 API | [`specs/plugin-surfaces.md`](./specs/plugin-surfaces.md)、[`specs/api.md`](./specs/api.md) |
+| 多设备 | [`specs/multi-device-sync.md`](./specs/multi-device-sync.md)、[`specs/multi-device-folder-mount.md`](./specs/multi-device-folder-mount.md) |
+
+新增规格用 [`templates/spec.md`](./templates/spec.md)。
+
+### 运行手册
+
+[`runbooks/release.md`](./runbooks/release.md) —— 发版流程（改号 → 写说明 →
+本地自检 → 合 main → 出包 → 挂附件 → 核资产）。
+
+其余运行手册属内部文档，见 `../Plobi-Internal/runbooks/`。
+
+## 实现级文档（随代码走）
 
 ### 额度聚合网关（原 bezel）
 
@@ -63,6 +105,9 @@ AIGC:
 
 - 新增文档前先看 ARCHITECTURE.md，别和已有分层文档重复——`docs/` 根下四份
   分层文档就存在过定位重叠，收敛结论以 `software-dual-plugin.md` 为准。
-- 文件名不带日期、不带波次编号，直接说清讲什么。
-- 项目级内容写 `../Docs/`，不写这里。
+- 文件名全小写 kebab，不带日期、不带波次编号、不带里程碑号，直接说清讲什么。
+- 阶段性文档落地即删，过时即删不归档。
+- 公开文档里不写本机绝对路径、不写个人运行时数据规模；路径一律用
+  `<repo-root>` / `$PLOBI_HOME` / `$MIND_ROOT` 占位符。
+- 内部内容（进展流水、裁定原文、含个人路径的手册）写 `../Plobi-Internal/`，不写这里。
 *（内容由AI生成，仅供参考）*
