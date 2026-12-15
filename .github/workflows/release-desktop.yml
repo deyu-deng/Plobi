@@ -463,8 +463,12 @@ jobs:
           printf '正文取自 %s\n' "$notes_file"
           printf '英文附件: %s\n' "$notes_en"
           assets+=("$notes_en")
+          prerelease_flag=()
+          if [[ "$TAG" == *-* ]]; then
+            prerelease_flag+=(--prerelease)
+          fi
           # 不加 --verify-tag：checkout 拉的就是这个 tag 本身，它必然已存在。
-          gh release create "$TAG" --title "$TAG" --notes-file "$notes_file" "${assets[@]}"
+          gh release create "$TAG" --title "$TAG" --notes-file "$notes_file" "${prerelease_flag[@]}" "${assets[@]}"
 
   # **发布之后**那一半的硬闸：三平台齐不齐、英文附件挂没挂、正文是不是中文那份、
   # 每个资产是不是真能下。发布页发出去就撤不回来了，所以这一格红＝这一版有问题，

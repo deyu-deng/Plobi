@@ -2,7 +2,7 @@
   "name": "plobi",
   "productName": "Plobi",
   "private": true,
-  "version": "0.3.6",
+  "version": "0.4.0-beta.1",
   "description": "Native desktop shell for Plobi Agent.",
   "author": "Vareo",
   "homepage": "https://github.com/deyu-deng/Plobi",

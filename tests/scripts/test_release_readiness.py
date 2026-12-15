@@ -226,6 +226,19 @@ def test_the_bump_refuses_a_version_that_is_not_semver(tmp_path: Path):
         bump.bump(root, "0.3", "2026-12-24")
 
 
+def test_the_bump_supports_beta_prerelease_and_pep440(tmp_path: Path):
+    root = make_tree(tmp_path / "repo")
+    bump.bump(root, "0.4.0-beta.1", "2026-12-15")
+    assert readiness.version_problems(root) == []
+    assert '__version__ = "0.4.0-beta.1"' in (root / "plobi_cli" / "__init__.py").read_text(encoding="utf-8")
+    assert '"version": "0.4.0-beta.1"' in (root / "apps" / "desktop" / "package.json").read_text(encoding="utf-8")
+    assert 'version = "0.4.0b1"' in (root / "pyproject.toml").read_text(encoding="utf-8")
+    assert 'version = "0.4.0b1"' in (root / "uv.lock").read_text(encoding="utf-8")
+    assert '"package": "plobi-agent[acp]==0.4.0b1"' in (
+        root / "acp_registry" / "agent.json"
+    ).read_text(encoding="utf-8")
+
+
 def test_the_real_repo_is_ready_to_release(tmp_path: Path):
     """真仓自己过一遍闸：七处一致 ＋ 这一版的两份说明齐且对得上。
 

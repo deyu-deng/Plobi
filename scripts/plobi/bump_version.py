@@ -37,6 +37,8 @@ from release_readiness import (  # noqa: E402  （这一份是两张脚本共用
     RELEASE_DATE_PATTERN,
     RELEASE_DATE_REL,
     ROOT,
+    SEMVER_RE,
+    to_pep440,
     version_problems,
 )
 
@@ -61,8 +63,8 @@ def _replace_once(path: Path, pattern: str, new_value: str, *, label: str) -> bo
 
 def bump(root: Path, version: str, date: str) -> list[str]:
     """把七处版本号 ＋ 发布日改掉。返回改过的文件清单。"""
-    if not re.fullmatch(r"\d+\.\d+\.\d+", version):
-        raise ValueError(f"版本号 {version!r} 不是 X.Y.Z")
+    if not SEMVER_RE.fullmatch(version):
+        raise ValueError(f"版本号 {version!r} 不是 X.Y.Z 或 X.Y.Z-(alpha|beta|rc).N")
     if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", date):
         raise ValueError(f"发布日 {date!r} 不是 YYYY-MM-DD")
 
@@ -71,7 +73,8 @@ def bump(root: Path, version: str, date: str) -> list[str]:
         path = root / place.rel
         if not path.is_file():
             raise ValueError(f"改不了：{place.rel} 不在")
-        if _replace_once(path, place.pattern, version, label=place.label):
+        target_version = to_pep440(version) if place.pep440 else version
+        if _replace_once(path, place.pattern, target_version, label=place.label):
             touched.add(place.rel)
 
     if _replace_once(root / RELEASE_DATE_REL, RELEASE_DATE_PATTERN, date, label="__release_date__"):

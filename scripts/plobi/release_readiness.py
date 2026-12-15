@@ -53,6 +53,19 @@ class Place(NamedTuple):
     label: str
     rel: str
     pattern: str
+    pep440: bool = False
+
+
+SEMVER_RE = re.compile(r"^(\d+\.\d+\.\d+)(?:-(alpha|beta|rc)\.(\d+))?$")
+_PEP440_TAG = {"alpha": "a", "beta": "b", "rc": "rc"}
+
+
+def to_pep440(version: str) -> str:
+    """将 SemVer 预发布号转换为 PEP 440（如 0.4.0-beta.1 -> 0.4.0b1），正式版原样返回。"""
+    m = SEMVER_RE.fullmatch(version)
+    if not m or not m.group(2):
+        return version
+    return f"{m.group(1)}{_PEP440_TAG[m.group(2)]}{m.group(3)}"
 
 
 # 七处版本号。**这张表是唯一的真源**。
@@ -61,7 +74,7 @@ class Place(NamedTuple):
 # workspace 容器自己的号，从来不跟着发布走；发布号住在 `apps/desktop` 那一格。
 PLACES = (
     Place("plobi_cli/__init__.py 的 __version__", "plobi_cli/__init__.py", r'^__version__ = "([^"]+)"'),
-    Place("pyproject.toml 的 version", "pyproject.toml", r'^version = "([^"]+)"'),
+    Place("pyproject.toml 的 version", "pyproject.toml", r'^version = "([^"]+)"', pep440=True),
     Place("apps/desktop/package.json 的 version", "apps/desktop/package.json", r'^\s*"version": "([^"]+)"'),
     Place(
         "package-lock.json 里 apps/desktop 的 version",
@@ -73,11 +86,13 @@ PLACES = (
         "acp_registry/agent.json 的 uvx 钉",
         "acp_registry/agent.json",
         r'"package": "plobi-agent\[acp\]==([^"]+)"',
+        pep440=True,
     ),
     Place(
         "uv.lock 里 plobi-agent 的 version",
         "uv.lock",
         r'\[\[package\]\]\nname = "plobi-agent"\nversion = "([^"]+)"',
+        pep440=True,
     ),
 )
 
@@ -113,10 +128,11 @@ def version_problems(root: Path = ROOT) -> list[str]:
 
     for place in PLACES:
         value = values[place.label]
+        expected = to_pep440(source) if place.pep440 else source
         if value is None:
             problems.append(f"读不到 {place.label}——版本号散在七处，缺一处就说不清发出去的是哪一版")
-        elif value != source:
-            problems.append(f"{place.label} 是 {value}，与 {PLACES[0].label} 的 {source} 不一致")
+        elif value != expected:
+            problems.append(f"{place.label} 是 {value}，与 {PLACES[0].label} 的 {expected} 不一致")
     return problems
 
 
@@ -242,7 +258,7 @@ def link_problems(body: str, version: str, notes_dir: Path) -> list[str]:
     if en_asset not in line:
         problems.append(f"互跳那一行没指向本版英文附件（{en_asset}）")
 
-    for ref in sorted(set(re.findall(r"releases/tag/(v\d+\.\d+\.\d+)", body))):
+    for ref in sorted(set(re.findall(r"releases/tag/(v\d+\.\d+\.\d+(?:-(?:alpha|beta|rc)\.\d+)?)", body))):
         if ref == f"v{version}":
             continue
         if not (notes_dir / f"{ref}.md").is_file():
