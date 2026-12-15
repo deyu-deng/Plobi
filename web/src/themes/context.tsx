@@ -27,7 +27,7 @@ import type {
   ThemeTypography,
 } from "./types";
 import { api } from "@/lib/api";
-import { ThemeContext } from "./theme-context";
+import { ThemeContext, type ThemeContextValue } from "./theme-context";
 
 /** LocalStorage key — pre-applied before the React tree mounts to avoid
  *  a visible flash of the default palette on theme-overridden installs. */
