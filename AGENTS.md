@@ -89,7 +89,7 @@ when done.
 **Tests.** The single entry point is `scripts/run_tests.sh`; direct `pytest`
 calls are forbidden (the wrapper unsets credential vars, forces UTC/C.UTF-8,
 and creates a throwaway `HOME`/`PLOBI_HOME`). This machine has a registered red
-baseline for POSIX-shaped tests — `Code/scripts/plobi/test_baseline_windows.json`
+baseline for POSIX-shaped tests — `scripts/plobi/test_baseline_windows.json`
 (protocol: `Plobi-Internal/runbooks/environment.md`). Re-measure before and after a
 change with `python scripts/plobi/check_test_baseline.py --from-log <log>` and
 only count newly red files. Never write into the real `~/.plobi/` from a test.
@@ -306,9 +306,12 @@ change-detector test — delete it or convert it into an invariant.
 
 ## 13. Documentation discipline
 
-- **Project-level truth is outside this repo**: `../Docs/` holds requirements,
-  specs, rulings, runbooks, progress (index: `Plobi-Internal/README.md`). Never create a
-  second doc tree inside `Code/docs/`.
+- **Truth is split in two, on purpose.** `Plobi-Internal/` holds requirements,
+  specs, rulings, runbooks, progress (index: `Plobi-Internal/README.md`); it is a
+  separate git repo with no remote and never gets pushed. `docs/` holds only what
+  is meant to be public — architecture, ADRs, integration specs. Publish a doc by
+  sanitising it into `docs/`, never by copying it: the same fact must not live in
+  both trees.
 
 ---
 
