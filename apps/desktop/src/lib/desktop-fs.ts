@@ -1,5 +1,6 @@
 import type {
   PlobiConnection,
+  PlobiFileApplication,
   PlobiReadDirResult,
   PlobiReadFileTextResult,
   PlobiSelectPathsOptions,
@@ -130,6 +131,23 @@ export async function openDesktopWorkspaceWith(
   }
 
   return open(root, appId)
+}
+
+export async function listDesktopFileApplications(filePath: string): Promise<PlobiFileApplication[]> {
+  return (await bridge().listFileApplications?.(filePath)) ?? []
+}
+
+export async function openDesktopFileWith(
+  filePath: string,
+  appPath?: string
+): Promise<{ error?: string; ok: boolean }> {
+  const open = bridge().openFileWithApplication
+
+  if (!open) {
+    return { error: 'Open with is unavailable', ok: false }
+  }
+
+  return open(filePath, appPath)
 }
 
 export async function readDesktopFileText(path: string): Promise<PlobiReadFileTextResult> {

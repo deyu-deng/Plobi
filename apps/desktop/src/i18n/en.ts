@@ -188,7 +188,7 @@ export const en: Translations = {
     'plobi-diary': 'Diary',
     'plobi-dossier': 'Dossier',
     'plobi-hello': 'Sample Plugin',
-    'plobi-knowledge': 'Knowledge Base',
+    'plobi-knowledge': 'Notes',
     'plobi-pending': 'Pending Inbox',
     'plobi-review': 'Code Review',
     'plobi-terminal': 'Terminal',
@@ -460,7 +460,7 @@ export const en: Translations = {
       'nav.artifacts': 'Open artifacts',
       'nav.cron': 'Open scheduled jobs',
       'nav.agents': 'Open agents',
-      'nav.knowledge': 'Open knowledge',
+      'nav.knowledge': 'Open notes',
       'session.new': 'New session',
       'session.newWindow': 'New session in window',
       'session.next': 'Next session',
@@ -1964,7 +1964,7 @@ export const en: Translations = {
     mergedInto: (merged, saved) => `${merged} · ${saved}`
   },
   surface: {
-    title: 'Knowledge',
+    title: 'Notes',
     subtitle: (agents, ready) => `${agents} agents · ${ready} ready`,
     searchPlaceholder: 'Search notes…',
     all: 'All',
@@ -3092,7 +3092,7 @@ export const en: Translations = {
 
   sidebar: {
     nav: {
-      knowledge: 'Knowledge',
+      knowledge: 'Notes',
       diary: 'Diary',
       skills: 'Capabilities',
       messaging: 'Messaging',

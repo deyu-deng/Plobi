@@ -141,6 +141,9 @@ const VIEW_RENDERERS: Record<string, ViewRenderer> = {
   // PTY 会话在主进程（`window.plobiDesktop.terminal`），页面这头还有一层常驻
   // overlay 追着同一个 DOM 走。薄壳见 `workbench/tab-faces.tsx` 的 `TerminalTabFace`。
   terminal: lazy(async () => ({ default: (await import('./workbench/tab-faces')).TerminalTabFace })),
+  // 档案看板页签（`dossier-tab`）：官方插件 `plobi-dossier` 声明的工作区页签，
+  // 展示首席的项目进度看板（STATUS 摘要、阶段里程碑、关键产物、每日任务与相关笔记）。
+  'dossier-tab': lazy(async () => ({ default: (await import('./workbench/tab-faces')).DossierTabFace })),
   // 浏览器页签（`browser`）：官方插件 `plobi-browser` 声明。**只能内建渲染**——
   // 那一格是 `<webview>`，要窗口开着 `webviewTag` 与 `persist:plobi-browser` 分区。
   // 薄壳见 `workbench/tab-faces.tsx` 的 `BrowserTabFace`。
@@ -155,7 +158,7 @@ const VIEW_RENDERERS: Record<string, ViewRenderer> = {
  * `diary` / `knowledge` 这类**自带 `OverlayView` 外壳的浮层页**不许当页签落点——
  * 那正是日程页签曾被接到 `AgendaView` 上（遮罩压住页签栏、X 关不掉）的同一个坑。
  */
-export const TAB_FACE_VIEWS: readonly string[] = ['agenda', 'review', 'notes', 'files', 'terminal', 'browser']
+export const TAB_FACE_VIEWS: readonly string[] = ['agenda', 'review', 'notes', 'files', 'terminal', 'browser', 'dossier-tab']
 
 /**
  * 一个 view 的渲染器（没有就是没有——插件声明了一个宿主没有的 view ⇒ 那一格不渲染）。

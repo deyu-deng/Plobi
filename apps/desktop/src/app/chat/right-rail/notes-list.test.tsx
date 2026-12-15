@@ -1,14 +1,26 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { AgentNotesView } from '@/app/console/types'
 import { $workbenchFileOpenRequest } from '@/store/workbench-tabs'
 
 const getAgentNotes = vi.hoisted(() => vi.fn())
+const fetchNote = vi.hoisted(() => vi.fn())
+const saveNote = vi.hoisted(() => vi.fn())
 const normalizeOrLocalPreviewTarget = vi.hoisted(() => vi.fn())
 
 vi.mock('@/app/console/api', () => ({
   getAgentNotes: (...args: unknown[]) => getAgentNotes(...args)
+}))
+
+vi.mock('@/app/knowledge/api', () => ({
+  fetchNote: (...args: unknown[]) => fetchNote(...args),
+  saveNote: (...args: unknown[]) => saveNote(...args)
+}))
+
+vi.mock('@/app/knowledge/note-markdown', () => ({
+  NoteMarkdown: ({ text }: { text: string }) => <div data-testid="note-markdown">{text}</div>
 }))
 
 vi.mock('@/lib/local-preview', () => ({
@@ -36,6 +48,14 @@ vi.mock('@/i18n', () => ({
 
 import { AgentNotesList } from './notes-list'
 
+function renderNotes(props: { agentId: string; variant?: 'rail' | 'item' }) {
+  return render(
+    <MemoryRouter>
+      <AgentNotesList {...props} />
+    </MemoryRouter>
+  )
+}
+
 function view(overrides: Partial<AgentNotesView> = {}): AgentNotesView {
   return {
     agent: 'SRTP',
@@ -61,7 +81,7 @@ describe('AgentNotesList', () => {
   it('renders the notes that declare they belong to this agent', async () => {
     getAgentNotes.mockResolvedValue(view())
 
-    render(<AgentNotesList agentId="SRTP" />)
+    renderNotes({ agentId: 'SRTP' })
 
     expect(await screen.findByTestId('agent-notes-list')).toBeTruthy()
     expect(screen.getByText('Rust 所有权')).toBeTruthy()
@@ -72,7 +92,7 @@ describe('AgentNotesList', () => {
   it('shows brain counts when nothing is tagged yet, so empty is not silence', async () => {
     getAgentNotes.mockResolvedValue(view({ notes: [], totals: { matched: 0, scanned: 79, skipped: 11, with_frontmatter: 68 } }))
 
-    render(<AgentNotesList agentId="SRTP" />)
+    renderNotes({ agentId: 'SRTP' })
 
     const hint = await screen.findByTestId('agent-notes-empty')
 
@@ -83,7 +103,7 @@ describe('AgentNotesList', () => {
   it('surfaces an unreachable brain as an error, never as "no notes"', async () => {
     getAgentNotes.mockRejectedValue(new Error('mind not configured: MIND_ROOT is not set'))
 
-    render(<AgentNotesList agentId="SRTP" />)
+    renderNotes({ agentId: 'SRTP' })
 
     const error = await screen.findByTestId('agent-notes-error')
 
@@ -97,13 +117,45 @@ describe('AgentNotesList', () => {
       unknown_belongs: ['Ghost']
     }))
 
-    render(<AgentNotesList agentId="SRTP" />)
+    renderNotes({ agentId: 'SRTP' })
 
     expect(await screen.findByTestId('agent-notes-truncated')).toBeTruthy()
     expect(screen.getByTestId('agent-notes-unknown').textContent).toContain('Ghost')
   })
 
-  it('opens a note as a tab of the workbench card, not on a preview rail', async () => {
+  it('opens an inline reader in rail mode and can also open the note as a workbench file tab', async () => {
+    const target = {
+      kind: 'file' as const,
+      label: 'Rust 所有权',
+      path: 'M:/notes/Rust.md',
+      source: 'M:/notes/Rust.md',
+      url: 'file:///M:/notes/Rust.md'
+    }
+
+    normalizeOrLocalPreviewTarget.mockResolvedValue(target)
+    getAgentNotes.mockResolvedValue(view())
+    fetchNote.mockResolvedValue({
+      path: 'Notes/数学 Math/Rust 所有权.md',
+      fsPath: 'M:/notes/Rust.md',
+      text: '# Rust 所有权\n\n所有权规则。',
+      chars: 20
+    })
+
+    renderNotes({ agentId: 'SRTP' })
+
+    fireEvent.click(await screen.findByTestId('agent-note-Notes/数学 Math/Rust 所有权.md'))
+
+    expect(await screen.findByTestId('agent-note-reader')).toBeTruthy()
+    expect(await screen.findByTestId('note-markdown')).toBeTruthy()
+
+    fireEvent.click(screen.getByLabelText('在文件页签中打开'))
+
+    await waitFor(() => {
+      expect($workbenchFileOpenRequest.get()).toEqual({ target, title: 'Rust 所有权' })
+    })
+  })
+
+  it('opens a note directly as a workbench file tab in item mode', async () => {
     const target = {
       kind: 'file' as const,
       label: 'Rust 所有权',
@@ -115,7 +167,7 @@ describe('AgentNotesList', () => {
     normalizeOrLocalPreviewTarget.mockResolvedValue(target)
     getAgentNotes.mockResolvedValue(view())
 
-    render(<AgentNotesList agentId="SRTP" />)
+    renderNotes({ agentId: 'SRTP', variant: 'item' })
 
     fireEvent.click(await screen.findByTestId('agent-note-Notes/数学 Math/Rust 所有权.md'))
 

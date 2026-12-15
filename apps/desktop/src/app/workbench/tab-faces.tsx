@@ -17,6 +17,7 @@ import { useStore } from '@nanostores/react'
 
 import { AgendaBoard } from '@/app/agenda'
 import { AgentNotesList } from '@/app/chat/right-rail/notes-list'
+import { DossierFace } from '@/app/dossier/dossier-panel'
 import { RightSidebarPane } from '@/app/right-sidebar'
 import { ReviewPane } from '@/app/right-sidebar/review'
 import { TerminalPaneChrome } from '@/app/right-sidebar/terminal/chrome'
@@ -69,6 +70,21 @@ export function NotesTabFace() {
   }
 
   return <AgentNotesList agentId={agentId} key={agentId} />
+}
+
+/**
+ * 档案看板页签：官方插件 `plobi-dossier` 声明的工作区右栏页签（`workspace/tabs/dossier`，
+ * `view: dossier-tab`）。以「项目进度看板」形态展示当前首席的 STATUS 摘要、阶段里程碑、
+ * 关键产物、每日任务清单与相关笔记。
+ */
+export function DossierTabFace() {
+  const agentId = useActiveAgentId()
+
+  if (!agentId) {
+    return null
+  }
+
+  return <DossierFace agentId={agentId} key={agentId} mode="board" />
 }
 
 /**

@@ -163,6 +163,8 @@ declare global {
       invalidateWorkspaceIndex?: (root?: string) => Promise<boolean>
       listWorkspaceApplications?: () => Promise<PlobiWorkspaceApplication[]>
       openWorkspaceWithApplication?: (root: string, appId: string) => Promise<{ error?: string; ok: boolean }>
+      listFileApplications?: (filePath: string) => Promise<PlobiFileApplication[]>
+      openFileWithApplication?: (filePath: string, appPath?: string) => Promise<{ error?: string; ok: boolean }>
       // Reveal a path in the OS file manager (Finder / Explorer).
       revealPath?: (path: string) => Promise<boolean>
       // Rename a file/folder in place (new base name, same parent dir).
@@ -987,6 +989,13 @@ export interface PlobiWorkspaceApplication {
   group: 'editor' | 'location' | 'terminal'
   id: string
   name: string
+}
+
+export interface PlobiFileApplication {
+  id: string
+  isDefault: boolean
+  name: string
+  path: string
 }
 
 export interface PlobiWorkspaceFileSearchResult {

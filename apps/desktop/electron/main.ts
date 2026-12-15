@@ -238,7 +238,12 @@ import {
 } from './window-state'
 import { readWindowsRegistryString, readWindowsUserEnvVar } from './windows-user-env'
 import { isPackagedInstallPath as isPackagedInstallPathUnderRoots } from './workspace-cwd'
-import { listWorkspaceApplications, openWorkspaceWithApplication } from './workspace-open'
+import {
+  listFileApplications,
+  listWorkspaceApplications,
+  openFileWithApplication,
+  openWorkspaceWithApplication
+} from './workspace-open'
 import { readWslWindowsClipboardImage } from './wsl-clipboard-image'
 
 const USER_DATA_OVERRIDE = process.env.PLOBI_DESKTOP_USER_DATA_DIR
@@ -12822,6 +12827,12 @@ ipcMain.handle('plobi:workspace:apps', async () => listWorkspaceApplications())
 
 ipcMain.handle('plobi:workspace:openWith', async (_event, root, appId) =>
   openWorkspaceWithApplication(String(root || ''), String(appId || ''))
+)
+
+ipcMain.handle('plobi:file:apps', async (_event, filePath) => listFileApplications(String(filePath || '')))
+
+ipcMain.handle('plobi:file:openWith', async (_event, filePath, appPath) =>
+  openFileWithApplication(String(filePath || ''), appPath ? String(appPath) : undefined)
 )
 
 ipcMain.handle('plobi:fs:gitRoot', async (_event, startPath) => gitRootForIpc(startPath))

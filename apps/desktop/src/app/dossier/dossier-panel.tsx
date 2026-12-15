@@ -6,44 +6,28 @@ import { AgentNotesList } from '@/app/chat/right-rail/notes-list'
 import { PanelEmpty } from '@/app/overlays/panel'
 import { MonitorEmpty, MonitorIcon, MonitorRow, MonitorSection } from '@/app/shell/monitor-panel'
 import { fetchVaultAgent } from '@/app/surface/api'
+import type { SurfaceDocPage } from '@/app/surface/types'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
 import { Codicon } from '@/components/ui/codicon'
 import { ErrorCard } from '@/components/ui/error-state'
 import { useI18n } from '@/i18n'
+import { normalizeOrLocalPreviewTarget } from '@/lib/local-preview'
 import { cn } from '@/lib/utils'
 import { $monitorCollapsedSections, toggleMonitorSection } from '@/store/layout'
+import { requestWorkbenchFileOpen } from '@/store/workbench-tabs'
 
 import { fetchDossierTasks, setDossierTaskDone } from './dossier-api'
 import { DossierStageBar } from './dossier-stage-bar'
 
 /**
- * 档案那一面的**内容**（用户 11-08 21:1x 起，22:3x 按 Qoder 实物截图改形；
- * 11-19 16:0x 换成统一容器，17:0x 收进**那一张卡**）。
+ * 档案那一面的**内容**。
  *
- * **11-19 17:0x 这一刀：档案不再是三样东西里的一样，而是那一张卡的一面。**
- * 这一档因此**只写内容**（四段 ＋ 各自的行）：壳（卡、头、图钉、拖动、显隐）
- * 全在 `app/shell/monitor-region.tsx`，入口在 `monitor-entry-button.tsx`。
- *
- * **卡里四段**（用户 11-09 定的，自上而下）：
- *   ① 项目当前状况：一段话（与「记忆系统喂给指挥的各首席现状摘要」**同一份数据**）
- *   ② 目标：进度条右上角一枚矢量图标，hover 出目标详情
- *   ③ 阶段进度条：一个节点 ＝ 一个阶段，hover 出该阶段详情
- *   ④ 进度视窗：按日期切换的每日清单（人和 Agent 都能标完成）
- *   ⑤ 相关笔记：点一条 ⇒ 在**右栏**开一个页签（与点开一个文件同一动作）
- *
- * ①③④⑤ 都来自**档案本体**（``dossier.json``）与 ``tasks.json``；md 那一对已退役。
- *
- * **换壳之前**这一档是**手搓全家桶**（自搓外层壳／头／分区容器／行／空态，字号七种、
- * 分区标题挂着**常驻的折角**）。换之后：外层 `MonitorPanel`、三段 `MonitorSection`、
- * 段内条目 `MonitorRow`、图标 `MonitorIcon`、空态 `MonitorEmpty` —— **同一把尺**
- * （280px 列、28px 行、24px 方形图标托、12px 字、三级字色、6/16px 间距、零描边、
- * hover 才出底色）。
- *
- * **不再有常驻折角**：分区标题就是一行 12px 字，折叠状态用 `MonitorSection` 自带的
- * 那颗状态点表达（点标题才切换；折叠态仍存在 store 里 —— `$monitorCollapsedSections`
- * ／`toggleMonitorSection`，没换存储）。
- *
- * **屏上文案一个字没动**：沿用现有 `v.dossier*` 那些键（i18n 五档别的线在飞，这一刀
- * 不新增键）。
+ * 支持两种形态：
+ * - `mode="card"`（默认）：挂在对话卡右上角 `MonitorPanel` 里的紧凑视图。
+ * - `mode="board"`：挂在工作区右栏页签（`workspace/tabs/dossier`）里的**项目进度看板**，
+ *   完整呈现当前状态（STATUS 同步）、目标、阶段里程碑进度条与明细、关键产物文件、
+ *   每日任务清单与相关笔记。
  */
 
 function isToday(date: string): boolean {
@@ -56,7 +40,21 @@ function isToday(date: string): boolean {
   return date === today
 }
 
-export function DossierFace({ agentId }: { agentId: string }) {
+async function openDocInFileTab(doc: SurfaceDocPage): Promise<void> {
+  if (!doc.fsPath) {
+    return
+  }
+
+  const target = await normalizeOrLocalPreviewTarget(doc.fsPath, null)
+
+  if (!target) {
+    return
+  }
+
+  requestWorkbenchFileOpen(target, doc.label || doc.filename)
+}
+
+export function DossierFace({ agentId, mode = 'card' }: { agentId: string; mode?: 'card' | 'board' }) {
   const { t } = useI18n()
   const v = t.surface
   const queryClient = useQueryClient()
@@ -124,6 +122,272 @@ export function DossierFace({ agentId }: { agentId: string }) {
 
   const agent = page.data
   const stages = agent.stages ?? []
+  const doneStages = stages.filter(stage => stage.done).length
+  const totalStages = stages.length
+  const stagePct = totalStages > 0 ? Math.round((doneStages / totalStages) * 100) : 0
+  const existingDocs = (agent.docs ?? []).filter(doc => doc.exists && doc.fsPath)
+  const doneTasksCount = activeItems.filter(item => item.done).length
+
+  if (mode === 'board') {
+    return (
+      <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden" data-testid="dossier-board">
+        {/* 看板顶栏：首席名称 + 状态徽章 + 阶段进度汇总 + 刷新 */}
+        <div className="flex h-9 shrink-0 items-center gap-2 border-b border-border/60 px-3">
+          <Codicon className="shrink-0 text-emerald-600/80" name="git-branch" size="0.85rem" />
+          <span className="min-w-0 truncate text-xs font-semibold text-foreground">{agent.displayName}</span>
+          {agent.status ? (
+            <Badge className="h-4 px-1.5 text-[0.62rem] font-normal" variant="outline">
+              {agent.status}
+            </Badge>
+          ) : null}
+          {totalStages > 0 ? (
+            <span className="shrink-0 rounded-full bg-(--ui-control-hover-background) px-1.5 py-0.5 text-[0.65rem] tabular-nums text-(--ui-text-secondary)">
+              {doneStages}/{totalStages} · {stagePct}%
+            </span>
+          ) : null}
+          <span className="ml-auto shrink-0 text-[0.66rem] tabular-nums text-(--ui-text-tertiary)">
+            {agent.updated ? v.dossierUpdatedAt(agent.updated) : v.dossierUpdatedAtUnknown}
+          </span>
+          <Button
+            aria-label="刷新档案看板"
+            className="size-6 p-0 text-muted-foreground hover:text-foreground"
+            onClick={() => {
+              void page.refetch()
+              void tasks.refetch()
+            }}
+            size="icon-xs"
+            title="刷新档案看板"
+            type="button"
+            variant="ghost"
+          >
+            <Codicon name="refresh" size="0.78rem" spinning={page.isFetching || tasks.isFetching} />
+          </Button>
+        </div>
+
+        {/* 看板主体：按项目进度卡片分区 */}
+        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3 [scrollbar-gutter:stable]">
+          {/* ① 当前状态（STATUS 同步）+ 目标 */}
+          <section className="rounded-xl border border-border/60 bg-(--ui-control-hover-background)/35 p-3">
+            <div className="flex items-center gap-1.5 text-[0.7rem] font-medium text-(--ui-text-tertiary)">
+              <Codicon name="pulse" size="0.8rem" />
+              <span>当前进展</span>
+            </div>
+            <p className="mt-1.5 text-xs leading-relaxed text-foreground/90" data-testid="dossier-summary">
+              {agent.profileError ? v.dossierProfileLoadFailed : agent.summary || v.dossierStatusEmpty}
+            </p>
+            {agent.goal ? (
+              <div className="mt-2.5 flex items-start gap-1.5 rounded-lg bg-background/60 px-2.5 py-2 text-[0.72rem] text-(--ui-text-secondary)">
+                <Codicon className="mt-0.5 shrink-0 text-amber-500/80" name="target" size="0.8rem" />
+                <span className="leading-relaxed">{agent.goal}</span>
+              </div>
+            ) : null}
+          </section>
+
+          {/* ② 阶段里程碑 */}
+          <section className="rounded-xl border border-border/60 bg-card/40 p-3">
+            <div className="mb-2 flex items-center gap-2">
+              <Codicon className="text-(--ui-text-tertiary)" name="milestone" size="0.8rem" />
+              <h3 className="text-xs font-medium text-foreground">{v.dossierStagesSection}</h3>
+              {totalStages > 0 ? (
+                <span className="ml-auto text-[0.68rem] tabular-nums text-(--ui-text-tertiary)">
+                  {doneStages}/{totalStages}
+                </span>
+              ) : null}
+            </div>
+            {totalStages > 0 ? (
+              <div className="mb-2.5 h-1.5 w-full overflow-hidden rounded-full bg-(--ui-control-hover-background)">
+                <div
+                  className="h-full rounded-full bg-emerald-500/80 transition-all duration-300"
+                  style={{ width: `${stagePct}%` }}
+                />
+              </div>
+            ) : null}
+            <DossierStageBar goal={agent.goal} stages={stages} />
+            {stages.length > 0 ? (
+              <ul className="mt-2.5 space-y-1.5 border-t border-border/40 pt-2.5">
+                {stages.map(stage => (
+                  <li
+                    className="flex items-start gap-2 rounded-md px-1.5 py-1 text-xs"
+                    key={stage.id}
+                  >
+                    <Codicon
+                      className={cn(
+                        'mt-0.5 shrink-0',
+                        stage.done ? 'text-emerald-500' : 'text-(--ui-text-tertiary)'
+                      )}
+                      name={stage.done ? 'pass-filled' : 'circle-outline'}
+                      size="0.82rem"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span
+                          className={cn(
+                            'font-medium',
+                            stage.done ? 'text-(--ui-text-tertiary) line-through' : 'text-foreground'
+                          )}
+                        >
+                          {stage.title}
+                        </span>
+                        {stage.due ? (
+                          <span className="rounded bg-(--ui-control-hover-background) px-1 py-0.5 text-[0.62rem] tabular-nums text-(--ui-text-tertiary)">
+                            {stage.due}
+                          </span>
+                        ) : null}
+                      </div>
+                      {stage.detail ? (
+                        <p className="mt-0.5 text-[0.7rem] leading-relaxed text-(--ui-text-tertiary)">
+                          {stage.detail}
+                        </p>
+                      ) : null}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </section>
+
+          {/* ③ 关键产物 / 档案文件（若有） */}
+          {existingDocs.length > 0 ? (
+            <section className="rounded-xl border border-border/60 bg-card/40 p-3">
+              <div className="mb-2 flex items-center gap-2">
+                <Codicon className="text-(--ui-text-tertiary)" name="files" size="0.8rem" />
+                <h3 className="text-xs font-medium text-foreground">关键产物</h3>
+                <span className="ml-auto text-[0.68rem] tabular-nums text-(--ui-text-tertiary)">
+                  {existingDocs.length}
+                </span>
+              </div>
+              <ul className="space-y-1">
+                {existingDocs.map(doc => (
+                  <li key={doc.key}>
+                    <button
+                      className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs text-(--ui-text-secondary) transition-colors hover:bg-(--ui-control-hover-background) hover:text-foreground"
+                      onClick={() => void openDocInFileTab(doc)}
+                      title={doc.fsPath}
+                      type="button"
+                    >
+                      <Codicon className="shrink-0 text-(--ui-text-tertiary)" name="file-text" size="0.8rem" />
+                      <span className="min-w-0 flex-1 truncate font-medium text-foreground/90">
+                        {doc.label || doc.filename}
+                      </span>
+                      {doc.updated ? (
+                        <span className="shrink-0 text-[0.66rem] tabular-nums text-(--ui-text-tertiary)">
+                          {doc.updated}
+                        </span>
+                      ) : null}
+                      <Codicon className="shrink-0 text-(--ui-text-tertiary)" name="chevron-right" size="0.75rem" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
+
+          {/* ④ 每日任务清单 */}
+          <section className="rounded-xl border border-border/60 bg-card/40 p-3">
+            <div className="mb-2 flex items-center gap-2">
+              <Codicon className="text-(--ui-text-tertiary)" name="checklist" size="0.8rem" />
+              <h3 className="text-xs font-medium text-foreground">{v.dossierProgressSection}</h3>
+              {activeItems.length > 0 ? (
+                <span className="ml-auto text-[0.68rem] tabular-nums text-(--ui-text-tertiary)">
+                  {doneTasksCount}/{activeItems.length}
+                </span>
+              ) : null}
+            </div>
+
+            {tasks.isError ? (
+              <ErrorCard
+                action={{ label: t.common.retry, onClick: () => void tasks.refetch() }}
+                detail={tasks.error instanceof Error ? tasks.error.message : String(tasks.error)}
+                title={v.dossierTasksLoadFailed}
+              />
+            ) : tasks.data?.error ? (
+              <ErrorCard
+                action={{ label: t.common.retry, onClick: () => void tasks.refetch() }}
+                detail={tasks.data.error}
+                title={v.dossierTasksLoadFailed}
+              />
+            ) : days.length === 0 ? (
+              <p className="text-xs leading-relaxed text-(--ui-text-tertiary)">{v.dossierTasksEmptyDesc}</p>
+            ) : (
+              <>
+                <div className="mb-2 flex flex-wrap gap-1.5" data-testid="dossier-days">
+                  {days.map(day => {
+                    const active = day.date === activeDate
+
+                    return (
+                      <button
+                        aria-pressed={active}
+                        className={cn(
+                          'shrink-0 rounded-md px-2 py-0.5 text-xs transition-colors hover:bg-(--ui-row-hover-background)',
+                          active
+                            ? 'bg-(--ui-control-hover-background) font-medium text-foreground'
+                            : 'text-(--ui-text-secondary)'
+                        )}
+                        data-testid={`dossier-day-${day.date}`}
+                        key={day.date}
+                        onClick={() => setSelectedDate(day.date)}
+                        type="button"
+                      >
+                        {isToday(day.date) ? v.dossierToday : day.date.slice(5)}
+                      </button>
+                    )
+                  })}
+                </div>
+
+                {activeItems.length === 0 ? (
+                  <MonitorEmpty />
+                ) : (
+                  <ul className="flex flex-col gap-1" data-testid="dossier-tasks">
+                    {activeItems.map(item => (
+                      <li key={item.id}>
+                        <MonitorRow
+                          ariaPressed={item.done}
+                          disabled={toggle.isPending}
+                          icon={
+                            <Codicon
+                              className={cn(item.done ? 'text-emerald-500' : 'text-(--ui-text-tertiary)')}
+                              name={item.done ? 'pass' : 'circle-outline'}
+                            />
+                          }
+                          label={
+                            <span
+                              className={cn(item.done && 'text-(--ui-text-tertiary) line-through')}
+                              data-testid={`dossier-task-${item.id}`}
+                            >
+                              {item.title}
+                            </span>
+                          }
+                          onClick={() =>
+                            toggle.mutate({ date: activeDate ?? '', done: !item.done, id: item.id })
+                          }
+                          value={
+                            item.done && item.doneBy
+                              ? item.doneBy === 'user'
+                                ? v.dossierDoneByUser
+                                : v.dossierDoneByAgent
+                              : undefined
+                          }
+                        />
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </>
+            )}
+          </section>
+
+          {/* ⑤ 相关笔记 */}
+          <section className="rounded-xl border border-border/60 bg-card/40 p-3">
+            <div className="mb-2 flex items-center gap-2">
+              <Codicon className="text-(--ui-text-tertiary)" name="notebook" size="0.8rem" />
+              <h3 className="text-xs font-medium text-foreground">{v.dossierNotesSection}</h3>
+            </div>
+            <AgentNotesList agentId={agentId} variant="item" />
+          </section>
+        </div>
+      </div>
+    )
+  }
 
   return (
     <>

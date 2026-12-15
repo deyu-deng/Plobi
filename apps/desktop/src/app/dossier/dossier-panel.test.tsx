@@ -349,3 +349,36 @@ describe('档案那一面走统一件（Qoder 那把尺）', () => {
     expect(screen.getByText('—')).toBeTruthy()
   })
 })
+
+describe('档案项目进度看板模式（workspace/tabs/dossier）', () => {
+  it('完整渲染项目进度看板：进展摘要、目标、阶段里程碑明细、关键产物与每日任务', async () => {
+    fetchVaultAgent.mockResolvedValue(
+      agent({
+        docs: [
+          {
+            chars: 512,
+            exists: true,
+            filename: 'spec.md',
+            fsPath: '/tmp/aura/spec.md',
+            key: 'spec',
+            label: '架构设计说明',
+            path: 'spec.md',
+            text: '# Spec',
+            truncated: false,
+            updated: '2026-11-08'
+          }
+        ]
+      })
+    )
+    fetchDossierTasks.mockResolvedValue(days({ '2026-11-08': [{ id: 't1', title: '补全看板单测' }] }))
+
+    renderFace({ mode: 'board' })
+
+    expect(await screen.findByTestId('dossier-board')).toBeTruthy()
+    expect(screen.getByTestId('dossier-summary').textContent).toContain('当前阶段：UX 打磨')
+    expect(screen.getByText('上架一款情绪追踪应用')).toBeTruthy()
+    expect(screen.getByText('2/4 · 50%')).toBeTruthy()
+    expect(screen.getByText('架构设计说明')).toBeTruthy()
+    expect(screen.getByTestId('dossier-task-t1').textContent).toBe('补全看板单测')
+  })
+})

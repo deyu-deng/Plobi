@@ -126,6 +126,8 @@ contextBridge.exposeInMainWorld('plobiDesktop', {
   invalidateWorkspaceIndex: root => ipcRenderer.invoke('plobi:fs:invalidateIndex', root),
   listWorkspaceApplications: () => ipcRenderer.invoke('plobi:workspace:apps'),
   openWorkspaceWithApplication: (root, appId) => ipcRenderer.invoke('plobi:workspace:openWith', root, appId),
+  listFileApplications: filePath => ipcRenderer.invoke('plobi:file:apps', filePath),
+  openFileWithApplication: (filePath, appPath) => ipcRenderer.invoke('plobi:file:openWith', filePath, appPath),
   revealPath: targetPath => ipcRenderer.invoke('plobi:fs:reveal', targetPath),
   renamePath: (targetPath, newName) => ipcRenderer.invoke('plobi:fs:rename', targetPath, newName),
   writeTextFile: (filePath, content) => ipcRenderer.invoke('plobi:fs:writeText', filePath, content),

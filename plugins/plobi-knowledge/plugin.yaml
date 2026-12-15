@@ -1,26 +1,19 @@
 name: plobi-knowledge
 # 界面显示名走 i18n：apps/desktop/src/i18n/{zh,en,ja,zh-hant}.ts 的 pluginNames 段
 display_name: pluginNames.plobi-knowledge
-version: "0.2.0"
-# 对外是一个插件：**「笔记」**。它有两个入口——侧栏那枚「知识库」和工作区那格
-# 「笔记」页签——读的是同一份 `Notes/`、同一套后端（`plobi/human/notes_view.py`、
-# `/api/surface/notes`）。所以它们**不许拆成两个插件**：拆开就会出现两条数据路径，
-# 还会把 toolset `note` 声明两遍（用户 12-06 拍定）。
+version: "0.3.0"
+# 对外统一叫**「笔记」**（不再叫「知识库」）。它声明两个 UI 位置：
+# 1) 侧栏入口（sidebar/top/knowledge → /knowledge，完整类 Obsidian 笔记体验）
+# 2) 工作区右栏页签（workspace/tabs/notes → 查看与轻量编辑当前 Agent 相关笔记）
+# 同时附带 note 工具集、note-writing 写作规范 Skill，并通过统一上下文注入口
+# 向对应 Agent 注入相关笔记的标题、路径及工具说明。
 #
-# `name:` 仍是 `plobi-knowledge`：它是插件的**键**（`plugins.entries.<key>` 那份
-# 配置按它存），改名等于把用户已经勾好的开关与配置全丢掉。改的只是对外文案
-# （下面 description 与 toolsets 的 label）。
-description: "把散落的资料收成知识库，侧栏随时检索。"
-# ── 原描述（开发记录，勿上屏） ──────────────────────────────
-# 笔记：把散在盘上的资料收成一摞可检索的"件"，侧栏那枚「知识库」入口与工作区那格
-# 「笔记」页签同属它。界面的实现仍在宿主（`apps/desktop/src/app/knowledge`、
-# `apps/desktop/src/app/chat/right-rail/notes-list.tsx`），这一份插件只负责
-# 【声明】——它占哪几格、图标是什么、点开去哪儿，以及它接管哪个工具集。
-# 默认装、可以关；关掉之后侧栏那枚与工作区那格一起收起。
+# `name:` 保持 `plobi-knowledge` 作为内部键，避免影响用户已保存的插件开关。
+description: "管理与检索你的长期笔记，在侧栏与工作区页签中随时阅读与编辑，并向相关 Agent 注入笔记索引。"
 developer: Plobi
 author: Plobi
 slots:
-  # 入口一：侧栏那枚（知识库页面）
+  # 入口一：侧栏入口（全屏笔记视图）
   - slot: sidebar/top/knowledge
     id: knowledge
     position: sidebar
@@ -33,9 +26,7 @@ slots:
     route: /knowledge
     opens: knowledge
     action: nav.knowledge
-  # 入口二：工作区那格页签（原来是宿主出厂声明，用户 12-06「notes 也要插件化」）
-  # `view: notes` 落在宿主的 VIEW_RENDERERS 上——内建组件渲染，不走 iframe
-  # （它要读当前 agent，iframe 里拿不到）。
+  # 入口二：工作区右栏页签（当前 Agent 相关笔记：列表 + 行内阅读/轻量编辑 + 一键全屏）
   - slot: workspace/tabs/notes
     id: notes
     position: workspace
@@ -48,7 +39,11 @@ slots:
     view: notes
     shells: [l2]
     descriptionKey: workbench.actions.notes
+skills:
+  - name: note-writing
+    path: skills/note-writing/SKILL.md
+    description: 规范长期笔记的 YAML Frontmatter、目录、摘要与双链结构。
 toolsets:
   - key: note
     label: 笔记
-    description: 读写知识库里的件（`note_read` / `note_write` / `note_search` 那一族）。
+    description: 读写与检索笔记（`note_read` / `note_write` / `note_search`）。

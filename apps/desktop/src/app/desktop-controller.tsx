@@ -192,6 +192,7 @@ import { LocalFilePreview } from './workbench/file-preview'
 import { queryGenOfficeDirty } from './workbench/genoffice-dirty'
 import { requestGenOfficeClose } from './workbench/genoffice-sessions'
 import { isModelPath } from './workbench/model-paths'
+import { QoderFileShell } from './workbench/qoder-file-shell'
 import { type RightRailTabDef, type RightRailTabId, RightRailWorkbench } from './workbench/right-rail'
 import { fallbackWorkbenchTabId } from './workbench/tab-fallback'
 import { type WorkbenchTabHost, WorkbenchTabHostProvider } from './workbench/tab-host'
@@ -1020,89 +1021,7 @@ export function DesktopController() {
     .map(id => workbenchTabDefsById.get(id) ?? openFiles[id]?.def)
     .filter((def): def is RightRailTabDef => Boolean(def))
 
-  const fileTabContents: Record<string, ReactNode> = Object.fromEntries(
-    Object.entries(openFiles).map(([id, { target }]) => {
-      const filePath = target.path ?? ''
-      const resolved = resolveFileHandler(filePath, disabledPlugins)
-      const textFallbackWhenDisabled = /\.(csv|tsv|ipynb)$/iu.test(filePath)
 
-      if (resolved && !resolved.inlineAvailable && !textFallbackWhenDisabled) {
-        return [id, <FileHandlerFallback key={id} path={filePath} resolved={resolved} />]
-      }
-
-      const media = mediaKind(filePath)
-      const isMedia = media === 'audio' || media === 'video'
-      const isArchive = /\.zip$/iu.test(filePath) && Boolean(resolved?.inlineAvailable)
-      const is3d = isModelPath(filePath) && Boolean(resolved?.inlineAvailable)
-      const office =
-        !isMedia &&
-        !isArchive &&
-        !is3d &&
-        fileKindForPath(filePath) !== 'other' &&
-        Boolean(resolved?.inlineAvailable)
-
-      return [
-        id,
-        isMedia ? (
-          <Suspense
-            fallback={
-              <div className="flex min-h-0 flex-1 items-center justify-center">
-                <PageLoader label={t.common.loading} />
-              </div>
-            }
-            key={id}
-          >
-            <MediaPreview labels={t.workbench.office} path={target.path ?? ''} />
-          </Suspense>
-        ) : isArchive ? (
-          <Suspense
-            fallback={
-              <div className="flex min-h-0 flex-1 items-center justify-center">
-                <PageLoader label={t.common.loading} />
-              </div>
-            }
-            key={id}
-          >
-            <ArchivePreview labels={t.workbench.office} path={target.path ?? ''} />
-          </Suspense>
-        ) : is3d ? (
-          <Suspense
-            fallback={
-              <div className="flex min-h-0 flex-1 items-center justify-center">
-                <PageLoader label={t.common.loading} />
-              </div>
-            }
-            key={id}
-          >
-            <ThreePreview
-              labels={{
-                loading: t.common.loading,
-                openExternal: t.workbench.office.openExternal,
-                readOnly: t.workbench.office.readOnly,
-                unavailable: t.preview.unavailable
-              }}
-              path={target.path ?? ''}
-            />
-          </Suspense>
-        ) : office ? (
-          <Suspense
-            fallback={
-              <div className="flex min-h-0 flex-1 items-center justify-center">
-                <PageLoader label={t.common.loading} />
-              </div>
-            }
-            key={id}
-          >
-            <OfficeFilePreview labels={t.workbench.office} onOpenFile={openFileTab} target={target} />
-          </Suspense>
-        ) : (
-          <div className="min-h-0 flex-1 overflow-y-auto" key={id}>
-            <LocalFilePreview reloadKey={0} target={target} />
-          </div>
-        )
-      ]
-    })
-  )
 
   useEffect(() => {
     if (!level) {
@@ -2167,6 +2086,99 @@ export function DesktopController() {
       setFileBrowserOpen: open => setFileBrowserOpen(open)
     }),
     [composer.insertContextPathInlineRef, openFileTab]
+  )
+
+  const fileTabContents: Record<string, ReactNode> = Object.fromEntries(
+    Object.entries(openFiles).map(([id, { target }]) => {
+      const filePath = target.path ?? ''
+      const resolved = resolveFileHandler(filePath, disabledPlugins)
+      const textFallbackWhenDisabled = /\.(csv|tsv|ipynb)$/iu.test(filePath)
+      const workspaceCwd = agentCwd || currentCwd
+
+      const wrap = (body: ReactNode) => (
+        <QoderFileShell
+          filePath={filePath}
+          key={id}
+          onActivateFile={path => composer.insertContextPathInlineRef(path)}
+          onActivateFolder={path => composer.insertContextPathInlineRef(path)}
+          onOpenFile={openFileTab}
+          workspaceCwd={workspaceCwd}
+        >
+          {body}
+        </QoderFileShell>
+      )
+
+      if (resolved && !resolved.inlineAvailable && !textFallbackWhenDisabled) {
+        return [id, wrap(<FileHandlerFallback path={filePath} resolved={resolved} />)]
+      }
+
+      const media = mediaKind(filePath)
+      const isMedia = media === 'audio' || media === 'video'
+      const isArchive = /\.zip$/iu.test(filePath) && Boolean(resolved?.inlineAvailable)
+      const is3d = isModelPath(filePath) && Boolean(resolved?.inlineAvailable)
+      const office =
+        !isMedia &&
+        !isArchive &&
+        !is3d &&
+        fileKindForPath(filePath) !== 'other' &&
+        Boolean(resolved?.inlineAvailable)
+
+      const body = isMedia ? (
+        <Suspense
+          fallback={
+            <div className="flex min-h-0 flex-1 items-center justify-center">
+              <PageLoader label={t.common.loading} />
+            </div>
+          }
+        >
+          <MediaPreview labels={t.workbench.office} path={target.path ?? ''} />
+        </Suspense>
+      ) : isArchive ? (
+        <Suspense
+          fallback={
+            <div className="flex min-h-0 flex-1 items-center justify-center">
+              <PageLoader label={t.common.loading} />
+            </div>
+          }
+        >
+          <ArchivePreview labels={t.workbench.office} path={target.path ?? ''} />
+        </Suspense>
+      ) : is3d ? (
+        <Suspense
+          fallback={
+            <div className="flex min-h-0 flex-1 items-center justify-center">
+              <PageLoader label={t.common.loading} />
+            </div>
+          }
+        >
+          <ThreePreview
+            labels={{
+              loading: t.common.loading,
+              openExternal: t.workbench.office.openExternal,
+              readOnly: t.workbench.office.readOnly,
+              unavailable: t.preview.unavailable
+            }}
+            path={target.path ?? ''}
+          />
+        </Suspense>
+      ) : office ? (
+        <Suspense
+          fallback={
+            <div className="flex min-h-0 flex-1 items-center justify-center">
+              <PageLoader label={t.common.loading} />
+            </div>
+          }
+        >
+          <OfficeFilePreview labels={t.workbench.office} onOpenFile={openFileTab} target={target} />
+        </Suspense>
+      ) : (
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <LocalFilePreview reloadKey={0} target={target} />
+        </div>
+      )
+
+      return [id, wrap(body)]
+    })
   )
 
   // 评审与笔记那两格的内容**都不再在这里给定**：`review` 已下沉到官方插件

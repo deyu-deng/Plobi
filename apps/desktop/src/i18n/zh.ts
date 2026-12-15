@@ -188,7 +188,7 @@ export const zh: Translations = {
     'plobi-diary': '日记',
     'plobi-dossier': '档案',
     'plobi-hello': '示例插件',
-    'plobi-knowledge': '知识库',
+    'plobi-knowledge': '笔记',
     'plobi-pending': '待放行',
     'plobi-review': '代码评审',
     'plobi-terminal': '终端',
@@ -452,7 +452,7 @@ export const zh: Translations = {
       'nav.artifacts': '打开制品',
       'nav.cron': '打开定时任务',
       'nav.agents': '打开智能体',
-      'nav.knowledge': '打开知识库',
+      'nav.knowledge': '打开笔记',
       'session.new': '新建会话',
       'session.newWindow': '在新窗口中新建会话',
       'session.next': '下一个会话',
@@ -2155,7 +2155,7 @@ export const zh: Translations = {
     mergedInto: (merged, saved) => `${merged} · ${saved}`
   },
   surface: {
-    title: '知识库',
+    title: '笔记',
     subtitle: (agents, ready) => `${agents} 个 Agent · ${ready} 个已就绪`,
     searchPlaceholder: '搜索笔记…',
     all: '全部',
@@ -3235,7 +3235,7 @@ export const zh: Translations = {
 
   sidebar: {
     nav: {
-      knowledge: '知识库',
+      knowledge: '笔记',
       diary: '日记',
       skills: '技能与工具',
       messaging: '消息平台',

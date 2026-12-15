@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { type ReactNode, type UIEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 
 import { PageSearchShell } from '@/app/page-search-shell'
 import { PageLoader } from '@/components/page-loader'
@@ -209,6 +210,7 @@ function NoteRow({
 export function KnowledgePanel() {
   const { t } = useI18n()
   const v = t.surface
+  const [searchParams, setSearchParams] = useSearchParams()
   const [query, setQuery] = useState('')
   const [selected, setSelected] = useState<string | null>(null)
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set())
@@ -275,6 +277,27 @@ export function KnowledgePanel() {
 
   // wikilink 解析用的索引：库里有哪些笔记（按文件名与标题两套键）。
   const linkIndex = useMemo(() => makeLinkIndex(notes), [notes])
+
+  // 从工作区笔记页签跳进全屏时带 `?note=<path>`：自动定位并打开该篇笔记，随后清掉参数。
+  const requestedNotePath = searchParams.get('note')
+  useEffect(() => {
+    if (!requestedNotePath || notes.length === 0) {
+      return
+    }
+    const hit = notes.find(note => note.path === requestedNotePath)
+    if (hit) {
+      setSelected(hit.path)
+      setEditing(false)
+      setIsNew(false)
+      setError(null)
+      setView('source')
+      setActiveHeading(null)
+      setOpenTabs(previous => (previous.includes(hit.path) ? previous : [...previous, hit.path]))
+    }
+    const next = new URLSearchParams(searchParams)
+    next.delete('note')
+    setSearchParams(next, { replace: true })
+  }, [notes, requestedNotePath, searchParams, setSearchParams])
 
   useEffect(() => {
     // 改名/删除还在路上：选中哪一格由我们自己定。
@@ -747,25 +770,45 @@ export function KnowledgePanel() {
     }
 
     return (
-      <article className="space-y-4">
+      <article
+        className="space-y-4"
+        onDoubleClick={event => {
+          if ((event.target as HTMLElement).closest('a,button,input,textarea')) {
+            return
+          }
+          startEdit()
+        }}
+      >
         <header className="space-y-2">
           <div className="flex items-start gap-2">
             <h1 className="flex-1 text-lg font-semibold leading-tight">{activeNote?.title ?? ''}</h1>
             {selected && (
-              <button
-                aria-label={bookmarks.includes(selected) ? v.unbookmark : v.bookmark}
-                aria-pressed={bookmarks.includes(selected)}
-                className={cn(
-                  'shrink-0 rounded px-1 text-[0.8rem] leading-none transition-colors',
-                  bookmarks.includes(selected)
-                    ? 'text-(--ui-text-tertiary) hover:text-foreground'
-                    : 'text-(--ui-text-tertiary)/50 hover:text-(--ui-text-secondary)'
-                )}
-                onClick={toggleCurrentBookmark}
-                type="button"
-              >
-                {bookmarks.includes(selected) ? '★' : '☆'}
-              </button>
+              <div className="flex shrink-0 items-center gap-1">
+                <button
+                  aria-label={v.edit}
+                  className="rounded p-1 text-(--ui-text-tertiary)/65 transition-colors hover:bg-(--ui-control-hover-background) hover:text-foreground"
+                  onClick={startEdit}
+                  title={`${v.edit}（双击正文也可编辑）`}
+                  type="button"
+                >
+                  <Codicon name="edit" size="0.8rem" />
+                </button>
+                <button
+                  aria-label={bookmarks.includes(selected) ? v.unbookmark : v.bookmark}
+                  aria-pressed={bookmarks.includes(selected)}
+                  className={cn(
+                    'rounded px-1 py-0.5 text-[0.8rem] leading-none transition-colors',
+                    bookmarks.includes(selected)
+                      ? 'text-(--ui-text-tertiary) hover:text-foreground'
+                      : 'text-(--ui-text-tertiary)/50 hover:text-(--ui-text-secondary)'
+                  )}
+                  onClick={toggleCurrentBookmark}
+                  title={bookmarks.includes(selected) ? v.unbookmark : v.bookmark}
+                  type="button"
+                >
+                  {bookmarks.includes(selected) ? '★' : '☆'}
+                </button>
+              </div>
             )}
           </div>
           <div className="flex flex-wrap items-center gap-1.5 text-[0.66rem] text-muted-foreground/70">
@@ -801,6 +844,34 @@ export function KnowledgePanel() {
     <PaneShell className="h-full min-h-0">
       <Pane id="notes-tree" minWidth={160} resizable side="left" width="15rem">
         <aside className="flex h-full min-h-0 flex-col p-2" data-testid="note-tree">
+          <div className="mb-1.5 flex shrink-0 items-center gap-1 px-1">
+            {tagFilter ? (
+              <button
+                className="inline-flex max-w-full items-center gap-1 rounded-full bg-(--ui-control-hover-background) px-2 py-0.5 text-[0.66rem] text-foreground hover:bg-(--ui-control-hover-background)/80"
+                onClick={() => setTagFilter(null)}
+                title="清除标签筛选"
+                type="button"
+              >
+                <span className="truncate">#{tagFilter}</span>
+                <Codicon name="close" size="0.65rem" />
+              </button>
+            ) : (
+              <span className="text-[0.66rem] tabular-nums text-muted-foreground/60">{visible.length}</span>
+            )}
+            <span className="ml-auto" />
+            <button
+              aria-label={v.newNote}
+              className="rounded p-1 text-muted-foreground/70 transition-colors hover:bg-(--ui-control-hover-background) hover:text-foreground"
+              onClick={() => {
+                setNewParent('')
+                setNewName('')
+              }}
+              title={v.newNote}
+              type="button"
+            >
+              <Codicon name="new-file" size="0.8rem" />
+            </button>
+          </div>
           <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain [scrollbar-gutter:stable]">
             {tree.folders.map(node => renderFolder(node, 0))}
             {tree.loose.map(note => (

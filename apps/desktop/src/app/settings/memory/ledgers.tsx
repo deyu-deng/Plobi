@@ -3,8 +3,8 @@ import { useCallback, useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Codicon } from '@/components/ui/codicon'
 import { useI18n } from '@/i18n'
+import { Check, RefreshCw, Trash2 } from '@/lib/icons'
 import { cn } from '@/lib/utils'
-import { openMonitorFace } from '@/store/layout'
 
 /**
  * 设置里「记忆」那一页的正文（用户 2026-10-30：入口放设置里、只做个人记忆、
@@ -364,37 +364,46 @@ export function MemoryLedgers() {
   }
 
   return (
-    <>
-      <div className="mt-3 flex flex-col gap-1" data-testid="memory-ledgers">
-        <div className="flex items-center justify-end">
-          <Button onClick={() => openMonitorFace('mind-pending')} size="sm" variant="ghost">
-            {m.openPending}
-          </Button>
+    <div
+      className="mt-2 overflow-hidden rounded-xl border border-border/70 bg-(--ui-bg-secondary)/60"
+      data-testid="memory-ledgers"
+    >
+      <div className="flex items-center justify-between border-b border-border/60 px-3.5 py-2">
+        <span className="text-xs font-medium text-muted-foreground">
+          {owner} · {scopes.length}
+        </span>
+        <Button
+          aria-label="Refresh"
+          onClick={() => void load()}
+          size="icon-xs"
+          title="Refresh"
+          type="button"
+          variant="ghost"
+        >
+          <RefreshCw className="size-3.5" />
+        </Button>
+      </div>
+
+      {error ? (
+        <div className="border-b border-border/60 bg-destructive/10 px-3.5 py-2 text-xs text-destructive" role="alert">
+          {error}
         </div>
+      ) : null}
 
-        {error ? (
-          <div className="text-destructive text-xs" role="alert">
-            {error}
-          </div>
-        ) : null}
-
-        {/* 一份一行；点开在这一行**下面**展开条目（用户 11-19：「点击卡片就会在下面
-            展开里面的详细条目（而不是像你现在一样放到侧边栏，太丑了）」）。
-            再点同一行收起。 */}
-        {scopes.map((scope, index) => {
+      <div className="divide-y divide-border/50">
+        {scopes.map(scope => {
           const open = openScope === scope.key
           const readonly = scope.key === 'status'
+          const ratio = scope.limit > 0 ? Math.min(1, scope.chars / scope.limit) : 0
+          const barTone =
+            ratio >= 0.9 ? 'bg-destructive' : ratio >= 0.7 ? 'bg-amber-500' : 'bg-emerald-500/80'
 
           return (
-            <div
-              className={cn('border-border/60', index > 0 && 'border-t')}
-              data-testid={`memory-scope-${scope.key}`}
-              key={scope.key}
-            >
+            <div data-testid={`memory-scope-${scope.key}`} key={scope.key}>
               <button
                 aria-expanded={open}
                 aria-label={m.openAria(labelOf(scope))}
-                className="row-hover flex w-full items-center gap-3 rounded-md px-1 py-2 text-left"
+                className="row-hover flex w-full items-center gap-3 px-3.5 py-2.5 text-left transition-colors"
                 onClick={() => {
                   setArmed(null)
                   setOpenScope(open ? null : scope.key)
@@ -406,44 +415,63 @@ export function MemoryLedgers() {
                   name={open ? 'chevron-down' : 'chevron-right'}
                   size="0.8125rem"
                 />
-                <span className="min-w-0 flex-1 truncate text-[0.8rem] text-foreground">{labelOf(scope)}</span>
-                <span className="text-muted-foreground shrink-0 text-xs tabular-nums">
+                <span className="min-w-0 flex-1 truncate text-[0.82rem] font-medium text-foreground">
+                  {labelOf(scope)}
+                </span>
+                <span className="hidden h-1.5 w-16 overflow-hidden rounded-full bg-muted sm:block">
+                  <span
+                    className={cn('block h-full rounded-full transition-all', barTone)}
+                    style={{ width: `${Math.round(ratio * 100)}%` }}
+                  />
+                </span>
+                <span className="shrink-0 font-mono text-[0.7rem] text-muted-foreground tabular-nums">
                   {m.scopeMeta(scope.chars, scope.limit, scope.entries.length)}
                 </span>
               </button>
 
               {open ? (
-                <div className="pb-3 pl-7 pr-1" data-testid="memory-entries">
+                <div
+                  className="border-t border-border/40 bg-(--ui-bg-quinary)/45 px-4 py-3"
+                  data-testid="memory-entries"
+                >
                   {scope.key !== 'user' && scope.key !== 'status' ? (
-                    <p className="text-muted-foreground mb-2 text-xs tabular-nums">
+                    <p className="mb-2 text-[0.7rem] text-muted-foreground tabular-nums">
                       {m.streakLabel(scope.streak ?? 0, scope.threshold ?? 8)}
                     </p>
                   ) : null}
 
                   {scope.entries.length === 0 ? (
-                    <p className="text-muted-foreground text-xs">{m.empty}</p>
+                    <p className="text-xs text-muted-foreground">{m.empty}</p>
                   ) : (
-                    <ul className="flex flex-col gap-3">
+                    <ul className="flex flex-col gap-2">
                       {scope.entries.map(entry => {
-                        // 近况摘要是「一家一节」：第一行是那家的名字，下面是它自己写的几行。
                         const [head, ...rest] = readonly ? entry.text.split('\n') : [entry.text]
+                        const isArmed = armed === entry.index
 
                         return (
-                          <li className="flex items-start justify-between gap-3 text-[0.8rem]" key={entry.index}>
+                          <li
+                            className="flex items-start justify-between gap-3 rounded-lg border border-border/50 bg-background/70 px-3 py-2 text-[0.8rem]"
+                            key={entry.index}
+                          >
                             {rest.length > 0 ? (
                               <span className="min-w-0 flex-1">
-                                <span className="text-muted-foreground block text-xs">{head}</span>
-                                <span className="block whitespace-pre-wrap break-words">{rest.join('\n').trim()}</span>
+                                <span className="mb-0.5 block text-xs font-medium text-muted-foreground">{head}</span>
+                                <span className="block whitespace-pre-wrap break-words text-foreground/90">
+                                  {rest.join('\n').trim()}
+                                </span>
                               </span>
                             ) : (
-                              <span className="min-w-0 flex-1 whitespace-pre-wrap break-words">{head}</span>
+                              <span className="min-w-0 flex-1 whitespace-pre-wrap break-words text-foreground/90">
+                                {head}
+                              </span>
                             )}
                             {readonly ? null : (
                               <Button
-                                aria-label={m.forget}
+                                aria-label={isArmed ? m.confirmForget : m.forget}
+                                className={cn(isArmed && 'text-destructive hover:text-destructive')}
                                 disabled={busy === `${scope.key}:${entry.index}`}
                                 onClick={() => {
-                                  if (armed !== entry.index) {
+                                  if (!isArmed) {
                                     setArmed(entry.index)
 
                                     return
@@ -452,11 +480,13 @@ export function MemoryLedgers() {
                                   setArmed(null)
                                   void forget(scope.key, entry.index)
                                 }}
-                                size="sm"
-                                title={m.forgetHint}
-                                variant="ghost"
+                                size="icon-xs"
+                                title={isArmed ? m.confirmForget : m.forgetHint}
+                                type="button"
+                                variant={isArmed ? 'destructive' : 'ghost'}
                               >
-                                {armed === entry.index ? m.confirmForget : m.forget}
+                                {isArmed ? <Check className="size-3.5" /> : <Trash2 className="size-3.5" />}
+                                <span className="sr-only">{isArmed ? m.confirmForget : m.forget}</span>
                               </Button>
                             )}
                           </li>
@@ -470,7 +500,7 @@ export function MemoryLedgers() {
           )
         })}
       </div>
-    </>
+    </div>
   )
 }
 
@@ -531,7 +561,10 @@ export function MemoryBoundary() {
   const granted = new Set(active.map(policy => policy.category))
 
   return (
-    <section className="border-border rounded-lg border p-3" data-testid="memory-boundary">
+    <section
+      className="mt-2 rounded-xl border border-border/70 bg-(--ui-bg-secondary)/60 p-3.5"
+      data-testid="memory-boundary"
+    >
       <header className="flex items-baseline justify-between gap-3">
         <h4 className="text-sm font-medium">{m.boundaryTitle}</h4>
         <span className="text-muted-foreground text-xs">
