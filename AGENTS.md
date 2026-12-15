@@ -48,7 +48,7 @@ is the exception**: it has exactly one path of its own — see **§14 Release**.
 10. **Fix the source tree; never patch the installed copy.** Edit here, run
     `scripts/run_tests.sh`, commit; the installed copy and its data root are read-only
     for agents. "The app still starts" is never evidence, and dev-tree green is not
-    shipped-green. Full rule: `../Docs/runbooks/dev-workflow.md` §3.7.
+    shipped-green. Full rule: `Plobi-Internal/runbooks/dev-workflow.md` §3.7.
 11. **Ship in batches — the installed app is a user's, not a dev box.** Whoever runs
     the installed build is an ordinary user: they update when an official release
     lands, not when a fix is written. So never rebuild, repackage or re-tag for a
@@ -90,7 +90,7 @@ when done.
 calls are forbidden (the wrapper unsets credential vars, forces UTC/C.UTF-8,
 and creates a throwaway `HOME`/`PLOBI_HOME`). This machine has a registered red
 baseline for POSIX-shaped tests — `Code/scripts/plobi/test_baseline_windows.json`
-(protocol: `Docs/runbooks/environment.md`). Re-measure before and after a
+(protocol: `Plobi-Internal/runbooks/environment.md`). Re-measure before and after a
 change with `python scripts/plobi/check_test_baseline.py --from-log <log>` and
 only count newly red files. Never write into the real `~/.plobi/` from a test.
 
@@ -134,7 +134,7 @@ gate). Entry points worth knowing:
 ## 3.5 界面气质（用户 2026-11-28 令）
 
 **气质统一 ＋ 少用文字多用矢量图标 ＋ 同形态的东西共用一个组件**——细则、落到代码上的
-做法与判据在 `../Docs/specs/ui-tone.md`（根上 `AGENTS.md` 那一节有完整措辞）。**改界面
+做法与判据在 `Plobi-Internal/specs/ui-tone.md`（根上 `AGENTS.md` 那一节有完整措辞）。**改界面
 先读它**：新增一个可点的元素前先找同一族的现成组件。
 
 ---
@@ -307,7 +307,7 @@ change-detector test — delete it or convert it into an invariant.
 ## 13. Documentation discipline
 
 - **Project-level truth is outside this repo**: `../Docs/` holds requirements,
-  specs, rulings, runbooks, progress (index: `../Docs/README.md`). Never create a
+  specs, rulings, runbooks, progress (index: `Plobi-Internal/README.md`). Never create a
   second doc tree inside `Code/docs/`.
 
 ---
@@ -315,7 +315,7 @@ change-detector test — delete it or convert it into an invariant.
 ## 14. Release
 
 There is exactly one path, and it is not "tag and push". The runbook is
-`../Docs/runbooks/release.md` — read it before touching anything release-shaped.
+`docs/runbooks/release.md` — read it before touching anything release-shaped.
 What matters when you are in a hurry:
 
 1. **Numbers come from one script.** `python scripts/plobi/bump_version.py <X.Y.Z> --date <YYYY-MM-DD>`

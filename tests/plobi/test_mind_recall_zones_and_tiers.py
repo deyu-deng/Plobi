@@ -1,6 +1,6 @@
 """召回的两条边界：只读脑里的记忆区；预算不够时降级成摘要，而不是把一句半截话塞进去。
 
-形状是抄来的（``Docs/specs/memory-adapter.md`` §12.6／§12.7 第 3 条）：openviking 先过取
+形状是抄来的（``docs/specs/memory-adapter.md`` §12.6／§12.7 第 3 条）：openviking 先过取
 ``limit*4`` → 打分 → 按 abstract 去重 → 三级深度（abstract/overview/full）→ 每次追加前先算
 ``projected_chars``。我们原来只有「截断」，没有「退到摘要」。
 """

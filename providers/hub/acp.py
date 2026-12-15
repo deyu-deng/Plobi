@@ -15,7 +15,7 @@ Deliberate limits, all of them on purpose:
 * **Permissions:** a `session/request_permission` is allowed only when every proposed
   option is an MCP tool call (the CLI asking to use *our* tools). Anything else is
   denied. The authorization for that policy is the work order
-  `Docs/tasks/quota-leg-tools-via-mcp-task.md` §6, which requires the auto-approval to
+  `Plobi-Internal/tasks/quota-leg-tools-via-mcp-task.md` §6, which requires the auto-approval to
   be named rather than implied — this paragraph is that name.
 * **One prompt in flight per session.** ACP sessions are stateful; two concurrent
   prompts on one session would interleave deltas with no way to tell them apart.

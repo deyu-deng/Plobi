@@ -24,11 +24,13 @@ set -euo pipefail
 
 # This script lives *inside* the Code repo on purpose: a backup tool that only
 # exists on the disk it protects is the failure mode R-042 is about.
+# 2026-12-15 仓库根上移：本脚本位于 <repo>/scripts/，REPO 即原 Code/ 的全部内容；
+# 文档仓随之改名并下移到根内的 Plobi-Internal/，归档目录跟着它走。
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 ROOT="$(cd "$REPO/.." && pwd)"
 DATA_HOME="${PLOBI_HOME:-$HOME/.plobi}"
-DOCS_REPO="$ROOT/Docs"
-LOCAL_DIR="$ROOT/bundles/keep/data"
+DOCS_REPO="$REPO/Plobi-Internal"
+LOCAL_DIR="$REPO/bundles/keep/data"
 KEY_FILE="${PLOBI_BACKUP_KEY:-$HOME/.plobi-backup.key}"
 DEST="${PLOBI_BACKUP_DIR:-$LOCAL_DIR}"
 KEEP=14

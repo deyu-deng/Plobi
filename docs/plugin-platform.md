@@ -14,7 +14,7 @@ AIGC:
 # Plobi 插件平台：现状、结论与路线
 
 > 本文档用于跨会话保存上下文。
-> 工作区根：`/Users/ciel/Projects/Plobi/Plobi-Desktop/Code`
+> 工作区根：`<repo-root>`
 
 ---
 

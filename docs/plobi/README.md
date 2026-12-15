@@ -1,40 +1,56 @@
-# Plobi — 文档指针（本目录已清空）
+---
+AIGC:
+    Label: "1"
+    ContentProducer: 001191440300708461136T1XGW3
+    ProduceID: 8eedff1fe7e84c1d5b90a145153aac3c_d1566831f89c11f1b0e9525400dc9a98
+    ReservedCode1: Ex3jlfX1uoUv4EpjoFQ/q+fwiypLlYw7FnCz9VvSz48HE5uLODZ+qMPDMyOMTW43VJPnLenbvBbi9l9aP1IhCK6jahIxfPcqWSnMJF6Pz0L3aM/XSzV45F+MhHJGxNUm64BdBgiuCmuyB0AxZZHKmg7EDFJtbzMb2HzMwwJhusuU1hkApLphnENnId8=
+    ContentPropagator: 001191440300708461136T1XGW3
+    PropagateID: 8eedff1fe7e84c1d5b90a145153aac3c_d1566831f89c11f1b0e9525400dc9a98
+    ReservedCode2: Ex3jlfX1uoUv4EpjoFQ/q+fwiypLlYw7FnCz9VvSz48HE5uLODZ+qMPDMyOMTW43VJPnLenbvBbi9l9aP1IhCK6jahIxfPcqWSnMJF6Pz0L3aM/XSzV45F+MhHJGxNUm64BdBgiuCmuyB0AxZZHKmg7EDFJtbzMb2HzMwwJhusuU1hkApLphnENnId8=
+---
 
-**Plobi 的项目级文档真源不在这里。** 全部平铺在仓库外的
-与本仓同级的 `../Docs/`（Windows 那台机器已损坏下线，历史文档里出现的 `D:\Projects\Plobi\*` 都是**当时那台机器**的路径，不再是真源），索引 = [`Docs/README.md`](../../../Docs/README.md)，
-纪律与布局规矩 = 其 §0，必读链 = `Docs/ROADMAP.md`（现状+排期）→ `Docs/REQUIREMENTS.md`（需求）→ `Docs/SPEC-FINAL.md`（形态契约）→ `Docs/DECISIONS.md`（裁定与 ADR 现行结论）→ `Docs/PROGRESS.md`（流水）。
-**2026-09-30 起 `Docs/` 已布局标准化**：顶层只留那 6 份全局真源，其余进标准目录（`adr/` `rulings/` `specs/` `runbooks/` …），文件名不再带日期/波次。
+# docs/plobi/ — 底座机制说明
 
-本目录（`Code/docs/plobi/`）曾在 2026-09 按 Diátaxis 建过 `adr/ specs/ runbooks/ reference/
-audit/ templates/ plans/ archive/ north_star/` 树，内容已整体迁到上面的 `Docs/`，树本身随
-`.git` 被 `plobi update` 摧毁的事故清空。
-2026-09-19 已按新纪律把 `Docs/` 从 238 份砍到 100 份，其中就包括曾挂在这条链上的旧 Plobi 叙事
-（`plobi-BULEPRINT.md`、`plobi-CONTEXT.md`、`plobi-AUDIT.md`、`plobi-README.md`、
-`UI_DESIGN_SPEC.md` ×2、`INDEX.md`、`SLICES.md`）与失真的 `IMPLEMENTED_FEATURES.md`
-（2026-07-13 快照，早已不反映代码）。
+本目录放**上游 Hermes 底座**的英文机制文档：讲底座本身的形状，不随 Plobi 的
+MVP 排期变，所以按「实现级细节若确需随代码走才写进本仓」的规矩随代码走。
 
-**2026-09-28 本目录重新有了内容**：`Docs/` 减仓时，把 7 份**底座机制说明**搬了进来
-（`session-lifecycle.md`、`streaming-support.md`、`openai-api-server.md`、`multi-gateway.md`、
-`relay-connector-contract.md`、`chronos-managed-cron-contract.md`、`network-egress-isolation.md`，
-共 2,637 行）。它们是**上游 Hermes 底座的英文机制文档**（标题里的 "Plobi Agent" 是 R-038
-改名扫描换上去的），讲的是底座形状、不随我们的 MVP 排期变，所以按 AGENTS.md 那条
-「实现级细节若确需随代码走才写进本仓」随代码走。**注意**：路线 A（R-038，放弃同步上游）之后，
-底座的真实行为以本仓代码为准，这 7 份只当"懂底座"的参考，不当契约。`Docs/README.md` §5 留了指针。
+## 七份机制文档
 
-## 要找的东西在哪
-
-| 你要的 | 现在在哪 |
+| 文档 | 讲什么 |
 |---|---|
-| 最终形态契约（三层 Agent / 额度派工 / HID / 人机面 / P1–P8 人格条款） | `Docs/SPEC-FINAL.md` |
-| M1 范围与关门、四条可测量标准、派工骨架 | `Docs/ROADMAP.md` §4 M1 + `Docs/SPEC-FINAL.md` §派工骨架冻结 |
-| 排期、每刀 WP、决策点、埋雷 | `Docs/ROADMAP.md` |
-| 需求登记（用户原话 → 判定 → 状态） | `Docs/REQUIREMENTS.md` |
-| 裁定现行结论 + **作废链**（谁作废了谁） | `Docs/DECISIONS.md`（原文在 `Docs/rulings/architecture-rulings.md`，现至裁定 48；**裁定 2：禁 `POST /api/chat`，聊天走 gateway RPC**） |
-| UI 冻结规格（三栏、单一 Shell + 单一 ChatSurface、状态机、API 契约） | `Docs/specs/console-ui.md` + `Docs/specs/ui-master.md` |
-| ADR（含 0010 采集黑名单/隐私边界、0011 三层 Agent） | `Docs/adr/00xx-*.md`，现行结论看 `Docs/DECISIONS.md` §3 |
-| 代码实际实现了什么 | **读代码**（不再有逐模块清单；旧清单已因失真删除） |
-| 海报 / 原型 / 上游 PR 图 | `Docs/design/` 与 `Docs/reference/upstream-pr/`（2026-09-30 从仓外裸目录收进仓，仍不上云） |
-| Master profile 模板 | `profiles/master/config.yaml` 文件还在，但**裁定 6：不创建 `master` profile**——勿据此启用，指挥留在当前 profile |
+| [`session-lifecycle.md`](./session-lifecycle.md) | 会话从创建到回收的完整生命周期（状态迁移、持久化点、失败恢复） |
+| [`streaming-support.md`](./streaming-support.md) | 流式输出的分层支持（provider → agent → 传输层） |
+| [`openai-api-server.md`](./openai-api-server.md) | 内置 OpenAI 兼容 API server 的路由与鉴权 |
+| [`multi-gateway.md`](./multi-gateway.md) | 多网关并存与路由选择 |
+| [`relay-connector-contract.md`](./relay-connector-contract.md) | relay connector 的接口契约 |
+| [`chronos-managed-cron-contract.md`](./chronos-managed-cron-contract.md) | chronos 托管定时任务的契约 |
+| [`network-egress-isolation.md`](./network-egress-isolation.md) | 网络出口隔离机制 |
 
-实现级细节（模块说明、运行手册）若确实要随代码走，可以新增在本目录，并在 `Docs/README.md` 挂一行；
-否则一律写到 `Docs/`。
+共约 2,637 行。标题里的「Plobi Agent」是 R-038 改名扫描换上去的，原文来自上游。
+
+## 怎么用这几份
+
+**只当参考，不当契约。** R-038「路线 A：放弃同步上游」之后，底座的真实行为
+以本仓代码为准——这些文档描述的是上游当时的形状，本仓可能已经改过。
+读它们是为了**懂底座的骨架**，判断某个行为「本来就该这样」还是「我们改出来的」；
+要确认现状一律读代码。
+
+## 同目录其余内容
+
+| 路径 | 是什么 |
+|---|---|
+| [`profiles/`](./profiles/) | profile 模板。`master/config.yaml` 文件在，但**裁定 6：不创建 `master` profile**，勿据此启用 |
+| [`releases/`](./releases/) | 每一版的正式发布说明（中文正文 + 英文附件），发版时手写 |
+
+发版流程见 [`../runbooks/release.md`](../runbooks/release.md)。
+
+## 其余文档去哪找
+
+| 你要的 | 去哪 |
+|---|---|
+| 总览与导航、目录职责、调用走向 | [`../ARCHITECTURE.md`](../ARCHITECTURE.md) |
+| 形态契约、路线图、ADR、子系统规格 | 本仓 [`../`](../)（入口 [`../README.md`](../README.md)） |
+| 额度聚合网关（原 bezel）文档 | [`../hub/`](../hub/) |
+| 进展流水、裁定原文与作废链、设计草案 | 仓库根下的 `Plobi-Internal/`（独立仓，不随公开仓分发） |
+
+*（内容由AI生成，仅供参考）*

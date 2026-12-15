@@ -4,7 +4,7 @@ r"""本机库那一路的读手与采集器（`WP-DINGTALK-LOCAL-STORE`）——
 
 这一档为什么值得单独写：这台机器上真库的形状与调研件写的不一样（`DBFiles/dingtalk.db`
 而不是 `dingtalk_encrypt.db`；`_v3` 目录名不是 UID），而这两条都是**实测出来的**（读数在
-`Docs/reference/dingtalk-collection-survey.md` §4 那一节的更正里）。测试钉的是同一批事实的
+`Plobi-Internal/reference/dingtalk-collection-survey.md` §4 那一节的更正里）。测试钉的是同一批事实的
 可执行版本：目录认错的形状、钥匙那 16 个字符是 **ASCII 十六进制**（不是原始摘要——那一支我试过，
 不通）、以及**没点名的会话一条都不许进**。
 

@@ -6,7 +6,7 @@ This is the routing table behind the mount feature: for a given path it answers
 Deliberately self-contained and config-file backed for now. The product-level
 source of truth is a project's folder list, but that schema lives behind the
 shared ``types.ts`` contract, so wiring it in is a separate, reviewable step
-(see ``Docs/specs/multi-device-folder-mount.md`` §4). Keeping the registry
+(see ``docs/specs/multi-device-folder-mount.md`` §4). Keeping the registry
 independent means the transport and the routing rules can be tested and proven
 before the contract changes.
 

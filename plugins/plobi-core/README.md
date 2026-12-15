@@ -1,7 +1,7 @@
 # plobi-core
 
 > **裁定 217（2026-11-12）**：插件标识符从 M1 早期遗留的 `plobi-north-star` 改成
-> `plobi-core`。这里装的是**现行核心能力**，不是废弃模块；`Docs/specs/capabilities.md`
+> `plobi-core`。这里装的是**现行核心能力**，不是废弃模块；`docs/specs/capabilities.md`
 > 仍把它列为自研层真源。本页只给指向当前实现的指针，接口别照抄旧文。
 
 ## 这个插件现在实际承载什么
@@ -32,8 +32,8 @@
   `plobi_cli/plugins.py::_normalize_plugin_keys()` 折算成新键，**不回写用户配置**。
 - `NorthStar` 类、`get_north_star()`、风险等级 `lib/risk.py`、
   `tests/plobi/test_north_star_risk_levels.py`：这些是**概念名**，不是插件键。
-- 终态愿景活文档 `Docs/specs/north-star-operating-model.md`：与插件标识符无关。
-- `Docs/PROGRESS.md` / `Docs/rulings/` / `Docs/archive/` 历史档案：按守门口径只加注不重写。
+- 终态愿景活文档 `Plobi-Internal/specs/north-star-operating-model.md`：与插件标识符无关。
+- `Plobi-Internal/PROGRESS.md` / `Plobi-Internal/rulings/` / `Plobi-Internal/archive/` 历史档案：按守门口径只加注不重写。
 
 ## 明确不要照抄的旧文字
 

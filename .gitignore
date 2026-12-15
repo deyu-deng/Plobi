@@ -228,3 +228,9 @@ temp/__head_office_preview.tsx
 
 # husky 运行时目录（由 npm install 生成，不入库）
 .husky/_
+
+# 内部文档仓（独立 git，只 commit 不 push；含个人运行时细节，不随公开仓分发）
+Plobi-Internal/
+
+# 场外备份归档（GB 级二进制 bundle，由 scripts/backup_repos.py 产出，绝不入库）
+bundles/

@@ -1,6 +1,6 @@
 """Per-talker tier grading: config roundtrip, confirm weight path, report column.
 
-Per ``Docs/PROMPT-CHATLOG-WHITELIST-REPORT.md`` + the talker-tiers task:
+Per ``Plobi-Internal/PROMPT-CHATLOG-WHITELIST-REPORT.md`` + the talker-tiers task:
 
 * ``tiers`` defaults to ``{}``; old configs run untouched (no key written on save).
 * A ``task``-tier talker's bare-clock messages enter the heuristic confirm path

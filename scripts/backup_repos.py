@@ -27,10 +27,13 @@ import sys
 import time
 from pathlib import Path
 
-# Code/scripts/backup_repos.py -> Code -> Plobi-Desktop -> workspace root.
+# 2026-12-15 仓库根上移：本脚本位于 <repo>/scripts/，parents[1] 即原 Code/ 的全部内容。
+# 文档仓不再是同级目录，而是根内的 Plobi-Internal/；归档仍落在根下 bundles/（已 gitignore）。
 CODE = Path(__file__).resolve().parents[1]
 DESKTOP = CODE.parent
 WORKSPACE = DESKTOP.parent
+INTERNAL = CODE / "Plobi-Internal"
+BUNDLE_DEST = CODE / "bundles" / "keep"
 
 MIN_ENV_VAR = "MIND_ROOT"
 # 人读面那根指针，只认 HUMAN_ROOT（旧名 SURFACE_ROOT 的读侧兼容 2026-11-13 停用）。
@@ -48,8 +51,9 @@ def repos() -> dict[str, Path | None]:
     human = _human_root()
     return {
         "code": CODE,
-        "docs": DESKTOP / "Docs",
-        "harmony": WORKSPACE / "Plobi-Harmony-App",
+        "docs": INTERNAL,
+        # 根上移后 DESKTOP 已是工作区根（原 Plobi-Desktop 的上级），兄弟仓挂在它下面。
+        "harmony": DESKTOP / "Plobi-Harmony-App",
         # The brain has no fallback path on purpose: guessing where the repo happens
         # to sit is what let it hide inside the code checkout in the first place.
         "mind": Path(mind) if mind else None,
@@ -142,8 +146,8 @@ def log_run(dest: Path, stamp: str, results: list[tuple[str, bool]], removed: li
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--dest", type=Path, default=DESKTOP / "bundles" / "keep",
-                    help="bundle landing directory (default: Plobi-Desktop/bundles/keep)")
+    ap.add_argument("--dest", type=Path, default=BUNDLE_DEST,
+                    help="bundle landing directory (default: <repo-root>/bundles/keep)")
     ap.add_argument("--only", action="append", choices=sorted(repos()),
                     help="bundle just these repos (repeatable); default is all five")
     ap.add_argument("--keep", type=int, default=14,

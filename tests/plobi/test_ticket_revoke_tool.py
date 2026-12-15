@@ -1,7 +1,7 @@
 """停口 ``ticket_revoke``（裁定 224）＋ 隔离端到端闭环。
 
 用户 11-15 22:4x「不用管装机版。我们开始吧」——原纸
-``Docs/tasks/tickets-read-task.md`` 里那四步真机验收要重启桌面，这一档把同一条
+``Plobi-Internal/tasks/tickets-read-task.md`` 里那四步真机验收要重启桌面，这一档把同一条
 链路搬进源码树：真 ``handle_say`` / ``handle_ticket_report`` / ``handle_tickets``
 / ``handle_ticket_revoke``，只有投递、唤醒、痕文件和身份用替身。**不碰安装位、
 不碰 ``PLOBI_HOME``、不重启任何进程**。
@@ -175,7 +175,7 @@ def test_missing_and_unknown_ticket(CH, ledger, monkeypatch):
 def test_isolated_end_to_end_closed_loop(CH, ledger, monkeypatch):
     """真 handler 链路跑一遍（投递／唤醒／痕文件用替身，不碰任何真实家目录）。
 
-    对应 ``Docs/tasks/tickets-read-task.md`` 的四步：派一件 → 等回执 → 读回 →
+    对应 ``Plobi-Internal/tasks/tickets-read-task.md`` 的四步：派一件 → 等回执 → 读回 →
     另一个 Agent 读同一张被拒。再补上这一刀的停口与「撤完再派」的执行层判据。
     """
     entry = SimpleNamespace(name="nymo")

@@ -1,4 +1,4 @@
-<!-- 本文件由 Docs/ 脱敏迁移而来，公开版。 -->
+<!-- 本文件由内部文档仓脱敏迁移而来，公开版。 -->
 # Plobi 路线图（ROADMAP）— 现在在哪、下一刀、什么不能干
 
 > **这是什么**：**排期真源**。形态契约看 [SPEC-FINAL.md](SPEC-FINAL.md)；用户原话与需求状态看 REQUIREMENTS.md（内部文档，不公开）；决策理由看 DECISIONS.md（内部文档，不公开）；**已合入的刀口与历史流水只在 PROGRESS.md（内部文档，不公开）**，本份不再重复登记。
@@ -29,8 +29,8 @@
 | 服务自检 | 实测 `doctor.py`（今天跑的，exit=1）：**3 deferred / 2 green / 1 red** —— aigw 绿（`:8000` 6 模型、`workbuddy/*` 在）、north_star 绿、**dingtalk 红（缺 `DINGTALK_WEBHOOK_URL`）**、chatlog / collect / whitelist_eff deferred | 上一版文档写的「5 红」与 R-048 记录写的「4 deferred + 2 red」**都不是今天的数**。真门槛只剩**一行**：钉钉 webhook。**⚠️ 那三行 deferred 文案还在说「deferred by R-047」，而 R-047 已被撤销——文案现在是假的**，登记为 R-055 |
 | 采集 | **2026-09-30 解冻**（裁定 48.1），同日 50.1 再改成**默认全采 + 逐个关**（不再要用户点名，B3 这条阻塞自动消失）。剩下两个真阻塞：B1 chatlog 在 mac 上未运行（要 Go 自编，`chatlog_server.ps1` 是 Windows 专属）、B2 钉钉出站缺 webhook | **B3 必须用户本人点名**要采哪些群/联系人（ADR-0010 隐私边界不由 agent 决定）。B1 在 mac 上的对等物是一刀真活，不是「等地基」了 |
 | 品牌 | 图标/图形资产已换成 Plobi 自家（R-052，Code `fe675e0`）；**对外门面仍有残留**（R-054 中文 README 横幅 + ☤ + 站点 og:image 死指） | R-054 已批，待派 |
-| 备份 | 代码有远端 `github`（**但 23 条未推**）；数据与 Docs 由 `scripts/backup_plobi_offdisk.sh` 出加密归档/bundle 落 `keep/`；**这台机器当下没有第二块介质**，Docs 无远端 | 场外闭环差「一个目录」。`Docs` 是独立仓、无远程，**只 commit 不 push** |
-| 并发改动 | `Code` 工作区有 1 个文件未提交（桌面端 Agent 在修 P7「用户开的手不许被下次启动抹掉」） | **文件族不相交才能并行**：Docs 侧改动不碰 `Code/**`；Code 侧注释指针更新押后 |
+| 备份 | 代码有远端 `github`（**但 23 条未推**）；数据与内部文档由 `scripts/backup_plobi_offdisk.sh` 出加密归档/bundle 落 `bundles/keep/`；**这台机器当下没有第二块介质**，`Plobi-Internal/` 无远端 | 场外闭环差「一个目录」。`Plobi-Internal/` 是独立仓、无远程，**只 commit 不 push** |
+| 并发改动 | 主仓工作区有 1 个文件未提交（桌面端 Agent 在修 P7「用户开的手不许被下次启动抹掉」） | **文件族不相交才能并行**：`Plobi-Internal/` 侧改动不碰主仓代码；主仓侧注释指针更新押后 |
 
 **排期方向（现行）**：采集已解冻，但**核心仍然是「把应用本身打磨到像一个人」**（P1–P8 是契约验收面）。两条并行：① 不依赖外部信源也能被感知为完整——会话/项目/L2 手感、日程与待办的对话式与手工闭环、额度配置的用户可见路径、「出问题看得见」的面；② 采集解冻的连带账——B1 的 mac 对等物、B2 的 webhook、B3 等用户点名。
 
@@ -69,7 +69,7 @@
 
 ### 3.1 git
 
-只许 `add / commit / log / diff / status`（M3 的 L2-Plobi 另许 `worktree add` 到 `Code` 之外）。**禁止**对 `Code` 仓 `restore` / `checkout --` / `reset --hard` / `rebase` / `fetch` / `pull` / `plobi update` / 切分支 / 建 `master` / 重建 `.git`。**不 push**，用户说推才推；要推只推 `Code`，远端命名 **`github`（绝不叫 `origin`**——当年就是 `reset --hard origin/windows` 摧毁过 .git）。单 WP 单 commit，前缀 `[WP-XXX]`。架构守卫红了禁止 commit；`SKIP_ARCH_GATES=1` 禁用。`Docs/` 是独立仓、**不配远端**，改动只 commit。
+只许 `add / commit / log / diff / status`（M3 的 L2-Plobi 另许 `worktree add` 到仓库根之外）。**禁止**对主仓 `restore` / `checkout --` / `reset --hard` / `rebase` / `fetch` / `pull` / `plobi update` / 切分支 / 建 `master` / 重建 `.git`。**不 push**，用户说推才推；要推只推主仓，远端命名 **`github`（绝不叫 `origin`**——当年就是 `reset --hard origin/windows` 摧毁过 .git）。单 WP 单 commit，前缀 `[WP-XXX]`。架构守卫红了禁止 commit；`SKIP_ARCH_GATES=1` 禁用。`Plobi-Internal/` 是独立仓、**不配远端**，改动只 commit；主仓 `.gitignore` 已忽略它，不会误入库。
 
 ### 3.2 不降级（用户原话：「不要给未来埋雷。不要为了实现什么功能就不断的降级」）
 

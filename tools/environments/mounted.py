@@ -1,6 +1,6 @@
 """Mounted-folder environment: operate on a remote directory *in place*.
 
-Semantics (see ``Docs/specs/multi-device-folder-mount.md`` §2):
+Semantics (see ``docs/specs/multi-device-folder-mount.md`` §2):
 
 * the remote directory is the single source of truth — no local copy is kept,
   no cache is written, no mirror is maintained;

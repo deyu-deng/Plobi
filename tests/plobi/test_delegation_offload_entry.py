@@ -233,7 +233,7 @@ class TestSwitchIsReachable:
 
 
 class TestExternalSessionColumn:
-    """台账那一列的形状（契约在 `Docs/tasks/offload-session-handle-task.md` 第 1/3/4 条）。
+    """台账那一列的形状（契约在 `Plobi-Internal/tasks/offload-session-handle-task.md` 第 1/3/4 条）。
 
     通道侧（`_parse_envelope` → 通道 result → `to_ledger_result`）归 `WP-OFFLOAD-SESSION-HANDLE`；
     这里只钉**我这两道**：`LedgerResult` 收得到、`append` 写得出、旧行读得回。

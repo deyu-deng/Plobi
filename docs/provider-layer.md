@@ -48,7 +48,7 @@ Plobi 现在有两套互不相识的 provider 概念，物理上也不在一处�
 迁移必须尊重的四条约束：
 
 1. **bezel 有独立 pyproject + 独立 `.venv`**。开发态跑 `bezel/.venv` 时**看不见**宿主 `providers`、`plobi_cli` 包（已实测 `ModuleNotFoundError`）。
-2. **运行态两者同 venv**。`D:\Data\AppData\Plobi\plobi-agent\` 下 `bezel/`、`plobi/`、`providers/` 平级，靠 `__editable__.plobi_agent-0.3.3.pth` 指向该根目录，所以运行态 `import providers` 可行。
+2. **运行态两者同 venv**。`<plobi-home>` 下 `bezel/`、`plobi/`、`providers/` 平级，靠 `__editable__.plobi_agent-0.3.3.pth` 指向该根目录，所以运行态 `import providers` 可行。
 3. **Electron 侧 107 处引用 `bezel`**，直接打 8000 端口。HTTP 契约不变 = TS 侧零改动。
 4. **打包按首层目录收集**，`apps/desktop/scripts/collect-backend-bundle.mjs` 决定哪些目录进包。
 
@@ -280,7 +280,7 @@ Code/bezel/                      ← 退役为 HTTP 薄壳，最终消失
   - `apps/desktop/electron/main.ts` → `productQuotaApiKey()`；
   - `apps/desktop/electron/bezel-key-reconcile.ts` → `ENV_ORDER`；
   - `plobi/agents/registry.py` → `BEZEL_KEY_ENV_VARS`。
-  保留旧名的理由：`D:\Software\Plobi` 那份安装版的环境里写死的就是旧名，纯删会让
+  保留旧名的理由：`<win-install-dir>` 那份安装版的环境里写死的就是旧名，纯删会让
   "配了 key 还 401"原地复活；等下一次打包出来的安装版不再写旧名之后，再单独一次删干净。
 - 全仓路径/命令口径清理：源码注释、`tests/hub`、`docs/hub` 里的 `bezel/bezel/`、
   `bezel/config.yaml`、`bezel/tests/`、`bezel/tools/` 全部指向新位置；历史设计文档

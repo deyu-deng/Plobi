@@ -62,7 +62,7 @@
 
 ```bash
 cd backup/bezel
-/Users/ciel/.workbuddy/binaries/python/envs/default/bin/python -m bezel auth antigravity
+~/.workbuddy/binaries/python/envs/default/bin/python -m bezel auth antigravity
 # 浏览器登录你的 Antigravity/Code Assist Google 账号，把返回的 code 粘回终端
 # 它会打印 composite refresh token，形如 rt|projectId|mpid
 export ANTIGRAVITY_REFRESH_TOKEN='<上面打印的字符串>'

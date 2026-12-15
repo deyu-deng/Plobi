@@ -13,14 +13,15 @@ import time
 import pytest
 
 CODE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-DESK = os.path.dirname(CODE)
-DOCS_SCRIPTS = os.path.join(DESK, "Docs", "scripts")
-REGISTER = os.path.join(DESK, "Docs", "reference", "agent-register.md")
+# 仓库根上移后，文档仓不再是本仓同级目录，而是本仓根下的 Plobi-Internal/
+INTERNAL = os.path.join(CODE, "Plobi-Internal")
+DOCS_SCRIPTS = os.path.join(INTERNAL, "scripts")
+REGISTER = os.path.join(INTERNAL, "reference", "agent-register.md")
 
 sys.path.insert(0, DOCS_SCRIPTS)
 verify_register_cells = pytest.importorskip(
     "verify_register_cells",
-    reason="Docs/scripts/verify_register_cells.py 不在旁边（只在本仓被单独 checkout 时会发生）")
+    reason="Plobi-Internal/scripts/verify_register_cells.py 不在旁边（只在本仓被单独 checkout 时会发生）")
 
 HEADER = ("| 刀 | 谁 | 纸 | 认领的文件族 | 状态 | 时间 | 备注 |\n"
           "|---|---|---|---|---|---|---|\n")

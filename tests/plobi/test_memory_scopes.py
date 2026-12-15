@@ -1,6 +1,6 @@
 """Three-part memory shape (裁定 181): GLOBAL + per-agent + USER, plus the conductor digest.
 
-These are the 判据 of 任务书第 2 步 (``Docs/tasks/wp-profile-cancel-all-task.md``),
+These are the 判据 of 任务书第 2 步 (``Plobi-Internal/tasks/wp-profile-cancel-all-task.md``),
 each pinned to a runnable assertion:
 
   ① 两个 Agent 各写一条，互相读不到对方那份，但都读得到 GLOBAL.md

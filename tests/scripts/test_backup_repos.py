@@ -1,7 +1,7 @@
 """`scripts/backup_repos.py` 的行为契约（`WP-MIND-BUNDLES`，裁定 72 尾巴②）。
 
 全部跑在 `tmp_path` 里造的一棵**假工作区**上：脚本被复制到
-`<tmp>/Plobi-Desktop/Code/scripts/` 后按它自己的路径推导规则去找四个仓，所以这里验的是
+`<tmp>/Plobi-Desktop/scripts/` 后按它自己的路径推导规则去找五个仓，所以这里验的是
 **真的推导逻辑**，不是 monkeypatch 出来的假象。判据是不变量，不是快照。
 
 四条必须盯住的：
@@ -57,18 +57,18 @@ def _workspace(tmp_path: Path, *, with_mind: bool = True, mind_exists: bool = Tr
                docs_is_repo: bool = True) -> tuple[Path, Path | None]:
     """复制脚本进假工作区，返回 (脚本路径, 脑仓路径或 None)。"""
     desktop = tmp_path / "Plobi-Desktop"
-    scripts = desktop / "Code" / "scripts"
+    scripts = desktop / "scripts"
     scripts.mkdir(parents=True)
     dst = scripts / "backup_repos.py"
     shutil.copyfile(SCRIPT, dst)
 
-    _repo(desktop / "Code", "code")
+    _repo(desktop, "code")
     if docs_is_repo:
-        _repo(desktop / "Docs", "docs")
+        _repo(desktop / "Plobi-Internal", "docs")
     else:
         # 一个"目录在、但不是仓"的格子。不去 rmtree 真 .git —— git 对象文件在 Windows
         # 上是只读的，删它会撞 WinError 5（这条坑本仓已经记过，别再踩一遍）。
-        d = desktop / "Docs"
+        d = desktop / "Plobi-Internal"
         d.mkdir(parents=True)
         (d / "docs.md").write_text("docs\n", encoding="utf-8")
     _repo(tmp_path / "Plobi-Harmony-App", "harmony")

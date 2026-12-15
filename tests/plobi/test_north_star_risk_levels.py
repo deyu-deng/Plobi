@@ -24,7 +24,7 @@ import pytest
 LIB = pathlib.Path(__file__).resolve().parents[2] / "plugins" / "plobi-core" / "lib"
 _PKG = "plobi_ns_lib_under_test"
 
-#: 契约原文：``Docs/specs/risk-and-gates.md`` §RiskLevel 那张表的第一列
+#: 契约原文：``docs/specs/risk-and-gates.md`` §RiskLevel 那张表的第一列
 CONTRACT_LEVELS = [
     "L0_observe",
     "L1a_organize",

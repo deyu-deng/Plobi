@@ -1,6 +1,6 @@
 """Risk levels for North Star task autonomy.
 
-六级，与 ``Docs/specs/risk-and-gates.md`` §RiskLevel 那张表逐字对齐。裁定 160 拆掉的是
+六级，与 ``docs/specs/risk-and-gates.md`` §RiskLevel 那张表逐字对齐。裁定 160 拆掉的是
 历史上那一整格 ``L1_local_mutate``：它把「归档日志」和「删文件 / 改开机项 / 装卸软件 /
 改 ``.env`` / ``git push``」放在同一个自动档里。现在分两格——``L1a_organize`` 可自动过夜，
 ``L1b_destructive_local`` 挂起等人批。
