@@ -2583,8 +2583,8 @@ DEFAULT_CONFIG = {
         # STATUS 是**一个文件**（``memory/STATUS.md``），每个首席写自己那一节：
         # 第一格 = 每节的字数门（超了这次写入直接拒绝，不静默截断），
         # 第二格 = 指挥读到的整份摘要上限（2200×N 那条路判死：多数首席时每轮都付）。
-        "status_char_limit": 200,
-        "conductor_status_char_limit": 1500,
+        "status_char_limit": 400,
+        "conductor_status_char_limit": 2400,
         # 下沉压线（裁定 156「定死下沉条件」那一句）：某一格填到上限的这个比例时，
         # 为了让位而离开 L0 的内容算「被挤出去」，进待确认层等人批；没到压线的
         # remove 是正常编辑，不许灌进那道闸。
@@ -2593,7 +2593,7 @@ DEFAULT_CONFIG = {
         # 自己的记忆面，第三方服务是别人跑的东西，两者可以同时在写。
         # 缺键的老配置由 ``memory_manager.resolve_mind_enabled`` 按老语义推导——
         # 那时 ``provider`` 是单选，``""``／第三方名都意味着 Mind 停用，那个决定不翻。
-        "mind_enabled": True,
+        "mind_enabled": False,
         # 要接哪一家**外部**记忆服务。三态：
         # 缺键 / ``""`` -> 不接外部（builtin 与 Mind 各按自己的开关）；
         # ``"mind"`` -> 老配置说的「官方脑」，视同 ``""``，官方脑由 ``mind_enabled`` 管；

@@ -425,11 +425,13 @@ def archive_free_text(
 
     本期不做自由文本解析——原文存档，供首席/后续机制消化。
     """
-    from plobi.mind import AI_WRITE_ROOT, get_writer
+    if writer is None:
+        logger.info("checkin: external mind retired; skipping mind archive")
+        return False
+    from plobi.mind import AI_WRITE_ROOT
 
-    sink = writer or get_writer()
-    if not sink.available:
-        logger.info("checkin: mind unavailable; free text not archived")
+    sink = writer
+    if not getattr(sink, "available", False):
         return False
     target_day = (day or datetime.now()).date().isoformat()
     stamp = (day or datetime.now()).strftime("%H:%M")

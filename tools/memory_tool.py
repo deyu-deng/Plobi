@@ -2142,13 +2142,15 @@ MEMORY_WRITE_SCHEMA = {
         "APPROVAL: with the user's approval switch on (memory.write_approval), every "
         "location's write is staged — nothing lands until they nod on the card in the "
         "chat, and a staged result is terminal (do not repeat the call).\n\n"
-        "'source' is how memory stays small: the relative path of the page a person can "
-        "read plus its date, e.g. 'dossiers/projects/Plobi/dossier.json 2026-10-19'. "
-        "The first segment is the kind root as it sits in the data directory "
-        "(notes/ dossiers/ diary/ meta/ inbox/) or 'mind/' for the brain. It is appended to each entry that has "
-        "no pointer yet. Never paste the page's content or base64 into memory, and never "
-        "rewrite the vault to point back at memory — memory points at the human-facing "
-        "page, that direction is the design.\n\n"
+        "Four built-in scopes:\n"
+        "- 'self': this agent's own MEMORY.md (private per-agent long-term memory, default).\n"
+        "- 'user': shared USER.md (user profile, one global copy).\n"
+        "- 'global': shared GLOBAL.md (cross-agent facts; writing stages a change for approval).\n"
+        "- 'status': this principal's brief section in STATUS.md (NOT injected back to the principal; "
+        "read exclusively by the Conductor so it knows every principal's current goal, latest progress, "
+        "and blockers).\n\n"
+        "Optional 'source' attaches a concise provenance reference + date (e.g. a file path or URL) "
+        "so entries stay compact. Never paste full documents or base64 into memory.\n\n"
         "Write 'self' by default. A fact that holds for every agent goes to 'global': same "
         "verb, but that location stages the change for approval and changes nothing on disk "
         "until someone nods, so 'staged' in the response is success, not a failure."
@@ -2200,10 +2202,7 @@ MEMORY_WRITE_SCHEMA = {
             "source": {
                 "type": "string",
                 "description": (
-                    "Provenance pointer for these entries: a relative kind-rooted path "
-                    "(notes/ dossiers/ diary/ meta/ inbox/) or mind/, with its date, that a "
-                    "human can read. Appended to each entry "
-                    "that has none."
+                    "Optional concise provenance pointer + date (e.g. file path or URL). Appended to entries without one."
                 ),
             },
         },
@@ -2245,7 +2244,7 @@ MEMORY_SCHEMA = {
             },
             "source": {
                 "type": "string",
-                "description": "Provenance pointer for add/replace: a relative kind-rooted path (notes/ dossiers/ diary/ meta/ inbox/) or mind/ with its date, e.g. 'dossiers/projects/Plobi/dossier.json 2026-10-19'."
+                "description": "Optional concise provenance pointer + date for add/replace (e.g. file path or URL)."
             },
             "old_text": {
                 "type": "string",

@@ -189,7 +189,6 @@ export const zh: Translations = {
     'plobi-dossier': '档案',
     'plobi-hello': '示例插件',
     'plobi-knowledge': '知识库',
-    'plobi-mind': '待批改动',
     'plobi-pending': '待放行',
     'plobi-review': '代码评审',
     'plobi-terminal': '终端',

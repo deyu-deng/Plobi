@@ -189,7 +189,6 @@ export const en: Translations = {
     'plobi-dossier': 'Dossier',
     'plobi-hello': 'Sample Plugin',
     'plobi-knowledge': 'Knowledge Base',
-    'plobi-mind': 'Pending Changes',
     'plobi-pending': 'Pending Inbox',
     'plobi-review': 'Code Review',
     'plobi-terminal': 'Terminal',

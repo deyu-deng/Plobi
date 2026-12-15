@@ -189,7 +189,6 @@ export const zhHant = defineLocale({
     'plobi-dossier': '檔案',
     'plobi-hello': '範例外掛',
     'plobi-knowledge': '知識庫',
-    'plobi-mind': '待核准變更',
     'plobi-pending': '待放行',
     'plobi-review': '程式碼審查',
     'plobi-terminal': '終端機',

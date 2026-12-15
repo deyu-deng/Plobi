@@ -1402,22 +1402,18 @@ def init_agent(
     if not skip_memory:
         try:
             from agent.memory_manager import (
-                OFFICIAL_MEMORY_PROVIDER as _OFFICIAL_PROVIDER,
                 MemoryManager as _MemoryManager,
                 resolve_external_provider_name as _resolve_external,
-                resolve_mind_enabled as _resolve_mind_enabled,
             )
             from plugins.memory import load_memory_provider as _load_mem
 
-            # 缺键＝开（Mind 常驻是产品定义，不是历史遗留）。老配置写 `provider: ""`
-            # 或某家第三方的机器，升级后 Mind 会开始工作——那条升级后果写在
-            # resolve_mind_enabled 的 docstring 里，想关就拨设置页那个开关。
+            # 宿主仅内置四块文件记忆（GLOBAL / USER / 各 Agent MEMORY / 首席 STATUS）。
+            # Mind 外脑已退役；若用户显式启用了外部记忆插件（如 Poyi 或其他 provider），
+            # 统一通过 memory.provider 挂载。
             _mem_cfg = _agent_cfg.get("memory", {}) or {}
             if not isinstance(_mem_cfg, dict):
                 _mem_cfg = {}
             _wanted: list = []
-            if _resolve_mind_enabled(_mem_cfg.get("mind_enabled")):
-                _wanted.append(_OFFICIAL_PROVIDER)
             _external_name = _resolve_external(_mem_cfg.get("provider"))
             if _external_name:
                 _wanted.append(_external_name)

@@ -97,21 +97,12 @@ OFFICIAL_MEMORY_PROVIDER = "mind"
 
 
 def resolve_mind_enabled(mind_enabled: object = None) -> bool:
-    """官方脑（``mind``）在这一台到底开不开。缺键＝开。
+    """Mind 外脑已退役，宿主不再内置或自动装载外脑。
 
-    与 ``memory.provider`` **正交**：那个键管要不要再接一家外部服务，这个键管 Mind
-    自己在不在。以前这两个决定压在同一个单选上，于是「接一家第三方」的实际后果是
-    「官方脑停用」（用户 11-17：Mind 是官方记忆系统，不能和外部提供商并列；别人装的
-    外部提供商也不能被剥夺写的能力）。
-
-    **升级后果，明写在这里免得下一个人以为是 bug**：老配置写 ``provider: ""`` 或写
-    了某家第三方名字的机器，以前 Mind 是停用的（``""`` 当时同时表示「不要脑」和
-    「不要外部服务」）；这一刀之后 Mind 按缺省打开，那家第三方也照样接着跑。
-    想关就拨设置页 Mind 组里的开关——它就在第一行，不再是藏在某个单选框里的副作用。
+    保留函数签名用于兼容旧调用方，恒返回 ``False``。外部记忆能力（如 Poyi）
+    统一通过 ``memory.provider`` 插件机制按需挂载。
     """
-    if mind_enabled is None:
-        return True
-    return bool(mind_enabled)
+    return False
 
 
 def resolve_external_provider_name(configured: object) -> str:
@@ -144,17 +135,11 @@ def resolve_external_provider_name(configured: object) -> str:
 # 档案只增不改），合成一个门类就只有一个开关，用户没法只关日记。
 # 旧的 ``surface`` 门类退役；存量用户在那三格上存过的开关，读的时候按
 # ``plobi_cli/tools_config.py::_LEGACY_PROVIDER_CATEGORIES`` 展开。
-_PROVIDER_TOOL_TOOLSET = {
-    "mind_read": "mind",
-    "mind_write": "mind",
-}
+_PROVIDER_TOOL_TOOLSET: Dict[str, str] = {}
 _PROVIDER_TOOLSETS = frozenset(_PROVIDER_TOOL_TOOLSET.values())
 
-# 任一门类命中就把 provider 工具放出来。``memory`` 是总开关（旧行为：开了它
-# 全部 provider 工具都下发）；``mind`` 是脑那一面那一格（人读面那三格已是注册表
-# 工具，走普通门类那套开关，不经过这里）。复合门类（如 ``plobi-acp``）解析出来的
-# 工具名里含 ``memory`` 也算命中。
-_GATE_TOOLSETS = ("memory", "mind")
+# 外部记忆插件工具统一走 ``memory`` 总门类。
+_GATE_TOOLSETS = ("memory",)
 _GATE_TOOL_NAMES = ("memory", *_PROVIDER_TOOL_TOOLSET.keys())
 
 

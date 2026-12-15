@@ -238,7 +238,8 @@ def discover_memory_providers() -> List[Tuple[str, str, bool]]:
 # plobi.mind.provider.MindProvider，与下面这八家第三方服务不是同一类东西。
 # 这里只保留 *一个* 装载函数做统一入口：官方名短路到内核，不查插件目录；
 # 目录发现那条路只服务第三方。类名沿用 MemoryProvider 是 ABC 契约，不是身份声明。
-CORE_PROVIDERS = {"mind": ("plobi.mind.provider", "MindProvider")}
+# Mind 外脑已退役，宿主不再内建外脑 provider；所有外部记忆扩展（如 Poyi 等）统一走插件发现。
+CORE_PROVIDERS: Dict[str, tuple[str, str]] = {}
 
 
 def _apply_manifest_basic_memory_access(provider, provider_dir: Path) -> None:

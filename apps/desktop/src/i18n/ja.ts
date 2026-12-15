@@ -189,7 +189,6 @@ export const ja = defineLocale({
     'plobi-dossier': 'ドシエ',
     'plobi-hello': 'サンプルプラグイン',
     'plobi-knowledge': 'ナレッジベース',
-    'plobi-mind': '承認待ちの変更',
     'plobi-pending': '承認待ち受信箱',
     'plobi-review': 'コードレビュー',
     'plobi-terminal': 'ターミナル',
