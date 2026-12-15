@@ -32,7 +32,8 @@ const HERE = path.dirname(fileURLToPath(import.meta.url))
 const DESKTOP_ROOT = path.resolve(HERE, '..')
 const REPO_ROOT = path.resolve(DESKTOP_ROOT, '..', '..')
 const SRC_DIR = path.join(REPO_ROOT, 'plobi', 'collectors', 'chatlog', 'vendor', 'chatlog')
-const BIN_DIR = path.join(SRC_DIR, 'bin')
+// chatlog 随微信信源插件（plugins/sources/wechat）分发，不再输出到宿主后端目录。
+const BIN_DIR = path.join(REPO_ROOT, 'plugins', 'sources', 'wechat', 'bin')
 
 const IS_WINDOWS = process.platform === 'win32'
 const BIN_NAME = IS_WINDOWS ? 'chatlog.exe' : 'chatlog'

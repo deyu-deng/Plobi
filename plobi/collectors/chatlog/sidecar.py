@@ -51,12 +51,10 @@ _NOTES = {
     # 装完软件的人看——他既不知道 Go 是什么，也不该被指去自己编译。运行组件是**我们该随
     # 包带上的东西**，没带上是我们的问题，所以这两句只说"这份安装不完整、重装或反馈"。
     # 构建细节（Go、CGO、go build）留在 PROBE 的日志里，不进这句话。
-    STATE_GO_MISSING: "微信采集器在这份安装里起不来：随包该带的运行组件不在这台机器上。"
-                      "这不是你的设置问题，也不用你在本机装什么——重装一次最新版通常就补上了；"
-                      "重装后还是这句，把这句话发给我们。",
-    STATE_BUILD_MISSING: "微信采集器在这份安装里没起来：随包的运行组件没有随着这次安装落地"
-                         "（安装被安全软件拦掉半截时就会这样）。"
-                         "重装一次通常就好；还不行就把这句话发给我们。",
+    STATE_GO_MISSING: "微信信源插件缺少采集组件（chatlog）：该组件随微信信源插件分发，"
+                      "不再随宿主应用打包。请在设置 → 插件中更新或重新安装「微信」信源插件。",
+    STATE_BUILD_MISSING: "微信信源插件的采集组件（chatlog）未就位：该组件随微信信源插件分发。"
+                         "请在设置 → 插件中更新或重新安装「微信」信源插件。",
     STATE_KEY_MISSING: "微信的数据密钥还没拿到：库就在本机，但解不开，所以一条也采不到。"
                        "点开关的时候产品会自己从本机的微信取一次，不需要你抄任何东西；"
                        "这次没取到的话，下面那句就是没取到的原因。",
@@ -175,19 +173,51 @@ def note_for(state: str) -> str:
     return _NOTES.get(state, f"没记到的采集器状态 {state!r}：不去猜它属于哪一种。")
 
 
-def binary_candidates(env: Mapping[str, str] | None = None, repo_root: Path | None = None) -> list[str]:
-    """产物候选：**环境变量优先**，其次这一腿自己家上的 vendor 构建落点（不猜盘符）。
+def _plugin_binary_dirs(repo_root: Path | None) -> list[Path]:
+    """微信信源插件（`wechat-source`）分发的 chatlog 二进制目录候选（插件优先，不依赖宿主）。"""
+    dirs: list[Path] = []
+    try:
+        from plobi_constants import get_plobi_home
 
-    裁 187 之前这套 vendored 工程住在仓根的 Agent 工具命名空间下，微信这一条腿因此被劈成
-    两半。归位之后**产物落点只有这一处拼法**：桌面与启动器都读同一个解析，不许再各写一份。
-    """
+        plobi_home = get_plobi_home()
+    except Exception:
+        plobi_home = Path.home() / ".plobi"
+
+    # 1. 用户已安装的微信信源插件目录（~/.plobi/plugins/wechat-source/bin 或 sources/wechat/bin）
+    dirs.append(plobi_home / "plugins" / "wechat-source" / "bin")
+    dirs.append(plobi_home / "plugins" / "sources" / "wechat" / "bin")
+
+    # 2. 仓库/随插件目录（plugins/sources/wechat/bin）
+    if repo_root is not None:
+        dirs.append(Path(repo_root) / "plugins" / "sources" / "wechat" / "bin")
+    else:
+        project_root = Path(__file__).resolve().parents[3]
+        dirs.append(project_root / "plugins" / "sources" / "wechat" / "bin")
+    return dirs
+
+
+def binary_candidates(env: Mapping[str, str] | None = None, repo_root: Path | None = None) -> list[str]:
+    """产物候选：**环境变量优先**，其次微信信源插件自有目录（随插件分发），最后兼容旧 vendor 目录。"""
     env = os.environ if env is None else env
     explicit = (env.get(BIN_ENV) or "").strip()
     if explicit:
         return [explicit]
-    root = Path(repo_root) if repo_root else Path(__file__).resolve().parent
-    bin_dir = root / VENDOR_DIR / "bin"
-    return [str(bin_dir / "chatlog.exe"), str(bin_dir / "chatlog")]
+
+    candidates: list[str] = []
+    for bin_dir in _plugin_binary_dirs(repo_root):
+        for name in ("chatlog.exe", "chatlog"):
+            candidate = str(bin_dir / name)
+            if candidate not in candidates:
+                candidates.append(candidate)
+
+    # 兼容旧路径（未迁移的开发环境）
+    legacy_root = Path(repo_root) if repo_root else Path(__file__).resolve().parent
+    legacy_bin = legacy_root / VENDOR_DIR / "bin"
+    for name in ("chatlog.exe", "chatlog"):
+        candidate = str(legacy_bin / name)
+        if candidate not in candidates:
+            candidates.append(candidate)
+    return candidates
 
 
 def resolved_binary(

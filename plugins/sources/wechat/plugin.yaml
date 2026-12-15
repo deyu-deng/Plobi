@@ -5,9 +5,13 @@ collection:
   name: pluginNames.collections.sources
   order: 10
 version: "0.1.0"
-description: "On-demand WeChat message collector powered by bundled chatlog (triggered by top-level cadence scheduler, no permanent background daemon)."
+description: "On-demand WeChat message collector powered by plugin-distributed chatlog (triggered by top-level cadence scheduler, no host daemon)."
 developer: Plobi
 author: Plobi
 kind: backend
 managed_binary: chatlog
+distribution: plugin
+binary_paths:
+  - bin/chatlog
+  - bin/chatlog.exe
 collection_mode: on-demand-cadence

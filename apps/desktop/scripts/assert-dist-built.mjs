@@ -20,23 +20,12 @@ import { isMain } from "./utils.mjs"
 import { looksRunnable } from "./build-chatlog.mjs"
 
 /**
- * Binaries that MUST be inside `build/backend` for the packaged app to work.
+ * Binaries that MUST be inside `build/backend` for the packaged host app to work.
  *
- * They are build artefacts of projects vendored as source with `bin/`
- * gitignored, so a fresh checkout (and every CI runner) has none of them:
- * nothing breaks the build, the feature just silently cannot run on the user's
- * machine. The renderer check below has the same job for `dist/`.
+ * chatlog 已改为随微信信源插件（plugins/sources/wechat）独立分发，不再随宿主安装包打包。
  */
-export function requiredBackendBinaries(platform = process.platform) {
-  const chatlog = platform === "win32" ? "chatlog.exe" : "chatlog"
-  return [
-    {
-      rel: join("plobi", "collectors", "chatlog", "vendor", "chatlog", "bin", chatlog),
-      label: "WeChat message collector engine (vendored chatlog)",
-      build: "npm run build:chatlog",
-      why: "without it the WeChat collector can never start, and the packaged app shows it as unavailable",
-    },
-  ]
+export function requiredBackendBinaries(_platform = process.platform) {
+  return []
 }
 
 function readMagic(file) {

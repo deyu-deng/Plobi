@@ -10527,16 +10527,8 @@ async function ensureProductBezel(): Promise<void> {
 
 /** Fire-and-forget; safe to call on every backend.ready. */
 function ensureLocalSidecars(): void {
-  // Both `ensure*` helpers already report their own legitimate deferrals from
-  // inside (chatlog: no binary; bezel: no gateway config) and `return` there. So
-  // reaching either catch below means the probe itself raised — an unhandled
-  // throw in code that was genuinely trying to bring the service up. Same
-  // judgement as doctor.py's reachable-but-non-200 rule: that is RED, not
-  // deferred, and must not be folded back into "postponed, not a fault".
-  void ensureChatlogServer().catch(error => {
-    reportDeferredSubsystem('chatlog', 'red', `ensure raised: ${error instanceof Error ? error.message : String(error)}`)
-    rememberLog(`[sidecar] chatlog ensure error: ${error instanceof Error ? error.message : String(error)}`)
-  })
+  // chatlog 已随微信信源插件（plugins/sources/wechat）分发，由顶层信源采集周期
+  // 按需启停（plobi/collectors/chatlog/process.py），宿主桌面启动时不再拉起常驻 :5030 侧车。
   void ensureProductBezel().catch(error => {
     reportDeferredSubsystem('bezel', 'red', `ensure raised: ${error instanceof Error ? error.message : String(error)}`)
     rememberLog(`[sidecar] bezel ensure error: ${error instanceof Error ? error.message : String(error)}`)

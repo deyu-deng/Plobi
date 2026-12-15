@@ -29,7 +29,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { looksRunnable } from './build-chatlog.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const DESKTOP_ROOT = path.resolve(HERE, '..')
@@ -94,6 +93,12 @@ const RUNTIME_MODULES = [
 ]
 
 const SKIP = new Set(['.git', 'node_modules', '__pycache__', 'venv', '.venv'])
+// Plugin-distributed binaries (such as chatlog for wechat-source) travel with
+// the plugin release artifact rather than the host desktop installer.
+const SKIP_REL_PATHS = new Set([
+  'plugins/sources/wechat/bin',
+  'plobi/collectors/chatlog/vendor/chatlog/bin',
+])
 
 function copyDir(src, dest) {
   fs.mkdirSync(dest, { recursive: true })
@@ -101,6 +106,8 @@ function copyDir(src, dest) {
   for (const entry of fs.readdirSync(src, { withFileTypes: true })) {
     if (SKIP.has(entry.name)) continue
     const from = path.join(src, entry.name)
+    const relFromRepo = path.relative(REPO_ROOT, from).split(path.sep).join('/')
+    if (SKIP_REL_PATHS.has(relFromRepo)) continue
     const to = path.join(dest, entry.name)
 
     if (entry.isDirectory()) {
@@ -242,84 +249,7 @@ if (!fs.existsSync(webDist)) {
   )
 }
 
-// --- the WeChat collector engine: HARD gate --------------------------------
-// The vendored chatlog is a Go project and its `bin/` is gitignored
-// (`vendor/chatlog/.gitignore`), so a checkout -- and therefore every CI
-// runner -- has no binary until somebody builds one. Shipping a package
-// without it is how users ended up with a collector that says "unavailable"
-// and a help text telling them to go build it themselves.
-//
-// Warn-and-continue is what let that happen, so this one EXITS. Building it is
-// one command: `npm run build:chatlog` (Windows needs a mingw gcc on PATH for
-// CGO; see scripts/build-chatlog.mjs).
-const CHATLOG_BIN_NAMES = { win32: 'chatlog.exe', darwin: 'chatlog', linux: 'chatlog' }
-const targetPlatform = process.env.PLOBI_CHATLOG_TARGET_PLATFORM || process.platform
-const chatlogBinName = CHATLOG_BIN_NAMES[targetPlatform]
-
-if (!chatlogBinName) {
-  console.warn(
-    `[collect-backend-bundle] WARNING: unknown target platform "${targetPlatform}" -- ` +
-      'skipping the WeChat collector binary check (known: ' + Object.keys(CHATLOG_BIN_NAMES).join(', ') + ').'
-  )
-} else {
-  const chatlogRel = path.join('plobi', 'collectors', 'chatlog', 'vendor', 'chatlog', 'bin', chatlogBinName)
-  const chatlogSource = path.join(REPO_ROOT, chatlogRel)
-  const chatlogStaged = path.join(OUT_DIR, chatlogRel)
-  const skipAssert = process.env.PLOBI_SKIP_CHATLOG_ASSERT === '1'
-
-  let ok = false
-  let detail = fs.existsSync(chatlogSource)
-    ? `not copied into the bundle (source exists: ${chatlogSource})`
-    : `not built (no ${chatlogSource})`
-  if (fs.existsSync(chatlogStaged)) {
-    const size = fs.statSync(chatlogStaged).size
-    const fd = fs.openSync(chatlogStaged, 'r')
-    const head = Buffer.alloc(4)
-    fs.readSync(fd, head, 0, 4, 0)
-    fs.closeSync(fd)
-    const magic = head.toString('latin1')
-    // `go build -o` writes a Go archive (and exits 0) when the -o package is not
-    // `main`; magic bytes are the only cheap way to tell that from a real binary.
-    //
-    // The judgement lives in build-chatlog.mjs (looksRunnable) — one source of
-    // truth, and it knows all three executable formats (PE/ELF/Mach-O).  The old
-    // platform-branched check here knew only MZ and ELF, so a perfectly good
-    // **Mach-O** (the macOS build) was rejected as "not a runnable binary".
-    ok = looksRunnable(magic) && size > 1048576
-    detail = `magic ${JSON.stringify(magic)}, ${(size / 1048576).toFixed(1)} MB`
-  }
-
-  if (ok) {
-    console.log(`  wechat collector binary: ${chatlogBinName} present (${detail})`)
-  } else if (skipAssert) {
-    console.warn(
-      '\n' +
-        '  **********************************************************\n' +
-        '  WARNING: the WeChat collector engine is NOT in this package\n' +
-        `  (${chatlogStaged} -- ${detail}).\n` +
-        '  PLOBI_SKIP_CHATLOG_ASSERT=1 was set, so packaging continues.\n' +
-        '  The installed app will show the collector as unavailable.\n' +
-        '  **********************************************************\n'
-    )
-  } else {
-    console.error(
-      '\n' +
-        '✗ collect-backend-bundle: the WeChat collector engine is missing from the bundle.\n' +
-        `  expected: ${chatlogStaged}\n` +
-        `  (copied from ${chatlogSource} -- ${detail})\n` +
-        '\n' +
-        '  Why this is fatal: the collector is a Go binary whose `bin/` is gitignored,\n' +
-        '  so it is NOT in a fresh checkout. Packaging without it ships a build in which\n' +
-        '  the WeChat message collector can never run, and no user-side action fixes it.\n' +
-        '\n' +
-        '  Build it, then re-run:\n' +
-        '    npm run build:chatlog        (or: node scripts/build-chatlog.mjs --force)\n' +
-        '  Windows needs a C compiler for CGO (mingw-w64 gcc on PATH, or set CC).\n' +
-        '\n' +
-        '  Emergency only (produces a knowingly broken package):\n' +
-        '    PLOBI_SKIP_CHATLOG_ASSERT=1 npm run dist\n'
-    )
-    process.exit(1)
-  }
-}
+// Note: the WeChat collector binary (`chatlog`) is distributed with the
+// `wechat-source` plugin (`plugins/sources/wechat/bin/`) rather than bundled
+// into the host desktop installer. Build it separately via `npm run build:chatlog`.
 

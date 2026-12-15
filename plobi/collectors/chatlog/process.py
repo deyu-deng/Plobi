@@ -383,21 +383,43 @@ def _healthy(client) -> bool:
 
 
 def spawn_process() -> Optional[int]:
-    """起那个采集进程。回**这一棵树的根 pid**，起不来回 ``None``。
+    """按需起一轮微信采集进程（chatlog），供单次采集使用，采完由 `release_process` 立即收掉。
 
-    走脚本而不是直接 spawn 引擎：那份脚本是唯一写引擎配置、唯一拼 argv 的地方
-    （密钥不上命令行）。脚本**前台**跑引擎 ⇒ 这棵树的根是脚本那个进程。
+    优先直接拉起微信信源插件分发的 `chatlog` 二进制（跨平台支持 macOS / Linux / Windows）；
+    在 Windows 上若未找到插件二进制且存在启动脚本 `scripts/chatlog_server.ps1`，则回退脚本。
     """
-    script = start_script()
-    if not script.exists():
-        logger.warning("chatlog process: 启动脚本不在：%s", script)
-        return None
+    from .sidecar import engine_config_dir, resolved_binary
 
     flags = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
     kwargs: dict = {}
     if sys.platform != "win32":
         # 自己一组 ⇒ 收的时候按组收，不用去猜子进程是谁。
         kwargs["start_new_session"] = True
+
+    binary = resolved_binary()
+    if binary:
+        env = dict(os.environ)
+        env.setdefault("CHATLOG_DIR", str(engine_config_dir(env)))
+        addr = env.get("PLOBI_CHATLOG_ADDR", "127.0.0.1:5030")
+        try:
+            proc = subprocess.Popen(
+                [binary, "server", "--addr", addr],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                env=env,
+                creationflags=flags,
+                **kwargs,
+            )
+            return proc.pid
+        except OSError as exc:
+            logger.warning("chatlog process: 插件二进制起不来（%s）：%s", binary, exc)
+            return None
+
+    script = start_script()
+    if sys.platform != "win32" or not script.exists():
+        logger.warning("chatlog process: 未找到微信信源插件的 chatlog 二进制，且无可用启动脚本")
+        return None
+
     try:
         proc = subprocess.Popen(
             [
