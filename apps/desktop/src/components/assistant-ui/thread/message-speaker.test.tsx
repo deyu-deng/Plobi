@@ -133,7 +133,7 @@ describe('消息两侧的署名', () => {
 
     // 两条气泡各一行。原来代问那条没有这一行——引用挂在气泡**侧面**、复制整颗都没有
     // （用户 11-04：「是不是用户发的信息和 Agent 发给 Agent 的信息气泡样式没有利用一样的组件」）。
-    const rows = container.querySelectorAll('[data-slot="aui_message-actions"]')
+    const rows = container.querySelectorAll('[data-slot="aui_msg-actions"]')
 
     expect(rows).toHaveLength(2)
 

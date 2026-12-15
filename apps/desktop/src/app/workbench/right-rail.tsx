@@ -1,8 +1,13 @@
 import type { HTMLAttributes, ReactNode } from 'react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 
+import { quoteSnippetIntoComposer } from '@/app/chat/composer/composer-chips'
 import { CardEdgeControlButtons, type CardEdgeControls } from '@/app/shell/card-edge-controls'
+import { SelectionToolbar, type SelectionToolbarAction } from '@/components/selection-toolbar/selection-toolbar'
 import { Codicon } from '@/components/ui/codicon'
+import { writeClipboardText } from '@/components/ui/copy-button'
+import { useI18n } from '@/i18n'
+import { Copy, MessageSquareText } from '@/lib/icons'
 import { cn } from '@/lib/utils'
 
 /**
@@ -109,9 +114,33 @@ export function RightRailWorkbench({
   tabs: RightRailTabDef[]
   trailing?: ReactNode
 }) {
+  const { t } = useI18n()
   const [menuOpen, setMenuOpen] = useState(false)
   const menuRef = useRef<HTMLDivElement | null>(null)
+  const panelContainerRef = useRef<HTMLDivElement | null>(null)
   const hasTabs = tabs.length > 0
+
+  const globalSelectionActions = useMemo<SelectionToolbarAction[]>(
+    () => [
+      {
+        id: 'copy',
+        icon: <Copy className="size-3.5" />,
+        label: t.selectionToolbar.copy,
+        onSelect: ({ text }) => {
+          void writeClipboardText(text)
+        }
+      },
+      {
+        id: 'quote',
+        icon: <MessageSquareText className="size-3.5" />,
+        label: t.selectionToolbar.quote,
+        onSelect: ({ text }) => {
+          quoteSnippetIntoComposer(text)
+        }
+      }
+    ],
+    [t]
+  )
   const hasActions = availableTabs.length > 0
   // 空名单 ⇒ 空集合：下面那个判断恒假，一棵子树都不多卸。
   const deferredTabs = new Set(mountOnlyWhenActive ?? [])
@@ -244,7 +273,11 @@ export function RightRailWorkbench({
         </div>
       ) : null}
 
-      <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+      <div
+        className="relative flex min-h-0 min-w-0 flex-1 flex-col"
+        data-selectable-text="true"
+        ref={panelContainerRef}
+      >
         {hasTabs ? (
           tabs.map(tab => (
             <div
@@ -286,6 +319,12 @@ export function RightRailWorkbench({
             <p className="text-[0.68rem] text-(--ui-text-tertiary)">{labels.emptyBody}</p>
           </div>
         )}
+        <SelectionToolbar
+          actions={globalSelectionActions}
+          containerRef={panelContainerRef}
+          isFallbackHost
+          testId="workbench-selection-toolbar"
+        />
       </div>
     </div>
   )

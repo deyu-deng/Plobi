@@ -3,6 +3,7 @@ import { Fragment, useMemo } from 'react'
 
 import { DirectiveContent } from '@/components/assistant-ui/directive-text'
 import { UserMessageText } from '@/components/assistant-ui/thread/user-message-text'
+import { quoteTextFor } from '@/store/quote'
 
 // 引用块原位（裁定 2026-12-03）：发出去的那一版正文里还带着 chip（`@quote:`、
 // `@file:` …），底座把它原样存进 `messages.rich_body`。这里按**用户摆的位置**
@@ -77,7 +78,7 @@ export const UserRichBody: FC<UserRichBodyProps> = ({ className, quotes, text })
     <span className={className} data-slot="aui_user-rich-body">
       {runs.map((run, index) =>
         run.kind === 'quote' ? (
-          <InlineQuote key={`quote-${index}`} text={quoteById.get(run.id) ?? '（引用的那一段）'} />
+          <InlineQuote key={`quote-${index}`} text={quoteById.get(run.id) ?? quoteTextFor(run.id) ?? '（引用的那一段）'} />
         ) : run.text.includes('```') ? (
           // 围栏代码块还得走原来那条渲染管线（chip 在里面照旧解析）。
           <UserMessageText className="wrap-anywhere" key={`fence-${index}`} text={run.text} />

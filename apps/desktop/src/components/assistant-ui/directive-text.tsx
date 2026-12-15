@@ -5,7 +5,9 @@ import type { TextMessagePartComponent, TextMessagePartProps } from '@assistant-
 import type { FC } from 'react'
 import { Fragment, useEffect, useMemo, useState } from 'react'
 
-import { ZoomableImage } from '@/components/chat/zoomable-image'
+import { ImageLightbox, ZoomableImage } from '@/components/chat/zoomable-image'
+import { useImageDownload } from '@/hooks/use-image-download'
+import { useI18n } from '@/i18n'
 import { extractEmbeddedImages } from '@/lib/embedded-images'
 import { gatewayMediaDataUrl, isRemoteGateway } from '@/lib/media'
 
@@ -413,56 +415,63 @@ export const DirectiveText: TextMessagePartComponent = ({ text }: TextMessagePar
   <DirectiveContent text={text ?? ''} />
 )
 
-/** Image refs render as a thumbnail rather than a chip — matches how persisted
- * messages render after the backend embeds the data URL, so the UX is stable
- * across initial send and refresh. */
+/** Image refs render as a compact clickable pill/chip (matching composer chips);
+ * clicking opens the lightbox preview instead of dumping a large inline image. */
 const DirectiveImage: FC<{ id: string; label: string }> = ({ id, label }) => {
+  const { t } = useI18n()
   const isUrl = /^(?:https?|data):/i.test(id)
   const [src, setSrc] = useState<string | null>(isUrl ? id : null)
-  const [failed, setFailed] = useState(false)
+  const [lightboxOpen, setLightboxOpen] = useState(false)
+  const { download, saving } = useImageDownload(src ?? undefined)
 
   useEffect(() => {
-    if (isUrl || !id) {
+    if (!lightboxOpen || src || isUrl || !id) {
       return
     }
 
     let alive = true
-
-    // Remote gateway: the image lives on the gateway's disk, not ours — fetch
-    // it over the authenticated API. Local: read it straight off this disk.
     const load =
       window.plobiDesktop && isRemoteGateway() ? gatewayMediaDataUrl(id) : window.plobiDesktop?.readFileDataUrl(id)
 
     void Promise.resolve(load)
       .then(url => alive && url && setSrc(url))
-      .catch(() => alive && setFailed(true))
+      .catch(() => undefined)
 
     return () => {
       alive = false
     }
-  }, [id, isUrl])
-
-  if (failed) {
-    return <DirectiveChip id={id} label={label} type="image" />
-  }
-
-  if (!src) {
-    return (
-      <span
-        aria-hidden
-        className="inline-block size-12 shrink-0 animate-pulse rounded-md bg-[color-mix(in_srgb,currentColor_8%,transparent)]"
-      />
-    )
-  }
+  }, [id, isUrl, lightboxOpen, src])
 
   return (
-    <ZoomableImage
-      alt={label}
-      className="max-h-32 max-w-48 rounded-md border border-border/40 object-contain"
-      draggable={false}
-      slot="aui_directive-image"
-      src={src}
-    />
+    <>
+      <button
+        className={`${DIRECTIVE_CHIP_CLASS} cursor-pointer transition-colors hover:bg-[color-mix(in_srgb,currentColor_14%,transparent)] hover:text-foreground`}
+        data-directive-id={id}
+        data-directive-type="image"
+        data-slot="aui_directive-image"
+        onClick={event => {
+          event.preventDefault()
+          event.stopPropagation()
+          setLightboxOpen(true)
+        }}
+        title={label || id}
+        type="button"
+      >
+        <DirectiveIcon type="image" />
+        <span className="truncate">{label}</span>
+      </button>
+      {src ? (
+        <ImageLightbox
+          alt={label}
+          copy={t.desktop}
+          onClick={download}
+          onOpenChange={setLightboxOpen}
+          open={lightboxOpen}
+          saving={saving}
+          src={src}
+        />
+      ) : null}
+    </>
   )
 }
 

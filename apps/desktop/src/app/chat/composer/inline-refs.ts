@@ -155,35 +155,62 @@ function buildRefFragment(
   return fragment
 }
 
-export function insertInlineRefsIntoEditor(editor: HTMLDivElement, refs: readonly InlineRefInput[]) {
+export function insertInlineRefsIntoEditor(
+  editor: HTMLDivElement,
+  refs: readonly InlineRefInput[],
+  savedRange?: Range | null
+) {
   const parsed = refs.map(parseInlineRef).filter((ref): ref is NonNullable<typeof ref> => ref !== null)
 
   if (!parsed.length) {
     return null
   }
 
-  editor.focus({ preventScroll: true })
-
+  // IMPORTANT: Check live selection / savedRange BEFORE calling editor.focus().
+  // Calling editor.focus() while unfocused makes Chromium reset the caret to
+  // offset 0, which previously caused every quote/attachment chip to prepend
+  // to the very beginning of the message instead of inserting in order!
   const selection = window.getSelection()
-
-  const range =
+  const liveRange =
     selection?.rangeCount && editor.contains(selection.getRangeAt(0).commonAncestorContainer)
       ? selection.getRangeAt(0)
       : null
 
-  if (range && selection) {
-    const beforeText = plainTextInRange(editor, range, 'before')
-    const afterText = plainTextInRange(editor, range, 'after')
+  const targetRange =
+    liveRange ??
+    (savedRange && savedRange.commonAncestorContainer.isConnected && editor.contains(savedRange.commonAncestorContainer)
+      ? savedRange.cloneRange()
+      : null)
 
-    range.insertNode(
-      buildRefFragment(parsed, {
-        needsAfterSpace: afterText.length === 0 || !/^\s/.test(afterText),
-        needsBeforeSpace: beforeText.length > 0 && !/\s$/.test(beforeText)
-      })
-    )
-    range.collapse(false)
+  editor.focus({ preventScroll: true })
+
+  if (targetRange && selection) {
+    if (!targetRange.collapsed) {
+      targetRange.deleteContents()
+    }
+
+    const beforeText = plainTextInRange(editor, targetRange, 'before')
+    const afterText = plainTextInRange(editor, targetRange, 'after')
+    const fragment = buildRefFragment(parsed, {
+      needsAfterSpace: afterText.length === 0 || !/^\s/.test(afterText),
+      needsBeforeSpace: beforeText.length > 0 && !/\s$/.test(beforeText)
+    })
+    const tail = fragment.lastChild
+
+    targetRange.insertNode(fragment)
+
+    const caret = document.createRange()
+
+    if (tail && tail.isConnected) {
+      caret.setStartAfter(tail)
+    } else {
+      caret.selectNodeContents(editor)
+      caret.collapse(false)
+    }
+
+    caret.collapse(true)
     selection.removeAllRanges()
-    selection.addRange(range)
+    selection.addRange(caret)
   } else {
     const current = composerPlainText(editor)
 

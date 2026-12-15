@@ -85,6 +85,9 @@ export function useComposerDraft({
 
   const editorRef = useRef<HTMLDivElement | null>(null)
   const draftRef = useRef('')
+  const lastCaretRangeRef = useRef<Range | null>(null)
+  const undoStackRef = useRef<string[]>([''])
+  const redoStackRef = useRef<string[]>([])
   const pendingDraftPersistRef = useRef<{ scope: string | null; text: string } | null>(null)
   const draftPersistTimerRef = useRef<number | undefined>(undefined)
   const activeQueueSessionKeyRef = useRef(activeQueueSessionKey)
@@ -112,14 +115,67 @@ export function useComposerDraft({
     setFocusRequestId(id => id + 1)
   }, [])
 
+  const MAX_UNDO_HISTORY = 100
+
+  const recordUndoSnapshot = useCallback((text: string) => {
+    const stack = undoStackRef.current
+
+    if (stack[stack.length - 1] === text) {
+      return
+    }
+
+    stack.push(text)
+
+    if (stack.length > MAX_UNDO_HISTORY) {
+      stack.splice(0, stack.length - MAX_UNDO_HISTORY)
+    }
+
+    redoStackRef.current = []
+  }, [])
+
+  const resetUndoHistory = useCallback((initialText: string) => {
+    undoStackRef.current = [initialText]
+    redoStackRef.current = []
+  }, [])
+
+  // Track the last selection inside the editor so inserting a quote/attachment
+  // from outside (clicking a message's Quote button or right-pane toolbar)
+  // lands at the user's actual caret position instead of prepending to index 0.
+  useEffect(() => {
+    const handleSelectionChange = () => {
+      const editor = editorRef.current
+      const sel = window.getSelection()
+
+      if (!editor || !sel || sel.rangeCount === 0) {
+        return
+      }
+
+      const range = sel.getRangeAt(0)
+
+      if (editor.contains(range.commonAncestorContainer)) {
+        lastCaretRangeRef.current = range.cloneRange()
+      }
+    }
+
+    document.addEventListener('selectionchange', handleSelectionChange)
+
+    return () => {
+      document.removeEventListener('selectionchange', handleSelectionChange)
+    }
+  }, [])
+
   // The single write path for programmatic draft mutations: mirror → AUI state →
   // repaint the editor (caret to end). Repaints even while focused — inserts /
   // restores run mid-focus, and the runtime sync only repaints an unfocused
   // editor — so the visible text never lags the store.
   const paintDraft = useCallback(
-    (next: string, focus = true) => {
+    (next: string, focus = true, recordHistory = true) => {
       draftRef.current = next
       setComposerText(next)
+
+      if (recordHistory) {
+        recordUndoSnapshot(next)
+      }
 
       const editor = editorRef.current
 
@@ -132,8 +188,42 @@ export function useComposerDraft({
         requestMainFocus()
       }
     },
-    [requestMainFocus, setComposerText]
+    [recordUndoSnapshot, requestMainFocus, setComposerText]
   )
+
+  const undoDraft = useCallback(() => {
+    const editor = editorRef.current
+    const current = editor ? composerPlainText(editor) : draftRef.current
+    const stack = undoStackRef.current
+
+    if (stack[stack.length - 1] !== current) {
+      stack.push(current)
+    }
+
+    if (stack.length <= 1) {
+      return false
+    }
+
+    const popped = stack.pop()!
+    redoStackRef.current.push(popped)
+    const previous = stack[stack.length - 1] ?? ''
+    paintDraft(previous, true, false)
+
+    return true
+  }, [paintDraft])
+
+  const redoDraft = useCallback(() => {
+    const next = redoStackRef.current.pop()
+
+    if (next === undefined) {
+      return false
+    }
+
+    undoStackRef.current.push(next)
+    paintDraft(next, true, false)
+
+    return true
+  }, [paintDraft])
 
   const appendExternalText = useCallback(
     (text: string, mode: ComposerInsertMode) => {
@@ -185,17 +275,20 @@ export function useComposerDraft({
 
   const loadIntoComposer = (text: string, attachments: ComposerAttachment[]) => {
     $composerAttachments.set(cloneAttachments(attachments))
-    paintDraft(text, false)
+    resetUndoHistory(text)
+    paintDraft(text, false, false)
   }
 
   const clearDraft = useCallback(() => {
     setComposerText('')
     draftRef.current = ''
+    lastCaretRangeRef.current = null
+    resetUndoHistory('')
 
     if (editorRef.current) {
       editorRef.current.replaceChildren()
     }
-  }, [setComposerText])
+  }, [resetUndoHistory, setComposerText])
 
   // Read the editor's current plain text into draftRef + composer state. This
   // closes the "queued rAF flush hasn't run yet" window so scope-swap/pagehide
@@ -284,7 +377,9 @@ export function useComposerDraft({
       return false
     }
 
-    const nextDraft = insertInlineRefsIntoEditor(editor, refs)
+    recordUndoSnapshot(composerPlainText(editor))
+
+    const nextDraft = insertInlineRefsIntoEditor(editor, refs, lastCaretRangeRef.current)
 
     if (nextDraft === null) {
       return false
@@ -292,6 +387,7 @@ export function useComposerDraft({
 
     draftRef.current = nextDraft
     setComposerText(nextDraft)
+    recordUndoSnapshot(nextDraft)
     requestMainFocus()
 
     return true
@@ -373,9 +469,12 @@ export function useComposerDraft({
     isHelpHint,
     isSteerableText,
     loadIntoComposer,
+    recordUndoSnapshot,
+    redoDraft,
     requestMainFocus,
     sessionIdRef,
     setComposerText,
-    stashAt
+    stashAt,
+    undoDraft
   }
 }

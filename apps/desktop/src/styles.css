@@ -2292,7 +2292,14 @@ code {
   /* 高度由里面那一格撑开：格子尺寸的唯一真源是 slot-registry 的 RAIL_STATUS_ITEM_FRAME
      （= SLOT_SIZE_TOKENS.sm / SLOT_RADIUS_TOKENS.sm），这里不再写死 26px。 */
   height: auto;
+  padding: 0;
+  overflow: visible;
   z-index: auto;
+}
+
+/* 收起态（40px 图标条）里底栏只剩一枚 28×28 的「⋯」，居中对齐上方图标且不裁剪。 */
+[data-slot='sidebar-strip'] [data-slot='statusbar'][data-dock][data-inline] {
+  justify-content: center;
 }
 
 /* 12-03：底栏一格＝宿主统一尺寸（28×28 / 圆角 6px，此前是 24×22 / 4px，与收起条那一枚

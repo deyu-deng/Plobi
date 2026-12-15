@@ -3,44 +3,91 @@ import { atom } from 'nanostores'
 /**
  * 被引的那些条（裁定 196 ④「引用条」；11-19 起引用可以有多条、且长成正文里的 chip）。
  *
- * **这张表不是「待发清单」**——待发清单是**正文里那几枚 chip**（线上形态
- * `@quote:<消息 id>`，见 `app/chat/composer/composer-chips.ts`）。这张表只管一件事：
- * **这枚 chip 该显示什么**（被引的那段原文）。
- *
- * 为什么需要这张表：正文里的 chip 是**按线上形态重建**的（重绘一次就重建一遍），
- * 而线上形态里只有一个 id ⇒ 标签得从这张表取回来。否则用户引了一段话、正文重绘
- * 一次，那枚 chip 就只剩下一个光秃秃的消息 id。
- *
- * 换会话**不清这张表**：清它只会让草稿里那枚 chip 的标签退化（草稿是按会话存的，
- * 引用 chip 本来就跟着草稿走，不会串场）。这张表只是标签缓存。
+ * 持久化到 `sessionStorage`（上限 120 条），避免刷新/重绘后引用正文退化成 id 或占位符。
  */
 export type QuoteTarget = { id: string; text: string }
 
-export const $quoteTargets = atom<QuoteTarget[]>([])
+export const CLIP_QUOTE_PREFIX = 'clip:'
+
+const STORAGE_KEY = 'plobi:quote-targets'
+const MAX_QUOTE_TARGETS = 120
+
+export function isClipQuoteId(id: string): boolean {
+  return id.startsWith(CLIP_QUOTE_PREFIX)
+}
+
+function loadInitialQuoteTargets(): QuoteTarget[] {
+  if (typeof window === 'undefined') {
+    return []
+  }
+
+  try {
+    const raw = window.sessionStorage.getItem(STORAGE_KEY)
+
+    if (!raw) {
+      return []
+    }
+
+    const parsed = JSON.parse(raw)
+
+    if (!Array.isArray(parsed)) {
+      return []
+    }
+
+    return parsed.filter(
+      (item): item is QuoteTarget =>
+        Boolean(item) && typeof item.id === 'string' && typeof item.text === 'string' && Boolean(item.id)
+    )
+  } catch {
+    return []
+  }
+}
+
+function persistQuoteTargets(targets: readonly QuoteTarget[]): void {
+  if (typeof window === 'undefined') {
+    return
+  }
+
+  try {
+    window.sessionStorage.setItem(STORAGE_KEY, JSON.stringify(targets.slice(-MAX_QUOTE_TARGETS)))
+  } catch {
+    // sessionStorage quota / privacy mode — keep working in memory.
+  }
+}
+
+export const $quoteTargets = atom<QuoteTarget[]>(loadInitialQuoteTargets())
 
 /** 记下一条被引的原文（同一条 id 覆盖）。 */
 export function setQuoteTarget(target: QuoteTarget): void {
   const current = $quoteTargets.get()
   const index = current.findIndex(quote => quote.id === target.id)
 
-  const next =
+  const next = (
     index >= 0 ? current.map((quote, i) => (i === index ? target : quote)) : [...current, target]
+  ).slice(-MAX_QUOTE_TARGETS)
 
   $quoteTargets.set(next)
+  persistQuoteTargets(next)
 }
 
-/** 忘掉那几条（发出去之后清：标签缓存不该一直长着）。 */
+/** 忘掉那几条（发出去之后清聊天消息缓存；`clip:` 片段引用保留供已发消息就地渲染）。 */
 export function removeQuoteTargets(ids: readonly string[]): void {
   if (!ids.length) {
     return
   }
 
-  const drop = new Set(ids)
+  const drop = new Set(ids.filter(id => !isClipQuoteId(id)))
+
+  if (drop.size === 0) {
+    return
+  }
+
   const current = $quoteTargets.get()
   const next = current.filter(quote => !drop.has(quote.id))
 
   if (next.length !== current.length) {
     $quoteTargets.set(next)
+    persistQuoteTargets(next)
   }
 }
 

@@ -23,6 +23,7 @@ import { $autoSpeakReplies } from '@/store/voice-prefs'
 import { useTheme } from '@/themes'
 
 import { useChatContext } from '../context'
+import { extractDroppedFiles, partitionDroppedFiles } from '../hooks/use-composer-actions'
 
 import { useChipPreview } from './composer-chip-preview'
 import { COMPOSER_FADE_BACKGROUND, type QueueEditState, slashArgStage } from './composer-utils'
@@ -48,6 +49,7 @@ import { useComposerUrlDialog } from './hooks/use-composer-url-dialog'
 import { useComposerVoice } from './hooks/use-composer-voice'
 import { useSlashCompletions } from './hooks/use-slash-completions'
 import { useSessionStatusPresence } from './hooks/use-status-presence'
+import { droppedFileInlineRefs } from './inline-refs'
 import { PermissionPill } from './permission-pill'
 import { agentScopeKey } from './queue-key'
 import { QueuePanel } from './queue-panel'
@@ -172,10 +174,13 @@ export function ChatBar() {
     isHelpHint,
     isSteerableText,
     loadIntoComposer,
+    recordUndoSnapshot,
+    redoDraft,
     requestMainFocus,
     sessionIdRef,
     setComposerText,
-    stashAt
+    stashAt,
+    undoDraft
   } = useComposerDraft({ activeQueueSessionKey, focusKey, inputDisabled, queueEditRef, sessionId })
 
   // "Add URL" dialog — open/value state, autofocus, and submit (host onAddUrl or
@@ -320,6 +325,7 @@ export function ChatBar() {
     if (nextDraft !== draftRef.current) {
       draftRef.current = nextDraft
       setComposerText(nextDraft)
+      recordUndoSnapshot(nextDraft)
     }
 
     window.setTimeout(refreshTrigger, 0)
@@ -393,6 +399,34 @@ export function ChatBar() {
       return
     }
 
+    // Non-image files copied from Finder / Explorer (Cmd+C -> Cmd+V): route
+    // through the same attachment pipeline as drag-and-drop so files land at
+    // the caret instead of being pasted as plain filenames or ignored.
+    const pastedFiles = extractDroppedFiles(event.clipboardData)
+
+    if (pastedFiles.length > 0) {
+      event.preventDefault()
+
+      const attach = onAttachDroppedItems
+      const { inAppRefs, osDrops } = partitionDroppedFiles(pastedFiles)
+      const refs = droppedFileInlineRefs(attach ? inAppRefs : pastedFiles, cwd)
+
+      if (refs.length && insertInlineRefs(refs)) {
+        triggerHaptic('selection')
+      }
+
+      if (attach && osDrops.length) {
+        void Promise.resolve(attach(osDrops)).then(attached => {
+          if (attached) {
+            triggerHaptic('selection')
+            requestMainFocus()
+          }
+        })
+      }
+
+      return
+    }
+
     // Trim surrounding whitespace so a copy that dragged along leading/trailing
     // blank lines (common when selecting from terminals, code blocks, web pages)
     // doesn't dump multiline padding into the composer. Internal newlines are
@@ -433,6 +467,30 @@ export function ChatBar() {
     // this guard, pressing Enter to finalise a Korean/Japanese/Chinese IME
     // preedit fires submitDraft() and splits the message mid-word.
     if (composingRef.current || event.nativeEvent.isComposing) {
+      return
+    }
+
+    // Programmatic DOM mutations (inline chips, paste, chip deletion) bypass
+    // Chromium's native contentEditable undo stack. Handle Cmd/Ctrl+Z and
+    // Cmd/Ctrl+Shift+Z (plus Ctrl+Y) via our draft snapshot history.
+    const modKey = event.metaKey || event.ctrlKey
+    const lowerKey = event.key.toLowerCase()
+
+    if (modKey && !event.altKey && lowerKey === 'z' && !event.shiftKey) {
+      event.preventDefault()
+      undoDraft()
+
+      return
+    }
+
+    if (
+      modKey &&
+      !event.altKey &&
+      ((lowerKey === 'z' && event.shiftKey) || (lowerKey === 'y' && event.ctrlKey && !event.metaKey))
+    ) {
+      event.preventDefault()
+      redoDraft()
+
       return
     }
 

@@ -43,6 +43,8 @@ interface SubmitDetail {
 }
 
 let activeTarget: ComposerTarget = 'main'
+let insertRefsSubscriberCount = 0
+const pendingInsertRefs: InsertRefsDetail[] = []
 
 const resolve = (target: ComposerTarget | 'active') => (target === 'active' ? activeTarget : target)
 
@@ -99,18 +101,46 @@ export const onComposerInsertRequest = (handler: (detail: InsertDetail) => void)
   subscribe<InsertDetail>(INSERT_EVENT, handler)
 
 /** Insert typed ref chips (carrying a display label) into a composer — the
- * structured cousin of {@link requestComposerInsert}, used for session links. */
+ * structured cousin of {@link requestComposerInsert}, used for quotes & session links.
+ * Queues if no composer is currently mounted so quotes are never silently dropped. */
 export const requestComposerInsertRefs = (
   refs: InlineRefInput[],
   { target = 'active' }: { target?: ComposerTarget | 'active' } = {}
 ) => {
-  if (refs.length) {
-    dispatch<InsertRefsDetail>(INSERT_REFS_EVENT, { refs, target: resolve(target) })
+  if (!refs.length) {
+    return
   }
+
+  const detail: InsertRefsDetail = { refs, target: resolve(target) }
+
+  if (insertRefsSubscriberCount === 0) {
+    pendingInsertRefs.push(detail)
+
+    return
+  }
+
+  dispatch<InsertRefsDetail>(INSERT_REFS_EVENT, detail)
 }
 
-export const onComposerInsertRefsRequest = (handler: (detail: InsertRefsDetail) => void) =>
-  subscribe<InsertRefsDetail>(INSERT_REFS_EVENT, handler)
+export const onComposerInsertRefsRequest = (handler: (detail: InsertRefsDetail) => void) => {
+  insertRefsSubscriberCount += 1
+  const off = subscribe<InsertRefsDetail>(INSERT_REFS_EVENT, handler)
+
+  if (pendingInsertRefs.length > 0) {
+    const queued = pendingInsertRefs.splice(0, pendingInsertRefs.length)
+
+    window.setTimeout(() => {
+      for (const item of queued) {
+        handler(item)
+      }
+    }, 0)
+  }
+
+  return () => {
+    insertRefsSubscriberCount = Math.max(0, insertRefsSubscriberCount - 1)
+    off()
+  }
+}
 
 /** Submit a prompt through a composer as if the user typed + sent it. Lets
  * external panels (e.g. the review pane's "let the agent ship it" button) hand

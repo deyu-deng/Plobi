@@ -1,5 +1,5 @@
 import { attachmentChipValue, attachmentForChipValue, type ComposerAttachment } from '@/store/composer'
-import { quoteTextFor, setQuoteTarget } from '@/store/quote'
+import { CLIP_QUOTE_PREFIX, isClipQuoteId, quoteTextFor, setQuoteTarget } from '@/store/quote'
 
 import { requestComposerInsertRefs } from './focus'
 import { quoteRefValue, REF_RE, unquoteRef } from './rich-editor'
@@ -39,10 +39,10 @@ export function chipsInText(text: string): ComposerChip[] {
   return chips
 }
 
-/** 正文里那些引用的 id（发送时的 `reply_to`，按正文顺序）。 */
+/** 正文里那些聊天消息引用的 id（发送时的 `reply_to`，按正文顺序；排除全局片段 `clip:` 引用）。 */
 export function quoteIdsInText(text: string): string[] {
   return chipsInText(text)
-    .filter(chip => chip.kind === QUOTE_CHIP_KIND)
+    .filter(chip => chip.kind === QUOTE_CHIP_KIND && !isClipQuoteId(chip.value))
     .map(chip => chip.value)
 }
 
@@ -115,14 +115,38 @@ export function stripAttachmentChips(text: string): string {
  * 剥掉引用 chip 与附件 chip 之后如果**一个字都不剩**（用户只引用、没打字），退回
  * 被引的那段原文——发一条空消息给 agent 没有任何意义。
  */
+/** 将全局片段引用（`clip:`）按原位展开为引用文本，确保发给模型时顺序与内容不丢。 */
+function expandClipQuotesInPlace(text: string): string {
+  if (!text.includes('@quote:')) {
+    return text
+  }
+
+  return text.replace(REF_RE, (full, kind: string, rawVal: string) => {
+    if (kind !== QUOTE_CHIP_KIND) {
+      return full
+    }
+
+    const id = unquoteRef(rawVal || '')
+
+    if (!isClipQuoteId(id)) {
+      return full
+    }
+
+    const snippet = quoteTextFor(id)?.trim()
+
+    return snippet ? `> ${snippet.replace(/\n/g, '\n> ')}` : ''
+  })
+}
+
 export function messageBodyFromText(text: string): string {
-  const body = stripAttachmentChips(stripQuoteChips(text))
+  const expanded = expandClipQuotesInPlace(text)
+  const body = stripAttachmentChips(stripQuoteChips(expanded))
 
   if (body.trim()) {
     return body
   }
 
-  const first = quoteIdsInText(text)[0]
+  const first = chipsInText(text).find(chip => chip.kind === QUOTE_CHIP_KIND)?.value
 
   return first ? (quoteTextFor(first) ?? '').trim() : body
 }
@@ -234,4 +258,17 @@ export function quoteIntoComposer(id: string, text: string): void {
   requestComposerInsertRefs([{ kind: QUOTE_CHIP_KIND, value: id, label: quoteChipLabel(text) }], {
     target: 'main'
   })
+}
+
+/** 引用右侧任意页签/外部划词片段 ⇒ 以统一引用胶囊插入输入框当前光标处。 */
+export function quoteSnippetIntoComposer(text: string): void {
+  const trimmed = text.trim()
+
+  if (!trimmed) {
+    return
+  }
+
+  const id = `${CLIP_QUOTE_PREFIX}${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`
+
+  quoteIntoComposer(id, trimmed)
 }

@@ -1,4 +1,4 @@
-﻿import { ActionBarPrimitive, BranchPickerPrimitive, MessagePrimitive, useAuiState } from '@assistant-ui/react'
+import { ActionBarPrimitive, BranchPickerPrimitive, MessagePrimitive, useAuiState } from '@assistant-ui/react'
 import { useStore } from '@nanostores/react'
 import { type CSSProperties, type FC, type ReactNode, useCallback, useRef, useState } from 'react'
 
@@ -9,6 +9,7 @@ import { QuoteButton } from '@/components/assistant-ui/thread/quote-button'
 import { type RestoreMessageTarget } from '@/components/assistant-ui/thread/types'
 import { UserMessageText } from '@/components/assistant-ui/thread/user-message-text'
 import { UserRichBody } from '@/components/assistant-ui/thread/user-rich-body'
+import { TooltipIconButton } from '@/components/assistant-ui/tooltip-icon-button'
 import { Codicon } from '@/components/ui/codicon'
 import { CopyButton } from '@/components/ui/copy-button'
 import { useResizeObserver } from '@/hooks/use-resize-observer'
@@ -416,7 +417,7 @@ export const UserMessage: FC<{
               </>
             )}
           </div>
-          <div className={MESSAGE_ACTION_ROW} data-slot="aui_message-actions">
+          <div className={MESSAGE_ACTION_ROW} data-slot="aui_msg-actions">
             <CopyButton appearance="icon" label={copy.copy} text={split.body} />
             <QuoteButton id={messageId} text={quoted?.text ?? split.body} />
           </div>
@@ -478,11 +479,9 @@ export const UserMessage: FC<{
     <MessagePrimitive.Root asChild>
       <StickyHumanMessageContainer
         attachments={
-          // Attachments live BELOW the sticky bubble in normal flow, so they
-          // scroll away behind the pinned bubble instead of riding along with
-          // it. Image refs render as thumbnails, file refs as chips; no border.
-          attachmentRefs.length > 0 ? (
-            <div className="flex flex-wrap gap-1 -mt-3 mb-2">
+          // 当已有 richBody 时，附件 chip 已按用户原位混排在正文内，不再在气泡下方重复渲染。
+          !richBody && attachmentRefs.length > 0 ? (
+            <div className="flex flex-wrap justify-end gap-1 -mt-3 mb-2">
               <DirectiveContent text={attachmentRefs.join(' ')} />
             </div>
           ) : null
@@ -571,16 +570,11 @@ export const UserMessage: FC<{
                   原来那两颗停止/回到此处是绝对定位压在气泡右下角的，正是要拆掉的"重合"。 */}
               <div
                 className={MESSAGE_ACTION_ROW}
-                data-slot="aui_message-actions"
+                data-slot="aui_msg-actions"
               >
-                {/* 折叠后的读入口。主窗（有 `onEdit`）点气泡是进编辑态，不是展开，
-                    所以没有这颗箭头就相当于「裁了再也展不开」——正是本轮报的 bug。
-                    只在真的越线（`bodyClamped`）时出现，箭头方向跟展开状态走。 */}
                 {bodyClamped ? (
-                  <button
+                  <TooltipIconButton
                     aria-expanded={expanded}
-                    aria-label={expanded ? t.common.collapse : copy.expandMessage}
-                    className={cn('size-6', USER_ACTION_ICON_BUTTON_CLASS)}
                     data-slot="aui_user-clamp-toggle"
                     onClick={event => {
                       event.preventDefault()
@@ -592,34 +586,28 @@ export const UserMessage: FC<{
                       event.preventDefault()
                       event.stopPropagation()
                     }}
-                    title={expanded ? t.common.collapse : copy.expandMessage}
-                    type="button"
+                    tooltip={expanded ? t.common.collapse : copy.expandMessage}
                   >
                     <Codicon
                       name={expanded ? 'chevron-up' : 'chevron-down'}
                       size={USER_ACTION_ICON_SIZE}
                     />
-                  </button>
+                  </TooltipIconButton>
                 ) : null}
                 {showStop ? (
-                  <button
-                    aria-label={copy.stop}
-                    className={cn('size-6', USER_ACTION_ICON_BUTTON_CLASS)}
+                  <TooltipIconButton
                     onClick={event => {
                       event.preventDefault()
                       event.stopPropagation()
                       void onCancel?.()
                     }}
-                    title={copy.stop}
-                    type="button"
+                    tooltip={copy.stop}
                   >
                     {StopGlyph}
-                  </button>
+                  </TooltipIconButton>
                 ) : null}
                 {showRestore ? (
-                  <button
-                    aria-label={copy.restoreCheckpoint}
-                    className={cn('size-6', USER_ACTION_ICON_BUTTON_CLASS)}
+                  <TooltipIconButton
                     onClick={event => {
                       event.preventDefault()
                       event.stopPropagation()
@@ -633,11 +621,10 @@ export const UserMessage: FC<{
                       event.preventDefault()
                       event.stopPropagation()
                     }}
-                    title={copy.restoreFromHere}
-                    type="button"
+                    tooltip={copy.restoreFromHere}
                   >
                     <Codicon name="discard" size="0.875rem" />
-                  </button>
+                  </TooltipIconButton>
                 ) : null}
                 {hasBody && !readOnly ? (
                   <CopyButton

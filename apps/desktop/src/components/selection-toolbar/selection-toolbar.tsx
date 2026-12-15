@@ -151,6 +151,8 @@ export interface SelectionToolbarProps {
   containerRef: RefObject<HTMLElement | null>
   /** 外部选区来源；给了就不走 window.getSelection()。默认无。 */
   external?: null | ExternalSelection
+  /** 宿主级兜底浮窗：若选区落在自带局部浮窗（如代码/PDF预览）的子容器内则主动让位。 */
+  isFallbackHost?: boolean
   /** 动作执行后通知外部把 external 清掉，免得下次重渲染又弹回来。 */
   onExternalDismiss?: () => void
   testId?: string
@@ -160,6 +162,7 @@ export function SelectionToolbar({
   actions,
   containerRef,
   external = null,
+  isFallbackHost = false,
   onExternalDismiss,
   testId = 'selection-toolbar'
 }: SelectionToolbarProps) {
@@ -219,6 +222,25 @@ export function SelectionToolbar({
     }
   }, [external, hide, reposition])
 
+  // 局部专用浮窗在挂载时自动标记自己的容器，供宿主级全局浮窗识别并避免重复弹出。
+  useEffect(() => {
+    if (isFallbackHost) {
+      return
+    }
+
+    const host = containerRef.current
+
+    if (!host) {
+      return
+    }
+
+    host.dataset.selectionToolbarLocal = 'true'
+
+    return () => {
+      delete host.dataset.selectionToolbarLocal
+    }
+  }, [containerRef, isFallbackHost])
+
   const sync = useCallback(() => {
     // 外部喂来源时不碰 window selection——那是 webview 里的另一棵树。
     if (externalRef.current) {
@@ -242,6 +264,18 @@ export function SelectionToolbar({
       return
     }
 
+    if (isFallbackHost) {
+      const node = range.commonAncestorContainer
+      const el = node.nodeType === Node.ELEMENT_NODE ? (node as HTMLElement) : node.parentElement
+      const localHost = el?.closest('[data-selection-toolbar-local="true"]')
+
+      if (localHost && localHost !== host && host.contains(localHost)) {
+        hide()
+
+        return
+      }
+    }
+
     const selected = textOfRange(range).trim()
 
     if (!selected) {
@@ -252,7 +286,7 @@ export function SelectionToolbar({
 
     rangeRef.current = range
     setText(selected)
-  }, [containerRef, hide])
+  }, [containerRef, hide, isFallbackHost])
 
   useEffect(() => {
     document.addEventListener('mouseup', sync)
