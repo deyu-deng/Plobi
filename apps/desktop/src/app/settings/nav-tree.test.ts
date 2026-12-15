@@ -55,7 +55,7 @@ describe('settings nav tree', () => {
    * ②「自动化是客席，名手和客席都放到协作下面的两个屏里」——自动化章并进协作，
    *   浏览器设置交给浏览器插件声明，浏览器章也随之消失。十五减二＝十三。
    */
-  it('keeps the thirteen chapters in spec order', () => {
+  it('keeps the twelve chapters in spec order (plugins moved to standalone /plugins overlay)', () => {
     expect(SETTINGS_CHAPTER_IDS).toEqual([
       'model',
       'appearance',
@@ -68,22 +68,19 @@ describe('settings nav tree', () => {
       'extensions',
       'connections',
       'data',
-      'plugins',
       'about'
     ])
   })
 
   /**
-   * 用户 12-07：「插件章放到倒数第二个（数据之后、关于之前）」＋「关于和上面各组之间
-   * 要留更大间距单独区分」。两条都断言在表上：位置（首尾夹住）与间距档位（`'large'`）。
+   * 插件已从设置移出到侧栏底栏独立覆盖层；「关于」留在末尾且与上方的「数据」保留更大间距。
    */
-  it('puts plugins second to last and separates about with the large gap', () => {
-    const plugins = SETTINGS_CHAPTER_IDS.indexOf('plugins')
+  it('keeps data before about and separates about with the large gap', () => {
     const data = SETTINGS_CHAPTER_IDS.indexOf('data')
     const about = SETTINGS_CHAPTER_IDS.indexOf('about')
 
-    expect(plugins).toBe(data + 1)
-    expect(plugins).toBe(SETTINGS_CHAPTER_IDS.length - 2)
+    expect(SETTINGS_CHAPTER_IDS).not.toContain('plugins')
+    expect(data).toBe(SETTINGS_CHAPTER_IDS.length - 2)
     expect(about).toBe(SETTINGS_CHAPTER_IDS.length - 1)
     expect(CHAPTERS.find(chapter => chapter.id === 'about')?.gapBefore).toBe('large')
     // 别章不吃这条大缝：只有「关于」那一章有 gapBefore。
@@ -191,22 +188,14 @@ describe('settings nav tree', () => {
   })
 
   /**
-   * 用户 12-08：「已安装 / 市场不是第三层，本来应该是第二层——屏。」
-   * 所以它们是插件章下的两屏，左栏两条并列，而不是章顶上的一条分段。
+   * 插件中心已从设置屏移除，移至侧边栏底栏紧挨「设置」图标的独立覆盖层（`/plugins`）。
    */
-  it('splits the plugins chapter into installed and market panes', () => {
-    const plugins = CHAPTERS.find(chapter => chapter.id === 'plugins')
+  it('excludes plugins chapter from settings nav tree', () => {
+    expect(CHAPTERS.find(chapter => chapter.id === 'plugins')).toBeUndefined()
 
-    expect(plugins?.nodes?.map(node => node.id)).toEqual(['plugins', 'plugin-market'])
+    const nav = buildSettingsNav(makeContext({ activeView: 'config:model' as SettingsView }))
 
-    const group = buildSettingsNav(makeContext({ activeView: 'plugins' as SettingsView })).find(
-      item => item.id === 'plugins'
-    )
-
-    expect(group?.children?.map(child => child.id)).toEqual(['plugins', 'plugin-market'])
-    // 两屏各自带自己的名字：已安装那屏叫「插件」，市场那屏叫「插件市场」。
-    expect(group?.children?.map(child => child.label)).toEqual(['nav.plugins', 'nav.pluginMarket'])
-    expect(group?.label).toBe('nav.chapterPlugins')
+    expect(nav.find(item => item.id === 'plugins')).toBeUndefined()
   })
 
   /**
@@ -215,15 +204,15 @@ describe('settings nav tree', () => {
    * 就是 `config:<段 id>`。所以哪怕后端仍在供这一段，导航树里也找不到它。
    */
   it('keeps plugin-declared sections out of the nav tree', () => {
-    const nav = buildSettingsNav(makeContext({ activeView: 'plugins' as SettingsView }))
+    const nav = buildSettingsNav(makeContext({ activeView: 'config:model' as SettingsView }))
     const childIds = nav.flatMap(group => (group.children ?? []).map(child => child.id))
     const allIds = [...nav.map(group => group.id), ...childIds]
 
     expect(allIds.some(id => id.startsWith('plugin-section:'))).toBe(false)
     expect(allIds).not.toContain('config:plobi-agenda')
-    // 章名单不动：仍是那 13 章、顺序即屏上顺序。
+    // 章名单不动：现在是 12 章（插件已独立迁出）。
     expect(nav.map(group => group.id)).not.toContain('plugin-section:plobi-agenda')
-    expect(SETTINGS_CHAPTER_IDS).toHaveLength(13)
+    expect(SETTINGS_CHAPTER_IDS).toHaveLength(12)
   })
 
 

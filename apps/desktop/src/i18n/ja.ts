@@ -430,6 +430,7 @@ export const ja = defineLocale({
     muteHaptics: '触覚フィードバックをオフ',
     unmuteHaptics: '触覚フィードバックをオン',
     openSettings: '設定を開く',
+    openPlugins: 'プラグインを開く',
     openStarmap: 'メモリグラフを開く'
   },
 
@@ -2957,6 +2958,7 @@ export const ja = defineLocale({
       cron: 'Cron',
       'command-center': 'コマンドセンター',
       settings: '設定',
+      plugins: 'プラグイン',
       starmap: 'メモリグラフ',
     },
     searchPlaceholder: 'セッションを検索…',

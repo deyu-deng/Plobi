@@ -290,6 +290,7 @@ export interface Translations {
     muteHaptics: string
     unmuteHaptics: string
     openSettings: string
+    openPlugins: string
     openStarmap: string
     openKeybinds: string
   }

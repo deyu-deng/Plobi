@@ -423,6 +423,7 @@ export const zh: Translations = {
     muteHaptics: '关闭触感反馈',
     unmuteHaptics: '开启触感反馈',
     openSettings: '打开设置',
+    openPlugins: '打开插件',
     openStarmap: '打开记忆图谱',
     openKeybinds: '键盘快捷键'
   },
@@ -3244,6 +3245,7 @@ export const zh: Translations = {
       cron: '排程',
       'command-center': '命令中心',
       settings: '设置',
+      plugins: '插件',
       starmap: '记忆图谱',
     },
     searchPlaceholder: '搜索会话…',

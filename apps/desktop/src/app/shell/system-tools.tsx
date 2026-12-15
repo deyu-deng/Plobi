@@ -13,7 +13,7 @@ import type { TitlebarTool } from './titlebar-controls'
  * 设置 / 快捷键 / 触感反馈这三枚。卡片模式里它们从顶栏挪到左下图标条
  * （用户 10-30：「也做成图标挪下来」），顶栏与图标条共用这一份，不许各写一套。
  */
-export function useSystemTools(onOpenSettings: () => void): TitlebarTool[] {
+export function useSystemTools(onOpenSettings: () => void, onOpenPlugins?: () => void): TitlebarTool[] {
   const { t } = useI18n()
   const hapticsMuted = useStore($hapticsMuted)
 
@@ -55,7 +55,20 @@ export function useSystemTools(onOpenSettings: () => void): TitlebarTool[] {
           triggerHaptic('open')
           onOpenSettings()
         }
-      }
+      },
+      ...(onOpenPlugins
+        ? [
+            {
+              icon: <Codicon name="extensions" />,
+              id: 'plugins',
+              label: t.titlebar.openPlugins,
+              onSelect: () => {
+                triggerHaptic('open')
+                onOpenPlugins()
+              }
+            }
+          ]
+        : [])
     ]
-  }, [hapticsMuted, onOpenSettings, t])
+  }, [hapticsMuted, onOpenPlugins, onOpenSettings, t])
 }

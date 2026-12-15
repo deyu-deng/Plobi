@@ -15,7 +15,7 @@ import { useRouteEnumParam } from '../hooks/use-route-enum-param'
 import { OverlayIconButton } from '../overlays/overlay-chrome'
 import { OverlayMain, OverlayNav, type OverlayNavGroup, OverlaySplitLayout } from '../overlays/overlay-split-layout'
 import { OverlayView } from '../overlays/overlay-view'
-import { SKILLS_ROUTE } from '../routes'
+import { PLUGINS_ROUTE, SKILLS_ROUTE } from '../routes'
 
 import { AboutSettings } from './about-settings'
 import { AppearanceSettings } from './appearance-settings'
@@ -26,7 +26,6 @@ import { KEYS_VIEWS, KeysSettings, type KeysView } from './keys-settings'
 import { buildSettingsNav, type SettingsNavContext } from './nav-tree'
 import { NetworkSettings } from './network-settings'
 import { NotificationsSettings } from './notifications-settings'
-import { PluginsSettings } from './plugins-settings'
 import { PROVIDER_VIEWS, ProvidersSettings, type ProviderView } from './providers-settings'
 import { SeatSettings } from './seat-settings'
 import { groupValue } from './section-groups'
@@ -50,10 +49,8 @@ const HOST_SETTINGS_VIEWS: readonly SettingsViewId[] = [
   'notifications',
   'sessions',
   'offload',
-  'plugin-market',
   'sources',
   'capabilities',
-  'plugins',
   'about'
 ]
 
@@ -90,11 +87,24 @@ export function SettingsView({ onClose, onConfigSaved, onMainModelChanged }: Set
   // an old bookmark still lands on (and highlights) the selected server.
   useEffect(() => {
     const params = new URLSearchParams(search)
+    const tab = params.get('tab')
 
-    if (params.get('tab') === 'mcp') {
+    if (tab === 'mcp') {
       const server = params.get('server')
       const suffix = server ? `&server=${encodeURIComponent(server)}` : ''
       navigate(`${SKILLS_ROUTE}?tab=mcp${suffix}`, { replace: true })
+
+      return
+    }
+
+    if (tab === 'plugin-market') {
+      navigate(`${PLUGINS_ROUTE}?tab=market`, { replace: true })
+
+      return
+    }
+
+    if (tab === 'plugins' || tab === 'config:plugins' || params.get('section') === 'plugins') {
+      navigate(PLUGINS_ROUTE, { replace: true })
     }
   }, [navigate, search])
 
@@ -296,13 +306,6 @@ export function SettingsView({ onClose, onConfigSaved, onMainModelChanged }: Set
             <DevicesSettings />
           ) : activeView === 'network' ? (
             <NetworkSettings />
-          ) : activeView === 'config:plugins' ? (
-            // 「插件」这一段的内容不是键值表单（那是一张插件清单）⇒ 同一条 `config:` 通道
-            // 里按段 id 分给 `PluginsSettings`，导航与命令面板两条入口都落在同一页。
-            <PluginsSettings mode="installed" onOpenView={setActiveView} />
-          ) : activeView === 'plugin-market' ? (
-            // 「插件」章的第二格：市场页只做一件既有的事——按 identifier 装插件。
-            <PluginsSettings mode="market" onOpenView={setActiveView} />
           ) : activeView.startsWith('config:') ? (
             <ConfigSettings
               activeGroup={groupView}
@@ -328,8 +331,6 @@ export function SettingsView({ onClose, onConfigSaved, onMainModelChanged }: Set
             // 协作 › 客席：一屏一段（派活），见 `seat-settings.tsx`。
             // 委派底盘 12-09 起是隔壁那屏（`config:delegation`，协作 › 子代理）。
             <SeatSettings />
-          ) : activeView === 'plugins' ? (
-            <PluginsSettings mode="installed" onOpenView={setActiveView} />
           ) : activeView === 'capabilities' ? (
             <SkillsView embedded mode={capabilitiesView} onCountsChange={setCapabilityCounts} />
           ) : (

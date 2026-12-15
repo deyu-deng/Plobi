@@ -423,6 +423,7 @@ export const zhHant = defineLocale({
     muteHaptics: '靜音觸感回饋',
     unmuteHaptics: '開啟觸感回饋',
     openSettings: '開啟設定',
+    openPlugins: '開啟外掛',
     openStarmap: '開啟記憶圖譜'
   },
 
@@ -2896,6 +2897,7 @@ export const zhHant = defineLocale({
       cron: '排程',
       'command-center': '命令中心',
       settings: '設定',
+      plugins: '外掛',
       starmap: '記憶圖譜',
     },
     searchPlaceholder: '搜尋工作階段…',

@@ -44,6 +44,7 @@ import {
   COMMAND_CENTER_ROUTE,
   CRON_ROUTE,
   MESSAGING_ROUTE,
+  PLUGINS_ROUTE,
   SETTINGS_ROUTE,
   SKILLS_ROUTE,
   STARMAP_ROUTE
@@ -251,12 +252,12 @@ export const RAIL_STATUS_ITEM_FRAME = {
 } as const
 
 /**
- * 宿主钉死的两件（设置、网关）。
+ * 宿主钉死的三件（设置、插件、网关）。
  *
- * 顺序由宿主定（设置最左）。用户 `slots.removed` 与插件贡献都**动不了**这两格；
+ * 顺序由宿主定（设置最左、插件紧挨其右）。用户 `slots.removed` 与插件贡献都**动不了**这三格；
  * 其余每一格（子代理／日程／定时任务／代理……）都是**官方预置插件**，默认装、可以关。
  */
-export const HOST_PINNED_RAIL_IDS: readonly string[] = ['system:settings', 'gateway-health']
+export const HOST_PINNED_RAIL_IDS: readonly string[] = ['system:settings', 'system:plugins', 'gateway-health']
 
 /** 形状家族给的默认档（比位置更近，优先级高于位置默认）。 */
 const KIND_FRAME_DEFAULTS: Readonly<Record<SlotKind, SlotFrame>> = {
@@ -893,6 +894,22 @@ export const DEFAULT_SLOT_DECLARATION: readonly SlotDeclaration[] = [
       action: 'nav.settings'
     }
   },
+  {
+    id: 'system:plugins',
+    position: 'sidebar',
+    region: 'bottom',
+    kind: 'status-item',
+    order: 10,
+    shape: { icon: true, label: false },
+    props: { pipeline: 'statusbar' },
+    default: {
+      id: 'system:plugins',
+      icon: 'extensions',
+      labelKey: 'sidebar.nav.plugins',
+      providedBy: 'builtin',
+      route: PLUGINS_ROUTE
+    }
+  },
   // 记忆图谱（用户 11-27 22:5x 拍板：「**给一格，放左栏上面那排**」）——
   // 那一排＝**全局的页**，它是其中一页 ⇒ 与知识库／日记／消息平台同族。
   // ⚠️ 它今天**只在命令面板与快捷键里**，没有常驻入口；这一格补上。
@@ -1384,27 +1401,7 @@ export const DEFAULT_SLOT_DECLARATION: readonly SlotDeclaration[] = [
       providedBy: 'builtin'
     }
   },
-  {
-    // 「插件」这一页此前是 `nav-tree.ts` 里一枚静态节点，游离在段声明外：导航有它、
-    // 声明表没它，插件作者照着声明表学不到这一页怎么来的。现在段在这里登记。
-    //
-    // 它**不归 `ConfigSettings`**（这一页是一张插件清单，不是键值表单）⇒ 内容由
-    // `view: 'plugins'` 指到宿主自己那一页（`settings/index.tsx` 特判）。
-    id: 'plugins',
-    position: 'settings',
-    region: 'sections',
-    kind: 'section',
-    order: 90,
-    shape: { icon: true, label: true },
-    props: { view: 'plugins' },
-    default: {
-      id: 'plugins',
-      label: 'Plugins',
-      labelKey: 'section.plugins',
-      keys: [],
-      providedBy: 'builtin'
-    }
-  },
+
 
   // ── 命令中心 · 那四段（**同一种形状**：一枚导航项＋一块内容）──────────────
   // 用户 11-27 12:5x 点的下一块 ⇒ 与设置屏那一段**同一族**（`section`），

@@ -1,6 +1,6 @@
 import { useNavigate } from 'react-router-dom'
 
-import { SETTINGS_ROUTE } from '@/app/routes'
+import { PLUGINS_ROUTE } from '@/app/routes'
 import { Button } from '@/components/ui/button'
 import { Codicon } from '@/components/ui/codicon'
 import { useI18n } from '@/i18n'
@@ -62,7 +62,7 @@ export function FileHandlerFallback({
           </Button>
           {isDisabled ? (
             <Button
-              onClick={() => navigate(`${SETTINGS_ROUTE}?section=plugins`)}
+              onClick={() => navigate(PLUGINS_ROUTE)}
               size="sm"
               title={t.settings.sections.plugins}
               type="button"

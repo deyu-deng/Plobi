@@ -224,9 +224,9 @@ describe('设置导航的图标与命名', () => {
    * 于是信源排到第 5 格；插件章自 v2.4 起分成「已安装 / 市场」两格（两个子 tab），
    * 每个图标位各占一个图标。
    */
-  it('把信源并进连接章当第 5 格，插件章分成已安装与市场两格', () => {
+  it('把信源并进连接章当第 5 格，且插件章已从设置迁出', () => {
     const connections = CHAPTERS.find(chapter => chapter.id === 'connections')!
-    const plugins = CHAPTERS.find(chapter => chapter.id === 'plugins')!
+    const plugins = CHAPTERS.find(chapter => chapter.id === 'plugins')
 
     expect((connections.nodes ?? []).map(node => node.id)).toEqual(['gateway', 'devices', 'network', 'kview:settings', 'sources'])
     expect((connections.nodes ?? []).map(node => nodeIconOf(node, connections))).toEqual([
@@ -238,30 +238,6 @@ describe('设置导航的图标与命名', () => {
     ])
     expect(new Set([chapterIconOf(connections) ?? 'Route', ...(connections.nodes ?? []).map(node => nodeIconOf(node, connections) ?? '')]).size).toBe(6)
 
-    expect((plugins.nodes ?? []).map(node => node.id)).toEqual(['plugins', 'plugin-market'])
-    expect((plugins.nodes ?? []).map(node => nodeIconOf(node, plugins))).toEqual(['Box', 'Download'])
-    expect(chapterIconOf(plugins)).toBe('Package')
-
-    const installed = buildSettingsNav(makeContext('plugins' as SettingsView, {
-      cview: 'skills',
-      gview: 'working',
-      kview: 'tools',
-      pview: 'accounts'
-    })).find(group => group.id === 'plugins')!
-
-    // 两屏 ⇒ 章是父节点，展开层把「已安装」「市场」两条一起列出来（12-08 起不再切分段），
-    // 章自己的标签仍用章名。
-    expect(installed.children?.map(child => child.id)).toEqual(['plugins', 'plugin-market'])
-    expect(installed.label).toBe('nav.chapterPlugins')
-    expect(installed.label).not.toBe('nav.plugins')
-
-    const market = buildSettingsNav(makeContext('plugin-market' as SettingsView, {
-      cview: 'skills',
-      gview: 'working',
-      kview: 'tools',
-      pview: 'accounts'
-    })).find(group => group.id === 'plugins')!
-
-    expect(market.children?.map(child => child.id)).toEqual(['plugins', 'plugin-market'])
+    expect(plugins).toBeUndefined()
   })
 })

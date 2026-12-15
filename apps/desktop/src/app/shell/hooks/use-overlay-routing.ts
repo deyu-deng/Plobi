@@ -9,6 +9,7 @@ import {
   CONSOLE_ROUTE,
   HOME_ROUTE,
   isOverlayView,
+  PLUGINS_ROUTE,
   STARMAP_ROUTE
 } from '@/app/routes'
 
@@ -20,6 +21,7 @@ export function useOverlayRouting() {
 
   const currentView = appViewForPath(location.pathname)
   const agendaOpen = currentView === 'agenda'
+  const pluginsOpen = currentView === 'plugins'
   const settingsOpen = currentView === 'settings'
   const commandCenterOpen = currentView === 'command-center'
   const agentsOpen = currentView === 'agents'
@@ -28,7 +30,7 @@ export function useOverlayRouting() {
   const chatOpen = currentView === 'chat'
   const overlayOpen = isOverlayView(currentView)
 
-  // Overlay routes (settings/command-center/agents) stash the underlying path
+  // Overlay routes (settings/plugins/command-center/agents) stash the underlying path
   // so closing them returns there instead of bouncing to the console landing.
   const returnPathRef = useRef(HOME_ROUTE)
 
@@ -62,6 +64,7 @@ export function useOverlayRouting() {
   }, [closeOverlayToPreviousRoute, commandCenterOpen, navigate])
 
   const openAgents = useCallback(() => navigate(AGENTS_ROUTE), [navigate])
+  const openPlugins = useCallback(() => navigate(PLUGINS_ROUTE), [navigate])
   const openStarmap = useCallback(() => navigate(STARMAP_ROUTE), [navigate])
   const openConsole = useCallback(() => navigate(CONSOLE_ROUTE), [navigate])
 
@@ -77,7 +80,9 @@ export function useOverlayRouting() {
     openAgents,
     openCommandCenterSection,
     openConsole,
+    openPlugins,
     openStarmap,
+    pluginsOpen,
     settingsOpen,
     starmapOpen,
     toggleCommandCenter

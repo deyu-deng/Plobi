@@ -45,14 +45,13 @@ describe('settings routing table', () => {
   })
 
   /**
-   * 十三章：章数、章名、顺序全部钉在规格 §1 上。
-   * 12-08 用户裁定删掉两章——「浏览器」的设置交给浏览器插件声明，
-   * 「自动化」本身就是客席、并进协作章。剩下的章数与顺序即屏上顺序。
+   * 十二章：章数、章名、顺序全部钉在规格上。
+   * 12-08 删掉浏览器与自动化两章；12-15 插件迁出为独立侧栏覆盖层 `/plugins`。
    */
-  it('keeps the thirteen chapters in spec order', () => {
+  it('keeps the twelve chapters in spec order', () => {
     const chapterKeys = [...navTree.matchAll(/labelKey: '(nav\.chapter[A-Za-z]+)'/g)].map((m) => m[1])
 
-    expect(chapterKeys).toHaveLength(13)
+    expect(chapterKeys).toHaveLength(12)
 
     const names = chapterKeys.map((key) => (zh.settings.nav as unknown as Record<string, string>)[key.slice('nav.'.length)])
 
@@ -68,7 +67,6 @@ describe('settings routing table', () => {
       '能力',
       '连接',
       '数据',
-      '插件',
       '关于'
     ])
   })
@@ -130,21 +128,13 @@ describe('settings routing table', () => {
    * 12-08 起章级分段条整个下线：章里不再写 `tabs`，`已安装 / 市场`、`网关 / 设备 /
    * 网络 / 服务端变量 / 信源` 都是左栏并列的**屏**，所以这里只钉节点、不钉分段。
    */
-  it('keeps 信源 as the last connection pane and splits 插件 into installed and market panes', () => {
-    const pluginsChapter = navTree.slice(
-      navTree.indexOf("labelKey: 'nav.chapterPlugins'"),
-      navTree.indexOf("labelKey: 'nav.chapterAbout'")
-    )
+  it('keeps 信源 as the last connection pane and removes 插件 chapter from settings', () => {
+    expect(navTree).not.toContain("labelKey: 'nav.chapterPlugins'")
 
     const connectionsChapter = navTree.slice(
       navTree.indexOf("labelKey: 'nav.chapterConnections'"),
       navTree.indexOf("labelKey: 'nav.chapterData'")
     )
-
-    expect(pluginsChapter).toContain("id: 'plugins'")
-    expect(pluginsChapter).not.toContain('sources')
-    expect(pluginsChapter).toContain("labelKey: 'nav.pluginMarket'")
-    expect(pluginsChapter).not.toContain('tabs:')
 
     expect(connectionsChapter).toContain("id: 'sources'")
     expect(connectionsChapter.indexOf("id: 'sources'")).toBeGreaterThan(connectionsChapter.indexOf("id: 'kview:settings'"))

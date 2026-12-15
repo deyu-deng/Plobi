@@ -431,6 +431,7 @@ export const en: Translations = {
     muteHaptics: 'Mute haptics',
     unmuteHaptics: 'Unmute haptics',
     openSettings: 'Open settings',
+    openPlugins: 'Open plugins',
     openStarmap: 'Open memory graph',
     openKeybinds: 'Keyboard shortcuts'
   },
@@ -3101,6 +3102,7 @@ export const en: Translations = {
       cron: 'Cron',
       'command-center': 'Command Center',
       settings: 'Settings',
+      plugins: 'Plugins',
       starmap: 'Memory Graph',
     },
     searchPlaceholder: 'Search sessions…',

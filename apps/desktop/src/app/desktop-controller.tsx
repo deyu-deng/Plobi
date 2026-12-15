@@ -204,6 +204,7 @@ const CommandCenterView = lazy(async () => ({ default: (await import('./command-
 const CronView = lazy(async () => ({ default: (await import('./cron')).CronView }))
 const StarmapView = lazy(async () => ({ default: (await import('./starmap')).StarmapView }))
 const MessagingView = lazy(async () => ({ default: (await import('./messaging')).MessagingView }))
+const PluginsView = lazy(async () => ({ default: (await import('./plugins')).PluginsView }))
 const SettingsView = lazy(async () => ({ default: (await import('./settings')).SettingsView }))
 
 const OfficeFilePreview = lazy(async () => ({
@@ -393,7 +394,9 @@ export function DesktopController() {
     currentView,
     openAgents,
     openCommandCenterSection,
+    openPlugins,
     openStarmap,
+    pluginsOpen,
     settingsOpen,
     starmapOpen,
     toggleCommandCenter
@@ -1893,7 +1896,7 @@ export function DesktopController() {
   })
 
   // 左下那排状态图标搬进左栏（10-31）：展开时横排，收起时只剩「⋯」。
-  const systemTools = useSystemTools(openSettings)
+  const systemTools = useSystemTools(openSettings, openPlugins)
 
   const dockTools = systemTools.map(tool => ({
     disabled: tool.disabled,
@@ -1988,6 +1991,26 @@ export function DesktopController() {
         <Suspense fallback={null}>
           <SettingsView
             gateway={gatewayRef.current}
+            onClose={closeOverlayToPreviousRoute}
+            onConfigSaved={() => {
+              void refreshPlobiConfig()
+              void refreshCurrentModel()
+              void queryClient.invalidateQueries({ queryKey: ['model-options'] })
+            }}
+            onMainModelChanged={(provider, model) => {
+              setCurrentProvider(provider)
+              setCurrentModel(model)
+              updateModelOptionsCache(provider, model, true)
+              void refreshCurrentModel()
+              void queryClient.invalidateQueries({ queryKey: ['model-options'] })
+            }}
+          />
+        </Suspense>
+      )}
+
+      {pluginsOpen && (
+        <Suspense fallback={null}>
+          <PluginsView
             onClose={closeOverlayToPreviousRoute}
             onConfigSaved={() => {
               void refreshPlobiConfig()
@@ -2459,6 +2482,7 @@ export function DesktopController() {
           `*` match, null `chatScope` → Navigate home (open full board bounce). */}
       <Route element={null} path="agenda" />
       <Route element={null} path="cron" />
+      <Route element={null} path="plugins" />
       <Route element={null} path="settings" />
       <Route element={null} path="command-center" />
       <Route element={null} path="agents" />

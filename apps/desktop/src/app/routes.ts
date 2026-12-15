@@ -9,6 +9,7 @@ export const HOME_ROUTE = '/'
 export const NEW_CHAT_ROUTE = '/new'
 export const AGENDA_ROUTE = '/agenda'
 export const SETTINGS_ROUTE = '/settings'
+export const PLUGINS_ROUTE = '/plugins'
 export const COMMAND_CENTER_ROUTE = '/command-center'
 export const SKILLS_ROUTE = '/skills'
 export const MESSAGING_ROUTE = '/messaging'
@@ -30,6 +31,7 @@ export type AppView =
   | 'console'
   | 'cron'
   | 'messaging'
+  | 'plugins'
   | 'settings'
   | 'diary'
   | 'knowledge'
@@ -46,6 +48,7 @@ export type AppRouteId =
   | 'cron'
   | 'messaging'
   | 'new'
+  | 'plugins'
   | 'settings'
   | 'diary'
   | 'knowledge'
@@ -60,6 +63,7 @@ export interface AppRoute {
 
 export const APP_ROUTES = [
   { id: 'new', path: NEW_CHAT_ROUTE, view: 'chat' },
+  { id: 'plugins', path: PLUGINS_ROUTE, view: 'plugins' },
   { id: 'settings', path: SETTINGS_ROUTE, view: 'settings' },
   { id: 'command-center', path: COMMAND_CENTER_ROUTE, view: 'command-center' },
   { id: 'skills', path: SKILLS_ROUTE, view: 'skills' },
@@ -90,6 +94,7 @@ export const OVERLAY_VIEWS: ReadonlySet<AppView> = new Set([
   'agents',
   'command-center',
   'cron',
+  'plugins',
   'settings',
   'starmap'
 ])

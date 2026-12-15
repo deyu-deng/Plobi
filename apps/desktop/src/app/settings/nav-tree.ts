@@ -31,12 +31,10 @@ import {
   Archive,
   AudioLines,
   Bell,
-  Box,
   Brain,
   Cloud,
   Command,
   Cpu,
-  Download,
   FileText,
   Gauge,
   GitBranch,
@@ -49,7 +47,6 @@ import {
   Mic,
   Monitor,
   NotebookTabs,
-  Package,
   Palette,
   PawPrint,
   Plug,
@@ -360,22 +357,7 @@ export const CHAPTERS: readonly NavChapter[] = [
     icon: Archive,
     nodes: [{ icon: History, id: 'sessions', labelKey: 'nav.archivedChats', view: 'sessions' }]
   },
-  // 14 插件（2 子 tab）：**已安装**（本机这批，按四组平铺卡片）与**市场**（补齐装进来的那条路）。
-  // 日程那一节不再作为插件章下的导航格出现：它自己那张卡片上就能点开配置屏
-  // （用户 12-03：「日程从导航章撤出」）。
-  // **位置＝倒数第二个**（用户 12-07：「插件章放到倒数第二个，也就是数据之后、关于之前」）：
-  // 插件是"往里装东西"的一章，跟着数据一起落在设置流尾部，不再夹在扩展与自动化中间。
-  {
-    id: 'plugins',
-    labelKey: 'nav.chapterPlugins',
-    icon: Package,
-    // 这一格挂着宿主自己的「插件」段（声明表 `settings/sections/plugins`）：段归声明、
-    // 内容由 `view: 'plugins'` 指到 `PluginsSettings` —— 静态节点只剩入口这一点职责。
-    nodes: [
-      { icon: Box, id: 'plugins', labelKey: 'nav.plugins', sectionId: 'plugins', view: 'plugins' },
-      { icon: Download, id: 'plugin-market', labelKey: 'nav.pluginMarket', view: 'plugin-market' }
-    ],
-  },
+
   // 15 关于（10 项 / 平铺）：从页脚升成章（规格 §1：页脚不再常驻）。
   // **`gapBefore: 'large'`**：关于不是"配置项"，是这一屏的收尾（用户 12-07：「关于和上面
   // 各组之间要留更大间距单独区分」）⇒ 章前留白用大的一档，与其它章之间那条细缝区分开。
