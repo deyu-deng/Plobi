@@ -1079,7 +1079,7 @@ export const DEFAULT_SLOT_DECLARATION: readonly SlotDeclaration[] = [
     default: {
       id: 'model',
       label: 'Model',
-      keys: ['model_context_length', 'fallback_providers'],
+      keys: ['model_context_length'],
       providedBy: 'builtin'
     }
   },

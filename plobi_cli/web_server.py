@@ -11113,6 +11113,7 @@ class CronJobCreate(BaseModel):
     provider: Optional[str] = None
     base_url: Optional[str] = None
     script: Optional[str] = None
+    script_content: Optional[str] = None
     context_from: Optional[Any] = None
     enabled_toolsets: Optional[List[str]] = None
     workdir: Optional[str] = None
@@ -11170,6 +11171,66 @@ def _normalize_dashboard_cron_script(value: Any, profile_home: Path) -> Optional
     return str(relative)
 
 
+def _materialize_dashboard_cron_script(
+    value: Any,
+    script_content: Any,
+    profile_home: Path,
+) -> Optional[str]:
+    """Write inline script content into profile_home/scripts and return relative path."""
+    if script_content is None:
+        return _normalize_dashboard_cron_script(value, profile_home)
+
+    text = _cron_optional_text(value)
+    if not text:
+        raise HTTPException(
+            status_code=400,
+            detail="script filename is required when script_content is provided",
+        )
+
+    scripts_root = (profile_home / "scripts").resolve()
+    raw_path = Path(text).expanduser()
+    candidate = raw_path.resolve() if raw_path.is_absolute() else (scripts_root / raw_path).resolve()
+    try:
+        relative = candidate.relative_to(scripts_root)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=400,
+            detail=f"script must be inside {scripts_root}",
+        ) from exc
+    if candidate.exists() and candidate.is_dir():
+        raise HTTPException(status_code=400, detail=f"script path is a directory: {candidate}")
+
+    candidate.parent.mkdir(parents=True, exist_ok=True)
+    candidate.write_text(str(script_content), encoding="utf-8")
+    if candidate.suffix.lower() in (".sh", ".bash"):
+        try:
+            candidate.chmod(candidate.stat().st_mode | 0o111)
+        except OSError:
+            pass
+    return str(relative)
+
+
+def _list_dashboard_cron_scripts_sync(name: Optional[str] = None) -> Dict[str, Any]:
+    scripts_root = (_cron_runtime_home() / "scripts").resolve()
+    scripts: List[str] = []
+    if scripts_root.is_dir():
+        for item in sorted(scripts_root.rglob("*")):
+            if not item.is_file():
+                continue
+            rel = item.relative_to(scripts_root)
+            if any(part.startswith(".") or part == "__pycache__" for part in rel.parts):
+                continue
+            scripts.append(str(rel))
+
+    if name is None or not str(name).strip():
+        return {"scripts": scripts}
+
+    rel_name = _normalize_dashboard_cron_script(name, _cron_runtime_home())
+    assert rel_name is not None
+    content = (scripts_root / rel_name).read_text(encoding="utf-8", errors="replace")
+    return {"scripts": scripts, "name": rel_name, "content": content}
+
+
 def _validate_dashboard_cron_effective_job(job: Dict[str, Any]) -> None:
     prompt = _cron_optional_text(job.get("prompt"))
     script = _cron_optional_text(job.get("script"))
@@ -11207,11 +11268,21 @@ def _normalize_dashboard_cron_updates(
         if key in normalized:
             # recipient 与那三格一样：空串＝「没写」，不是「写成 default」。
             normalized[key] = _cron_optional_text(normalized[key])
-    if "script" in normalized:
+    has_script_content = "script_content" in normalized
+    raw_script_content = normalized.pop("script_content", None)
+    if has_script_content and raw_script_content is not None:
+        normalized["script"] = _materialize_dashboard_cron_script(
+            normalized.get("script"),
+            raw_script_content,
+            profile_home,
+        )
+    elif "script" in normalized:
         normalized["script"] = _normalize_dashboard_cron_script(
             normalized["script"],
             profile_home,
         )
+    if "no_agent" in normalized:
+        normalized["no_agent"] = bool(normalized["no_agent"])
     if "base_url" in normalized:
         normalized["base_url"] = _cron_optional_text(
             normalized["base_url"], strip_trailing_slash=True
@@ -11585,6 +11656,11 @@ async def _run_cron_dashboard_io(func, *args, **kwargs):
     return result
 
 
+@app.get("/api/cron/scripts")
+async def list_cron_scripts(name: Optional[str] = None):
+    return await _run_cron_dashboard_io(_list_dashboard_cron_scripts_sync, name)
+
+
 @app.get("/api/cron/jobs")
 async def list_cron_jobs(profile: str = "all"):
     return await _run_cron_dashboard_io(_list_cron_jobs_sync, profile)
@@ -11687,7 +11763,14 @@ def _create_cron_job_sync(body: CronJobCreate, profile: str = "default"):
     try:
         profile_name, _store_dir = _cron_profile_home(profile)
         # 脚本沙箱是**运行时家**（共享根）那一份——家目录退休后，脚本只有一份。
-        script = _normalize_dashboard_cron_script(body.script, _cron_runtime_home())
+        if body.script_content is not None:
+            script = _materialize_dashboard_cron_script(
+                body.script,
+                body.script_content,
+                _cron_runtime_home(),
+            )
+        else:
+            script = _normalize_dashboard_cron_script(body.script, _cron_runtime_home())
         skills = _cron_string_list(body.skills)
         context_from = _cron_string_list(body.context_from)
         _validate_dashboard_cron_context_from(context_from, profile_name)

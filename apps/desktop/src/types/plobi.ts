@@ -890,6 +890,7 @@ export interface CronJob {
   last_run_at?: null | string
   name?: null | string
   next_run_at?: null | string
+  no_agent?: boolean
   prompt?: null | string
   /** 谁来跑这件事（名册那一行的 Agent 名）。缺省＝按创建处的身份跑。不是「送到哪个通道」——那是 `deliver`。 */
   recipient?: null | string
@@ -902,9 +903,12 @@ export interface CronJob {
 export interface CronJobCreatePayload {
   deliver?: string
   name?: string
-  prompt: string
+  no_agent?: boolean
+  prompt?: string
   recipient?: string
   schedule: string
+  script?: string
+  script_content?: string
   catch_up?: boolean
   grace_minutes?: null | number
 }
@@ -919,7 +923,10 @@ export interface CronJobUpdates {
   deliver?: string
   enabled?: boolean
   name?: string
+  no_agent?: boolean
   prompt?: string
+  script?: null | string
+  script_content?: string
   catch_up?: boolean
   /** `null` ＝改回「按频率算」。 */
   grace_minutes?: null | number

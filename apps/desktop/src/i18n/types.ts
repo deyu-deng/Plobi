@@ -1219,6 +1219,15 @@ export interface Translations {
       change: string
       autoUseMain: string
       providerDefault: string
+      fallbackTitle: string
+      fallbackDesc: string
+      fallbackEmpty: string
+      fallbackAutoLabel: string
+      fallbackAutoHint: string
+      fallbackAdd: string
+      fallbackMoveUp: string
+      fallbackMoveDown: string
+      fallbackRemove: string
       tasks: Record<string, AuxTaskCopy>
     }
     providers: {
@@ -2423,6 +2432,15 @@ export interface Translations {
     missedPolicyLabel: string
     missedCatchUp: string
     missedSkip: string
+    modeAgent: string
+    modeScript: string
+    scriptLabel: string
+    scriptPlaceholder: string
+    scriptExistingPlaceholder: string
+    scriptContentLabel: string
+    scriptContentPlaceholder: string
+    scriptRequired: string
+    scriptBadge: string
     catchUpLabel: string
     catchUpHint: string
     graceLabel: string

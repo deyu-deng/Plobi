@@ -20,7 +20,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { type Translations, useI18n } from '@/i18n'
-import { AlarmClock, AlertTriangle, Calendar, Clock, SlidersHorizontal, Terminal } from '@/lib/icons'
+import { AlarmClock, AlertTriangle, Calendar, Clock, SlidersHorizontal, Sparkles, Terminal } from '@/lib/icons'
 import { cn } from '@/lib/utils'
 import { asText } from '@/lib/text'
 import {
@@ -30,6 +30,7 @@ import {
   getCronJobOutput,
   getCronJobRuns,
   getCronJobs,
+  getCronScripts,
   pauseCronJob,
   resumeCronJob,
   type SessionInfo,
@@ -129,7 +130,7 @@ function matchesQuery(job: CronJob, q: string): boolean {
 
   const needle = q.toLowerCase()
 
-  return [jobTitle(job), jobPrompt(job), jobScheduleDisplay(job), jobScheduleExpr(job), jobDeliver(job)].some(value =>
+  return [jobTitle(job), jobPrompt(job), asText(job.script), jobScheduleDisplay(job), jobScheduleExpr(job), jobDeliver(job)].some(value =>
     value.toLowerCase().includes(needle)
   )
 }
@@ -290,11 +291,14 @@ export function CronView({ onClose, onOpenSession, setStatusbarItemGroup: _setSt
   }
 
   async function handleEditorSave(values: EditorValues) {
-    const recipient = recipientToPayload(values.recipient)
+    const recipient = values.noAgent ? undefined : recipientToPayload(values.recipient)
 
     if (editor.mode === 'create') {
       const created = await createCronJob({
-        prompt: values.prompt,
+        no_agent: values.noAgent,
+        prompt: values.noAgent ? '' : values.prompt,
+        script: values.noAgent ? values.script : undefined,
+        script_content: values.noAgent ? values.scriptContent : undefined,
         schedule: values.schedule,
         name: values.name || undefined,
         recipient,
@@ -307,7 +311,10 @@ export function CronView({ onClose, onOpenSession, setStatusbarItemGroup: _setSt
       notify({ kind: 'success', title: c.created, message: truncate(jobTitle(created), 60) })
     } else if (editor.mode === 'edit') {
       const updated = await updateCronJob(editor.job.id, {
-        prompt: values.prompt,
+        no_agent: values.noAgent,
+        prompt: values.noAgent ? '' : values.prompt,
+        script: values.noAgent ? values.script : null,
+        script_content: values.noAgent ? values.scriptContent : undefined,
         schedule: values.schedule,
         name: values.name,
         // 编辑时"从有到无"是一个动作，不是"没改"——所以这里送 null 而不是省略。
@@ -478,6 +485,7 @@ function CronJobDetail({
           <div className="flex min-w-0 flex-wrap items-center gap-2">
             <h3 className="text-[0.95rem] font-semibold tracking-tight text-foreground">{jobTitle(job)}</h3>
             <PanelPill tone={STATE_TONE[state] ?? 'muted'}>{c.states[state] ?? state}</PanelPill>
+            {job.no_agent ? <PanelPill tone="muted">{c.scriptBadge}</PanelPill> : null}
           </div>
           <div className="flex shrink-0 items-center gap-0.5">
             <PanelAction disabled={busy} icon={isPaused ? 'play' : 'debug-pause'} onClick={onPauseResume}>
@@ -497,7 +505,9 @@ function CronJobDetail({
         <PanelMeta
           rows={[
             { label: c.frequencyLabel, value: jobScheduleDisplay(job) },
-            { label: c.recipientRowLabel, value: asText(job.recipient) || c.recipientRowUnset },
+            ...(job.no_agent && asText(job.script)
+              ? [{ label: c.scriptLabel, value: asText(job.script) }]
+              : [{ label: c.recipientRowLabel, value: asText(job.recipient) || c.recipientRowUnset }]),
             { label: c.last.replace(/:$/, ''), value: formatTime(job.last_run_at) },
             { label: c.next.replace(/:$/, ''), value: formatTime(job.next_run_at) },
             {
@@ -716,7 +726,11 @@ function CronEditorDialog({
   const initial = isEdit ? editor.job : null
 
   const [name, setName] = useState('')
+  const [noAgent, setNoAgent] = useState(false)
   const [prompt, setPrompt] = useState('')
+  const [scriptName, setScriptName] = useState('')
+  const [scriptContent, setScriptContent] = useState('')
+  const [availableScripts, setAvailableScripts] = useState<string[]>([])
   const [draft, setDraft] = useState<ScheduleDraft>(() => defaultScheduleDraft())
   const [recipient, setRecipient] = useState(RECIPIENT_NONE)
   const [catchUp, setCatchUp] = useState(true)
@@ -736,9 +750,25 @@ function CronEditorDialog({
       return
     }
 
+    const initScript = initial ? asText(initial.script).trim() : ''
+    const initNoAgent = Boolean(initial && (initial.no_agent || (initScript && !jobPrompt(initial))))
     setName(initial ? jobName(initial) : '')
+    setNoAgent(initNoAgent)
     setPrompt(initial ? jobPrompt(initial) : '')
+    setScriptName(initScript)
+    setScriptContent('')
     setDraft(initial ? parseScheduleToDraft(jobScheduleExpr(initial)) : defaultScheduleDraft())
+
+    void getCronScripts(initNoAgent && initScript ? initScript : undefined)
+      .then(res => {
+        setAvailableScripts(res.scripts ?? [])
+        if (typeof res.content === 'string') {
+          setScriptContent(res.content)
+        }
+      })
+      .catch(() => {
+        setAvailableScripts([])
+      })
     const initRecipient = initial ? recipientInitialValue(initial.recipient) : defaultAgentId
     setRecipient(initRecipient)
     setCatchUp(initial ? initial.catch_up !== false : true)
@@ -799,12 +829,29 @@ function CronEditorDialog({
     })
   }
 
+  function handlePickExistingScript(picked: string) {
+    setScriptName(picked)
+    void getCronScripts(picked)
+      .then(res => {
+        if (typeof res.content === 'string') {
+          setScriptContent(res.content)
+        }
+      })
+      .catch(() => {})
+  }
+
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault()
     const trimmedPrompt = prompt.trim()
+    const trimmedScript = scriptName.trim()
     const trimmedSchedule = computedSchedule.trim()
 
-    if (!trimmedPrompt || !trimmedSchedule) {
+    if (noAgent) {
+      if (!trimmedScript || !scriptContent.trim() || !trimmedSchedule) {
+        setError(c.scriptRequired)
+        return
+      }
+    } else if (!trimmedPrompt || !trimmedSchedule) {
       setError(c.promptScheduleRequired)
       return
     }
@@ -818,9 +865,12 @@ function CronEditorDialog({
         deliver: DEFAULT_DELIVER,
         graceMinutes,
         name: name.trim(),
+        noAgent,
         prompt: trimmedPrompt,
         recipient,
-        schedule: trimmedSchedule
+        schedule: trimmedSchedule,
+        script: trimmedScript,
+        scriptContent
       })
     } catch (err) {
       setError(err instanceof Error ? err.message : c.failedSave)
@@ -840,7 +890,48 @@ function CronEditorDialog({
         </DialogHeader>
 
         <form className="grid gap-3.5" onSubmit={handleSubmit}>
-          <div className="grid grid-cols-[1fr_auto] items-end gap-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <div className="inline-flex items-center gap-1 rounded-lg bg-(--ui-bg-quinary)/70 p-0.5">
+              <button
+                aria-pressed={!noAgent}
+                className={cn(
+                  'inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors',
+                  !noAgent
+                    ? 'bg-primary text-primary-foreground shadow-xs'
+                    : 'text-muted-foreground hover:text-foreground'
+                )}
+                onClick={() => {
+                  setNoAgent(false)
+                  setError(null)
+                }}
+                title={c.modeAgent}
+                type="button"
+              >
+                <Sparkles className="size-3.5" />
+                <span>{c.modeAgent}</span>
+              </button>
+              <button
+                aria-pressed={noAgent}
+                className={cn(
+                  'inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors',
+                  noAgent
+                    ? 'bg-primary text-primary-foreground shadow-xs'
+                    : 'text-muted-foreground hover:text-foreground'
+                )}
+                onClick={() => {
+                  setNoAgent(true)
+                  setError(null)
+                }}
+                title={c.modeScript}
+                type="button"
+              >
+                <Terminal className="size-3.5" />
+                <span>{c.modeScript}</span>
+              </button>
+            </div>
+          </div>
+
+          <div className={cn('grid items-end gap-2.5', noAgent ? 'grid-cols-1' : 'grid-cols-[1fr_auto]')}>
             <Field htmlFor="cron-name" label={c.nameLabel} optional optionalLabel={c.optional}>
               <Input
                 autoFocus
@@ -851,35 +942,76 @@ function CronEditorDialog({
               />
             </Field>
 
-            <Field htmlFor="cron-recipient" label={c.recipientRowLabel}>
-              <Select onValueChange={setRecipient} value={recipient}>
-                <SelectTrigger
-                  className="h-9 min-w-36 rounded-md"
-                  id="cron-recipient"
-                  title={c.recipientLabel}
-                >
-                  <SelectValue placeholder={c.recipientRowUnset} />
-                </SelectTrigger>
-                <SelectContent>
-                  {recipientChoices.map(option => (
-                    <SelectItem key={option.id} value={option.id}>
-                      {option.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </Field>
+            {!noAgent ? (
+              <Field htmlFor="cron-recipient" label={c.recipientRowLabel}>
+                <Select onValueChange={setRecipient} value={recipient}>
+                  <SelectTrigger
+                    className="h-9 min-w-36 rounded-md"
+                    id="cron-recipient"
+                    title={c.recipientLabel}
+                  >
+                    <SelectValue placeholder={c.recipientRowUnset} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {recipientChoices.map(option => (
+                      <SelectItem key={option.id} value={option.id}>
+                        {option.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </Field>
+            ) : null}
           </div>
 
-          <Field htmlFor="cron-prompt" label={c.promptLabel}>
-            <Textarea
-              className="min-h-20 resize-y"
-              id="cron-prompt"
-              onChange={event => setPrompt(event.target.value)}
-              placeholder={c.promptPlaceholder}
-              value={prompt}
-            />
-          </Field>
+          {noAgent ? (
+            <div className="grid gap-2.5">
+              <div className={cn('grid items-end gap-2', availableScripts.length > 0 ? 'grid-cols-[1fr_auto]' : 'grid-cols-1')}>
+                <Field htmlFor="cron-script-name" label={c.scriptLabel}>
+                  <Input
+                    className="font-mono text-xs"
+                    id="cron-script-name"
+                    onChange={event => setScriptName(event.target.value)}
+                    placeholder={c.scriptPlaceholder}
+                    value={scriptName}
+                  />
+                </Field>
+                {availableScripts.length > 0 ? (
+                  <Select onValueChange={handlePickExistingScript} value="">
+                    <SelectTrigger className="h-9 w-36 text-xs" title={c.scriptExistingPlaceholder}>
+                      <SelectValue placeholder={c.scriptExistingPlaceholder} />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {availableScripts.map(item => (
+                        <SelectItem key={item} value={item}>
+                          {item}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                ) : null}
+              </div>
+              <Field htmlFor="cron-script-content" label={c.scriptContentLabel}>
+                <Textarea
+                  className="min-h-24 resize-y font-mono text-xs"
+                  id="cron-script-content"
+                  onChange={event => setScriptContent(event.target.value)}
+                  placeholder={c.scriptContentPlaceholder}
+                  value={scriptContent}
+                />
+              </Field>
+            </div>
+          ) : (
+            <Field htmlFor="cron-prompt" label={c.promptLabel}>
+              <Textarea
+                className="min-h-20 resize-y"
+                id="cron-prompt"
+                onChange={event => setPrompt(event.target.value)}
+                placeholder={c.promptPlaceholder}
+                value={prompt}
+              />
+            </Field>
+          )}
 
           {/* 2-DOF Schedule Builder: (1) Frequency pills + (2) Time picker */}
           <div className="grid gap-2.5 rounded-lg bg-(--ui-bg-quinary)/60 p-3">
@@ -1118,7 +1250,10 @@ type EditorState = { mode: 'closed' } | { mode: 'create' } | { job: CronJob; mod
 interface EditorValues {
   deliver: string
   name: string
+  noAgent: boolean
   prompt: string
+  script: string
+  scriptContent: string
   catchUp: boolean
   graceMinutes: string
   recipient: string

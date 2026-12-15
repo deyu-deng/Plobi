@@ -287,6 +287,22 @@ def _default_turn_runner(
     prev_wake = os.environ.get("PLOBI_WAKE")
     if req.sender_kind == "agent":
         os.environ["PLOBI_WAKE"] = "1"
+    fallback_chain = None
+    try:
+        from plobi_cli.fallback_config import resolve_effective_fallback_chain
+
+        fallback_chain = (
+            resolve_effective_fallback_chain(
+                cfg,
+                primary_provider=str(runtime.get("provider") or ""),
+                primary_model=str(model or ""),
+                primary_base_url=str(runtime.get("base_url") or ""),
+            )
+            or None
+        )
+    except Exception:
+        fallback_chain = None
+
     try:
         agent = AIAgent(
             model=model,
@@ -305,6 +321,7 @@ def _default_turn_runner(
             platform=req.sender_kind if req.sender_kind in ("cron", "agent") else "desktop",
             session_id=session_id,
             session_db=db,
+            fallback_model=fallback_chain,
         )
         result = agent.run_conversation(
             turn_prompt,

@@ -1375,6 +1375,7 @@ DEFAULT_CONFIG = {
         # on flaky primaries; raise it if you prefer to tolerate longer
         # provider hiccups on a single provider.
         "api_max_retries": 3,
+        "auto_fallback_providers": True,
         "service_tier": "",
         # （原 ``l1_master_tools_enabled`` 随裁定 183 一起退役：它开的那五枚嘴
         # ——``plobi_master_*`` 与深工具 ``plobi``——已经不存在，开关留着只会

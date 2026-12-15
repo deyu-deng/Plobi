@@ -1,0 +1,11 @@
+name: zai-cn-provider
+display_name: pluginNames.model-providers-zai-cn
+collection:
+  id: provider-api-keys
+  name: pluginNames.collections.provider-api-keys
+  order: 20
+kind: model-provider
+version: 1.0.0
+description: "智谱 GLM（中国大陆 BigModel 账号）模型接入。"
+developer: Plobi
+author: Plobi

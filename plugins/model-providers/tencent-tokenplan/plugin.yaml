@@ -1,0 +1,11 @@
+name: tencent-tokenplan-provider
+display_name: pluginNames.model-providers-tencent-tokenplan
+collection:
+  id: provider-api-keys
+  name: pluginNames.collections.provider-api-keys
+  order: 20
+kind: model-provider
+version: 1.0.0
+description: "腾讯 TokenPlan 订阅模型接入。"
+developer: Plobi
+author: Plobi

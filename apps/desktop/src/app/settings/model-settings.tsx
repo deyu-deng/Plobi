@@ -7,7 +7,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
 import { useI18n } from '@/i18n'
-import { AlertTriangle, Loader2 } from '@/lib/icons'
+import { AlertTriangle, ArrowUp, ChevronDown, Loader2, Plus, Trash2 } from '@/lib/icons'
 import { displayModelName, providerIdentity } from '@/lib/model-status-label'
 import { cn } from '@/lib/utils'
 import {
@@ -217,6 +217,8 @@ export function ModelSettings({ onMainModelChanged }: ModelSettingsProps) {
   // place — mirrors the onboarding ApiKeyForm but scoped to the model picker.
   const [apiKeyDraft, setApiKeyDraft] = useState('')
   const [activating, setActivating] = useState(false)
+  const [fbProvider, setFbProvider] = useState('')
+  const [fbModel, setFbModel] = useState('')
 
   // Every profile-scoped async here captures this and bails before writing back,
   // so a request in flight when the user switches profiles can't paint profile
@@ -320,6 +322,15 @@ export function ModelSettings({ onMainModelChanged }: ModelSettingsProps) {
   // Hide it from the slot selectors so it isn't offered as a dead choice.
   const moaSlotProviderOptions = auxProviderOptions.filter(
     provider => (provider.slug || '').toLowerCase() !== 'moa'
+  )
+
+  // Equal across all 3 provider pillars (Account / API Key / Subscription Quota).
+  const fallbackProviderOptions = useMemo(
+    () =>
+      mainProviderOptions.filter(
+        provider => isProviderReady(provider) && (provider.slug || '').toLowerCase() !== 'moa'
+      ),
+    [mainProviderOptions]
   )
 
   const selectedProviderRow = useMemo(
@@ -450,10 +461,10 @@ export function ModelSettings({ onMainModelChanged }: ModelSettingsProps) {
 
   const fastOn = isFastTier(getNested(config ?? {}, 'agent.service_tier'))
 
-  // Persist a single agent.* default by round-tripping the whole config record
+  // Persist a single config field by round-tripping the whole config record
   // (PUT /api/config replaces it) — optimistic, with rollback on failure.
   const writeAgentDefault = useCallback(
-    async (key: string, value: string) => {
+    async (key: string, value: boolean | string | Array<Record<string, string>>) => {
       if (!config) {
         return
       }
@@ -470,6 +481,81 @@ export function ModelSettings({ onMainModelChanged }: ModelSettingsProps) {
       }
     },
     [config, m.defaultsFailed]
+  )
+
+  const fallbackEntries = useMemo<Array<{ model: string; provider: string }>>(() => {
+    const raw = (config as Record<string, unknown> | undefined)?.fallback_providers
+    if (!Array.isArray(raw)) {
+      return []
+    }
+    return raw
+      .filter((item): item is Record<string, unknown> => !!item && typeof item === 'object')
+      .map(item => ({
+        provider: String(item.provider ?? '').trim(),
+        model: String(item.model ?? '').trim()
+      }))
+      .filter(item => item.provider && item.model)
+  }, [config])
+
+  const autoFallbackOn = getNested(config ?? {}, 'agent.auto_fallback_providers') !== false
+
+  const selectedFallbackProviderRow = useMemo(
+    () => fallbackProviderOptions.find(row => (row.ui_key ?? row.slug) === fbProvider),
+    [fallbackProviderOptions, fbProvider]
+  )
+
+  const fallbackModelChoices = selectedFallbackProviderRow?.models ?? []
+
+  useEffect(() => {
+    if (!fbProvider && fallbackProviderOptions.length > 0) {
+      const first = fallbackProviderOptions[0]
+      setFbProvider(first.ui_key ?? first.slug)
+      setFbModel(first.models?.[0] ?? '')
+    }
+  }, [fallbackProviderOptions, fbProvider])
+
+  const saveFallbackEntries = useCallback(
+    async (nextEntries: Array<{ model: string; provider: string }>) => {
+      await writeAgentDefault('fallback_providers', nextEntries)
+    },
+    [writeAgentDefault]
+  )
+
+  const addFallbackEntry = useCallback(async () => {
+    const providerId =
+      (selectedFallbackProviderRow ? providerIdentity(selectedFallbackProviderRow) : '') || fbProvider
+    const modelId = fbModel.trim()
+    if (!providerId || !modelId) {
+      return
+    }
+    const exists = fallbackEntries.some(
+      e => e.provider.toLowerCase() === providerId.toLowerCase() && e.model.toLowerCase() === modelId.toLowerCase()
+    )
+    if (exists) {
+      return
+    }
+    await saveFallbackEntries([...fallbackEntries, { provider: providerId, model: modelId }])
+  }, [fallbackEntries, fbModel, fbProvider, saveFallbackEntries, selectedFallbackProviderRow])
+
+  const moveFallbackEntry = useCallback(
+    async (index: number, delta: -1 | 1) => {
+      const target = index + delta
+      if (target < 0 || target >= fallbackEntries.length) {
+        return
+      }
+      const next = [...fallbackEntries]
+      const [item] = next.splice(index, 1)
+      next.splice(target, 0, item)
+      await saveFallbackEntries(next)
+    },
+    [fallbackEntries, saveFallbackEntries]
+  )
+
+  const removeFallbackEntry = useCallback(
+    async (index: number) => {
+      await saveFallbackEntries(fallbackEntries.filter((_, i) => i !== index))
+    },
+    [fallbackEntries, saveFallbackEntries]
   )
 
   // Paste an API key for the selected `api_key` provider, persist it, then
@@ -793,6 +879,133 @@ export function ModelSettings({ onMainModelChanged }: ModelSettingsProps) {
           </div>
         )}
       </section>
+
+      {config && (
+        <section>
+          <SettingsGroup description={m.fallbackDesc} title={m.fallbackTitle}>
+            <div className="grid gap-1">
+              <ListRow
+                action={
+                  <Switch
+                    checked={autoFallbackOn}
+                    onCheckedChange={checked => void writeAgentDefault('agent.auto_fallback_providers', checked)}
+                    size="xs"
+                  />
+                }
+                description={m.fallbackAutoHint}
+                title={m.fallbackAutoLabel}
+              />
+
+              {fallbackEntries.length === 0 ? (
+                <div className="px-1 py-2 text-xs text-muted-foreground">{m.fallbackEmpty}</div>
+              ) : (
+                fallbackEntries.map((entry, index) => {
+                  const matchedRow = fallbackProviderOptions.find(
+                    row =>
+                      row.slug.toLowerCase() === entry.provider.toLowerCase() ||
+                      (row.ui_key ?? '').toLowerCase() === entry.provider.toLowerCase()
+                  )
+                  const providerLabel = matchedRow?.name ?? entry.provider
+                  return (
+                    <ListRow
+                      action={
+                        <div className="flex shrink-0 items-center gap-1">
+                          <Button
+                            aria-label={m.fallbackMoveUp}
+                            disabled={index === 0}
+                            onClick={() => void moveFallbackEntry(index, -1)}
+                            size="icon-xs"
+                            title={m.fallbackMoveUp}
+                            variant="ghost"
+                          >
+                            <ArrowUp className="size-3.5" />
+                          </Button>
+                          <Button
+                            aria-label={m.fallbackMoveDown}
+                            disabled={index === fallbackEntries.length - 1}
+                            onClick={() => void moveFallbackEntry(index, 1)}
+                            size="icon-xs"
+                            title={m.fallbackMoveDown}
+                            variant="ghost"
+                          >
+                            <ChevronDown className="size-3.5" />
+                          </Button>
+                          <Button
+                            aria-label={m.fallbackRemove}
+                            onClick={() => void removeFallbackEntry(index)}
+                            size="icon-xs"
+                            title={m.fallbackRemove}
+                            variant="ghost"
+                          >
+                            <Trash2 className="size-3.5" />
+                          </Button>
+                        </div>
+                      }
+                      description={<span className="font-mono text-[0.68rem]">{displayModelName(entry.model)}</span>}
+                      key={`${entry.provider}-${entry.model}-${index}`}
+                      title={
+                        <span className="flex items-center gap-2">
+                          <Pill>#{index + 1}</Pill>
+                          <span>{providerLabel}</span>
+                        </span>
+                      }
+                    />
+                  )
+                })
+              )}
+
+              {fallbackProviderOptions.length > 0 && (
+                <div className="mt-1 flex flex-wrap items-center gap-2 pt-1">
+                  <Select
+                    onValueChange={value => {
+                      setFbProvider(value)
+                      const nextRow = fallbackProviderOptions.find(row => (row.ui_key ?? row.slug) === value)
+                      setFbModel(nextRow?.models?.[0] ?? '')
+                    }}
+                    value={fbProvider}
+                  >
+                    <SelectTrigger className={cn('min-w-36', CONTROL_TEXT)} title={m.provider}>
+                      <SelectValue placeholder={m.provider} />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {fallbackProviderOptions.map(provider => (
+                        <SelectItem
+                          key={(provider.ui_key ?? provider.slug) || 'none'}
+                          value={(provider.ui_key ?? provider.slug) || 'none'}
+                        >
+                          {provider.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <Select onValueChange={setFbModel} value={fbModel}>
+                    <SelectTrigger className={cn('min-w-48 flex-1', CONTROL_TEXT)} title={m.model}>
+                      <SelectValue placeholder={m.model} />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {withActive(fallbackModelChoices, fbModel).map(model => (
+                        <SelectItem key={model} value={model}>
+                          {displayModelName(model)}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <Button
+                    aria-label={m.fallbackAdd}
+                    disabled={!fbProvider || !fbModel}
+                    onClick={() => void addFallbackEntry()}
+                    size="icon-sm"
+                    title={m.fallbackAdd}
+                    variant="outline"
+                  >
+                    <Plus className="size-4" />
+                  </Button>
+                </div>
+              )}
+            </div>
+          </SettingsGroup>
+        </section>
+      )}
 
       <section>
         {/* 告警留在卡**外、卡上方**（与网络/宠物那两屏同一形状）；组名与那句说明落在卡抬头。 */}

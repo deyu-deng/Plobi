@@ -1,0 +1,11 @@
+name: nebius-token-factory-provider
+display_name: pluginNames.model-providers-nebius-token-factory
+collection:
+  id: provider-api-keys
+  name: pluginNames.collections.provider-api-keys
+  order: 20
+kind: model-provider
+version: 1.0.0
+description: "Nebius Token Factory 模型接入。"
+developer: Plobi
+author: Nous Research

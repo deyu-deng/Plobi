@@ -57,7 +57,7 @@ from agent.async_utils import safe_schedule_threadsafe
 from agent.conversation_loop import INTERRUPT_WAITING_FOR_MODEL_PREFIX
 from agent.i18n import t
 from plobi_cli.config import cfg_get
-from plobi_cli.fallback_config import get_fallback_chain
+from plobi_cli.fallback_config import get_fallback_chain, resolve_effective_fallback_chain
 
 # --- Agent cache tuning ---------------------------------------------------
 # Bounds the per-session AIAgent cache to prevent unbounded growth in
@@ -5051,7 +5051,13 @@ class GatewayRunner(GatewayAuthorizationMixin, GatewayKanbanWatchersMixin, Gatew
             if cfg_path.exists():
                 with open(cfg_path, encoding="utf-8") as _f:
                     cfg = _y.safe_load(_f) or {}
-                fb = get_fallback_chain(cfg)
+                m_cfg = cfg.get("model") if isinstance(cfg.get("model"), dict) else {}
+                fb = resolve_effective_fallback_chain(
+                    cfg,
+                    primary_provider=str(m_cfg.get("provider") or ""),
+                    primary_model=str(m_cfg.get("default") or ""),
+                    primary_base_url=str(m_cfg.get("base_url") or ""),
+                )
                 if fb:
                     return fb
         except Exception:
@@ -5087,7 +5093,16 @@ class GatewayRunner(GatewayAuthorizationMixin, GatewayKanbanWatchersMixin, Gatew
                 "keeping last known-good chain", exc_info=True,
             )
             return self._fallback_model
-        self._fallback_model = get_fallback_chain(cfg) or None
+        m_cfg = cfg.get("model") if isinstance(cfg.get("model"), dict) else {}
+        self._fallback_model = (
+            resolve_effective_fallback_chain(
+                cfg,
+                primary_provider=str(m_cfg.get("provider") or ""),
+                primary_model=str(m_cfg.get("default") or ""),
+                primary_base_url=str(m_cfg.get("base_url") or ""),
+            )
+            or None
+        )
         return self._fallback_model
 
     @staticmethod

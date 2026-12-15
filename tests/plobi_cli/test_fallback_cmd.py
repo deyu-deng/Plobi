@@ -508,3 +508,48 @@ class TestArgparseWiring:
         assert "add" in out
         assert "remove" in out
         assert "clear" in out
+
+
+def test_resolve_effective_fallback_chain_appends_ready_providers(monkeypatch):
+    from plobi_cli import fallback_config
+
+    fake_payload = {
+        "providers": [
+            {"slug": "openai-codex", "authenticated": True, "selectable": True, "models": ["gpt-5.3-codex"], "default_model": "gpt-5.3-codex"},
+            {"slug": "openrouter", "authenticated": True, "selectable": True, "models": ["anthropic/claude-sonnet-4"], "default_model": "anthropic/claude-sonnet-4"},
+            {"slug": "workbuddy", "authenticated": True, "selectable": True, "models": ["wb-pro"], "default_model": "wb-pro"},
+            {"slug": "moa", "authenticated": True, "selectable": True, "models": ["default"], "default_model": "default"},
+            {"slug": "dead", "authenticated": False, "selectable": False, "models": ["x"]},
+        ]
+    }
+    monkeypatch.setattr("plobi_cli.inventory.load_picker_context", lambda: object())
+    monkeypatch.setattr("plobi_cli.inventory.build_models_payload", lambda *a, **kw: fake_payload)
+
+    cfg = {
+        "fallback_providers": [{"provider": "workbuddy", "model": "wb-pro"}],
+        "agent": {"auto_fallback_providers": True},
+    }
+    chain = fallback_config.resolve_effective_fallback_chain(
+        cfg,
+        primary_provider="openai-codex",
+        primary_model="gpt-5.3-codex",
+    )
+    assert chain == [
+        {"provider": "workbuddy", "model": "wb-pro"},
+        {"provider": "openrouter", "model": "anthropic/claude-sonnet-4"},
+    ]
+
+
+def test_resolve_effective_fallback_chain_respects_auto_disabled(monkeypatch):
+    from plobi_cli import fallback_config
+
+    cfg = {
+        "fallback_providers": [{"provider": "openrouter", "model": "anthropic/claude-sonnet-4"}],
+        "agent": {"auto_fallback_providers": False},
+    }
+    chain = fallback_config.resolve_effective_fallback_chain(
+        cfg,
+        primary_provider="openai-codex",
+        primary_model="gpt-5.3-codex",
+    )
+    assert chain == [{"provider": "openrouter", "model": "anthropic/claude-sonnet-4"}]

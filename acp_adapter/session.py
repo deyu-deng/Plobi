@@ -675,6 +675,20 @@ class SessionManager:
         except Exception:
             logger.debug("ACP session falling back to default provider resolution", exc_info=True)
 
+        try:
+            from plobi_cli.fallback_config import resolve_effective_fallback_chain
+
+            fb_chain = resolve_effective_fallback_chain(
+                config,
+                primary_provider=str(kwargs.get("provider") or ""),
+                primary_model=str(kwargs.get("model") or ""),
+                primary_base_url=str(kwargs.get("base_url") or ""),
+            )
+            if fb_chain:
+                kwargs["fallback_model"] = fb_chain
+        except Exception:
+            pass
+
         _register_task_cwd(session_id, cwd)
         agent = AIAgent(**kwargs)
         # Codex app-server sessions are spawned lazily on the first turn. Stamp

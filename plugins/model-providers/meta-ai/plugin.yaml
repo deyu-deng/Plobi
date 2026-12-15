@@ -1,0 +1,11 @@
+name: meta-ai-provider
+display_name: pluginNames.model-providers-meta-ai
+collection:
+  id: provider-api-keys
+  name: pluginNames.collections.provider-api-keys
+  order: 20
+kind: model-provider
+version: 1.0.0
+description: "Meta Model API 模型接入。"
+developer: Plobi
+author: Nous Research

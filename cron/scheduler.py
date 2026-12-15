@@ -43,7 +43,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 from plobi_constants import get_plobi_home
 from plobi_cli._subprocess_compat import windows_hide_flags
 from plobi_cli.config import load_config, _expand_env_vars
-from plobi_cli.fallback_config import get_fallback_chain
+from plobi_cli.fallback_config import resolve_effective_fallback_chain
 from plobi_time import now as _plobi_now
 
 logger = logging.getLogger(__name__)
@@ -3338,7 +3338,7 @@ def run_job(
         except AuthError as auth_exc:
             # Primary provider auth failed — try fallback chain before giving up.
             logger.warning("Job '%s': primary auth failed (%s), trying fallback", job_id, auth_exc)
-            fb_list = get_fallback_chain(_cfg)
+            fb_list = resolve_effective_fallback_chain(_cfg)
             runtime = None
             for entry in fb_list:
                 try:
@@ -3414,7 +3414,7 @@ def run_job(
                 f"(or pin the original values to keep them). See #44585."
             )
 
-        fallback_model = get_fallback_chain(_cfg) or None
+        fallback_model = resolve_effective_fallback_chain(_cfg, primary_provider=str(runtime.get("provider") or ""), primary_model=str(model or ""), primary_base_url=str(runtime.get("base_url") or "")) or None
         credential_pool = None
         runtime_provider = str(runtime.get("provider") or "").strip().lower()
         if runtime_provider:

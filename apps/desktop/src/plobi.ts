@@ -1394,6 +1394,15 @@ export async function getCronJobOutput(
   return Array.isArray(entries) ? entries : []
 }
 
+export function getCronScripts(
+  name?: string
+): Promise<{ scripts: string[]; name?: string; content?: string }> {
+  const qs = name ? `?name=${encodeURIComponent(name)}` : ''
+  return window.plobiDesktop.api<{ scripts: string[]; name?: string; content?: string }>({
+    path: `/api/cron/scripts${qs}`
+  })
+}
+
 export function createCronJob(body: CronJobCreatePayload): Promise<CronJob> {
   return window.plobiDesktop.api<CronJob>({
     path: '/api/cron/jobs',
