@@ -182,6 +182,7 @@ export const ja = defineLocale({
     'platforms-whatsapp': 'WhatsApp',
     'plobi-agenda': '予定',
     'plobi-agents': 'サブエージェント',
+    'plobi-biweft': 'Biweft 共同編集',
     'plobi-browser': 'ブラウザ',
     'plobi-core': 'コアランタイム',
     'plobi-delegation-guard': '委任上限',

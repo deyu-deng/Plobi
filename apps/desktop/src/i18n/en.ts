@@ -182,6 +182,7 @@ export const en: Translations = {
     'platforms-whatsapp': 'WhatsApp',
     'plobi-agenda': 'Agenda',
     'plobi-agents': 'Sub-agents',
+    'plobi-biweft': 'Biweft Co-Edit',
     'plobi-browser': 'Browser',
     'plobi-core': 'Core Runtime',
     'plobi-delegation-guard': 'Delegation Limits',

@@ -13,6 +13,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import type { PlobiFileApplication } from '@/global'
 import { listDesktopFileApplications, openDesktopFileWith, revealDesktopPath } from '@/lib/desktop-fs'
+import { CoEditPopover } from './coedit-popover'
 import { ChevronDown, ChevronRight, ExternalLink, FolderOpen } from '@/lib/icons'
 import { cn } from '@/lib/utils'
 import type { PreviewTarget } from '@/store/preview'
@@ -93,6 +94,7 @@ export function QoderFileShell({
         </nav>
 
         <div className="flex shrink-0 items-center gap-1">
+          {filePath ? <CoEditPopover filePath={filePath} /> : null}
           {filePath ? (
             <DropdownMenu onOpenChange={handleMenuOpenChange}>
               <DropdownMenuTrigger asChild>

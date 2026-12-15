@@ -1,0 +1,11 @@
+name: plobi-biweft
+display_name: pluginNames.plobi-biweft
+version: "0.1.0"
+kind: backend
+description: "通过 Biweft 语义规格与覆盖层，让人类（外部 GUI 软件）与 Agent 双向协同编辑 Office（.docx / .pptx / .xlsx）等文档，支持差异提取、上下文注入与快照回滚。"
+developer: Plobi
+author: Plobi
+skills:
+  - name: biweft-coedit
+    path: skills/biweft-coedit/SKILL.md
+    description: 规范 Agent 与人类基于 Biweft 协同编辑 Office 等文档的工作流，避免覆盖人工修改。

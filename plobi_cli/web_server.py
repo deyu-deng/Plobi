@@ -2510,6 +2510,101 @@ async def delete_managed_file(payload: ManagedFileDelete, request: Request):
     return {"ok": True, "path": display_path, **_managed_response_meta(policy)}
 
 
+class CoEditPathBody(BaseModel):
+    path: str
+
+
+class CoEditRollbackBody(BaseModel):
+    path: str
+    snapshot_id: Optional[str] = None
+    steps: int = 1
+
+
+@app.get("/api/files/coedit/status")
+async def api_files_coedit_status(path: str):
+    """Return generic co-edit status for a workspace file (hidden when no provider is active)."""
+    from plobi.files.coedit import CoEditError, get_coedit_status
+
+    try:
+        resolved = _fs_path(path)
+        return await run_in_threadpool(get_coedit_status, str(resolved))
+    except HTTPException:
+        raise
+    except CoEditError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+@app.post("/api/files/coedit/init")
+async def api_files_coedit_init(body: CoEditPathBody):
+    """Initialize co-editing tracking for a workspace file via the registered provider."""
+    from plobi.files.coedit import CoEditError, init_coedit
+
+    try:
+        resolved = _fs_path(body.path)
+        return await run_in_threadpool(init_coedit, str(resolved))
+    except HTTPException:
+        raise
+    except CoEditError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+@app.post("/api/files/coedit/extract")
+async def api_files_coedit_extract(body: CoEditPathBody):
+    """Extract human edits from a co-edited workspace file into its structured spec."""
+    from plobi.files.coedit import CoEditError, extract_coedit
+
+    try:
+        resolved = _fs_path(body.path)
+        return await run_in_threadpool(extract_coedit, str(resolved))
+    except HTTPException:
+        raise
+    except CoEditError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+@app.post("/api/files/coedit/compile")
+async def api_files_coedit_compile(body: CoEditPathBody):
+    """Compile the structured spec back into the workspace file, preserving human edits."""
+    from plobi.files.coedit import CoEditError, compile_coedit
+
+    try:
+        resolved = _fs_path(body.path)
+        return await run_in_threadpool(compile_coedit, str(resolved))
+    except HTTPException:
+        raise
+    except CoEditError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+@app.post("/api/files/coedit/rollback")
+async def api_files_coedit_rollback(body: CoEditRollbackBody):
+    """Roll back a co-edited workspace file to a previous snapshot."""
+    from plobi.files.coedit import CoEditError, rollback_coedit
+
+    try:
+        resolved = _fs_path(body.path)
+        return await run_in_threadpool(
+            rollback_coedit,
+            str(resolved),
+            snapshot_id=body.snapshot_id,
+            steps=body.steps,
+        )
+    except HTTPException:
+        raise
+    except CoEditError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
 @app.get("/api/fs/list")
 async def fs_list(path: str):
     target = _fs_path(path)

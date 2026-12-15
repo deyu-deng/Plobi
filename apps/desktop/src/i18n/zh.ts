@@ -182,6 +182,7 @@ export const zh: Translations = {
     'platforms-whatsapp': 'WhatsApp',
     'plobi-agenda': '日程',
     'plobi-agents': '子代理',
+    'plobi-biweft': 'Biweft 协同编辑',
     'plobi-browser': '浏览器',
     'plobi-core': '核心运行时',
     'plobi-delegation-guard': '派活限额',
