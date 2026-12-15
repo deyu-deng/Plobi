@@ -23,11 +23,11 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, render, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { registryWithOfficialPlugins } from '../shell/official-plugin-slots.fixture'
-import { SlotRegistryContext } from '../shell/slot-registry-context'
-
 // 类型只在编译期用：`import()` 类型注解被 `consistent-type-imports` 挡了，改成顶层 type import。
 import type * as PlobiApi from '@/plobi'
+
+import { registryWithOfficialPlugins } from '../shell/official-plugin-slots.fixture'
+import { SlotRegistryContext } from '../shell/slot-registry-context'
 
 afterEach(() => cleanup())
 

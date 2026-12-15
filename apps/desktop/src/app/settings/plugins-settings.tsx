@@ -248,14 +248,18 @@ function MarketPanel({
 
   const filteredCatalog = useMemo(() => {
     const q = catalogQuery.trim().toLowerCase()
+
     return catalog.filter(entry => {
       if (onlyUninstalled && entry.installed) {
         return false
       }
+
       if (!q) {
         return true
       }
+
       const label = localizedLabel(entry.display_name, t.pluginNames, entry.name).toLowerCase()
+
       return (
         label.includes(q) ||
         entry.name.toLowerCase().includes(q) ||
@@ -354,6 +358,7 @@ function MarketPanel({
             filteredCatalog.map(entry => {
               const label = localizedLabel(entry.display_name, t.pluginNames, entry.name)
               const isInstalling = installingId === entry.key
+
               return (
                 <ConfigCard
                   busy={isInstalling}
@@ -702,11 +707,14 @@ export function PluginsSettings({ mode = 'installed', onOpenView }: PluginsSetti
       const name = row.key ?? row.name
       setUpdatingPlugin(name)
       clearRowError(name)
+
       try {
         if (row.name === 'magpie' && typeof window !== 'undefined' && window.plobiDesktop?.checkMagpieUpdate) {
           const check = await window.plobiDesktop.checkMagpieUpdate()
+
           if (check.ok && check.updateAvailable && window.plobiDesktop.applyMagpieUpdate) {
             const applied = await window.plobiDesktop.applyMagpieUpdate()
+
             if (!applied.ok && applied.reason) {
               setRowErrors(current => ({ ...current, [name]: applied.reason! }))
             }
@@ -716,6 +724,7 @@ export function PluginsSettings({ mode = 'installed', onOpenView }: PluginsSetti
         } else {
           await rescanPlobiPlugins()
         }
+
         await load()
       } catch (cause) {
         failRow(row, cause)
@@ -777,8 +786,8 @@ export function PluginsSettings({ mode = 'installed', onOpenView }: PluginsSetti
         own={ownSections.get(pluginIdOf(name))}
         row={row}
         rowError={rowErrors[name]}
-        updating={updatingPlugin === name}
         updateTitle={t.shell.statusbar.update}
+        updating={updatingPlugin === name}
       />
     )
   }

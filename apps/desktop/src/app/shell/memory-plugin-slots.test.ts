@@ -13,7 +13,7 @@ import { describe, expect, it } from 'vitest'
 import { zh } from '@/i18n/zh'
 
 import { registryWithOfficialPlugins } from './official-plugin-slots.fixture'
-import { chatCardFaceDefsFor, settingsSectionsFor, type RawSlotContribution } from './slot-registry'
+import { chatCardFaceDefsFor, type RawSlotContribution, settingsSectionsFor } from './slot-registry'
 
 /** 一个普通记忆插件声明的那两格：对话卡右上角的角标、记忆段里的一组字段。 */
 const MEMORY_PLUGIN_SLOTS: RawSlotContribution[] = [

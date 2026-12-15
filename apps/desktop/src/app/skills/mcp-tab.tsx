@@ -1,4 +1,3 @@
-import { ConfigCard } from '@/app/settings/config-card'
 import {
   SiFigma,
   SiGithub,
@@ -16,6 +15,7 @@ import { useQuery } from '@tanstack/react-query'
 import { type ComponentType, type SVGProps, useEffect, useMemo, useRef, useState } from 'react'
 
 import { useStaleAfter } from '@/app/hooks/use-stale-after'
+import { ConfigCard } from '@/app/settings/config-card'
 import { type CodeEditorApi } from '@/components/chat/code-editor'
 import { JsonDocumentEditor } from '@/components/chat/json-document-editor'
 import { LogTail } from '@/components/chat/log-tail'

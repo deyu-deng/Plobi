@@ -21,8 +21,8 @@ import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { type Translations, useI18n } from '@/i18n'
 import { AlarmClock, AlertTriangle, Calendar, Clock, SlidersHorizontal, Sparkles, Terminal } from '@/lib/icons'
-import { cn } from '@/lib/utils'
 import { asText } from '@/lib/text'
+import { cn } from '@/lib/utils'
 import {
   createCronJob,
   type CronJob,
@@ -742,6 +742,7 @@ function CronEditorDialog({
 
   const defaultAgentId = useMemo(() => {
     const options = recipientOptions(rosterAgents)
+
     return options[0]?.id ?? RECIPIENT_NONE
   }, [rosterAgents])
 
@@ -762,6 +763,7 @@ function CronEditorDialog({
     void getCronScripts(initNoAgent && initScript ? initScript : undefined)
       .then(res => {
         setAvailableScripts(res.scripts ?? [])
+
         if (typeof res.content === 'string') {
           setScriptContent(res.content)
         }
@@ -825,6 +827,7 @@ function CronEditorDialog({
     setDraft(prev => {
       const has = prev.weekdays.includes(day)
       const next = has ? prev.weekdays.filter(d => d !== day) : [...prev.weekdays, day]
+
       return { ...prev, weekdays: next.length > 0 ? next : [day] }
     })
   }
@@ -849,10 +852,12 @@ function CronEditorDialog({
     if (noAgent) {
       if (!trimmedScript || !scriptContent.trim() || !trimmedSchedule) {
         setError(c.scriptRequired)
+
         return
       }
     } else if (!trimmedPrompt || !trimmedSchedule) {
       setError(c.promptScheduleRequired)
+
       return
     }
 
@@ -1152,6 +1157,7 @@ function CronEditorDialog({
                       const active = draft.weekdays.includes(day)
                       const key = day === 7 ? '0' : String(day)
                       const label = (c.days[key] ?? String(day)).replace(/^周/, '')
+
                       return (
                         <button
                           aria-pressed={active}
