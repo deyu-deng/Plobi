@@ -1,5 +1,8 @@
 import type { ReactNode } from 'react'
 
+import { Switch } from '@/components/ui/switch'
+import { cn } from '@/lib/utils'
+
 import { ConnectionControl } from './connection-control'
 import { EntityAvatar } from './entity-avatar'
 import { ListRow } from './primitives'
@@ -9,23 +12,17 @@ import { ListRow } from './primitives'
  * Sources 那一屏的样子，最好能复用一个组件」）。
  *
  * 一张卡只有五格（`Docs/specs/settings-card-system.md` §1）：图标／名字／一行简介／右侧
- * **一颗**控件／藏在控件上的详情。三屏（Accounts / API keys / Subscriptions）都 import 它：
- *
- * - 第一格归 `EntityAvatar`（品牌字形或首字母＋品牌色底染），调用方只递字形/颜色；
- * - 右侧那一颗归 `ConnectionControl`（没配过＝加号、配过＝开关、在飞＝spinner、没有可点
- *   动作＝不画；坏了不换控件，旁边一颗红点、原因进 `errorTitle`）；
- * - 名字、简介、间距归 `ListRow`（原语保证字号与收缩，`icon` 那一格的间距也归它）。
- *
- * 行为（跳浏览器／写凭据／断开）仍归各屏；这里只统一「画成什么样」。`below` 是点开后那一层
- * （API key 的输入面板、订阅的配置抽屉都挂这里），壳不管里面是什么。
+ * **一颗**控件／藏在控件上的详情。三屏（Accounts / API keys / Subscriptions）与插件/信源
+ * 都 import 它；能力（Capabilities）左侧列表则复用它的 `compact` 模式（保留统一的 `.dl-card`
+ * 卡片容器、圆角边框与选中高亮，省去大头像以在一屏容纳更多行）。
  */
 export interface ConfigCardProps {
   /** 产品自己的名字（不是我们的叫法）。 */
   name: string
   /** 一行简介：「这是什么」。截断成一行，不写机制。 */
   description?: ReactNode
-  /** 第一格图标的退路：名字首字母。 */
-  monogram: string
+  /** 第一格图标的退路：名字首字母。`compact` 模式下可省略。 */
+  monogram?: string
   /** 交给调用方自己画第一格（订阅那屏有自己的品牌表：`QuotaAppIcon`）。 */
   avatar?: ReactNode
   /** 品牌字形（来自各屏自己的品牌表）。没有就落 monogram。 */
@@ -35,19 +32,21 @@ export interface ConfigCardProps {
   /** 官方标志 / favicon URL：给了就只画它。 */
   iconUrl?: string
   /** 右侧控件的形状，由状态决定。 */
-  mode: 'configure' | 'toggle' | 'pending' | 'none'
+  mode?: 'configure' | 'toggle' | 'pending' | 'none'
   /** 开关是否打开——只有此刻真能用才许 true（用户 11-08 的真值不变量）。 */
   checked?: boolean
   /** 请求在飞：此刻按不动。不用于「它坏了」。 */
   busy?: boolean
+  /** 控件不可操作（例如全局已关闭的能力项）。 */
+  disabled?: boolean
   /** 坏了才红点（配过但此刻不能服务）。 */
   error?: boolean
   /** 红点的原因，只进 tooltip，不上正文。 */
   errorTitle?: string
   /** 加号那颗的可达名字。 */
-  configureLabel: string
+  configureLabel?: string
   /** 开关那颗的可达名字。 */
-  toggleLabel: string
+  toggleLabel?: string
   /** 加号的稳定测试挂钩（屏上不靠它）。 */
   configureTestId?: string
   onConfigure?: () => void
@@ -62,6 +61,17 @@ export interface ConfigCardProps {
   hint?: ReactNode
   /** 右侧主控件旁的可选辅助矢量图标按钮（如插件更新按钮，悬浮显示文字说明）。 */
   trailingAction?: ReactNode
+  /** 紧凑模式：用于左列表 + 右详情页，共用 `.dl-card` 视觉语言但省去大头像。 */
+  compact?: boolean
+  /** 紧凑模式下的选中态（联动右侧详情）。 */
+  selected?: boolean
+  /** 紧凑模式下的点击选中回调。 */
+  onSelect?: () => void
+  /** 紧凑模式下的小徽标（如工具数量）。 */
+  meta?: ReactNode
+  /** 紧凑模式下可选的自定义右侧控件（如 MCP 开关）。 */
+  customControl?: ReactNode
+  rowId?: string
   testId?: string
 }
 
@@ -71,25 +81,96 @@ export function ConfigCard({
   busy = false,
   checked = false,
   color,
-  configureLabel,
+  compact = false,
+  configureLabel = '',
   configureTestId,
+  customControl,
   description,
+  disabled = false,
   error = false,
   errorTitle,
   expanded = false,
   glyph,
   hint,
   iconUrl,
-  mode,
-  monogram,
+  meta,
+  mode = 'toggle',
+  monogram = '',
   name,
   onActivate,
   onConfigure,
+  onSelect,
   onToggle,
+  rowId,
+  selected = false,
   testId,
-  toggleLabel,
+  toggleLabel = '',
   trailingAction
 }: ConfigCardProps) {
+  if (compact) {
+    const resolvedToggleLabel = toggleLabel || name
+    return (
+      <div
+        className={cn(
+          'dl-card group/row flex w-full shrink-0 items-center gap-2 px-2.5 py-2 transition-colors',
+          selected
+            ? 'border-(--ui-accent)/45 bg-(--ui-row-active-background) text-foreground ring-1 ring-(--ui-accent)/20'
+            : 'text-(--ui-text-secondary) hover:bg-(--chrome-action-hover) hover:text-foreground'
+        )}
+        data-selected={selected ? 'true' : undefined}
+        data-slot="config-card-compact"
+        data-testid={testId}
+        id={rowId}
+      >
+        <button
+          className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-left"
+          onClick={onSelect ?? onActivate}
+          type="button"
+        >
+          <span className="min-w-0 flex-1">
+            <span
+              className={cn(
+                'block truncate text-[length:var(--conversation-text-font-size)] leading-tight',
+                checked || mode === 'none'
+                  ? 'font-medium text-foreground'
+                  : 'font-normal text-muted-foreground/70'
+              )}
+            >
+              {name}
+            </span>
+            {description != null && (
+              <span className="mt-0.5 flex min-w-0 items-center gap-1 text-[length:var(--conversation-caption-font-size)] leading-tight text-(--ui-text-tertiary)">
+                {typeof description === 'string' ? <span className="truncate">{description}</span> : description}
+              </span>
+            )}
+          </span>
+          {meta != null && (
+            <span className="shrink-0 rounded bg-(--ui-bg-quinary) px-1.5 py-0.5 text-[0.62rem] tabular-nums leading-3.5 text-(--ui-text-tertiary)">
+              {meta}
+            </span>
+          )}
+        </button>
+        {trailingAction ? <span className="inline-flex shrink-0 items-center gap-1">{trailingAction}</span> : null}
+        {customControl ??
+          (mode === 'toggle' && onToggle ? (
+            <Switch
+              aria-label={resolvedToggleLabel}
+              checked={checked}
+              className={cn(
+                'shrink-0',
+                disabled ? 'cursor-not-allowed opacity-40' : 'cursor-pointer',
+                !checked && 'opacity-60'
+              )}
+              disabled={busy || disabled}
+              onCheckedChange={onToggle}
+              size="xs"
+              title={resolvedToggleLabel}
+            />
+          ) : null)}
+      </div>
+    )
+  }
+
   const control = (
     <ConnectionControl
       busy={busy}

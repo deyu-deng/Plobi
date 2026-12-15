@@ -282,6 +282,22 @@ def _get_disabled_plugins() -> set:
         return set()
 
 
+def _get_uninstalled_plugins() -> set:
+    """Read the uninstalled official bundled plugins list from config.yaml.
+
+    A bundled plugin listed here is treated as truly uninstalled: the loader
+    skips it completely (no hooks, tools, slots, or runtime entry) until
+    reinstalled from the official catalog.
+    """
+    try:
+        from plobi_cli.config import load_config
+        config = load_config()
+        uninstalled = cfg_get(config, "plugins", "uninstalled", default=[])
+        return set(uninstalled) if isinstance(uninstalled, list) else set()
+    except Exception:
+        return set()
+
+
 def _get_enabled_plugins() -> Optional[set]:
     """Read the enabled-plugins allow-list from config.yaml.
 
@@ -1526,12 +1542,20 @@ class PluginManager:
         # ``disk-cleanup``) so ``tts/openai`` and ``image_gen/openai``
         # don't collide even when both manifests say ``name: openai``.
         disabled = _normalize_plugin_keys(_get_disabled_plugins())
+        uninstalled = _normalize_plugin_keys(_get_uninstalled_plugins())
         enabled = _normalize_plugin_keys(_get_enabled_plugins())  # None = opt-in default
         winners: Dict[str, PluginManifest] = {}
         for manifest in manifests:
             winners[manifest.key or manifest.name] = manifest
         for manifest in winners.values():
             lookup_key = manifest.key or manifest.name
+
+            # Truly uninstalled bundled plugins are completely omitted from runtime.
+            if manifest.source == "bundled" and (
+                lookup_key in uninstalled or manifest.name in uninstalled
+            ):
+                logger.debug("Skipping uninstalled bundled plugin '%s'", lookup_key)
+                continue
 
             # Explicit disable always wins (matches on key or on legacy
             # bare name for back-compat with existing user configs).

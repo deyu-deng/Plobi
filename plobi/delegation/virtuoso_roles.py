@@ -141,6 +141,124 @@ def role_spec(key: str) -> Optional[dict[str, Any]]:
     return dict(spec) if spec else None
 
 
+def _legacy_disabled_toolsets(disabled: set[str]) -> set[str]:
+    """把旧版 7 项能力黑名单键（如 ``run_commands``）折算成工具门类名。"""
+    out: set[str] = set()
+    for cap in disabled:
+        for ts in CAPABILITY_TOOLSETS.get(cap, ()):
+            out.add(ts.casefold())
+        if cap.startswith("toolset:"):
+            out.add(cap[len("toolset:"):].casefold())
+    return out
+
+
+def default_capability_keys(key: str) -> list[str]:
+    """这一类名手默认拥有的全局能力键（``toolset:<name>``）。"""
+    role = str(key or "").strip().lower()
+    return [f"toolset:{ts}" for ts in TOOLSETS.get(role, ())]
+
+
+def global_capability_pool() -> list[dict[str, Any]]:
+    """直接从全局 Capability 真源汇总可供名手勾选的完整能力池（Toolset + MCP + Skill）。"""
+    pool: list[dict[str, Any]] = []
+    try:
+        from plobi_cli.config import load_config
+
+        config = load_config() or {}
+    except Exception:  # noqa: BLE001
+        config = {}
+
+    blocked_toolsets = _global_disabled_toolsets()
+
+    # 1. 全局 Toolsets
+    try:
+        from plobi_cli.tools_config import (
+            _get_effective_configurable_toolsets,
+            _get_platform_tools,
+            gui_toolset_label,
+        )
+
+        enabled_toolsets = {
+            str(n).strip().casefold()
+            for n in _get_platform_tools(config, "cli", include_default_mcp_servers=False)
+        }
+        seen_toolsets: set[str] = set()
+        for name, label, desc in _get_effective_configurable_toolsets():
+            raw = str(name).strip()
+            if not raw or raw.casefold() in seen_toolsets:
+                continue
+            seen_toolsets.add(raw.casefold())
+            is_enabled = raw.casefold() in enabled_toolsets and raw.casefold() not in blocked_toolsets
+            pool.append({
+                "key": f"toolset:{raw}",
+                "kind": "toolset",
+                "id": raw,
+                "label": gui_toolset_label(label),
+                "description": str(desc or ""),
+                "global_enabled": is_enabled,
+            })
+    except Exception:  # noqa: BLE001
+        # 回退到基础工具门类，保证离线/测试环境依然可用
+        fallback_labels = {
+            "file": "文件读写",
+            "terminal": "终端命令",
+            "browser": "浏览器操作",
+            "web": "网页检索",
+            "vision": "图像理解",
+            "computer_use": "桌面操作",
+        }
+        for raw, label in fallback_labels.items():
+            pool.append({
+                "key": f"toolset:{raw}",
+                "kind": "toolset",
+                "id": raw,
+                "label": label,
+                "description": "",
+                "global_enabled": raw.casefold() not in blocked_toolsets,
+            })
+
+    # 2. 全局 MCP Servers
+    mcp_servers = config.get("mcp_servers")
+    if isinstance(mcp_servers, dict):
+        for name, cfg in sorted(mcp_servers.items()):
+            raw = str(name).strip()
+            if not raw or not isinstance(cfg, dict):
+                continue
+            is_enabled = cfg.get("enabled", True) is not False
+            desc = str(cfg.get("description") or cfg.get("url") or cfg.get("command") or "")
+            pool.append({
+                "key": f"mcp:{raw}",
+                "kind": "mcp",
+                "id": raw,
+                "label": raw,
+                "description": desc,
+                "global_enabled": is_enabled,
+            })
+
+    # 3. 全局 Skills
+    try:
+        from plobi_cli.skills_config import get_disabled_skills
+        from tools.skills_tool import _find_all_skills
+
+        disabled_skills = {str(s).strip().casefold() for s in get_disabled_skills(config)}
+        for skill in _find_all_skills(skip_disabled=True):
+            raw = str(skill.get("name") or "").strip()
+            if not raw:
+                continue
+            pool.append({
+                "key": f"skill:{raw}",
+                "kind": "skill",
+                "id": raw,
+                "label": raw,
+                "description": str(skill.get("description") or ""),
+                "global_enabled": raw.casefold() not in disabled_skills,
+            })
+    except Exception:  # noqa: BLE001
+        pass
+
+    return pool
+
+
 def role_rows() -> list[dict[str, Any]]:
     """给人看的名册（设置/说明用）：键、名字、职责、工具面、能力。
 
@@ -153,13 +271,15 @@ def role_rows() -> list[dict[str, Any]]:
             "mark": ROLES[key]["mark"],
             "duty": ROLES[key]["duty"],
             # ``toolsets``＝**默认**那一层（既有消费方指着它，别改）；
-            # ``effective_toolsets``＝它**现在**真拿到的（减掉自己的黑名单与全局硬压制）。
+            # ``effective_toolsets``＝它**现在**真拿到的（默认 − 黑名单 ＋ 增配 − 全局硬压制）。
             "toolsets": list(ROLES[key]["toolsets"]),
             "effective_toolsets": effective_toolsets(key),
+            "default_capability_keys": default_capability_keys(key),
             "capabilities": role_capabilities(key),
             "effective_capabilities": effective_capabilities(key),
             "missing_capabilities": missing_capabilities(key),
             "disabled_capabilities": sorted(role_disabled_capabilities(key)),
+            "enabled_capabilities": sorted(role_enabled_capabilities(key)),
         }
         for key in TRADES
     ]
@@ -214,19 +334,19 @@ def virtuosos_dir() -> Path:
 def roles_config_path() -> Path:
     """四类角色各自的设置：`$PLOBI_HOME/virtuosos/roles.json`。
 
-    形状：`{"software": {"model": "provider/model", "disabled_capabilities": [...]}}`。
+    形状：`{"software": {"model": "provider/model", "disabled_capabilities": [...], "enabled_capabilities": [...]}}`。
 
     - ``model`` 没有这一格＝**继承父 Agent**（与普通子代理同一条默认）；
-    - ``disabled_capabilities`` 没有这一格＝**默认全开**（角色表里那份默认能力）。
+    - ``disabled_capabilities``＝这一类角色关闭的默认能力键；
+    - ``enabled_capabilities``＝这一类角色从全局能力池额外增配的能力键（``toolset:*`` / ``mcp:*`` / ``skill:*``）。
 
-    ⚠ **能力的底永远是设置面那一份全局真源**（技能目录／工具门类／MCP 全局表）；
-    这一份只是**角色级的减项**（名手自己的黑名单）——它**不继承 principal 的工具设置**。
+    ⚠ **能力的底永远是设置面那一份全局真源**（技能目录／工具门类／MCP 全局表）。
     """
     return virtuosos_dir() / "roles.json"
 
 
 def load_role_settings() -> dict[str, dict]:
-    """角色 → 它的设置（``model`` ＋ ``disabled_capabilities``）。读不到/坏档一律当「没配」。"""
+    """角色 → 它的设置（``model`` ＋ ``disabled_capabilities`` ＋ ``enabled_capabilities``）。"""
     try:
         payload = json.loads(roles_config_path().read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
@@ -252,6 +372,11 @@ def load_role_settings() -> dict[str, dict]:
             settings["disabled_capabilities"] = [
                 str(c).strip() for c in disabled if str(c).strip()
             ]
+        enabled = value.get("enabled_capabilities")
+        if isinstance(enabled, (list, tuple)):
+            settings["enabled_capabilities"] = [
+                str(c).strip() for c in enabled if str(c).strip()
+            ]
         out[role] = settings
     return out
 
@@ -272,6 +397,13 @@ def role_disabled_capabilities(key: str) -> set[str]:
     return {str(c).strip().casefold() for c in settings.get("disabled_capabilities") or []}
 
 
+def role_enabled_capabilities(key: str) -> set[str]:
+    """这个名手从全局能力池**额外增配**的能力（``toolset:*`` / ``mcp:*`` / ``skill:*``）。"""
+    role = str(key or "").strip().lower()
+    settings = load_role_settings().get(role) or {}
+    return {str(c).strip().casefold() for c in settings.get("enabled_capabilities") or []}
+
+
 def role_capabilities(key: str) -> list[str]:
     """这个角色**默认**的能力（人话标签）。"""
     role = str(key or "").strip().lower()
@@ -286,7 +418,8 @@ def _capability_alive(capability: str, disabled: set, blocked: set) -> bool:
     if capability.casefold() in disabled:
         return False
     toolsets = CAPABILITY_TOOLSETS.get(capability, ())
-    if toolsets and all(name.casefold() in blocked for name in toolsets):
+    disabled_ts = _legacy_disabled_toolsets(disabled)
+    if toolsets and all(name.casefold() in blocked or name.casefold() in disabled_ts for name in toolsets):
         return False
     return True
 
@@ -320,21 +453,49 @@ def _global_disabled_toolsets() -> set[str]:
 
 
 def effective_toolsets(key: str) -> list[str]:
-    """这个名手现在拿到的**工具门类**（能力派生 − 全局硬压制）。
+    """这个名手现在拿到的**工具门类**（默认 − 黑名单 ＋ 额外增配 − 全局硬压制）。
 
-    ⚠ **不与 principal 的工具集求交集**——名手自带工具箱（用户 11-15 12:5x 定调：
-    能力的底永远是设置面那一份全局真源，名手只减**自己**的黑名单，不继承 principal
-    的工具设置）。子代理那一支仍旧继承父的（那是另一族）。
+    ⚠ **不与 principal 的工具集求交集**——名手自带工具箱，底永远是设置面那一份全局真源。
     """
     role = str(key or "").strip().lower()
     disabled = role_disabled_capabilities(role)
+    enabled = role_enabled_capabilities(role)
     blocked = _global_disabled_toolsets()
+    disabled_ts = _legacy_disabled_toolsets(disabled)
+
     capabilities = [
         capability
         for capability in ROLE_CAPABILITIES.get(role, ())
         if _capability_alive(capability, disabled, blocked)
     ]
-    return [name for name in _derive_toolsets(capabilities) if name.casefold() not in blocked]
+    out: list[str] = []
+    for name in _derive_toolsets(capabilities):
+        if name.casefold() not in blocked and name.casefold() not in disabled_ts and name not in out:
+            out.append(name)
+
+    for cap_key in sorted(enabled):
+        if cap_key.startswith("toolset:"):
+            ts = cap_key[len("toolset:"):].strip()
+            if ts and ts.casefold() not in blocked and ts.casefold() not in disabled_ts and ts not in out:
+                out.append(ts)
+        elif cap_key.startswith("mcp:"):
+            srv = cap_key[len("mcp:"):].strip()
+            mcp_ts = f"mcp-{srv}"
+            if srv and mcp_ts not in out:
+                out.append(mcp_ts)
+    return out
+
+
+def effective_skills(key: str) -> list[str]:
+    """这个名手从全局技能池额外增配的技能名列表。"""
+    role = str(key or "").strip().lower()
+    disabled = role_disabled_capabilities(role)
+    enabled = role_enabled_capabilities(role)
+    return [
+        cap_key[len("skill:"):].strip()
+        for cap_key in sorted(enabled)
+        if cap_key.startswith("skill:") and cap_key not in disabled and cap_key[len("skill:"):].strip()
+    ]
 
 
 def missing_capabilities(key: str) -> list[str]:
@@ -372,6 +533,9 @@ def _write_role_settings(settings: dict[str, dict]) -> dict[str, dict]:
         disabled = [str(c).strip() for c in values.get("disabled_capabilities") or [] if str(c).strip()]
         if disabled:
             entry["disabled_capabilities"] = disabled
+        enabled = [str(c).strip() for c in values.get("enabled_capabilities") or [] if str(c).strip()]
+        if enabled:
+            entry["enabled_capabilities"] = enabled
         payload[role] = entry
     tmp = path.with_suffix(".json.tmp")
     tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
@@ -382,7 +546,7 @@ def _write_role_settings(settings: dict[str, dict]) -> dict[str, dict]:
 def save_role_model(key: str, model: Optional[str]) -> dict[str, str]:
     """写一类角色的模型。`model` 传空＝清掉覆盖，回到继承父 Agent。
 
-    **只动这一格的 ``model``**，同一格里的 ``disabled_capabilities`` 原样留着。
+    **只动这一格的 ``model``**，同一格里的能力配置原样留着。
     """
     role = str(key or "").strip().lower()
     if role not in ROLES:
@@ -400,11 +564,17 @@ def save_role_model(key: str, model: Optional[str]) -> dict[str, str]:
     return load_role_models()
 
 
-def save_role_disabled_capabilities(key: str, disabled: list[str]) -> dict[str, list[str]]:
-    """写这个名手**自己**的黑名单（能力项名）。传空＝回到默认全开。
+def _is_valid_capability_key(cap: str) -> bool:
+    if cap in CAPABILITIES:
+        return True
+    for prefix in ("toolset:", "mcp:", "skill:"):
+        if cap.startswith(prefix) and len(cap) > len(prefix):
+            return True
+    return False
 
-    只动这一格的 ``disabled_capabilities``，同一格里的 ``model`` 原样留着。
-    """
+
+def save_role_disabled_capabilities(key: str, disabled: list[str]) -> dict[str, list[str]]:
+    """写这个名手**自己**的黑名单（支持旧键及 ``toolset:*`` / ``mcp:*`` / ``skill:*``）。"""
     role = str(key or "").strip().lower()
     if role not in ROLES:
         raise ValueError(f"未知专家角色 {key!r}：只有 file / browser / software / computer 四种")
@@ -412,9 +582,9 @@ def save_role_disabled_capabilities(key: str, disabled: list[str]) -> dict[str, 
     settings = load_role_settings()
     current = dict(settings.get(role) or {})
     names = sorted({str(c).strip().casefold() for c in (disabled or []) if str(c).strip()})
-    unknown = [c for c in names if c not in CAPABILITIES]
+    unknown = [c for c in names if not _is_valid_capability_key(c)]
     if unknown:
-        raise ValueError(f"不认得的能力项：{'、'.join(unknown)}（认得：{'、'.join(sorted(CAPABILITIES))}）")
+        raise ValueError(f"不认得的能力项：{'、'.join(unknown)}（认得：{'、'.join(sorted(CAPABILITIES))} 或 toolset:/mcp:/skill:）")
     if names:
         current["disabled_capabilities"] = names
     else:
@@ -422,6 +592,27 @@ def save_role_disabled_capabilities(key: str, disabled: list[str]) -> dict[str, 
     settings[role] = current
     _write_role_settings(settings)
     return {r: list(v.get("disabled_capabilities") or []) for r, v in load_role_settings().items()}
+
+
+def save_role_enabled_capabilities(key: str, enabled: list[str]) -> dict[str, list[str]]:
+    """写这个名手从全局能力池**额外增配**的能力（``toolset:*`` / ``mcp:*`` / ``skill:*``）。"""
+    role = str(key or "").strip().lower()
+    if role not in ROLES:
+        raise ValueError(f"未知专家角色 {key!r}：只有 file / browser / software / computer 四种")
+
+    settings = load_role_settings()
+    current = dict(settings.get(role) or {})
+    names = sorted({str(c).strip().casefold() for c in (enabled or []) if str(c).strip()})
+    unknown = [c for c in names if not _is_valid_capability_key(c)]
+    if unknown:
+        raise ValueError(f"不认得的能力项：{'、'.join(unknown)}（认得：toolset:/mcp:/skill:）")
+    if names:
+        current["enabled_capabilities"] = names
+    else:
+        current.pop("enabled_capabilities", None)
+    settings[role] = current
+    _write_role_settings(settings)
+    return {r: list(v.get("enabled_capabilities") or []) for r, v in load_role_settings().items()}
 
 
 def record_role(child_session_id: str, role: str, goal: str, model: Optional[str] = None,

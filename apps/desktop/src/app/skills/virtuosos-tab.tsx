@@ -3,12 +3,15 @@ import { useEffect, useMemo, useState } from 'react'
 
 import {
   getVirtuosoRoles,
+  setVirtuosoRoleCapabilities,
   setVirtuosoRoleDisabledCapabilities,
   setVirtuosoRoleModel,
   type VirtuosoCapability,
+  type VirtuosoGlobalCapability,
   type VirtuosoRoleInfo,
   type VirtuosoRolesResponse
 } from '@/app/chat/sidebar/virtuoso-runs'
+import { ConfigCard } from '@/app/settings/config-card'
 import { PageLoader } from '@/components/page-loader'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -21,8 +24,10 @@ import {
   DropdownMenuLabel,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
+import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import { useI18n } from '@/i18n'
+import { Search } from '@/lib/icons'
 import { displayModelName, modelDisplayParts, qualifyModelId } from '@/lib/model-status-label'
 import { writeCache } from '@/lib/query-client'
 import { cn } from '@/lib/utils'
@@ -30,28 +35,21 @@ import { getGlobalModelOptions } from '@/plobi'
 import { notify, notifyError } from '@/store/notifications'
 import type { ModelOptionProvider } from '@/types/plobi'
 
-import { ListStrip, ListStripMenu } from '../master-detail'
+import { DetailColumn, ListColumn, ListStrip, ListStripMenu, MasterDetail } from '../master-detail'
 import { PanelEmpty } from '../overlays/panel'
 
 /**
  * 「名手」那一格（Capabilities 屏的第五个子 tab）。
  *
- * 名手是**一类角色**（文件／浏览器／软件／电脑），不是名册里的某个 Agent ⇒ 这一格
- * **不跟 scope 走**（全局／这个 Agent 的切换对它不适用），读写的都是角色级真源。
- *
- * 每行：角色的字标 ＋ 名字 ＋ 它默认有的那几项能力（各一枚开关）＋ 它自己的默认模型。
- *
- * ⚠ **开关的语义**：后端只认「黑名单」（`disabled_capabilities`），**只会减，不会加**
- * ——池子里这一类默认没有的能力项（例：「看图」）勾上也存不进去。所以那一格**只画这一类
- * 默认就有的能力项**，开关＝「默认开着」还是「进了它自己的黑名单」。
+ * 名手是**一类角色**（文件／浏览器／软件／电脑），能力池直接来自全局 Capability 真源
+ * （全局 Toolsets + MCP + Skills）：保留每个角色的默认能力，同时支持关闭默认项或从全局
+ * 能力池自由增配。左栏复用紧凑版 `ConfigCard`，右栏展示当前名手的能力配置与模型选择。
  */
 
 const VIRTUOSOS_ROLES_KEY = ['virtuosos-roles'] as const
 
 const setRoles = writeCache<VirtuosoRolesResponse>(VIRTUOSOS_ROLES_KEY)
 
-/** 后端把「不认得的能力项」那句放在 body 的 `error` 里，桥把它塞进 Error 的 message。
- *  这里把那一句掏出来给人看——别把整段 JSON 端上屏。 */
 function backendErrorText(err: unknown): string {
   const raw = err instanceof Error ? err.message : String(err ?? '')
   const match = raw.match(/"error"\s*:\s*"([^"]+)"/)
@@ -59,11 +57,6 @@ function backendErrorText(err: unknown): string {
   return match?.[1] ?? raw
 }
 
-/** 这一类名手**默认**有的能力项（人话标签 → 能力项键）。
- *
- * 键从能力池反查（池子里是键 ＋ 标签，角色那几行只给标签）。反查不到的那一项
- * 画不出来——没有键就写不回去。
- */
 function defaultCapabilities(role: VirtuosoRoleInfo, pool: VirtuosoCapability[]): VirtuosoCapability[] {
   const keyOf = new Map(pool.map(item => [item.label, item.key]))
 
@@ -74,6 +67,30 @@ function defaultCapabilities(role: VirtuosoRoleInfo, pool: VirtuosoCapability[])
       return key ? { key, label } : null
     })
     .filter((item): item is VirtuosoCapability => item !== null)
+}
+
+function roleDefaultKeys(role: VirtuosoRoleInfo): Set<string> {
+  if (role.default_capability_keys && role.default_capability_keys.length > 0) {
+    return new Set(role.default_capability_keys.map(k => k.toLowerCase()))
+  }
+
+  return new Set((role.toolsets ?? []).map(ts => `toolset:${ts.toLowerCase()}`))
+}
+
+function isGlobalCapabilityActive(role: VirtuosoRoleInfo, cap: VirtuosoGlobalCapability): boolean {
+  if (!cap.global_enabled) {
+    return false
+  }
+  const key = cap.key.toLowerCase()
+  const disabled = new Set((role.disabled_capabilities ?? []).map(k => k.toLowerCase()))
+  const enabled = new Set((role.enabled_capabilities ?? []).map(k => k.toLowerCase()))
+  const defaults = roleDefaultKeys(role)
+
+  if (defaults.has(key)) {
+    return !disabled.has(key)
+  }
+
+  return enabled.has(key) && !disabled.has(key)
 }
 
 export function VirtuososTab() {
@@ -88,10 +105,16 @@ export function VirtuososTab() {
 
   const roles = useMemo(() => data?.data?.roles ?? [], [data])
   const pool = useMemo(() => data?.data?.capabilities ?? [], [data])
-  // 写口是「读—改—写」：同一类的两次写撞在一起会互相覆盖 ⇒ 一次只放一笔。
+  const globalPool = useMemo(() => data?.data?.global_capabilities ?? [], [data])
   const [busy, setBusy] = useState(false)
+  const [selectedRoleKey, setSelectedRoleKey] = useState('')
+  const [capQuery, setCapQuery] = useState('')
 
-  /** 乐观写穿：先把这一行改掉，回头后端读数再把它对回去。 */
+  const activeRole = useMemo(
+    () => roles.find(r => r.key === selectedRoleKey) ?? roles[0] ?? null,
+    [roles, selectedRoleKey]
+  )
+
   const patchRole = (roleKey: string, patch: Partial<VirtuosoRoleInfo>) => {
     setRoles(current => {
       if (!current) {
@@ -108,7 +131,7 @@ export function VirtuososTab() {
     })
   }
 
-  const toggleCapability = async (role: VirtuosoRoleInfo, capability: VirtuosoCapability, enabled: boolean) => {
+  const toggleLegacyCapability = async (role: VirtuosoRoleInfo, capability: VirtuosoCapability, enabled: boolean) => {
     if (busy) {
       return
     }
@@ -137,7 +160,56 @@ export function VirtuososTab() {
     }
   }
 
-  /** 这一类名手自己的默认模型。空串＝回到继承父 Agent（与普通子代理同一条默认）。 */
+  const toggleGlobalCapability = async (
+    role: VirtuosoRoleInfo,
+    capability: VirtuosoGlobalCapability,
+    nextOn: boolean
+  ) => {
+    if (busy || !capability.global_enabled) {
+      return
+    }
+
+    const key = capability.key.toLowerCase()
+    const defaults = roleDefaultKeys(role)
+    const nextDisabled = new Set((role.disabled_capabilities ?? []).map(k => k.toLowerCase()))
+    const nextEnabled = new Set((role.enabled_capabilities ?? []).map(k => k.toLowerCase()))
+
+    if (defaults.has(key)) {
+      if (nextOn) {
+        nextDisabled.delete(key)
+      } else {
+        nextDisabled.add(key)
+      }
+    } else {
+      nextDisabled.delete(key)
+      if (nextOn) {
+        nextEnabled.add(key)
+      } else {
+        nextEnabled.delete(key)
+      }
+    }
+
+    const disabled = [...nextDisabled].sort()
+    const enabled = [...nextEnabled].sort()
+    const beforeDisabled = role.disabled_capabilities
+    const beforeEnabled = role.enabled_capabilities ?? []
+
+    patchRole(role.key, { disabled_capabilities: disabled, enabled_capabilities: enabled })
+    setBusy(true)
+
+    try {
+      await setVirtuosoRoleCapabilities(role.key, {
+        disabled_capabilities: disabled,
+        enabled_capabilities: enabled
+      })
+    } catch (err) {
+      patchRole(role.key, { disabled_capabilities: beforeDisabled, enabled_capabilities: beforeEnabled })
+      notifyError(new Error(backendErrorText(err)), t.skills.failedToUpdate(role.label))
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const pickModel = async (role: VirtuosoRoleInfo, value: string) => {
     if (busy) {
       return false
@@ -163,7 +235,6 @@ export function VirtuososTab() {
     }
   }
 
-  /** 整格一起开关：黑名单清空＝默认全开；全关＝这一类默认有的能力项全部进黑名单。 */
   const bulkToggle = async (enabled: boolean) => {
     if (busy || roles.length === 0) {
       return
@@ -174,10 +245,20 @@ export function VirtuososTab() {
 
     try {
       for (const role of roles) {
-        const disabled = enabled ? [] : defaultCapabilities(role, pool).map(capability => capability.key)
+        const disabled = enabled
+          ? []
+          : globalPool.length > 0
+            ? [...roleDefaultKeys(role)]
+            : defaultCapabilities(role, pool).map(capability => capability.key)
 
-        await setVirtuosoRoleDisabledCapabilities(role.key, disabled)
-        patchRole(role.key, { disabled_capabilities: disabled })
+        await setVirtuosoRoleCapabilities(role.key, {
+          disabled_capabilities: disabled,
+          ...(enabled ? {} : { enabled_capabilities: [] })
+        })
+        patchRole(role.key, {
+          disabled_capabilities: disabled,
+          ...(enabled ? {} : { enabled_capabilities: [] })
+        })
         done += 1
       }
 
@@ -214,6 +295,133 @@ export function VirtuososTab() {
     return <PanelEmpty icon="info" title={e.emptyTitle} />
   }
 
+  // 当后端返回全局能力池（Toolset + MCP + Skill）时，采用与 Skills/Toolsets/MCP 一致的
+  // MasterDetail + 紧凑版 ConfigCard 布局；旧后端无此字段时自动回退到精简行视图。
+  if (globalPool.length > 0 && activeRole) {
+    const q = capQuery.trim().toLowerCase()
+    const filteredPool = globalPool.filter(item => {
+      if (!q) {
+        return true
+      }
+      return (
+        item.label.toLowerCase().includes(q) ||
+        item.id.toLowerCase().includes(q) ||
+        (item.description || '').toLowerCase().includes(q)
+      )
+    })
+
+    const groups: Array<{ items: VirtuosoGlobalCapability[]; kind: 'mcp' | 'skill' | 'toolset'; title: string }> = ([
+      { kind: 'toolset' as const, title: t.skills.tabToolsets, items: filteredPool.filter(i => i.kind === 'toolset') },
+      { kind: 'mcp' as const, title: t.skills.tabMcp, items: filteredPool.filter(i => i.kind === 'mcp') },
+      { kind: 'skill' as const, title: t.skills.tabSkills, items: filteredPool.filter(i => i.kind === 'skill') }
+    ]).filter(g => g.items.length > 0)
+
+    const defaults = roleDefaultKeys(activeRole)
+
+    return (
+      <MasterDetail split="wide">
+        <ListColumn
+          header={
+            <ListStrip
+              right={
+                <ListStripMenu
+                  label={t.skills.tabVirtuosos}
+                  toggle={{
+                    checked: allOn,
+                    disabled: busy,
+                    label: t.skills.all,
+                    onToggle: checked => void bulkToggle(checked)
+                  }}
+                />
+              }
+            />
+          }
+        >
+          {roles.map(role => {
+            const activeCount = globalPool.filter(cap => isGlobalCapabilityActive(role, cap)).length
+            return (
+              <ConfigCard
+                compact
+                description={role.model ? displayModelName(role.model) : t.console.virtuosoModelFollow}
+                key={role.key}
+                meta={`${activeCount}/${globalPool.length}`}
+                mode="none"
+                name={`${role.mark} · ${role.label}`}
+                onSelect={() => setSelectedRoleKey(role.key)}
+                selected={activeRole.key === role.key}
+              />
+            )
+          })}
+        </ListColumn>
+        <DetailColumn>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-2">
+                <Badge className="size-6 justify-center p-0" variant="muted">
+                  {activeRole.mark}
+                </Badge>
+                <h2 className="text-sm font-medium text-foreground">{activeRole.label}</h2>
+              </div>
+              {activeRole.duty ? (
+                <p className="mt-1.5 text-xs leading-relaxed text-(--ui-text-tertiary)">{activeRole.duty}</p>
+              ) : null}
+            </div>
+            <RoleModelPicker model={activeRole.model} onPick={value => pickModel(activeRole, value)} />
+          </div>
+
+          <div className="relative">
+            <Search
+              aria-hidden
+              className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-(--ui-text-tertiary)"
+              size={14}
+              stroke={1.75}
+            />
+            <Input
+              aria-label={t.settings.plugins.searchPlaceholder}
+              className="pl-8"
+              onChange={event => setCapQuery(event.target.value)}
+              placeholder={t.settings.plugins.searchPlaceholder}
+              value={capQuery}
+            />
+          </div>
+
+          {groups.map(group => (
+            <section className="space-y-1.5" key={group.kind}>
+              <header className="flex items-center justify-between px-1">
+                <h3 className="text-[length:var(--conversation-caption-font-size)] font-medium text-(--ui-text-tertiary)">
+                  {group.title}
+                </h3>
+                <span className="text-[0.65rem] tabular-nums text-(--ui-text-tertiary)">{group.items.length}</span>
+              </header>
+              <div className="space-y-1.5">
+                {group.items.map(cap => {
+                  const enabled = isGlobalCapabilityActive(activeRole, cap)
+                  const isDefault = defaults.has(cap.key.toLowerCase())
+                  const label = e.toggleCapability(activeRole.label, cap.label)
+                  return (
+                    <ConfigCard
+                      busy={busy}
+                      checked={enabled}
+                      compact
+                      description={cap.description || undefined}
+                      disabled={!cap.global_enabled}
+                      key={cap.key}
+                      meta={isDefault ? 'default' : undefined}
+                      mode="toggle"
+                      name={cap.label}
+                      onToggle={next => void toggleGlobalCapability(activeRole, cap, next)}
+                      toggleLabel={label}
+                    />
+                  )
+                })}
+              </div>
+            </section>
+          ))}
+        </DetailColumn>
+      </MasterDetail>
+    )
+  }
+
   return (
     <div className="h-full min-h-0 overflow-y-auto overscroll-contain px-2 py-2">
       <div className="mx-auto flex max-w-3xl flex-col">
@@ -235,7 +443,7 @@ export function VirtuososTab() {
             busy={busy}
             key={role.key}
             onModel={value => pickModel(role, value)}
-            onToggle={(capability, enabled) => void toggleCapability(role, capability, enabled)}
+            onToggle={(capability, enabled) => void toggleLegacyCapability(role, capability, enabled)}
             pool={pool}
             role={role}
           />
@@ -307,13 +515,6 @@ function VirtuosoRow({
   )
 }
 
-/**
- * 这一类名手自己的默认模型（那颗下拉胶囊）。
- *
- * 形状照 `app/console/chat/virtuoso-model-bar.tsx`：同一套高度、字号与下拉交互。
- * 差别只有一处——**状态从这一格自己的名单读**，而不是自己再读一遍后端（那样两处会各说各话），
- * 写失败也会把后端那句原话报出来。
- */
 const PILL = cn(
   'h-(--composer-control-size) max-w-48 shrink-0 gap-1 rounded-md px-2 text-xs font-normal',
   'text-(--ui-text-tertiary) hover:bg-(--chrome-action-hover) hover:text-foreground'
@@ -338,7 +539,6 @@ function RoleModelPicker({
       .catch(() => setProviders([]))
   }, [])
 
-  // 只列真的有模型的 provider；空目录时不画下拉（一颗点了没东西的按钮没有意义）。
   const rows = useMemo(() => providers.filter(provider => (provider.models ?? []).length > 0), [providers])
 
   const pick = async (value: string) => {
@@ -357,10 +557,6 @@ function RoleModelPicker({
     }
   }
 
-  // `model` is stored qualified (`workbuddy/auto`), so the pill must not print the raw
-  // id — `displayModelName` strips the provider prefix and prettifies the rest, which
-  // is what the composer already does. Before this, `workbuddy/auto` leaked onto the
-  // pill as-is and read as a machine path.
   const label = model ? displayModelName(model) : c.virtuosoModelFollow
   const title = model ? `${c.virtuosoModelHint} · ${displayModelName(model)}` : c.virtuosoModelHint
 
@@ -386,9 +582,6 @@ function RoleModelPicker({
           {model ? null : <Codicon name="check" size="0.75rem" />}
         </DropdownMenuItem>
         {rows.map(provider => {
-          // `provider.name` is the human row title, `slug` is what the backend speaks.
-          // The composer already groups this way; the 名手 picker used to flatten every
-          // provider into one undifferentiated list of bare names.
           const selected = model ? qualifyModelId(provider.slug, model) : ''
 
           return (
@@ -397,11 +590,6 @@ function RoleModelPicker({
                 {provider.name || provider.slug}
               </DropdownMenuLabel>
               {(provider.models ?? []).map(raw => {
-                // Catalogs differ: hub software ships `workbuddy/auto`, plain providers
-                // ship `auto`. `qualifyModelId` is idempotent, so the item value is
-                // always exactly one prefix deep and `pick` writes a resolvable id
-                // (this line used to concatenate blindly and persisted
-                // `workbuddy/workbuddy/auto` into the role config).
                 const qualified = qualifyModelId(provider.slug, raw)
                 const parts = modelDisplayParts(qualified)
 

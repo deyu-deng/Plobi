@@ -47,6 +47,7 @@ import {
   getPlobiPluginHub,
   grantPlobiPluginCapability,
   installPlobiPlugin,
+  type OfficialPluginCatalogRow,
   type PluginCapabilityRow,
   type PluginHubRow,
   removePlobiPlugin,
@@ -217,25 +218,54 @@ function CollapsiblePluginGroup({
   )
 }
 
-/** 市场那一格：只做一件既有的事——按 identifier（git 地址或本地包路径）装。 */
+/** 市场那一格：官方插件索引（支持重装已卸载的官方插件）＋ 第三方 Git/本地路径安装。 */
 function MarketPanel({
   busy,
+  catalog,
   errorText,
   identifier,
+  installingId,
   note,
   onCopyPrompt,
   onIdentifierChange,
-  onInstall
+  onInstall,
+  onInstallOfficial
 }: {
   busy: boolean
+  catalog: OfficialPluginCatalogRow[]
   errorText: string
   identifier: string
+  installingId: string
   note: string
   onCopyPrompt: () => void
   onIdentifierChange: (next: string) => void
   onInstall: () => void
+  onInstallOfficial: (entry: OfficialPluginCatalogRow) => void
 }) {
   const { t } = useI18n()
+  const [catalogQuery, setCatalogQuery] = useState('')
+  const [onlyUninstalled, setOnlyUninstalled] = useState(false)
+
+  const filteredCatalog = useMemo(() => {
+    const q = catalogQuery.trim().toLowerCase()
+    return catalog.filter(entry => {
+      if (onlyUninstalled && entry.installed) {
+        return false
+      }
+      if (!q) {
+        return true
+      }
+      const label = localizedLabel(entry.display_name, t.pluginNames, entry.name).toLowerCase()
+      return (
+        label.includes(q) ||
+        entry.name.toLowerCase().includes(q) ||
+        entry.key.toLowerCase().includes(q) ||
+        (entry.description || '').toLowerCase().includes(q)
+      )
+    })
+  }, [catalog, catalogQuery, onlyUninstalled, t.pluginNames])
+
+  const uninstalledCount = useMemo(() => catalog.filter(entry => !entry.installed).length, [catalog])
 
   return (
     <SettingsContent>
@@ -272,6 +302,87 @@ function MarketPanel({
           ) : null}
         </div>
       </SettingsGroup>
+
+      {catalog.length > 0 ? (
+        <SettingsGroup
+          action={
+            <div className="flex items-center gap-1.5">
+              <Button
+                aria-pressed={!onlyUninstalled}
+                onClick={() => setOnlyUninstalled(false)}
+                size="sm"
+                type="button"
+                variant={!onlyUninstalled ? 'secondary' : 'ghost'}
+              >
+                {catalog.length}
+              </Button>
+              <Button
+                aria-pressed={onlyUninstalled}
+                onClick={() => setOnlyUninstalled(true)}
+                size="sm"
+                title={t.settings.plugins.install}
+                type="button"
+                variant={onlyUninstalled ? 'secondary' : 'ghost'}
+              >
+                <Codicon name="cloud-download" size="0.8rem" />
+                {uninstalledCount}
+              </Button>
+            </div>
+          }
+          title={`${t.settings.plugins.installedSection} (${catalog.length})`}
+        >
+          <div className="py-2">
+            <div className="relative">
+              <Search
+                aria-hidden
+                className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-(--ui-text-tertiary)"
+                size={14}
+                stroke={1.75}
+              />
+              <Input
+                aria-label={t.settings.plugins.searchPlaceholder}
+                className="pl-7"
+                onChange={event => setCatalogQuery(event.target.value)}
+                placeholder={t.settings.plugins.searchPlaceholder}
+                value={catalogQuery}
+              />
+            </div>
+          </div>
+          {filteredCatalog.length === 0 ? (
+            <EmptyState description={t.settings.plugins.searchEmpty} title={t.settings.plugins.searchEmptyTitle} />
+          ) : (
+            filteredCatalog.map(entry => {
+              const label = localizedLabel(entry.display_name, t.pluginNames, entry.name)
+              const isInstalling = installingId === entry.key
+              return (
+                <ConfigCard
+                  busy={isInstalling}
+                  configureLabel={t.settings.plugins.install}
+                  description={entry.description}
+                  glyph={entry.icon ? <Codicon name={entry.icon} size="0.9rem" /> : undefined}
+                  hint={entry.developer ? `${entry.developer}${entry.version ? ` · v${entry.version}` : ''}` : entry.version ? `v${entry.version}` : undefined}
+                  key={entry.key}
+                  mode={entry.installed ? 'none' : isInstalling ? 'pending' : 'configure'}
+                  monogram={label.slice(0, 2).toUpperCase()}
+                  name={label}
+                  onConfigure={() => onInstallOfficial(entry)}
+                  toggleLabel={label}
+                  trailingAction={
+                    entry.installed ? (
+                      <span
+                        className="inline-flex size-7 items-center justify-center text-primary"
+                        title={t.settings.plugins.installedSection}
+                      >
+                        <Codicon name="check" size="0.9rem" />
+                      </span>
+                    ) : undefined
+                  }
+                />
+              )
+            })
+          )}
+        </SettingsGroup>
+      ) : null}
     </SettingsContent>
   )
 }
@@ -283,12 +394,15 @@ export function PluginsSettings({ mode = 'installed', onOpenView }: PluginsSetti
   /** 全局开关与授权表（根部那一个 Provider；这里只读它的 `enabled` 与 `setEnabled`）。 */
   const grant = usePluginGrantContext()
   const [rows, setRows] = useState<PluginHubRow[] | null>(null)
+  const [officialCatalog, setOfficialCatalog] = useState<OfficialPluginCatalogRow[]>([])
   const [capabilities, setCapabilities] = useState<Record<string, PluginCapabilityRow>>({})
   const [error, setError] = useState('')
   /** 正在拨的那一行（防连点；拨完清空）。 */
   const [busy, setBusy] = useState('')
   /** 正在执行独立更新的插件（防连点；更新完清空）。 */
   const [updatingPlugin, setUpdatingPlugin] = useState('')
+  /** 正在从官方索引重装的插件键。 */
+  const [installingOfficial, setInstallingOfficial] = useState('')
   /** 点开着的那一张卡（展开才显示它的能力清单与设置入口）。 */
   const [expanded, setExpanded] = useState('')
   /** 模型供应商那一组默认折叠（35 张卡摊开会把上面两组挤到看不见）。 */
@@ -315,6 +429,7 @@ export function PluginsSettings({ mode = 'installed', onOpenView }: PluginsSetti
     return Promise.all([getPlobiPluginHub().catch(() => null), getPlobiPluginCapabilities().catch(() => null)]).then(
       ([hub, caps]) => {
         setRows(hub?.plugins ?? [])
+        setOfficialCatalog(hub?.official_catalog ?? [])
         setCapabilities(Object.fromEntries((caps?.plugins ?? []).map(row => [row.key, row])))
 
         if (!hub) {
@@ -486,13 +601,35 @@ export function PluginsSettings({ mode = 'installed', onOpenView }: PluginsSetti
         setIdentifier('')
         setInstallOpen(false)
         setNote(t.settings.plugins.installDone)
+        void queryClient.invalidateQueries({ queryKey: ['plobi-slots'] })
+        void queryClient.invalidateQueries({ queryKey: ['plobi-plugins-hub'] })
         void load()
       })
       .catch(() => {
         setBusy('')
         setError('install-failed')
       })
-  }, [identifier, load, t])
+  }, [identifier, load, queryClient, t])
+
+  const installOfficial = useCallback(
+    (entry: OfficialPluginCatalogRow) => {
+      setInstallingOfficial(entry.key)
+      setError('')
+      installPlobiPlugin(`official:${entry.key}`)
+        .then(() => {
+          setInstallingOfficial('')
+          setNote(t.settings.plugins.installDone)
+          void queryClient.invalidateQueries({ queryKey: ['plobi-slots'] })
+          void queryClient.invalidateQueries({ queryKey: ['plobi-plugins-hub'] })
+          void load()
+        })
+        .catch(() => {
+          setInstallingOfficial('')
+          setError('install-failed')
+        })
+    },
+    [load, queryClient, t]
+  )
 
   /** 「让 Agent 创建」：把一句可改的提示词放进剪贴板，剩下的在对话里说。 */
   const copyPrompt = useCallback(() => {
@@ -601,12 +738,15 @@ export function PluginsSettings({ mode = 'installed', onOpenView }: PluginsSetti
     return (
       <MarketPanel
         busy={busy === 'install'}
+        catalog={officialCatalog}
         errorText={errorText}
         identifier={identifier}
+        installingId={installingOfficial}
         note={note}
         onCopyPrompt={copyPrompt}
         onIdentifierChange={setIdentifier}
         onInstall={install}
+        onInstallOfficial={installOfficial}
       />
     )
   }

@@ -2317,54 +2317,38 @@ async def agent_virtuosos_route(agent_id: str):
 
 @router.get("/virtuosos/roles", name="virtuoso_roles")
 async def virtuoso_roles_route():
-    """GET /api/virtuosos/roles — 四类名手各自的模型 ＋ 能力。
-
-    `model` 为 null ＝ 这一类还没配，派工时继承父 Agent（与普通子代理同一条默认）。
-    顺带把职责与工具面一起交出去：主区那张专家卡片要能说清「它是什么」。
-
-    **能力**（`WP-EXPERT-CAPABILITIES`，11-16）：`capabilities` 是这一类**默认**的能力
-    （人话标签），`effective_capabilities` 是它**现在**真有的（默认 − 它自己的黑名单 −
-    全局硬压制），`missing_capabilities` 是默认有、现在没有的（派出去的与承诺的不符，
-    要让人看见），`disabled_capabilities` 是它自己的黑名单。
-    """
+    """GET /api/virtuosos/roles — 四类名手各自的模型 ＋ 全局能力池（Toolset / MCP / Skill）。"""
     from plobi.delegation.virtuoso_roles import (
         CAPABILITIES,
+        global_capability_pool,
         load_role_models,
         role_rows,
     )
 
     configured = await run_in_threadpool(load_role_models)
+    global_pool = await run_in_threadpool(global_capability_pool)
     rows = [{**row, "model": configured.get(row["key"])} for row in role_rows()]
 
     return {
         "ok": True,
         "data": {
             "roles": rows,
-            # **能力池**（键 ＋ 人话标签）：屏上那一格要画勾选框 ⇒ 得知道
-            # 「有哪些能力项可选」，而不只是这一类现在开着哪几个。
             "capabilities": [
                 {"key": key, "label": label} for key, label in CAPABILITIES.items()
             ],
+            "global_capabilities": global_pool,
         },
     }
 
 
 @router.put("/virtuosos/roles/{role}", name="virtuoso_role_model")
 async def virtuoso_role_model_route(role: str, request: Request):
-    """PUT /api/virtuosos/roles/:role — 改这一类名手的**模型**与/或**它自己的黑名单**。
-
-    - `{"model": "provider/model"}` 写模型覆盖；`{"model": ""}` 或 `null` 清掉覆盖，
-      回到「继承父 Agent」。
-    - `{"disabled_capabilities": ["run_commands"]}` 写它自己的黑名单（能力项名）；
-      `[]` 清掉，回到「默认全开」。
-
-    ⚠ **只动这次带过来的那一格**：带 `model` 不碰黑名单，带 `disabled_capabilities`
-    不碰模型（两者都带就都写）。
-    """
+    """PUT /api/virtuosos/roles/:role — 改这一类名手的模型、黑名单与额外增配能力。"""
     from plobi.delegation.virtuoso_roles import (
         load_role_models,
         load_role_settings,
         save_role_disabled_capabilities,
+        save_role_enabled_capabilities,
         save_role_model,
     )
 
@@ -2377,9 +2361,10 @@ async def virtuoso_role_model_route(role: str, request: Request):
 
     key = str(role).strip().lower()
     wants_model = "model" in body
-    wants_caps = "disabled_capabilities" in body
-    if not wants_model and not wants_caps:
-        return _error(400, "nothing to change: send model and/or disabled_capabilities")
+    wants_disabled = "disabled_capabilities" in body
+    wants_enabled = "enabled_capabilities" in body
+    if not wants_model and not wants_disabled and not wants_enabled:
+        return _error(400, "nothing to change: send model, disabled_capabilities, and/or enabled_capabilities")
 
     if wants_model:
         model = body.get("model")
@@ -2392,7 +2377,7 @@ async def virtuoso_role_model_route(role: str, request: Request):
         except OSError as exc:
             return _error(500, f"cannot write role config: {exc}")
 
-    if wants_caps:
+    if wants_disabled:
         disabled = body.get("disabled_capabilities")
         if disabled is None:
             disabled = []
@@ -2400,6 +2385,19 @@ async def virtuoso_role_model_route(role: str, request: Request):
             return _error(400, "disabled_capabilities must be a list of strings")
         try:
             await run_in_threadpool(save_role_disabled_capabilities, role, list(disabled))
+        except ValueError as exc:
+            return _error(400, str(exc))
+        except OSError as exc:
+            return _error(500, f"cannot write role config: {exc}")
+
+    if wants_enabled:
+        enabled = body.get("enabled_capabilities")
+        if enabled is None:
+            enabled = []
+        if not isinstance(enabled, list) or any(not isinstance(c, str) for c in enabled):
+            return _error(400, "enabled_capabilities must be a list of strings")
+        try:
+            await run_in_threadpool(save_role_enabled_capabilities, role, list(enabled))
         except ValueError as exc:
             return _error(400, str(exc))
         except OSError as exc:
@@ -2413,6 +2411,7 @@ async def virtuoso_role_model_route(role: str, request: Request):
             "role": key,
             "model": models.get(key),
             "disabled_capabilities": list((settings.get(key) or {}).get("disabled_capabilities") or []),
+            "enabled_capabilities": list((settings.get(key) or {}).get("enabled_capabilities") or []),
         },
     }
 

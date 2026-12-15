@@ -1,11 +1,11 @@
 import { useStore } from '@nanostores/react'
 import { type ReactNode, type PointerEvent as ReactPointerEvent, useEffect, useState } from 'react'
 
+import { ConfigCard } from '@/app/settings/config-card'
 import { SASH_GLOW_CENTER_VAR, sashGlowCenter, sashGlowStyle } from '@/components/pane-shell/sash'
 import { Button } from '@/components/ui/button'
 import { Codicon } from '@/components/ui/codicon'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { RowButton } from '@/components/ui/row-button'
 import { Switch } from '@/components/ui/switch'
 import { useI18n } from '@/i18n'
 import { cn } from '@/lib/utils'
@@ -67,7 +67,9 @@ export function ListColumn({ children, header }: { children: ReactNode; header?:
   return (
     <aside className="flex min-h-0 flex-col p-2">
       {header}
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain [scrollbar-gutter:stable]">{children}</div>
+      <div className="min-h-0 flex-1 space-y-1.5 overflow-y-auto overscroll-contain pr-0.5 [scrollbar-gutter:stable]">
+        {children}
+      </div>
     </aside>
   )
 }
@@ -364,9 +366,8 @@ interface CapRowProps {
   toggleLabel: string
 }
 
-// The one row used by all three lists. Fixed height, always-visible switch —
-// state reads from the switch + dimmed title, toggling never requires
-// selecting first. Off rows dim; the switch itself dims when off.
+// Capabilities left-rail row unified onto the shared compact ConfigCard
+// shell (`.dl-card`, rounded border, selected highlight, no large avatar).
 export function CapRow({
   active,
   busy,
@@ -381,48 +382,20 @@ export function CapRow({
   toggleLabel
 }: CapRowProps) {
   return (
-    <div
-      className={cn(
-        'group/row row-hover flex w-full shrink-0 items-center rounded-md hover:text-foreground',
-        subtitle ? 'h-11' : 'h-8',
-        active ? 'bg-(--ui-row-active-background) text-foreground' : 'text-(--ui-text-secondary)'
-      )}
-      id={rowId}
-    >
-      <RowButton
-        className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md pl-2 pr-1.5 text-left"
-        onClick={onSelect}
-      >
-        <span className="min-w-0 flex-1">
-          <span
-            className={cn(
-              'block truncate text-[0.78rem]',
-              enabled ? 'font-medium text-foreground/85' : 'font-normal text-muted-foreground/60'
-            )}
-          >
-            {title}
-          </span>
-          {subtitle != null && (
-            <span className="flex min-w-0 items-center gap-1 text-[0.62rem] text-muted-foreground/50">
-              {typeof subtitle === 'string' ? <span className="truncate">{subtitle}</span> : subtitle}
-            </span>
-          )}
-        </span>
-        {meta != null && (
-          <span className="shrink-0 rounded bg-(--ui-bg-quinary) px-1 py-px text-[0.6rem] tabular-nums leading-3.5 text-(--ui-text-tertiary)">
-            {meta}
-          </span>
-        )}
-      </RowButton>
-      <Switch
-        aria-label={toggleLabel}
-        checked={enabled}
-        className={cn('mr-1.5 shrink-0', locked ? 'cursor-not-allowed opacity-40' : 'cursor-pointer', !enabled && 'opacity-60')}
-        disabled={busy || locked}
-        onCheckedChange={onToggle}
-        size="xs"
-        title={toggleLabel}
-      />
-    </div>
+    <ConfigCard
+      busy={busy}
+      checked={enabled}
+      compact
+      description={subtitle}
+      disabled={locked}
+      meta={meta}
+      mode="toggle"
+      name={title}
+      onSelect={onSelect}
+      onToggle={onToggle}
+      rowId={rowId}
+      selected={active}
+      toggleLabel={toggleLabel}
+    />
   )
 }

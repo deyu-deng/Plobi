@@ -964,6 +964,30 @@ def _save_enabled_set(enabled: set) -> None:
     save_config(config)
 
 
+def _get_uninstalled_set() -> set:
+    """Read the uninstalled bundled plugins set from config.yaml."""
+    try:
+        from plobi_cli.config import load_config
+        config = load_config()
+        uninstalled = cfg_get(config, "plugins", "uninstalled", default=[])
+        return set(uninstalled) if isinstance(uninstalled, list) else set()
+    except Exception:
+        return set()
+
+
+def _save_uninstalled_set(uninstalled: set) -> None:
+    """Write the uninstalled bundled plugins list to config.yaml."""
+    from plobi_cli.config import load_config, save_config
+    config = load_config()
+    if "plugins" not in config:
+        config["plugins"] = {}
+    if uninstalled:
+        config["plugins"]["uninstalled"] = sorted(uninstalled)
+    else:
+        config["plugins"].pop("uninstalled", None)
+    save_config(config)
+
+
 def _resolve_plugin_key(name: str) -> Optional[str]:
     """Resolve a user-supplied plugin identifier to its canonical registry key.
 
@@ -1262,20 +1286,17 @@ def _scan_level(
         _scan_level(d, source, set(), sub_prefix, depth + 1, seen)
 
 
-def _discover_all_plugins() -> list:
+def _discover_all_plugins(*, include_uninstalled: bool = False) -> list:
     """Return a list of (name, version, description, source, dir_path, key) for
     every plugin the loader can see — user + bundled + project + entry point.
 
     Matches the ordering/dedup of ``PluginManager.discover_and_load``:
     bundled first, then user, then project, then entry points. Later sources
-    override earlier ones on key collision.
+    override earlier ones on key collision. Bundled official plugins recorded
+    in ``plugins.uninstalled`` are omitted unless ``include_uninstalled=True``.
     """
     seen: dict = {}  # key -> (name, version, description, source, path, key)
 
-    # Bundled (<repo>/plugins/<name>/), excluding context_engine/ (it has its
-    # own discovery system). ``memory/`` is **included**: memory providers are
-    # ordinary plugin rows for ``plugins list/enable/disable`` — only their
-    # module import stays owned by ``plugins/memory``.
     from plobi_cli.plugins import get_bundled_plugins_dir
     repo_plugins = get_bundled_plugins_dir()
     for base, source, skip in (
@@ -1287,7 +1308,18 @@ def _discover_all_plugins() -> list:
     # Entry-point plugins (installed as Python packages; no plugin directory).
     for name, version, description, path in _discover_entrypoint_plugins():
         seen[name] = (name, version, description, "entrypoint", path, name)
-    return list(seen.values())
+
+    entries = list(seen.values())
+    if include_uninstalled:
+        return entries
+    uninstalled = _get_uninstalled_set()
+    if not uninstalled:
+        return entries
+    return [
+        entry
+        for entry in entries
+        if not (entry[3] == "bundled" and (entry[0] in uninstalled or entry[5] in uninstalled))
+    ]
 
 
 def _discover_entrypoint_plugins() -> list[tuple[str, str, str, str]]:
@@ -1996,6 +2028,40 @@ def dashboard_install_plugin(
     enable: bool,
 ) -> dict[str, Any]:
     """Non-interactive install for the web dashboard. Returns a JSON-serializable dict."""
+    raw_id = identifier.strip()
+    official_lookup = raw_id[len("official:"):] if raw_id.startswith("official:") else raw_id
+    for n, _ver, _d, src, _path, key in _discover_all_plugins(include_uninstalled=True):
+        if src == "bundled" and official_lookup in {n, key}:
+            uninstalled = _get_uninstalled_set()
+            uninstalled.discard(n)
+            if key:
+                uninstalled.discard(key)
+            _save_uninstalled_set(uninstalled)
+            canonical = key or n
+            if enable:
+                en = _get_enabled_set()
+                dis = _get_disabled_set()
+                en.add(canonical)
+                dis.discard(n)
+                if key:
+                    dis.discard(key)
+                _save_enabled_set(en)
+                _save_disabled_set(dis)
+            try:
+                from plobi_cli.plugins import get_plugin_manager
+                get_plugin_manager().discover_and_load(force=True)
+            except Exception:
+                pass
+            return {
+                "ok": True,
+                "plugin_name": n,
+                "reinstalled_official": True,
+                "warnings": [],
+                "missing_env": [],
+                "after_install_path": None,
+                "enabled": enable,
+            }
+
     warnings: list[str] = []
     try:
         git_url, _subdir = _resolve_git_url(identifier)
@@ -2244,21 +2310,50 @@ def _git_pull_plugin_dir(target: Path) -> tuple[bool, str]:
 
 
 def dashboard_remove_user_plugin(name: str) -> dict[str, Any]:
-    """Delete a plugin tree under ``~/.plobi/plugins/`` only."""
+    """Uninstall a user-installed plugin (delete from disk) or a bundled official
+    plugin (mark uninstalled, unload from runtime, keep reinstallable from catalog)."""
     plugins_dir = _plugins_dir()
-    for n, _ver, _d, src, _path, _key in _discover_all_plugins():
-        if n == name and src == "bundled":
-            return {"ok": False, "error": "Bundled plugins cannot be removed from the dashboard."}
-
     target = _user_installed_plugin_dir(name)
-    if target is None:
-        return {
-            "ok": False,
-            "error": f"Plugin '{name}' was not found under {plugins_dir}.",
-        }
+    if target is not None:
+        shutil.rmtree(target)
+        en = _get_enabled_set()
+        dis = _get_disabled_set()
+        en.discard(name)
+        dis.discard(name)
+        _save_enabled_set(en)
+        _save_disabled_set(dis)
+        try:
+            from plobi_cli.plugins import get_plugin_manager
+            get_plugin_manager().discover_and_load(force=True)
+        except Exception:
+            pass
+        return {"ok": True, "name": name}
 
-    shutil.rmtree(target)
-    return {"ok": True, "name": name}
+    for n, _ver, _d, src, _path, key in _discover_all_plugins(include_uninstalled=True):
+        if src == "bundled" and name in {n, key}:
+            canonical = key or n
+            uninstalled = _get_uninstalled_set()
+            uninstalled.add(canonical)
+            _save_uninstalled_set(uninstalled)
+            en = _get_enabled_set()
+            dis = _get_disabled_set()
+            for alias in {n, key, canonical}:
+                if alias:
+                    en.discard(alias)
+                    dis.discard(alias)
+            _save_enabled_set(en)
+            _save_disabled_set(dis)
+            try:
+                from plobi_cli.plugins import get_plugin_manager
+                get_plugin_manager().discover_and_load(force=True)
+            except Exception:
+                pass
+            return {"ok": True, "name": name, "uninstalled_bundled": True}
+
+    return {
+        "ok": False,
+        "error": f"Plugin '{name}' was not found under {plugins_dir}.",
+    }
 
 
 def plugins_command(args) -> None:

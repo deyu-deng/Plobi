@@ -46,27 +46,29 @@ export type VirtuosoCapability = {
   label: string
 }
 
-/**
- * 一类角色的配置：职责、工具面、**它自己用的模型**（null＝跟随父 Agent），
- * 以及它的能力三件套。
- *
- * ⚠ **两套名字，别混**（`capabilities` / `effective_capabilities` /
- * `missing_capabilities` 是**人话标签**；`disabled_capabilities` 与能力池里的
- * `key` 是**能力项键**）：
- * - `capabilities` —— 这一类**默认**有的能力（人话标签）；
- * - `effective_capabilities` —— 它**现在**真拿到的（人话标签）；
- * - `missing_capabilities` —— 默认有、现在没有的（人话标签）；
- * - `disabled_capabilities` —— 它**自己**的黑名单（**能力项键**）。
- */
+/** 全局能力池里的一项（直接来自全局 Toolsets / MCP / Skills）。 */
+export type VirtuosoGlobalCapability = {
+  description?: string
+  global_enabled: boolean
+  id: string
+  key: string
+  kind: 'mcp' | 'skill' | 'toolset'
+  label: string
+}
+
 export type VirtuosoRoleInfo = {
-  /** 这一类**默认**有的能力（人话标签）。 */
+  /** 这一类**默认**有的能力（旧人话标签，保留兼容）。 */
   capabilities: string[]
-  /** 这一类**现在**真拿到的能力（人话标签）。 */
+  /** 这一类默认拥有的全局能力键（如 `toolset:file`）。 */
+  default_capability_keys?: string[]
+  /** 这一类**现在**真拿到的能力（旧人话标签）。 */
   effective_capabilities: string[]
   /** 这一类**现在**真拿到的工具门类。 */
   effective_toolsets: string[]
-  /** 它**自己**关掉的能力（能力项**键**，如 `run_commands`）。 */
+  /** 它**自己**关掉的能力（能力项键）。 */
   disabled_capabilities: string[]
+  /** 它从全局能力池**额外增配**的能力（`toolset:*` / `mcp:*` / `skill:*`）。 */
+  enabled_capabilities?: string[]
   duty: string
   key: string
   label: string
@@ -80,8 +82,10 @@ export type VirtuosoRoleInfo = {
 /** `GET /api/virtuosos/roles` 的整个身子。 */
 export type VirtuosoRolesResponse = {
   data: {
-    /** 能力池（键 ＋ 人话标签）——画勾选框要靠它把标签认回键。 */
+    /** 旧版 7 项能力池（保留兼容）。 */
     capabilities?: VirtuosoCapability[]
+    /** 统一全局能力池（Toolset + MCP + Skill）。 */
+    global_capabilities?: VirtuosoGlobalCapability[]
     roles: VirtuosoRoleInfo[]
   }
   ok: boolean
@@ -91,17 +95,22 @@ export function getVirtuosoRoles(): Promise<VirtuosoRolesResponse> {
   return api('/api/virtuosos/roles')
 }
 
-/**
- * 写一类角色**自己**的黑名单（能力项键）。空数组＝回到默认全开。
- *
- * 只动这一格：后端收到 `disabled_capabilities` 就只写黑名单，**不碰模型**。
- */
 export function setVirtuosoRoleDisabledCapabilities(
   role: string,
   disabled: string[]
-): Promise<{ data: { disabled_capabilities: string[], model: null | string, role: string }, ok: boolean }> {
+): Promise<{ data: { disabled_capabilities: string[], enabled_capabilities?: string[], model: null | string, role: string }, ok: boolean }> {
   return api(`/api/virtuosos/roles/${encodeURIComponent(role)}`, {
     body: { disabled_capabilities: disabled },
+    method: 'PUT'
+  })
+}
+
+export function setVirtuosoRoleCapabilities(
+  role: string,
+  payload: { disabled_capabilities?: string[], enabled_capabilities?: string[] }
+): Promise<{ data: { disabled_capabilities: string[], enabled_capabilities?: string[], model: null | string, role: string }, ok: boolean }> {
+  return api(`/api/virtuosos/roles/${encodeURIComponent(role)}`, {
+    body: payload,
     method: 'PUT'
   })
 }

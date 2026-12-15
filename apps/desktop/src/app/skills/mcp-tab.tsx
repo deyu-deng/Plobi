@@ -1,3 +1,4 @@
+import { ConfigCard } from '@/app/settings/config-card'
 import {
   SiFigma,
   SiGithub,
@@ -1613,39 +1614,25 @@ function McpRow({
   statusText: string
 }) {
   return (
-    <div
-      className={cn(
-        'group/row row-hover flex h-11 w-full shrink-0 items-center gap-2 rounded-md pl-2 pr-1.5 hover:text-foreground',
-        active ? 'bg-(--ui-row-active-background) text-foreground' : 'text-(--ui-text-secondary)'
-      )}
-      id={`mcp-server-${name}`}
-    >
-      <button
-        className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-left"
-        onClick={onSelect}
-        type="button"
-      >
-        <McpAvatar name={name} status={status} />
-        <span className="min-w-0 flex-1">
-          <span
-            className={cn(
-              'block truncate text-[0.78rem]',
-              enabled ? 'font-medium text-foreground/85' : 'font-normal text-muted-foreground/60'
-            )}
-          >
-            {prettyName(name)}
-          </span>
-          <span className="block truncate text-[0.62rem] text-muted-foreground/50">{statusText}</span>
-        </span>
-      </button>
-      <ServerIconActions
-        className="opacity-0 transition-opacity focus-within:opacity-100 group-hover/row:opacity-100"
-        onProbe={onProbe}
-        onRemove={onRemove}
-        probing={status === 'probing'}
-        saving={busy}
-      />
-      <ServerSwitch disabled={busy} enabled={enabled} name={name} onToggle={onToggle} />
-    </div>
+    <ConfigCard
+      busy={busy}
+      checked={enabled}
+      compact
+      customControl={<ServerSwitch disabled={busy} enabled={enabled} name={name} onToggle={onToggle} />}
+      description={statusText}
+      name={prettyName(name)}
+      onSelect={onSelect}
+      rowId={`mcp-server-${name}`}
+      selected={active}
+      trailingAction={
+        <ServerIconActions
+          className="opacity-0 transition-opacity focus-within:opacity-100 group-hover/row:opacity-100"
+          onProbe={onProbe}
+          onRemove={onRemove}
+          probing={status === 'probing'}
+          saving={busy}
+        />
+      }
+    />
   )
 }

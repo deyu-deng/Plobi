@@ -646,8 +646,22 @@ export interface PluginHubWorkspaceTab {
   order?: number
 }
 
+export interface OfficialPluginCatalogRow {
+  name: string
+  key: string
+  display_name: string
+  version: string
+  description: string
+  developer?: string
+  kind?: string
+  icon?: string
+  collection?: PluginCollection
+  installed: boolean
+}
+
 export interface PluginHubResponse {
   plugins?: PluginHubRow[]
+  official_catalog?: OfficialPluginCatalogRow[]
   orphan_dashboard_plugins?: unknown[]
 }
 

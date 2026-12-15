@@ -18597,6 +18597,7 @@ def _merged_plugins_hub() -> Dict[str, Any]:
         _discover_context_engines,
         _get_disabled_set,
         _get_enabled_set,
+        _get_uninstalled_set,
         _read_manifest as _read_plugin_manifest_at,
     )
 
@@ -18610,6 +18611,7 @@ def _merged_plugins_hub() -> Dict[str, Any]:
 
     disabled_set = _get_disabled_set()
     enabled_set = _get_enabled_set()
+    uninstalled_set = _get_uninstalled_set()
 
     # Read user-hidden plugins from config for the user_hidden field.
     config = load_config()
@@ -18685,7 +18687,7 @@ def _merged_plugins_hub() -> Dict[str, Any]:
             "has_dashboard_manifest": has_dash_manifest,
             "dashboard_manifest": _strip_dashboard_manifest(dm) if dm else None,
             "path": dir_str,
-            "can_remove": can_remove_update,
+            "can_remove": can_remove_update or source == "bundled",
             "can_update_git": can_remove_update and (Path(dir_str) / ".git").exists(),
             "auth_required": auth_required,
             "auth_command": auth_command,
@@ -18750,8 +18752,39 @@ def _merged_plugins_hub() -> Dict[str, Any]:
     except Exception:
         context_engines = []
 
+    official_catalog: List[Dict[str, Any]] = []
+    for name, version, description, source, dir_str, key in _discover_all_plugins(include_uninstalled=True):
+        if source != "bundled":
+            continue
+        aliases = {name}
+        if key:
+            aliases.add(key)
+        manifest_data = _read_plugin_manifest_at(Path(dir_str))
+        _collection = _plugin_collection(manifest_data)
+        official_catalog.append({
+            "name": name,
+            "key": key or name,
+            "display_name": manifest_data.get("display_name") or name,
+            "version": version or "",
+            "description": description or "",
+            "developer": str(manifest_data.get("developer") or manifest_data.get("author") or "Plobi"),
+            "kind": manifest_data.get("kind") or "standalone",
+            **({"collection": _collection} if _collection else {}),
+            "icon": manifest_data.get("icon")
+            or next(
+                (
+                    slot.get("icon")
+                    for slot in manifest_data.get("slots") or []
+                    if isinstance(slot, dict) and slot.get("icon")
+                ),
+                None,
+            ),
+            "installed": not bool(aliases & uninstalled_set),
+        })
+
     return {
         "plugins": rows,
+        "official_catalog": official_catalog,
         "orphan_dashboard_plugins": orphan_dashboard,
         "providers": {
             "memory_provider": _normalize_memory_provider_name(_get_current_memory_provider()),
