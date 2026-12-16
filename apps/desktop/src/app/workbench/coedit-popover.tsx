@@ -133,27 +133,31 @@ export function CoEditPopover({ filePath, onDidMutate }: CoEditPopoverProps) {
         <Button
           type="button"
           variant="ghost"
-          size="sm"
+          size="icon-xs"
+          aria-label={
+            status.pending_human_edits
+              ? `${providerLabel}：检测到外部修改`
+              : `${providerLabel}：${status.initialized ? '已追踪' : '未初始化'}`
+          }
           title={
             status.pending_human_edits
               ? `${providerLabel}：检测到外部修改`
               : `${providerLabel}：${status.initialized ? '已追踪' : '未初始化'}`
           }
           className={cn(
-            'relative h-7 gap-1.5 rounded-md px-2 text-xs font-medium text-muted-foreground hover:text-foreground',
+            'relative size-6 rounded-md p-0 text-muted-foreground hover:text-foreground',
             status.pending_human_edits && 'text-amber-600 dark:text-amber-400',
           )}
         >
-          <Layers3 className="h-3.5 w-3.5" />
-          <span className="hidden sm:inline">{providerLabel}</span>
+          <Layers3 className="size-3.5" />
           {status.pending_human_edits ? (
             <span
-              className="h-1.5 w-1.5 rounded-full bg-amber-500"
+              className="absolute right-0.5 top-0.5 h-1.5 w-1.5 rounded-full bg-amber-500"
               aria-label="pending human edits"
             />
           ) : status.initialized ? (
             <span
-              className="h-1.5 w-1.5 rounded-full bg-emerald-500"
+              className="absolute right-0.5 top-0.5 h-1.5 w-1.5 rounded-full bg-emerald-500"
               aria-label="co-edit active"
             />
           ) : null}

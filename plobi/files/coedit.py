@@ -1,7 +1,7 @@
 """Host thin co-editing protocol and registry.
 
 Plobi's host intentionally stays agnostic of any specific bidirectional sync or
-co-editing engine. Plugins (such as ``plobi-biweft``) register a
+co-editing engine. Plugins (such as ``biweft``) register a
 :class:`CoEditProvider` implementation here; when no provider is enabled or no
 provider supports a file, every query cleanly reports ``available=False`` so
 the UI slot remains completely hidden.

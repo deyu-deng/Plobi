@@ -25,10 +25,10 @@ def _load_biweft_plugin_module():
     plugin_init = (
         Path(__file__).resolve().parents[2]
         / "plugins"
-        / "plobi-biweft"
+        / "biweft"
         / "__init__.py"
     )
-    spec = importlib.util.spec_from_file_location("plobi_biweft_plugin_test", plugin_init)
+    spec = importlib.util.spec_from_file_location("biweft_plugin_test", plugin_init)
     assert spec and spec.loader
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -156,7 +156,7 @@ class PlobiBiweftCoEditTests(unittest.TestCase):
         import types
 
         fake_plugins = types.ModuleType("plobi_cli.plugins")
-        fake_plugins._get_disabled_plugins = lambda: ["plobi-biweft"]
+        fake_plugins._get_disabled_plugins = lambda: ["biweft"]
         fake_plugins._get_uninstalled_plugins = lambda: []
         fake_plugins._normalize_plugin_keys = lambda items: set(items or [])
         fake_plugins.get_plugin_manager = lambda: types.SimpleNamespace(_plugins={})

@@ -1,8 +1,8 @@
-"""`plobi-biweft` — Biweft 人机双向协同编辑官方插件。
+"""`biweft` — Biweft 人机双向协同编辑官方插件（developer: Plobi）。
 
 职责：
 1. 将 Biweft 引擎桥接为宿主 `plobi.files.coedit.CoEditProvider`（宿主零耦合 Biweft）；
-2. 注册 `plobi-biweft:biweft-coedit` Skill，规范 Agent 协同修改行为；
+2. 注册 `biweft:biweft-coedit` Skill，规范 Agent 协同修改行为；
 3. 通过统一上下文注入口（`ctx.register_context_provider`）将当前工作区中最近的人类 GUI
    语义差异（`.biweft/last_diff.txt`）注入给 Agent，使 Agent 天然感知用户在外部软件中的修改。
 """
@@ -19,7 +19,7 @@ from plobi.files.coedit import CoEditError, register_coedit_provider
 
 logger = logging.getLogger(__name__)
 
-_PLUGIN_KEY = "plobi-biweft"
+_PLUGIN_KEY = "biweft"
 _PLUGIN_DIR = Path(__file__).resolve().parent
 _SKILL_PATH = _PLUGIN_DIR / "skills" / "biweft-coedit" / "SKILL.md"
 _MAX_INJECTED_DIFF_CHARS = 3000
@@ -44,7 +44,7 @@ def _ensure_biweft_importable() -> bool:
     if env_path:
         candidates.append(Path(env_path).expanduser())
 
-    # Repo layout: .../Projects/Plobi/Plobi-Desktop/plugins/plobi-biweft -> .../Projects/Biweft
+    # Repo layout: .../Projects/Plobi/Plobi-Desktop/plugins/biweft -> .../Projects/Biweft
     repo_root = _PLUGIN_DIR.parent.parent
     candidates.extend(
         [
@@ -402,7 +402,7 @@ def _build_coedit_diff_context(context: Dict[str, Any]) -> Optional[str]:
     return (
         "<coedit_human_diffs>\n"
         "以下为人类在外部 GUI 软件中对协同编辑文档做出的最新语义修改（由 Biweft 提取）。"
-        "继续编辑相关文档时请尊重这些修改，并参考 skill `plobi-biweft:biweft-coedit`：\n"
+        "继续编辑相关文档时请尊重这些修改，并参考 skill `biweft:biweft-coedit`：\n"
         + "\n\n".join(blocks)
         + "\n</coedit_human_diffs>"
     )
@@ -414,7 +414,7 @@ def register(ctx) -> None:
         register_coedit_provider(BiweftCoEditProvider())
     else:
         logger.info(
-            "plobi-biweft loaded, but `biweft` package is not installed; "
+            "biweft plugin loaded, but `biweft` package is not installed; "
             "co-edit provider not registered."
         )
 
@@ -426,11 +426,11 @@ def register(ctx) -> None:
                 description="规范 Agent 与人类基于 Biweft 协同编辑 Office 等文档的工作流。",
             )
         except Exception as exc:  # noqa: BLE001
-            logger.warning("plobi-biweft failed to register skill biweft-coedit: %s", exc)
+            logger.warning("biweft plugin failed to register skill biweft-coedit: %s", exc)
 
     ctx.register_context_provider(
         _build_coedit_diff_context,
-        key="plobi-biweft:human-diffs",
+        key="biweft:human-diffs",
         priority=50,
         scope="turn",
         position="suffix",
