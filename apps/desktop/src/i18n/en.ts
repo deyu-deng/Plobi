@@ -433,8 +433,8 @@ export const en: Translations = {
     showRightSidebar: 'Show right sidebar',
     muteHaptics: 'Mute haptics',
     unmuteHaptics: 'Unmute haptics',
-    openSettings: 'Open settings',
-    openPlugins: 'Open plugins',
+    openSettings: 'Settings',
+    openPlugins: 'Plugins',
     openStarmap: 'Open memory graph',
     openKeybinds: 'Keyboard shortcuts'
   },

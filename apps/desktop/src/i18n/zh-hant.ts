@@ -425,8 +425,8 @@ export const zhHant = defineLocale({
     showRightSidebar: '顯示右側邊欄',
     muteHaptics: '靜音觸感回饋',
     unmuteHaptics: '開啟觸感回饋',
-    openSettings: '開啟設定',
-    openPlugins: '開啟外掛',
+    openSettings: '設定',
+    openPlugins: '外掛',
     openStarmap: '開啟記憶圖譜'
   },
 

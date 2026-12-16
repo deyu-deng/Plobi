@@ -2215,33 +2215,45 @@ def dashboard_set_agent_plugin_enabled(name: str, *, enabled: bool) -> dict[str,
     switch takes effect immediately: slots appear/disappear on screen and the
     toolsets show up in the capabilities screen without a restart.
     """
-    if not _plugin_exists(name):
+    canonical = _resolve_plugin_key(name)
+    if canonical is None:
         return {"ok": False, "error": f"Plugin '{name}' is not installed or bundled."}
+
+    aliases = {name, canonical}
+    bare = canonical.split("/")[-1]
+    if bare != canonical:
+        aliases.add(bare)
+    for entry in _discover_all_plugins():
+        if entry[5] == canonical:
+            aliases.add(entry[0])
+            break
 
     en = _get_enabled_set()
     dis = _get_disabled_set()
 
     if enabled:
-        if name in en and name not in dis:
-            return {"ok": True, "name": name, "unchanged": True}
-        en.add(name)
-        dis.discard(name)
+        if canonical in en and not (aliases & dis):
+            return {"ok": True, "name": canonical, "unchanged": True}
+        en.add(canonical)
+        for alias in aliases:
+            dis.discard(alias)
         _save_enabled_set(en)
         _save_disabled_set(dis)
-        _toggle_plugin_toolset(name, enable=True)
-        reloaded = _reload_plugins_in_place(name)
-        return {"ok": True, "name": name, "unchanged": False, "reload": reloaded}
+        _toggle_plugin_toolset(canonical, enable=True)
+        reloaded = _reload_plugins_in_place(canonical)
+        return {"ok": True, "name": canonical, "unchanged": False, "reload": reloaded}
 
-    if name not in en and name in dis:
-        return {"ok": True, "name": name, "unchanged": True}
+    if not (aliases & en) and canonical in dis:
+        return {"ok": True, "name": canonical, "unchanged": True}
 
-    en.discard(name)
-    dis.add(name)
+    for alias in aliases:
+        en.discard(alias)
+    dis.add(canonical)
     _save_enabled_set(en)
     _save_disabled_set(dis)
-    _toggle_plugin_toolset(name, enable=False)
-    reloaded = _reload_plugins_in_place(name)
-    return {"ok": True, "name": name, "unchanged": False, "reload": reloaded}
+    _toggle_plugin_toolset(canonical, enable=False)
+    reloaded = _reload_plugins_in_place(canonical)
+    return {"ok": True, "name": canonical, "unchanged": False, "reload": reloaded}
 
 
 def _user_installed_plugin_dir(name: str) -> Optional[Path]:

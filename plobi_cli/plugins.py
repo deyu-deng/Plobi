@@ -1428,6 +1428,16 @@ class PluginManager:
             self._discovered = True
             return
         if force:
+            # Deregister previously registered plugin tools from tools.registry
+            # so disabling or uninstalling a plugin immediately removes its tools
+            # from the runtime tool registry (not just from _plugin_tool_names).
+            if self._plugin_tool_names:
+                try:
+                    from tools.registry import registry as _tool_registry
+                    for _tname in list(self._plugin_tool_names):
+                        _tool_registry.deregister(_tname)
+                except Exception:
+                    logger.debug("Failed to deregister old plugin tools", exc_info=True)
             self._plugins.clear()
             self._hooks.clear()
             self._middleware.clear()
@@ -1443,6 +1453,11 @@ class PluginManager:
             # 统一上下文注入点：整表重建（宿主 4 份来源在下次取用时重新登记），
             # 这样被禁用/删掉的插件 provider 立刻不再注入 —— 关掉就真的没有。
             self._context_providers_registry = None
+            try:
+                import model_tools as _mt
+                _mt._clear_tool_defs_cache()
+            except Exception:
+                pass
         # Set the flag up front as a re-entrancy guard (a plugin's register()
         # can transitively trigger discovery again), but reset it if the sweep
         # raises so a failed scan is NOT cached as "discovered with an empty
@@ -3872,6 +3887,72 @@ def get_plugin_config_fields() -> Dict[str, Dict[str, Any]]:
     return fields
 
 
+_BUNDLED_PLUGIN_TOOLSET_FALLBACKS: Dict[str, Tuple[str, ...]] = {
+    "plobi-agenda": ("agenda",),
+    "plobi-agents": ("delegation",),
+    "plobi-browser": ("browser",),
+    "plobi-diary": ("diary",),
+    "plobi-dossier": ("dossier",),
+    "plobi-knowledge": ("note",),
+    "plobi-terminal": ("terminal",),
+    "cua-driver": ("computer_use",),
+    "kanban": ("kanban",),
+    "spotify": ("spotify",),
+}
+
+
+def get_disabled_plugin_toolsets_and_tools() -> Tuple[Set[str], Set[str]]:
+    """Return ``(disabled_toolsets, disabled_tools)`` owned by disabled or
+    uninstalled plugins.
+
+    Declarative bundled plugins (such as ``plobi-diary``, ``plobi-agenda``,
+    ``plobi-knowledge``, ``plobi-dossier``, ``plobi-browser``, ``cua-driver``)
+    wrap built-in toolsets registered by ``discover_builtin_tools()``. Reading
+    their declared ``toolsets`` and ``provides_tools`` here lets
+    ``model_tools.get_tool_definitions`` and ``handle_function_call`` strip and
+    block those tools immediately when the owning plugin is disabled or
+    uninstalled.
+    """
+    inactive = _normalize_plugin_keys(_get_disabled_plugins()) | _normalize_plugin_keys(
+        _get_uninstalled_plugins()
+    )
+    if not inactive:
+        return set(), set()
+
+    disabled_toolsets: Set[str] = set()
+    disabled_tools: Set[str] = set()
+
+    for key in inactive:
+        for ts in _BUNDLED_PLUGIN_TOOLSET_FALLBACKS.get(key, ()):
+            disabled_toolsets.add(ts)
+
+    manager = get_plugin_manager()
+    for lookup_key, loaded in getattr(manager, "_plugins", {}).items():
+        manifest = getattr(loaded, "manifest", None)
+        if manifest is None:
+            continue
+        m_name = getattr(manifest, "name", "") or ""
+        m_key = getattr(manifest, "key", "") or lookup_key
+        is_inactive = (
+            getattr(loaded, "enabled", True) is False
+            or m_key in inactive
+            or m_name in inactive
+            or lookup_key in inactive
+        )
+        if not is_inactive:
+            continue
+        for card in getattr(manifest, "toolsets", None) or []:
+            ts_key = str(card.get("key") or "").strip() if isinstance(card, dict) else ""
+            if ts_key:
+                disabled_toolsets.add(ts_key)
+        for tool_name in getattr(manifest, "provides_tools", None) or []:
+            tname = str(tool_name or "").strip()
+            if tname:
+                disabled_tools.add(tname)
+
+    return disabled_toolsets, disabled_tools
+
+
 def get_plugin_toolset_cards() -> Dict[str, Dict[str, Any]]:
     """The toolset cards the installed plugins declare, keyed by toolset key.
 
@@ -3884,6 +3965,8 @@ def get_plugin_toolset_cards() -> Dict[str, Dict[str, Any]]:
     manager = get_plugin_manager()
     cards: Dict[str, Dict[str, Any]] = {}
     for loaded in getattr(manager, "_plugins", {}).values():
+        if getattr(loaded, "enabled", True) is False:
+            continue
         manifest = getattr(loaded, "manifest", None)
         for card in getattr(manifest, "toolsets", None) or []:
             key = str(card.get("key") or "").strip()

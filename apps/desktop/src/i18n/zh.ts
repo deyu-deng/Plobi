@@ -425,8 +425,8 @@ export const zh: Translations = {
     showRightSidebar: '显示右侧栏',
     muteHaptics: '关闭触感反馈',
     unmuteHaptics: '开启触感反馈',
-    openSettings: '打开设置',
-    openPlugins: '打开插件',
+    openSettings: '设置',
+    openPlugins: '插件',
     openStarmap: '打开记忆图谱',
     openKeybinds: '键盘快捷键'
   },

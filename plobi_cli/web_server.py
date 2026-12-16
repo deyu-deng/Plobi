@@ -720,6 +720,8 @@ async def host_header_middleware(request: Request, call_next):
 _OFFICIAL_PLUGIN_API_PREFIXES: tuple[tuple[str, str], ...] = (
     (f"{HANDSET_API_PREFIX}/agenda", "plobi-agenda"),
     ("/api/memory/pending", "plobi-pending"),
+    ("/api/files/coedit", "biweft"),
+    ("/api/git/review", "plobi-review"),
     ("/api/surface/agents", "plobi-dossier"),
     ("/api/surface/notes", "plobi-knowledge"),
     ("/api/surface/diary", "plobi-diary"),
@@ -773,14 +775,14 @@ async def _plugin_api_runtime_gate(request: Request, call_next):
         if _authed:
             if official_plugin is not None:
                 try:
-                    from plobi_cli.plugins_cmd import _get_disabled_set
-                    disabled_set = _get_disabled_set()
+                    from plobi_cli.plugins_cmd import _get_disabled_set, _get_uninstalled_set
+                    inactive_set = _get_disabled_set() | _get_uninstalled_set()
                 except Exception:
-                    disabled_set = set()
+                    inactive_set = set()
                 aliases = {official_plugin}
                 if official_plugin.startswith("sources/"):
                     aliases.add(f"{official_plugin.split('/', 1)[1]}-source")
-                if aliases & disabled_set:
+                if aliases & inactive_set:
                     return JSONResponse(
                         status_code=404,
                         content={"detail": "Plugin not found"},
@@ -18961,6 +18963,40 @@ def _merged_plugins_hub() -> Dict[str, Any]:
             # `providedBy` 对齐：分类目录下的是路径键（`model-providers/x`），
             # 顶层单插件只有名字，两个都查一遍（别为了取一份清单去假设一种写法）。
             "workspace_tabs": workspace_tabs.get(key or name, []) + workspace_tabs.get(name, []),
+            # 插件详情页展示用（工具集、工具、技能、MCP、客席协议腿）：
+            "toolsets": [
+                {
+                    "key": str(ts.get("key") or ""),
+                    "label": str(ts.get("label") or ts.get("key") or ""),
+                    "description": str(ts.get("description") or ""),
+                }
+                for ts in (manifest_data.get("toolsets") or [])
+                if isinstance(ts, dict) and ts.get("key")
+            ],
+            "provides_tools": [
+                str(t) for t in provides_tools if isinstance(t, str) and t.strip()
+            ],
+            "skills": [
+                (
+                    {"name": str(s.get("name") or ""), "description": str(s.get("description") or "")}
+                    if isinstance(s, dict)
+                    else {"name": str(s), "description": ""}
+                )
+                for s in (manifest_data.get("skills") or [])
+                if (isinstance(s, dict) and s.get("name")) or (isinstance(s, str) and s.strip())
+            ],
+            "mcp_servers": sorted(
+                str(k) for k in (manifest_data.get("mcp_servers") or {}).keys() if str(k).strip()
+            ) if isinstance(manifest_data.get("mcp_servers"), dict) else [],
+            "guest_legs": [
+                {
+                    "id": str(leg.get("id") or leg.get("transport") or ""),
+                    "transport": str(leg.get("transport") or ""),
+                    "label": str(leg.get("label") or leg.get("transport") or ""),
+                }
+                for leg in ((manifest_data.get("guest") or {}).get("legs") or [])
+                if isinstance(leg, dict)
+            ] if isinstance(manifest_data.get("guest"), dict) else [],
         })
 
     agent_names = {r["name"] for r in rows}

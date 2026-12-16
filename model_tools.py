@@ -430,6 +430,20 @@ def _compute_tool_definitions(
             elif not quiet_mode:
                 print(f"⚠️  Unknown toolset: {toolset_name}")
 
+    # Always subtract toolsets and tools owned by disabled or uninstalled
+    # plugins so turning a plugin off immediately removes its tools from the
+    # model's tool surface (even for bundled plugins wrapping built-in toolsets).
+    try:
+        from plobi_cli.plugins import get_disabled_plugin_toolsets_and_tools
+        _disabled_plugin_ts, _disabled_plugin_tools = get_disabled_plugin_toolsets_and_tools()
+        for _pts in _disabled_plugin_ts:
+            if validate_toolset(_pts):
+                tools_to_include.difference_update(resolve_toolset(_pts))
+        if _disabled_plugin_tools:
+            tools_to_include.difference_update(_disabled_plugin_tools)
+    except Exception:
+        logger.debug("Disabled plugin toolset filter skipped", exc_info=True)
+
     # Plugin-registered tools are now resolved through the normal toolset
     # path — validate_toolset() / resolve_toolset() / get_all_toolsets()
     # all check the tool registry for plugin-provided toolsets.  No bypass
@@ -1161,6 +1175,22 @@ def handle_function_call(
     try:
         if function_name in _AGENT_LOOP_TOOLS:
             return json.dumps({"error": f"{function_name} must be handled by the agent loop"})
+
+        # Reject calls to tools belonging to a disabled or uninstalled plugin.
+        try:
+            from plobi_cli.plugins import get_disabled_plugin_toolsets_and_tools
+            _disabled_plugin_ts, _disabled_plugin_tools = get_disabled_plugin_toolsets_and_tools()
+            _blocked_tools = set(_disabled_plugin_tools)
+            for _pts in _disabled_plugin_ts:
+                if validate_toolset(_pts):
+                    _blocked_tools.update(resolve_toolset(_pts))
+            if function_name in _blocked_tools:
+                return json.dumps(
+                    {"error": f"Tool '{function_name}' is unavailable because its plugin is disabled."},
+                    ensure_ascii=False,
+                )
+        except Exception:
+            pass
 
         # Check plugin hooks for a block/approve directive (unless caller
         # already checked — e.g. run_agent._invoke_tool passes skip=True to

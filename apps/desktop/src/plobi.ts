@@ -616,6 +616,16 @@ export interface PluginHubRow {
    * 可言（订阅聚合、模型接入…）。集不是插件，不参与启停、不占授权位。
    */
   collection?: PluginCollection
+  /** 插件声明的工具集名称（用于详情页展示与禁用核对）。 */
+  toolsets?: string[]
+  /** 插件声明的工具名称列表。 */
+  provides_tools?: string[]
+  /** 插件附带的技能列表。 */
+  skills?: string[]
+  /** 插件声明的 MCP 服务器名称列表。 */
+  mcp_servers?: string[]
+  /** 客席软件插件声明的多路接入腿（ACP / CLI / GUI / MCP 等）。 */
+  guest_legs?: Array<Record<string, unknown>>
 }
 
 /** 插件集（分组）的展示信息，由该集里第一个声明它的插件带出来。 */

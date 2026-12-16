@@ -57,6 +57,7 @@ import {
 
 import { ConfigCard } from './config-card'
 import { PluginCard } from './plugin-card'
+import { PluginDetailView } from './plugin-detail-view'
 import { assignPluginIcons } from './plugins-icons'
 import {
   arrangePlugins,
@@ -65,9 +66,11 @@ import {
   hasCollections,
   localizedLabel,
   PLUGIN_GROUPS,
+  type PluginGroupId,
   type PluginNameLookup,
   type PluginSort
 } from './plugins-list-model'
+import { QoderMarketView, QoderPluginsListView } from './plugins-qoder-view'
 import { EmptyState, LoadingState, SettingsContent, SettingsGroup, SettingsPageHeader } from './primitives'
 import type { SettingsView } from './types'
 
@@ -95,6 +98,14 @@ export type { PluginGroupId, PluginNameLookup, PluginSort, PluginStatus } from '
 export interface PluginsSettingsProps {
   /** 章内两格：`installed` 是这一页的正文，`market` 只做「按 identifier 装插件」。 */
   mode?: 'installed' | 'market'
+  /** 展示形态：默认 `settings`（兼容设置页与既有测试）；`qoder` 为独立插件中心风格。 */
+  presentation?: 'settings' | 'qoder'
+  /** 在 `qoder` 模式下由左侧导航指定的当前分组。 */
+  activeGroup?: PluginGroupId | 'all'
+  /** 在 `qoder` 模式下当前打开全屏详情的插件键。 */
+  selectedPluginId?: string
+  /** 切换全屏详情插件时的回调。 */
+  onSelectPlugin?: (pluginId: string) => void
   /** 卡片里的「打开它的设置」要换到 `config:<插件自己那一段>`。 */
   onOpenView?: (next: SettingsView) => void
 }
@@ -392,7 +403,26 @@ function MarketPanel({
   )
 }
 
-export function PluginsSettings({ mode = 'installed', onOpenView }: PluginsSettingsProps) {
+export function PluginsSettings({
+  activeGroup = 'all',
+  mode = 'installed',
+  onOpenView,
+  onSelectPlugin,
+  presentation = 'settings',
+  selectedPluginId
+}: PluginsSettingsProps) {
+  const [internalSelectedPluginId, setInternalSelectedPluginId] = useState('')
+  const activePluginId = selectedPluginId ?? internalSelectedPluginId
+  const selectPlugin = useCallback(
+    (id: string) => {
+      if (onSelectPlugin) {
+        onSelectPlugin(id)
+      } else {
+        setInternalSelectedPluginId(id)
+      }
+    },
+    [onSelectPlugin]
+  )
   const { locale, t } = useI18n()
   const queryClient = useQueryClient()
   const registry = useSlotRegistry()
@@ -744,6 +774,24 @@ export function PluginsSettings({ mode = 'installed', onOpenView }: PluginsSetti
   }
 
   if (mode === 'market') {
+    if (presentation === 'qoder') {
+      return (
+        <QoderMarketView
+          busy={busy === 'install'}
+          catalog={officialCatalog}
+          errorText={errorText}
+          identifier={identifier}
+          installingId={installingOfficial}
+          note={note}
+          onCopyPrompt={copyPrompt}
+          onIdentifierChange={setIdentifier}
+          onInstall={install}
+          onInstallOfficial={installOfficial}
+          onRefresh={refresh}
+        />
+      )
+    }
+
     return (
       <MarketPanel
         busy={busy === 'install'}
@@ -756,6 +804,78 @@ export function PluginsSettings({ mode = 'installed', onOpenView }: PluginsSetti
         onIdentifierChange={setIdentifier}
         onInstall={install}
         onInstallOfficial={installOfficial}
+      />
+    )
+  }
+
+  if (presentation === 'qoder') {
+    const selectedRow = activePluginId
+      ? (rows ?? []).find(item => (item.key ?? item.name) === activePluginId)
+      : undefined
+
+    if (selectedRow) {
+      const name = selectedRow.key ?? selectedRow.name
+      const canUpdate = Boolean(selectedRow.updatable || selectedRow.source === 'git' || selectedRow.name === 'magpie')
+
+      return (
+        <PluginDetailView
+          busy={busy === name}
+          capabilities={capabilities[name]}
+          glyph={glyphs.get(name)}
+          onBack={() => selectPlugin('')}
+          onClearGlobalError={() => setError('')}
+          onClearRowError={() => clearRowError(name)}
+          onFail={cause => failRow(selectedRow, cause)}
+          onOpenView={onOpenView}
+          onRefresh={refresh}
+          onRemove={
+            selectedRow.can_remove
+              ? () => {
+                  removePlugin(selectedRow)
+                  selectPlugin('')
+                }
+              : undefined
+          }
+          onRowError={message => setRowErrors(current => ({ ...current, [name]: message }))}
+          onToggle={next => toggleEnabled(selectedRow, next)}
+          onToggleCapability={(capability, granted) => toggleCapability(name, capability, granted)}
+          onUpdate={canUpdate ? () => void updatePlugin(selectedRow) : undefined}
+          own={ownSections.get(pluginIdOf(name))}
+          row={selectedRow}
+          rowError={rowErrors[name]}
+          updating={updatingPlugin === name}
+        />
+      )
+    }
+
+    return (
+      <QoderPluginsListView
+        activeGroup={activeGroup}
+        addOpen={addOpen}
+        busy={busy}
+        errorText={errorText && !errorDismissed ? errorText : ''}
+        glyphs={glyphs}
+        grouped={grouped}
+        identifier={identifier}
+        note={note}
+        onClearError={() => {
+          setError('')
+          setErrorDismissed(true)
+        }}
+        onCopyPrompt={copyPrompt}
+        onIdentifierChange={setIdentifier}
+        onInstall={install}
+        onQueryChange={setQuery}
+        onRefresh={refresh}
+        onSelectPlugin={selectPlugin}
+        onSetSaveFailed={() => setError('save-failed')}
+        onToggleAddOpen={() => setAddOpen(open => !open)}
+        onTogglePlugin={toggleEnabled}
+        onUpdatePlugin={row => void updatePlugin(row)}
+        query={query}
+        shownCount={shownCount}
+        totalCount={(rows ?? []).length}
+        updatingPlugin={updatingPlugin}
       />
     )
   }

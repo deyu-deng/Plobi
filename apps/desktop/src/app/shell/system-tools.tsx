@@ -4,6 +4,7 @@ import { useMemo } from 'react'
 import { Codicon } from '@/components/ui/codicon'
 import { useI18n } from '@/i18n'
 import { triggerHaptic } from '@/lib/haptics'
+import { Puzzle } from '@/lib/icons'
 import { $hapticsMuted, toggleHapticsMuted } from '@/store/haptics'
 import { toggleKeybindPanel } from '@/store/keybinds'
 
@@ -59,7 +60,7 @@ export function useSystemTools(onOpenSettings: () => void, onOpenPlugins?: () =>
       ...(onOpenPlugins
         ? [
             {
-              icon: <Codicon name="extensions" />,
+              icon: <Puzzle size={16} stroke={1.75} />,
               id: 'plugins',
               label: t.titlebar.openPlugins,
               onSelect: () => {
