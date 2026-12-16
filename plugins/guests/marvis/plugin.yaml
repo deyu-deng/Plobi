@@ -5,9 +5,10 @@
 name: marvis-guest
 display_name: pluginNames.guests-marvis
 kind: guest-surface
-version: 1.0.0
-description: 在客席设置里挂上 Marvis，首席可以指挥它里面的会话。
-author: NousResearch
+version: 1.1.0
+description: 在客席设置里挂上 Marvis，首席可通过 cua-driver 后台驱动其桌面窗口并从本地数据库回读完整回复。
+developer: Plobi
+author: Plobi
 software_id: marvis
 order: 2
 guest:
@@ -15,10 +16,15 @@ guest:
   binary_name: marvis
   command_env: ''
   extra_args_env: ''
-  offloadable: false
+  offloadable: true
+  blurb: 腾讯 Marvis 桌面 AI 助手（纯 GUI 软件，通过 cua-driver 后台驱动输入并从本地 data.db 回读完整回复与会话号）。
+  legs:
+  - gui
+  prefer_leg: gui
+  gui_app: Marvis
   install:
     binary: marvis
-    note: 桌面版软件，没有命令行安装包 ⇒ 这一格不给安装引导
+    note: 桌面版纯 GUI 软件，派活依赖 cua-driver 官方插件后台控制与本机 Marvis.app
   session:
     vendor: marvis
     shape: sqlite-rows

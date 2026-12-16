@@ -1,0 +1,11 @@
+name: cua-driver
+display_name: pluginNames.cua-driver
+version: "0.1.0"
+kind: backend
+description: "基于 Cua-Driver 的后台桌面控制官方插件（不抢占鼠标与窗口焦点），为 Agent 提供 computer_use 桌面操作能力，同时作为纯 GUI 客席（如 Marvis）的通用底层驱动腿。"
+developer: Plobi
+author: Plobi
+skills:
+  - name: cua-driver
+    path: skills/cua-driver/SKILL.md
+    description: 规范 Agent 通过 Cua-Driver 后台控制桌面应用与纯 GUI 客席的工作流。

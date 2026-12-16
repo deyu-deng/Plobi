@@ -133,6 +133,7 @@ AGENT_QWEN = "qwen"
 #: **Copilot CLI 1.0.107**（``@github/copilot``）与 **Kilo Code CLI 7.8.27**（``@kilocode/cli``，MIT）。
 AGENT_COPILOT = "copilot"
 AGENT_KILO = "kilo"
+AGENT_MARVIS = "marvis"
 
 #: 这一家还没有实测过的回跳旗标时，写的就是这一句（**不许拿看起来像的名字顶上去**）。
 NO_RESUME_FLAG = "这一家还没有实测过的回跳旗标"
@@ -211,6 +212,8 @@ class VendorContract:
     #: ACP 腿的那几家**入口命令就是它自己**——旗标可以空（glm 那台 ACP server
     #: 不接旗标），所以「有没有 ACP 入口」不能只看旗标。
     legs: tuple[str, ...] = ("cli",)
+    #: 纯 GUI 派活腿目标应用名（如 "Marvis"），配合 `cua-driver` 后台驱动。
+    gui_app: str = ""
     #: 这一家 ACP 那一支**现核到哪一步**（给日志与 tooltip，不上屏）。
     acp_note: str = ""
     #: 回跳到它自己那条会话的旗标（``{session_id}`` 是唯一允许被替换的槽位）。
@@ -698,6 +701,8 @@ class VendorRow:
     #: **不点名时**走哪一条（空 = ``legs`` 的第一条）。
     #: 默认腿是**实测跑通过的那条** ⇒ 不点名时每一家的行为一个字不变。
     prefer_leg: str = ""
+    #: 纯 GUI 派活腿目标应用名（如 "Marvis"），配合 `cua-driver` 后台驱动，不按厂商硬编码。
+    gui_app: str = ""
     #: ACP 那一腿的**档**怎么对（权限档／agent 模式；表里声明，代码不按厂商分叉）。
     acp_modes: Optional[AcpModeMap] = None
 
@@ -744,6 +749,7 @@ class VendorRow:
             direct_egress=self.direct_egress,
             acp_note=self.acp_note,
             legs=self.legs,
+            gui_app=self.gui_app,
             resume_argv=self.resume_argv,
             resume_note=self.resume_note,
             session_source=self.session.vendor if self.session else "",
@@ -867,6 +873,13 @@ def has_acp_entry(spec: Any) -> bool:
     if spec is None:
         return False
     return bool(spec.acp_args or spec.acp_command or "acp" in spec.legs)
+
+
+def has_gui_entry(spec: Any) -> bool:
+    """「有没有 GUI 派活腿入口」（由真源表声明 `legs` 含 `gui` 或 `gui_app` 非空）。"""
+    if spec is None:
+        return False
+    return bool("gui" in (getattr(spec, "legs", ()) or ()) or getattr(spec, "gui_app", ""))
 
 
 def login_hints_map(rows: Rows = VENDOR_ROWS) -> dict[str, tuple[str, ...]]:

@@ -48,6 +48,7 @@ from agent.vendor_registry import (  # noqa: F401  （re-export：公共形状�
     AGENT_GEMINI,
     AGENT_KILO,
     AGENT_KIRO,
+    AGENT_MARVIS,
     AGENT_OPENCODE,
     AGENT_QODER,
     AGENT_QWEN,
@@ -103,7 +104,10 @@ from agent.vendor_registry import (  # noqa: F401  （re-export：公共形状�
     DISPATCH_LEGS,
     OFFLOAD_CONTRACT,
     PREFER_LEGS,
+    SESSION_SPECS,
     has_acp_entry,
+    has_gui_entry,
+    resolve_path,
 )
 
 SANDBOX_ENV = "PLOBI_OFFLOAD_CODEBUDDY_SANDBOX"
@@ -481,15 +485,19 @@ def _gui_base_name(binary_name: str) -> str:
 def gui_bundle(agent: str) -> str:
     """本机装了它的**图形版**吗：装了就回那个 ``.app`` 的路径，没有就空串。
 
-    **它不参与「能不能派活」的判定**：图形版起起来是界面，没有命令行接口，
-    派活要的是能读 stdout 的那个入口（:func:`resolve_command`）。这一格只用来
-    把「界面版装了、命令行没装」这件事说清楚（P2：单列一档，别混成「没装」）。
+    普通 CLI 客席的图形版不参与 CLI/ACP 派活判定；声明了 ``gui_app`` 且启用了
+    ``gui`` 派活腿的纯 GUI 客席（如 Marvis），会由 :func:`gui_driver_ready` 读取这一格。
     """
-    spec = agent_spec(agent)
-    if spec is None:
-        return ""
     index = _app_bundles()
-    for key in (spec.binary_name.lower(), _gui_base_name(spec.binary_name)):
+    contract = OFFLOAD_CONTRACT.get(agent)
+    candidates: list[str] = []
+    if contract is not None and getattr(contract, "gui_app", ""):
+        candidates.append(str(contract.gui_app).strip().lower())
+    spec = agent_spec(agent)
+    if spec is not None and spec.binary_name:
+        candidates.append(spec.binary_name.lower())
+        candidates.append(_gui_base_name(spec.binary_name))
+    for key in candidates:
         if key and key in index:
             return index[key]
     return ""
@@ -714,12 +722,27 @@ def resolve_command(agent: str = AGENT_CODEBUDDY) -> str:
     return ""
 
 
+def gui_driver_ready(agent: str) -> bool:
+    """这一家声明了 ``gui`` 派活腿、本机装了对应图形软件、且 ``cua-driver`` 插件可用。"""
+    contract = OFFLOAD_CONTRACT.get(agent)
+    if not has_gui_entry(contract):
+        return False
+    if not gui_bundle(agent):
+        return False
+    try:
+        from tools.computer_use.tool import check_computer_use_requirements
+
+        return bool(check_computer_use_requirements())
+    except Exception:  # noqa: BLE001 - 驱动不可用不连累整张名单
+        return False
+
+
 def can_drive(agent: str) -> bool:
-    """这一家**此刻能不能被驱动**——两条腿都算，不只命令行那一条：
+    """这一家**此刻能不能被驱动**——三条腿都算（cli / acp / gui）：
 
     * 命令行入口解得出来（PATH／候选目录／主人手写的覆盖／便携落点）；
-    * 或者 **ACP 那一腿的入口**解得出来（``acp_command`` 是**另一个可执行文件**的那种：
-      官方 ACP 注册表里 agy 那一家是 ``agy_acp_server``，本机没有 ``agy`` 也能走 ACP）。
+    * 或者 **ACP 那一腿的入口**解得出来（``acp_command`` 是另一个可执行文件的那种）；
+    * 或者 **GUI 派活腿**就绪（声明了 ``gui_app``、本机装了该软件且 ``cua-driver`` 可用）。
     """
     try:
         if resolve_command(agent):
@@ -727,8 +750,13 @@ def can_drive(agent: str) -> bool:
     except Exception:  # noqa: BLE001 - 一家算不出来就是不能驱动，不连累整张名单
         return False
     try:
-        return bool(acp_argv(agent))
+        if acp_argv(agent):
+            return True
     except Exception:  # noqa: BLE001 - 入口拼不出来同样只是「不能驱动」
+        pass
+    try:
+        return gui_driver_ready(agent)
+    except Exception:  # noqa: BLE001 - GUI 腿算不出来同样只是「不能驱动」
         return False
 
 
@@ -1631,6 +1659,141 @@ def _pick_acp_mode(
     return (mode_map.default if mode_map else ""), ""
 
 
+_ACP_AUTH_ERROR_MARKERS = (
+    "auth",
+    "authenticate",
+    "authentication",
+    "unauthorized",
+    "unauthenticated",
+    "login",
+    "sign in",
+    "credential",
+    "api key",
+    "api_key",
+)
+
+
+def _is_acp_auth_error(err: Any) -> bool:
+    """判断 ACP JSON-RPC 错误是否表示需要 ``authenticate`` 握手。"""
+    if isinstance(err, dict):
+        code = err.get("code")
+        if code == -32000:
+            return True
+        msg = f"{err.get('message') or ''} {err.get('data') or ''}".lower()
+    else:
+        msg = str(err or "").lower()
+    return any(marker in msg for marker in _ACP_AUTH_ERROR_MARKERS)
+
+
+def _read_gemini_selected_auth() -> str:
+    """读取 ``~/.gemini/settings.json`` 中用户当前选中的认证方式（若有）。"""
+    settings_path = Path.home() / ".gemini" / "settings.json"
+    if not settings_path.is_file():
+        return ""
+    try:
+        data = json.loads(settings_path.read_text(encoding="utf-8", errors="replace"))
+    except (OSError, json.JSONDecodeError):
+        return ""
+    if not isinstance(data, dict):
+        return ""
+    sec = data.get("security")
+    if isinstance(sec, dict):
+        auth = sec.get("auth")
+        if isinstance(auth, dict) and isinstance(auth.get("selectedType"), str):
+            return auth["selectedType"].strip()
+    selected = data.get("selectedAuthType")
+    return selected.strip() if isinstance(selected, str) else ""
+
+
+def _acp_auth_candidates(
+    agent: str,
+    auth_methods: list[dict[str, Any]],
+    env: dict[str, str],
+) -> tuple[list[tuple[str, dict[str, Any]]], bool]:
+    """根据服务器宣告的 ``authMethods`` 与本机凭据，排好 ``authenticate`` 候选列表。
+
+    返回 ``(candidates, should_proactively_auth)``。每项为 ``(method_id, params)``。
+    """
+    method_ids: list[str] = []
+    for item in auth_methods:
+        if isinstance(item, dict) and isinstance(item.get("id"), str) and item["id"].strip():
+            method_ids.append(item["id"].strip())
+    if not method_ids:
+        return [], False
+
+    api_key = (env.get("GEMINI_API_KEY") or env.get("GOOGLE_API_KEY") or "").strip()
+    has_oauth_file = (Path.home() / ".gemini" / "oauth_creds.json").is_file()
+    has_vertex = bool(
+        (env.get("GOOGLE_CLOUD_PROJECT") or "").strip()
+        or (env.get("GOOGLE_APPLICATION_CREDENTIALS") or "").strip()
+    )
+    selected_gemini = _read_gemini_selected_auth() if agent == AGENT_GEMINI else ""
+    explicit = (
+        env.get(f"PLOBI_ACP_AUTH_METHOD_{agent.upper()}")
+        or env.get("PLOBI_ACP_AUTH_METHOD")
+        or ""
+    ).strip()
+
+    def _payload_for(mid: str) -> dict[str, Any]:
+        payload: dict[str, Any] = {"methodId": mid}
+        if mid == "gemini-api-key" and api_key:
+            payload["_meta"] = {"api-key": api_key}
+        return payload
+
+    ordered: list[str] = []
+    proactive = False
+
+    if explicit and explicit in method_ids:
+        ordered.append(explicit)
+        proactive = True
+    if selected_gemini and selected_gemini in method_ids and selected_gemini not in ordered:
+        ordered.append(selected_gemini)
+        proactive = True
+    if "oauth-personal" in method_ids and has_oauth_file and "oauth-personal" not in ordered:
+        ordered.append("oauth-personal")
+        proactive = True
+    if "gemini-api-key" in method_ids and api_key and "gemini-api-key" not in ordered:
+        ordered.append("gemini-api-key")
+        proactive = True
+    if "vertex-ai" in method_ids and has_vertex and "vertex-ai" not in ordered:
+        ordered.append("vertex-ai")
+        proactive = True
+    for mid in method_ids:
+        if mid not in ordered:
+            ordered.append(mid)
+
+    return [(mid, _payload_for(mid)) for mid in ordered], proactive
+
+
+def _try_acp_authenticate(
+    client: Any,
+    agent: str,
+    init_result: dict[str, Any],
+    env: dict[str, str],
+    *,
+    only_if_proactive: bool = False,
+) -> tuple[bool, str, str]:
+    """按服务器宣告的 ``authMethods`` 执行 ACP ``authenticate`` 握手。
+
+    返回 ``(authenticated, method_id, last_error)``。
+    """
+    from agent.acp_client import error_text
+
+    raw_methods = init_result.get("authMethods")
+    if not isinstance(raw_methods, list) or not raw_methods:
+        return False, "", ""
+    candidates, proactive = _acp_auth_candidates(agent, raw_methods, env)
+    if not candidates or (only_if_proactive and not proactive):
+        return False, "", ""
+    last_err = ""
+    for method_id, params in candidates:
+        resp = client.request("authenticate", params, ACP_SESSION_TIMEOUT)
+        if "error" not in resp:
+            return True, method_id, ""
+        last_err = error_text(resp["error"])
+    return False, "", last_err
+
+
 def run_acp_task(
     task: str,
     *,
@@ -1643,8 +1806,8 @@ def run_acp_task(
 ) -> OffloadResult:
     """**ACP 派活腿**：把一段活交给那台 ACP server。
 
-    四步（协议次序，见 ``agent/acp_client.py``）：``initialize`` → ``session/new``
-    → ``session/set_mode`` → ``session/prompt``。
+    五步（协议次序，见 ``agent/acp_client.py``）：``initialize`` →（按需）``authenticate``
+    → ``session/new``（或 ``session/load``）→ ``session/set_mode`` → ``session/prompt``。
 
     **档从哪儿来**：真源表那一行声明的映射（``AcpModeMap``）——
     归一化档（``read_only``／``edit``／``full_auto``）→ 它自己那一档的 id。
@@ -1731,10 +1894,15 @@ def run_acp_task(
         if "error" in init:
             return fail(f"initialize 被拒：{error_text(init['error'])}", argv=argv)
 
+        init_result = init.get("result") or {}
+        authenticated, _auth_method, _auth_err = _try_acp_authenticate(
+            client, agent, init_result, env, only_if_proactive=True,
+        )
+
         if resumed:
             # 续接：**服务器自己宣告**有没有 ``session/load``（11-17 实测 opencode／
             # deveco／kilo 都宣告了）—— 没宣告就如实报错，不假装能续。
-            caps = (init.get("result") or {}).get("agentCapabilities") or {}
+            caps = init_result.get("agentCapabilities") or {}
             if not caps.get("loadSession"):
                 return fail("这一家不能续接那条会话：它的 ACP server 没宣告 session/load。",
                             argv=argv)
@@ -1743,6 +1911,16 @@ def run_acp_task(
                 "cwd": str(prep.workdir),
                 "mcpServers": [],
             }, ACP_SESSION_TIMEOUT)
+            if "error" in loaded and not authenticated and _is_acp_auth_error(loaded["error"]):
+                authenticated, _auth_method, _auth_err = _try_acp_authenticate(
+                    client, agent, init_result, env, only_if_proactive=False,
+                )
+                if authenticated:
+                    loaded = client.request("session/load", {
+                        "sessionId": str(session_id).strip(),
+                        "cwd": str(prep.workdir),
+                        "mcpServers": [],
+                    }, ACP_SESSION_TIMEOUT)
             if "error" in loaded:
                 return fail(f"续接被拒：{error_text(loaded['error'])}", argv=argv,
                             session=str(session_id).strip())
@@ -1753,6 +1931,15 @@ def run_acp_task(
                 "cwd": str(prep.workdir),
                 "mcpServers": [],
             }, ACP_SESSION_TIMEOUT)
+            if "error" in new and not authenticated and _is_acp_auth_error(new["error"]):
+                authenticated, _auth_method, _auth_err = _try_acp_authenticate(
+                    client, agent, init_result, env, only_if_proactive=False,
+                )
+                if authenticated:
+                    new = client.request("session/new", {
+                        "cwd": str(prep.workdir),
+                        "mcpServers": [],
+                    }, ACP_SESSION_TIMEOUT)
             if "error" in new:
                 return fail(f"session/new 被拒：{error_text(new['error'])}", argv=argv)
             created = new.get("result") or {}
@@ -1907,6 +2094,246 @@ def run_task(
                                title=title, purpose=purpose)
 
 
+_GUI_POLL_INTERVAL_S = 1.0
+_GUI_STABLE_POLLS = 2
+
+
+def _get_gui_backend() -> Any:
+    """获取 ``cua-driver`` 桌面控制后端（测试可 monkeypatch 这一格）。"""
+    from tools.computer_use.cua_backend import CuaDriverBackend
+
+    return CuaDriverBackend()
+
+
+def _gui_sqlite_db_path(agent: str) -> Optional[Path]:
+    """若该客席在真源表登记了 SQLite 会话库且文件存在，返回其路径。"""
+    spec = SESSION_SPECS.get(agent)
+    if spec is None or getattr(spec, "kind", "") != "sqlite":
+        return None
+    try:
+        path = resolve_path(spec.path)
+    except Exception:  # noqa: BLE001
+        return None
+    return path if path.is_file() else None
+
+
+def _sqlite_latest_assistant(
+    db_path: Path,
+    *,
+    after_rowid: int = 0,
+) -> tuple[int, str, str]:
+    """只读查询客席 SQLite 会话库中最新一条 assistant 回复。
+
+    返回 ``(rowid, content, conversation_id)``；无新消息返回 ``(after_rowid, "", "")``。
+    """
+    import sqlite3
+
+    uri = f"file:{db_path.as_posix()}?mode=ro"
+    try:
+        conn = sqlite3.connect(uri, uri=True, timeout=2.0)
+    except sqlite3.Error:
+        return after_rowid, "", ""
+    try:
+        cur = conn.cursor()
+        cur.execute(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('messages', 'chat_messages')"
+        )
+        tables = [row[0] for row in cur.fetchall()]
+        table = "messages" if "messages" in tables else (tables[0] if tables else "")
+        if not table:
+            return after_rowid, "", ""
+        cur.execute(f"PRAGMA table_info({table})")
+        cols = {row[1] for row in cur.fetchall()}
+        content_col = next((c for c in ("content", "text", "body", "message") if c in cols), "")
+        role_col = next((c for c in ("role", "sender", "author") if c in cols), "")
+        conv_col = next((c for c in ("conversation_id", "session_id", "chat_id", "thread_id") if c in cols), "")
+        if not content_col:
+            return after_rowid, "", ""
+        select_conv = conv_col if conv_col else "''"
+        if role_col:
+            sql = (
+                f"SELECT rowid, {content_col}, {select_conv} FROM {table} "
+                f"WHERE rowid > ? AND lower({role_col}) IN ('assistant', 'ai', 'model', 'bot') "
+                "ORDER BY rowid DESC LIMIT 1"
+            )
+        else:
+            sql = (
+                f"SELECT rowid, {content_col}, {select_conv} FROM {table} "
+                "WHERE rowid > ? ORDER BY rowid DESC LIMIT 1"
+            )
+        cur.execute(sql, (after_rowid,))
+        row = cur.fetchone()
+        if not row:
+            return after_rowid, "", ""
+        return int(row[0]), str(row[1] or "").strip(), str(row[2] or "").strip()
+    except sqlite3.Error:
+        return after_rowid, "", ""
+    finally:
+        conn.close()
+
+
+def _pick_gui_input_element(elements: Sequence[Any]) -> Optional[int]:
+    """从 SOM/AX 元素列表里选出聊天输入框（优先屏幕靠下的多行/单行输入控件）。"""
+    input_roles = ("textarea", "textfield", "textbox", "text", "input", "combobox")
+    candidates: list[tuple[int, int, int]] = []
+    for elem in elements:
+        role = str(getattr(elem, "role", "") or "").lower()
+        idx = getattr(elem, "index", None)
+        if idx is None:
+            continue
+        if any(token in role for token in input_roles):
+            bounds = getattr(elem, "bounds", None) or (0, 0, 0, 0)
+            y_pos = int(bounds[1]) if len(bounds) >= 2 else 0
+            priority = 2 if ("textarea" in role or "textbox" in role) else 1
+            candidates.append((priority, y_pos, int(idx)))
+    if not candidates:
+        return None
+    candidates.sort(reverse=True)
+    return candidates[0][2]
+
+
+def run_gui_task(
+    task: str,
+    *,
+    cwd: Optional[Path | str] = None,
+    agent: str,
+    permission_mode: Optional[str] = None,
+    timeout: float = 900.0,
+    reply_to: str = "",
+    session_id: str = "",
+) -> OffloadResult:
+    """**GUI 派活腿**（由官方插件 ``cua-driver`` 驱动）：
+
+    针对没有 CLI/ACP 入口的纯 GUI AI 软件（如 Marvis），通过 ``cua-driver`` 后台
+    窗口定位与无障碍树（SOM/AX）投放任务（``raise_window=False``，不抢前台焦点），
+    并优先从该软件本地只读 SQLite 会话库回收完整回复与会话 ID（无库时退回 AX 文本）。
+    """
+    del permission_mode, session_id  # GUI 腿沿用软件自身权限与当前窗口会话
+    workdir = Path(cwd).resolve() if cwd else default_workdir()
+    sandboxed = is_sandboxed()
+    reply_to = (reply_to or "").strip()
+
+    def fail(message: str, *, session: str = "") -> OffloadResult:
+        return OffloadResult(
+            agent=agent, cwd=str(workdir), permission_flags=("gui-background",),
+            sandboxed=sandboxed, exit_code=None, duration_s=0.0, argv=(),
+            usage={}, cost=None, cost_status="not_started", artifacts=(),
+            text="", ok=False, error=message, external_session=session,
+            external_session_source="gui.sqlite" if session else "",
+            leg="gui",
+        )
+
+    contract = OFFLOAD_CONTRACT.get(agent)
+    if not has_gui_entry(contract):
+        return fail(f"这一家没有 GUI 派活腿：{agent}。")
+    app_name = str(contract.gui_app).strip()
+
+    try:
+        from tools.computer_use.tool import check_computer_use_requirements
+
+        cua_ok = bool(check_computer_use_requirements())
+    except Exception as exc:  # noqa: BLE001
+        return fail(f"cua-driver 插件不可用：{exc}")
+    if not cua_ok:
+        return fail("cua-driver 未就绪或已被禁用（请检查 cua-driver 插件状态与本机安装）。")
+
+    try:
+        prep, full_task = prepare_offload(task, agent=agent, cwd=workdir)
+    except ValueError as exc:
+        return fail(str(exc))
+
+    db_path = _gui_sqlite_db_path(agent)
+    baseline_rowid = 0
+    if db_path is not None:
+        baseline_rowid, _, _ = _sqlite_latest_assistant(db_path, after_rowid=0)
+
+    started = time.time()
+    backend = _get_gui_backend()
+    try:
+        focused = backend.focus_app(app_name, raise_window=False)
+        if not getattr(focused, "success", False):
+            backend.launch_app(name=app_name)
+            time.sleep(0.5)
+            focused = backend.focus_app(app_name, raise_window=False)
+            if not getattr(focused, "success", False):
+                return fail(f"无法锁定 GUI 客席窗口 {app_name}：{getattr(focused, 'error', '')}")
+
+        cap = backend.capture(mode="som", app=app_name)
+        input_idx = _pick_gui_input_element(getattr(cap, "elements", ()) or ())
+        if input_idx is not None:
+            click_res = backend.click(element=input_idx)
+            if not getattr(click_res, "success", True):
+                return fail(f"点击 {app_name} 输入框失败：{getattr(click_res, 'error', '')}")
+
+        type_res = backend.type_text(full_task)
+        if not getattr(type_res, "success", True):
+            return fail(f"向 {app_name} 输入任务失败：{getattr(type_res, 'error', '')}")
+        key_res = backend.key("enter")
+        if not getattr(key_res, "success", True):
+            return fail(f"向 {app_name} 发送回车失败：{getattr(key_res, 'error', '')}")
+
+        text = ""
+        conv_id = ""
+        deadline = time.time() + max(float(timeout), 1.0)
+        if db_path is not None:
+            last_text = ""
+            stable_hits = 0
+            while time.time() < deadline:
+                new_rowid, candidate, cid = _sqlite_latest_assistant(
+                    db_path, after_rowid=baseline_rowid,
+                )
+                if new_rowid > baseline_rowid and candidate:
+                    conv_id = cid or conv_id
+                    if candidate == last_text:
+                        stable_hits += 1
+                    else:
+                        last_text = candidate
+                        stable_hits = 1
+                    if stable_hits >= _GUI_STABLE_POLLS:
+                        text = last_text
+                        break
+                time.sleep(min(_GUI_POLL_INTERVAL_S, max(0.01, deadline - time.time())))
+            if not text and last_text:
+                text = last_text
+        else:
+            # 无 SQLite 会话库的纯 GUI 软件：退回抓取窗口无障碍文本
+            time.sleep(min(_GUI_POLL_INTERVAL_S, max(0.01, deadline - time.time())))
+            after_cap = backend.capture(mode="som", app=app_name)
+            labels = [
+                str(getattr(e, "label", "") or "").strip()
+                for e in (getattr(after_cap, "elements", ()) or ())
+                if str(getattr(e, "label", "") or "").strip()
+            ]
+            text = "\n".join(labels).strip()
+    except Exception as exc:  # noqa: BLE001
+        return fail(f"GUI 派活失败：{exc}")
+    finally:
+        if prep.snapshot_path is not None:
+            with contextlib.suppress(OSError):
+                Path(str(prep.snapshot_path)).unlink(missing_ok=True)
+
+    duration = time.time() - started
+    artifacts = _collect_artifacts(prep.workdir, prep.before)
+    produced = bool(artifacts)
+    reply, reply_status = collect_reply(prep.reply_file)
+    error = "" if (text or produced or reply) else f"{app_name} 在 {timeout:.0f}s 内未产生可读取的回复。"
+    ok = not error
+    outcome, waiting_on = resolve_outcome(ok=ok, error=error, text=text)
+    return OffloadResult(
+        outcome=outcome, waiting_on=waiting_on,
+        agent=agent, cwd=str(prep.workdir), permission_flags=("gui-background",),
+        sandboxed=sandboxed, exit_code=None, duration_s=round(duration, 2),
+        argv=(f"cua-driver:{app_name}",), usage={}, cost=None,
+        cost_status="no_usage_reported", artifacts=artifacts, text=text,
+        ok=ok, error=error, produced=produced,
+        proxy=prep.proxy, proxy_source=prep.proxy_source,
+        external_session=conv_id,
+        external_session_source="gui.sqlite" if conv_id else "",
+        job=prep.job, reply=reply, reply_status=reply_status, reply_to=reply_to,
+        account=prep.account, leg="gui",
+    )
+
+
 def _run_task_legs(
     task: str,
     *,
@@ -1918,7 +2345,7 @@ def _run_task_legs(
     leg: str = "",
     session_id: str = "",
 ) -> OffloadResult:
-    """老实现（11-16 那套两腿分派），**一个字不改**——归属那三格由 :func:`run_task` 补。"""
+    """三腿分派（cli / acp / gui）——归属那三格由 :func:`run_task` 补。"""
     # **腿可以有多条**（11-16 19:0x 主人拍板：「并存，Agent 自己判断什么好用就用哪个」）。
     # 点名 ⇒ 走那一条；不点名 ⇒ 走**默认腿**（真源表声明的「实测跑通过的那条」
     # ⇒ **不点名时每一家的行为一个字不变**）。**真源表那一行说了算**（不按厂商分叉）。
@@ -1943,6 +2370,11 @@ def _run_task_legs(
                 task, cwd=cwd, agent=agent, permission_mode=permission_mode,
                 timeout=timeout, reply_to=reply_to, session_id=session_id,
             )
+    if wanted == "gui":
+        return run_gui_task(
+            task, cwd=cwd, agent=agent, permission_mode=permission_mode,
+            timeout=timeout, reply_to=reply_to, session_id=session_id,
+        )
 
     workdir = Path(cwd).resolve() if cwd else default_workdir()
     allowed, why = cwd_is_allowed(workdir)

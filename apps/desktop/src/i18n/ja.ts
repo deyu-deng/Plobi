@@ -183,6 +183,8 @@ export const ja = defineLocale({
     'plobi-agenda': '予定',
     'plobi-agents': 'サブエージェント',
     'biweft': 'Biweft 共同編集',
+    'cua-driver': 'Cua-Driver デスクトップドライバー',
+    'model-providers-marvis': 'Marvis クォータブリッジ',
     'plobi-browser': 'ブラウザ',
     'plobi-core': 'コアランタイム',
     'plobi-delegation-guard': '委任上限',

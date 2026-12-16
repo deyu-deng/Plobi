@@ -896,16 +896,35 @@ def _element_to_dict(e: UIElement) -> Dict[str, Any]:
 # Availability check (used by the tool registry check_fn)
 # ---------------------------------------------------------------------------
 
+def _is_cua_driver_plugin_disabled() -> bool:
+    """Return True when the official `cua-driver` plugin is disabled in config.yaml."""
+    try:
+        from plobi_cli.config import load_config_readonly
+
+        cfg = load_config_readonly()
+    except Exception:  # noqa: BLE001
+        return False
+    if not isinstance(cfg, dict):
+        return False
+    plugins_cfg = cfg.get("plugins")
+    disabled = plugins_cfg.get("disabled") if isinstance(plugins_cfg, dict) else None
+    if not isinstance(disabled, list):
+        return False
+    return "cua-driver" in {str(item).strip() for item in disabled if str(item).strip()}
+
+
 def check_computer_use_requirements() -> bool:
     """Return True iff computer_use can run on this host.
 
-    Conditions: macOS, Windows, or Linux + cua-driver binary installed (or
-    override via env). cua-driver runs on all three; the Linux path is
-    headed/X11 today (Wayland via XWayland), pure-Wayland progress tracked
-    upstream. Linux users see specific blocked checks via
+    Conditions: `cua-driver` plugin enabled + macOS, Windows, or Linux +
+    cua-driver binary installed (or override via env). cua-driver runs on all
+    three; the Linux path is headed/X11 today (Wayland via XWayland), pure-Wayland
+    progress tracked upstream. Linux users see specific blocked checks via
     `plobi computer-use doctor` if their session is incomplete (e.g. no
     DISPLAY set).
     """
+    if _is_cua_driver_plugin_disabled():
+        return False
     if sys.platform not in ("darwin", "win32", "linux"):
         return False
     from tools.computer_use.cua_backend import cua_driver_binary_available

@@ -183,6 +183,8 @@ export const en: Translations = {
     'plobi-agenda': 'Agenda',
     'plobi-agents': 'Sub-agents',
     'biweft': 'Biweft Co-Edit',
+    'cua-driver': 'Cua-Driver Desktop Driver',
+    'model-providers-marvis': 'Marvis Quota Bridge',
     'plobi-browser': 'Browser',
     'plobi-core': 'Core Runtime',
     'plobi-delegation-guard': 'Delegation Limits',

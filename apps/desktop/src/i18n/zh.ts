@@ -183,6 +183,8 @@ export const zh: Translations = {
     'plobi-agenda': '日程',
     'plobi-agents': '子代理',
     'biweft': 'Biweft 协同编辑',
+    'cua-driver': 'Cua-Driver 桌面驱动',
+    'model-providers-marvis': 'Marvis 额度桥接',
     'plobi-browser': '浏览器',
     'plobi-core': '核心运行时',
     'plobi-delegation-guard': '派活限额',

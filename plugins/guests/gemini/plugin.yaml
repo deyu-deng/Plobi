@@ -5,9 +5,10 @@
 name: gemini-guest
 display_name: pluginNames.guests-gemini
 kind: guest-surface
-version: 1.0.0
-description: 在客席设置里挂上 Gemini CLI，首席可以指挥它里面的会话。
-author: NousResearch
+version: 1.1.0
+description: 在客席设置里挂上 Gemini CLI，支持 CLI 与 ACP（含自动 authenticate 握手）双腿派活。
+developer: Plobi
+author: Plobi
 software_id: gemini
 order: 5
 guest:
@@ -15,6 +16,7 @@ guest:
   binary_name: gemini
   command_env: PLOBI_OFFLOAD_GEMINI_COMMAND
   extra_args_env: PLOBI_OFFLOAD_GEMINI_EXTRA_ARGS
+  blurb: Google 官方 Gemini CLI（支持 CLI 与 ACP 协议双腿，ACP 握手会自动匹配本机 OAuth / API Key / Vertex AI 凭据）。
   install:
     command: npm i -g @google/gemini-cli
     package: '@google/gemini-cli'
@@ -40,12 +42,12 @@ guest:
   acp_registry_id: gemini
   acp_args:
   - --acp
-  acp_note: 11-16 真跑：session/new 被拒，原话「Gemini API key is missing or not configured.」——它那条腿要 API key（不是
-    OAuth 登录）；11-16 它的派活腿接上 ACP
+  acp_note: 已补齐 ACP initialize 后的 authenticate 自动握手（支持 oauth-personal / gemini-api-key / vertex-ai，并支持 session/new 鉴权报错自动重试）
   legs:
-  - cli
   - acp
-  resume_note: 这一家还没有实测过的回跳旗标
+  - cli
+  prefer_leg: acp
+  resume_note: 续接走 ACP 腿 session/load（需 Gemini CLI ACP 服务端宣告 loadSession）
   session:
     vendor: gemini
     shape: jsonl-dir

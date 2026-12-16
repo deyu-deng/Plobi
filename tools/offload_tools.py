@@ -238,7 +238,7 @@ def agent_roster() -> List[ExternalAgent]:
         # 与客席屏、路由表、HID 表同一个判据，不各判一次。
         if guest_is_disabled(name):
             continue
-        binary = channel.resolve_command(name)
+        drivable = channel.can_drive(name)
         try:
             flags = channel.permission_flags(name)
         except ValueError:
@@ -246,9 +246,9 @@ def agent_roster() -> List[ExternalAgent]:
         roster.append(
             ExternalAgent(
                 name=name,
-                installed=bool(binary),
+                installed=drivable,
                 logged_in=_probe_logged_in(name),
-                channel_ready=bool(binary),
+                channel_ready=drivable,
                 permission_flag=" ".join(flags) or (channel.PERMISSION_MODES[0] if flags else ""),
                 capabilities={
                     CAP_PERMISSION_MODE: bool(flags),

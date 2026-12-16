@@ -183,6 +183,8 @@ export const zhHant = defineLocale({
     'plobi-agenda': '行程',
     'plobi-agents': '子代理',
     'biweft': 'Biweft 協同編輯',
+    'cua-driver': 'Cua-Driver 桌面驅動',
+    'model-providers-marvis': 'Marvis 額度橋接',
     'plobi-browser': '瀏覽器',
     'plobi-core': '核心執行環境',
     'plobi-delegation-guard': '派工上限',
