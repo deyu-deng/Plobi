@@ -100,11 +100,11 @@ export function QoderFileShell({
               <DropdownMenuTrigger asChild>
                 <Button
                   aria-label="选择外部软件打开"
-                  className="h-6 gap-1 rounded-md border border-border/60 bg-background/60 px-2 text-[0.72rem] text-muted-foreground hover:text-foreground"
+                  className="h-6 gap-1 text-[0.72rem] text-muted-foreground hover:text-foreground"
                   size="xs"
                   title="选择外部软件打开"
                   type="button"
-                  variant="ghost"
+                  variant="outline"
                 >
                   <ExternalLink className="size-3" />
                   <ChevronDown className="size-3 opacity-70" />

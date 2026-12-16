@@ -13,7 +13,7 @@ import { ListRow } from './primitives'
  *
  * 一张卡只有五格（`Docs/specs/settings-card-system.md` §1）：图标／名字／一行简介／右侧
  * **一颗**控件／藏在控件上的详情。三屏（Accounts / API keys / Subscriptions）与插件/信源
- * 都 import 它；能力（Capabilities）左侧列表则复用它的 `compact` 模式（保留统一的 `.dl-card`
+ * 都 import 它；能力（Capabilities）左侧列表则复用它的 `compact` 模式（保留统一的卡面令牌
  * 卡片容器、圆角边框与选中高亮，省去大头像以在一屏容纳更多行）。
  */
 export interface ConfigCardProps {
@@ -61,7 +61,7 @@ export interface ConfigCardProps {
   hint?: ReactNode
   /** 右侧主控件旁的可选辅助矢量图标按钮（如插件更新按钮，悬浮显示文字说明）。 */
   trailingAction?: ReactNode
-  /** 紧凑模式：用于左列表 + 右详情页，共用 `.dl-card` 视觉语言但省去大头像。 */
+  /** 紧凑模式：用于左列表 + 右详情页，共用卡面令牌视觉语言但省去大头像。 */
   compact?: boolean
   /** 紧凑模式下的选中态（联动右侧详情）。 */
   selected?: boolean

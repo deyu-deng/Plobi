@@ -367,7 +367,7 @@ interface CapRowProps {
 }
 
 // Capabilities left-rail row unified onto the shared compact ConfigCard
-// shell (`.dl-card`, rounded border, selected highlight, no large avatar).
+// shell (shared card token, rounded border, selected highlight, no large avatar).
 export function CapRow({
   active,
   busy,
