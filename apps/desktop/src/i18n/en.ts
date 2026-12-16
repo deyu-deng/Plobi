@@ -434,7 +434,7 @@ export const en: Translations = {
     muteHaptics: 'Mute haptics',
     unmuteHaptics: 'Unmute haptics',
     openSettings: 'Settings',
-    openPlugins: 'Plugins',
+    openPlugins: 'Extensions',
     openStarmap: 'Open memory graph',
     openKeybinds: 'Keyboard shortcuts'
   },
@@ -785,7 +785,7 @@ export const en: Translations = {
       providerSubscriptions: 'Subscriptions',
       gateway: 'Gateway',
       apiKeys: 'Tools & Keys',
-      keysTools: 'Tool keys',
+      keysTools: 'External credentials',
       keysSettings: 'Server env',
       mcp: 'MCP',
       archivedChats: 'Archived Chats',

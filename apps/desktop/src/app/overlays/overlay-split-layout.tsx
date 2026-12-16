@@ -61,12 +61,7 @@ export function OverlaySidebar({ children, className }: OverlaySidebarProps) {
   return (
     <aside
       className={cn(
-        // pt clears the in-card close button (the OverlayView now insets the
-        // whole card below the OS titlebar); the bg fills from the card's top
-        // edge so there's no surface-colored gap above the sidebar.
-        // 导航贴在"页"那一层上（不另涂一张白底）：Qoder 的左导航本来就不是卡，
-        // 它和正文共用同一层浅底，白的是正文里那一张张分组卡。
-        'flex min-h-0 flex-col gap-0.5 overflow-y-auto bg-transparent px-2.5 pb-3 pt-[calc(var(--titlebar-height)/2+1rem)]',
+        'flex min-h-0 flex-col gap-0.5 overflow-y-auto bg-transparent px-2.5 pb-3 pt-3',
         className
       )}
     >
@@ -79,13 +74,7 @@ export function OverlayMain({ children, className }: OverlayMainProps) {
   return (
     <main
       className={cn(
-        // Narrow: the OverlayNav dropdown bar already clears the titlebar, so
-        // drop the tall top pad to a normal gap below it.
-        // 「页」就是右侧那一张白卡：上下顶到浮层边缘、右沿贴住浮层，与左导航之间只有
-        // 一道 1px 接缝（用户 11-04：「感觉这不是一个侧栏加右边的白色卡片，而是一个
-        // 白色卡片浮在玻璃底座中间」——原来 `mx-auto my-2` + 75rem 上限在宽窗口里正是
-        // 那个形状）。可读宽度不再靠压卡片，走内容自己的 `--dl-measure-page`。
-        'dl-page flex min-h-0 w-full flex-1 flex-col overflow-hidden border-l border-(--dl-card-line) pb-4 pt-[calc(var(--titlebar-height)/2+0.75rem)] max-[47.5rem]:border-l-0 max-[47.5rem]:pt-2',
+        'dl-page flex min-h-0 w-full flex-1 flex-col overflow-hidden border-l border-(--dl-card-line) pb-4 pt-3 max-[47.5rem]:border-l-0 max-[47.5rem]:pt-2',
         PAGE_INSET_X,
         className
       )}
@@ -246,5 +235,79 @@ export function OverlayNav({
         )}
       </div>
     </>
+  )
+}
+
+export interface TopbarSwitchItem<T extends string = string> {
+  count?: number
+  id: T
+  label: string
+}
+
+/**
+ * 顶栏左侧统一分段切换器（用于扩展发现页、插件分组过滤与设置子视图切换）。
+ */
+export function TopbarSwitch<T extends string>({
+  items,
+  onChange,
+  value
+}: {
+  items: readonly TopbarSwitchItem<T>[]
+  onChange: (next: T) => void
+  value: T
+}) {
+  return (
+    <div className="flex min-w-0 items-center gap-1 overflow-x-auto [scrollbar-width:none]" role="tablist">
+      {items.map(item => {
+        const active = item.id === value
+
+        return (
+          <button
+            aria-selected={active}
+            className={cn(
+              'relative inline-flex h-10 shrink-0 items-center gap-1.5 px-2.5 text-[13px] transition-colors',
+              active
+                ? 'font-medium text-foreground after:absolute after:inset-x-2 after:bottom-0 after:h-[2px] after:rounded-full after:bg-foreground'
+                : 'text-(--ui-text-tertiary) hover:text-foreground'
+            )}
+            key={item.id}
+            onClick={() => onChange(item.id)}
+            role="tab"
+            type="button"
+          >
+            <span>{item.label}</span>
+            {typeof item.count === 'number' ? (
+              <span className="text-[11px] tabular-nums opacity-65">{item.count}</span>
+            ) : null}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+/**
+ * 统一紧凑顶栏（40px 高）：左侧放置 Switch / 面包屑 / 标题，右侧放置搜索与主操作，
+ * 右侧自动预留关闭按钮空间。
+ */
+export function OverlayTopBar({
+  className,
+  left,
+  right
+}: {
+  className?: string
+  left?: ReactNode
+  right?: ReactNode
+}) {
+  return (
+    <header
+      className={cn(
+        'sticky top-0 z-10 flex h-10 shrink-0 items-center justify-between gap-3 border-b border-(--dl-card-line)/75 bg-(--dl-page-bg)/85 px-6 pr-12 backdrop-blur-md [-webkit-app-region:drag]',
+        className
+      )}
+    >
+      <div className="flex min-w-0 items-center gap-2 [-webkit-app-region:no-drag]">{left}</div>
+      <div className="flex shrink-0 items-center gap-2 [-webkit-app-region:no-drag]">{right}</div>
+    </header>
   )
 }

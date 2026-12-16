@@ -224,19 +224,32 @@ describe('设置导航的图标与命名', () => {
    * 于是信源排到第 5 格；插件章自 v2.4 起分成「已安装 / 市场」两格（两个子 tab），
    * 每个图标位各占一个图标。
    */
-  it('把信源并进连接章当第 5 格，且插件章已从设置迁出', () => {
+  it('把信源并进连接章当第 6 格，且插件与能力章已从设置迁出', () => {
     const connections = CHAPTERS.find(chapter => chapter.id === 'connections')!
     const plugins = CHAPTERS.find(chapter => chapter.id === 'plugins')
 
-    expect((connections.nodes ?? []).map(node => node.id)).toEqual(['gateway', 'devices', 'network', 'kview:settings', 'sources'])
+    expect((connections.nodes ?? []).map(node => node.id)).toEqual([
+      'gateway',
+      'devices',
+      'network',
+      'kview:tools',
+      'kview:settings',
+      'sources'
+    ])
     expect((connections.nodes ?? []).map(node => nodeIconOf(node, connections))).toEqual([
       'Send',
       'Plug',
       'Wifi',
+      'Hash',
       'Settings2',
       'Rss'
     ])
-    expect(new Set([chapterIconOf(connections) ?? 'Route', ...(connections.nodes ?? []).map(node => nodeIconOf(node, connections) ?? '')]).size).toBe(6)
+    expect(
+      new Set([
+        chapterIconOf(connections) ?? 'Route',
+        ...(connections.nodes ?? []).map(node => nodeIconOf(node, connections) ?? '')
+      ]).size
+    ).toBe(7)
 
     expect(plugins).toBeUndefined()
   })

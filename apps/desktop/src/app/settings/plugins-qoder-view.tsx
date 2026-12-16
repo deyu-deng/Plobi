@@ -1,4 +1,6 @@
-import { useMemo, useState } from 'react'
+import { type ReactNode, useMemo, useState } from 'react'
+
+import { OverlayTopBar } from '@/app/overlays/overlay-split-layout'
 
 import { usePluginGrantContext } from '@/app/shell/plugin-grant-context'
 import { Button } from '@/components/ui/button'
@@ -64,6 +66,7 @@ export interface QoderPluginsListViewProps {
   errorText: string
   onClearError: () => void
   onSetSaveFailed: () => void
+  topbarLeft?: ReactNode
 }
 
 function QoderPluginRow({
@@ -238,7 +241,8 @@ export function QoderPluginsListView({
   note,
   errorText,
   onClearError,
-  onSetSaveFailed
+  onSetSaveFailed,
+  topbarLeft
 }: QoderPluginsListViewProps) {
   const { locale, t } = useI18n()
   const isZh = locale.startsWith('zh')
@@ -283,46 +287,51 @@ export function QoderPluginsListView({
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-transparent">
-      {/* 顶栏操作区：刷新 + 搜索框 + 添加插件（对标 Qoder 右上角） */}
-      <header className="sticky top-0 z-10 flex items-center justify-end gap-2.5 border-b border-(--dl-card-line)/80 bg-(--dl-page-bg)/90 px-6 py-2.5 backdrop-blur-md">
-        <button
-          aria-label={t.settings.plugins.refresh}
-          className="inline-flex size-8 items-center justify-center rounded-lg text-(--ui-text-secondary) transition-colors hover:bg-(--ui-control-hover-background) hover:text-(--ui-text-primary)"
-          onClick={onRefresh}
-          title={t.settings.plugins.refresh}
-          type="button"
-        >
-          <RefreshCw aria-hidden size={15} stroke={1.75} />
-        </button>
+      {/* 统一窄顶栏：左侧分组 Switch + 右侧刷新 / 搜索框 / 添加插件 */}
+      <OverlayTopBar
+        left={topbarLeft}
+        right={
+          <>
+            <button
+              aria-label={t.settings.plugins.refresh}
+              className="inline-flex size-7 items-center justify-center rounded-lg text-(--ui-text-secondary) transition-colors hover:bg-(--ui-control-hover-background) hover:text-(--ui-text-primary)"
+              onClick={onRefresh}
+              title={t.settings.plugins.refresh}
+              type="button"
+            >
+              <RefreshCw aria-hidden size={14} stroke={1.75} />
+            </button>
 
-        <div className="relative w-56 sm:w-64">
-          <Search
-            aria-hidden
-            className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-(--ui-text-tertiary)"
-            size={14}
-            stroke={1.75}
-          />
-          <Input
-            aria-label={t.settings.plugins.searchPlaceholder}
-            className="h-8 rounded-lg pl-8 text-[13px]"
-            onChange={event => onQueryChange(event.target.value)}
-            placeholder={isZh ? '搜索已安装项' : t.settings.plugins.searchPlaceholder}
-            value={query}
-          />
-        </div>
+            <div className="relative w-48 sm:w-56">
+              <Search
+                aria-hidden
+                className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-(--ui-text-tertiary)"
+                size={13.5}
+                stroke={1.75}
+              />
+              <Input
+                aria-label={t.settings.plugins.searchPlaceholder}
+                className="h-7 rounded-lg pl-8 text-[12.5px]"
+                onChange={event => onQueryChange(event.target.value)}
+                placeholder={isZh ? '搜索已安装项' : t.settings.plugins.searchPlaceholder}
+                value={query}
+              />
+            </div>
 
-        <Button
-          aria-expanded={addOpen}
-          className="h-8 rounded-lg px-3 text-[13px] font-medium"
-          onClick={onToggleAddOpen}
-          size="sm"
-          type="button"
-          variant="default"
-        >
-          <Plus aria-hidden size={14} stroke={2} />
-          {t.settings.plugins.addPlugin}
-        </Button>
-      </header>
+            <Button
+              aria-expanded={addOpen}
+              className="h-7 rounded-lg px-2.5 text-[12.5px] font-medium"
+              onClick={onToggleAddOpen}
+              size="sm"
+              type="button"
+              variant="default"
+            >
+              <Plus aria-hidden size={13.5} stroke={2} />
+              {t.settings.plugins.addPlugin}
+            </Button>
+          </>
+        }
+      />
 
       {/* 内容区 */}
       <div className="min-h-0 flex-1 overflow-y-auto">
@@ -494,6 +503,7 @@ export interface QoderMarketViewProps {
   onInstall: () => void
   onInstallOfficial: (entry: OfficialPluginCatalogRow) => void
   onRefresh: () => void
+  topbarLeft?: ReactNode
 }
 
 export function QoderMarketView({
@@ -507,7 +517,8 @@ export function QoderMarketView({
   onIdentifierChange,
   onInstall,
   onInstallOfficial,
-  onRefresh
+  onRefresh,
+  topbarLeft
 }: QoderMarketViewProps) {
   const { locale, t } = useI18n()
   const isZh = locale.startsWith('zh')
@@ -566,46 +577,51 @@ export function QoderMarketView({
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-transparent">
-      {/* 顶栏搜索与手动安装 */}
-      <header className="sticky top-0 z-10 flex items-center justify-end gap-2.5 border-b border-(--dl-card-line)/80 bg-(--dl-page-bg)/90 px-6 py-2.5 backdrop-blur-md">
-        <button
-          aria-label={t.settings.plugins.refresh}
-          className="inline-flex size-8 items-center justify-center rounded-lg text-(--ui-text-secondary) transition-colors hover:bg-(--ui-control-hover-background) hover:text-(--ui-text-primary)"
-          onClick={onRefresh}
-          title={t.settings.plugins.refresh}
-          type="button"
-        >
-          <RefreshCw aria-hidden size={15} stroke={1.75} />
-        </button>
+      {/* 统一窄顶栏：左侧发现分类 Switch + 右侧搜索与手动安装 */}
+      <OverlayTopBar
+        left={topbarLeft}
+        right={
+          <>
+            <button
+              aria-label={t.settings.plugins.refresh}
+              className="inline-flex size-7 items-center justify-center rounded-lg text-(--ui-text-secondary) transition-colors hover:bg-(--ui-control-hover-background) hover:text-(--ui-text-primary)"
+              onClick={onRefresh}
+              title={t.settings.plugins.refresh}
+              type="button"
+            >
+              <RefreshCw aria-hidden size={14} stroke={1.75} />
+            </button>
 
-        <div className="relative w-56 sm:w-64">
-          <Search
-            aria-hidden
-            className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-(--ui-text-tertiary)"
-            size={14}
-            stroke={1.75}
-          />
-          <Input
-            aria-label={t.settings.plugins.searchPlaceholder}
-            className="h-8 rounded-lg pl-8 text-[13px]"
-            onChange={event => setQuery(event.target.value)}
-            placeholder={isZh ? '搜索名称、说明或标签' : t.settings.plugins.searchPlaceholder}
-            value={query}
-          />
-        </div>
+            <div className="relative w-48 sm:w-56">
+              <Search
+                aria-hidden
+                className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-(--ui-text-tertiary)"
+                size={13.5}
+                stroke={1.75}
+              />
+              <Input
+                aria-label={t.settings.plugins.searchPlaceholder}
+                className="h-7 rounded-lg pl-8 text-[12.5px]"
+                onChange={event => setQuery(event.target.value)}
+                placeholder={isZh ? '搜索名称、说明或标签' : t.settings.plugins.searchPlaceholder}
+                value={query}
+              />
+            </div>
 
-        <Button
-          aria-expanded={addOpen}
-          className="h-8 rounded-lg px-3 text-[13px] font-medium"
-          onClick={() => setAddOpen(open => !open)}
-          size="sm"
-          type="button"
-          variant="default"
-        >
-          <Plus aria-hidden size={14} stroke={2} />
-          {t.settings.plugins.addPlugin}
-        </Button>
-      </header>
+            <Button
+              aria-expanded={addOpen}
+              className="h-7 rounded-lg px-2.5 text-[12.5px] font-medium"
+              onClick={() => setAddOpen(open => !open)}
+              size="sm"
+              type="button"
+              variant="default"
+            >
+              <Plus aria-hidden size={13.5} stroke={2} />
+              {t.settings.plugins.addPlugin}
+            </Button>
+          </>
+        }
+      />
 
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto flex w-full max-w-[820px] flex-col gap-6 px-7 py-7">

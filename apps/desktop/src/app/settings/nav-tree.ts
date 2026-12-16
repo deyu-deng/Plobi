@@ -280,54 +280,7 @@ export const CHAPTERS: readonly NavChapter[] = [
     nodes: [],
     splitByGroups: ['memory']
   },
-  // 10 扩展（20 项 / 3 子 tab）：技能、工具集、MCP、技能中心，加上工具密钥。
-  {
-    id: 'extensions',
-    labelKey: 'nav.chapterExtensions',
-    icon: LayoutGrid,
-    nodes: [
-      {
-        icon: Wand,
-        id: 'cview:skills',
-        labelKey: 'skills.tabSkills',
-        meta: 'skills',
-        sub: { fallback: 'skills', param: 'cview', value: 'skills' },
-        view: 'capabilities'
-      },
-      {
-        icon: Wrench,
-        id: 'cview:toolsets',
-        labelKey: 'skills.tabToolsets',
-        meta: 'toolsets',
-        sub: { fallback: 'skills', param: 'cview', value: 'toolsets' },
-        view: 'capabilities'
-      },
-      {
-        icon: Server,
-        id: 'cview:mcp',
-        labelKey: 'skills.tabMcp',
-        sub: { fallback: 'skills', param: 'cview', value: 'mcp' },
-        view: 'capabilities'
-      },
-      {
-        icon: Radar,
-        id: 'cview:hub',
-        labelKey: 'skills.tabHub',
-        sub: { fallback: 'skills', param: 'cview', value: 'hub' },
-        view: 'capabilities'
-      },
-      // 工具密钥跟装技能走：填 key 时不用跨章找。
-      {
-        icon: Hash,
-        id: 'kview:tools',
-        labelKey: 'nav.keysTools',
-        sub: { fallback: 'tools', param: 'kview', value: 'tools' },
-        view: 'keys'
-      }
-    ],
-  },
-
-  // 12 连接（41 项 / 4 子 tab）：网关、设备、代理、服务端变量、信源——对外既是出向通道，也是入向信源。
+  // 9 连接（41 项 / 4 子 tab）：网关、设备、代理、外部凭据、服务端变量、信源——对外既是出向通道，也是入向信源。
   {
     id: 'connections',
     labelKey: 'nav.chapterConnections',
@@ -340,6 +293,13 @@ export const CHAPTERS: readonly NavChapter[] = [
       // 显示章已占着它，两个格子摆同一个图标会让人以为点错。
       { icon: Plug, id: 'devices', labelKey: 'nav.devices', view: 'devices' },
       { icon: Wifi, id: 'network', labelKey: 'nav.network', view: 'network' },
+      {
+        icon: Hash,
+        id: 'kview:tools',
+        labelKey: 'nav.keysTools',
+        sub: { fallback: 'tools', param: 'kview', value: 'tools' },
+        view: 'keys'
+      },
       {
         icon: Settings2,
         id: 'kview:settings',

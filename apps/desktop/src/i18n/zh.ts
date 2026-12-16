@@ -426,7 +426,7 @@ export const zh: Translations = {
     muteHaptics: '关闭触感反馈',
     unmuteHaptics: '开启触感反馈',
     openSettings: '设置',
-    openPlugins: '插件',
+    openPlugins: '扩展',
     openStarmap: '打开记忆图谱',
     openKeybinds: '键盘快捷键'
   },
@@ -765,7 +765,7 @@ export const zh: Translations = {
       providerSubscriptions: '订阅额度',
       gateway: '网关',
       apiKeys: '工具与密钥',
-      keysTools: '工具密钥',
+      keysTools: '外部凭据',
       keysSettings: '服务端变量',
       mcp: 'MCP',
       archivedChats: '已归档对话',

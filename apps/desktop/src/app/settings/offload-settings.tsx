@@ -294,7 +294,7 @@ export function OffloadSettings({ embedded = false }: { embedded?: boolean } = {
 
   const body = (
     <>
-      {/* 12-07：那一句「交给外部应用跑」的说明搬到统一抬头；组抬头只剩组名与探测时间。 */}
+      {/* 去掉过时的「外包」分组头，卡片直接归于「客席」之下 */}
       <SettingsGroup
         action={
           <div className="flex items-center gap-2">
@@ -309,8 +309,6 @@ export function OffloadSettings({ embedded = false }: { embedded?: boolean } = {
             </Button>
           </div>
         }
-        description={s.note}
-        title={s.title}
       >
         {error ? <p className="py-2 text-sm text-destructive">{error}</p> : null}
         {!payload && !error ? <LoadingState label={s.loading} /> : null}

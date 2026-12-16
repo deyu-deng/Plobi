@@ -140,9 +140,9 @@ export function SettingsGroup({
   const caption = 'text-[length:var(--conversation-caption-font-size)] leading-[var(--dl-leading-row-desc)]'
 
   return (
-    <section className="mt-5 first:mt-0">
+    <section className="mt-4 first:mt-0">
       {(title || description || action) && (
-        <header className="flex min-h-11 items-end justify-between gap-3 px-1">
+        <header className={cn('flex items-end justify-between gap-3 px-1', title || description ? 'min-h-8' : 'min-h-6')}>
           <div className="min-w-0">
             {title && <h2 className={cn('truncate font-normal text-(--ui-text-tertiary)', caption)}>{title}</h2>}
             {description && <p className={cn('mt-0.5 text-(--ui-text-tertiary)', caption)}>{description}</p>}

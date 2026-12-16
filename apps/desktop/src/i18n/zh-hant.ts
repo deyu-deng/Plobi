@@ -426,7 +426,7 @@ export const zhHant = defineLocale({
     muteHaptics: '靜音觸感回饋',
     unmuteHaptics: '開啟觸感回饋',
     openSettings: '設定',
-    openPlugins: '外掛',
+    openPlugins: '擴展',
     openStarmap: '開啟記憶圖譜'
   },
 
@@ -698,7 +698,7 @@ export const zhHant = defineLocale({
       providerSubscriptions: '訂閱額度',
       gateway: '閘道',
       apiKeys: '工具與金鑰',
-      keysTools: '工具金鑰',
+      keysTools: '外部憑證',
       keysSettings: '伺服端變數',
       mcp: 'MCP',
       archivedChats: '已封存聊天',

@@ -15,7 +15,7 @@ import { useRouteEnumParam } from '../hooks/use-route-enum-param'
 import { OverlayIconButton } from '../overlays/overlay-chrome'
 import { OverlayMain, OverlayNav, type OverlayNavGroup, OverlaySplitLayout } from '../overlays/overlay-split-layout'
 import { OverlayView } from '../overlays/overlay-view'
-import { PLUGINS_ROUTE, SKILLS_ROUTE } from '../routes'
+import { PLUGINS_ROUTE } from '../routes'
 
 import { AboutSettings } from './about-settings'
 import { AppearanceSettings } from './appearance-settings'
@@ -93,13 +93,31 @@ export function SettingsView({ onClose, onConfigSaved, onMainModelChanged }: Set
     if (tab === 'mcp') {
       const server = params.get('server')
       const suffix = server ? `&server=${encodeURIComponent(server)}` : ''
-      navigate(`${SKILLS_ROUTE}?tab=mcp${suffix}`, { replace: true })
+      navigate(`${PLUGINS_ROUTE}?tab=mcp${suffix}`, { replace: true })
 
       return
     }
 
+    if (tab === 'capabilities') {
+      const cview = params.get('cview')
+
+      if (cview !== 'virtuosos') {
+        const target =
+          cview === 'toolsets'
+            ? 'toolsets'
+            : cview === 'mcp'
+              ? 'mcp'
+              : cview === 'hub'
+                ? 'discover'
+                : 'skills'
+        navigate(`${PLUGINS_ROUTE}?tab=${target}`, { replace: true })
+
+        return
+      }
+    }
+
     if (tab === 'plugin-market') {
-      navigate(`${PLUGINS_ROUTE}?tab=market`, { replace: true })
+      navigate(`${PLUGINS_ROUTE}?tab=discover`, { replace: true })
 
       return
     }

@@ -32,7 +32,7 @@
  */
 
 import { useQueryClient } from '@tanstack/react-query'
-import { type ReactElement, useCallback, useEffect, useMemo, useState } from 'react'
+import { type ReactElement, type ReactNode, useCallback, useEffect, useMemo, useState } from 'react'
 
 import { usePluginGrantContext } from '@/app/shell/plugin-grant-context'
 import { pluginIdOf, settingsSectionsFor } from '@/app/shell/slot-registry'
@@ -108,6 +108,8 @@ export interface PluginsSettingsProps {
   onSelectPlugin?: (pluginId: string) => void
   /** 卡片里的「打开它的设置」要换到 `config:<插件自己那一段>`。 */
   onOpenView?: (next: SettingsView) => void
+  /** 扩展浮层传入的顶栏左侧 Switch / 控件。 */
+  topbarLeft?: ReactNode
 }
 
 /**
@@ -409,7 +411,8 @@ export function PluginsSettings({
   onOpenView,
   onSelectPlugin,
   presentation = 'settings',
-  selectedPluginId
+  selectedPluginId,
+  topbarLeft
 }: PluginsSettingsProps) {
   const [internalSelectedPluginId, setInternalSelectedPluginId] = useState('')
   const activePluginId = selectedPluginId ?? internalSelectedPluginId
@@ -788,6 +791,7 @@ export function PluginsSettings({
           onInstall={install}
           onInstallOfficial={installOfficial}
           onRefresh={refresh}
+          topbarLeft={topbarLeft}
         />
       )
     }
@@ -874,6 +878,7 @@ export function PluginsSettings({
         onUpdatePlugin={row => void updatePlugin(row)}
         query={query}
         shownCount={shownCount}
+        topbarLeft={topbarLeft}
         totalCount={(rows ?? []).length}
         updatingPlugin={updatingPlugin}
       />

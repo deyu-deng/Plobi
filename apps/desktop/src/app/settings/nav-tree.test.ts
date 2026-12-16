@@ -55,7 +55,7 @@ describe('settings nav tree', () => {
    * ②「自动化是客席，名手和客席都放到协作下面的两个屏里」——自动化章并进协作，
    *   浏览器设置交给浏览器插件声明，浏览器章也随之消失。十五减二＝十三。
    */
-  it('keeps the twelve chapters in spec order (plugins moved to standalone /plugins overlay)', () => {
+  it('keeps the eleven chapters in spec order (plugins & capabilities moved to standalone /plugins overlay)', () => {
     expect(SETTINGS_CHAPTER_IDS).toEqual([
       'model',
       'appearance',
@@ -65,7 +65,6 @@ describe('settings nav tree', () => {
       'permission',
       'agents',
       'memory',
-      'extensions',
       'connections',
       'data',
       'about'
@@ -163,13 +162,14 @@ describe('settings nav tree', () => {
    * 12-08 之后连接章不再用分段条收拢——网关 / 设备 / 网络 / 服务端变量 / 信源
    * 就是左栏里的五屏，点哪屏进哪屏。
    */
-  it('lists all five panes of the connections chapter', () => {
+  it('lists all six panes of the connections chapter', () => {
     const connections = CHAPTERS.find(chapter => chapter.id === 'connections')
 
     expect(connections?.nodes?.map(node => node.id)).toEqual([
       'gateway',
       'devices',
       'network',
+      'kview:tools',
       'kview:settings',
       'sources'
     ])
@@ -177,11 +177,12 @@ describe('settings nav tree', () => {
     const nav = buildSettingsNav(makeContext({ activeView: 'sources' as SettingsView }))
     const group = nav.find(item => item.id === 'connections')
 
-    // 五屏 ⇒ 章是父节点，孩子列**五屏全在**，不随当前视图缩成一张。
+    // 六屏 ⇒ 章是父节点，孩子列**六屏全在**，不随当前视图缩成一张。
     expect(group?.children?.map(child => child.id)).toEqual([
       'gateway',
       'devices',
       'network',
+      'kview:tools',
       'kview:settings',
       'sources'
     ])
@@ -210,9 +211,9 @@ describe('settings nav tree', () => {
 
     expect(allIds.some(id => id.startsWith('plugin-section:'))).toBe(false)
     expect(allIds).not.toContain('config:plobi-agenda')
-    // 章名单不动：现在是 12 章（插件已独立迁出）。
+    // 章名单不动：现在是 11 章（插件与能力已合并迁出到扩展浮层）。
     expect(nav.map(group => group.id)).not.toContain('plugin-section:plobi-agenda')
-    expect(SETTINGS_CHAPTER_IDS).toHaveLength(12)
+    expect(SETTINGS_CHAPTER_IDS).toHaveLength(11)
   })
 
 

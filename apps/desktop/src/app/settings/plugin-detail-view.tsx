@@ -1,5 +1,7 @@
 import { useState } from 'react'
 
+import { OverlayTopBar } from '@/app/overlays/overlay-split-layout'
+
 import { usePluginBridgeDenials } from '@/app/shell/plugin-bridge-log'
 import { grantFingerprintState, grantKeyOf, isExperimentalPluginRow } from '@/app/shell/plugin-grant'
 import { usePluginGrantContext } from '@/app/shell/plugin-grant-context'
@@ -260,44 +262,47 @@ export function PluginDetailView({
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-transparent">
-      {/* 顶栏面包屑与启停开关（对标 Qoder 详情页顶栏） */}
-      <header className="sticky top-0 z-10 flex items-center justify-between gap-4 border-b border-(--dl-card-line)/80 bg-(--dl-page-bg)/90 px-6 py-2.5 backdrop-blur-md">
-        <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1.5 text-[13px]">
-          <button
-            className="inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-(--ui-text-secondary) transition-colors hover:bg-(--ui-control-hover-background) hover:text-(--ui-text-primary)"
-            onClick={onBack}
-            type="button"
-          >
-            <ChevronLeft aria-hidden size={15} stroke={1.75} />
-            <span>{t.settings.plugins.title}</span>
-          </button>
-          <ChevronRight aria-hidden className="text-(--ui-text-tertiary)" size={13} stroke={1.75} />
-          <span className="truncate font-medium text-(--ui-text-primary)">{displayName}</span>
-        </nav>
-
-        <div className="flex shrink-0 items-center gap-3">
-          <button
-            aria-label={t.settings.plugins.refresh}
-            className="inline-flex size-7 items-center justify-center rounded-md text-(--ui-text-secondary) transition-colors hover:bg-(--ui-control-hover-background) hover:text-(--ui-text-primary)"
-            onClick={onRefresh}
-            title={t.settings.plugins.refresh}
-            type="button"
-          >
-            <RefreshCw aria-hidden size={14} stroke={1.75} />
-          </button>
-          <div className="flex items-center gap-2">
-            <span className="text-[12.5px] text-(--ui-text-secondary)">
-              {on ? t.settings.plugins.statusEnabled : t.settings.plugins.statusDisabled}
-            </span>
-            <Switch
-              aria-label={`${displayName} · ${t.settings.plugins.toggleHint}`}
-              checked={on}
-              disabled={busy}
-              onCheckedChange={onToggle}
-            />
-          </div>
-        </div>
-      </header>
+      {/* 统一窄顶栏：面包屑与启停开关 */}
+      <OverlayTopBar
+        left={
+          <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1.5 text-[13px]">
+            <button
+              className="inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-(--ui-text-secondary) transition-colors hover:bg-(--ui-control-hover-background) hover:text-(--ui-text-primary)"
+              onClick={onBack}
+              type="button"
+            >
+              <ChevronLeft aria-hidden size={15} stroke={1.75} />
+              <span>{t.settings.plugins.title}</span>
+            </button>
+            <ChevronRight aria-hidden className="text-(--ui-text-tertiary)" size={13} stroke={1.75} />
+            <span className="truncate font-medium text-(--ui-text-primary)">{displayName}</span>
+          </nav>
+        }
+        right={
+          <>
+            <button
+              aria-label={t.settings.plugins.refresh}
+              className="inline-flex size-7 items-center justify-center rounded-md text-(--ui-text-secondary) transition-colors hover:bg-(--ui-control-hover-background) hover:text-(--ui-text-primary)"
+              onClick={onRefresh}
+              title={t.settings.plugins.refresh}
+              type="button"
+            >
+              <RefreshCw aria-hidden size={14} stroke={1.75} />
+            </button>
+            <div className="flex items-center gap-2">
+              <span className="text-[12.5px] text-(--ui-text-secondary)">
+                {on ? t.settings.plugins.statusEnabled : t.settings.plugins.statusDisabled}
+              </span>
+              <Switch
+                aria-label={`${displayName} · ${t.settings.plugins.toggleHint}`}
+                checked={on}
+                disabled={busy}
+                onCheckedChange={onToggle}
+              />
+            </div>
+          </>
+        }
+      />
 
       {/* 正文整屏滚动区 */}
       <div className="min-h-0 flex-1 overflow-y-auto">

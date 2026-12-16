@@ -63,7 +63,7 @@ export function KeysSettings({ view }: KeysSettingsProps) {
       {/* 12-07 起每一格顶部都有同一种抬头；这一屏原来一进来就是凭据卡，不说这是哪儿。 */}
       <SettingsPageHeader
         description={t.settings.pageIntros.keys}
-        title={t.settings.nav.apiKeys}
+        title={view === 'tools' ? t.settings.nav.keysTools : t.settings.nav.keysSettings}
       />
       {visible.map(group => (
         <div className="grid gap-2" key={group.category}>

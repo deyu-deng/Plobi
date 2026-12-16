@@ -48,10 +48,10 @@ describe('settings routing table', () => {
    * 十二章：章数、章名、顺序全部钉在规格上。
    * 12-08 删掉浏览器与自动化两章；12-15 插件迁出为独立侧栏覆盖层 `/plugins`。
    */
-  it('keeps the twelve chapters in spec order', () => {
+  it('keeps the eleven chapters in spec order', () => {
     const chapterKeys = [...navTree.matchAll(/labelKey: '(nav\.chapter[A-Za-z]+)'/g)].map((m) => m[1])
 
-    expect(chapterKeys).toHaveLength(12)
+    expect(chapterKeys).toHaveLength(11)
 
     const names = chapterKeys.map((key) => (zh.settings.nav as unknown as Record<string, string>)[key.slice('nav.'.length)])
 
@@ -64,7 +64,6 @@ describe('settings routing table', () => {
       '安全',
       '协作',
       '记忆',
-      '能力',
       '连接',
       '数据',
       '关于'

@@ -433,7 +433,7 @@ export const ja = defineLocale({
     muteHaptics: '触覚フィードバックをオフ',
     unmuteHaptics: '触覚フィードバックをオン',
     openSettings: '設定',
-    openPlugins: 'プラグイン',
+    openPlugins: '拡張機能',
     openStarmap: 'メモリグラフを開く'
   },
 
@@ -712,7 +712,7 @@ export const ja = defineLocale({
       providerSubscriptions: 'サブスクリプション',
       gateway: 'ゲートウェイ',
       apiKeys: 'ツールとキー',
-      keysTools: 'ツールキー',
+      keysTools: '外部認証情報',
       keysSettings: 'サーバー変数',
       mcp: 'MCP',
       archivedChats: 'アーカイブ済みチャット',

@@ -1,8 +1,9 @@
 import { useStore } from '@nanostores/react'
 import { useQuery } from '@tanstack/react-query'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { ArchiveSkillConfirmDialog } from '@/app/learning/archive-skill-confirm-dialog'
+import { OverlayTopBar } from '@/app/overlays/overlay-split-layout'
 import { McpTab } from '@/app/skills/mcp-tab'
 import { SkillsHub } from '@/app/skills/hub'
 import { $skillsSortDesc, $toolsetsSortDesc } from '@/app/skills/store'
@@ -86,16 +87,22 @@ const visibleToolsetCount = (toolsets: ToolsetInfo[]) => toolsets.filter(ts => i
 export interface CapabilitiesSettingsProps {
   mode: SkillsMode
   onCountsChange?: (counts: SkillsCounts) => void
+  presentation?: 'settings' | 'extensions'
+  topbarLeft?: ReactNode
 }
 
 /**
- * 设置 → 能力（技能 / 工具集 / MCP / 浏览技能中心）。
+ * 能力（技能 / 工具集 / MCP / 浏览技能中心）。
  *
- * 直接复用设置页自己的 `SettingsContent` / `SettingsPageHeader` / `SettingsGroup` / `ConfigCard`
- * 体系，不再套壳独立路由的 `PageSearchShell` 与 `MasterDetail`，消除双重顶栏留白、错误组头
- * （原硬编码「扩展」）与卡片嵌套感。
+ * 在独立「扩展」浮层（`presentation="extensions"`）下使用统一窄顶栏 `OverlayTopBar`
+ * （左侧 Switch + 右侧搜索与操作）；在设置页内（如名手 `virtuosos`）保持 `SettingsContent`。
  */
-export function CapabilitiesSettings({ mode, onCountsChange }: CapabilitiesSettingsProps) {
+export function CapabilitiesSettings({
+  mode,
+  onCountsChange,
+  presentation = 'settings',
+  topbarLeft
+}: CapabilitiesSettingsProps) {
   const { locale, t } = useI18n()
   const isZh = locale.startsWith('zh')
   const gateway = useStore($gateway) as PlobiGateway | null
@@ -344,8 +351,27 @@ export function CapabilitiesSettings({ mode, onCountsChange }: CapabilitiesSetti
     }
   }
 
-  // ── MCP 视图：顶部对齐的标准设置抬头 + 内置 MCP 配置器 ──
+  // ── MCP 视图 ──
   if (mode === 'mcp') {
+    if (presentation === 'extensions') {
+      return (
+        <div className="flex h-full min-h-0 flex-col bg-transparent">
+          <OverlayTopBar left={topbarLeft} />
+          <div className="mx-auto w-full max-w-[820px] shrink-0 px-7 pb-3 pt-6">
+            <h1 className="text-[22px] font-semibold tracking-tight text-(--ui-text-primary)">{t.skills.tabMcp}</h1>
+            <p className="mt-1 text-[13px] text-(--ui-text-tertiary)">
+              {isZh
+                ? '管理全局 MCP 服务连接、工具白名单与 mcp.json 配置。'
+                : 'Manage global MCP servers, tool filters, and mcp.json.'}
+            </p>
+          </div>
+          <div className="min-h-0 flex-1 overflow-hidden border-t border-(--dl-card-line)/60">
+            <McpTab gateway={gateway} />
+          </div>
+        </div>
+      )
+    }
+
     return (
       <div className="flex h-full min-h-0 flex-col overflow-hidden">
         <div className="mx-auto w-full max-w-[var(--dl-measure-page)] shrink-0 px-6 pb-3 pt-1">
@@ -363,6 +389,46 @@ export function CapabilitiesSettings({ mode, onCountsChange }: CapabilitiesSetti
 
   // ── 浏览技能中心 ──
   if (mode === 'hub') {
+    if (presentation === 'extensions') {
+      return (
+        <div className="flex h-full min-h-0 flex-col bg-transparent">
+          <OverlayTopBar
+            left={topbarLeft}
+            right={
+              <div className="relative w-48 sm:w-56">
+                <Search
+                  aria-hidden
+                  className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-(--ui-text-tertiary)"
+                  size={13.5}
+                  stroke={1.75}
+                />
+                <Input
+                  aria-label={t.skills.hub.searchPlaceholder}
+                  className="h-7 rounded-lg pl-8 text-[12.5px]"
+                  onChange={event => setQuery(event.target.value)}
+                  placeholder={t.skills.hub.searchPlaceholder}
+                  value={query}
+                />
+              </div>
+            }
+          />
+          <div className="min-h-0 flex-1 overflow-y-auto">
+            <div className="mx-auto flex w-full max-w-[820px] flex-col gap-5 px-7 py-6">
+              <div>
+                <h1 className="text-[22px] font-semibold tracking-tight text-(--ui-text-primary)">{t.skills.tabHub}</h1>
+                <p className="mt-1 text-[13px] text-(--ui-text-tertiary)">
+                  {isZh
+                    ? '从已连接的技能源搜索、预览安全扫描结果并安装技能。'
+                    : 'Search, scan, and install skills from connected hubs.'}
+                </p>
+              </div>
+              <SkillsHub query={query} />
+            </div>
+          </div>
+        </div>
+      )
+    }
+
     return (
       <div className="flex h-full min-h-0 flex-col overflow-hidden">
         <div className="mx-auto flex w-full max-w-[var(--dl-measure-page)] shrink-0 flex-col gap-3 px-6 pb-2 pt-1">
@@ -433,152 +499,131 @@ export function CapabilitiesSettings({ mode, onCountsChange }: CapabilitiesSetti
     )
   }
 
-  // ── 技能（标准设置屏） ──
+  // ── 技能 ──
   if (mode === 'skills') {
     const allEnabled = skills.length > 0 && skills.every(s => s.enabled)
     const unusedEnabledCount = skills.filter(s => s.enabled && usageOf(s) === 0).length
 
-    return (
-      <SettingsContent>
-        <SettingsPageHeader
-          action={
-            <div className="flex items-center gap-1.5">
-              <Button
-                onClick={() => $skillsSortDesc.set(!$skillsSortDesc.get())}
-                size="sm"
-                type="button"
-                variant="ghost"
-              >
-                {skillsSortDesc ? t.skills.sortMostUsedDesc : t.skills.sortLeastUsedAsc}
-              </Button>
-              {unusedEnabledCount > 0 ? (
-                <Button
-                  disabled={bulkBusy}
-                  onClick={() =>
-                    void bulkApplySkills(
-                      skills.filter(s => s.enabled && usageOf(s) === 0),
-                      false
-                    )
-                  }
-                  size="sm"
-                  type="button"
-                  variant="ghost"
-                >
-                  {t.skills.disableUnused}
-                </Button>
-              ) : null}
-              <Button
-                disabled={bulkBusy}
-                onClick={() =>
-                  void bulkApplySkills(
-                    skills.filter(s => s.enabled === allEnabled),
-                    !allEnabled
-                  )
-                }
-                size="sm"
-                type="button"
-                variant="outline"
-              >
-                {allEnabled
-                  ? isZh
-                    ? '全部关闭'
-                    : 'Disable all'
-                  : isZh
-                    ? '全部开启'
-                    : 'Enable all'}
-              </Button>
-            </div>
+    const skillsControls = (
+      <div className="flex items-center gap-1.5">
+        <Button
+          onClick={() => $skillsSortDesc.set(!$skillsSortDesc.get())}
+          size="sm"
+          type="button"
+          variant="ghost"
+        >
+          {skillsSortDesc ? t.skills.sortMostUsedDesc : t.skills.sortLeastUsedAsc}
+        </Button>
+        {unusedEnabledCount > 0 ? (
+          <Button
+            disabled={bulkBusy}
+            onClick={() =>
+              void bulkApplySkills(
+                skills.filter(s => s.enabled && usageOf(s) === 0),
+                false
+              )
+            }
+            size="sm"
+            type="button"
+            variant="ghost"
+          >
+            {t.skills.disableUnused}
+          </Button>
+        ) : null}
+        <Button
+          disabled={bulkBusy}
+          onClick={() =>
+            void bulkApplySkills(
+              skills.filter(s => s.enabled === allEnabled),
+              !allEnabled
+            )
           }
-          description={t.skills.changesApplyNewSessions}
-          title={t.skills.tabSkills}
+          size="sm"
+          type="button"
+          variant="outline"
+        >
+          {allEnabled
+            ? isZh
+              ? '全部关闭'
+              : 'Disable all'
+            : isZh
+              ? '全部开启'
+              : 'Enable all'}
+        </Button>
+      </div>
+    )
+
+    const skillsList =
+      visibleSkills.length === 0 ? (
+        <EmptyState
+          description={query.trim() ? t.skills.emptyNothingMatches(query.trim()) : t.skills.emptyNoneAvailable('skills')}
+          title={t.skills.emptyNoneFound('skills')}
         />
+      ) : (
+        <SettingsGroup>
+          {visibleSkills.map(skill => {
+            const open = expandedId === skill.name
+            const usage = usageOf(skill)
+            const category = prettyName(categoryFor(skill))
+            const editable = skill.provenance === 'agent'
 
-        <div className="py-2">
-          <div className="relative">
-            <Search
-              aria-hidden
-              className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-(--ui-text-tertiary)"
-              size={14}
-              stroke={1.75}
-            />
-            <Input
-              aria-label={t.skills.searchSkills}
-              className="pl-8"
-              onChange={event => setQuery(event.target.value)}
-              placeholder={t.skills.searchSkills}
-              value={query}
-            />
-          </div>
-        </div>
-
-        {visibleSkills.length === 0 ? (
-          <EmptyState
-            description={query.trim() ? t.skills.emptyNothingMatches(query.trim()) : t.skills.emptyNoneAvailable('skills')}
-            title={t.skills.emptyNoneFound('skills')}
-          />
-        ) : (
-          <SettingsGroup>
-            {visibleSkills.map(skill => {
-              const open = expandedId === skill.name
-              const usage = usageOf(skill)
-              const category = prettyName(categoryFor(skill))
-              const editable = skill.provenance === 'agent'
-
-              return (
-                <ConfigCard
-                  below={
-                    open ? (
-                      <div className="flex flex-col gap-2.5 py-2.5">
-                        <p className="text-[length:var(--conversation-caption-font-size)] leading-relaxed text-(--ui-text-secondary)">
-                          {asText(skill.description) || t.skills.noDescription}
-                        </p>
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <Badge variant="muted">{category}</Badge>
-                          {skill.provenance && skill.provenance !== 'bundled' ? (
-                            <Badge variant={skill.provenance === 'agent' ? 'default' : 'muted'}>
-                              {t.skills.provenance[skill.provenance]}
-                            </Badge>
-                          ) : null}
-                        </div>
-                        {editable ? (
-                          <div className="flex items-center gap-2 pt-0.5">
-                            <Button onClick={() => void openSkillEditor(skill.name)} size="sm" type="button" variant="outline">
-                              {t.skills.edit}
-                            </Button>
-                            <Button
-                              className="text-destructive hover:text-destructive"
-                              onClick={() => setArchiveTarget(skill.name)}
-                              size="sm"
-                              type="button"
-                              variant="ghost"
-                            >
-                              {t.skills.archive}
-                            </Button>
-                          </div>
+            return (
+              <ConfigCard
+                below={
+                  open ? (
+                    <div className="flex flex-col gap-2.5 py-2.5">
+                      <p className="text-[length:var(--conversation-caption-font-size)] leading-relaxed text-(--ui-text-secondary)">
+                        {asText(skill.description) || t.skills.noDescription}
+                      </p>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <Badge variant="muted">{category}</Badge>
+                        {skill.provenance && skill.provenance !== 'bundled' ? (
+                          <Badge variant={skill.provenance === 'agent' ? 'default' : 'muted'}>
+                            {t.skills.provenance[skill.provenance]}
+                          </Badge>
                         ) : null}
                       </div>
-                    ) : undefined
-                  }
-                  busy={bulkBusy}
-                  checked={skill.enabled}
-                  configureLabel={skill.name}
-                  description={asText(skill.description) || category}
-                  expanded={open}
-                  glyph={<Codicon name="wand" size="0.9rem" />}
-                  hint={[category, usage > 0 ? `×${compactNumber(usage)}` : ''].filter(Boolean).join(' · ')}
-                  key={skill.name}
-                  mode="toggle"
-                  monogram={skill.name.slice(0, 2).toUpperCase()}
-                  name={skill.name}
-                  onActivate={() => setExpandedId(current => (current === skill.name ? '' : skill.name))}
-                  onToggle={enabled => void handleToggleSkill(skill, enabled)}
-                  toggleLabel={skill.name}
-                />
-              )
-            })}
-          </SettingsGroup>
-        )}
+                      {editable ? (
+                        <div className="flex items-center gap-2 pt-0.5">
+                          <Button onClick={() => void openSkillEditor(skill.name)} size="sm" type="button" variant="outline">
+                            {t.skills.edit}
+                          </Button>
+                          <Button
+                            className="text-destructive hover:text-destructive"
+                            onClick={() => setArchiveTarget(skill.name)}
+                            size="sm"
+                            type="button"
+                            variant="ghost"
+                          >
+                            {t.skills.archive}
+                          </Button>
+                        </div>
+                      ) : null}
+                    </div>
+                  ) : undefined
+                }
+                busy={bulkBusy}
+                checked={skill.enabled}
+                configureLabel={skill.name}
+                description={asText(skill.description) || category}
+                expanded={open}
+                glyph={<Codicon name="wand" size="0.9rem" />}
+                hint={[category, usage > 0 ? `×${compactNumber(usage)}` : ''].filter(Boolean).join(' · ')}
+                key={skill.name}
+                mode="toggle"
+                monogram={skill.name.slice(0, 2).toUpperCase()}
+                name={skill.name}
+                onActivate={() => setExpandedId(current => (current === skill.name ? '' : skill.name))}
+                onToggle={enabled => void handleToggleSkill(skill, enabled)}
+                toggleLabel={skill.name}
+              />
+            )
+          })}
+        </SettingsGroup>
+      )
 
+    const skillDialogs = (
+      <>
         <Dialog onOpenChange={open => !open && setSkillEditor(null)} open={skillEditor !== null}>
           <DialogContent className="flex max-h-[82vh] max-w-3xl flex-col overflow-hidden">
             <DialogHeader>
@@ -630,49 +675,234 @@ export function CapabilitiesSettings({ mode, onCountsChange }: CapabilitiesSetti
             skillName={archiveTarget}
           />
         ) : null}
+      </>
+    )
+
+    if (presentation === 'extensions') {
+      return (
+        <div className="flex h-full min-h-0 flex-col bg-transparent">
+          <OverlayTopBar
+            left={topbarLeft}
+            right={
+              <>
+                {skillsControls}
+                <div className="relative w-44 sm:w-52">
+                  <Search
+                    aria-hidden
+                    className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-(--ui-text-tertiary)"
+                    size={13.5}
+                    stroke={1.75}
+                  />
+                  <Input
+                    aria-label={t.skills.searchSkills}
+                    className="h-7 rounded-lg pl-8 text-[12.5px]"
+                    onChange={event => setQuery(event.target.value)}
+                    placeholder={t.skills.searchSkills}
+                    value={query}
+                  />
+                </div>
+              </>
+            }
+          />
+          <div className="min-h-0 flex-1 overflow-y-auto">
+            <div className="mx-auto flex w-full max-w-[780px] flex-col gap-5 px-7 py-6">
+              <div>
+                <h1 className="text-[22px] font-semibold tracking-tight text-(--ui-text-primary)">
+                  {t.skills.tabSkills}
+                </h1>
+                <p className="mt-1 text-[13px] text-(--ui-text-tertiary)">{t.skills.changesApplyNewSessions}</p>
+              </div>
+              {skillsList}
+            </div>
+          </div>
+          {skillDialogs}
+        </div>
+      )
+    }
+
+    return (
+      <SettingsContent>
+        <SettingsPageHeader
+          action={skillsControls}
+          description={t.skills.changesApplyNewSessions}
+          title={t.skills.tabSkills}
+        />
+
+        <div className="py-2">
+          <div className="relative">
+            <Search
+              aria-hidden
+              className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-(--ui-text-tertiary)"
+              size={14}
+              stroke={1.75}
+            />
+            <Input
+              aria-label={t.skills.searchSkills}
+              className="pl-8"
+              onChange={event => setQuery(event.target.value)}
+              placeholder={t.skills.searchSkills}
+              value={query}
+            />
+          </div>
+        </div>
+
+        {skillsList}
+        {skillDialogs}
       </SettingsContent>
     )
   }
 
-  // ── 工具集（标准设置屏） ──
+  // ── 工具集 ──
   const bulkToolsets = toolsets.filter(ts => isDesktopToolsetVisible(ts.name))
   const allToolsetsEnabled = bulkToolsets.length > 0 && bulkToolsets.every(ts => ts.enabled)
+
+  const toolsetsControls = (
+    <div className="flex items-center gap-1.5">
+      <Button
+        onClick={() => $toolsetsSortDesc.set(!$toolsetsSortDesc.get())}
+        size="sm"
+        type="button"
+        variant="ghost"
+      >
+        {toolsetsSortDesc ? t.skills.sortMostUsedDesc : t.skills.sortLeastUsedAsc}
+      </Button>
+      <Button
+        disabled={bulkBusy}
+        onClick={() =>
+          void bulkApplyToolsets(
+            bulkToolsets.filter(ts => ts.enabled === allToolsetsEnabled),
+            !allToolsetsEnabled
+          )
+        }
+        size="sm"
+        type="button"
+        variant="outline"
+      >
+        {allToolsetsEnabled
+          ? isZh
+            ? '全部关闭'
+            : 'Disable all'
+          : isZh
+            ? '全部开启'
+            : 'Enable all'}
+      </Button>
+    </div>
+  )
+
+  const toolsetsList =
+    visibleToolsets.length === 0 ? (
+      <EmptyState
+        description={query.trim() ? t.skills.emptyNothingMatches(query.trim()) : t.skills.emptyNoneAvailable('tools')}
+        title={t.skills.emptyNoneFound('tools')}
+      />
+    ) : (
+      <SettingsGroup>
+        {visibleToolsets.map(toolset => {
+          const label = toolsetDisplayLabel(toolset)
+          const open = expandedId === toolset.name
+          const tools = toolNames(toolset)
+          const calls = toolCalls ? toolsetCalls(toolset, toolCalls) : null
+
+          return (
+            <ConfigCard
+              below={
+                open ? (
+                  <div className="flex flex-col gap-3 py-2.5">
+                    {tools.length > 0 ? (
+                      <div className="flex flex-wrap gap-1">
+                        {tools.map(toolName => (
+                          <ToolChip key={toolName}>
+                            {toolName}
+                            {(toolCalls?.[toolName] ?? 0) > 0 ? (
+                              <span className="ml-1 text-(--ui-text-quaternary)">
+                                ×{compactNumber(toolCalls![toolName])}
+                              </span>
+                            ) : null}
+                          </ToolChip>
+                        ))}
+                      </div>
+                    ) : null}
+                    {toolset.name === 'computer_use' ? (
+                      <ComputerUsePanel onConfiguredChange={refreshToolsets} />
+                    ) : null}
+                    <ToolsetConfigPanel
+                      key={toolset.name}
+                      onConfiguredChange={refreshToolsets}
+                      toolset={toolset.name}
+                    />
+                  </div>
+                ) : undefined
+              }
+              busy={bulkBusy}
+              checked={toolset.enabled}
+              configureLabel={t.skills.toggleToolset(label)}
+              description={asText(toolset.description) || t.skills.noDescription}
+              expanded={open}
+              glyph={<Codicon name="tools" size="0.9rem" />}
+              hint={[
+                calls !== null && calls > 0 ? `×${compactNumber(calls)}` : `${tools.length} tools`,
+                !toolset.configured ? t.skills.needsKeys : ''
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+              key={toolset.name}
+              mode="toggle"
+              monogram={label.slice(0, 2).toUpperCase()}
+              name={label}
+              onActivate={() => setExpandedId(current => (current === toolset.name ? '' : toolset.name))}
+              onToggle={enabled => void handleToggleToolset(toolset, enabled)}
+              toggleLabel={t.skills.toggleToolset(label)}
+            />
+          )
+        })}
+      </SettingsGroup>
+    )
+
+  if (presentation === 'extensions') {
+    return (
+      <div className="flex h-full min-h-0 flex-col bg-transparent">
+        <OverlayTopBar
+          left={topbarLeft}
+          right={
+            <>
+              {toolsetsControls}
+              <div className="relative w-44 sm:w-52">
+                <Search
+                  aria-hidden
+                  className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-(--ui-text-tertiary)"
+                  size={13.5}
+                  stroke={1.75}
+                />
+                <Input
+                  aria-label={t.skills.searchToolsets}
+                  className="h-7 rounded-lg pl-8 text-[12.5px]"
+                  onChange={event => setQuery(event.target.value)}
+                  placeholder={t.skills.searchToolsets}
+                  value={query}
+                />
+              </div>
+            </>
+          }
+        />
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <div className="mx-auto flex w-full max-w-[780px] flex-col gap-5 px-7 py-6">
+            <div>
+              <h1 className="text-[22px] font-semibold tracking-tight text-(--ui-text-primary)">
+                {t.skills.tabToolsets}
+              </h1>
+              <p className="mt-1 text-[13px] text-(--ui-text-tertiary)">{t.skills.changesApplyNewSessions}</p>
+            </div>
+            {toolsetsList}
+          </div>
+        </div>
+      </div>
+    )
+  }
 
   return (
     <SettingsContent>
       <SettingsPageHeader
-        action={
-          <div className="flex items-center gap-1.5">
-            <Button
-              onClick={() => $toolsetsSortDesc.set(!$toolsetsSortDesc.get())}
-              size="sm"
-              type="button"
-              variant="ghost"
-            >
-              {toolsetsSortDesc ? t.skills.sortMostUsedDesc : t.skills.sortLeastUsedAsc}
-            </Button>
-            <Button
-              disabled={bulkBusy}
-              onClick={() =>
-                void bulkApplyToolsets(
-                  bulkToolsets.filter(ts => ts.enabled === allToolsetsEnabled),
-                  !allToolsetsEnabled
-                )
-              }
-              size="sm"
-              type="button"
-              variant="outline"
-            >
-              {allToolsetsEnabled
-                ? isZh
-                  ? '全部关闭'
-                  : 'Disable all'
-                : isZh
-                  ? '全部开启'
-                  : 'Enable all'}
-            </Button>
-          </div>
-        }
+        action={toolsetsControls}
         description={t.skills.changesApplyNewSessions}
         title={t.skills.tabToolsets}
       />
@@ -695,73 +925,7 @@ export function CapabilitiesSettings({ mode, onCountsChange }: CapabilitiesSetti
         </div>
       </div>
 
-      {visibleToolsets.length === 0 ? (
-        <EmptyState
-          description={query.trim() ? t.skills.emptyNothingMatches(query.trim()) : t.skills.emptyNoneAvailable('tools')}
-          title={t.skills.emptyNoneFound('tools')}
-        />
-      ) : (
-        <SettingsGroup>
-          {visibleToolsets.map(toolset => {
-            const label = toolsetDisplayLabel(toolset)
-            const open = expandedId === toolset.name
-            const tools = toolNames(toolset)
-            const calls = toolCalls ? toolsetCalls(toolset, toolCalls) : null
-
-            return (
-              <ConfigCard
-                below={
-                  open ? (
-                    <div className="flex flex-col gap-3 py-2.5">
-                      {tools.length > 0 ? (
-                        <div className="flex flex-wrap gap-1">
-                          {tools.map(toolName => (
-                            <ToolChip key={toolName}>
-                              {toolName}
-                              {(toolCalls?.[toolName] ?? 0) > 0 ? (
-                                <span className="ml-1 text-(--ui-text-quaternary)">
-                                  ×{compactNumber(toolCalls![toolName])}
-                                </span>
-                              ) : null}
-                            </ToolChip>
-                          ))}
-                        </div>
-                      ) : null}
-                      {toolset.name === 'computer_use' ? (
-                        <ComputerUsePanel onConfiguredChange={refreshToolsets} />
-                      ) : null}
-                      <ToolsetConfigPanel
-                        key={toolset.name}
-                        onConfiguredChange={refreshToolsets}
-                        toolset={toolset.name}
-                      />
-                    </div>
-                  ) : undefined
-                }
-                busy={bulkBusy}
-                checked={toolset.enabled}
-                configureLabel={t.skills.toggleToolset(label)}
-                description={asText(toolset.description) || t.skills.noDescription}
-                expanded={open}
-                glyph={<Codicon name="tools" size="0.9rem" />}
-                hint={[
-                  calls !== null && calls > 0 ? `×${compactNumber(calls)}` : `${tools.length} tools`,
-                  !toolset.configured ? t.skills.needsKeys : ''
-                ]
-                  .filter(Boolean)
-                  .join(' · ')}
-                key={toolset.name}
-                mode="toggle"
-                monogram={label.slice(0, 2).toUpperCase()}
-                name={label}
-                onActivate={() => setExpandedId(current => (current === toolset.name ? '' : toolset.name))}
-                onToggle={enabled => void handleToggleToolset(toolset, enabled)}
-                toggleLabel={t.skills.toggleToolset(label)}
-              />
-            )
-          })}
-        </SettingsGroup>
-      )}
+      {toolsetsList}
     </SettingsContent>
   )
 }

@@ -56,12 +56,13 @@ describe('settings field overrides', () => {
     expect(sectionOverrideFor('appearance')).toBeUndefined()
   })
 
-  it('keeps twelve chapter ids in the nav tree', () => {
-    expect(SETTINGS_CHAPTER_IDS).toHaveLength(12)
-    // 凭证不再独占一章：账号与密钥都进「模型」章（规格 §7）；插件已迁出为独立侧栏覆盖层。
+  it('keeps eleven chapter ids in the nav tree', () => {
+    expect(SETTINGS_CHAPTER_IDS).toHaveLength(11)
+    // 凭证不再独占一章：账号与密钥都进「模型」章（规格 §7）；插件与能力已合并迁出为「扩展」独立侧栏覆盖层。
     expect(SETTINGS_CHAPTER_IDS).toContain('model')
     expect(SETTINGS_CHAPTER_IDS).not.toContain('providers')
     expect(SETTINGS_CHAPTER_IDS).not.toContain('keys')
     expect(SETTINGS_CHAPTER_IDS).not.toContain('plugins')
+    expect(SETTINGS_CHAPTER_IDS).not.toContain('extensions')
   })
 })
