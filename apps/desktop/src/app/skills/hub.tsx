@@ -5,6 +5,7 @@ import { useCallback, useMemo, useState } from 'react'
 import { useDebounced } from '@/app/hooks/use-debounced'
 import { DetailPane } from '@/app/master-detail'
 import { ConfigCard } from '@/app/settings/config-card'
+import { PluginBrandAvatar } from '@/app/settings/plugin-brand-icon'
 import { SettingsGroup } from '@/app/settings/primitives'
 import { LogTail } from '@/components/chat/log-tail'
 import { PageLoader } from '@/components/page-loader'
@@ -21,7 +22,7 @@ import {
 } from '@/components/ui/dialog'
 import { useI18n } from '@/i18n'
 import { stripAnsi } from '@/lib/ansi'
-import { Loader2 } from '@/lib/icons'
+import { Loader2, Sparkles } from '@/lib/icons'
 import { cn } from '@/lib/utils'
 import {
   getSkillHubSources,
@@ -108,10 +109,10 @@ function HubSkillRow({
 
   return (
     <ConfigCard
+      avatar={<PluginBrandAvatar fallbackIcon={Sparkles} id={skill.name} kind="skill" name={skill.name} />}
       busy={running}
       configureLabel={h.install}
       description={skill.description}
-      glyph={<Codicon name="wand" size="0.9rem" />}
       hint={[h.trust[skill.trust_level] ?? skill.trust_level, installed ? h.installed : ''].filter(Boolean).join(' · ')}
       mode={installed ? 'none' : running ? 'pending' : 'configure'}
       monogram={skill.name.slice(0, 2).toUpperCase()}

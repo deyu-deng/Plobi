@@ -301,12 +301,12 @@ export function OverlayTopBar({
   return (
     <header
       className={cn(
-        'sticky top-0 z-10 flex h-10 shrink-0 items-center justify-between gap-3 border-b border-(--dl-card-line)/75 bg-(--dl-page-bg)/85 px-6 pr-12 backdrop-blur-md [-webkit-app-region:drag]',
+        'sticky top-0 z-10 flex h-10 shrink-0 items-center justify-between gap-3 border-b border-(--dl-card-line)/75 bg-(--dl-page-bg)/85 px-6 pr-12 backdrop-blur-md',
         className
       )}
     >
-      <div className="flex min-w-0 items-center gap-2 [-webkit-app-region:no-drag]">{left}</div>
-      <div className="flex shrink-0 items-center gap-2 [-webkit-app-region:no-drag]">{right}</div>
+      <div className="flex min-w-0 items-center gap-2">{left}</div>
+      <div className="flex shrink-0 items-center gap-2">{right}</div>
     </header>
   )
 }

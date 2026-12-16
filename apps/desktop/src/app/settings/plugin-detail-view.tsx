@@ -31,6 +31,7 @@ import {
 import type { PluginCapabilityRow, PluginHubRow } from '@/plobi'
 
 import { EntityAvatar } from './entity-avatar'
+import { PluginBrandAvatar } from './plugin-brand-icon'
 import {
   capabilitiesOf,
   capabilityAccessOf,
@@ -177,14 +178,6 @@ export function PluginDetailView({
 
   const connectorsCount = toolsets.length + providesTools.length + mcpServers.length
 
-  const pluginGlyph = row.icon ? (
-    <Codicon name={row.icon} size="0.95rem" />
-  ) : GlyphIcon ? (
-    <GlyphIcon aria-hidden size={16} stroke={1.75} />
-  ) : (
-    <Puzzle aria-hidden size={16} stroke={1.75} />
-  )
-
   return (
     <div className="flex h-full min-h-0 flex-col bg-transparent">
       <OverlayTopBar
@@ -280,7 +273,13 @@ export function PluginDetailView({
           description={row.description || undefined}
           title={
             <span className="flex items-center gap-2.5">
-              <EntityAvatar glyph={pluginGlyph} monogram={monogramOf(displayName)} />
+              <PluginBrandAvatar
+                fallbackIcon={GlyphIcon}
+                icon={row.icon}
+                id={name}
+                kind={row.kind}
+                name={displayName}
+              />
               <span className="truncate">{displayName}</span>
               {experimental ? <Badge variant="default">{t.settings.plugins.experimentalBadge}</Badge> : null}
               {row.auth_required ? <Badge variant="muted">{t.settings.plugins.authNeeded}</Badge> : null}

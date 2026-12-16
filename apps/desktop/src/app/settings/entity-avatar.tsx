@@ -33,7 +33,7 @@ export function EntityAvatar({
   const base = cn(
     'inline-grid shrink-0 place-items-center overflow-hidden',
     size === 'md'
-      ? 'size-8 rounded-lg border border-[color-mix(in_srgb,var(--dt-foreground)_10%,transparent)]'
+      ? 'size-9 rounded-lg border border-(--dl-card-line)'
       : 'size-6 rounded-md',
     className
   )

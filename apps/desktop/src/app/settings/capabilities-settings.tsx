@@ -24,7 +24,7 @@ import { Input } from '@/components/ui/input'
 import { useI18n } from '@/i18n'
 import { isDesktopToolsetVisible } from '@/lib/desktop-toolsets'
 import { compactNumber } from '@/lib/format'
-import { Search } from '@/lib/icons'
+import { Search, Sparkles, Wrench } from '@/lib/icons'
 import { queryClient, writeCache } from '@/lib/query-client'
 import { normalize } from '@/lib/text'
 import {
@@ -48,6 +48,7 @@ import { ToolChip } from '../master-detail'
 
 import { ComputerUsePanel } from './computer-use-panel'
 import { ConfigCard } from './config-card'
+import { PluginBrandAvatar } from './plugin-brand-icon'
 import { asText, includesQuery, prettyName, toolNames, toolsetDisplayLabel } from './helpers'
 import { EmptyState, LoadingState, SettingsContent, SettingsGroup, SettingsPageHeader } from './primitives'
 import { ToolsetConfigPanel } from './toolset-config-panel'
@@ -593,6 +594,7 @@ export function CapabilitiesSettings({
 
             return (
               <ConfigCard
+                avatar={<PluginBrandAvatar fallbackIcon={Sparkles} id={skill.name} kind="skill" name={skill.name} />}
                 below={
                   open ? (
                     <div className="flex flex-col gap-2.5 py-2.5">
@@ -631,7 +633,6 @@ export function CapabilitiesSettings({
                 configureLabel={skill.name}
                 description={asText(skill.description) || category}
                 expanded={open}
-                glyph={<Codicon name="wand" size="0.9rem" />}
                 hint={[category, usage > 0 ? `×${compactNumber(usage)}` : ''].filter(Boolean).join(' · ')}
                 key={skill.name}
                 mode="toggle"
@@ -825,6 +826,7 @@ export function CapabilitiesSettings({
 
           return (
             <ConfigCard
+              avatar={<PluginBrandAvatar fallbackIcon={Wrench} id={toolset.name} kind="toolset" name={label} />}
               below={
                 open ? (
                   <div className="flex flex-col gap-3 py-2.5">
@@ -858,7 +860,6 @@ export function CapabilitiesSettings({
               configureLabel={t.skills.toggleToolset(label)}
               description={asText(toolset.description) || t.skills.noDescription}
               expanded={open}
-              glyph={<Codicon name="tools" size="0.9rem" />}
               hint={[
                 calls !== null && calls > 0 ? `×${compactNumber(calls)}` : `${tools.length} tools`,
                 !toolset.configured ? t.skills.needsKeys : ''

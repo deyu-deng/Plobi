@@ -1973,10 +1973,10 @@ code {
   .dl-card {
     background: var(--dl-card-bg);
     border: 1px solid var(--dl-card-line);
-    border-radius: var(--dl-shell-radius);
+    border-radius: var(--dl-radius-xl);
     /* Chromium 139+；老内核忽略这一行时退回普通圆角，不会坏 */
     corner-shape: squircle;
-    box-shadow: var(--dl-card-shadow);
+    box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
   }
 
   /* 卡里相邻两行之间**不画线**（用户 11-07 拍：一组一张卡、行内无线，靠上下呼吸分组）。

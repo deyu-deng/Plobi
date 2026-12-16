@@ -19,6 +19,7 @@ import {
 import type { OfficialPluginCatalogRow, PluginHubRow } from '@/plobi'
 
 import { ConfigCard } from './config-card'
+import { PluginBrandAvatar } from './plugin-brand-icon'
 import {
   displayNameOf,
   localizedLabel,
@@ -88,18 +89,18 @@ function PluginConfigCard({
 
   return (
     <ConfigCard
+      avatar={
+        <PluginBrandAvatar
+          fallbackIcon={GlyphIcon}
+          icon={row.icon}
+          id={name}
+          kind={row.kind}
+          name={displayName}
+        />
+      }
       busy={busy}
       checked={on}
       description={description}
-      glyph={
-        row.icon ? (
-          <Codicon name={row.icon} size="0.95rem" />
-        ) : GlyphIcon ? (
-          <GlyphIcon aria-hidden size={16} stroke={1.75} />
-        ) : (
-          <Puzzle aria-hidden size={16} stroke={1.75} />
-        )
-      }
       hint={row.auth_required ? t.settings.plugins.authNeeded : undefined}
       mode="toggle"
       monogram={monogramOf(displayName)}
@@ -575,16 +576,17 @@ export function QoderMarketView({
 
               return (
                 <ConfigCard
+                  avatar={
+                    <PluginBrandAvatar
+                      icon={entry.icon}
+                      id={entry.key}
+                      kind={entry.kind}
+                      name={label}
+                    />
+                  }
                   busy={isInstalling}
                   configureLabel={t.settings.plugins.install}
                   description={entry.description || (entry.developer ? `@${entry.developer}` : '')}
-                  glyph={
-                    entry.icon ? (
-                      <Codicon name={entry.icon} size="0.95rem" />
-                    ) : (
-                      <Puzzle aria-hidden size={16} stroke={1.75} />
-                    )
-                  }
                   hint={entry.developer ? `@${entry.developer}` : undefined}
                   key={entry.key}
                   mode={entry.installed ? 'none' : isInstalling ? 'pending' : 'configure'}

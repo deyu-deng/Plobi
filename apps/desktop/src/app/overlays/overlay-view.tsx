@@ -76,7 +76,7 @@ export function OverlayView({
           rootClassName
         )}
       >
-        <div className="pointer-events-none absolute inset-x-0 top-0 z-30 h-10 [-webkit-app-region:drag]">
+        <div className="pointer-events-none absolute inset-x-0 top-0 z-30 h-10">
           {headerContent && (
             <div className="pointer-events-auto absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 [-webkit-app-region:no-drag]">
               {headerContent}
@@ -85,9 +85,10 @@ export function OverlayView({
 
           <Button
             aria-label={closeLabel}
-            className="pointer-events-auto absolute right-3 top-1/2 -translate-y-1/2 text-(--ui-text-tertiary) hover:bg-(--chrome-action-hover) hover:text-foreground [-webkit-app-region:no-drag]"
+            className="pointer-events-auto absolute right-3 top-1/2 z-30 -translate-y-1/2 text-(--ui-text-tertiary) hover:bg-(--chrome-action-hover) hover:text-foreground [-webkit-app-region:no-drag]"
             onClick={closeOverlay}
             size="icon-titlebar"
+            type="button"
             variant="ghost"
           >
             <Codicon name="close" size="1rem" />

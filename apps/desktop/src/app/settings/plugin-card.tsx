@@ -20,6 +20,7 @@ import { type IconComponent, Loader2, RefreshCw } from '@/lib/icons'
 import type { PluginCapabilityRow, PluginHubRow } from '@/plobi'
 
 import { ConfigCard } from './config-card'
+import { PluginBrandAvatar } from './plugin-brand-icon'
 import {
   capabilitiesOf,
   capabilityAccessOf,
@@ -207,8 +208,20 @@ export function PluginCard({
   // 实验性由**来源**判（`isExperimentalPluginRow`），manifest 自报只能加严。
   const experimental = isExperimentalPluginRow(row)
 
+  const displayName = displayNameOf(row, t.pluginNames)
+
   return (
     <ConfigCard
+      avatar={
+        <PluginBrandAvatar
+          fallbackIcon={glyphs.get(name)}
+          icon={row.icon}
+          id={name}
+          kind={row.kind}
+          name={displayName}
+          testId={`plugin-card-${name}-icon`}
+        />
+      }
       below={
         open ? (
           <div>
@@ -420,17 +433,6 @@ export function PluginCard({
       error={Boolean(rowError)}
       errorTitle={rowError}
       expanded={open}
-      glyph={
-        row.icon ? (
-          <Codicon name={row.icon} size="0.9rem" />
-        ) : (
-          (() => {
-            const Icon = glyphs.get(name)
-
-            return Icon ? <Icon aria-hidden size={16} stroke={1.75} /> : undefined
-          })()
-        )
-      }
       hint={[row.developer || '', row.version ? `v${row.version}` : '', t.settings.plugins.technicalId(row.name)]
         .filter(part => part.length > 0)
         .join(' · ')}
