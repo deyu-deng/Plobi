@@ -54,16 +54,10 @@ def test_blank_memory_provider_does_not_auto_enable_honcho():
         )
 
     # 空 provider 仍然是「不接外部」的退订，不许回落到 honcho 那份 stale 配置。
-    # `WP-MIND-COEXIST` 之后它不再等于「什么也不装」：Mind 按自己的开关常驻，
-    # 所以判据从「一家都没装载」变成「只装了官方脑那一路，没有别家」。
+    # 12-16：Mind 外脑已退役，空 provider 回到「什么都不装」。
     from_global_config.assert_not_called()
-    assert agent._memory_manager is not None      # 官方脑常驻，空 provider 不再等于「什么都不装」
-    assert load_memory_provider.call_count >= 1
-    loaded = [
-        (c.args[0] if c.args else c.kwargs.get("name"))
-        for c in load_memory_provider.call_args_list
-    ]
-    assert set(loaded) == {"mind"}, loaded
+    assert agent._memory_manager is None
+    load_memory_provider.assert_not_called()
     save_config.assert_not_called()
 
 
@@ -213,23 +207,10 @@ def _init_agent_with_memory_config(mem_cfg):
     return loaded
 
 
-def test_mind_and_one_external_provider_are_loaded_together():
-    """「选了 honcho」不再等于「Mind 停用」（用户 11-17：都可以写呀）。"""
-    from agent.memory_manager import OFFICIAL_MEMORY_PROVIDER
-
-    loaded = _init_agent_with_memory_config({"provider": "honcho"})
-    assert set(loaded) == {OFFICIAL_MEMORY_PROVIDER, "honcho"}, loaded
-
-
-def test_mind_switch_off_leaves_only_the_external_one():
-    """关掉 Mind 是那个开关的事，`provider` 管不着它。"""
-    loaded = _init_agent_with_memory_config({"provider": "honcho", "mind_enabled": False})
-    assert loaded == ["honcho"], loaded
-
-
 def test_legacy_provider_mind_is_not_treated_as_an_external_service():
-    """老配置里写的 `provider: mind` 只表示官方脑，不该再去插件目录找一家叫 mind 的。"""
-    from agent.memory_manager import OFFICIAL_MEMORY_PROVIDER
+    """老配置里写的 `provider: mind` 不该再去插件目录找一家叫 mind 的。
 
+    12-16：Mind 外脑退役后连官方脑那一路也不再装载，所以老配置落空。
+    """
     loaded = _init_agent_with_memory_config({"provider": "mind"})
-    assert loaded == [OFFICIAL_MEMORY_PROVIDER], loaded
+    assert loaded == [], loaded

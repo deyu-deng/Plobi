@@ -631,11 +631,10 @@ OFFICIAL_DECLARATIVE_PLUGINS = (
     "plobi-knowledge",
     "plobi-diary",
     "plobi-dossier",
-    "plobi-mind",
     # 12-06：评审页签也下沉成声明式插件（用户「review、notes 也要插件化」）。
     "plobi-review",
     # 12-07：文件／终端／浏览器三格也下沉成声明式插件（用户「做成可自由开关的真插件」）。
-    "plobi-files",
+    # 12-16：`plobi-files` 随 Mind 那一轮一起撤了，files 页签回宿主出厂表。
     "plobi-terminal",
     "plobi-browser",
     # 待放行与子代理下沉为官方声明式插件。
@@ -797,7 +796,6 @@ def test_the_notes_tab_survives_the_workspace_tab_filters(monkeypatch):
 
 #: 三格各自的声明要点：`shells` 与 `labelKey` 照宿主原来的出厂表抄，下沉不改行为。
 _WORKBENCH_TAB_PLUGINS = {
-    "plobi-files": ("files", ["l2"]),
     "plobi-terminal": ("terminal", ["l1", "l2"]),
     "plobi-browser": ("browser", ["l1", "l2"]),
 }

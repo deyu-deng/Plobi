@@ -56,13 +56,23 @@ def test_an_empty_request_is_rejected(agent):
     assert asyncio.run(agent._serve_inline_wake("sess-1", ""))["reason"] == "bad_request"
 
 
+def _said(prompt) -> str:
+    """prompt 现在是 ACP 的 content blocks 形态，取回里头的字。"""
+    if isinstance(prompt, str):
+        return prompt
+    return "".join(
+        block.text if getattr(block, "type", None) == "text" else ""
+        for block in prompt
+    )
+
+
 def test_my_own_screen_takes_the_turn_in_place(agent, manager, monkeypatch):
     """我的会话、我闲着 ⇒ 收下这一条，起一轮，回话「收好了」。"""
     manager.add("sess-1")
     turns: list[tuple[str, str]] = []
 
     async def _fake_prompt(prompt_text, session_id, **kwargs):
-        turns.append((prompt_text, session_id))
+        turns.append((_said(prompt_text), session_id))
 
     monkeypatch.setattr(agent, "prompt", _fake_prompt)
 
@@ -83,7 +93,7 @@ def test_a_busy_screen_queues_instead_of_refusing(agent, manager, monkeypatch):
     turns: list[str] = []
 
     async def _fake_prompt(prompt_text, session_id, **kwargs):
-        turns.append(prompt_text)
+        turns.append(_said(prompt_text))
 
     monkeypatch.setattr(agent, "prompt", _fake_prompt)
 

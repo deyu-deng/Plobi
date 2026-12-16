@@ -81,7 +81,7 @@ def test_the_hub_row_carries_the_collection_only_when_declared(monkeypatch, tmp_
     monkeypatch.setattr(
         plugins_cmd,
         "_discover_all_plugins",
-        lambda: [
+        lambda **_kw: [
             ("plobi-collected", "1.0.0", "收起订阅", "user", str(collected), "plobi-collected"),
             ("plobi-loose", "1.0.0", "散件", "user", str(loose), "plobi-loose"),
         ],

@@ -109,16 +109,12 @@ class TestLoadGate:
         assert provider.name == "mem0"
 
     def test_official_provider_not_gated(self, fake_home):
-        """官方脑不是插件行，插件开关不该把它关掉。"""
+        """12-16：Mind 外脑退役，官方 provider 已不存在，闸只剩「按字面挡插件行」这一层。"""
         import plugins.memory as memory
 
         _write_plugins_cfg(fake_home, disabled=["mind"])
-        assert memory.is_provider_disabled("mind") is True  # 闸本身只看字面
-        # 但 CORE_PROVIDERS 短路在闸之前，官方 provider 仍会被构造出来
-        from agent.memory_manager import OFFICIAL_MEMORY_PROVIDER
-
-        provider = memory.load_memory_provider(OFFICIAL_MEMORY_PROVIDER)
-        assert provider is not None
+        assert memory.is_provider_disabled("mind") is True
+        assert memory.load_memory_provider("mind") is None
 
 
 class TestManagerRow:

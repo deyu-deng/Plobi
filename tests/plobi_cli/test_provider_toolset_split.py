@@ -44,7 +44,6 @@ DOSSIER_TOOLS = {
     "dossier_task_toggle",
     "dossier_stage_update",
 }
-MIND_TOOLS = {"mind_read", "mind_write"}
 HUMAN_TOOLS = NOTE_TOOLS | DIARY_TOOLS | DOSSIER_TOOLS
 
 
@@ -54,18 +53,13 @@ HUMAN_TOOLS = NOTE_TOOLS | DIARY_TOOLS | DOSSIER_TOOLS
 def _provider_tools_for(enabled_toolsets):
     """真进得了 Agent 工具表的那些名字。
 
-    11-14（WP-HUMAN-REGISTRY-TOOLS）之后有**两条**下发路，这一只口把两条合起来看：
-
-    * 人读面那 17 把＝**注册表工具**（``model_tools.get_tool_definitions``）；
-    * 脑页那两把＝provider 注入（``inject_memory_provider_tools``）。
-
-    拆开看两条路是这一刀的新判据；合起来看才是「用户手上到底有什么」。
+    11-14（WP-HUMAN-REGISTRY-TOOLS）之后人读面那 17 把走**注册表工具**
+    （``model_tools.get_tool_definitions``）。12-16 Mind 外脑退役、provider
+    注入那一路已空，所以这里只取注册表这一条。
     """
-    from agent.memory_manager import inject_memory_provider_tools
     from model_tools import get_tool_definitions
-    from plobi.mind.provider import MindProvider
 
-    names = {
+    return {
         t["function"]["name"]
         for t in get_tool_definitions(
             enabled_toolsets=list(enabled_toolsets),
@@ -73,28 +67,6 @@ def _provider_tools_for(enabled_toolsets):
             skip_tool_search_assembly=True,
         )
     }
-
-    class _MM:
-        def __init__(self):
-            self._providers = [MindProvider()]
-
-        def get_all_tool_schemas(self):
-            out = []
-            for p in self._providers:
-                out.extend(p.get_tool_schemas())
-            return out
-
-    class _Agent:
-        def __init__(self, enabled):
-            self.enabled_toolsets = enabled
-            self.tools = []
-            self.valid_tool_names = set()
-            self._memory_manager = _MM()
-
-    agent = _Agent(list(enabled_toolsets))
-    inject_memory_provider_tools(agent)
-    names |= {t["function"]["name"] for t in agent.tools}
-    return names
 
 
 def _platform_tools(config, platform="cli"):
@@ -158,18 +130,17 @@ def test_one_category_alone_brings_only_its_own_tools():
 
 
 def test_the_owner_table_puts_each_tool_under_its_own_kind():
-    """11-14 起：人读面那 17 把的归户表在**注册表**里；provider 那张只剩脑页两把。"""
+    """11-14 起：人读面那 17 把的归户表在**注册表**里；12-16 Mind 退役后 provider 那张已空。"""
     from agent.memory_manager import _PROVIDER_TOOL_TOOLSET
     from tools.registry import registry
 
+    assert _PROVIDER_TOOL_TOOLSET == {}, _PROVIDER_TOOL_TOOLSET
     for name in NOTE_TOOLS:
         assert registry.get_toolset_for_tool(name) == "note", name
     for name in DIARY_TOOLS:
         assert registry.get_toolset_for_tool(name) == "diary", name
     for name in DOSSIER_TOOLS:
         assert registry.get_toolset_for_tool(name) == "dossier", name
-    for name in MIND_TOOLS:
-        assert _PROVIDER_TOOL_TOOLSET.get(name) == "mind", name
     every_owner = set(_PROVIDER_TOOL_TOOLSET.values()) | {
         registry.get_toolset_for_tool(name) for name in HUMAN_TOOLS
     }
@@ -316,26 +287,15 @@ def test_the_legacy_key_never_leaks_into_the_toolset_list():
     assert "surface" not in enabled
 
 
-# ── 不回归：mind 门类照旧，且不靠插件搭便车 ──────────────────────────────
-
-
-def test_mind_category_still_reaches_the_agent():
-    config = {
-        "platform_toolsets": {"cli": ["file", "todo"]},
-        "agent": {},
-    }
-    enabled = sorted(_platform_tools(config))
-    got = _provider_tools_for(enabled)
-    assert "mind_read" in got and "mind_write" in got
+# ── 不回归：人读面门类不靠插件搭便车 ─────────────────────────────────────
 
 
 def test_provider_categories_do_not_depend_on_a_plugin_being_loaded():
     """provider 门类不该靠插件搭便车才活。
 
-    病根（11-10 23:1x 实测）：``mind`` 门类当时能进清单，靠的是 north-star
-    插件把 ``learn_*`` 注册进 ``mind`` ⇒ 插件门类默认开；插件一缺席，
-    ``mind`` 就掉出清单，``mind_read``／``mind_write`` 也跟着掉。
-    人读面那几把当时压根没有这层关系 ⇒ 从来没进过会话。
+    病根（11-10 23:1x 实测）：门类当时能进清单，靠的是 north-star
+    插件把 ``learn_*`` 注册进去 ⇒ 插件门类默认开；插件一缺席，那一门
+    就掉出清单，它的工具也跟着掉。12-16 Mind 退役后只剩人读面三门。
     """
     import plobi_cli.tools_config as tc
 
@@ -351,10 +311,8 @@ def test_provider_categories_do_not_depend_on_a_plugin_being_loaded():
         tc._get_plugin_toolset_keys = orig
 
     assert "note" in enabled
-    assert "mind" in enabled
     got = _provider_tools_for(enabled)
     assert HUMAN_TOOLS.issubset(got)
-    assert "mind_read" in got and "mind_write" in got
 
 
 # ── 判据⑦（自动化护栏）：桌面会话真走的那条路也算 ──────────────────────────

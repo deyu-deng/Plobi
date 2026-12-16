@@ -82,7 +82,7 @@ def test_the_hub_row_carries_the_declared_capabilities(monkeypatch, tmp_path):
     monkeypatch.setattr(
         plugins_cmd,
         "_discover_all_plugins",
-        lambda: [("plobi-cap", "1.0.0", "带能力声明的插件", "user", str(plugin_dir), "plobi-cap")],
+        lambda **_kw: [("plobi-cap", "1.0.0", "带能力声明的插件", "user", str(plugin_dir), "plobi-cap")],
     )
     monkeypatch.setattr(
         plugins_cmd,

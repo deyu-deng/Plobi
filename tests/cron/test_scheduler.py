@@ -1690,7 +1690,19 @@ class TestRunJobSessionPersistence:
         fake_future = FakeFuture()
         fake_pool = MagicMock()
         fake_pool.submit.return_value = fake_future
-        wait_results = [(set(), set()), ({fake_future}, set())]
+        # ``concurrent.futures.wait`` is patched module-wide, so any other
+        # polling in this process can eat a canned result list. Answer off the
+        # future we were actually handed: the first poll on our own future says
+        # "still running" (that's the tick the claim heartbeat rides on), the
+        # second one says done.
+        own_polls = {"n": 0}
+
+        def _wait_on_own_future(fs, timeout=None, **_kw):
+            if fake_future in fs:
+                own_polls["n"] += 1
+                if own_polls["n"] >= 2:
+                    return {fake_future}, set()
+            return set(), set()
         monotonic_ticks = itertools.count(step=61.0)
         monkeypatch.setenv("PLOBI_CRON_TIMEOUT", timeout_value)
 
@@ -1707,7 +1719,7 @@ class TestRunJobSessionPersistence:
              ), \
              patch("run_agent.AIAgent", FakeAgent), \
              patch("cron.scheduler.concurrent.futures.ThreadPoolExecutor", return_value=fake_pool), \
-             patch("cron.scheduler.concurrent.futures.wait", side_effect=wait_results), \
+             patch("cron.scheduler.concurrent.futures.wait", side_effect=_wait_on_own_future), \
              patch("cron.scheduler.time.monotonic", side_effect=monotonic_ticks.__next__), \
              patch("cron.scheduler.heartbeat_run_claim", return_value=True) as heartbeat:
             success, _output, final_response, error = run_job(job)

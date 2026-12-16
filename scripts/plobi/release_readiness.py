@@ -81,7 +81,12 @@ PLACES = (
         "package-lock.json",
         r'"apps/desktop": \{\s*\n\s*"name": "plobi",\s*\n\s*"version": "([^"]+)"',
     ),
-    Place("acp_registry/agent.json 的 version", "acp_registry/agent.json", r'^\s*"version": "([^"]+)"'),
+    Place(
+        "acp_registry/agent.json 的 version",
+        "acp_registry/agent.json",
+        r'^\s*"version": "([^"]+)"',
+        pep440=True,
+    ),
     Place(
         "acp_registry/agent.json 的 uvx 钉",
         "acp_registry/agent.json",

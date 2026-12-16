@@ -17,7 +17,7 @@ schema）。
   ② 开着的门类才被点名（关掉的那一格不许出现在描述里）；
   ③ 判据按**这个 Agent 的工具表**算——它自己的黑名单减掉的工具不许被点名
      （**Plobi 以 Agent 为最小单位，没有会话**）；
-  ④ provider 那两把（``mind_read``／``mind_write``）走注入那条路，同样按 Agent 算。
+  ④ 12-16 起 Mind 外脑退役，provider 注入那条路已空，判据只剩注册表那 17 把。
 """
 
 from __future__ import annotations
@@ -118,34 +118,6 @@ def test_the_hint_follows_this_agents_own_table():
     )
     desc = _desc_of(tools, "note_read")
     assert "diary_read" not in desc, desc
-
-
-def test_the_provider_tools_get_the_same_treatment():
-    """④ provider 那两把（mind_read／mind_write）按注入那条路补，判据一样。"""
-    from agent.memory_manager import inject_memory_provider_tools
-    from plobi.mind.provider import MindProvider
-
-    class _MM:
-        def __init__(self):
-            self._providers = [MindProvider()]
-
-        def get_all_tool_schemas(self):
-            out = []
-            for p in self._providers:
-                out.extend(p.get_tool_schemas())
-            return out
-
-    class _Agent:
-        def __init__(self, enabled):
-            self.enabled_toolsets = enabled
-            self.tools = [{"type": "function", "function": {"name": "note_read"}}]
-            self.valid_tool_names = {"note_read"}
-            self._memory_manager = _MM()
-
-    agent = _Agent(["mind", "note"])
-    inject_memory_provider_tools(agent)
-    desc = _desc_of(agent.tools, "mind_read")
-    assert "note_read" in desc, desc
 
 
 def test_the_hint_targets_are_the_kind_scoped_handlers():
