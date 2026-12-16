@@ -985,8 +985,78 @@ def _read_json_session_dir(spec) -> list[dict[str, Any]]:
     return out
 
 
+_GUI_AX_CHROME_LABELS = frozenset({
+    "new chat", "settings", "help", "send", "close", "minimize", "maximize",
+    "back", "forward", "reload", "search", "menu", "share", "edit", "delete",
+    "新建对话", "新对话", "设置", "帮助", "发送", "关闭", "搜索", "菜单", "分享", "删除",
+})
+
+
+def _gui_ax_session_id(label: str) -> str:
+    import hashlib
+
+    digest = hashlib.sha1(label.encode("utf-8", "replace")).hexdigest()[:12]
+    return f"gui-{digest}"
+
+
+def _read_gui_ax(spec) -> list[dict[str, Any]]:
+    """读法五：纯 GUI/网页客席，通过官方 ``cua-driver`` 后台读取侧边栏已有对话列表。"""
+    from agent import external_offload as channel
+
+    vendor = spec.vendor
+    if not channel.gui_driver_ready(vendor):
+        return []
+    contract = channel.OFFLOAD_CONTRACT.get(vendor)
+    app_name = str(getattr(contract, "gui_app", "") or "").strip()
+    if not app_name:
+        return []
+    try:
+        backend = channel._get_gui_backend()
+        ok_focus, resolved_app, _ = channel._focus_gui_target(
+            backend, app_name, is_web_gui=vendor.endswith("-web"),
+        )
+        if not ok_focus:
+            return []
+        cap = backend.capture(mode="som", app=resolved_app)
+        elements = getattr(cap, "elements", ()) or ()
+    except Exception:  # noqa: BLE001 - GUI 不可用或窗口未开不拖垮列表
+        return []
+
+    skip_roles = ("textarea", "textfield", "textbox", "input", "combobox")
+    left_items: list[str] = []
+    all_items: list[str] = []
+    seen: set[str] = set()
+    for elem in elements:
+        role = str(getattr(elem, "role", "") or "").lower()
+        if any(r in role for r in skip_roles):
+            continue
+        label = str(getattr(elem, "label", "") or "").strip().splitlines()[0][:120]
+        low = label.lower()
+        if len(label) < 2 or low in _GUI_AX_CHROME_LABELS or low in seen:
+            continue
+        seen.add(low)
+        all_items.append(label)
+        bounds = getattr(elem, "bounds", None) or ()
+        if len(bounds) >= 1 and isinstance(bounds[0], (int, float)) and bounds[0] < 520:
+            left_items.append(label)
+
+    chosen = (left_items or all_items)[:30]
+    sendable = _sendable_for(spec, "")
+    return [
+        {
+            "id": _gui_ax_session_id(title),
+            "project": "",
+            "sendable": sendable,
+            "title": title,
+            "updated_at": "",
+            "vendor": vendor,
+        }
+        for title in chosen
+    ]
+
+
 def read_sessions(spec) -> list[dict[str, Any]]:
-    """**通用会话读取器**：一个入口，四种形状（真源表里写哪一种）。"""
+    """**通用会话读取器**：一个入口，五种形状（真源表里写哪一种）。"""
     if spec.shape == "jsonl-dir":
         return _read_jsonl_dir(spec)
     if spec.shape == "sqlite-rows":
@@ -995,6 +1065,8 @@ def read_sessions(spec) -> list[dict[str, Any]]:
         return _read_sqlite_kv_json(spec)
     if spec.shape == "json-session-dir":
         return _read_json_session_dir(spec)
+    if spec.shape == "gui-ax":
+        return _read_gui_ax(spec)
     return []
 
 def all_sessions() -> list[dict[str, Any]]:
@@ -1035,7 +1107,12 @@ def session_sources() -> list[dict[str, Any]]:
                 else (db.parent if db is not None else Path()))
         readable = True
         reason = ""
-        if spec.readable_mode == "db-exists":
+        if spec.shape == "gui-ax":
+            from agent import external_offload as channel
+
+            readable = bool(channel.gui_driver_ready(vendor))
+            reason = "" if readable else (spec.missing_reason or "cua-driver 或对应窗口未就绪")
+        elif spec.readable_mode == "db-exists":
             # 库在 = 读得动；库不在 ⇒ 照实说没找到，**不说成「它没有对话」**。
             readable = bool(db is not None and db.is_file())
             reason = "" if readable else spec.missing_reason
@@ -1049,7 +1126,7 @@ def session_sources() -> list[dict[str, Any]]:
         sources.append({
             "readable": readable,
             "reason": reason,
-            "root": str(root),
+            "root": "" if spec.shape == "gui-ax" else str(root),
             "sessions": counts.get(vendor, 0),
             "sendable": vendor in SENDABLE,
             "vendor": vendor,
@@ -2192,8 +2269,52 @@ def _transcript_json_messages(spec, session_id: str) -> list[dict[str, Any]]:
     return []
 
 
+def _transcript_gui_ax(spec, session_id: str) -> list[dict[str, Any]]:
+    """正文形状八：纯 GUI/网页客席，通过 ``cua-driver`` 后台切入该会话并读取可见文本。"""
+    from agent import external_offload as channel
+
+    vendor = spec.vendor
+    if not channel.gui_driver_ready(vendor):
+        return []
+    contract = channel.OFFLOAD_CONTRACT.get(vendor)
+    app_name = str(getattr(contract, "gui_app", "") or "").strip()
+    if not app_name:
+        return []
+    session = _locate(vendor, session_id)
+    title = str((session or {}).get("title") or "").strip()
+    try:
+        backend = channel._get_gui_backend()
+        ok_focus, resolved_app, _ = channel._focus_gui_target(
+            backend, app_name, is_web_gui=vendor.endswith("-web"),
+        )
+        if not ok_focus:
+            return []
+        cap = backend.capture(mode="som", app=resolved_app)
+        elements = getattr(cap, "elements", ()) or ()
+        if title:
+            conv_idx = channel._pick_gui_conversation_element(elements, title)
+            if conv_idx is not None:
+                backend.click(element=conv_idx)
+                time.sleep(0.25)
+                cap = backend.capture(mode="som", app=resolved_app)
+                elements = getattr(cap, "elements", ()) or ()
+        labels = channel._ax_text_labels(elements)
+    except Exception:  # noqa: BLE001
+        return []
+
+    messages: list[dict[str, Any]] = []
+    for line in labels:
+        low = line.lower()
+        if len(line) < 2 or low in _GUI_AX_CHROME_LABELS:
+            continue
+        if title and line == title:
+            continue
+        messages.append({"role": "assistant", "text": _clamp_text(line), "ts": ""})
+    return messages[-MAX_MESSAGES:]
+
+
 def read_transcript_messages(spec, session_id: str) -> list[dict[str, Any]]:
-    """**通用正文读取器**：一个入口，七种形状（真源表里写哪一种）。"""
+    """**通用正文读取器**：一个入口，八种形状（真源表里写哪一种）。"""
     shape = spec.transcript_shape
     if shape == "jsonl-dialogue":
         return _transcript_jsonl_dialogue(spec, session_id)
@@ -2209,6 +2330,8 @@ def read_transcript_messages(spec, session_id: str) -> list[dict[str, Any]]:
         return _transcript_sqlite_parts(spec, session_id)
     if shape == "json-messages":
         return _transcript_json_messages(spec, session_id)
+    if shape == "gui-ax":
+        return _transcript_gui_ax(spec, session_id)
     return []
 
 def read_transcript(vendor: str, session_id: str) -> dict[str, Any]:
@@ -2276,35 +2399,33 @@ def _acp_sessions() -> list[dict[str, Any]]:
 
 def _send_via_acp(vendor: str, session: dict[str, Any], body: str, row: dict[str, Any],
                   *, timeout: float = 600.0) -> dict[str, Any]:
-    """把这句话接着那条 ACP 会话说下去（``session/load``）。
-
-    这条路与 qoder／opencode 实测过的那条腿是同一条：会话号交回派活那一趟，
-    客席自己宣告过 ``loadSession`` 就接得上。**没宣告就如实报错**（不假装能续），
-    并把这一行的 ``resume_state`` 记成 ``no`` —— 下次别再勾引人点它。
-    """
+    """把这句话接着那条 ACP 会话说下去（``session/load``，失败时支持回退 CLI 续接）。"""
     from agent import external_offload as channel
 
     project = str(row.get("project") or session.get("project") or "").strip()
     if not project:
         return {"ok": False, "status": 409, "error": "这条会话没记工作目录，不知道去哪儿续"}
 
+    sid = str(session.get("id") or row.get("session_id") or "")
     started = time.time()
-    result = channel.run_task(body, cwd=project, agent=vendor,
-                              session_id=str(session.get("id") or row.get("session_id") or ""))
-    # 回执文件与随包那句话不是一回事（见 `OffloadResult.answer`）：哪个有取哪个。
-    reply = str(getattr(result, "reply", "") or getattr(result, "answer", "") or "")
+    result = channel.run_task(
+        body, cwd=project, agent=vendor, session_id=sid, timeout=timeout,
+    )
+    reply = str(getattr(result, "reply", "") or getattr(result, "text", "") or getattr(result, "answer", "") or "")
     error = str(getattr(result, "error", "") or "")
     resumed = bool(getattr(result, "resumed", False))
-    handle = str(getattr(result, "external_session", "") or "") or str(session.get("id") or "")
+    handle = str(getattr(result, "external_session", "") or "") or sid
     source = str(getattr(result, "external_session_source", "") or "")
+    via_leg = str(getattr(result, "leg", "") or "acp")
 
-    ledger = _acp_ledger()
-    if resumed and not error:
-        ledger.record(vendor, handle, project=project, reply=reply, source=source,
-                      resume_state=ledger.RESUME_OK)
-    elif not resumed:
-        ledger.record(vendor, handle, project=project, source=source,
-                      resume_state=ledger.RESUME_NO)
+    if row or capabilities_for(vendor) is None:
+        ledger = _acp_ledger()
+        if resumed and not error:
+            ledger.record(vendor, handle, project=project, reply=reply, source=source,
+                          resume_state=ledger.RESUME_OK)
+        elif not resumed:
+            ledger.record(vendor, handle, project=project, source=source,
+                          resume_state=ledger.RESUME_NO)
 
     ok = bool(reply) and not error
     return {
@@ -2312,7 +2433,35 @@ def _send_via_acp(vendor: str, session: dict[str, Any], body: str, row: dict[str
         "data": {
             "reply": reply,
             "resumed": resumed,
-            "via": "acp",
+            "via": via_leg,
+            "duration_seconds": round(time.time() - started, 2),
+        },
+        "error": "" if ok else (error or "它没有回话"),
+    }
+
+
+def _send_via_gui(vendor: str, session: dict[str, Any], body: str,
+                  *, timeout: float = 600.0) -> dict[str, Any]:
+    """通过 ``cua-driver`` 后台切入 GUI 客席已有对话并发送消息。"""
+    from agent import external_offload as channel
+
+    project = str(session.get("project") or "").strip() or None
+    sid = str(session.get("id") or "")
+    title = str(session.get("title") or "")
+    started = time.time()
+    result = channel.run_gui_task(
+        body, cwd=project, agent=vendor, timeout=timeout,
+        session_id=sid, session_title=title,
+    )
+    reply = str(getattr(result, "reply", "") or getattr(result, "text", "") or "")
+    error = str(getattr(result, "error", "") or "")
+    ok = bool(getattr(result, "ok", False)) and bool(reply)
+    return {
+        "ok": ok,
+        "data": {
+            "reply": reply,
+            "resumed": bool(getattr(result, "resumed", False)),
+            "via": "gui",
             "duration_seconds": round(time.time() - started, 2),
         },
         "error": "" if ok else (error or "它没有回话"),
@@ -2346,8 +2495,20 @@ def _send_now(vendor: str, session: dict[str, Any], text: str, *, timeout: float
         return {"ok": False, "status": 400, "error": "说点什么再发"}
     if len(body) > MAX_MESSAGE_CHARS:
         return {"ok": False, "status": 400, "error": f"一次最多 {MAX_MESSAGE_CHARS} 字"}
-    # 纯 ACP 客席：这个号在我们自己账上 ⇒ 走 ACP `session/load` 接着说。
-    # 它们本来就没有 CLI 回跳旗标，硬走那条命令只是白起一次进程。
+
+    from agent import external_offload as channel
+
+    legs = channel.dispatch_legs(vendor)
+    prefer = channel.prefer_leg(vendor)
+
+    # 1. 纯 GUI 客席（Marvis、Gemini 桌面/网页端等）：无需工作目录，直接走 cua-driver 切入续聊。
+    if "gui" in legs and (prefer == "gui" or ("cli" not in legs and "acp" not in legs)):
+        if vendor not in SENDABLE:
+            usable = "、".join(sorted(SENDABLE)) or "（本机一家都接不上）"
+            return {"ok": False, "status": 400, "error": f"这家还不能从 Plobi 里说话；现在能续接的：{usable}"}
+        return _send_via_gui(vendor, session, body, timeout=timeout)
+
+    # 2. 纯 ACP 客席台账记录 ⇒ 走 ACP `session/load` 接着说。
     acp_row = _acp_ledger().find(vendor, str(session.get("id") or ""))
     if acp_row is not None:
         return _send_via_acp(vendor, session, body, acp_row, timeout=timeout)
@@ -2360,50 +2521,79 @@ def _send_now(vendor: str, session: dict[str, Any], text: str, *, timeout: float
     if not project:
         return {"ok": False, "status": 409, "error": "这条会话没记工作目录，不知道去哪儿续"}
 
-    from agent import external_offload as channel
+    # 3. 支持 ACP 的本地有库客席（如 Gemini CLI / CodeBuddy）：优先 ACP session/load，
+    # 若服务端未宣告 loadSession 则自动回退 CLI `resume_argv`。
+    if "acp" in legs and vendor not in (VENDOR_QODER, VENDOR_OPENCODE):
+        return _send_via_acp(vendor, session, body, {}, timeout=timeout)
 
-    channel_agent = _send_channel_agent(vendor)
-    binary = channel.resolve_command(channel_agent)
-    if not binary:
-        return {"ok": False, "status": 409, "error": f"找不到 {vendor} 对应的可执行程序"}
-    allowed, why = channel.cwd_is_allowed(project)
-    if not allowed:
-        return {"ok": False, "status": 409, "error": f"记录的项目目录当前不可用：{why}"}
+    # 4. Qoder / OpenCode 沿用实测过的直接 CLI 续接命令与信封解析。
+    if vendor in (VENDOR_QODER, VENDOR_OPENCODE):
+        channel_agent = _send_channel_agent(vendor)
+        binary = channel.resolve_command(channel_agent)
+        if not binary:
+            return {"ok": False, "status": 409, "error": f"找不到 {vendor} 对应的可执行程序"}
+        allowed, why = channel.cwd_is_allowed(project)
+        if not allowed:
+            return {"ok": False, "status": 409, "error": f"记录的项目目录当前不可用：{why}"}
 
-    env = channel.scrub_child_env(channel_agent, dict(os.environ))
-    argv = _send_argv(vendor, binary, str(session["id"]), body)
+        env = channel.scrub_child_env(channel_agent, dict(os.environ))
+        argv = _send_argv(vendor, binary, str(session["id"]), body)
+        started = time.time()
+        try:
+            finished = subprocess.run(  # noqa: S603 — 固定模板 + 校验过的会话号
+                argv, cwd=project, env=env, stdin=subprocess.DEVNULL,
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                encoding="utf-8",
+                errors="replace", timeout=timeout,
+            )
+        except subprocess.TimeoutExpired:
+            return {"ok": False, "status": 504, "error": f"它 {timeout:.0f}s 内没有答完"}
+        except OSError as exc:
+            return {"ok": False, "status": 500, "error": f"起不来：{exc}"}
+
+        errors: list[str] = []
+        if vendor == VENDOR_OPENCODE:
+            answer, usage, errors = _parse_opencode_stream(finished.stdout or "")
+        else:
+            answer, usage, _session, _source = channel._parse_envelope(finished.stdout or "")
+        cost, cost_status = channel._cost(usage)
+        ok = finished.returncode == 0 and bool(answer)
+
+        return {
+            "ok": ok,
+            "data": {
+                "cost_usd": cost,
+                "cost_status": cost_status,
+                "credits": usage.get("total_credits"),
+                "duration_seconds": round(time.time() - started, 2),
+                "reply": answer,
+                "resumed": ok,
+                "via": "cli",
+            },
+            "error": "" if ok else (errors[0] if errors else
+                                    ((finished.stderr or "").strip()[:300] or f"exit={finished.returncode}")),
+        }
+
+    # 5. 其余登记了 CLI `resume_argv` 的客席：统一走通道 CLI 续接。
     started = time.time()
-    try:
-        finished = subprocess.run(  # noqa: S603 — 固定模板 + 校验过的会话号
-            argv, cwd=project, env=env, stdin=subprocess.DEVNULL,
-            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
-            encoding="utf-8",
-            errors="replace", timeout=timeout,
-        )
-    except subprocess.TimeoutExpired:
-        return {"ok": False, "status": 504, "error": f"它 {timeout:.0f}s 内没有答完"}
-    except OSError as exc:
-        return {"ok": False, "status": 500, "error": f"起不来：{exc}"}
-
-    errors: list[str] = []
-    if vendor == VENDOR_OPENCODE:
-        answer, usage, errors = _parse_opencode_stream(finished.stdout or "")
-    else:
-        answer, usage, _session, _source = channel._parse_envelope(finished.stdout or "")
-    cost, cost_status = channel._cost(usage)
-    ok = finished.returncode == 0 and bool(answer)
-
+    result = channel.run_task(
+        body, cwd=project, agent=vendor, leg="cli",
+        session_id=str(session.get("id") or ""), timeout=timeout,
+    )
+    reply = str(getattr(result, "reply", "") or getattr(result, "text", "") or "")
+    error = str(getattr(result, "error", "") or "")
+    ok = bool(getattr(result, "ok", False)) and bool(reply)
     return {
         "ok": ok,
         "data": {
-            "cost_usd": cost,
-            "cost_status": cost_status,
-            "credits": usage.get("total_credits"),
+            "cost_usd": getattr(result, "cost", None),
+            "cost_status": getattr(result, "cost_status", "unknown"),
             "duration_seconds": round(time.time() - started, 2),
-            "reply": answer,
+            "reply": reply,
+            "resumed": bool(getattr(result, "resumed", False)),
+            "via": "cli",
         },
-        "error": "" if ok else (errors[0] if errors else
-                                ((finished.stderr or "").strip()[:300] or f"exit={finished.returncode}")),
+        "error": "" if ok else (error or "它没有回话"),
     }
 
 

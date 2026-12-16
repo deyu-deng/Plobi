@@ -30,6 +30,7 @@ guest:
     shape: sqlite-rows
     transcript_shape: sqlite-dialogue
     order: 3
+    sendable_mode: capability
     db_rule:
       candidates:
       - env:MARVIS_HOME|database/data.db

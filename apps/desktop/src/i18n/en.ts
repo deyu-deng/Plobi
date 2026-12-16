@@ -60,6 +60,7 @@ export const en: Translations = {
     'guests-droid': 'Droid',
     'guests-fast-agent': 'Fast Agent',
     'guests-gemini': 'Gemini CLI',
+    'guests-gemini-web': 'Gemini Desktop / Web',
     'guests-glm': 'GLM Agent',
     'guests-goose': 'Goose',
     'guests-grok': 'Grok Build',

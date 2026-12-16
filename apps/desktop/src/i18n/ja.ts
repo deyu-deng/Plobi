@@ -60,6 +60,7 @@ export const ja = defineLocale({
     'guests-droid': 'Droid',
     'guests-fast-agent': 'Fast Agent',
     'guests-gemini': 'Gemini CLI',
+    'guests-gemini-web': 'Gemini デスクトップ / Web',
     'guests-glm': 'GLM Agent',
     'guests-goose': 'Goose',
     'guests-grok': 'Grok Build',

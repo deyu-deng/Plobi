@@ -31,11 +31,11 @@ def _key(vendor: str, session_id: str) -> tuple[str, str]:
     return (str(vendor or "").strip().lower(), str(session_id or "").strip())
 
 
-def _lock_for(key: tuple[str, str]) -> threading.Lock:
+def _lock_for(key: tuple[str, str]) -> threading.RLock:
     with _LOCK:
         lock = _TURNS.get(key)
         if lock is None:
-            lock = threading.Lock()
+            lock = threading.RLock()
             _TURNS[key] = lock
         return lock
 

@@ -155,8 +155,11 @@ _PROXY_KEYS = (
 #: ACP 那一腿：开一条会话给它多少秒（它要起进程、读配置、可能自己弹一次登录提示）。
 ACP_SESSION_TIMEOUT = 60.0
 
-#: Where an offload may NOT run: the four repositories on this box.
-FORBIDDEN_CWD_NAMES = ("Plobi-Desktop", "Plobi-Harmony-App", "Code", "Docs")
+#: Optional directory names or paths blocked from offload (empty by default so
+#: all user directories — including folders named Plobi-Desktop / Code / Docs —
+#: are treated equally). Override via PLOBI_OFFLOAD_FORBIDDEN_CWDS (comma-separated).
+FORBIDDEN_CWDS_ENV = "PLOBI_OFFLOAD_FORBIDDEN_CWDS"
+FORBIDDEN_CWD_NAMES: tuple[str, ...] = ()
 
 
 #: 一趟外包的**结局三态**。借的是两处的共识：T3 Code 的退出码（0 干完／2 等输入／1 崩）
@@ -722,12 +725,21 @@ def resolve_command(agent: str = AGENT_CODEBUDDY) -> str:
     return ""
 
 
+_BROWSER_HOST_APPS = ("Google Chrome", "Arc", "Safari", "Microsoft Edge", "Dia", "Brave Browser", "Firefox")
+
+
+def _has_browser_host() -> bool:
+    index = _app_bundles()
+    return any(name.lower() in index for name in _BROWSER_HOST_APPS)
+
+
 def gui_driver_ready(agent: str) -> bool:
-    """这一家声明了 ``gui`` 派活腿、本机装了对应图形软件、且 ``cua-driver`` 插件可用。"""
+    """这一家声明了 ``gui`` 派活腿、本机装了对应图形软件（或网页宿主浏览器）、且 ``cua-driver`` 插件可用。"""
     contract = OFFLOAD_CONTRACT.get(agent)
     if not has_gui_entry(contract):
         return False
-    if not gui_bundle(agent):
+    is_web_gui = str(agent or "").strip().lower().endswith("-web")
+    if not gui_bundle(agent) and not (is_web_gui and _has_browser_host()):
         return False
     try:
         from tools.computer_use.tool import check_computer_use_requirements
@@ -1209,14 +1221,22 @@ def project_egress_onto(env: dict[str, str]) -> str:
     return "network.egress"
 
 
+def _configured_forbidden_cwds() -> tuple[str, ...]:
+    raw = os.environ.get(FORBIDDEN_CWDS_ENV, "").strip()
+    extra = tuple(part.strip() for part in raw.split(",") if part.strip()) if raw else ()
+    return (*FORBIDDEN_CWD_NAMES, *extra)
+
+
 def cwd_is_allowed(path: Path | str) -> tuple[bool, str]:
-    """Refuse to point an offload at one of the four repos (裁定 99 二.3)."""
+    """Validate offload cwd: must exist as a directory and not match user-configured blocks."""
     resolved = Path(path).resolve()
-    for parent in (resolved, *resolved.parents):
-        if parent.name in FORBIDDEN_CWD_NAMES:
-            return False, f"refusing to offload inside the repository tree: {parent}"
     if not resolved.is_dir():
         return False, f"cwd does not exist: {resolved}"
+    blocked = _configured_forbidden_cwds()
+    if blocked:
+        for parent in (resolved, *resolved.parents):
+            if parent.name in blocked or str(parent) in blocked:
+                return False, f"refusing to offload inside blocked directory: {parent}"
     return True, ""
 
 
@@ -2056,35 +2076,23 @@ def run_task(
     reply_to: str = "",
     leg: str = "",
     session_id: str = "",
+    session_title: str = "",
     owners: Sequence[str] | str = (),
     title: str = "",
     purpose: str = "",
 ) -> OffloadResult:
     """Hand one real task to a local external agent and report the four answers.
 
-    ``reply_to`` 是**派活那一侧的 Agent 名字**（可空），只进台账当"该向谁交代"的读数；
-    回执本身走文件（见 :func:`reply_instructions`），不靠它填收件人。
-
-    ``session_id`` 是**要续接的那条会话号**（ACP 腿专用；空＝新建会话）。
-
-    ``owners`` / ``title`` / ``purpose`` 是**归属与命名**（`WP-EXTERNAL-THREAD-OWNER`）：
-    它们只贴在结果上（台账与返回用），**一个字都不改这条活怎么跑**。
-    ``owners`` 是**名单**（一条会话可以多归属），传单个名字的字符串也认（内部包成数组）。
-    所以这一层只是把老实现（:func:`_run_task_legs`）的结果补几格——
-    所有早退的分支（腿不存在、目录不许、命令缺失…）也一并带上，不必逐个 return 去改。
-
-    ``leg`` 点名走哪一条腿（``cli``／``acp``）；**不点名 ⇒ 走默认腿**
-    （真源表声明的「实测跑通过的那条」⇒ 行为一个字不变）。
+    ``session_id`` 是**要续接的那条会话号**（空＝新建会话）：
+    - 有 ACP 腿 ⇒ 优先走 ACP ``session/load``；若服务端未宣告 ``loadSession`` 且登记了
+      CLI ``resume_argv``，自动回退 CLI 腿续接；
+    - 有 GUI 腿 ⇒ 走 ``cua-driver`` 后台切换侧边栏已有对话并续聊；
+    - 仅 CLI 腿 ⇒ 按 ``VendorContract.resume_argv`` 注入续接参数。
     """
-    #: 要续接就必须走 **ACP 腿**（只有它会 ``session/load``）；默认腿是 CLI 的那家，
-    #: 不点名腿时**替它翻到 acp**——否则用户拍了「接着说」我们却悄悄开新的，
-    #: 那正是任务书里点名不许的事（§2.3 照实规矩）。这一格只影响「给了会话号」这一趟。
-    wanted_leg = (leg or "").strip().lower()
-    if str(session_id or "").strip() and not wanted_leg and "acp" in dispatch_legs(agent):
-        wanted_leg = "acp"
     result = _run_task_legs(
         task, cwd=cwd, agent=agent, permission_mode=permission_mode,
-        timeout=timeout, reply_to=reply_to, leg=wanted_leg, session_id=session_id,
+        timeout=timeout, reply_to=reply_to, leg=(leg or "").strip().lower(),
+        session_id=session_id, session_title=session_title or title,
     )
 
     wanted_owners = _owners_param(owners)
@@ -2096,6 +2104,7 @@ def run_task(
 
 _GUI_POLL_INTERVAL_S = 1.0
 _GUI_STABLE_POLLS = 2
+_GUI_SWITCH_SETTLE_S = 0.35
 
 
 def _get_gui_backend() -> Any:
@@ -2108,19 +2117,58 @@ def _get_gui_backend() -> Any:
 def _gui_sqlite_db_path(agent: str) -> Optional[Path]:
     """若该客席在真源表登记了 SQLite 会话库且文件存在，返回其路径。"""
     spec = SESSION_SPECS.get(agent)
-    if spec is None or getattr(spec, "kind", "") != "sqlite":
+    if spec is None or not str(getattr(spec, "shape", "") or "").startswith("sqlite"):
+        return None
+    rule = getattr(spec, "db_rule", None)
+    if rule is None:
         return None
     try:
-        path = resolve_path(spec.path)
+        path = resolve_path(rule)
     except Exception:  # noqa: BLE001
         return None
     return path if path.is_file() else None
+
+
+def _sqlite_conversation_title(db_path: Path, conversation_id: str) -> str:
+    """按 ``conversation_id`` 从本地只读 SQLite 会话表查出标题（供 GUI 侧边栏切换定位）。"""
+    if not conversation_id:
+        return ""
+    import sqlite3
+
+    uri = f"file:{db_path.as_posix()}?mode=ro"
+    try:
+        conn = sqlite3.connect(uri, uri=True, timeout=2.0)
+    except sqlite3.Error:
+        return ""
+    try:
+        cur = conn.cursor()
+        cur.execute(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('conversations', 'sessions', 'chats')"
+        )
+        tables = [row[0] for row in cur.fetchall()]
+        if not tables:
+            return ""
+        table = tables[0]
+        cur.execute(f"PRAGMA table_info({table})")
+        cols = {row[1] for row in cur.fetchall()}
+        id_col = next((c for c in ("conversation_id", "session_id", "id") if c in cols), "")
+        title_col = next((c for c in ("title", "name", "subject") if c in cols), "")
+        if not id_col or not title_col:
+            return ""
+        cur.execute(f"SELECT {title_col} FROM {table} WHERE {id_col} = ? LIMIT 1", (conversation_id,))
+        row = cur.fetchone()
+        return str(row[0] or "").strip() if row else ""
+    except sqlite3.Error:
+        return ""
+    finally:
+        conn.close()
 
 
 def _sqlite_latest_assistant(
     db_path: Path,
     *,
     after_rowid: int = 0,
+    conversation_id: str = "",
 ) -> tuple[int, str, str]:
     """只读查询客席 SQLite 会话库中最新一条 assistant 回复。
 
@@ -2150,18 +2198,18 @@ def _sqlite_latest_assistant(
         if not content_col:
             return after_rowid, "", ""
         select_conv = conv_col if conv_col else "''"
+        where_parts = ["rowid > ?"]
+        params: list[Any] = [after_rowid]
         if role_col:
-            sql = (
-                f"SELECT rowid, {content_col}, {select_conv} FROM {table} "
-                f"WHERE rowid > ? AND lower({role_col}) IN ('assistant', 'ai', 'model', 'bot') "
-                "ORDER BY rowid DESC LIMIT 1"
-            )
-        else:
-            sql = (
-                f"SELECT rowid, {content_col}, {select_conv} FROM {table} "
-                "WHERE rowid > ? ORDER BY rowid DESC LIMIT 1"
-            )
-        cur.execute(sql, (after_rowid,))
+            where_parts.append(f"lower({role_col}) IN ('assistant', 'ai', 'model', 'bot')")
+        if conversation_id and conv_col:
+            where_parts.append(f"{conv_col} = ?")
+            params.append(conversation_id)
+        sql = (
+            f"SELECT rowid, {content_col}, {select_conv} FROM {table} "
+            f"WHERE {' AND '.join(where_parts)} ORDER BY rowid DESC LIMIT 1"
+        )
+        cur.execute(sql, tuple(params))
         row = cur.fetchone()
         if not row:
             return after_rowid, "", ""
@@ -2192,6 +2240,78 @@ def _pick_gui_input_element(elements: Sequence[Any]) -> Optional[int]:
     return candidates[0][2]
 
 
+def _pick_gui_conversation_element(
+    elements: Sequence[Any],
+    target_title: str,
+) -> Optional[int]:
+    """在 GUI 窗口侧边栏/会话列表中匹配已有对话项，返回可点击的 element index。"""
+    needle = (target_title or "").strip().lower()
+    if not needle:
+        return None
+    skip_roles = ("textarea", "textfield", "textbox", "input")
+    scored: list[tuple[int, int, int]] = []
+    for elem in elements:
+        idx = getattr(elem, "index", None)
+        if idx is None:
+            continue
+        role = str(getattr(elem, "role", "") or "").lower()
+        if any(r in role for r in skip_roles):
+            continue
+        label = str(getattr(elem, "label", "") or "").strip()
+        if not label:
+            continue
+        low = label.lower()
+        if low == needle:
+            score = 3
+        elif needle in low or (len(low) >= 4 and low in needle):
+            score = 2
+        else:
+            continue
+        bounds = getattr(elem, "bounds", None) or (0, 0, 0, 0)
+        x_pos = int(bounds[0]) if len(bounds) >= 1 else 9999
+        scored.append((score, -x_pos, int(idx)))
+    if not scored:
+        return None
+    scored.sort(reverse=True)
+    return scored[0][2]
+
+
+def _focus_gui_target(
+    backend: Any,
+    app_name: str,
+    *,
+    is_web_gui: bool = False,
+) -> tuple[bool, str, str]:
+    """后台锁定 GUI 客席窗口（``raise_window=False``）。
+
+    返回 ``(ok, resolved_app_name, error_text)``。对于 ``*-web`` 客席（如 Gemini 网页版），
+    若独立桌面 App 未打开，自动探测已运行的浏览器宿主窗口。
+    """
+    focused = backend.focus_app(app_name, raise_window=False)
+    if getattr(focused, "success", False):
+        return True, app_name, ""
+    if is_web_gui:
+        for browser in _BROWSER_HOST_APPS:
+            trial = backend.focus_app(browser, raise_window=False)
+            if getattr(trial, "success", False):
+                return True, browser, ""
+    backend.launch_app(name=app_name)
+    time.sleep(0.5)
+    focused = backend.focus_app(app_name, raise_window=False)
+    if getattr(focused, "success", False):
+        return True, app_name, ""
+    return False, app_name, str(getattr(focused, "error", "") or "")
+
+
+def _ax_text_labels(elements: Sequence[Any]) -> list[str]:
+    out: list[str] = []
+    for elem in elements:
+        label = str(getattr(elem, "label", "") or "").strip()
+        if label:
+            out.append(label)
+    return out
+
+
 def run_gui_task(
     task: str,
     *,
@@ -2201,32 +2321,38 @@ def run_gui_task(
     timeout: float = 900.0,
     reply_to: str = "",
     session_id: str = "",
+    session_title: str = "",
 ) -> OffloadResult:
     """**GUI 派活腿**（由官方插件 ``cua-driver`` 驱动）：
 
-    针对没有 CLI/ACP 入口的纯 GUI AI 软件（如 Marvis），通过 ``cua-driver`` 后台
-    窗口定位与无障碍树（SOM/AX）投放任务（``raise_window=False``，不抢前台焦点），
-    并优先从该软件本地只读 SQLite 会话库回收完整回复与会话 ID（无库时退回 AX 文本）。
+    针对没有 CLI/ACP 入口的纯 GUI AI 软件（如 Marvis、Gemini 桌面/网页端），通过
+    ``cua-driver`` 后台窗口定位与无障碍树（SOM/AX）投放任务（``raise_window=False``，
+    不抢前台焦点）。传入 ``session_id`` / ``session_title`` 时，会先在侧边栏定位并切入
+    该已有对话再发消息；优先从本地只读 SQLite 会话库按 ``conversation_id`` 回读完整回复，
+    无库时回读窗口 AX 新增文本差分。
     """
-    del permission_mode, session_id  # GUI 腿沿用软件自身权限与当前窗口会话
+    del permission_mode  # GUI 腿沿用软件自身权限设置
     workdir = Path(cwd).resolve() if cwd else default_workdir()
     sandboxed = is_sandboxed()
     reply_to = (reply_to or "").strip()
+    want_session_id = str(session_id or "").strip()
+    want_title = str(session_title or "").strip()
 
-    def fail(message: str, *, session: str = "") -> OffloadResult:
+    def fail(message: str, *, session: str = "", resumed_flag: bool = False) -> OffloadResult:
         return OffloadResult(
             agent=agent, cwd=str(workdir), permission_flags=("gui-background",),
             sandboxed=sandboxed, exit_code=None, duration_s=0.0, argv=(),
             usage={}, cost=None, cost_status="not_started", artifacts=(),
             text="", ok=False, error=message, external_session=session,
-            external_session_source="gui.sqlite" if session else "",
-            leg="gui",
+            external_session_source=("gui.switch" if resumed_flag else ("gui.sqlite" if session else "")),
+            leg="gui", resumed=resumed_flag,
         )
 
     contract = OFFLOAD_CONTRACT.get(agent)
     if not has_gui_entry(contract):
         return fail(f"这一家没有 GUI 派活腿：{agent}。")
     app_name = str(contract.gui_app).strip()
+    is_web_gui = str(agent or "").strip().lower().endswith("-web")
 
     try:
         from tools.computer_use.tool import check_computer_use_requirements
@@ -2243,44 +2369,73 @@ def run_gui_task(
         return fail(str(exc))
 
     db_path = _gui_sqlite_db_path(agent)
+    if want_session_id and not want_title and db_path is not None:
+        want_title = _sqlite_conversation_title(db_path, want_session_id)
+
     baseline_rowid = 0
     if db_path is not None:
-        baseline_rowid, _, _ = _sqlite_latest_assistant(db_path, after_rowid=0)
+        baseline_rowid, _, _ = _sqlite_latest_assistant(
+            db_path, after_rowid=0, conversation_id=want_session_id,
+        )
 
     started = time.time()
     backend = _get_gui_backend()
+    resumed = False
+    resolved_app = app_name
     try:
-        focused = backend.focus_app(app_name, raise_window=False)
-        if not getattr(focused, "success", False):
-            backend.launch_app(name=app_name)
-            time.sleep(0.5)
-            focused = backend.focus_app(app_name, raise_window=False)
-            if not getattr(focused, "success", False):
-                return fail(f"无法锁定 GUI 客席窗口 {app_name}：{getattr(focused, 'error', '')}")
+        ok_focus, resolved_app, focus_err = _focus_gui_target(
+            backend, app_name, is_web_gui=is_web_gui,
+        )
+        if not ok_focus:
+            return fail(f"无法锁定 GUI 客席窗口 {app_name}：{focus_err}")
 
-        cap = backend.capture(mode="som", app=app_name)
-        input_idx = _pick_gui_input_element(getattr(cap, "elements", ()) or ())
+        cap = backend.capture(mode="som", app=resolved_app)
+        elements = getattr(cap, "elements", ()) or ()
+
+        # 续接已有对话：在侧边栏/会话列表定位并切换进去
+        switch_target = want_title or want_session_id
+        if switch_target:
+            conv_idx = _pick_gui_conversation_element(elements, switch_target)
+            if conv_idx is not None:
+                sw_res = backend.click(element=conv_idx)
+                if not getattr(sw_res, "success", True):
+                    return fail(
+                        f"切换到已有对话「{switch_target}」失败：{getattr(sw_res, 'error', '')}",
+                        session=want_session_id,
+                    )
+                resumed = True
+                time.sleep(_GUI_SWITCH_SETTLE_S)
+                cap = backend.capture(mode="som", app=resolved_app)
+                elements = getattr(cap, "elements", ()) or ()
+
+        before_labels = set(_ax_text_labels(elements))
+        input_idx = _pick_gui_input_element(elements)
         if input_idx is not None:
             click_res = backend.click(element=input_idx)
             if not getattr(click_res, "success", True):
-                return fail(f"点击 {app_name} 输入框失败：{getattr(click_res, 'error', '')}")
+                return fail(f"点击 {resolved_app} 输入框失败：{getattr(click_res, 'error', '')}",
+                            session=want_session_id, resumed_flag=resumed)
 
         type_res = backend.type_text(full_task)
         if not getattr(type_res, "success", True):
-            return fail(f"向 {app_name} 输入任务失败：{getattr(type_res, 'error', '')}")
+            return fail(f"向 {resolved_app} 输入任务失败：{getattr(type_res, 'error', '')}",
+                        session=want_session_id, resumed_flag=resumed)
         key_res = backend.key("enter")
         if not getattr(key_res, "success", True):
-            return fail(f"向 {app_name} 发送回车失败：{getattr(key_res, 'error', '')}")
+            return fail(f"向 {resolved_app} 发送回车失败：{getattr(key_res, 'error', '')}",
+                        session=want_session_id, resumed_flag=resumed)
 
         text = ""
-        conv_id = ""
+        conv_id = want_session_id if resumed else ""
         deadline = time.time() + max(float(timeout), 1.0)
         if db_path is not None:
             last_text = ""
             stable_hits = 0
             while time.time() < deadline:
                 new_rowid, candidate, cid = _sqlite_latest_assistant(
-                    db_path, after_rowid=baseline_rowid,
+                    db_path,
+                    after_rowid=baseline_rowid,
+                    conversation_id=want_session_id if resumed else "",
                 )
                 if new_rowid > baseline_rowid and candidate:
                     conv_id = cid or conv_id
@@ -2296,17 +2451,31 @@ def run_gui_task(
             if not text and last_text:
                 text = last_text
         else:
-            # 无 SQLite 会话库的纯 GUI 软件：退回抓取窗口无障碍文本
-            time.sleep(min(_GUI_POLL_INTERVAL_S, max(0.01, deadline - time.time())))
-            after_cap = backend.capture(mode="som", app=app_name)
-            labels = [
-                str(getattr(e, "label", "") or "").strip()
-                for e in (getattr(after_cap, "elements", ()) or ())
-                if str(getattr(e, "label", "") or "").strip()
-            ]
-            text = "\n".join(labels).strip()
+            # 无 SQLite 会话库的纯 GUI 客席（如 Gemini 桌面/网页端）：轮询并提取新增 AX 文本差分
+            last_diff = ""
+            stable_hits = 0
+            while time.time() < deadline:
+                time.sleep(min(_GUI_POLL_INTERVAL_S, max(0.01, deadline - time.time())))
+                after_cap = backend.capture(mode="som", app=resolved_app)
+                after_labels = _ax_text_labels(getattr(after_cap, "elements", ()) or ())
+                new_lines = [
+                    line for line in after_labels
+                    if line not in before_labels and line != full_task and line != task
+                ]
+                candidate = "\n".join(new_lines).strip()
+                if candidate:
+                    if candidate == last_diff:
+                        stable_hits += 1
+                    else:
+                        last_diff = candidate
+                        stable_hits = 1
+                    if stable_hits >= _GUI_STABLE_POLLS:
+                        text = last_diff
+                        break
+            if not text and last_diff:
+                text = last_diff
     except Exception as exc:  # noqa: BLE001
-        return fail(f"GUI 派活失败：{exc}")
+        return fail(f"GUI 派活失败：{exc}", session=want_session_id, resumed_flag=resumed)
     finally:
         if prep.snapshot_path is not None:
             with contextlib.suppress(OSError):
@@ -2316,22 +2485,40 @@ def run_gui_task(
     artifacts = _collect_artifacts(prep.workdir, prep.before)
     produced = bool(artifacts)
     reply, reply_status = collect_reply(prep.reply_file)
-    error = "" if (text or produced or reply) else f"{app_name} 在 {timeout:.0f}s 内未产生可读取的回复。"
+    error = "" if (text or produced or reply) else f"{resolved_app} 在 {timeout:.0f}s 内未产生可读取的回复。"
     ok = not error
     outcome, waiting_on = resolve_outcome(ok=ok, error=error, text=text)
+    session_src = "gui.switch" if resumed else ("gui.sqlite" if (db_path is not None and conv_id) else ("gui.ax" if conv_id else ""))
     return OffloadResult(
         outcome=outcome, waiting_on=waiting_on,
         agent=agent, cwd=str(prep.workdir), permission_flags=("gui-background",),
         sandboxed=sandboxed, exit_code=None, duration_s=round(duration, 2),
-        argv=(f"cua-driver:{app_name}",), usage={}, cost=None,
+        argv=(f"cua-driver:{resolved_app}",), usage={}, cost=None,
         cost_status="no_usage_reported", artifacts=artifacts, text=text,
         ok=ok, error=error, produced=produced,
         proxy=prep.proxy, proxy_source=prep.proxy_source,
         external_session=conv_id,
-        external_session_source="gui.sqlite" if conv_id else "",
+        external_session_source=session_src,
         job=prep.job, reply=reply, reply_status=reply_status, reply_to=reply_to,
-        account=prep.account, leg="gui",
+        account=prep.account, leg="gui", resumed=resumed,
     )
+
+
+def _cli_resume_args(agent: str, session_id: str) -> tuple[str, ...]:
+    """根据真源表声明的 ``resume_argv`` 展开 CLI 续接参数（过滤仅打开界面的 ``--open``）。"""
+    sid = str(session_id or "").strip()
+    if not sid:
+        return ()
+    contract = OFFLOAD_CONTRACT.get(agent)
+    raw = tuple(getattr(contract, "resume_argv", ()) or ()) if contract is not None else ()
+    if not raw:
+        return ()
+    out: list[str] = []
+    for token in raw:
+        if token == "--open":
+            continue
+        out.append(token.replace("{session_id}", sid))
+    return tuple(out)
 
 
 def _run_task_legs(
@@ -2344,13 +2531,22 @@ def _run_task_legs(
     reply_to: str = "",
     leg: str = "",
     session_id: str = "",
+    session_title: str = "",
 ) -> OffloadResult:
     """三腿分派（cli / acp / gui）——归属那三格由 :func:`run_task` 补。"""
-    # **腿可以有多条**（11-16 19:0x 主人拍板：「并存，Agent 自己判断什么好用就用哪个」）。
-    # 点名 ⇒ 走那一条；不点名 ⇒ 走**默认腿**（真源表声明的「实测跑通过的那条」
-    # ⇒ **不点名时每一家的行为一个字不变**）。**真源表那一行说了算**（不按厂商分叉）。
     legs = dispatch_legs(agent)
-    wanted = (leg or "").strip().lower() or prefer_leg(agent)
+    explicit_leg = (leg or "").strip().lower()
+    if explicit_leg:
+        wanted = explicit_leg
+    elif str(session_id or "").strip():
+        if "acp" in legs:
+            wanted = "acp"
+        elif "gui" in legs:
+            wanted = "gui"
+        else:
+            wanted = prefer_leg(agent)
+    else:
+        wanted = prefer_leg(agent)
     if wanted not in legs:
         return OffloadResult(
             agent=agent, cwd=str(Path(cwd).resolve() if cwd else default_workdir()),
@@ -2361,20 +2557,34 @@ def _run_task_legs(
                    f"（它有：{'、'.join(legs) or '（一条都没有）'}）"),
         )
     if wanted == "acp":
-        # 续接同一条会话时先占闸：与"往这条会话说一句"排同一个队，谁先到谁先发。
-        # 没给会话号（新建一条）不存在撞车，闸自己放行。
         from agent import session_gate
 
         with session_gate.session_turn(agent, str(session_id or "")):
-            return run_acp_task(
+            acp_res = run_acp_task(
                 task, cwd=cwd, agent=agent, permission_mode=permission_mode,
                 timeout=timeout, reply_to=reply_to, session_id=session_id,
             )
+        # 若 ACP 服务端未宣告 loadSession，而该家同时有 CLI 腿且登记了 resume_argv ⇒ 自动回退 CLI 续接
+        if (
+            not acp_res.ok
+            and str(session_id or "").strip()
+            and not explicit_leg
+            and "cli" in legs
+            and _cli_resume_args(agent, session_id)
+            and "没宣告 session/load" in (acp_res.error or "")
+        ):
+            wanted = "cli"
+        else:
+            return acp_res
     if wanted == "gui":
-        return run_gui_task(
-            task, cwd=cwd, agent=agent, permission_mode=permission_mode,
-            timeout=timeout, reply_to=reply_to, session_id=session_id,
-        )
+        from agent import session_gate
+
+        with session_gate.session_turn(agent, str(session_id or "")):
+            return run_gui_task(
+                task, cwd=cwd, agent=agent, permission_mode=permission_mode,
+                timeout=timeout, reply_to=reply_to,
+                session_id=session_id, session_title=session_title,
+            )
 
     workdir = Path(cwd).resolve() if cwd else default_workdir()
     allowed, why = cwd_is_allowed(workdir)
@@ -2403,11 +2613,7 @@ def _run_task_legs(
     if not binary:
         return fail(f"external agent {agent!r} has no drivable command on this machine")
 
-    # 回执身份：每次派活现造一枚 token，任务书里那条落盘路径与子进程环境里那个值
-    # 都指向同一趟。它写不写、写了是不是这一趟的，都是**可核的读数**。
     reply_to = (reply_to or "").strip()
-    # 「开台」：job token、回执文件、子进程那一包环境、代理投影、产物基线
-    # ——**两条腿共用这一格**（出口怎么投影只有一份答案，裁定 94 族）。
     try:
         prep, task = prepare_offload(task, agent=agent, cwd=workdir)
     except ValueError as exc:
@@ -2418,7 +2624,6 @@ def _run_task_legs(
     proxy, proxy_source = prep.proxy, prep.proxy_source
     before = prep.before
 
-    # 批处理壳会把带换行的任务书截到第一行（见 `TASK_PREFIX`）：换成交给它读文件。
     prompt = task
     task_file: Optional[Path] = None
     if needs_task_file(binary, task):
@@ -2427,7 +2632,9 @@ def _run_task_legs(
             with contextlib.suppress(OSError):
                 task_file.write_text(task, encoding="utf-8")
                 prompt = task_file_prompt(task_file)
-    argv = build_argv(agent, binary, prompt, flags, extra_args(agent))
+    resume_extra = _cli_resume_args(agent, session_id)
+    cli_resumed = bool(resume_extra)
+    argv = build_argv(agent, binary, prompt, flags, (*resume_extra, *extra_args(agent)))
 
     started = time.time()
     try:
@@ -2437,14 +2644,9 @@ def _run_task_legs(
             errors="replace", timeout=timeout,
         )
     except subprocess.TimeoutExpired as expired:
-        # 进程树**杀掉了没有**是这一趟的读数：杀不掉就照实说，不假装已经收干净。
-        # 读数由起进程那一格给出（它知道杀掉了没有）；没有就退回自己杀一次。
         tree_note = str(getattr(expired, "tree_note", "") or "")
         if not tree_note:
             tree_note = _kill_descendants(getattr(expired, "process", None))
-        # 超时的一趟**照样可能已经写了回执**（它干完但没退出，或它先回话再卡住）。
-        # 这一支以前直接构造一个不带身份的 `OffloadResult`，于是台账里那一行的
-        # `job`/`reply` 全空——10-22 实测到的一行 1157s 的记录就是这样丢的身份。
         late_reply, late_status = collect_reply(reply_file)
         return OffloadResult(
             agent=agent, cwd=str(workdir), permission_flags=flags, sandboxed=sandboxed,
@@ -2453,7 +2655,7 @@ def _run_task_legs(
             error=f"external agent did not finish within {timeout:.0f}s"
                    + (f"（{tree_note}）" if tree_note else ""),
             job=job, reply=late_reply, reply_status=late_status or "not_filed",
-            reply_to=reply_to, account=account_id, leg="cli",
+            reply_to=reply_to, account=account_id, leg="cli", resumed=cli_resumed,
         )
     except OSError as exc:
         return fail(f"cannot start {binary}: {exc}")
@@ -2467,21 +2669,16 @@ def _run_task_legs(
     duration = time.time() - started
 
     text, usage, external_session, external_session_source = _parse_envelope(completed.stdout or "")
+    if cli_resumed and not external_session:
+        external_session = str(session_id).strip()
+        external_session_source = "cli.resume"
     cost, cost_status = _cost(usage)
     artifacts = _collect_artifacts(workdir, before)
     _keep_evidence(workdir, completed)
-    # An offload that exits 0 but leaves nothing behind did not do the job.
-    # Measured on this box: codebuddy with `-y --permission-mode=dontAsk` returns
-    # exit 0 after 53s and 114k input tokens, having written nothing, because its
-    # Write/Bash tools are disabled in print mode — it never asked, because it
-    # never could. Reading that as success would silently ship a dead channel.
     produced = bool(artifacts)
     ok = completed.returncode == 0 and bool(text or produced)
     error = ""
     spec = agent_spec(agent)
-    #: 「没落盘就算没干活」这条实测判据只对**测过的那几家**成立（见
-    #: ``ExternalAgentSpec.artifact_required``）。对没测过的一家套用它，会把一次
-    #: 真读了文件并答对内容的只活判成失败——10-22 在 Qoder 上就是这么误判的。
     must_produce = bool(spec and spec.artifact_required)
     if completed.returncode != 0:
         error = ((completed.stderr or "").strip()[:400] or f"exit={completed.returncode}")
@@ -2489,14 +2686,9 @@ def _run_task_legs(
         error = "exit 0 but no artifact was written — the agent did not actually do the work"
         ok = False
 
-    # 回执：它自己写回来的那个文件（读一次就收走）。没写是读数 `not_filed`，不是失败。
     reply, reply_status = collect_reply(reply_file)
 
     if _looks_unreachable(error):
-        # Measured: agy is a Go binary that dials straight out. With no proxy in
-        # the environment and DNS handing back a Clash fake-IP (198.18.0.0/15),
-        # it dies on oauth2 with a connect error. Saying only "exit=1" sends the
-        # next reader chasing a login or a quota problem that does not exist.
         hint = (
             "network unreachable from the offload child"
             + ("" if proxy else f" — no proxy resolved; set {PROXY_ENV} or export HTTPS_PROXY")
@@ -2516,7 +2708,7 @@ def _run_task_legs(
         proxy=proxy, proxy_source=proxy_source,
         external_session=external_session, external_session_source=external_session_source,
         job=job, reply=reply, reply_status=reply_status, reply_to=reply_to,
-        account=account_id, leg="cli",
+        account=account_id, leg="cli", resumed=cli_resumed,
     )
 
 

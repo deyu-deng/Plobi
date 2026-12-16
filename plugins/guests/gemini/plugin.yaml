@@ -47,13 +47,17 @@ guest:
   - acp
   - cli
   prefer_leg: acp
-  resume_note: 续接走 ACP 腿 session/load（需 Gemini CLI ACP 服务端宣告 loadSession）
+  resume_argv:
+  - --resume
+  - '{session_id}'
+  resume_note: 优先走 ACP 腿 session/load 续接；未宣告 loadSession 时自动回退 CLI --resume {session_id}
   session:
     vendor: gemini
     shape: jsonl-dir
     transcript_shape: jsonl-dialogue
     jsonl_subdir: chats
     order: 10
+    sendable_mode: capability
     root_rule:
       candidates:
       - home:.gemini|tmp

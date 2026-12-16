@@ -1,0 +1,33 @@
+# Gemini 桌面 App / 浏览器网页版客席面（纯 GUI 客席，由 cua-driver 官方插件后台驱动）。
+# 适用于「用户正在 Gemini 桌面/网页窗口里聊的已有对话」，支持扫描侧边栏会话并直接切入续聊。
+name: gemini-web-guest
+display_name: pluginNames.guests-gemini-web
+kind: guest-surface
+version: 1.0.0
+description: 在客席设置里挂上 Gemini 桌面/网页端，首席可通过 cua-driver 发现侧边栏已有对话并直接发消息续聊。
+developer: Plobi
+author: Plobi
+software_id: gemini-web
+order: 6
+guest:
+  id: gemini-web
+  binary_name: gemini-web
+  command_env: ''
+  extra_args_env: ''
+  offloadable: true
+  blurb: Gemini 桌面端 / 浏览器网页版（纯 GUI 客席，通过 cua-driver 扫描侧边栏已有对话并后台切换续聊）。
+  legs:
+  - gui
+  prefer_leg: gui
+  gui_app: Gemini
+  install:
+    homepage: https://gemini.google.com/
+    binary: gemini-web
+    note: 桌面 PWA / 浏览器中的 Gemini 对话窗口，派活与续聊依赖 cua-driver 官方插件
+  session:
+    vendor: gemini-web
+    shape: gui-ax
+    transcript_shape: gui-ax
+    order: 11
+    sendable_mode: capability
+    missing_reason: 未检测到打开的 Gemini 桌面或浏览器窗口，或 cua-driver 插件未就绪

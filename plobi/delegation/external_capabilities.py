@@ -113,14 +113,21 @@ VENDORS: dict[str, VendorCapabilities] = {
     "codebuddy": VendorCapabilities(
         vendor="codebuddy",
         label="CodeBuddy",
-        blurb="会话按项目目录落成 jsonl，它自带 --resume 回跳；从 Plobi 里还不能往里说话",
+        blurb="会话按项目目录落成 jsonl，支持 ACP session/load 与 --resume 续接说话",
+        send=True,
+        acp_resume=True,
         permission_aliases={
             "read_only": "plan",
             "edit": "acceptEdits",
             "full_auto": "bypassPermissions",
         },
     ),
-    "marvis": VendorCapabilities(vendor="marvis", label="Marvis", blurb="本机 Marvis 桌面端，会话与正文都在它的 sqlite 库里；只能读，不接派活"),
+    "marvis": VendorCapabilities(
+        vendor="marvis",
+        label="Marvis",
+        blurb="本机 Marvis 桌面端，会话与正文都在本地 sqlite 库里；支持通过 cua-driver 后台切换已有对话并续聊",
+        send=True,
+    ),
     "cursor": VendorCapabilities(vendor="cursor", label="Cursor", blurb="Cursor 编辑器，会话与正文压在它自己的 KV 大块里；只能读"),
     "agy": VendorCapabilities(vendor="agy", label="agy", blurb="会话落 sqlite，正文按 step 一条条记着；只能读"),
     # OpenCode：**能续接说话**（现读 `opencode run --help`：`--session <id>` 续接那条会话）。
@@ -134,8 +141,19 @@ VENDORS: dict[str, VendorCapabilities] = {
     "copilot": VendorCapabilities(vendor="copilot", label="GitHub Copilot CLI", blurb="会话落 sqlite，正文按一问一答成对记着；只能读"),
     # Qoder 中国版：另一件安装（`product: qodercn`）⇒ 单列一家，不并进 qoder。
     "qoder-cn": VendorCapabilities(vendor="qoder-cn", label="Qoder 中国版", blurb="Qoder 中国版是另一件安装（账号、二进制、会话库都与 qoder 不重叠）；只能读"),
-    # 11-15 再接会话腿的三家（都**只读**：回跳旗标没实测过）。
-    "gemini": VendorCapabilities(vendor="gemini", label="Gemini CLI", blurb="会话在项目目录的 chats/ 下，一条一个 jsonl；只能读"),
+    "gemini": VendorCapabilities(
+        vendor="gemini",
+        label="Gemini CLI",
+        blurb="会话在项目目录的 chats/ 下，支持 ACP session/load 与 --resume 续接已有对话",
+        send=True,
+        acp_resume=True,
+    ),
+    "gemini-web": VendorCapabilities(
+        vendor="gemini-web",
+        label="Gemini 桌面/网页",
+        blurb="Gemini 桌面端或浏览器网页窗口；通过 cua-driver 扫描侧边栏已有对话并直接切入续聊",
+        send=True,
+    ),
     "kilo": VendorCapabilities(vendor="kilo", label="Kilo Code", blurb="会话落 sqlite，正文按部件（parts）记着；只能读"),
     "cline": VendorCapabilities(vendor="cline", label="Cline", blurb="一个会话一个目录，正文在 messages 里；只能读"),
 }

@@ -60,6 +60,7 @@ export const zh: Translations = {
     'guests-droid': 'Droid',
     'guests-fast-agent': 'Fast Agent',
     'guests-gemini': 'Gemini CLI',
+    'guests-gemini-web': 'Gemini 桌面/网页',
     'guests-glm': 'GLM Agent',
     'guests-goose': 'Goose',
     'guests-grok': 'Grok Build',

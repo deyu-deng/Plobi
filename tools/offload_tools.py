@@ -566,8 +566,8 @@ def _handle_run(args: Dict[str, Any], **_kw: Any) -> str:
     result = channel.run_task(task, cwd=cwd, agent=agent_name,
                               permission_mode=args.get("permission_mode") or None,
                               reply_to=reply_to,
-                              session_id=session_id, owners=owners,
-                              title=title, purpose=purpose)
+                              session_id=session_id, session_title=title,
+                              owners=owners, title=title, purpose=purpose)
     # 记一趟客席（裁定 240：两条腿的比例按**派活次数**算）。落在这里而不是函数口：
     # 上面那一串 return 全是"本机校验没过、根本没派出去"，记进去会把客席的次数
     # 灌成"试过多少次"，比例就不再是比例了。
@@ -687,7 +687,7 @@ def _handle_run(args: Dict[str, Any], **_kw: Any) -> str:
         # 用户拍了要复用，这里却只能新开 ⇒ **必须说人话**，不许悄悄换个会话交差。
         payload["resume_note"] = (
             f"这条没能续上，是新开的（给你的是 {ledger_row.external_session}）："
-            "这家走的是 CLI 腿，或者它不支持 session/load——`session_id` 只对 ACP 腿有效。"
+            "对端未宣告 session/load、未登记 CLI 续接参数，或 GUI 侧边栏未匹配到该对话。"
         )
     if notes:
         payload["notes"] = notes
@@ -735,11 +735,11 @@ RUN_SCHEMA = {
         "（默认五五开，两条腿各一半），回合入口会把结论告诉你；照它走，别固定只派一条腿。"
         "（用户点名了某台软件时例外：点了就交给点名那家。）"
         "客席一趟失败别派第二趟——名手可以重试，客席重派通常只是再烧一次钱。"
-        "别外包：一句话能答的、必须用本会话上下文的（继续上一轮、引用我们刚说的话）、"
-        "以及目的地在 Plobi 自己那几个代码仓里的（会被拒）。"
+        "别外包：一句话能答的、必须用本会话上下文的（继续上一轮、引用我们刚说的话）。"
         "交完必须回报：哪一段是它干的、产出落在哪个路径 + sha256、耗时、用量或『未知』。"
-        "**同一个项目的老会话还能接着用**：scan 里看到合适的就把 `session_id` 一起交上去（"
-        "续上就复用那条，不再开新的），顺手用 `title` / `purpose` 给它起名打标签。"
+        "**优先复用已有对话**：派活前先用 `external_sessions_scan` 扫描本机已有对话，"
+        "再用 `external_session_read` 确认最近几轮上下文；若已有匹配对话，优先直接用 "
+        "`external_session_send` 或带 `session_id` 续接，不要每次都新建空白对话。"
     ),
     "parameters": {
         "type": "object",
@@ -768,7 +768,8 @@ RUN_SCHEMA = {
                 "留空＝用默认那家。"},
             "session_id": {"type": "string", "description":
                 "要接着用的那条外部会话号（`external_sessions_scan` 里的 `id`）。"
-                "留空＝新开一条。只有走 ACP 那一路的软件能续；续不上会如实告诉你『这条没能续上，是新开的』。"},
+                "留空＝新开一条。支持 ACP `session/load`、CLI `resume_argv` 及 GUI 侧边栏切入三路续接；"
+                "续不上会如实告诉你『这条没能续上，是新开的』。"},
             "owners": {"type": "array", "items": {"type": "string"}, "description":
                 "这条会话归谁，**可多个**（写名册上的名字，如 [\"写稿助手\", \"建模助手\"]）："
                 "一条会话的活横跨两个首席时就都写上。留空＝归现在派活的人；"
@@ -894,21 +895,39 @@ DELETE_SCHEMA = {
 # 各家差异全在 `external_capabilities.py`：不支持的动作当场报错，绝不静默成功。
 # 「派新活」的 status/run 是另一组动词，不并进来——它们的参数是调用参数，不是会话操作。
 
-SEND_SCHEMA = {
-    "name": "external_session_send",
+READ_SCHEMA = {
+    "name": "external_session_read",
     "description": (
-        "往一条外部 AI 软件的会话里说一句话（像人一样接着聊）。"
-        "先 external_sessions_scan 看 capabilities：只有带 `send` 的那家能说话，"
-        "带 `attachments` 的才收附件。不支持就别试，工具会当场拒。"
-        "回包里带 prefs（这条会话记下的模型/权限预设）与 prefs_applied——"
-        "今天没有一家能在续接时自动应用预设，看到 false 是实话，不是失败。"
+        "读取本机外部 AI 软件某条已有会话的最近几轮对话内容，用于在续接发消息前确认上下文。"
+        "先用 `external_sessions_scan` 找到目标 `vendor` 和 `id`，再用本工具查看最近消息；"
+        "确认就是当前项目/任务的上下文后，再用 `external_session_send` 直接续聊派活。"
     ),
     "parameters": {
         "type": "object",
         "properties": {
             "vendor": {"type": "string", "description": "哪家软件：" + vendor_list_text() + "。"},
             "id": {"type": "string", "description": "scan 回来的会话号。"},
-            "text": {"type": "string", "description": "要说的话。"},
+            "limit": {"type": "integer", "description": "返回最近多少条消息（默认 12，最大 50）。"},
+        },
+        "required": ["vendor", "id"],
+    },
+}
+
+SEND_SCHEMA = {
+    "name": "external_session_send",
+    "description": (
+        "往一条外部 AI 软件的已有会话里直接发消息接着聊（自动按客席能力走 ACP / CLI / GUI 三腿续接）。"
+        "推荐闭环：先 `external_sessions_scan` 发现已有对话 → `external_session_read` 确认上下文 → "
+        "用本工具直接把任务发进那条已有对话，而不是每次都新建空白对话。"
+        "先看 scan 返回的 capabilities：只有带 `send` 的家能说话，带 `attachments` 的才收附件。"
+        "回包里带 prefs（这条会话记下的模型/权限预设）与 prefs_applied。"
+    ),
+    "parameters": {
+        "type": "object",
+        "properties": {
+            "vendor": {"type": "string", "description": "哪家软件：" + vendor_list_text() + "。"},
+            "id": {"type": "string", "description": "scan 回来的会话号。"},
+            "text": {"type": "string", "description": "要说的话或要继续交办的任务。"},
             "attachments": {
                 "type": "array",
                 "items": {"type": "string"},
@@ -1067,11 +1086,31 @@ def _session_target(args: Dict[str, Any]) -> tuple[str, str]:
     return str(args.get("vendor") or "").strip().lower(), str(args.get("id") or "").strip()
 
 
+def _handle_read(args: Dict[str, Any], **_kw: Any) -> str:
+    agent = _agent_identity()
+    vendor, session_id = _session_target(args)
+    if not vendor or not session_id:
+        return json.dumps({"ok": False, "error": "必须提供 vendor 和 id"}, ensure_ascii=False)
+    try:
+        limit = int(args.get("limit") or 12)
+    except (TypeError, ValueError):
+        limit = 12
+    limit = max(1, min(limit, 50))
+
+    from plobi.delegation.external_sessions import read_transcript, transcript_for_agent
+
+    # 指挥（Principal）没有 PLOBI_AGENT_ID，直接按全量可读；首席走自己的归属范围校验。
+    result = transcript_for_agent(agent, vendor, session_id) if agent else read_transcript(vendor, session_id)
+    if result.get("ok"):
+        data = result.setdefault("data", {})
+        messages = list(data.get("messages") or [])
+        data["total_messages"] = len(messages)
+        data["messages"] = messages[-limit:]
+    return json.dumps(result, ensure_ascii=False)
+
+
 def _handle_send(args: Dict[str, Any], **_kw: Any) -> str:
     agent = _agent_identity()
-    if not agent:
-        return json.dumps({"ok": False, "error": "这个会话没有 Agent 名，判不了归属"}, ensure_ascii=False)
-
     vendor, session_id = _session_target(args)
     if not supports(vendor, "send"):
         # 能力表没写这一家能发，但它要是我们派过活的纯 ACP 客席（台账上有这号），
@@ -1091,13 +1130,27 @@ def _handle_send(args: Dict[str, Any], **_kw: Any) -> str:
         # 附件不能悄悄丢：模型以为带上了、对方其实什么都没收到，是最坏的一种假成功。
         return json.dumps({"ok": False, "error": unsupported_note(vendor, "attachments")}, ensure_ascii=False)
 
-    from plobi.delegation.external_sessions import prefs_for_agent, send_for_agent
+    from plobi.delegation.external_sessions import (
+        _locate,
+        prefs_for_agent,
+        send_for_agent,
+        send_message,
+    )
 
-    result = send_for_agent(agent, vendor, session_id, str(args.get("text") or ""))
+    text = str(args.get("text") or "")
+    if agent:
+        result = send_for_agent(agent, vendor, session_id, text)
+    else:
+        # 指挥（Principal）没有 PLOBI_AGENT_ID，允许直接对扫描到的已有会话续聊。
+        session = _locate(vendor, session_id)
+        if session is None:
+            return json.dumps({"ok": False, "status": 404, "error": "没发现这条会话"}, ensure_ascii=False)
+        result = send_message(vendor, session, text)
+
     if result.get("ok"):
         spec = capabilities(vendor)
         data = result.setdefault("data", {})
-        data["prefs"] = prefs_for_agent(agent, vendor, session_id)
+        data["prefs"] = prefs_for_agent(agent, vendor, session_id) if agent else {"model": None, "permission_level": None}
         data["prefs_applied"] = bool(spec and spec.apply_on_send)
 
     return json.dumps(result, ensure_ascii=False)
@@ -1278,6 +1331,15 @@ registry.register(
     handler=_handle_delete,
     check_fn=_check_drivable,
     emoji="🗂",
+)
+
+registry.register(
+    name="external_session_read",
+    toolset=TOOLSET,
+    schema=READ_SCHEMA,
+    handler=_handle_read,
+    check_fn=_check_drivable,
+    emoji="📖",
 )
 
 registry.register(

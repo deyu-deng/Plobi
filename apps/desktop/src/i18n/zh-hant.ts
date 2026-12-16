@@ -60,6 +60,7 @@ export const zhHant = defineLocale({
     'guests-droid': 'Droid',
     'guests-fast-agent': 'Fast Agent',
     'guests-gemini': 'Gemini CLI',
+    'guests-gemini-web': 'Gemini 桌面/網頁',
     'guests-glm': 'GLM Agent',
     'guests-goose': 'Goose',
     'guests-grok': 'Grok Build',

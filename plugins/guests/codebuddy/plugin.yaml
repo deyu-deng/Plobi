@@ -53,6 +53,7 @@ guest:
     shape: jsonl-dir
     transcript_shape: jsonl-dialogue
     order: 2
+    sendable_mode: capability
     root_rule:
       candidates:
       - env:CODEBUDDY_CONFIG_DIR|projects
