@@ -1,4 +1,5 @@
 import * as React from 'react'
+
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { desktopFsProfile } from '@/lib/desktop-fs'
@@ -44,7 +45,9 @@ async function callCoEditApi<T>(
   options?: { method?: 'GET' | 'POST'; body?: Record<string, unknown> },
 ): Promise<T | null> {
   const desktop = window.plobiDesktop
-  if (!desktop?.api) return null
+
+  if (!desktop?.api) {return null}
+
   return desktop.api<T>({
     path,
     method: options?.method ?? 'GET',
@@ -57,6 +60,7 @@ export function CoEditPopover({ filePath, onDidMutate }: CoEditPopoverProps) {
   const [status, setStatus] = React.useState<CoEditStatus | null>(null)
   const [open, setOpen] = React.useState(false)
   const [busyAction, setBusyAction] = React.useState<string | null>(null)
+
   const [feedback, setFeedback] = React.useState<{
     kind: 'ok' | 'error'
     text: string
@@ -65,13 +69,17 @@ export function CoEditPopover({ filePath, onDidMutate }: CoEditPopoverProps) {
   const refreshStatus = React.useCallback(async () => {
     if (!filePath) {
       setStatus(null)
+
       return
     }
+
     try {
       const encoded = encodeURIComponent(filePath)
+
       const data = await callCoEditApi<CoEditStatus>(
         `/api/files/coedit/status?path=${encoded}`,
       )
+
       setStatus(data)
     } catch {
       setStatus(null)
@@ -86,6 +94,7 @@ export function CoEditPopover({ filePath, onDidMutate }: CoEditPopoverProps) {
   const handleOpenChange = React.useCallback(
     (next: boolean) => {
       setOpen(next)
+
       if (next) {
         void refreshStatus()
       }
@@ -102,6 +111,7 @@ export function CoEditPopover({ filePath, onDidMutate }: CoEditPopoverProps) {
     ) => {
       setBusyAction(actionKey)
       setFeedback(null)
+
       try {
         await callCoEditApi(endpoint, { method: 'POST', body })
         await refreshStatus()
@@ -110,6 +120,7 @@ export function CoEditPopover({ filePath, onDidMutate }: CoEditPopoverProps) {
       } catch (err) {
         const message =
           err instanceof Error ? err.message : '操作失败，请稍后重试'
+
         setFeedback({ kind: 'error', text: message })
       } finally {
         setBusyAction(null)
@@ -123,23 +134,16 @@ export function CoEditPopover({ filePath, onDidMutate }: CoEditPopoverProps) {
   }
 
   const providerLabel = status.provider?.label || '人机协同'
+
   const recentSnapshots = Array.isArray(status.history)
     ? status.history.slice(0, 5)
     : []
 
   return (
-    <Popover open={open} onOpenChange={handleOpenChange}>
+    <Popover onOpenChange={handleOpenChange} open={open}>
       <PopoverTrigger asChild>
         <Button
-          type="button"
-          variant="ghost"
-          size="icon-xs"
           aria-label={
-            status.pending_human_edits
-              ? `${providerLabel}：检测到外部修改`
-              : `${providerLabel}：${status.initialized ? '已追踪' : '未初始化'}`
-          }
-          title={
             status.pending_human_edits
               ? `${providerLabel}：检测到外部修改`
               : `${providerLabel}：${status.initialized ? '已追踪' : '未初始化'}`
@@ -148,17 +152,25 @@ export function CoEditPopover({ filePath, onDidMutate }: CoEditPopoverProps) {
             'relative size-6 rounded-md p-0 text-muted-foreground hover:text-foreground',
             status.pending_human_edits && 'text-amber-600 dark:text-amber-400',
           )}
+          size="icon-xs"
+          title={
+            status.pending_human_edits
+              ? `${providerLabel}：检测到外部修改`
+              : `${providerLabel}：${status.initialized ? '已追踪' : '未初始化'}`
+          }
+          type="button"
+          variant="ghost"
         >
           <Layers3 className="size-3.5" />
           {status.pending_human_edits ? (
             <span
-              className="absolute right-0.5 top-0.5 h-1.5 w-1.5 rounded-full bg-amber-500"
               aria-label="pending human edits"
+              className="absolute right-0.5 top-0.5 h-1.5 w-1.5 rounded-full bg-amber-500"
             />
           ) : status.initialized ? (
             <span
-              className="absolute right-0.5 top-0.5 h-1.5 w-1.5 rounded-full bg-emerald-500"
               aria-label="co-edit active"
+              className="absolute right-0.5 top-0.5 h-1.5 w-1.5 rounded-full bg-emerald-500"
             />
           ) : null}
         </Button>
@@ -199,8 +211,6 @@ export function CoEditPopover({ filePath, onDidMutate }: CoEditPopoverProps) {
         <div className="mt-3 flex flex-wrap items-center gap-1.5">
           {!status.initialized ? (
             <Button
-              type="button"
-              size="sm"
               className="h-7 flex-1 gap-1.5 text-xs"
               disabled={busyAction !== null}
               onClick={() =>
@@ -211,6 +221,8 @@ export function CoEditPopover({ filePath, onDidMutate }: CoEditPopoverProps) {
                   '已开启协同追踪',
                 )
               }
+              size="sm"
+              type="button"
             >
               {busyAction === 'init' ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -222,9 +234,6 @@ export function CoEditPopover({ filePath, onDidMutate }: CoEditPopoverProps) {
           ) : (
             <>
               <Button
-                type="button"
-                size="sm"
-                variant={status.pending_human_edits ? 'default' : 'secondary'}
                 className="h-7 flex-1 gap-1.5 text-xs"
                 disabled={busyAction !== null}
                 onClick={() =>
@@ -235,6 +244,9 @@ export function CoEditPopover({ filePath, onDidMutate }: CoEditPopoverProps) {
                     '已提取人工修改',
                   )
                 }
+                size="sm"
+                type="button"
+                variant={status.pending_human_edits ? 'default' : 'secondary'}
               >
                 {busyAction === 'extract' ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -244,9 +256,6 @@ export function CoEditPopover({ filePath, onDidMutate }: CoEditPopoverProps) {
                 提取人工修改
               </Button>
               <Button
-                type="button"
-                size="sm"
-                variant="outline"
                 className="h-7 flex-1 gap-1.5 text-xs"
                 disabled={busyAction !== null}
                 onClick={() =>
@@ -257,6 +266,9 @@ export function CoEditPopover({ filePath, onDidMutate }: CoEditPopoverProps) {
                     '已编译回写文档',
                   )
                 }
+                size="sm"
+                type="button"
+                variant="outline"
               >
                 {busyAction === 'compile' ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -307,20 +319,19 @@ export function CoEditPopover({ filePath, onDidMutate }: CoEditPopoverProps) {
             <div className="mt-1.5 space-y-1">
               {recentSnapshots.map((snap, idx) => {
                 const snapId = snap.id || snap.snapshot_id || String(idx)
+
                 const label =
                   snap.message || snap.summary || snap.timestamp || snap.created_at || snapId
+
                 return (
                   <div
-                    key={snapId}
                     className="flex items-center justify-between gap-2 rounded-md border border-border/60 bg-background/60 px-2 py-1 text-[11px]"
+                    key={snapId}
                   >
                     <span className="min-w-0 truncate text-foreground" title={label}>
                       {label}
                     </span>
                     <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
                       className="h-5 shrink-0 gap-1 px-1.5 text-[10px] text-muted-foreground hover:text-foreground"
                       disabled={busyAction !== null}
                       onClick={() =>
@@ -331,6 +342,9 @@ export function CoEditPopover({ filePath, onDidMutate }: CoEditPopoverProps) {
                           '已回滚到选定快照',
                         )
                       }
+                      size="sm"
+                      type="button"
+                      variant="ghost"
                     >
                       <History className="h-3 w-3" />
                       回滚

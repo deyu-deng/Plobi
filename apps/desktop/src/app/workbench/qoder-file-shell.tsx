@@ -13,10 +13,11 @@ import {
 } from '@/components/ui/dropdown-menu'
 import type { PlobiFileApplication } from '@/global'
 import { listDesktopFileApplications, openDesktopFileWith, revealDesktopPath } from '@/lib/desktop-fs'
-import { CoEditPopover } from './coedit-popover'
 import { ChevronDown, ChevronRight, ExternalLink, FolderOpen } from '@/lib/icons'
 import { cn } from '@/lib/utils'
 import type { PreviewTarget } from '@/store/preview'
+
+import { CoEditPopover } from './coedit-popover'
 
 export interface QoderFileShellProps {
   children: ReactNode
