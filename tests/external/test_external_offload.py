@@ -156,11 +156,21 @@ def test_credits_are_carried_out_of_the_top_level_envelope(workdir, monkeypatch)
 
 # ── 裁定 99 二.3: 外包不许落在四个仓里 ─────────────────────────────────────
 
-def test_repo_tree_is_refused_as_cwd(tmp_path):
+def test_repo_named_directory_is_allowed_by_default(tmp_path):
+    """默认不再按目录名（Plobi-Desktop / Code / Docs）硬拒：那四个名字是开发机的，
+    用户给工作目录起同样的名字不该被判成仓库。要拒就显式配置（见下面那条）。"""
     repo = tmp_path / "Plobi-Desktop" / "Code"
     repo.mkdir(parents=True)
     allowed, why = offload.cwd_is_allowed(repo)
-    assert allowed is False and "repository tree" in why
+    assert allowed is True and why == ""
+
+
+def test_configured_forbidden_cwd_is_refused(tmp_path, monkeypatch):
+    repo = tmp_path / "Plobi-Desktop" / "Code"
+    repo.mkdir(parents=True)
+    monkeypatch.setenv(offload.FORBIDDEN_CWDS_ENV, "Plobi-Desktop")
+    allowed, why = offload.cwd_is_allowed(repo)
+    assert allowed is False and "blocked directory" in why
 
 
 def test_missing_cwd_is_refused(tmp_path):
@@ -939,8 +949,9 @@ def test_the_two_new_agents_are_advertised_through_the_same_table():
     names = {agent.name for agent in agent_roster()}
 
     assert {"kiro", "qwen"} <= names
-    # 12 家走命令行 ＋ 6 家走 ACP ＋ 23 家新接的纯 ACP 客席（11-16 第十刀第二步）。
-    assert len(offload.EXTERNAL_AGENTS) == 41
+    # 12 家走命令行 ＋ 6 家走 ACP ＋ 23 家新接的纯 ACP 客席（11-16 第十刀第二步）
+    # ＋ gemini-web／marvis 两条纯 GUI 派活腿（12-16）。
+    assert len(offload.EXTERNAL_AGENTS) == 43
 
 
 # ── 名册再加两家（11-08）：Copilot CLI 与 Kilo Code CLI ──────────────────────

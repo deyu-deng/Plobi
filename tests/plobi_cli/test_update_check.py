@@ -244,6 +244,13 @@ def test_check_for_updates_no_git_dir(tmp_path, monkeypatch):
 
     monkeypatch.setattr(banner, "__file__", str(fake_banner))
     monkeypatch.setenv("PLOBI_HOME", str(tmp_path))
+    # 这条守的是 git 渠道下"两处都没有 .git → 退到 PyPI"那条路。渠道默认是 release，
+    # 而 release 渠道压根不碰 git、直接去问 GitHub 的 latest release（CI 上问不到就
+    # 返回 None）。不把渠道钉成 git，这条断言的成败取决于跑它的机器上有没有设
+    # PLOBI_UPDATE_CHANNEL —— 之前就是这样在 CI 上红、在本机绿。
+    monkeypatch.setenv("PLOBI_UPDATE_CHANNEL", "git")
+    # 空 PLOBI_HOME 会被 detect_install_method 认成 docker，docker 那条直接 return None。
+    monkeypatch.setattr("plobi_cli.config.detect_install_method", lambda *a, **k: "git")
     with patch("plobi_cli.banner.subprocess.run") as mock_run:
         with patch("plobi_cli.banner.check_via_pypi", return_value=0):
             result = banner.check_for_updates()

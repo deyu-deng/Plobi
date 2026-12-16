@@ -22,41 +22,46 @@ def agent(monkeypatch):
 
 # ── 单一真源 ──────────────────────────────────────────────────────────────
 
-def test_the_six_vendors_are_the_only_truth_and_the_text_is_generated():
-    """九家（11-15 又接了 kiro／Copilot／Qoder 中国版）——名单只有这一份。
-
-    新接的三家**只读**：能读它们的会话 ≠ 能把话送进去（回跳旗标没实测过）。
+def test_the_thirteen_vendors_are_the_only_truth_and_the_text_is_generated():
+    """十三家（11-15 接 kiro／Copilot／Qoder 中国版，11-16 接 gemini-web／marvis
+    两条纯 GUI 腿）——名单只有这一份，文档/Schema 的措辞都从这里生成。
     """
     assert caps.vendor_names() == (
         "qoder", "codebuddy", "marvis", "cursor", "agy", "opencode",
-        "kiro", "copilot", "qoder-cn", "gemini", "kilo", "cline",
+        "kiro", "copilot", "qoder-cn", "gemini", "gemini-web", "kilo", "cline",
     )
     assert caps.vendor_list_text() == (
         "qoder / codebuddy / marvis / cursor / agy / opencode / kiro / copilot / qoder-cn"
-        " / gemini / kilo / cline"
+        " / gemini / gemini-web / kilo / cline"
     )
 
 
 def test_only_the_family_we_measured_can_resume_over_acp():
-    """「这一家派完能接着聊」那一格：**只给实测过的那家**开（11-17）。
+    """「这一家派完能接着聊」那一格：**只给实测过的**开（11-17 起）。
 
-    真读数在 ``agent/vendor_registry.py`` 那一行的 ``acp_note``：opencode 的 ACP
-    server 宣告 ``loadSession``、它开出来的会话落进它自己的会话库 ⇒ 会话面看得见、
-    能接着说。其余家没实测过 ⇒ 不许开。
+    真读数在 ``agent/vendor_registry.py`` 那一行的 ``acp_note``：ACP server 宣告
+    ``loadSession``、开出来的会话落进它自己的会话库 ⇒ 会话面看得见、能接着说。
+    今天凑齐这三条的是 opencode、codebuddy、gemini；其余家没实测过 ⇒ 不许开。
     """
     resumable = {name for name, spec in caps.VENDORS.items() if spec.acp_resume}
-    assert resumable == {"opencode"}
-    assert "acp_resume" in caps.VENDORS["opencode"].as_list()
-    assert "acp_resume" not in caps.VENDORS["qoder"].as_list()
-    assert caps.supports("opencode", "acp_resume") is True
-    assert caps.supports("qoder", "acp_resume") is False
+    assert resumable == {"opencode", "codebuddy", "gemini"}
+    for vendor in ("opencode", "codebuddy", "gemini"):
+        assert "acp_resume" in caps.VENDORS[vendor].as_list()
+        assert caps.supports(vendor, "acp_resume") is True
+    # 只读那一批（含只有 GUI 腿的）不许蹭这一格。
+    for vendor in ("qoder", "cursor", "cline"):
+        assert "acp_resume" not in caps.VENDORS[vendor].as_list()
+        assert caps.supports(vendor, "acp_resume") is False
 
 
-def test_qoder_and_opencode_can_speak_and_nobody_takes_attachments_yet():
-    assert caps.supports("qoder", "send") is True
-    # OpenCode：`opencode run --session <id>` 能续接那条会话（现读 `--help`）。
-    assert caps.supports("opencode", "send") is True
-    for vendor in ("codebuddy", "marvis", "cursor", "agy"):
+def test_the_vendors_with_a_measured_flag_can_speak_and_nobody_takes_attachments_yet():
+    # 有实测回跳旗标／GUI 腿的六家：qoder、codebuddy、marvis、opencode、gemini、
+    # gemini-web。其余只读：能读它们的会话 ≠ 能把话送进去。
+    sendable = {v for v in caps.vendor_names() if caps.supports(v, "send")}
+    assert sendable == {
+        "qoder", "codebuddy", "marvis", "opencode", "gemini", "gemini-web",
+    }
+    for vendor in ("cursor", "agy", "kiro", "copilot", "qoder-cn", "kilo", "cline"):
         assert caps.supports(vendor, "send") is False
     assert all(not caps.supports(v, "attachments") for v in caps.vendor_names())
     # 编辑会话消息今天没有一家支持；语义没定之前别开这枚工具。
@@ -133,7 +138,7 @@ def test_send_is_refused_for_a_read_only_vendor_without_spawning(monkeypatch, ag
     import plobi.delegation.external_sessions as channel
 
     monkeypatch.setattr(channel, "send_for_agent", lambda *a, **k: called.append(a))
-    out = json.loads(ot._handle_send({"vendor": "codebuddy", "id": "s-1", "text": "hi"}))
+    out = json.loads(ot._handle_send({"vendor": "cline", "id": "s-1", "text": "hi"}))
 
     assert out["ok"] is False
     assert "send" in out["error"]
