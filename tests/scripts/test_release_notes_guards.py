@@ -60,6 +60,27 @@ def test_body_reference_problems_accepts_a_body_that_resolves():
     assert module.body_reference_problems(body, "0.2.2", "Plobi-0.2.2-release-notes.en.md") == []
 
 
+def test_body_reference_problems_accepts_a_prerelease_tag():
+    """v0.4.0-beta.2 is a version in its own right, not v0.4.0.
+
+    The tag pattern used to stop at the patch number, so a prerelease body
+    looked like it linked to the final release and the publish step refused it.
+    """
+    module = _load_release_module()
+    body = (
+        "## Plobi v0.4.0-beta.2\n\n"
+        "[中文](https://github.com/deyu-deng/Plobi/releases/tag/v0.4.0-beta.2) | "
+        "[English](https://github.com/deyu-deng/Plobi/releases/download/"
+        "v0.4.0-beta.2/Plobi-0.4.0-beta.2-release-notes.en.md)\n"
+    )
+    assert (
+        module.body_reference_problems(
+            body, "0.4.0-beta.2", "Plobi-0.4.0-beta.2-release-notes.en.md"
+        )
+        == []
+    )
+
+
 def test_body_reference_problems_catches_a_link_to_another_version():
     module = _load_release_module()
     body = (

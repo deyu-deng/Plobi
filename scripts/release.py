@@ -2093,7 +2093,7 @@ def body_reference_problems(body: str, version: str, en_asset: str | None) -> li
     -- so it is checked before anything is published.
     """
     problems = []
-    for ref in sorted(set(re.findall(r"releases/tag/(v\d+\.\d+\.\d+)", body))):
+    for ref in sorted(set(re.findall(r"releases/tag/(v\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?)", body))):
         if ref != f"v{version}":
             problems.append(
                 f"the body links to the release page of {ref}, "
