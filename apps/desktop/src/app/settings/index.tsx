@@ -13,7 +13,14 @@ import { notifyError } from '@/store/notifications'
 
 import { useRouteEnumParam } from '../hooks/use-route-enum-param'
 import { OverlayIconButton } from '../overlays/overlay-chrome'
-import { OverlayMain, OverlayNav, type OverlayNavGroup, OverlaySplitLayout } from '../overlays/overlay-split-layout'
+import {
+  OverlayMain,
+  OverlayNav,
+  type OverlayNavGroup,
+  OverlaySplitLayout,
+  OverlayTopBar,
+  TopbarSwitch
+} from '../overlays/overlay-split-layout'
 import { OverlayView } from '../overlays/overlay-view'
 import { PLUGINS_ROUTE } from '../routes'
 
@@ -291,6 +298,82 @@ export function SettingsView({ onClose, onConfigSaved, onMainModelChanged }: Set
     </>
   )
 
+  const settingsTopbarLeft = useMemo(() => {
+    if (activeView === 'providers') {
+      return (
+        <TopbarSwitch<ProviderView>
+          items={[
+            { id: 'accounts', label: t.settings.nav.providerAccounts },
+            { id: 'keys', label: t.settings.nav.providerApiKeys },
+            { id: 'desktop', label: t.settings.nav.providerSubscriptions }
+          ]}
+          onChange={openProviderView}
+          value={providerView}
+        />
+      )
+    }
+
+    if (activeView === 'keys') {
+      return (
+        <TopbarSwitch<KeysView>
+          items={[
+            { id: 'tools', label: t.settings.nav.keysTools },
+            { id: 'settings', label: t.settings.nav.keysSettings }
+          ]}
+          onChange={openKeysView}
+          value={keysView}
+        />
+      )
+    }
+
+    if (activeView.startsWith('config:') && activeSectionGroups.length > 1) {
+      return (
+        <TopbarSwitch
+          items={activeSectionGroups.map(group => ({
+            id: groupValue(group.titleKey),
+            label: labelFor(group.titleKey)
+          }))}
+          onChange={group => openSubView(activeView, 'gview', group, groupValues[0] ?? '')}
+          value={groupView}
+        />
+      )
+    }
+
+    const activeTitle = activeView.startsWith('config:')
+      ? labelFor(`section.${activeView.slice('config:'.length)}`)
+      : activeView === 'about'
+        ? t.settings.nav.about
+        : activeView === 'gateway'
+          ? t.settings.nav.gateway
+          : activeView === 'devices'
+            ? t.settings.nav.devices
+            : activeView === 'network'
+              ? t.settings.nav.network
+              : activeView === 'notifications'
+                ? t.settings.nav.notifications
+                : activeView === 'sources'
+                  ? t.settings.nav.sources
+                  : activeView === 'offload'
+                    ? t.settings.nav.guestSeat
+                    : activeView === 'capabilities'
+                      ? t.skills.tabVirtuosos
+                      : t.settings.nav.archivedChats
+
+    return <span className="truncate text-[13px] font-medium text-foreground">{activeTitle}</span>
+  }, [
+    activeSectionGroups,
+    activeView,
+    groupValues,
+    groupView,
+    keysView,
+    labelFor,
+    openKeysView,
+    openProviderView,
+    openSubView,
+    providerView,
+    t
+  ])
+
   return (
     <OverlayView closeLabel={t.settings.closeSettings} onClose={onClose}>
       <ConfirmDialog
@@ -315,6 +398,7 @@ export function SettingsView({ onClose, onConfigSaved, onMainModelChanged }: Set
         />
 
         <OverlayMain className="px-0 pb-0">
+          <OverlayTopBar left={settingsTopbarLeft} />
           {activeView === 'config:appearance' ? (
             <AppearanceSettings />
           ) : activeView === 'about' ? (

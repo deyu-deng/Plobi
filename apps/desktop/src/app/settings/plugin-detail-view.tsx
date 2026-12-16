@@ -1,7 +1,6 @@
 import { useState } from 'react'
 
 import { OverlayTopBar } from '@/app/overlays/overlay-split-layout'
-
 import { usePluginBridgeDenials } from '@/app/shell/plugin-bridge-log'
 import { grantFingerprintState, grantKeyOf, isExperimentalPluginRow } from '@/app/shell/plugin-grant'
 import { usePluginGrantContext } from '@/app/shell/plugin-grant-context'
@@ -31,14 +30,17 @@ import {
 } from '@/lib/icons'
 import type { PluginCapabilityRow, PluginHubRow } from '@/plobi'
 
+import { EntityAvatar } from './entity-avatar'
 import {
   capabilitiesOf,
   capabilityAccessOf,
   declaredCapabilitiesOf,
   displayNameOf,
   localizedLabel,
+  monogramOf,
   pluginGroupOf
 } from './plugins-list-model'
+import { ListRow, SettingsContent, SettingsGroup, SettingsPageHeader } from './primitives'
 import type { SettingsView } from './types'
 
 const CAPABILITY_ICONS: Record<string, string> = {
@@ -61,14 +63,6 @@ const ACCENT_TINTS = [
   'bg-teal-500/10 text-teal-700 dark:text-teal-300 border-teal-500/20'
 ] as const
 
-const SHOWCASE_GRADIENTS = [
-  'from-emerald-500/15 via-teal-500/8 to-sky-500/12',
-  'from-sky-500/15 via-blue-500/8 to-indigo-500/12',
-  'from-violet-500/15 via-purple-500/8 to-fuchsia-500/12',
-  'from-amber-500/15 via-orange-500/8 to-rose-500/12',
-  'from-teal-500/15 via-emerald-500/8 to-cyan-500/12'
-] as const
-
 function hashString(input: string): number {
   let hash = 0
 
@@ -81,10 +75,6 @@ function hashString(input: string): number {
 
 export function pluginTintClass(key: string): string {
   return ACCENT_TINTS[hashString(key) % ACCENT_TINTS.length]
-}
-
-function showcaseGradientClass(key: string): string {
-  return SHOWCASE_GRADIENTS[hashString(key) % SHOWCASE_GRADIENTS.length]
 }
 
 export interface PluginDetailViewProps {
@@ -106,19 +96,6 @@ export interface PluginDetailViewProps {
   onRowError: (message: string) => void
   onClearRowError: () => void
   onClearGlobalError: () => void
-}
-
-function SectionHeading({ count, title }: { count?: number; title: string }) {
-  return (
-    <div className="mb-2.5 flex items-center gap-2">
-      <h3 className="text-[14px] font-semibold tracking-tight text-(--ui-text-primary)">{title}</h3>
-      {typeof count === 'number' ? (
-        <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-md bg-(--ui-bg-tertiary) px-1.5 text-[11px] font-medium text-(--ui-text-secondary)">
-          {count}
-        </span>
-      ) : null}
-    </div>
-  )
 }
 
 export function PluginDetailView({
@@ -198,71 +175,18 @@ export function PluginDetailView({
   const approved = grantState === 'match'
   const needsReapproval = grantState === 'mismatch' || grantState === 'legacy'
 
-  // Build concise highlight items for the tinted showcase card (derived purely from real metadata).
-  const highlights: Array<{ badge: string; label: string }> = []
-
-  if (skills.length > 0) {
-    highlights.push({
-      badge: isZh ? '技能' : 'Skills',
-      label: isZh
-        ? `提供 ${skills.length} 项专属技能：${skills.slice(0, 3).join('、')}${skills.length > 3 ? ' 等' : ''}`
-        : `Provides ${skills.length} skill(s): ${skills.slice(0, 3).join(', ')}`
-    })
-  }
-
-  if (toolsets.length > 0 || providesTools.length > 0) {
-    const names = [...toolsets, ...providesTools]
-    highlights.push({
-      badge: isZh ? '工具' : 'Tools',
-      label: isZh
-        ? `注册 ${names.length} 项工具能力：${names.slice(0, 3).join('、')}${names.length > 3 ? ' 等' : ''}`
-        : `Registers ${names.length} tool(s): ${names.slice(0, 3).join(', ')}`
-    })
-  }
-
-  if (mcpServers.length > 0) {
-    highlights.push({
-      badge: 'MCP',
-      label: isZh
-        ? `集成 ${mcpServers.length} 个 MCP 服务：${mcpServers.join('、')}`
-        : `Integrates ${mcpServers.length} MCP server(s): ${mcpServers.join(', ')}`
-    })
-  }
-
-  if (guestLegs.length > 0) {
-    const legLabels = guestLegs
-      .map(leg => String(leg.protocol ?? leg.mode ?? leg.kind ?? leg.id ?? '').toUpperCase())
-      .filter(Boolean)
-    highlights.push({
-      badge: isZh ? '客席协议' : 'Guest',
-      label: isZh
-        ? `支持多路接入：${legLabels.length > 0 ? legLabels.join(' / ') : `${guestLegs.length} 路`}`
-        : `Multi-leg transport: ${legLabels.length > 0 ? legLabels.join(' / ') : `${guestLegs.length} leg(s)`}`
-    })
-  }
-
-  if (workspaceTabs.length > 0) {
-    const tabLabels = workspaceTabs.map(tab => tab.label?.trim() || tab.id || '').filter(Boolean)
-    highlights.push({
-      badge: isZh ? '工作区' : 'Workspace',
-      label: isZh
-        ? `提供工作区视图：${tabLabels.join('、')}`
-        : `Workspace tab(s): ${tabLabels.join(', ')}`
-    })
-  }
-
-  if (highlights.length === 0) {
-    highlights.push({
-      badge: groupLabel,
-      label: row.description || (isZh ? '随启用状态实时生效或停用' : 'Active immediately when enabled')
-    })
-  }
-
   const connectorsCount = toolsets.length + providesTools.length + mcpServers.length
+
+  const pluginGlyph = row.icon ? (
+    <Codicon name={row.icon} size="0.95rem" />
+  ) : GlyphIcon ? (
+    <GlyphIcon aria-hidden size={16} stroke={1.75} />
+  ) : (
+    <Puzzle aria-hidden size={16} stroke={1.75} />
+  )
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-transparent">
-      {/* 统一窄顶栏：面包屑与启停开关 */}
       <OverlayTopBar
         left={
           <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1.5 text-[13px]">
@@ -304,37 +228,9 @@ export function PluginDetailView({
         }
       />
 
-      {/* 正文整屏滚动区 */}
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto flex w-full max-w-[780px] flex-col gap-6 px-7 py-7">
-          {/* Hero 区：大图标 + 名称 + 快捷操作 */}
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <div className="flex min-w-0 items-center gap-3.5">
-              <div
-                className={`flex size-11 shrink-0 items-center justify-center rounded-xl border ${pluginTintClass(name)}`}
-              >
-                {row.icon ? (
-                  <Codicon name={row.icon} size="1.2rem" />
-                ) : GlyphIcon ? (
-                  <GlyphIcon aria-hidden size={20} stroke={1.75} />
-                ) : (
-                  <Puzzle aria-hidden size={20} stroke={1.75} />
-                )}
-              </div>
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2">
-                  <h1 className="truncate text-[21px] font-semibold tracking-tight text-(--ui-text-primary)">
-                    {displayName}
-                  </h1>
-                  {experimental ? <Badge variant="default">{t.settings.plugins.experimentalBadge}</Badge> : null}
-                  {row.auth_required ? <Badge variant="muted">{t.settings.plugins.authNeeded}</Badge> : null}
-                </div>
-                {collectionLabel ? (
-                  <p className="mt-0.5 text-[12.5px] text-(--ui-text-tertiary)">{collectionLabel}</p>
-                ) : null}
-              </div>
-            </div>
-
+      <SettingsContent>
+        <SettingsPageHeader
+          action={
             <div className="flex shrink-0 items-center gap-2">
               {own ? (
                 <Button onClick={() => onOpenView?.(`config:${own.id}`)} size="sm" type="button" variant="outline">
@@ -380,329 +276,283 @@ export function PluginDetailView({
                 )
               ) : null}
             </div>
-          </div>
+          }
+          description={row.description || undefined}
+          title={
+            <span className="flex items-center gap-2.5">
+              <EntityAvatar glyph={pluginGlyph} monogram={monogramOf(displayName)} />
+              <span className="truncate">{displayName}</span>
+              {experimental ? <Badge variant="default">{t.settings.plugins.experimentalBadge}</Badge> : null}
+              {row.auth_required ? <Badge variant="muted">{t.settings.plugins.authNeeded}</Badge> : null}
+            </span>
+          }
+        />
 
-          {/* 错误条（如果有） */}
-          {rowError ? (
-            <div className="rounded-xl border border-destructive/30 bg-destructive/8 px-4 py-3 text-[13px] text-destructive">
-              {rowError}
-            </div>
-          ) : null}
+        {rowError ? (
+          <SettingsGroup tone="danger">
+            <p className="py-2.5 text-[13px] text-destructive">{rowError}</p>
+          </SettingsGroup>
+        ) : null}
 
-          {/* 简介正文 */}
-          {row.description ? (
-            <p className="text-[14px] leading-relaxed text-(--ui-text-secondary)">{row.description}</p>
-          ) : null}
+        {/* 基本信息（统一 SettingsGroup + ListRow） */}
+        <SettingsGroup title={isZh ? '基本信息' : 'Details'}>
+          <ListRow
+            action={<span className="text-[13px] font-medium text-foreground">{developerLabel}</span>}
+            title={isZh ? '开发者' : 'Developer'}
+          />
+          <ListRow
+            action={<span className="font-mono text-[12.5px] text-foreground">{row.version ? `v${row.version}` : '—'}</span>}
+            title={isZh ? '版本' : 'Version'}
+          />
+          <ListRow
+            action={
+              <span className="text-[13px] text-foreground">
+                {collectionLabel ? `${groupLabel} · ${collectionLabel}` : groupLabel}
+              </span>
+            }
+            title={isZh ? '分类' : 'Category'}
+          />
+          <ListRow
+            action={<span className="text-[13px] text-foreground">{sourceLabel}</span>}
+            title={isZh ? '来源' : 'Source'}
+          />
+          <ListRow
+            action={<span className="font-mono text-[12px] text-(--ui-text-secondary)">{row.name}</span>}
+            title={isZh ? '标识' : 'ID'}
+          />
+        </SettingsGroup>
 
-          {/* 双栏概览：左侧柔和渐变能力预览卡 + 右侧轻量元数据卡 */}
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-12">
-            <div
-              className={`flex flex-col justify-center gap-2.5 rounded-2xl border border-(--ui-stroke-subtle) bg-gradient-to-br p-5 md:col-span-7 ${showcaseGradientClass(name)}`}
-            >
-              {highlights.slice(0, 3).map((item, idx) => (
-                <div
-                  className="flex items-center gap-2.5 rounded-xl bg-(--ui-bg-primary)/85 px-3.5 py-2.5 shadow-2xs backdrop-blur-xs"
-                  key={`${item.badge}-${idx}`}
-                >
-                  <span className="inline-flex shrink-0 items-center rounded-md bg-(--ui-bg-secondary) px-2 py-0.5 text-[11px] font-medium text-(--ui-text-secondary)">
-                    {item.badge}
+        {/* 技能列表 */}
+        {skills.length > 0 ? (
+          <SettingsGroup title={`${isZh ? '技能' : 'Skills'} · ${skills.length}`}>
+            {skills.map(skillName => (
+              <ListRow
+                icon={<EntityAvatar glyph={<Sparkles aria-hidden size={15} stroke={1.75} />} monogram="SK" />}
+                key={skillName}
+                title={skillName}
+              />
+            ))}
+          </SettingsGroup>
+        ) : null}
+
+        {/* 工具与连接器 */}
+        {connectorsCount > 0 ? (
+          <SettingsGroup title={`${isZh ? '工具与连接器' : 'Tools & Connectors'} · ${connectorsCount}`}>
+            {toolsets.map(ts => (
+              <ListRow
+                action={
+                  <span className={`text-[12px] ${on ? 'text-emerald-600 dark:text-emerald-400' : 'text-(--ui-text-tertiary)'}`}>
+                    {on ? (isZh ? '可用' : 'Active') : (isZh ? '已停用' : 'Disabled')}
                   </span>
-                  <span className="min-w-0 flex-1 truncate text-[12.5px] text-(--ui-text-primary)">{item.label}</span>
-                </div>
-              ))}
-            </div>
+                }
+                description={isZh ? '工具集' : 'Toolset'}
+                icon={<EntityAvatar glyph={<Layers3 aria-hidden size={15} stroke={1.75} />} monogram="TS" />}
+                key={`ts:${ts}`}
+                title={ts}
+              />
+            ))}
+            {providesTools.map(toolName => (
+              <ListRow
+                action={
+                  <span className={`text-[12px] ${on ? 'text-emerald-600 dark:text-emerald-400' : 'text-(--ui-text-tertiary)'}`}>
+                    {on ? (isZh ? '可用' : 'Active') : (isZh ? '已停用' : 'Disabled')}
+                  </span>
+                }
+                description={isZh ? '工具函数' : 'Tool'}
+                icon={<EntityAvatar glyph={<Wrench aria-hidden size={15} stroke={1.75} />} monogram="TL" />}
+                key={`tool:${toolName}`}
+                title={<span className="font-mono text-[13px]">{toolName}</span>}
+              />
+            ))}
+            {mcpServers.map(serverName => (
+              <ListRow
+                description="MCP Server"
+                icon={<EntityAvatar glyph={<Server aria-hidden size={15} stroke={1.75} />} monogram="MC" />}
+                key={`mcp:${serverName}`}
+                title={serverName}
+              />
+            ))}
+          </SettingsGroup>
+        ) : null}
 
-            <div className="flex flex-col justify-center gap-2.5 rounded-2xl border border-(--ui-stroke-subtle) bg-(--ui-bg-secondary)/60 p-5 text-[13px] md:col-span-5">
-              <div className="flex items-center justify-between gap-3">
-                <span className="text-(--ui-text-tertiary)">{isZh ? '开发者' : 'Developer'}</span>
-                <span className="truncate font-medium text-(--ui-text-primary)">{developerLabel}</span>
-              </div>
-              <div className="flex items-center justify-between gap-3">
-                <span className="text-(--ui-text-tertiary)">{isZh ? '版本' : 'Version'}</span>
-                <span className="font-mono text-[12.5px] text-(--ui-text-primary)">
-                  {row.version ? `v${row.version}` : '—'}
-                </span>
-              </div>
-              <div className="flex items-center justify-between gap-3">
-                <span className="text-(--ui-text-tertiary)">{isZh ? '分类' : 'Category'}</span>
-                <span className="truncate text-(--ui-text-primary)">{groupLabel}</span>
-              </div>
-              <div className="flex items-center justify-between gap-3">
-                <span className="text-(--ui-text-tertiary)">{isZh ? '来源' : 'Source'}</span>
-                <span className="truncate text-(--ui-text-primary)">{sourceLabel}</span>
-              </div>
-              <div className="flex items-center justify-between gap-3">
-                <span className="text-(--ui-text-tertiary)">{isZh ? '标识' : 'ID'}</span>
-                <span className="truncate font-mono text-[12px] text-(--ui-text-secondary)" title={row.name}>
-                  {row.name}
-                </span>
-              </div>
-            </div>
-          </div>
+        {/* 客席接入方式 */}
+        {guestLegs.length > 0 ? (
+          <SettingsGroup title={`${isZh ? '客席接入方式' : 'Guest Transports'} · ${guestLegs.length}`}>
+            {guestLegs.map((leg, idx) => {
+              const protocol = String(leg.protocol ?? leg.mode ?? leg.kind ?? leg.id ?? `leg-${idx + 1}`)
+              const desc = String(leg.description ?? leg.command ?? leg.transport ?? '')
 
-          {/* 技能列表 */}
-          {skills.length > 0 ? (
-            <section>
-              <SectionHeading count={skills.length} title={isZh ? '技能' : 'Skills'} />
-              <div className="divide-y divide-(--ui-stroke-subtle) overflow-hidden rounded-xl border border-(--dl-card-line) bg-(--dl-card-bg)">
-                {skills.map(skillName => (
-                  <div className="flex items-center gap-3 px-4 py-3" key={skillName}>
-                    <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-(--ui-bg-secondary) text-(--ui-text-secondary)">
-                      <Sparkles aria-hidden size={15} stroke={1.75} />
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-[13.5px] font-medium text-(--ui-text-primary)">{skillName}</p>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </section>
-          ) : null}
-
-          {/* 工具与连接器 */}
-          {connectorsCount > 0 ? (
-            <section>
-              <SectionHeading count={connectorsCount} title={isZh ? '工具与连接器' : 'Tools & Connectors'} />
-              <div className="divide-y divide-(--ui-stroke-subtle) overflow-hidden rounded-xl border border-(--dl-card-line) bg-(--dl-card-bg)">
-                {toolsets.map(ts => (
-                  <div className="flex items-center gap-3 px-4 py-3" key={`ts:${ts}`}>
-                    <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-(--ui-bg-secondary) text-(--ui-text-secondary)">
-                      <Layers3 aria-hidden size={15} stroke={1.75} />
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2">
-                        <span className="truncate text-[13.5px] font-medium text-(--ui-text-primary)">{ts}</span>
-                        <span
-                          className={`inline-flex items-center gap-1 text-[11.5px] ${on ? 'text-emerald-600 dark:text-emerald-400' : 'text-(--ui-text-tertiary)'}`}
-                        >
-                          <span className={`size-1.5 rounded-full ${on ? 'bg-emerald-500' : 'bg-(--ui-text-tertiary)'}`} />
-                          {on ? (isZh ? '可用' : 'Active') : (isZh ? '已停用' : 'Disabled')}
-                        </span>
-                      </div>
-                      <p className="text-[12px] text-(--ui-text-tertiary)">{isZh ? '工具集' : 'Toolset'}</p>
-                    </div>
-                  </div>
-                ))}
-                {providesTools.map(toolName => (
-                  <div className="flex items-center gap-3 px-4 py-3" key={`tool:${toolName}`}>
-                    <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-(--ui-bg-secondary) text-(--ui-text-secondary)">
-                      <Wrench aria-hidden size={15} stroke={1.75} />
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2">
-                        <span className="truncate font-mono text-[13px] font-medium text-(--ui-text-primary)">
-                          {toolName}
-                        </span>
-                        <span
-                          className={`inline-flex items-center gap-1 text-[11.5px] ${on ? 'text-emerald-600 dark:text-emerald-400' : 'text-(--ui-text-tertiary)'}`}
-                        >
-                          <span className={`size-1.5 rounded-full ${on ? 'bg-emerald-500' : 'bg-(--ui-text-tertiary)'}`} />
-                          {on ? (isZh ? '可用' : 'Active') : (isZh ? '已停用' : 'Disabled')}
-                        </span>
-                      </div>
-                      <p className="text-[12px] text-(--ui-text-tertiary)">{isZh ? '工具函数' : 'Tool'}</p>
-                    </div>
-                  </div>
-                ))}
-                {mcpServers.map(serverName => (
-                  <div className="flex items-center gap-3 px-4 py-3" key={`mcp:${serverName}`}>
-                    <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-(--ui-bg-secondary) text-(--ui-text-secondary)">
-                      <Server aria-hidden size={15} stroke={1.75} />
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <span className="truncate text-[13.5px] font-medium text-(--ui-text-primary)">{serverName}</span>
-                      <p className="text-[12px] text-(--ui-text-tertiary)">MCP Server</p>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </section>
-          ) : null}
-
-          {/* 客席接入方式 */}
-          {guestLegs.length > 0 ? (
-            <section>
-              <SectionHeading count={guestLegs.length} title={isZh ? '客席接入方式' : 'Guest Transports'} />
-              <div className="divide-y divide-(--ui-stroke-subtle) overflow-hidden rounded-xl border border-(--dl-card-line) bg-(--dl-card-bg)">
-                {guestLegs.map((leg, idx) => {
-                  const protocol = String(leg.protocol ?? leg.mode ?? leg.kind ?? leg.id ?? `leg-${idx + 1}`)
-                  const desc = String(leg.description ?? leg.command ?? leg.transport ?? '')
-
-                  return (
-                    <div className="flex items-center gap-3 px-4 py-3" key={`${protocol}-${idx}`}>
-                      <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-(--ui-bg-secondary) text-(--ui-text-secondary)">
-                        {protocol.toLowerCase().includes('cli') || protocol.toLowerCase().includes('acp') ? (
+              return (
+                <ListRow
+                  description={desc || undefined}
+                  icon={
+                    <EntityAvatar
+                      glyph={
+                        protocol.toLowerCase().includes('cli') || protocol.toLowerCase().includes('acp') ? (
                           <Terminal aria-hidden size={15} stroke={1.75} />
                         ) : (
                           <Cpu aria-hidden size={15} stroke={1.75} />
-                        )}
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <p className="text-[13.5px] font-medium uppercase text-(--ui-text-primary)">{protocol}</p>
-                        {desc ? <p className="truncate text-[12px] text-(--ui-text-tertiary)">{desc}</p> : null}
-                      </div>
-                    </div>
-                  )
-                })}
-              </div>
-            </section>
-          ) : null}
+                        )
+                      }
+                      monogram={protocol.slice(0, 2).toUpperCase()}
+                    />
+                  }
+                  key={`${protocol}-${idx}`}
+                  title={<span className="uppercase">{protocol}</span>}
+                />
+              )
+            })}
+          </SettingsGroup>
+        ) : null}
 
-          {/* 工作区页签 */}
-          {workspaceTabs.length > 0 ? (
-            <section>
-              <SectionHeading count={workspaceTabs.length} title={t.settings.plugins.workspaceTabs} />
-              <div className="divide-y divide-(--ui-stroke-subtle) overflow-hidden rounded-xl border border-(--dl-card-line) bg-(--dl-card-bg)">
-                {workspaceTabs.map(tab => (
-                  <div className="flex items-center gap-3 px-4 py-3" key={tab.slot_id ?? tab.id ?? tab.label}>
-                    <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-(--ui-bg-secondary) text-(--ui-text-secondary)">
-                      {tab.icon ? (
-                        <Codicon name={tab.icon} size="0.95rem" />
+        {/* 工作区页签 */}
+        {workspaceTabs.length > 0 ? (
+          <SettingsGroup title={`${t.settings.plugins.workspaceTabs} · ${workspaceTabs.length}`}>
+            {workspaceTabs.map(tab => (
+              <ListRow
+                icon={
+                  <EntityAvatar
+                    glyph={
+                      tab.icon ? (
+                        <Codicon name={tab.icon} size="0.9rem" />
                       ) : (
                         <LayoutGrid aria-hidden size={15} stroke={1.75} />
-                      )}
-                    </div>
-                    <p className="truncate text-[13.5px] font-medium text-(--ui-text-primary)">
-                      {tab.label?.trim() || displayName || t.settings.plugins.untitledTab}
-                    </p>
-                  </div>
-                ))}
-              </div>
-            </section>
+                      )
+                    }
+                    monogram="TB"
+                  />
+                }
+                key={tab.slot_id ?? tab.id ?? tab.label}
+                title={tab.label?.trim() || displayName || t.settings.plugins.untitledTab}
+              />
+            ))}
+          </SettingsGroup>
+        ) : null}
+
+        {/* 权限与安全边界 */}
+        <SettingsGroup
+          title={
+            shownCapNames.length > 0
+              ? `${isZh ? '权限与安全边界' : 'Permissions & Security'} · ${shownCapNames.length}`
+              : isZh
+                ? '权限与安全边界'
+                : 'Permissions & Security'
+          }
+        >
+          {approveKey ? (
+            <ListRow
+              action={
+                <Switch
+                  aria-label={`${row.name} · ${t.settings.plugins.approveTitle}`}
+                  checked={approved}
+                  disabled={experimental || grantState === 'unknown'}
+                  onCheckedChange={next => {
+                    onClearGlobalError()
+                    onClearRowError()
+                    grant
+                      .setApproved(name, next)
+                      .then(saved => {
+                        if (!saved && next) {
+                          onRowError(
+                            t.settings.plugins.rowSaveFailed(displayName, t.settings.plugins.approveUnavailable)
+                          )
+                        }
+                      })
+                      .catch((cause: unknown) => onFail(cause))
+                  }}
+                />
+              }
+              below={
+                needsReapproval || !grant.enabled ? (
+                  <p className="mt-1 text-[12px] text-amber-600 dark:text-amber-400">
+                    {needsReapproval
+                      ? grantState === 'mismatch'
+                        ? t.settings.plugins.reapproveChangedHint
+                        : t.settings.plugins.reapproveLegacyHint
+                      : t.settings.plugins.approveGateOff}
+                  </p>
+                ) : undefined
+              }
+              description={experimental ? t.settings.plugins.approveExperimental : t.settings.plugins.approveHint}
+              icon={<EntityAvatar glyph={<Plug aria-hidden size={15} stroke={1.75} />} monogram="BR" />}
+              title={t.settings.plugins.approveTitle}
+            />
           ) : null}
 
-          {/* 权限与宿主桥接 */}
-          <section>
-            <SectionHeading
-              count={shownCapNames.length > 0 ? shownCapNames.length : undefined}
-              title={isZh ? '权限与安全边界' : 'Permissions & Security'}
+          {shownCapNames.length === 0 ? (
+            <ListRow
+              icon={<EntityAvatar glyph={<ShieldLock aria-hidden size={15} stroke={1.75} />} monogram="OK" />}
+              title={t.settings.plugins.declaredNone}
             />
-            <div className="divide-y divide-(--ui-stroke-subtle) overflow-hidden rounded-xl border border-(--dl-card-line) bg-(--dl-card-bg)">
-              {approveKey ? (
-                <div className="flex items-center justify-between gap-4 px-4 py-3">
-                  <div className="flex min-w-0 items-center gap-3">
-                    <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-(--ui-bg-secondary) text-(--ui-text-secondary)">
-                      <Plug aria-hidden size={15} stroke={1.75} />
-                    </div>
-                    <div className="min-w-0">
-                      <p className="text-[13.5px] font-medium text-(--ui-text-primary)">
-                        {t.settings.plugins.approveTitle}
-                      </p>
-                      <p className="text-[12px] text-(--ui-text-tertiary)">
-                        {experimental ? t.settings.plugins.approveExperimental : t.settings.plugins.approveHint}
-                      </p>
-                      {needsReapproval ? (
-                        <p className="mt-0.5 text-[12px] text-amber-600 dark:text-amber-400">
-                          {grantState === 'mismatch'
-                            ? t.settings.plugins.reapproveChangedHint
-                            : t.settings.plugins.reapproveLegacyHint}
-                        </p>
-                      ) : null}
-                      {!grant.enabled ? (
-                        <p className="mt-0.5 text-[12px] text-(--ui-text-tertiary)">
-                          {t.settings.plugins.approveGateOff}
-                        </p>
-                      ) : null}
-                    </div>
-                  </div>
-                  <Switch
-                    aria-label={`${row.name} · ${t.settings.plugins.approveTitle}`}
-                    checked={approved}
-                    disabled={experimental || grantState === 'unknown'}
-                    onCheckedChange={next => {
-                      onClearGlobalError()
-                      onClearRowError()
-                      grant
-                        .setApproved(name, next)
-                        .then(saved => {
-                          if (!saved && next) {
-                            onRowError(
-                              t.settings.plugins.rowSaveFailed(displayName, t.settings.plugins.approveUnavailable)
-                            )
-                          }
-                        })
-                        .catch((cause: unknown) => onFail(cause))
-                    }}
-                  />
-                </div>
-              ) : null}
+          ) : (
+            shownCapNames.map(capabilityName => {
+              const capabilityRow = capRows.get(capabilityName)
+              const granted = capabilities?.granted[capabilityName] === true
+              const blocked = capabilities?.ungrantable.includes(capabilityName) === true
+              const access = capabilityAccessOf(capabilityName)
+              const accessLabel =
+                access === 'write'
+                  ? t.settings.plugins.accessWrite
+                  : access === 'read'
+                    ? t.settings.plugins.accessRead
+                    : ''
 
-              {shownCapNames.length === 0 ? (
-                <div className="flex items-center gap-3 px-4 py-3 text-[13px] text-(--ui-text-tertiary)">
-                  <ShieldLock aria-hidden size={15} stroke={1.75} />
-                  <span>{t.settings.plugins.declaredNone}</span>
-                </div>
-              ) : (
-                shownCapNames.map(capabilityName => {
-                  const capabilityRow = capRows.get(capabilityName)
-                  const granted = capabilities?.granted[capabilityName] === true
-                  const blocked = capabilities?.ungrantable.includes(capabilityName) === true
-                  const access = capabilityAccessOf(capabilityName)
-                  const accessLabel =
-                    access === 'write'
-                      ? t.settings.plugins.accessWrite
-                      : access === 'read'
-                        ? t.settings.plugins.accessRead
-                        : ''
+              return (
+                <ListRow
+                  action={
+                    capabilityRow ? (
+                      <Switch
+                        checked={granted}
+                        disabled={blocked || !on}
+                        onCheckedChange={next => onToggleCapability(capabilityName, next)}
+                      />
+                    ) : undefined
+                  }
+                  description={
+                    [
+                      accessLabel,
+                      blocked
+                        ? t.settings.plugins.unbounded
+                        : capabilityRow
+                          ? t.settings.plugins.capabilityDescriptions[capabilityName]
+                          : ''
+                    ]
+                      .filter(Boolean)
+                      .join(' · ') || undefined
+                  }
+                  icon={
+                    <EntityAvatar
+                      glyph={<Codicon name={CAPABILITY_ICONS[capabilityName] ?? 'symbol-misc'} size="0.9rem" />}
+                      monogram={capabilityName.slice(0, 2).toUpperCase()}
+                    />
+                  }
+                  key={capabilityName}
+                  title={t.settings.plugins.capabilityNames[capabilityName] ?? capabilityName}
+                />
+              )
+            })
+          )}
 
-                  return (
-                    <div className="flex items-center justify-between gap-4 px-4 py-3" key={capabilityName}>
-                      <div className="flex min-w-0 items-center gap-3">
-                        <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-(--ui-bg-secondary) text-(--ui-text-secondary)">
-                          <Codicon name={CAPABILITY_ICONS[capabilityName] ?? 'symbol-misc'} size="0.9rem" />
-                        </div>
-                        <div className="min-w-0">
-                          <p className="text-[13.5px] font-medium text-(--ui-text-primary)">
-                            {t.settings.plugins.capabilityNames[capabilityName] ?? capabilityName}
-                          </p>
-                          <p className="text-[12px] text-(--ui-text-tertiary)">
-                            {[
-                              accessLabel,
-                              blocked
-                                ? t.settings.plugins.unbounded
-                                : capabilityRow
-                                  ? t.settings.plugins.capabilityDescriptions[capabilityName]
-                                  : ''
-                            ]
-                              .filter(Boolean)
-                              .join(' · ')}
-                          </p>
-                        </div>
-                      </div>
-                      {capabilityRow ? (
-                        <Switch
-                          checked={granted}
-                          disabled={blocked || !on}
-                          onCheckedChange={next => onToggleCapability(capabilityName, next)}
-                        />
-                      ) : null}
-                    </div>
-                  )
-                })
-              )}
-
-              {denials.length > 0 ? (
-                <div className="bg-(--ui-bg-secondary)/40 px-4 py-3">
-                  <p className="mb-1.5 text-[12px] font-medium text-(--ui-text-secondary)">
-                    {t.settings.plugins.denialsTitle}
-                  </p>
-                  <div className="flex flex-col gap-1">
-                    {denials
-                      .slice(-3)
-                      .reverse()
-                      .map((entry, idx) => (
-                        <p className="text-[12px] text-(--ui-text-tertiary)" key={`${entry.at}-${idx}`}>
-                          {t.settings.plugins.denialLine(entry.request, entry.code)} ·{' '}
-                          {new Date(entry.at).toLocaleTimeString()}
-                        </p>
-                      ))}
-                  </div>
-                </div>
-              ) : null}
+          {denials.length > 0 ? (
+            <div className="py-3">
+              <p className="mb-1.5 text-[12px] font-medium text-(--ui-text-secondary)">
+                {t.settings.plugins.denialsTitle}
+              </p>
+              <div className="flex flex-col gap-1">
+                {denials
+                  .slice(-3)
+                  .reverse()
+                  .map((entry, idx) => (
+                    <p className="text-[12px] text-(--ui-text-tertiary)" key={`${entry.at}-${idx}`}>
+                      {t.settings.plugins.denialLine(entry.request, entry.code)} ·{' '}
+                      {new Date(entry.at).toLocaleTimeString()}
+                    </p>
+                  ))}
+              </div>
             </div>
-          </section>
-        </div>
-      </div>
+          ) : null}
+        </SettingsGroup>
+      </SettingsContent>
     </div>
   )
 }

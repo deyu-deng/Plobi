@@ -8,6 +8,7 @@ import {
   OverlayNav,
   type OverlayNavGroup,
   OverlaySplitLayout,
+  OverlayTopBar,
   TopbarSwitch
 } from '@/app/overlays/overlay-split-layout'
 import { OverlayView } from '@/app/overlays/overlay-view'
@@ -37,6 +38,7 @@ type ExtensionsTabId =
   | 'skills'
   | 'toolsets'
   | 'mcp'
+  | 'manage'
   | `group:${PluginGroupId}`
   | `config:${string}`
 
@@ -107,6 +109,7 @@ export function PluginsView({ onClose, onConfigSaved, onMainModelChanged }: Plug
       'skills',
       'toolsets',
       'mcp',
+      'manage',
       'group:builtin',
       'group:integrations',
       'group:guests',
@@ -244,6 +247,14 @@ export function PluginsView({ onClose, onConfigSaved, onMainModelChanged }: Plug
         id: 'mcp',
         label: t.skills.tabMcp,
         onSelect: () => selectTab('mcp')
+      },
+      {
+        active: activeTab === 'manage',
+        gapBefore: true,
+        icon: SlidersHorizontal,
+        id: 'manage',
+        label: isZh ? '管理' : 'Manage',
+        onSelect: () => selectTab('manage')
       }
     ]
 
@@ -330,13 +341,31 @@ export function PluginsView({ onClose, onConfigSaved, onMainModelChanged }: Plug
               presentation="extensions"
               topbarLeft={<span className="text-[13px] font-medium text-foreground">{t.skills.tabMcp}</span>}
             />
-          ) : activeConfigSectionId ? (
-            <ConfigSettings
-              activeSectionId={activeConfigSectionId}
-              importInputRef={importInputRef}
-              onConfigSaved={onConfigSaved}
-              onMainModelChanged={onMainModelChanged}
+          ) : activeTab === 'manage' ? (
+            <PluginsSettings
+              mode="manage"
+              onOpenView={handleOpenView}
+              presentation="qoder"
+              topbarLeft={<span className="text-[13px] font-medium text-foreground">{isZh ? '管理' : 'Manage'}</span>}
             />
+          ) : activeConfigSectionId ? (
+            <div className="flex h-full min-h-0 flex-col bg-transparent">
+              <OverlayTopBar
+                left={
+                  <span className="truncate text-[13px] font-medium text-foreground">
+                    {(t.settings.sections as unknown as Record<string, string | undefined>)[activeConfigSectionId] ??
+                      activeConfigSection?.label ??
+                      activeConfigSectionId}
+                  </span>
+                }
+              />
+              <ConfigSettings
+                activeSectionId={activeConfigSectionId}
+                importInputRef={importInputRef}
+                onConfigSaved={onConfigSaved}
+                onMainModelChanged={onMainModelChanged}
+              />
+            </div>
           ) : (
             <PluginsSettings
               activeGroup={activeGroup}

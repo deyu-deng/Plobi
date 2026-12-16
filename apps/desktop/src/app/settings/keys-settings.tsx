@@ -6,7 +6,7 @@ import type { EnvVarInfo } from '@/types/plobi'
 import { CredentialKeyCard, credentialPlaceholder, credentialRowLabel } from './credential-key-ui'
 import { useEnvCredentials } from './env-credentials'
 import { asText } from './helpers'
-import { LoadingState, SettingsContent, SettingsPageHeader } from './primitives'
+import { EmptyState, LoadingState, SettingsContent, SettingsGroup, SettingsPageHeader } from './primitives'
 
 // Sub-views surfaced as sidebar subnav under Tools & Keys (see settings/index.tsx).
 export const KEYS_VIEWS = ['tools', 'settings'] as const
@@ -66,7 +66,7 @@ export function KeysSettings({ view }: KeysSettingsProps) {
         title={view === 'tools' ? t.settings.nav.keysTools : t.settings.nav.keysSettings}
       />
       {visible.map(group => (
-        <div className="grid gap-2" key={group.category}>
+        <SettingsGroup key={group.category}>
           {group.entries.map(([key, info]: [string, EnvVarInfo]) => {
             const label = credentialRowLabel(key, info)
 
@@ -84,14 +84,10 @@ export function KeysSettings({ view }: KeysSettingsProps) {
               />
             )
           })}
-        </div>
+        </SettingsGroup>
       ))}
 
-      {visible.length === 0 && (
-        <div className="rounded-lg border border-dashed border-(--ui-stroke-tertiary) px-4 py-8 text-center text-[length:var(--conversation-caption-font-size)] text-muted-foreground">
-          {t.settings.keys.empty}
-        </div>
-      )}
+      {visible.length === 0 && <EmptyState title={t.settings.keys.empty} />}
 
       {clearConfirm}
     </SettingsContent>

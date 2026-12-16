@@ -357,13 +357,15 @@ export function CapabilitiesSettings({
       return (
         <div className="flex h-full min-h-0 flex-col bg-transparent">
           <OverlayTopBar left={topbarLeft} />
-          <div className="mx-auto w-full max-w-[820px] shrink-0 px-7 pb-3 pt-6">
-            <h1 className="text-[22px] font-semibold tracking-tight text-(--ui-text-primary)">{t.skills.tabMcp}</h1>
-            <p className="mt-1 text-[13px] text-(--ui-text-tertiary)">
-              {isZh
-                ? '管理全局 MCP 服务连接、工具白名单与 mcp.json 配置。'
-                : 'Manage global MCP servers, tool filters, and mcp.json.'}
-            </p>
+          <div className="mx-auto w-full max-w-[var(--dl-measure-page)] shrink-0 px-6 pb-3 pt-5">
+            <SettingsPageHeader
+              description={
+                isZh
+                  ? '管理全局 MCP 服务连接、工具白名单与 mcp.json 配置。'
+                  : 'Manage global MCP servers, tool filters, and mcp.json.'
+              }
+              title={t.skills.tabMcp}
+            />
           </div>
           <div className="min-h-0 flex-1 overflow-hidden border-t border-(--dl-card-line)/60">
             <McpTab gateway={gateway} />
@@ -374,7 +376,7 @@ export function CapabilitiesSettings({
 
     return (
       <div className="flex h-full min-h-0 flex-col overflow-hidden">
-        <div className="mx-auto w-full max-w-[var(--dl-measure-page)] shrink-0 px-6 pb-3 pt-1">
+        <div className="mx-auto w-full max-w-[var(--dl-measure-page)] shrink-0 px-6 pb-3 pt-5">
           <SettingsPageHeader
             description={isZh ? '管理全局 MCP 服务连接、工具白名单与 mcp.json 配置。' : 'Manage global MCP servers, tool filters, and mcp.json.'}
             title={t.skills.tabMcp}
@@ -412,26 +414,26 @@ export function CapabilitiesSettings({
               </div>
             }
           />
-          <div className="min-h-0 flex-1 overflow-y-auto">
-            <div className="mx-auto flex w-full max-w-[820px] flex-col gap-5 px-7 py-6">
-              <div>
-                <h1 className="text-[22px] font-semibold tracking-tight text-(--ui-text-primary)">{t.skills.tabHub}</h1>
-                <p className="mt-1 text-[13px] text-(--ui-text-tertiary)">
-                  {isZh
-                    ? '从已连接的技能源搜索、预览安全扫描结果并安装技能。'
-                    : 'Search, scan, and install skills from connected hubs.'}
-                </p>
-              </div>
+          <SettingsContent>
+            <SettingsPageHeader
+              description={
+                isZh
+                  ? '从已连接的技能源搜索、预览安全扫描结果并安装技能。'
+                  : 'Search, scan, and install skills from connected hubs.'
+              }
+              title={t.skills.tabHub}
+            />
+            <div className="pt-2">
               <SkillsHub query={query} />
             </div>
-          </div>
+          </SettingsContent>
         </div>
       )
     }
 
     return (
       <div className="flex h-full min-h-0 flex-col overflow-hidden">
-        <div className="mx-auto flex w-full max-w-[var(--dl-measure-page)] shrink-0 flex-col gap-3 px-6 pb-2 pt-1">
+        <div className="mx-auto flex w-full max-w-[var(--dl-measure-page)] shrink-0 flex-col gap-3 px-6 pb-2 pt-5">
           <SettingsPageHeader
             action={
               <div className="relative w-56">
@@ -475,7 +477,7 @@ export function CapabilitiesSettings({
 
   // ── 技能 / 工具集加载与错误态 ──
   if ((skillsFailed || toolsetsFailed) && (!skills || !toolsets)) {
-    return (
+    const errorBody = (
       <SettingsContent>
         <SettingsPageHeader title={mode === 'skills' ? t.skills.tabSkills : t.skills.tabToolsets} />
         <EmptyState
@@ -489,9 +491,31 @@ export function CapabilitiesSettings({
         </div>
       </SettingsContent>
     )
+
+    if (presentation === 'extensions') {
+      return (
+        <div className="flex h-full min-h-0 flex-col bg-transparent">
+          <OverlayTopBar left={topbarLeft} />
+          {errorBody}
+        </div>
+      )
+    }
+
+    return errorBody
   }
 
   if (!skills || !toolsets) {
+    if (presentation === 'extensions') {
+      return (
+        <div className="flex h-full min-h-0 flex-col bg-transparent">
+          <OverlayTopBar left={topbarLeft} />
+          <SettingsContent>
+            <LoadingState label={t.skills.loading} />
+          </SettingsContent>
+        </div>
+      )
+    }
+
     return (
       <SettingsContent>
         <LoadingState label={t.skills.loading} />
@@ -704,17 +728,13 @@ export function CapabilitiesSettings({
               </>
             }
           />
-          <div className="min-h-0 flex-1 overflow-y-auto">
-            <div className="mx-auto flex w-full max-w-[780px] flex-col gap-5 px-7 py-6">
-              <div>
-                <h1 className="text-[22px] font-semibold tracking-tight text-(--ui-text-primary)">
-                  {t.skills.tabSkills}
-                </h1>
-                <p className="mt-1 text-[13px] text-(--ui-text-tertiary)">{t.skills.changesApplyNewSessions}</p>
-              </div>
-              {skillsList}
-            </div>
-          </div>
+          <SettingsContent>
+            <SettingsPageHeader
+              description={t.skills.changesApplyNewSessions}
+              title={t.skills.tabSkills}
+            />
+            {skillsList}
+          </SettingsContent>
           {skillDialogs}
         </div>
       )
@@ -884,17 +904,13 @@ export function CapabilitiesSettings({
             </>
           }
         />
-        <div className="min-h-0 flex-1 overflow-y-auto">
-          <div className="mx-auto flex w-full max-w-[780px] flex-col gap-5 px-7 py-6">
-            <div>
-              <h1 className="text-[22px] font-semibold tracking-tight text-(--ui-text-primary)">
-                {t.skills.tabToolsets}
-              </h1>
-              <p className="mt-1 text-[13px] text-(--ui-text-tertiary)">{t.skills.changesApplyNewSessions}</p>
-            </div>
-            {toolsetsList}
-          </div>
-        </div>
+        <SettingsContent>
+          <SettingsPageHeader
+            description={t.skills.changesApplyNewSessions}
+            title={t.skills.tabToolsets}
+          />
+          {toolsetsList}
+        </SettingsContent>
       </div>
     )
   }

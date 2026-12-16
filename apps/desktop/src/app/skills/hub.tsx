@@ -4,6 +4,8 @@ import { useCallback, useMemo, useState } from 'react'
 
 import { useDebounced } from '@/app/hooks/use-debounced'
 import { DetailPane } from '@/app/master-detail'
+import { ConfigCard } from '@/app/settings/config-card'
+import { SettingsGroup } from '@/app/settings/primitives'
 import { LogTail } from '@/components/chat/log-tail'
 import { PageLoader } from '@/components/page-loader'
 import { Badge } from '@/components/ui/badge'
@@ -105,34 +107,31 @@ function HubSkillRow({
   }
 
   return (
-    <div className="row-hover flex items-start gap-3 rounded-md px-2 py-2.5">
-      <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className="truncate text-[0.78rem] font-medium text-foreground/85">{skill.name}</span>
-          <span className={cn('rounded px-1.5 py-0.5 text-[0.6rem]', trustTone(skill.trust_level))}>
-            {h.trust[skill.trust_level] ?? skill.trust_level}
-          </span>
-          {installed && <span className="text-[0.6rem] text-emerald-400">{h.installed}</span>}
+    <ConfigCard
+      busy={running}
+      configureLabel={h.install}
+      description={skill.description}
+      glyph={<Codicon name="wand" size="0.9rem" />}
+      hint={[h.trust[skill.trust_level] ?? skill.trust_level, installed ? h.installed : ''].filter(Boolean).join(' · ')}
+      mode={installed ? 'none' : running ? 'pending' : 'configure'}
+      monogram={skill.name.slice(0, 2).toUpperCase()}
+      name={skill.name}
+      onActivate={() => onPreview(skill)}
+      onConfigure={doInstall}
+      trailingAction={
+        <div className="flex items-center gap-1">
+          <Button onClick={() => onPreview(skill)} size="xs" variant="ghost">
+            {h.preview}
+          </Button>
+          {installed ? (
+            <Button className="hover:text-destructive" disabled={running} onClick={doUninstall} size="xs" variant="ghost">
+              {running && <Loader2 className="size-3 animate-spin" />}
+              {running ? h.uninstalling : h.uninstall}
+            </Button>
+          ) : null}
         </div>
-        <p className="mt-0.5 line-clamp-2 text-[0.68rem] text-muted-foreground/70">{skill.description}</p>
-      </div>
-      <div className="flex shrink-0 items-center gap-1">
-        <Button onClick={() => onPreview(skill)} size="xs" variant="text">
-          {h.preview}
-        </Button>
-        {installed ? (
-          <Button className="hover:text-destructive" disabled={running} onClick={doUninstall} size="xs" variant="text">
-            {running && <Loader2 className="size-3 animate-spin" />}
-            {running ? h.uninstalling : h.uninstall}
-          </Button>
-        ) : (
-          <Button disabled={running} onClick={doInstall} size="xs" variant="textStrong">
-            {running && <Loader2 className="size-3 animate-spin" />}
-            {running ? h.installing : h.install}
-          </Button>
-        )}
-      </div>
-    </div>
+      }
+    />
   )
 }
 
@@ -356,7 +355,7 @@ export function SkillsHub({ query }: SkillsHubProps) {
             </p>
           </div>
         ) : (
-          <div className="flex flex-col">
+          <SettingsGroup>
             {listed.map(skill => (
               <HubSkillRow
                 installedName={installed[skill.identifier]?.name ?? null}
@@ -366,7 +365,7 @@ export function SkillsHub({ query }: SkillsHubProps) {
                 skill={skill}
               />
             ))}
-          </div>
+          </SettingsGroup>
         )}
       </div>
 

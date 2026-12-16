@@ -74,8 +74,7 @@ export function OverlayMain({ children, className }: OverlayMainProps) {
   return (
     <main
       className={cn(
-        'dl-page flex min-h-0 w-full flex-1 flex-col overflow-hidden border-l border-(--dl-card-line) pb-4 pt-3 max-[47.5rem]:border-l-0 max-[47.5rem]:pt-2',
-        PAGE_INSET_X,
+        'dl-page flex min-h-0 w-full flex-1 flex-col overflow-hidden border-l border-(--dl-card-line) max-[47.5rem]:border-l-0',
         className
       )}
     >

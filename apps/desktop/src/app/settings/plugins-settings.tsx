@@ -70,7 +70,7 @@ import {
   type PluginNameLookup,
   type PluginSort
 } from './plugins-list-model'
-import { QoderMarketView, QoderPluginsListView } from './plugins-qoder-view'
+import { QoderManageView, QoderMarketView, QoderPluginsListView } from './plugins-qoder-view'
 import { EmptyState, LoadingState, SettingsContent, SettingsGroup, SettingsPageHeader } from './primitives'
 import type { SettingsView } from './types'
 
@@ -96,8 +96,8 @@ export {
 export type { PluginGroupId, PluginNameLookup, PluginSort, PluginStatus } from './plugins-list-model'
 
 export interface PluginsSettingsProps {
-  /** 章内两格：`installed` 是这一页的正文，`market` 只做「按 identifier 装插件」。 */
-  mode?: 'installed' | 'market'
+  /** 章内三格：`installed` 是这一页的正文，`market` 只做「按 identifier 装插件」，`manage` 是统一管理页。 */
+  mode?: 'installed' | 'market' | 'manage'
   /** 展示形态：默认 `settings`（兼容设置页与既有测试）；`qoder` 为独立插件中心风格。 */
   presentation?: 'settings' | 'qoder'
   /** 在 `qoder` 模式下由左侧导航指定的当前分组。 */
@@ -773,6 +773,33 @@ export function PluginsSettings({
       <SettingsContent>
         <LoadingState label={t.settings.plugins.loading} />
       </SettingsContent>
+    )
+  }
+
+  if (mode === 'manage') {
+    const pluginSections = settingsSectionsFor(registry)
+      .filter(section => Boolean(section.providedBy))
+      .map(section => ({ id: section.id, label: section.label, providedBy: section.providedBy }))
+
+    return (
+      <QoderManageView
+        bridgeEnabled={grant.enabled}
+        busy={busy === 'install'}
+        errorText={errorText}
+        identifier={identifier}
+        note={note}
+        onBridgeToggle={next => {
+          setError('')
+          void grant.setEnabled(next).catch(() => setError('save-failed'))
+        }}
+        onCopyPrompt={copyPrompt}
+        onIdentifierChange={setIdentifier}
+        onInstall={install}
+        onOpenSection={sectionId => onOpenView?.(`config:${sectionId}` as SettingsView)}
+        onRefresh={refresh}
+        pluginSections={pluginSections}
+        topbarLeft={topbarLeft}
+      />
     )
   }
 

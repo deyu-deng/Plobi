@@ -1,37 +1,31 @@
 import { type ReactNode, useMemo, useState } from 'react'
 
 import { OverlayTopBar } from '@/app/overlays/overlay-split-layout'
-
-import { usePluginGrantContext } from '@/app/shell/plugin-grant-context'
 import { Button } from '@/components/ui/button'
 import { Codicon } from '@/components/ui/codicon'
 import { Input } from '@/components/ui/input'
-import { Switch } from '@/components/ui/switch'
 import { useI18n } from '@/i18n'
 import {
   Check,
-  CheckCircle2,
+  ChevronRight,
   type IconComponent,
   Loader2,
   Plus,
   Puzzle,
   RefreshCw,
   Search,
-  ShieldLock,
   Sparkles
 } from '@/lib/icons'
 import type { OfficialPluginCatalogRow, PluginHubRow } from '@/plobi'
 
-import { pluginTintClass } from './plugin-detail-view'
+import { ConfigCard } from './config-card'
 import {
-  collectionBucketsOf,
   displayNameOf,
-  hasCollections,
   localizedLabel,
-  PLUGIN_GROUPS,
+  monogramOf,
   type PluginGroupId
 } from './plugins-list-model'
-import { EmptyState } from './primitives'
+import { EmptyState, ListRow, SettingsContent, SettingsGroup, SettingsPageHeader } from './primitives'
 
 const GROUP_DISPLAY_ORDER: readonly PluginGroupId[] = [
   'builtin',
@@ -69,7 +63,7 @@ export interface QoderPluginsListViewProps {
   topbarLeft?: ReactNode
 }
 
-function QoderPluginRow({
+function PluginConfigCard({
   row,
   glyph: GlyphIcon,
   busy,
@@ -93,128 +87,48 @@ function QoderPluginRow({
   const description = row.description || (row.source ? t.settings.plugins.sourceLabels[row.source] : '')
 
   return (
-    <div
-      className="group flex cursor-pointer items-center gap-3.5 px-4 py-3.5 transition-colors hover:bg-(--ui-control-hover-background)/50"
-      data-testid={`plugin-row-${name}`}
-      onClick={onSelect}
-      onKeyDown={event => {
-        if (event.key === 'Enter' || event.key === ' ') {
-          event.preventDefault()
-          onSelect()
-        }
-      }}
-      role="button"
-      tabIndex={0}
-    >
-      <div
-        className={`flex size-9 shrink-0 items-center justify-center rounded-lg border ${pluginTintClass(name)}`}
-      >
-        {row.icon ? (
-          <Codicon name={row.icon} size="1rem" />
+    <ConfigCard
+      busy={busy}
+      checked={on}
+      description={description}
+      glyph={
+        row.icon ? (
+          <Codicon name={row.icon} size="0.95rem" />
         ) : GlyphIcon ? (
-          <GlyphIcon aria-hidden size={17} stroke={1.75} />
+          <GlyphIcon aria-hidden size={16} stroke={1.75} />
         ) : (
-          <Puzzle aria-hidden size={17} stroke={1.75} />
-        )}
-      </div>
-
-      <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-2">
-          <span className="truncate text-[14px] font-medium text-(--ui-text-primary)">{displayName}</span>
-          {row.auth_required ? (
-            <span className="shrink-0 rounded-full bg-amber-500/12 px-1.5 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-300">
-              {t.settings.plugins.authNeeded}
-            </span>
-          ) : null}
-        </div>
-        {description ? (
-          <p className="mt-0.5 truncate text-[12.5px] text-(--ui-text-tertiary)">{description}</p>
-        ) : null}
-      </div>
-
-      <div
-        className="flex shrink-0 items-center gap-2"
-        onClick={event => event.stopPropagation()}
-        onKeyDown={event => event.stopPropagation()}
-      >
-        {onUpdate ? (
-          <button
+          <Puzzle aria-hidden size={16} stroke={1.75} />
+        )
+      }
+      hint={row.auth_required ? t.settings.plugins.authNeeded : undefined}
+      mode="toggle"
+      monogram={monogramOf(displayName)}
+      name={displayName}
+      onActivate={onSelect}
+      onToggle={onToggle}
+      testId={`plugin-row-${name}`}
+      toggleLabel={`${displayName} · ${t.settings.plugins.toggleHint}`}
+      trailingAction={
+        onUpdate ? (
+          <Button
             aria-label={t.shell.statusbar.update}
-            className="inline-flex size-7 items-center justify-center rounded-md text-(--ui-text-tertiary) opacity-0 transition-all hover:bg-(--ui-control-hover-background) hover:text-(--ui-text-primary) group-hover:opacity-100 focus:opacity-100 disabled:opacity-40"
+            className="size-7 text-(--ui-text-tertiary) hover:text-foreground"
             disabled={updating}
             onClick={onUpdate}
+            size="icon"
             title={t.shell.statusbar.update}
             type="button"
+            variant="ghost"
           >
             {updating ? (
               <Loader2 aria-hidden className="animate-spin" size={14} stroke={1.75} />
             ) : (
               <RefreshCw aria-hidden size={14} stroke={1.75} />
             )}
-          </button>
-        ) : null}
-        <Switch
-          aria-label={`${displayName} · ${t.settings.plugins.toggleHint}`}
-          checked={on}
-          disabled={busy}
-          onCheckedChange={onToggle}
-        />
-      </div>
-    </div>
-  )
-}
-
-function QoderGroupedBucket({
-  title,
-  count,
-  rows,
-  glyphs,
-  busy,
-  updatingPlugin,
-  onSelectPlugin,
-  onTogglePlugin,
-  onUpdatePlugin
-}: {
-  title: string
-  count: number
-  rows: readonly PluginHubRow[]
-  glyphs: Map<string, IconComponent>
-  busy: string
-  updatingPlugin: string
-  onSelectPlugin: (pluginId: string) => void
-  onTogglePlugin: (row: PluginHubRow, next: boolean) => void
-  onUpdatePlugin: (row: PluginHubRow) => void
-}) {
-  if (rows.length === 0) {
-    return null
-  }
-
-  return (
-    <section className="flex flex-col gap-2.5">
-      <div className="flex items-baseline gap-2 px-0.5">
-        <h2 className="text-[13.5px] font-semibold tracking-tight text-(--ui-text-primary)">{title}</h2>
-        <span className="text-[12.5px] font-medium text-(--ui-text-tertiary)">{count}</span>
-      </div>
-      <div className="divide-y divide-(--ui-stroke-subtle) overflow-hidden rounded-xl border border-(--dl-card-line) bg-(--dl-card-bg)">
-        {rows.map(row => {
-          const id = row.key ?? row.name
-          const canUpdate = Boolean(row.updatable || row.source === 'git' || row.name === 'magpie')
-
-          return (
-            <QoderPluginRow
-              busy={busy === id}
-              glyph={glyphs.get(id)}
-              key={id}
-              onSelect={() => onSelectPlugin(id)}
-              onToggle={next => onTogglePlugin(row, next)}
-              onUpdate={canUpdate ? () => onUpdatePlugin(row) : undefined}
-              row={row}
-              updating={updatingPlugin === id}
-            />
-          )
-        })}
-      </div>
-    </section>
+          </Button>
+        ) : undefined
+      }
+    />
   )
 }
 
@@ -222,7 +136,6 @@ export function QoderPluginsListView({
   activeGroup,
   grouped,
   totalCount,
-  shownCount,
   glyphs,
   busy,
   updatingPlugin,
@@ -241,12 +154,10 @@ export function QoderPluginsListView({
   note,
   errorText,
   onClearError,
-  onSetSaveFailed,
   topbarLeft
 }: QoderPluginsListViewProps) {
   const { locale, t } = useI18n()
   const isZh = locale.startsWith('zh')
-  const grant = usePluginGrantContext()
 
   const groupMeta: Record<PluginGroupId, { title: string; description: string }> = {
     builtin: {
@@ -287,7 +198,6 @@ export function QoderPluginsListView({
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-transparent">
-      {/* 统一窄顶栏：左侧分组 Switch + 右侧刷新 / 搜索框 / 添加插件 */}
       <OverlayTopBar
         left={topbarLeft}
         right={
@@ -302,7 +212,7 @@ export function QoderPluginsListView({
               <RefreshCw aria-hidden size={14} stroke={1.75} />
             </button>
 
-            <div className="relative w-48 sm:w-56">
+            <div className="relative w-44 sm:w-52">
               <Search
                 aria-hidden
                 className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-(--ui-text-tertiary)"
@@ -333,18 +243,12 @@ export function QoderPluginsListView({
         }
       />
 
-      {/* 内容区 */}
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto flex w-full max-w-[780px] flex-col gap-6 px-7 py-6">
-          {/* 标题区 */}
-          <div>
-            <h1 className="text-[22px] font-semibold tracking-tight text-(--ui-text-primary)">{pageTitle}</h1>
-            <p className="mt-1 text-[13px] text-(--ui-text-tertiary)">{pageDescription}</p>
-          </div>
+      <SettingsContent>
+        <SettingsPageHeader description={pageDescription} title={pageTitle} />
 
-          {/* 展开的添加插件面板 */}
-          {addOpen ? (
-            <div className="flex flex-col gap-3 rounded-xl border border-(--ui-stroke-subtle) bg-(--ui-bg-secondary)/40 p-4">
+        {addOpen ? (
+          <SettingsGroup>
+            <div className="flex flex-col gap-3 py-3">
               <div className="flex items-center gap-2">
                 <Input
                   className="h-8 flex-1 text-[13px]"
@@ -371,10 +275,12 @@ export function QoderPluginsListView({
               </div>
               {note ? <p className="text-[12.5px] text-emerald-600 dark:text-emerald-400">{note}</p> : null}
             </div>
-          ) : null}
+          </SettingsGroup>
+        ) : null}
 
-          {errorText ? (
-            <div className="flex items-center justify-between gap-3 rounded-xl border border-destructive/30 bg-destructive/8 px-4 py-2.5 text-[13px] text-destructive">
+        {errorText ? (
+          <SettingsGroup tone="danger">
+            <div className="flex items-center justify-between gap-3 py-2.5 text-[13px] text-destructive">
               <span>{errorText}</span>
               <button
                 aria-label={t.settings.plugins.dismissNotice}
@@ -385,108 +291,70 @@ export function QoderPluginsListView({
                 <Codicon name="close" size="0.85rem" />
               </button>
             </div>
-          ) : null}
+          </SettingsGroup>
+        ) : null}
 
-          {/* 空态 */}
-          {totalCount === 0 ? (
-            <EmptyState description={t.settings.plugins.empty} title={t.settings.plugins.emptyTitle} />
-          ) : visibleCount === 0 ? (
-            <div className="py-6">
-              <EmptyState description={t.settings.plugins.searchEmpty} title={t.settings.plugins.searchEmptyTitle} />
-              {query ? (
-                <div className="mt-3 flex justify-center">
-                  <Button onClick={() => onQueryChange('')} size="sm" type="button" variant="outline">
-                    {t.settings.plugins.searchClear}
-                  </Button>
-                </div>
-              ) : null}
-            </div>
-          ) : (
-            <div className="flex flex-col gap-6">
-              {visibleGroups.map(groupId => {
-                const groupRows = grouped[groupId]
+        {totalCount === 0 ? (
+          <EmptyState description={t.settings.plugins.empty} title={t.settings.plugins.emptyTitle} />
+        ) : visibleCount === 0 ? (
+          <div className="py-6">
+            <EmptyState description={t.settings.plugins.searchEmpty} title={t.settings.plugins.searchEmptyTitle} />
+            {query ? (
+              <div className="mt-3 flex justify-center">
+                <Button onClick={() => onQueryChange('')} size="sm" type="button" variant="outline">
+                  {t.settings.plugins.searchClear}
+                </Button>
+              </div>
+            ) : null}
+          </div>
+        ) : activeGroup === 'all' ? (
+          visibleGroups.map(groupId => {
+            const groupRows = grouped[groupId]
 
-                if (groupRows.length === 0) {
-                  return null
-                }
-
-                // 在单个分组视图中，若该分组内存在插件集（collection），按插件集拆分成干净的白底块
-                if (activeGroup !== 'all' && hasCollections(groupRows)) {
-                  const buckets = collectionBucketsOf(groupRows)
+            return (
+              <SettingsGroup key={groupId} title={`${groupMeta[groupId].title} · ${groupRows.length}`}>
+                {groupRows.map(row => {
+                  const id = row.key ?? row.name
+                  const canUpdate = Boolean(row.updatable || row.source === 'git' || row.name === 'magpie')
 
                   return (
-                    <div className="flex flex-col gap-5" key={groupId}>
-                      {buckets.map(bucket => (
-                        <QoderGroupedBucket
-                          busy={busy}
-                          count={bucket.rows.length}
-                          glyphs={glyphs}
-                          key={bucket.id ?? `${groupId}:other`}
-                          onSelectPlugin={onSelectPlugin}
-                          onTogglePlugin={onTogglePlugin}
-                          onUpdatePlugin={onUpdatePlugin}
-                          rows={bucket.rows}
-                          title={
-                            bucket.id
-                              ? localizedLabel(bucket.name, t.pluginNames, bucket.id)
-                              : isZh
-                                ? '其他'
-                                : 'Other'
-                          }
-                          updatingPlugin={updatingPlugin}
-                        />
-                      ))}
-                    </div>
+                    <PluginConfigCard
+                      busy={busy === id}
+                      glyph={glyphs.get(id)}
+                      key={id}
+                      onSelect={() => onSelectPlugin(id)}
+                      onToggle={next => onTogglePlugin(row, next)}
+                      onUpdate={canUpdate ? () => onUpdatePlugin(row) : undefined}
+                      row={row}
+                      updating={updatingPlugin === id}
+                    />
                   )
-                }
+                })}
+              </SettingsGroup>
+            )
+          })
+        ) : (
+          <SettingsGroup>
+            {grouped[activeGroup].map(row => {
+              const id = row.key ?? row.name
+              const canUpdate = Boolean(row.updatable || row.source === 'git' || row.name === 'magpie')
 
-                return (
-                  <QoderGroupedBucket
-                    busy={busy}
-                    count={groupRows.length}
-                    glyphs={glyphs}
-                    key={groupId}
-                    onSelectPlugin={onSelectPlugin}
-                    onTogglePlugin={onTogglePlugin}
-                    onUpdatePlugin={onUpdatePlugin}
-                    rows={groupRows}
-                    title={groupMeta[groupId].title}
-                    updatingPlugin={updatingPlugin}
-                  />
-                )
-              })}
-            </div>
-          )}
-
-          {/* 宿主桥接全局总闸：轻量收在底部（仅全部/系统组件页可见，不抢主视觉） */}
-          {(activeGroup === 'all' || activeGroup === 'system') && totalCount > 0 ? (
-            <section className="pt-2">
-              <div className="flex items-center justify-between gap-4 rounded-xl border border-(--ui-stroke-subtle) bg-(--ui-bg-secondary)/40 px-4 py-3">
-                <div className="flex min-w-0 items-center gap-3">
-                  <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-(--ui-bg-primary) text-(--ui-text-secondary) border border-(--ui-stroke-subtle)">
-                    <ShieldLock aria-hidden size={15} stroke={1.75} />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-[13px] font-medium text-(--ui-text-primary)">{t.settings.plugins.bridgeHint}</p>
-                    <p className="truncate text-[12px] text-(--ui-text-tertiary)">
-                      {grant.enabled ? t.settings.plugins.bridgeNote : t.settings.plugins.bridgeOffNote}
-                    </p>
-                  </div>
-                </div>
-                <Switch
-                  aria-label={t.settings.plugins.bridgeHint}
-                  checked={grant.enabled}
-                  data-testid="plugin-bridge-switch"
-                  onCheckedChange={next => {
-                    onClearError()
-                    grant.setEnabled(next).catch(() => onSetSaveFailed())
-                  }}
+              return (
+                <PluginConfigCard
+                  busy={busy === id}
+                  glyph={glyphs.get(id)}
+                  key={id}
+                  onSelect={() => onSelectPlugin(id)}
+                  onToggle={next => onTogglePlugin(row, next)}
+                  onUpdate={canUpdate ? () => onUpdatePlugin(row) : undefined}
+                  row={row}
+                  updating={updatingPlugin === id}
                 />
-              </div>
-            </section>
-          ) : null}
-        </div>
-      </div>
+              )
+            })}
+          </SettingsGroup>
+        )}
+      </SettingsContent>
     </div>
   )
 }
@@ -577,7 +445,6 @@ export function QoderMarketView({
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-transparent">
-      {/* 统一窄顶栏：左侧发现分类 Switch + 右侧搜索与手动安装 */}
       <OverlayTopBar
         left={topbarLeft}
         right={
@@ -592,7 +459,7 @@ export function QoderMarketView({
               <RefreshCw aria-hidden size={14} stroke={1.75} />
             </button>
 
-            <div className="relative w-48 sm:w-56">
+            <div className="relative w-44 sm:w-52">
               <Search
                 aria-hidden
                 className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-(--ui-text-tertiary)"
@@ -623,27 +490,19 @@ export function QoderMarketView({
         }
       />
 
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto flex w-full max-w-[820px] flex-col gap-6 px-7 py-7">
-          {/* Hero 标题（对标 Qoder 发现页） */}
-          <div>
-            <div className="flex items-center gap-2 text-[22px] font-semibold tracking-tight text-(--ui-text-primary)">
-              <span>{isZh ? '发现' : 'Discover'}</span>
-              <span className="inline-flex size-7 items-center justify-center rounded-lg bg-emerald-500/12 text-emerald-600 dark:text-emerald-400">
-                <Puzzle aria-hidden size={16} stroke={1.9} />
-              </span>
-              <span>{isZh ? 'Plobi 插件' : 'Plobi Plugins'}</span>
-            </div>
-            <p className="mt-1.5 text-[14px] text-(--ui-text-secondary)">
-              {isZh
-                ? '官方内置生态、客席软件接入与第三方扩展，按需启停、即装即用'
-                : 'Official integrations, guest software adapters, and community extensions.'}
-            </p>
-          </div>
+      <SettingsContent>
+        <SettingsPageHeader
+          description={
+            isZh
+              ? '官方内置生态、客席软件接入与第三方扩展，按需启停、即装即用。'
+              : 'Official integrations, guest software adapters, and community extensions.'
+          }
+          title={isZh ? '发现插件' : 'Discover Plugins'}
+        />
 
-          {/* 展开的第三方 Git / 本地安装条 */}
-          {addOpen ? (
-            <div className="flex flex-col gap-3 rounded-xl border border-(--ui-stroke-subtle) bg-(--ui-bg-secondary)/40 p-4">
+        {addOpen ? (
+          <SettingsGroup>
+            <div className="flex flex-col gap-3 py-3">
               <div className="flex items-center gap-2">
                 <Input
                   className="h-8 flex-1 text-[13px]"
@@ -671,112 +530,239 @@ export function QoderMarketView({
               {note ? <p className="text-[12.5px] text-emerald-600 dark:text-emerald-400">{note}</p> : null}
               {errorText ? <p className="text-[12.5px] text-destructive">{errorText}</p> : null}
             </div>
-          ) : null}
+          </SettingsGroup>
+        ) : null}
 
-          {/* 分类胶囊筛选条 */}
-          <div className="flex flex-wrap items-center gap-2">
-            {[
-              { id: 'all', label: isZh ? `全部 (${catalog.length})` : `All (${catalog.length})` },
-              ...(uninstalledCount > 0
-                ? [
-                    {
-                      id: 'uninstalled',
-                      label: isZh ? `未安装 (${uninstalledCount})` : `Available (${uninstalledCount})`
-                    }
-                  ]
-                : []),
-              ...categories
-            ].map(pill => {
-              const active = selectedCategory === pill.id
+        <div className="flex flex-wrap items-center gap-2 pb-1 pt-2">
+          {[
+            { id: 'all', label: isZh ? `全部 (${catalog.length})` : `All (${catalog.length})` },
+            ...(uninstalledCount > 0
+              ? [
+                  {
+                    id: 'uninstalled',
+                    label: isZh ? `未安装 (${uninstalledCount})` : `Available (${uninstalledCount})`
+                  }
+                ]
+              : []),
+            ...categories
+          ].map(pill => {
+            const active = selectedCategory === pill.id
+
+            return (
+              <button
+                className={`rounded-lg border px-2.5 py-1 text-[12px] font-medium transition-colors ${
+                  active
+                    ? 'border-(--ui-stroke-primary) bg-(--ui-bg-secondary) text-foreground'
+                    : 'border-(--dl-card-line) bg-(--dl-card-bg) text-(--ui-text-secondary) hover:bg-(--chrome-action-hover)'
+                }`}
+                key={pill.id}
+                onClick={() => setSelectedCategory(pill.id)}
+                type="button"
+              >
+                {pill.label}
+              </button>
+            )
+          })}
+        </div>
+
+        {filtered.length === 0 ? (
+          <EmptyState description={t.settings.plugins.searchEmpty} title={t.settings.plugins.searchEmptyTitle} />
+        ) : (
+          <SettingsGroup>
+            {filtered.map(entry => {
+              const label = localizedLabel(entry.display_name, t.pluginNames, entry.name)
+              const isInstalling = installingId === entry.key
 
               return (
-                <button
-                  className={`rounded-lg border px-3 py-1.5 text-[12.5px] font-medium transition-colors ${
-                    active
-                      ? 'border-(--ui-stroke-primary) bg-(--ui-bg-secondary) text-(--ui-text-primary)'
-                      : 'border-(--ui-stroke-subtle) bg-(--ui-bg-primary) text-(--ui-text-secondary) hover:bg-(--ui-control-hover-background)'
-                  }`}
-                  key={pill.id}
-                  onClick={() => setSelectedCategory(pill.id)}
-                  type="button"
-                >
-                  {pill.label}
-                </button>
+                <ConfigCard
+                  busy={isInstalling}
+                  configureLabel={t.settings.plugins.install}
+                  description={entry.description || (entry.developer ? `@${entry.developer}` : '')}
+                  glyph={
+                    entry.icon ? (
+                      <Codicon name={entry.icon} size="0.95rem" />
+                    ) : (
+                      <Puzzle aria-hidden size={16} stroke={1.75} />
+                    )
+                  }
+                  hint={entry.developer ? `@${entry.developer}` : undefined}
+                  key={entry.key}
+                  mode={entry.installed ? 'none' : isInstalling ? 'pending' : 'configure'}
+                  monogram={monogramOf(label)}
+                  name={label}
+                  onConfigure={() => onInstallOfficial(entry)}
+                  trailingAction={
+                    entry.installed ? (
+                      <span
+                        className="inline-flex size-7 items-center justify-center text-emerald-600 dark:text-emerald-400"
+                        title={t.settings.plugins.installedSection}
+                      >
+                        <Check aria-hidden size={15} stroke={2} />
+                      </span>
+                    ) : undefined
+                  }
+                />
               )
             })}
-          </div>
+          </SettingsGroup>
+        )}
+      </SettingsContent>
+    </div>
+  )
+}
 
-          {/* 2 列清爽网格（对标 Qoder 发现页） */}
-          {filtered.length === 0 ? (
-            <EmptyState description={t.settings.plugins.searchEmpty} title={t.settings.plugins.searchEmptyTitle} />
-          ) : (
-            <div className="grid grid-cols-1 gap-x-6 gap-y-4 md:grid-cols-2">
-              {filtered.map(entry => {
-                const label = localizedLabel(entry.display_name, t.pluginNames, entry.name)
-                const isInstalling = installingId === entry.key
+export interface QoderManageViewProps {
+  busy: boolean
+  bridgeEnabled: boolean
+  errorText: string
+  identifier: string
+  note: string
+  onBridgeToggle: (next: boolean) => void
+  onCopyPrompt: () => void
+  onIdentifierChange: (next: string) => void
+  onInstall: () => void
+  onOpenSection: (sectionId: string) => void
+  onRefresh: () => void
+  pluginSections: Array<{ id: string; label: string; providedBy?: string }>
+  topbarLeft?: ReactNode
+}
 
-                return (
-                  <div
-                    className="flex items-center gap-3.5 rounded-xl border border-transparent px-2.5 py-2.5 transition-colors hover:border-(--ui-stroke-subtle) hover:bg-(--ui-bg-secondary)/35"
-                    key={entry.key}
-                  >
-                    <div
-                      className={`flex size-10 shrink-0 items-center justify-center rounded-xl border ${pluginTintClass(entry.key)}`}
-                    >
-                      {entry.icon ? (
-                        <Codicon name={entry.icon} size="1.05rem" />
-                      ) : (
-                        <Puzzle aria-hidden size={18} stroke={1.75} />
-                      )}
-                    </div>
+export function QoderManageView({
+  bridgeEnabled,
+  busy,
+  errorText,
+  identifier,
+  note,
+  onBridgeToggle,
+  onCopyPrompt,
+  onIdentifierChange,
+  onInstall,
+  onOpenSection,
+  onRefresh,
+  pluginSections,
+  topbarLeft
+}: QoderManageViewProps) {
+  const { locale, t } = useI18n()
+  const isZh = locale.startsWith('zh')
 
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-1.5">
-                        <span className="truncate text-[14px] font-medium text-(--ui-text-primary)">{label}</span>
-                        <CheckCircle2
-                          aria-hidden
-                          className="shrink-0 text-emerald-600 dark:text-emerald-400"
-                          size={14}
-                          stroke={2}
-                        />
-                      </div>
-                      <p className="mt-0.5 truncate text-[12.5px] text-(--ui-text-tertiary)">
-                        {entry.description || (entry.developer ? `@${entry.developer}` : '')}
-                      </p>
-                    </div>
+  return (
+    <div className="flex h-full min-h-0 flex-col bg-transparent">
+      <OverlayTopBar
+        left={topbarLeft}
+        right={
+          <button
+            aria-label={t.settings.plugins.refresh}
+            className="inline-flex size-7 items-center justify-center rounded-lg text-(--ui-text-secondary) transition-colors hover:bg-(--ui-control-hover-background) hover:text-(--ui-text-primary)"
+            onClick={onRefresh}
+            title={t.settings.plugins.refresh}
+            type="button"
+          >
+            <RefreshCw aria-hidden size={14} stroke={1.75} />
+          </button>
+        }
+      />
 
-                    <div className="shrink-0">
-                      {entry.installed ? (
-                        <span
-                          className="inline-flex size-8 items-center justify-center text-emerald-600 dark:text-emerald-400"
-                          title={t.settings.plugins.installedSection}
-                        >
-                          <Check aria-hidden size={16} stroke={2} />
-                        </span>
-                      ) : (
-                        <button
-                          aria-label={`${t.settings.plugins.install} ${label}`}
-                          className="inline-flex size-8 items-center justify-center rounded-lg border border-(--ui-stroke-subtle) bg-(--ui-bg-primary) text-(--ui-text-primary) transition-colors hover:bg-(--ui-control-hover-background) disabled:opacity-40"
-                          disabled={isInstalling}
-                          onClick={() => onInstallOfficial(entry)}
-                          title={t.settings.plugins.install}
-                          type="button"
-                        >
-                          {isInstalling ? (
-                            <Loader2 aria-hidden className="animate-spin" size={14} stroke={1.75} />
-                          ) : (
-                            <Plus aria-hidden size={15} stroke={2} />
-                          )}
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                )
-              })}
-            </div>
-          )}
-        </div>
-      </div>
+      <SettingsContent>
+        <SettingsPageHeader
+          description={
+            isZh
+              ? '管理宿主桥接总闸、手动安装或重扫插件，以及跳转插件专属配置。'
+              : 'Manage the global host bridge switch, install or rescan plugins, and open plugin settings.'
+          }
+          title={isZh ? '扩展管理' : 'Manage Extensions'}
+        />
+
+        <SettingsGroup description={t.settings.plugins.bridgeNote} title={t.settings.plugins.bridgeTitle}>
+          <ConfigCard
+            checked={bridgeEnabled}
+            configureLabel={t.settings.plugins.bridgeHint}
+            description={bridgeEnabled ? t.settings.plugins.bridgeNote : t.settings.plugins.bridgeOffNote}
+            glyph={<Codicon name="shield" size="0.95rem" />}
+            mode="toggle"
+            monogram="HC"
+            name={t.settings.plugins.bridgeHint}
+            onToggle={onBridgeToggle}
+            testId="plugin-bridge-switch"
+            toggleLabel={t.settings.plugins.bridgeHint}
+          />
+        </SettingsGroup>
+
+        <SettingsGroup title={isZh ? '安装与更新' : 'Install & Refresh'}>
+          <ListRow
+            action={
+              <div className="flex items-center gap-2">
+                <Input
+                  className="h-8 w-52 text-[13px] sm:w-64"
+                  onChange={event => onIdentifierChange(event.target.value)}
+                  placeholder={t.settings.plugins.installPlaceholder}
+                  value={identifier}
+                />
+                <Button
+                  disabled={busy || identifier.trim() === ''}
+                  onClick={onInstall}
+                  size="sm"
+                  type="button"
+                  variant="secondary"
+                >
+                  {t.settings.plugins.install}
+                </Button>
+              </div>
+            }
+            description={t.settings.plugins.addFromThirdPartyNote}
+            title={t.settings.plugins.addFromThirdParty}
+          />
+          <ListRow
+            action={
+              <Button onClick={onCopyPrompt} size="sm" type="button" variant="outline">
+                <Sparkles aria-hidden size={13.5} stroke={1.75} />
+                {t.settings.plugins.addFromAgent}
+              </Button>
+            }
+            description={t.settings.plugins.addFromAgentNote}
+            title={t.settings.plugins.addFromAgent}
+          />
+          <ListRow
+            action={
+              <Button onClick={onRefresh} size="sm" type="button" variant="outline">
+                <RefreshCw aria-hidden size={13.5} stroke={1.75} />
+                {t.settings.plugins.refresh}
+              </Button>
+            }
+            description={
+              isZh
+                ? '重新扫描本地与市场插件目录，同步最新能力与设置段。'
+                : 'Rescan local and catalog plugin directories to sync slots.'
+            }
+            title={isZh ? '重新扫描扩展目录' : 'Rescan extensions'}
+          />
+          {note ? (
+            <div className="py-2 text-[12.5px] text-emerald-600 dark:text-emerald-400">{note}</div>
+          ) : null}
+          {errorText ? <div className="py-2 text-[12.5px] text-destructive">{errorText}</div> : null}
+        </SettingsGroup>
+
+        {pluginSections.length > 0 ? (
+          <SettingsGroup title={isZh ? '插件专属配置' : 'Plugin Settings'}>
+            {pluginSections.map(section => {
+              const label =
+                (t.settings.sections as unknown as Record<string, string | undefined>)[section.id] ?? section.label
+
+              return (
+                <ConfigCard
+                  description={section.providedBy ? `@${section.providedBy}` : undefined}
+                  glyph={<Puzzle aria-hidden size={16} stroke={1.75} />}
+                  key={section.id}
+                  mode="none"
+                  monogram={monogramOf(label)}
+                  name={label}
+                  onActivate={() => onOpenSection(section.id)}
+                  trailingAction={<ChevronRight aria-hidden className="text-(--ui-text-tertiary)" size={15} />}
+                />
+              )
+            })}
+          </SettingsGroup>
+        ) : null}
+      </SettingsContent>
     </div>
   )
 }

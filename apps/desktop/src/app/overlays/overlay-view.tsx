@@ -76,7 +76,7 @@ export function OverlayView({
           rootClassName
         )}
       >
-        <div className="pointer-events-none absolute inset-x-0 top-0 z-10 h-10 [-webkit-app-region:drag]">
+        <div className="pointer-events-none absolute inset-x-0 top-0 z-30 h-10 [-webkit-app-region:drag]">
           {headerContent && (
             <div className="pointer-events-auto absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 [-webkit-app-region:no-drag]">
               {headerContent}
