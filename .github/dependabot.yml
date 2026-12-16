@@ -7,7 +7,7 @@
 # 噪音控制：上限是「每个生态各自计算」的，默认 5 个，当时 6 个生态就意味着最多 30 个
 # PR 同时挂着（实测一次涌出 19 个）。所以每条都显式压到 3，并把 minor/patch
 # 合并成单个 PR；跨大版本的升级保持一条一个 PR，留给人判断。
-# 现在共 5 条（github-actions / pip / npm×3）。Python 不接机器人，原因见下方长注释。
+# 现在共 4 条（github-actions / npm×3）。Python 不接机器人，原因见下方长注释。
 #
 # 已知盲点：SHA 钉死的 action 不会触发 Dependabot 安全告警（只有语义化版本写法才会）。
 # 版本更新覆盖，安全告警不覆盖。补这一块的目前是 .github/workflows/action-pin-audit.yml。
@@ -43,17 +43,10 @@ updates:
   #   所以这不是"没用"，是"每轮必然报红"——留着就是又一处"看着有、实际不可信"的闸门。
   # Python 依赖按 AGENTS.md《Dependency Pinning Policy》第 4 条走手动 `uv lock`。
 
-  # bezel 是裸 requirements.txt，没有锁文件（这个 Dependabot 解析得动）
-  - package-ecosystem: "pip"
-    directory: "/bezel"
-    schedule:
-      interval: "weekly"
-    open-pull-requests-limit: 3
-    commit-message:
-      prefix: "deps(bezel)"
-    groups:
-      bezel_minor_patch:
-        update-types: ["minor", "patch"]
+  # 原先还有一条 pip/directory:/bezel —— 当时 bezel 是裸 requirements.txt。
+  # 阶段 2 把 bezel 整族迁进 providers/hub 之后，仓里不再有任何独立 requirements.txt
+  # （依赖全部收进 pyproject.toml），那条只剩每周一次 dependency_file_not_found。
+  # 已撤，别再按"bezel 有裸 requirements.txt"的印象加回来。
 
   # 三处 npm 锁文件各自一条：Dependabot 要求 directory 指向含 lockfile 的目录
   - package-ecosystem: "npm"
