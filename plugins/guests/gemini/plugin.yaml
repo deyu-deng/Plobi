@@ -50,7 +50,9 @@ guest:
   resume_argv:
   - --resume
   - '{session_id}'
-  resume_note: 优先走 ACP 腿 session/load 续接；未宣告 loadSession 时自动回退 CLI --resume {session_id}
+  # 12-16：真跑通了 --resume ⇒ 表里的「没实测过」那句留空（有旗标时它必须是空的，
+  # 见 tests/plobi/test_vendor_registry.py）；续接优先 ACP session/load，没宣告 loadSession 才回退 CLI。
+  resume_note: ''
   session:
     vendor: gemini
     shape: jsonl-dir

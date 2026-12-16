@@ -104,7 +104,8 @@ def test_the_roster_is_the_offloadable_rows_and_nothing_else():
     assert list(vr.EXTERNAL_AGENTS) == offloadable
     # 12 家走命令行 ＋ 6 家走 ACP ＋ **23 家新接的纯 ACP 客席**（11-16 第十刀第二步：
     # 官方注册表里有 ACP 入口 ⇒ 能派活；装没装只管屏上那个「＋」）。
-    assert len(vr.EXTERNAL_AGENTS) == 41
+    # 12-16 再加两家的**纯 GUI 腿**（marvis／gemini-web，cua-driver 后台驱动窗口）⇒ 43。
+    assert len(vr.EXTERNAL_AGENTS) == 43
 
 
 def test_a_vendor_with_no_login_hints_is_not_in_the_login_table():
@@ -182,14 +183,15 @@ def test_the_session_specs_cover_every_vendor_that_has_sessions():
     """
     assert list(vr.SESSION_SPECS) == [
         "qoder", "codebuddy", "marvis", "cursor", "agy", "opencode",
-        "kiro", "copilot", "qoder-cn", "gemini", "kilo", "cline",
+        "kiro", "copilot", "qoder-cn", "gemini", "gemini-web", "kilo", "cline",
     ]
     for vendor, spec in vr.SESSION_SPECS.items():
         assert spec.vendor == vendor
-        assert spec.shape in ("jsonl-dir", "sqlite-rows", "sqlite-kv-json", "json-session-dir")
+        assert spec.shape in ("jsonl-dir", "sqlite-rows", "sqlite-kv-json",
+                              "json-session-dir", "gui-ax")
         assert spec.transcript_shape in (
             "jsonl-dialogue", "jsonl-steps", "sqlite-dialogue", "sqlite-kv-json",
-            "sqlite-turn-pairs", "sqlite-parts", "json-messages")
+            "sqlite-turn-pairs", "sqlite-parts", "json-messages", "gui-ax")
 
 
 def test_the_three_new_guests_are_registered_as_data_not_as_code_branches():
@@ -259,8 +261,12 @@ def test_a_guest_that_cannot_be_sent_to_stays_out_of_the_channel_tables():
 
 
 def test_a_session_vendor_that_is_not_offloadable_stays_out_of_the_channel_tables():
-    """Marvis／Cursor 有会话可读，但**不是**外包目标 ⇒ 不进通道表、不进契约表。"""
-    for vendor in ("marvis", "cursor"):
+    """Cursor 有会话可读，但**不是**外包目标 ⇒ 不进通道表、不进契约表。
+
+    12-16：Marvis 接上纯 GUI 派活腿（``legs: [gui]`` ＋ cua-driver）之后已进通道表，
+    不再属于这一档 —— 这里只留还读得了会话、派不了活的那家。
+    """
+    for vendor in ("cursor",):
         assert vendor not in vr.EXTERNAL_AGENTS
         assert vendor not in vr.OFFLOAD_CONTRACT
         assert vendor in vr.SESSION_SPECS
@@ -335,9 +341,13 @@ def test_the_vendors_without_an_acp_entry_stay_out_of_the_channel_tables():
     这几家属三种：官方注册表里**没有这一家**（国产/小众 CLI）、
     入口是**另一个可执行文件**（不在 PATH 上，落点不明）、
     入口是 **uvx**（每次现下载 ⇒ Plobi 不代下载）。
+
+    12-16：多了**纯 GUI 派活腿**这一档（``legs: [gui]`` ＋ cua-driver，marvis／gemini-web）——
+    它们确实没有 ACP 入口，但确实能派活 ⇒ 排除在「没接派活腿」之外。
     """
     without = [row.id for row in vr.VENDOR_ROWS
-               if not (row.acp_args or row.acp_command or "acp" in row.legs)]
+               if not (row.acp_args or row.acp_command or "acp" in row.legs)
+               and not ("gui" in row.legs or row.gui_app)]
 
     assert without, "表里应当还有几家没接派活腿的"
     for vendor in without:

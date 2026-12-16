@@ -8,7 +8,8 @@ description: 在客席设置里挂上 Gemini 桌面/网页端，首席可通过 
 developer: Plobi
 author: Plobi
 software_id: gemini-web
-order: 6
+# 12-16：原本想挨着 gemini，但 6 号位归 opencode ⇒ 暂排末位，不挤别家的位次。
+order: 50
 guest:
   id: gemini-web
   binary_name: gemini-web
@@ -20,6 +21,7 @@ guest:
   - gui
   prefer_leg: gui
   gui_app: Gemini
+  resume_note: 这一家还没有实测过的回跳旗标
   install:
     homepage: https://gemini.google.com/
     binary: gemini-web

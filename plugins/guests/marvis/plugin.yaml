@@ -22,6 +22,7 @@ guest:
   - gui
   prefer_leg: gui
   gui_app: Marvis
+  resume_note: 这一家还没有实测过的回跳旗标
   install:
     binary: marvis
     note: 桌面版纯 GUI 软件，派活依赖 cua-driver 官方插件后台控制与本机 Marvis.app

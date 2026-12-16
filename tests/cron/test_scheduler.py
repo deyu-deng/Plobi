@@ -2039,7 +2039,12 @@ class TestRunJobConfigEnvVarExpansion:
 
     def test_fallback_chain_merges_providers_and_legacy_model(self, tmp_path, monkeypatch):
         """Cron uses get_fallback_chain so legacy fallback_model is not dropped."""
+        # auto_fallback_providers is disabled so the assertion covers only the
+        # explicit-chain merge; otherwise auto-discovered ready providers on the
+        # host machine would be appended and make this test machine-dependent.
         (tmp_path / "config.yaml").write_text(
+            "agent:\n"
+            "  auto_fallback_providers: false\n"
             "fallback_providers:\n"
             "  - provider: openrouter\n"
             "    model: gpt-4o-mini\n"

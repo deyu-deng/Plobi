@@ -153,7 +153,7 @@ class TestASuccessfulOffloadReportsEverything:
         import agent.external_offload as channel
 
         def fake_run_task(task, *, cwd=None, agent=None, permission_mode=None, timeout=900.0,
-                          reply_to="", session_id="", owners=(), title="", purpose=""):
+                          reply_to="", session_id="", owners=(), title="", purpose="", session_title=""):
             captured.update({"task": task, "cwd": str(cwd), "agent": agent,
                              "permission_mode": permission_mode, "reply_to": reply_to})
             return result or FakeChannelResult()
@@ -512,7 +512,7 @@ class TestTheDefaultGuestIsTheOneThatActuallyWorks:
         captured: Dict[str, Any] = {}
 
         def fake_run_task(task, *, cwd=None, agent=None, permission_mode=None, timeout=900.0,
-                          reply_to="", session_id="", owners=(), title="", purpose=""):
+                          reply_to="", session_id="", owners=(), title="", purpose="", session_title=""):
             captured["agent"] = agent
             return FakeChannelResult(agent=agent or "")
 
@@ -553,7 +553,7 @@ class TestTheDefaultGuestIsTheOneThatActuallyWorks:
         captured: Dict[str, Any] = {}
 
         def fake_run_task(task, *, cwd=None, agent=None, permission_mode=None, timeout=900.0,
-                          reply_to="", session_id="", owners=(), title="", purpose=""):
+                          reply_to="", session_id="", owners=(), title="", purpose="", session_title=""):
             captured["agent"] = agent
             return FakeChannelResult(agent=agent or "")
 
@@ -595,7 +595,7 @@ class TestTheChannelDoesNotGuessAGuest:
                 return {"ok": True, "agent": captured.get("agent", "")}
 
         def fake_run_task(task, *, cwd=None, agent="", permission_mode=None, timeout=900.0,
-                          reply_to="", session_id="", owners=(), title="", purpose=""):
+                          reply_to="", session_id="", owners=(), title="", purpose="", session_title=""):
             captured["agent"] = agent
             return _Result(agent=agent or "")
 
@@ -711,7 +711,7 @@ class TestTheAcpLedgerGetsTheDispatch:
         monkeypatch.setenv(acp_ledger.ENV_LEDGER, str(tmp_path / "acp_sessions.json"))
 
         def fake_run_task(task, *, cwd=None, agent=None, permission_mode=None, timeout=900.0,
-                          reply_to="", session_id="", owners=(), title="", purpose=""):
+                          reply_to="", session_id="", owners=(), title="", purpose="", session_title=""):
             result = FakeChannelResult(agent=agent or "", text="算完了",
                                        external_session=self.SID if session is None else session,
                                        external_session_source=source)

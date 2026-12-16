@@ -77,7 +77,8 @@ def test_a_vendor_the_registry_does_not_know_has_no_acp_flags():
 
 def test_only_the_measured_vendors_get_a_resume_flag():
     got = contract.resume_argv_map()
-    assert set(got) == {"codebuddy", "agy", "qoder"}
+    # 12-16：gemini 的 --resume 真跑通了（ACP session/load 不宣告时回退它）⇒ 榜上多一家。
+    assert set(got) == {"codebuddy", "agy", "qoder", "gemini"}
     for argv in got.values():
         assert "{session_id}" in argv, "回跳旗标里必须留那个唯一的槽位"
 
