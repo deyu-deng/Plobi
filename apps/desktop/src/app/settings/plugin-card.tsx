@@ -445,7 +445,7 @@ export function PluginCard({
         onUpdate ? (
           <button
             aria-label={updateTitle}
-            className="inline-flex size-7 items-center justify-center rounded-md text-(--ui-text-secondary) transition-colors hover:bg-(--ui-hover) hover:text-(--ui-text) disabled:opacity-40"
+            className="inline-flex size-7 items-center justify-center rounded-md text-(--ui-text-secondary) transition-colors hover:bg-(--ui-control-hover-background) hover:text-(--ui-text-primary) disabled:opacity-40"
             data-testid={`plugin-update-${name}`}
             disabled={updating}
             onClick={event => {

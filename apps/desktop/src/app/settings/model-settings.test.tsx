@@ -113,7 +113,9 @@ describe('ModelSettings', () => {
     await renderModelSettings()
     await waitFor(() => expect(getPlobiConfigRecord).toHaveBeenCalled())
 
-    const fastSwitch = await screen.findByRole('switch')
+    // 页面上不止一个 switch（auto-fallback 那一个跟模型能力无关，一直在），
+    // 所以按「速度开关」自己认人，别按 role 抓第一个。
+    const fastSwitch = await screen.findByTestId('model-fast-toggle')
     fireEvent.click(fastSwitch)
 
     await waitFor(() =>
@@ -139,7 +141,10 @@ describe('ModelSettings', () => {
     await renderModelSettings()
     await waitFor(() => expect(getPlobiConfigRecord).toHaveBeenCalled())
 
-    expect(screen.queryByRole('switch')).toBeNull()
+    // 「没有这个能力就别摆这个开关」，不是「页面上一个 switch 都没有」——
+    // auto-fallback 那一个不受模型能力支配，跟这条断言无关。
+    expect(screen.queryByTestId('model-fast-toggle')).toBeNull()
+    expect(screen.queryByTestId('model-reasoning-effort')).toBeNull()
   })
 
   it('renders the auxiliary task rows', async () => {

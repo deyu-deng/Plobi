@@ -842,7 +842,7 @@ export function ModelSettings({ onMainModelChanged }: ModelSettingsProps) {
                   onValueChange={value => void writeAgentDefault('agent.reasoning_effort', value)}
                   value={effortValue}
                 >
-                  <SelectTrigger className={cn('min-w-28', CONTROL_TEXT)}>
+                  <SelectTrigger className={cn('min-w-28', CONTROL_TEXT)} data-testid="model-reasoning-effort">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -860,6 +860,7 @@ export function ModelSettings({ onMainModelChanged }: ModelSettingsProps) {
                 {t.shell.modelOptions.fast}
                 <Switch
                   checked={fastOn}
+                  data-testid="model-fast-toggle"
                   onCheckedChange={checked => void writeAgentDefault('agent.service_tier', checked ? 'fast' : 'normal')}
                   size="xs"
                 />
