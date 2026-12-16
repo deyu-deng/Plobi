@@ -18,6 +18,7 @@ import { secretaryShortName } from '../../desktop-controller-utils'
 import type { SidebarNavItem } from '../../types'
 
 import { type AgentCategoryGroup, isNavigableAgent } from './agent-groups'
+import { AgentIcon } from './agent-icon'
 import { categoryIcon } from './category-icons'
 import { titleOf, whenText } from './external-sessions'
 import { useExternalSessions } from './external-sessions-panel'
@@ -325,7 +326,7 @@ function CategoryStripMenu({
                   className="flex size-4 shrink-0 items-center justify-center"
                   style={agent.color ? { color: agent.color } : undefined}
                 >
-                  <Codicon name={agent.icon} size="0.875rem" />
+                  <AgentIcon icon={agent.icon} size={14} />
                 </span>
               ) : (
                 <span

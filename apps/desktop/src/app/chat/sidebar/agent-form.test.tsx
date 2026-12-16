@@ -3,21 +3,26 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { AgentFormDialog } from './agent-form'
 
-// 用户 2026-11-22 第二刀：「容器合并也要一起做。」
-//
-// 上一刀只把三块字段抽成共用（agent-form-fields.tsx），壳子还是两套：新建在侧栏里
-// 自己拼 Dialog + form + footer，编辑又拼一遍。这组测试钉住「壳子只有一份」这件事，
-// 以及那份壳子必须守住的规矩：
-//   · 名字 / 中间那一格 / 目录 / 外观 / 错误 / footer 的顺序固定；
-//   · 英文名不合法就露出提示，合法了收起来；
-//   · 不该提交的时候（busy、canSubmit=false）点了也绝不 onSubmit；
-//   · 落库中不许 Esc / 遮罩关掉。
-
 afterEach(cleanup)
 
 const labels = {
-  appearanceLabels: { clear: '清掉', hint: '空着就用默认', label: '图标与颜色' },
-  folderLabels: { add: '添加文件夹', empty: '还没选目录', label: '工作目录', primary: '主目录', remove: '移除' }
+  advancedLabels: {
+    customIdHelp: '留空自动生成短 ID',
+    customIdLabel: '自定义 ID',
+    customIdPlaceholder: '例如：plobi-core',
+    toggle: '高级（自定义 ID）'
+  },
+  appearanceLabels: {
+    clear: '清掉',
+    customColor: '自定义颜色',
+    hint: '空着就用默认',
+    iconEmpty: '没有匹配的图标',
+    iconSearchPlaceholder: '搜索图标',
+    label: '图标与颜色',
+    moreIcons: '更多图标'
+  },
+  folderLabels: { add: '添加文件夹', empty: '还没选目录', label: '工作目录', primary: '主目录', remove: '移除' },
+  i18nToggleLabel: '多语言名称（中文 / English）'
 }
 
 function renderForm(overrides: Partial<Parameters<typeof AgentFormDialog>[0]> = {}) {
@@ -33,7 +38,7 @@ function renderForm(overrides: Partial<Parameters<typeof AgentFormDialog>[0]> = 
       canSubmit
       color=""
       displayName="日程秘书"
-      englishHelp="这门牌会变成目录名"
+      englishHelp="仅用于英文界面显示"
       englishLabel="英文名"
       englishName="Agenda Secretary"
       icon=""
@@ -64,62 +69,55 @@ function renderForm(overrides: Partial<Parameters<typeof AgentFormDialog>[0]> = 
 }
 
 describe('AgentFormDialog 这一份壳子', () => {
-  it('把标题、名字、extra、错误和 footer 都摆出来', () => {
+  it('把标题、主名称、多语言折叠区、extra、错误和 footer 都摆出来', () => {
     renderForm({ description: '给它一个名字、一个样子', error: '重名了' })
 
     expect(screen.getByText('新建一个 Agent')).toBeTruthy()
     expect(screen.getByText('给它一个名字、一个样子')).toBeTruthy()
     expect(screen.getByLabelText('左栏里叫它什么')).toBeTruthy()
+    // 多语言名称默认折叠，点击展开后可见英文名输入框与说明
+    expect(screen.queryByLabelText('英文名')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: /多语言名称/ }))
     expect(screen.getByLabelText('英文名')).toBeTruthy()
+    expect(screen.getByText('仅用于英文界面显示')).toBeTruthy()
+
     expect(screen.getByText('重名了')).toBeTruthy()
     expect(screen.getByRole('button', { name: '取消' })).toBeTruthy()
     expect(screen.getByRole('button', { name: '建册' })).toBeTruthy()
   })
 
-  it('中间那一格由调用方决定（新建放品类，编辑放改名清单）', () => {
+  it('开启 showCustomId 时可通过高级折叠区填写自定义 ID', () => {
+    const onChangeCustomId = vi.fn()
+
+    renderForm({ customId: '', onChangeCustomId, showCustomId: true })
+
+    expect(screen.queryByLabelText('自定义 ID')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: /高级/ }))
+    const input = screen.getByLabelText('自定义 ID')
+
+    fireEvent.change(input, { target: { value: 'custom-slug' } })
+    expect(onChangeCustomId).toHaveBeenCalledWith('custom-slug')
+  })
+
+  it('可展开并搜索图标库', () => {
+    const onChangeIcon = vi.fn()
+
+    renderForm({ onChangeIcon })
+
+    fireEvent.click(screen.getByRole('button', { name: /更多图标/ }))
+    const search = screen.getByPlaceholderText('搜索图标')
+
+    fireEvent.change(search, { target: { value: '车辆' } })
+    const carBtn = screen.getByRole('button', { name: /车辆/ })
+
+    fireEvent.click(carBtn)
+    expect(onChangeIcon).toHaveBeenCalledWith('tabler:car')
+  })
+
+  it('中间那一格由调用方决定（新建放品类）', () => {
     renderForm({ extra: <p>这一格是调用方的</p> })
 
     expect(screen.getByText('这一格是调用方的')).toBeTruthy()
-  })
-
-  it('英文名非法才露提示', () => {
-    const { unmount } = render(
-      <AgentFormDialog
-        {...labels}
-        busy={false}
-        busyLabel="保存中…"
-        cancelLabel="取消"
-        canSubmit
-        color=""
-        displayName="日程秘书"
-        englishHelp="这门牌会变成目录名"
-        englishLabel="英文名"
-        englishName="日程秘书"
-        icon=""
-        idPrefix="test-agent"
-        nameLabel="左栏里叫它什么"
-        onAddFolder={() => {}}
-        onCancel={() => {}}
-        onChangeColor={() => {}}
-        onChangeIcon={() => {}}
-        onClearAppearance={() => {}}
-        onDisplayNameChange={() => {}}
-        onEnglishNameChange={() => {}}
-        onOpenChange={() => {}}
-        onRemoveFolder={() => {}}
-        onRetranslate={() => {}}
-        onSubmit={() => {}}
-        open
-        paths={[]}
-        retranslateLabel="重新翻译"
-        submitLabel="建册"
-        title="新建一个 Agent"
-        translating={false}
-      />
-    )
-
-    expect(screen.getByText('这门牌会变成目录名')).toBeTruthy()
-    unmount()
   })
 
   it('提交按钮禁用时点了也不 onSubmit', () => {
@@ -165,11 +163,6 @@ describe('AgentFormDialog 这一份壳子', () => {
   })
 })
 
-// 用户 2026-12-07（附界面截图）：「这个类型的容器都窄了一点，不希望这么小的东西
-// 还有左右滑动条，适当调大一点」——截图里 "工作文件夹（可多个）" 那一行，长路径把
-// 弹窗撑出一条横向滚动条，末尾还被省略号吃掉。这组用例钉住两件事：
-//   · 弹窗本身放宽一档（max-w-md → max-w-xl），别看它只是个数字；
-//   · 路径行靠「换行」收，而不是靠横向滚动 + 省略号，父行必须能收缩。
 describe('工作文件夹那一行不再横向溢出', () => {
   const longPath =
     '/Users/ciel/Library/Application Support/com.tencent.mac.marvis/MarvisData/User/oAN1i2WPcpE7-l0GfDdWisqZJY5Y/workspace/conv_e3059a5a1d1b40a4a47be32376e4d422'
@@ -181,7 +174,6 @@ describe('工作文件夹那一行不再横向溢出', () => {
 
     expect(cell.className).toContain('break-all')
     expect(cell.className).not.toContain('truncate')
-    // 父行不能收缩的话，长路径照样会把弹窗撑出横向滚动条。
     expect(cell.parentElement?.className).toContain('min-w-0')
   })
 

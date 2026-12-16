@@ -34,8 +34,8 @@ export const AGENT_STATUSES: readonly AgentStatus[] = [
  * conductor still must not auto-spawn except one agenda principal (S2).
  */
 export interface AgentCreateRequest {
-  /** Registry id / default profile name, e.g. `plobi-code`. */
-  id: string
+  /** Optional custom registry id; omitted to auto-generate a time-ordered opaque id (`ag_...`). */
+  id?: string
   /**
    * Sidebar taxonomy group (R-012): `projects` / `butler` / `events` /
    * `research`. Forwarded to the agent registry; read-side defaults to

@@ -7,13 +7,11 @@ import {
   createAgentErrorMessage,
   DEFAULT_AGENT_CATEGORY,
   isCreateAgentSubmitDisabled,
+  isValidCustomAgentId,
   isValidEnglishName
 } from './create-agent'
 
-// 2026-11-16（i18n 定名刀）：门牌（agent_id）不再是「名字的 slug + 短哈希」，而是
-// **英文名规范化**的结果——中文名只当显示名。这组用例钉住三件事：规则本身、
-// 「旧 l2- / 哈希」不许复活、以及空/中文输入不给一个看着像 id 的残骸。
-describe('agentIdFromEnglish', () => {
+describe('agentIdFromEnglish (legacy helper)', () => {
   it('lowerCases and hyphenates', () => {
     expect(agentIdFromEnglish('My Project')).toBe('my-project')
     expect(agentIdFromEnglish('plobi Code')).toBe('plobi-code')
@@ -31,23 +29,6 @@ describe('agentIdFromEnglish', () => {
     expect(agentIdFromEnglish('   ')).toBe('')
     expect(agentIdFromEnglish('!!')).toBe('')
   })
-
-  // 旧规则留下的两个坑：中文名被 slug 洗成 'ii'、以及 md5 短哈希当门牌（用户
-  // 11-12 22:32「怎么机器记录的是 ii」）。中文进英文名框必须一个字符都不认。
-  it('drops CJK entirely instead of keeping a stray suffix', () => {
-    expect(agentIdFromEnglish('大学物理（甲）II')).toBe('ii')
-    expect(agentIdFromEnglish('普洛比')).toBe('')
-  })
-
-  it('never grows an l2- prefix or a hash tail', () => {
-    expect(agentIdFromEnglish('Office')).toBe('office')
-    expect(agentIdFromEnglish('Office')).not.toMatch(/^l2-/)
-    expect(agentIdFromEnglish('Office')).not.toMatch(/[0-9a-f]{6}$/)
-  })
-
-  it('is stable for the same input (a clash is the backend’s call)', () => {
-    expect(agentIdFromEnglish('Research Assistant')).toBe(agentIdFromEnglish('Research Assistant'))
-  })
 })
 
 describe('isValidEnglishName', () => {
@@ -62,15 +43,12 @@ describe('isValidEnglishName', () => {
     expect(isValidEnglishName('   ')).toBe(false)
   })
 
-  // 中文名进英文名框 ⇒ 门牌要么空、要么退化成哈希，两种都比「重填一个词」糟。
   it('rejects CJK and punctuation', () => {
     expect(isValidEnglishName('普洛比')).toBe(false)
     expect(isValidEnglishName('大学物理（甲）II')).toBe(false)
     expect(isValidEnglishName('!!!')).toBe(false)
   })
 
-  // 人写英文名会带连字符和撇号（「x-1」「Aura's Notes」），这些在门牌里本来就会被
-  // 折成连字符，拦下来只会让人反复试错。
   it('accepts inner hyphens, underscores and apostrophes', () => {
     expect(isValidEnglishName('Aura-New')).toBe(true)
     expect(isValidEnglishName("Aura's Notes")).toBe(true)
@@ -79,17 +57,52 @@ describe('isValidEnglishName', () => {
   })
 })
 
-describe('buildCreateAgentBody', () => {
-  it('forwards category into the POST body with the principal role', () => {
+describe('isValidCustomAgentId', () => {
+  it('accepts empty (auto-generate) or valid slug ids', () => {
+    expect(isValidCustomAgentId('')).toBe(true)
+    expect(isValidCustomAgentId('   ')).toBe(true)
+    expect(isValidCustomAgentId('ag_01j9x7m2k9')).toBe(true)
+    expect(isValidCustomAgentId('my-custom-agent')).toBe(true)
+  })
+
+  it('rejects uppercase, CJK, or leading punctuation', () => {
+    expect(isValidCustomAgentId('MyAgent')).toBe(false)
+    expect(isValidCustomAgentId('光环')).toBe(false)
+    expect(isValidCustomAgentId('-bad')).toBe(false)
+  })
+})
+
+describe('buildCreateAgentBody (decoupled opaque id + i18n names)', () => {
+  it('omits id by default so backend generates time-ordered opaque id', () => {
     const body = buildCreateAgentBody('我的项目', 'My Project', 'research')
 
     expect(body).toEqual({
-      id: 'my-project',
       name: '我的项目',
       displayNameEn: 'My Project',
       role: 'principal',
       category: 'research'
     })
+    expect('id' in body).toBe(false)
+  })
+
+  it('allows omitting English name completely', () => {
+    const body = buildCreateAgentBody('光环', '', 'butler')
+
+    expect(body).toEqual({
+      name: '光环',
+      role: 'principal',
+      category: 'butler'
+    })
+    expect('id' in body).toBe(false)
+    expect('displayNameEn' in body).toBe(false)
+  })
+
+  it('forwards optional customId when explicitly provided', () => {
+    const body = buildCreateAgentBody('光环', 'Aura', 'projects', 'D:/x', undefined, 'aura-custom')
+
+    expect(body.id).toBe('aura-custom')
+    expect(body.name).toBe('光环')
+    expect(body.displayNameEn).toBe('Aura')
   })
 
   it('keeps the default category when none is overridden', () => {
@@ -97,15 +110,6 @@ describe('buildCreateAgentBody', () => {
 
     expect(body.category).toBe(DEFAULT_AGENT_CATEGORY)
     expect(body.role).toBe('principal')
-  })
-
-  // 中文名只当显示名：它原样进 name，一个字都不参与 id。
-  it('sends the Chinese name as-is and takes the id from the English one', () => {
-    const body = buildCreateAgentBody('光环', 'Aura', 'projects', 'D:/x')
-
-    expect(body.name).toBe('光环')
-    expect(body.displayNameEn).toBe('Aura')
-    expect(body.id).toBe('aura')
   })
 
   it('trims both names before sending', () => {
@@ -117,22 +121,21 @@ describe('buildCreateAgentBody', () => {
 })
 
 describe('events 类不再被封禁（用户 2026-11-22）', () => {
-  it('事件类只要名字与英文名齐了就能提交，不需要先有日程', () => {
-    expect(isCreateAgentSubmitDisabled('校运会', 'Sports-Meet', 'events')).toBe(false)
+  it('事件类只要主名称填了就能提交，不需要英文名也不需要先有日程', () => {
+    expect(isCreateAgentSubmitDisabled('校运会', '', 'events')).toBe(false)
     expect(isCreateAgentSubmitDisabled('校运会', 'Sports-Meet', 'events', [])).toBe(false)
   })
 
-  it('见不得人的名字照样拦住（拦的是名字，不是类别）', () => {
+  it('空名字照样拦住', () => {
     expect(isCreateAgentSubmitDisabled('', 'Sports-Meet', 'events')).toBe(true)
-    expect(isCreateAgentSubmitDisabled('校运会', '校运会', 'events')).toBe(true)
+    expect(isCreateAgentSubmitDisabled('   ', '', 'events')).toBe(true)
   })
 })
 
 describe('categoryNeedsProjectPath (WP-STUDIO, 裁定 36.1)', () => {
-  it('asks for a folder for projects and research only', () => {
+  it('asks for a folder for projects, research, and courses only', () => {
     expect(categoryNeedsProjectPath('projects')).toBe(true)
     expect(categoryNeedsProjectPath('research')).toBe(true)
-    // WP-AGENT-CREATE-UPGRADE（用户 10-16）：课程 Agent 也要绑 Cloud/Courses 文件夹。
     expect(categoryNeedsProjectPath('courses')).toBe(true)
     expect(categoryNeedsProjectPath('butler')).toBe(false)
     expect(categoryNeedsProjectPath('events')).toBe(false)
@@ -144,7 +147,6 @@ describe('buildCreateAgentBody projectPath (WP-STUDIO, 裁定 36.1)', () => {
     const body = buildCreateAgentBody('Code', 'Code', 'projects', ['D:/Projects/Plobi/Code'])
 
     expect(body).toEqual({
-      id: 'code',
       name: 'Code',
       displayNameEn: 'Code',
       role: 'principal',
@@ -176,7 +178,7 @@ describe('buildCreateAgentBody projectPaths (WP-AGENT-CREATE-UPGRADE, 用户 10-
     const body = buildCreateAgentBody('Code', 'Code', 'projects', ['D:/one', '  ', 'D:/two', 'D:/one'])
 
     expect(body.projectPaths).toEqual(['D:/one', 'D:/two'])
-    expect(body.projectPath).toBe('D:/one') // 主文件夹 = 第一个
+    expect(body.projectPath).toBe('D:/one')
   })
 
   it('keeps the old single-folder shape (no projectPaths key) for one folder', () => {
@@ -188,18 +190,18 @@ describe('buildCreateAgentBody projectPaths (WP-AGENT-CREATE-UPGRADE, 用户 10-
 
   it('forwards icon and color when picked, drops them when blank', () => {
     const styled = buildCreateAgentBody('Code', 'Code', 'projects', ['D:/x'], {
-      color: 'hsl(210 68% 58%)',
-      icon: 'robot'
+      color: '#3b82f6',
+      icon: 'tabler:robot'
     })
 
-    expect(styled.icon).toBe('robot')
-    expect(styled.color).toBe('hsl(210 68% 58%)')
+    expect(styled.icon).toBe('tabler:robot')
+    expect(styled.color).toBe('#3b82f6')
     expect('icon' in buildCreateAgentBody('Code', 'Code', 'projects', ['D:/x'], { icon: '  ' })).toBe(false)
     expect('icon' in buildCreateAgentBody('Code', 'Code', 'projects', ['D:/x'])).toBe(false)
   })
 
   it('lets a courses agent bind its course folder', () => {
-    const body = buildCreateAgentBody('大学物理实验', '大学物理实验', 'courses', [
+    const body = buildCreateAgentBody('大学物理实验', '', 'courses', [
       'D:/Cloud/Courses/2026-2027秋冬-大学物理实验'
     ])
 
@@ -208,7 +210,7 @@ describe('buildCreateAgentBody projectPaths (WP-AGENT-CREATE-UPGRADE, 用户 10-
   })
 })
 
-describe('isCreateAgentSubmitDisabled (WP-STUDIO, 裁定 36.1)', () => {
+describe('isCreateAgentSubmitDisabled', () => {
   it('keeps submit disabled until a workspace agent has a folder', () => {
     expect(isCreateAgentSubmitDisabled('Code', 'Code', 'projects', [])).toBe(true)
     expect(isCreateAgentSubmitDisabled('Code', 'Code', 'projects', ['D:/x'])).toBe(false)
@@ -216,33 +218,25 @@ describe('isCreateAgentSubmitDisabled (WP-STUDIO, 裁定 36.1)', () => {
     expect(isCreateAgentSubmitDisabled('Study', 'Study', 'research', ['D:/y'])).toBe(false)
   })
 
-  it('does not require a folder for butler', () => {
-    expect(isCreateAgentSubmitDisabled('Butler', 'Butler', 'butler')).toBe(false)
+  it('does not require a folder or English name for butler', () => {
+    expect(isCreateAgentSubmitDisabled('管家', '', 'butler')).toBe(false)
   })
 
-  it('keeps submit disabled for an empty name (events is no longer special)', () => {
-    expect(isCreateAgentSubmitDisabled('Whatever', 'Whatever', 'events', ['D:/x'])).toBe(false)
-    expect(isCreateAgentSubmitDisabled('   ', '   ', 'butler')).toBe(true)
+  it('keeps submit disabled when customId is invalid', () => {
+    expect(isCreateAgentSubmitDisabled('管家', '', 'butler', [], 'Bad_ID!')).toBe(true)
+    expect(isCreateAgentSubmitDisabled('管家', '', 'butler', [], 'valid-id')).toBe(false)
   })
 
-  // 门牌从英文名来：这个框空着或塞了中文，agent_id 就是空串/哈希残渣，
-  // 所以按钮在发请求之前就得是灰的（后端那句「id is required」不该让人看见）。
-  it('keeps submit disabled while the English name is empty or not ASCII', () => {
-    expect(isCreateAgentSubmitDisabled('普洛比', '', 'butler')).toBe(true)
-    expect(isCreateAgentSubmitDisabled('普洛比', '   ', 'butler')).toBe(true)
-    expect(isCreateAgentSubmitDisabled('普洛比', '普洛比', 'butler')).toBe(true)
-    expect(isCreateAgentSubmitDisabled('普洛比', 'Plobi', 'butler')).toBe(false)
+  it('keeps submit disabled for an empty name', () => {
+    expect(isCreateAgentSubmitDisabled('Whatever', '', 'events', ['D:/x'])).toBe(false)
+    expect(isCreateAgentSubmitDisabled('   ', '', 'butler')).toBe(true)
   })
 })
 
-// R-013 扩写（2026-10-06）：重名在这道门就被后端拒，弹窗必须把后端那句话显示出来。
-// 判据在 `plobi.agents.registry.registration_blocker`，前端不许另算一套——这里只钉
-// 「摊平显示」这一件事：两种到达形态都得落到后端写的原话上，且永不返回空串。
 describe('createAgentErrorMessage', () => {
   const refusal = '「nymo」和已有的「Nymo」只差大小写——要么直接用「Nymo」那条'
 
   it('unwraps the envelope the desktop main bridge prefixes with the status code', () => {
-    // electron/main.ts 的 fetchJson 对非 2xx 抛的是 `400: {"ok":false,"error":"…"}`。
     const raw = `409: ${JSON.stringify({ error: refusal, ok: false })}`
 
     expect(createAgentErrorMessage(new Error(raw))).toBe(refusal)

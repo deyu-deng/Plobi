@@ -98,6 +98,37 @@ _AGENT_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
 #: （旧版正因为内联了两份 ``_PROFILE_ID_RE`` / ``_RUNTIME_SLUG_RE``，规则才会打架）。
 AGENT_ID_RE = _AGENT_ID_RE
 
+#: Crockford Base32 小写字母表（无歧义字符 i/l/o/u），用于生成按时间排序的不透明 Agent ID。
+_CROCKFORD_B32 = "0123456789abcdefghjkmnpqrstvwxyz"
+
+
+def _encode_base32(value: int, length: int) -> str:
+    chars = ["0"] * length
+    for idx in range(length - 1, -1, -1):
+        chars[idx] = _CROCKFORD_B32[value & 31]
+        value >>= 5
+    return "".join(chars)
+
+
+def generate_agent_id(existing: "set[str] | frozenset[str] | tuple[str, ...] | list[str] | None" = None) -> str:
+    """生成按时间排序的短不透明智能体 ID（``ag_<12位 Crockford Base32>``）。
+
+    前 8 位编码毫秒级时间戳（字典序即创建时间序），后 4 位为密码学随机数，
+    完全与中文/英文显示名解耦，满足 ``AGENT_ID_RE``，且避开已有 ID（大小写无关）。
+    """
+    import secrets
+    import time
+
+    taken = {str(item).strip().casefold() for item in (existing or ()) if str(item).strip()}
+    for _ in range(32):
+        ts_ms = int(time.time() * 1000)
+        ts_part = _encode_base32(ts_ms, 8)
+        rand_part = _encode_base32(secrets.randbits(20), 4)
+        candidate = f"ag_{ts_part}{rand_part}"
+        if candidate.casefold() not in taken:
+            return candidate
+    raise RegistryError("unable to generate a unique agent id")
+
 #: 能占门牌的职级。名手 / 客席不进名册，也就不占门牌。
 _ROUTABLE_ROLES = frozenset({CONDUCTOR_ROLE, "principal"})
 

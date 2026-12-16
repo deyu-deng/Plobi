@@ -143,16 +143,10 @@ VENDORS: dict[str, VendorCapabilities] = {
     "qoder-cn": VendorCapabilities(vendor="qoder-cn", label="Qoder 中国版", blurb="Qoder 中国版是另一件安装（账号、二进制、会话库都与 qoder 不重叠）；只能读"),
     "gemini": VendorCapabilities(
         vendor="gemini",
-        label="Gemini CLI",
-        blurb="会话在项目目录的 chats/ 下，支持 ACP session/load 与 --resume 续接已有对话",
+        label="Gemini",
+        blurb="Google Gemini（单插件支持 ACP / CLI / 桌面与网页 GUI 三腿并存，支持扫描本地 chats 与桌面/网页侧边栏已有对话并续聊）",
         send=True,
         acp_resume=True,
-    ),
-    "gemini-web": VendorCapabilities(
-        vendor="gemini-web",
-        label="Gemini 桌面/网页",
-        blurb="Gemini 桌面端或浏览器网页窗口；通过 cua-driver 扫描侧边栏已有对话并直接切入续聊",
-        send=True,
     ),
     "kilo": VendorCapabilities(vendor="kilo", label="Kilo Code", blurb="会话落 sqlite，正文按部件（parts）记着；只能读"),
     "cline": VendorCapabilities(vendor="cline", label="Cline", blurb="一个会话一个目录，正文在 messages 里；只能读"),

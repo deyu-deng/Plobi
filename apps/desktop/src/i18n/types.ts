@@ -2261,6 +2261,15 @@ export interface Translations {
     retranslateLabel: string
     /** 英文名框下面那行说明：它会变成什么，以及左栏显示什么。 */
     newAgentEnglishHelp: string
+    newAgentI18nToggleLabel: string
+    newAgentAdvancedLabel: string
+    newAgentCustomIdLabel: string
+    newAgentCustomIdPlaceholder: string
+    newAgentCustomIdHelp: string
+    newAgentCustomColorLabel: string
+    newAgentMoreIconsLabel: string
+    newAgentIconSearchPlaceholder: string
+    newAgentIconEmpty: string
     /** WP-CREATE-CAT: label for the category <select> in the new-agent dialog. */
     newAgentCategoryLabel: string
     /** WP-AGENT-CREATE-UPGRADE: per-category one-line help under the <select>. */

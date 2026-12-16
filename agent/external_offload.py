@@ -107,6 +107,7 @@ from agent.vendor_registry import (  # noqa: F401  （re-export：公共形状�
     SESSION_SPECS,
     has_acp_entry,
     has_gui_entry,
+    has_mcp_entry,
     resolve_path,
 )
 
@@ -734,11 +735,11 @@ def _has_browser_host() -> bool:
 
 
 def gui_driver_ready(agent: str) -> bool:
-    """这一家声明了 ``gui`` 派活腿、本机装了对应图形软件（或网页宿主浏览器）、且 ``cua-driver`` 插件可用。"""
+    """这一家声明了 ``gui`` 派活腿、本机装了对应图形软件（或允许浏览器宿主回退）、且 ``cua-driver`` 插件可用。"""
     contract = OFFLOAD_CONTRACT.get(agent)
     if not has_gui_entry(contract):
         return False
-    is_web_gui = str(agent or "").strip().lower().endswith("-web")
+    is_web_gui = bool(getattr(contract, "gui_web_fallback", False))
     if not gui_bundle(agent) and not (is_web_gui and _has_browser_host()):
         return False
     try:
@@ -749,27 +750,73 @@ def gui_driver_ready(agent: str) -> bool:
         return False
 
 
-def can_drive(agent: str) -> bool:
-    """这一家**此刻能不能被驱动**——三条腿都算（cli / acp / gui）：
-
-    * 命令行入口解得出来（PATH／候选目录／主人手写的覆盖／便携落点）；
-    * 或者 **ACP 那一腿的入口**解得出来（``acp_command`` 是另一个可执行文件的那种）；
-    * 或者 **GUI 派活腿**就绪（声明了 ``gui_app``、本机装了该软件且 ``cua-driver`` 可用）。
-    """
+def _resolve_mcp_tool(agent: str) -> str:
+    """解析这一家 MCP 派活腿在工具注册表中的实际工具名；未就绪返回空串。"""
+    contract = OFFLOAD_CONTRACT.get(agent)
+    if not has_mcp_entry(contract):
+        return ""
     try:
-        if resolve_command(agent):
+        from tools.registry import registry
+
+        registered = getattr(registry, "_tools", None) or {}
+    except Exception:  # noqa: BLE001
+        return ""
+    explicit_tool = str(getattr(contract, "mcp_tool", "") or "").strip()
+    server = str(getattr(contract, "mcp_server", "") or "").strip()
+    if explicit_tool and explicit_tool in registered:
+        return explicit_tool
+    if server and explicit_tool:
+        prefixed = f"mcp_{server}_{explicit_tool}"
+        if prefixed in registered:
+            return prefixed
+    if server:
+        prefix = f"mcp_{server}_"
+        for name in sorted(registered):
+            if name.startswith(prefix):
+                return name
+    return ""
+
+
+def mcp_driver_ready(agent: str) -> bool:
+    """这一家声明了 ``mcp`` 派活腿，且对应 MCP 工具已在当前运行时注册就绪。"""
+    return bool(_resolve_mcp_tool(agent))
+
+
+def leg_readiness(agent: str) -> dict[str, bool]:
+    """返回这一家客席声明的每一条腿（acp / cli / mcp / gui）此刻是否就绪。"""
+    legs = dispatch_legs(agent)
+    status: dict[str, bool] = {}
+    for leg in legs:
+        try:
+            if leg == "cli":
+                status[leg] = bool(resolve_command(agent))
+            elif leg == "acp":
+                status[leg] = bool(acp_argv(agent))
+            elif leg == "gui":
+                status[leg] = bool(gui_driver_ready(agent))
+            elif leg == "mcp":
+                status[leg] = bool(mcp_driver_ready(agent))
+            else:
+                status[leg] = False
+        except Exception:  # noqa: BLE001
+            status[leg] = False
+    return status
+
+
+def ready_legs(agent: str) -> tuple[str, ...]:
+    """按插件声明顺序返回此刻就绪的所有腿。"""
+    status = leg_readiness(agent)
+    return tuple(leg for leg in dispatch_legs(agent) if status.get(leg))
+
+
+def can_drive(agent: str) -> bool:
+    """这一家**此刻能不能被驱动**——四条腿（cli / acp / mcp / gui）任一就绪即可。"""
+    try:
+        if any(leg_readiness(agent).values()):
             return True
     except Exception:  # noqa: BLE001 - 一家算不出来就是不能驱动，不连累整张名单
         return False
-    try:
-        if acp_argv(agent):
-            return True
-    except Exception:  # noqa: BLE001 - 入口拼不出来同样只是「不能驱动」
-        pass
-    try:
-        return gui_driver_ready(agent)
-    except Exception:  # noqa: BLE001 - GUI 腿算不出来同样只是「不能驱动」
-        return False
+    return False
 
 
 def drivable_agents() -> tuple[str, ...]:
@@ -2352,7 +2399,7 @@ def run_gui_task(
     if not has_gui_entry(contract):
         return fail(f"这一家没有 GUI 派活腿：{agent}。")
     app_name = str(contract.gui_app).strip()
-    is_web_gui = str(agent or "").strip().lower().endswith("-web")
+    is_web_gui = bool(getattr(contract, "gui_web_fallback", False))
 
     try:
         from tools.computer_use.tool import check_computer_use_requirements
@@ -2521,6 +2568,94 @@ def _cli_resume_args(agent: str, session_id: str) -> tuple[str, ...]:
     return tuple(out)
 
 
+def run_mcp_task(
+    task: str,
+    *,
+    cwd: Optional[Path | str] = None,
+    agent: str,
+    permission_mode: Optional[str] = None,
+    timeout: float = 900.0,
+    reply_to: str = "",
+    session_id: str = "",
+) -> OffloadResult:
+    """**MCP 派活腿**：调用客席插件声明的 MCP 工具。"""
+    del permission_mode, timeout
+    workdir = Path(cwd).resolve() if cwd else default_workdir()
+    sandboxed = is_sandboxed()
+    reply_to = (reply_to or "").strip()
+    sid = str(session_id or "").strip()
+
+    def fail(message: str) -> OffloadResult:
+        return OffloadResult(
+            agent=agent, cwd=str(workdir), permission_flags=("mcp",),
+            sandboxed=sandboxed, exit_code=None, duration_s=0.0, argv=(),
+            usage={}, cost=None, cost_status="not_started", artifacts=(),
+            text="", ok=False, error=message, external_session=sid,
+            external_session_source="mcp" if sid else "", leg="mcp",
+        )
+
+    tool_name = _resolve_mcp_tool(agent)
+    if not tool_name:
+        return fail(f"这一家没有就绪的 MCP 派活腿：{agent}。")
+    try:
+        prep, full_task = prepare_offload(task, agent=agent, cwd=workdir)
+    except ValueError as exc:
+        return fail(str(exc))
+
+    started = time.time()
+    try:
+        from tools.registry import registry
+
+        call_args: dict[str, Any] = {"task": full_task, "prompt": full_task, "cwd": str(prep.workdir)}
+        if sid:
+            call_args["session_id"] = sid
+        raw = registry.dispatch(tool_name, call_args)
+    except Exception as exc:  # noqa: BLE001
+        return fail(f"MCP 派活失败：{exc}")
+    finally:
+        if prep.snapshot_path is not None:
+            with contextlib.suppress(OSError):
+                Path(str(prep.snapshot_path)).unlink(missing_ok=True)
+
+    duration = time.time() - started
+    text = str(raw or "").strip()
+    artifacts = _collect_artifacts(prep.workdir, prep.before)
+    produced = bool(artifacts)
+    reply, reply_status = collect_reply(prep.reply_file)
+    ok = bool(text or produced or reply)
+    error = "" if ok else f"MCP 工具 {tool_name} 未返回有效结果。"
+    outcome, waiting_on = resolve_outcome(ok=ok, error=error, text=text)
+    return OffloadResult(
+        outcome=outcome, waiting_on=waiting_on,
+        agent=agent, cwd=str(prep.workdir), permission_flags=("mcp",),
+        sandboxed=sandboxed, exit_code=None, duration_s=round(duration, 2),
+        argv=(f"mcp:{tool_name}",), usage={}, cost=None,
+        cost_status="no_usage_reported", artifacts=artifacts, text=text,
+        ok=ok, error=error, produced=produced,
+        proxy=prep.proxy, proxy_source=prep.proxy_source,
+        external_session=sid, external_session_source="mcp" if sid else "",
+        job=prep.job, reply=reply, reply_status=reply_status, reply_to=reply_to,
+        account=prep.account, leg="mcp", resumed=bool(sid),
+    )
+
+
+def _ordered_candidate_legs(agent: str, legs: tuple[str, ...], *, session_id: str = "") -> list[str]:
+    """首席未指定 leg 时，按优先腿 + 插件声明顺序排好候选腿列表（优先跳过未就绪腿）。"""
+    sid = str(session_id or "").strip()
+    preferred = prefer_leg(agent)
+    ordered: list[str] = []
+    if sid.startswith("gui-") and "gui" in legs:
+        ordered.append("gui")
+    if preferred in legs and preferred not in ordered:
+        ordered.append(preferred)
+    for item in legs:
+        if item not in ordered:
+            ordered.append(item)
+    status = leg_readiness(agent)
+    ready = [item for item in ordered if status.get(item)]
+    return ready if ready else ordered[:1]
+
+
 def _run_task_legs(
     task: str,
     *,
@@ -2533,58 +2668,73 @@ def _run_task_legs(
     session_id: str = "",
     session_title: str = "",
 ) -> OffloadResult:
-    """三腿分派（cli / acp / gui）——归属那三格由 :func:`run_task` 补。"""
+    """四腿分派（acp / cli / mcp / gui），首席未指定 leg 时按默认腿执行并自动回退到下一条就绪腿。"""
     legs = dispatch_legs(agent)
     explicit_leg = (leg or "").strip().lower()
     if explicit_leg:
-        wanted = explicit_leg
-    elif str(session_id or "").strip():
-        if "acp" in legs:
-            wanted = "acp"
-        elif "gui" in legs:
-            wanted = "gui"
-        else:
-            wanted = prefer_leg(agent)
+        if explicit_leg not in legs:
+            return OffloadResult(
+                agent=agent, cwd=str(Path(cwd).resolve() if cwd else default_workdir()),
+                permission_flags=(), sandboxed=is_sandboxed(),
+                exit_code=None, duration_s=0.0, argv=(), usage={}, cost=None,
+                cost_status="not_started", artifacts=(), text="", ok=False,
+                error=(f"这一家没有「{explicit_leg}」那条腿"
+                       f"（它有：{'、'.join(legs) or '（一条都没有）'}）"),
+            )
+        candidates = [explicit_leg]
     else:
-        wanted = prefer_leg(agent)
-    if wanted not in legs:
-        return OffloadResult(
-            agent=agent, cwd=str(Path(cwd).resolve() if cwd else default_workdir()),
-            permission_flags=(), sandboxed=is_sandboxed(),
-            exit_code=None, duration_s=0.0, argv=(), usage={}, cost=None,
-            cost_status="not_started", artifacts=(), text="", ok=False,
-            error=(f"这一家没有「{wanted}」那条腿"
-                   f"（它有：{'、'.join(legs) or '（一条都没有）'}）"),
-        )
-    if wanted == "acp":
-        from agent import session_gate
+        candidates = _ordered_candidate_legs(agent, legs, session_id=session_id)
 
-        with session_gate.session_turn(agent, str(session_id or "")):
-            acp_res = run_acp_task(
+    from agent import session_gate
+
+    last_result: Optional[OffloadResult] = None
+    for idx, wanted in enumerate(candidates):
+        if wanted == "acp":
+            with session_gate.session_turn(agent, str(session_id or "")):
+                res = run_acp_task(
+                    task, cwd=cwd, agent=agent, permission_mode=permission_mode,
+                    timeout=timeout, reply_to=reply_to, session_id=session_id,
+                )
+        elif wanted == "gui":
+            with session_gate.session_turn(agent, str(session_id or "")):
+                res = run_gui_task(
+                    task, cwd=cwd, agent=agent, permission_mode=permission_mode,
+                    timeout=timeout, reply_to=reply_to,
+                    session_id=session_id, session_title=session_title,
+                )
+        elif wanted == "mcp":
+            with session_gate.session_turn(agent, str(session_id or "")):
+                res = run_mcp_task(
+                    task, cwd=cwd, agent=agent, permission_mode=permission_mode,
+                    timeout=timeout, reply_to=reply_to, session_id=session_id,
+                )
+        else:
+            res = _run_cli_task(
                 task, cwd=cwd, agent=agent, permission_mode=permission_mode,
                 timeout=timeout, reply_to=reply_to, session_id=session_id,
             )
-        # 若 ACP 服务端未宣告 loadSession，而该家同时有 CLI 腿且登记了 resume_argv ⇒ 自动回退 CLI 续接
-        if (
-            not acp_res.ok
-            and str(session_id or "").strip()
-            and not explicit_leg
-            and "cli" in legs
-            and _cli_resume_args(agent, session_id)
-            and "没宣告 session/load" in (acp_res.error or "")
-        ):
-            wanted = "cli"
-        else:
-            return acp_res
-    if wanted == "gui":
-        from agent import session_gate
+        if res.ok or explicit_leg or idx == len(candidates) - 1:
+            return res
+        # 工作目录被显式拦截或权限档名非法属于调用参数错误，不盲目换腿重试
+        err_low = (res.error or "").lower()
+        if "refusing to offload" in err_low or "cwd does not exist" in err_low or "permission mode" in err_low:
+            return res
+        last_result = res
+    assert last_result is not None
+    return last_result
 
-        with session_gate.session_turn(agent, str(session_id or "")):
-            return run_gui_task(
-                task, cwd=cwd, agent=agent, permission_mode=permission_mode,
-                timeout=timeout, reply_to=reply_to,
-                session_id=session_id, session_title=session_title,
-            )
+
+def _run_cli_task(
+    task: str,
+    *,
+    cwd: Optional[Path | str] = None,
+    agent: str = AGENT_CODEBUDDY,
+    permission_mode: Optional[str] = None,
+    timeout: float = 900.0,
+    reply_to: str = "",
+    session_id: str = "",
+) -> OffloadResult:
+    """命令行派活腿（含 CLI `resume_argv` 续接）。"""
 
     workdir = Path(cwd).resolve() if cwd else default_workdir()
     allowed, why = cwd_is_allowed(workdir)

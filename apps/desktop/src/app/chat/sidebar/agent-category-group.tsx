@@ -9,6 +9,7 @@ import { $sidebarAgentCategoryCollapsedIds, toggleSidebarAgentCategoryCollapsed 
 import type { SessionInfo } from '@/types/plobi'
 
 import { AgentActionsMenu } from './agent-actions-menu'
+import { AgentIcon } from './agent-icon'
 import type { AgentCategory } from './agent-groups'
 import { isNavigableAgent } from './agent-groups'
 import {
@@ -178,7 +179,7 @@ export function AgentCategoryGroup({
                           className="flex size-4 shrink-0 items-center justify-center"
                           style={agent.color ? { color: agent.color } : undefined}
                         >
-                          <Codicon name={agent.icon} size="0.875rem" />
+                          <AgentIcon icon={agent.icon} size={14} />
                         </span>
                       ) : (
                         <span

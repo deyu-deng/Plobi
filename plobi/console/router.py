@@ -75,6 +75,7 @@ from plobi.agents.registry import (
     agent_askability,
     agent_navigability,
     AGENT_ID_RE,
+    generate_agent_id,
     load_registry,
     agent_id_blocker,
     registration_blocker,
@@ -920,12 +921,8 @@ def create_agent(body: dict) -> Union[dict, JSONResponse]:
     :func:`plobi.agents.registry.registration_blocker` —— 命中已有键、只差大小写的
     键、同一个项目名、同一棵 Mind 树，以及建不出家的保留 profile 名（400）。
     """
-    raw_id = body.get("id") if isinstance(body, dict) else None
-    if raw_id is None or not str(raw_id).strip():
-        return _error(400, "id is required")
-    agent_id = str(raw_id).strip()
-    if not _AGENT_ID_RE.fullmatch(agent_id):
-        return _error(400, "id must match [a-zA-Z0-9_-]+")
+    if not isinstance(body, dict):
+        return _error(400, "request body must be an object")
 
     # R-012: category required + validated.
     raw_category = body.get("category")
@@ -949,14 +946,19 @@ def create_agent(body: dict) -> Union[dict, JSONResponse]:
     if role.lower() not in KNOWN_ROLES:
         return _error(400, f"role must be one of {list(KNOWN_ROLES)}")
 
-    # 2026-11-16（i18n 定名刀）：``id`` 现在**就是**门牌，不再由别的字段派生。
-    # 前端把英文名规范化后直接发过来；建不出来（非 ASCII）的说明在提交前的表单里
-    # 就该挡住，这里是最后一道形状复核。
-    if not AGENT_ID_RE.match(agent_id):
-        return _error(
-            400,
-            f"id {agent_id!r} 不是合法的门牌（小写 ASCII 字母数字，可用 - 和 _，最长 64）",
-        )
+    raw_id = body.get("id")
+    if raw_id is None or not str(raw_id).strip():
+        # 未指定 id 时自动生成按时间排序的短不透明 ID（与中英文显示名完全解耦）。
+        agent_id = generate_agent_id(existing=set(get_registry().agents.keys()))
+    else:
+        agent_id = str(raw_id).strip()
+        if not _AGENT_ID_RE.fullmatch(agent_id):
+            return _error(400, "id must match [a-zA-Z0-9_-]+")
+        if not AGENT_ID_RE.match(agent_id):
+            return _error(
+                400,
+                f"id {agent_id!r} 不是合法的门牌（小写 ASCII 字母数字，可用 - 和 _，最长 64）",
+            )
 
     # WP-AGENT-DISPLAY-NAME / 裁定 37.1: ``name`` 进 display_name（人设的中
     # 文 / 保留大小写）；description 继续存长标语 / 一句话意图——这两条不再混

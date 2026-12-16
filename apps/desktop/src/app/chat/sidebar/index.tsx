@@ -57,7 +57,7 @@ import {
   createAgentErrorMessage,
   DEFAULT_AGENT_CATEGORY,
   isCreateAgentSubmitDisabled,
-  isValidEnglishName
+  isValidCustomAgentId
 } from './create-agent'
 import { DeviceFolderAdder } from './device-folder-adder'
 import { sidebarNavForLevel } from './nav-level'
@@ -254,6 +254,7 @@ export function ChatSidebar({
   const [createAgentOpen, setCreateAgentOpen] = useState(false)
   const [createAgentName, setCreateAgentName] = useState('')
   const [createAgentEnglish, setCreateAgentEnglish] = useState('')
+  const [createAgentCustomId, setCreateAgentCustomId] = useState('')
   // 英文名框有没有被用户亲手改过。改过之后中文名再怎么变都不许机器抢回去——
   // 用户改的是他的决定，自动翻译只负责给一个起点。
   const [createAgentEnglishTouched, setCreateAgentEnglishTouched] = useState(false)
@@ -261,12 +262,7 @@ export function ChatSidebar({
   const [createAgentBusy, setCreateAgentBusy] = useState(false)
   const [createAgentError, setCreateAgentError] = useState<null | string>(null)
   const [createAgentCategory, setCreateAgentCategory] = useState<AgentCategory>(DEFAULT_AGENT_CATEGORY)
-  // WP-STUDIO (裁定 36.1): the workspace folder(s) for a projects/research/courses
-  // agent. WP-AGENT-CREATE-UPGRADE（用户 10-16）：单值改清单——「一个 Agent 肯定
-  // 也要可以添加多个文件夹」。主文件夹 = 第一个。
   const [createAgentPaths, setCreateAgentPaths] = useState<string[]>([])
-  // WP-AGENT-CREATE-UPGRADE（用户 10-16「之前底座还可以选择图标和颜色」）：
-  // 建册可选，空 = 默认渲染。
   const [createAgentIcon, setCreateAgentIcon] = useState('')
   const [createAgentColor, setCreateAgentColor] = useState('')
 
@@ -300,6 +296,7 @@ export function ChatSidebar({
   const openCreateAgent = useCallback(() => {
     setCreateAgentName('')
     setCreateAgentEnglish('')
+    setCreateAgentCustomId('')
     setCreateAgentEnglishTouched(false)
     setCreateAgentError(null)
     setCreateAgentBusy(false)
@@ -387,44 +384,46 @@ export function ChatSidebar({
   const submitCreateAgent = useCallback(async () => {
     const trimmed = createAgentName.trim()
     const english = createAgentEnglish.trim()
+    const customId = createAgentCustomId.trim()
 
-    // 英文名是门牌的来源（2026-11-16 i18n 定名刀）：不合法就不发请求。
-    if (!trimmed || !isValidEnglishName(english) || createAgentBusy) {
+    if (!trimmed || !isValidCustomAgentId(customId) || createAgentBusy) {
       return
     }
 
     const needsPath = categoryNeedsProjectPath(createAgentCategory)
-    // 文件夹一栏现在对所有品类都开着（用户 11-28：events / butler 的首席也能挂载
-    // 文件夹），所以有就送；只有 courses / projects / research 这三个「工作区型的
-    // 首席」才**必须**有，否则不许建。
     const paths = createAgentPaths.map(path => path.trim()).filter(Boolean)
 
-    // A workspace agent without a folder is not submittable — never POST a
-    // half-built agent (the backend would mkdir an empty workspace).
     if (needsPath && paths.length === 0) {
       return
     }
 
-    const body = buildCreateAgentBody(trimmed, english, createAgentCategory, paths, {
-      color: createAgentColor,
-      icon: createAgentIcon
-    })
+    const body = buildCreateAgentBody(
+      trimmed,
+      english,
+      createAgentCategory,
+      paths,
+      {
+        color: createAgentColor,
+        icon: createAgentIcon
+      },
+      customId
+    )
 
     setCreateAgentBusy(true)
     setCreateAgentError(null)
 
     try {
-      await createAgent(body)
+      const created = await createAgent(body)
       await refreshConsoleAgents()
       setCreateAgentOpen(false)
       setCreateAgentName('')
+      setCreateAgentEnglish('')
+      setCreateAgentCustomId('')
       setCreateAgentPaths([])
       setCreateAgentIcon('')
       setCreateAgentColor('')
-      navigate(agentRoute(body.id))
+      navigate(agentRoute(created.id || body.id || ''))
     } catch (cause) {
-      // 后端拒绝创建（重名 / 撞了 Mind 里别人的树）时这句话必须出现在弹窗里，
-      // 不许静默（R-013 扩写 2026-10-06）。判据在后端，这里只摊平显示。
       setCreateAgentError(createAgentErrorMessage(cause))
     } finally {
       setCreateAgentBusy(false)
@@ -433,6 +432,8 @@ export function ChatSidebar({
     createAgentBusy,
     createAgentCategory,
     createAgentColor,
+    createAgentCustomId,
+    createAgentEnglish,
     createAgentIcon,
     createAgentName,
     createAgentPaths,
@@ -681,18 +682,35 @@ export function ChatSidebar({
 
       <ProjectDialog />
       <AgentFormDialog
+        advancedLabels={{
+          customIdHelp: c.newAgentCustomIdHelp,
+          customIdLabel: c.newAgentCustomIdLabel,
+          customIdPlaceholder: c.newAgentCustomIdPlaceholder,
+          toggle: c.newAgentAdvancedLabel
+        }}
         appearanceLabels={{
           clear: c.newAgentAppearanceClear,
+          customColor: c.newAgentCustomColorLabel,
           hint: c.newAgentAppearanceHint,
-          label: c.newAgentAppearanceLabel
+          iconEmpty: c.newAgentIconEmpty,
+          iconSearchPlaceholder: c.newAgentIconSearchPlaceholder,
+          label: c.newAgentAppearanceLabel,
+          moreIcons: c.newAgentMoreIconsLabel
         }}
         busy={createAgentBusy}
         busyLabel={c.newAgentLabel}
         cancelLabel={t.common.cancel}
         canSubmit={
-          !isCreateAgentSubmitDisabled(createAgentName, createAgentEnglish, createAgentCategory, createAgentPaths)
+          !isCreateAgentSubmitDisabled(
+            createAgentName,
+            createAgentEnglish,
+            createAgentCategory,
+            createAgentPaths,
+            createAgentCustomId
+          )
         }
         color={createAgentColor}
+        customId={createAgentCustomId}
         description={c.newAgentDesc}
         deviceAdder={
           <DeviceFolderAdder
@@ -737,6 +755,7 @@ export function ChatSidebar({
           primary: c.agentEditPathPrimary,
           remove: c.agentEditPathRemove
         }}
+        i18nToggleLabel={c.newAgentI18nToggleLabel}
         icon={createAgentIcon}
         idPrefix="new-agent"
         nameLabel={t.agents.nameLabel}
@@ -745,6 +764,7 @@ export function ChatSidebar({
         }}
         onCancel={() => setCreateAgentOpen(false)}
         onChangeColor={setCreateAgentColor}
+        onChangeCustomId={setCreateAgentCustomId}
         onChangeIcon={setCreateAgentIcon}
         onClearAppearance={() => {
           setCreateAgentIcon('')
@@ -766,6 +786,7 @@ export function ChatSidebar({
         open={createAgentOpen}
         paths={createAgentPaths}
         retranslateLabel={c.retranslateLabel}
+        showCustomId
         showFolders
         submitLabel={c.newAgentLabel}
         title={c.newAgentLabel}

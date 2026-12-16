@@ -28,11 +28,11 @@ def test_the_thirteen_vendors_are_the_only_truth_and_the_text_is_generated():
     """
     assert caps.vendor_names() == (
         "qoder", "codebuddy", "marvis", "cursor", "agy", "opencode",
-        "kiro", "copilot", "qoder-cn", "gemini", "gemini-web", "kilo", "cline",
+        "kiro", "copilot", "qoder-cn", "gemini", "kilo", "cline",
     )
     assert caps.vendor_list_text() == (
         "qoder / codebuddy / marvis / cursor / agy / opencode / kiro / copilot / qoder-cn"
-        " / gemini / gemini-web / kilo / cline"
+        " / gemini / kilo / cline"
     )
 
 
@@ -55,11 +55,10 @@ def test_only_the_family_we_measured_can_resume_over_acp():
 
 
 def test_the_vendors_with_a_measured_flag_can_speak_and_nobody_takes_attachments_yet():
-    # 有实测回跳旗标／GUI 腿的六家：qoder、codebuddy、marvis、opencode、gemini、
-    # gemini-web。其余只读：能读它们的会话 ≠ 能把话送进去。
+    # 有实测回跳旗标／GUI 腿的五家：qoder、codebuddy、marvis、opencode、gemini（合并了 CLI/ACP/GUI）。
     sendable = {v for v in caps.vendor_names() if caps.supports(v, "send")}
     assert sendable == {
-        "qoder", "codebuddy", "marvis", "opencode", "gemini", "gemini-web",
+        "qoder", "codebuddy", "marvis", "opencode", "gemini",
     }
     for vendor in ("cursor", "agy", "kiro", "copilot", "qoder-cn", "kilo", "cline"):
         assert caps.supports(vendor, "send") is False

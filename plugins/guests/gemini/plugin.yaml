@@ -1,12 +1,11 @@
 # 这一家外部软件的「客席面」：怎么装、用什么身份、有几条腿、会话落在哪个库。
-# 这里是这一家客席事实的唯一真源——从前它散在 agent/vendor_registry.py 的 VENDOR_ROWS 里。
-# 有的家还有额度面（plugins/model-providers/<id>/plugin.yaml）：两半只共享 software_id，互不 import。
+# 这里是这一家客席事实的唯一真源——每家客席只保留一个统一插件，由插件声明并存的多条腿（acp / cli / mcp / gui）。
 # order 决定客席屏上的名册顺序（＝搬进插件之前那一行的位置），不要随手重排。
 name: gemini-guest
 display_name: pluginNames.guests-gemini
 kind: guest-surface
-version: 1.1.0
-description: 在客席设置里挂上 Gemini CLI，支持 CLI 与 ACP（含自动 authenticate 握手）双腿派活。
+version: 1.2.0
+description: 在客席设置里挂上 Gemini（统一插件，支持 ACP / CLI / GUI 三腿并存，首席可按需选腿并自动回退）。
 developer: Plobi
 author: Plobi
 software_id: gemini
@@ -16,7 +15,7 @@ guest:
   binary_name: gemini
   command_env: PLOBI_OFFLOAD_GEMINI_COMMAND
   extra_args_env: PLOBI_OFFLOAD_GEMINI_EXTRA_ARGS
-  blurb: Google 官方 Gemini CLI（支持 CLI 与 ACP 协议双腿，ACP 握手会自动匹配本机 OAuth / API Key / Vertex AI 凭据）。
+  blurb: Google Gemini（单插件支持 ACP / CLI / 桌面与网页 GUI 三腿并存；ACP 自动匹配本机 OAuth / API Key / Vertex AI，GUI 腿支持通过 cua-driver 发现并续聊浏览器/桌面侧边栏已有对话）。
   install:
     command: npm i -g @google/gemini-cli
     package: '@google/gemini-cli'
@@ -46,7 +45,10 @@ guest:
   legs:
   - acp
   - cli
+  - gui
   prefer_leg: acp
+  gui_app: Gemini
+  gui_web_fallback: true
   resume_argv:
   - --resume
   - '{session_id}'

@@ -407,6 +407,7 @@ def _vendor_facts() -> Dict[str, Dict[str, Any]]:
     其余能力位一律从 `VENDOR_ROWS` 的真字段反射出来——**表里没有的格子就不补**，
     空着比编一句强。
     """
+    from agent import external_offload as channel
     from agent.vendor_registry import VENDOR_ROWS
 
     facts: Dict[str, Dict[str, Any]] = {}
@@ -414,6 +415,7 @@ def _vendor_facts() -> Dict[str, Dict[str, Any]]:
         spec = capabilities(row.id)  # 只在「接进派活/会话腿」的那几家有；没有就是 None
         # 实测那几家的描述压过公开定位（同一家两处都有时，以本机现核的为准）
         measured = bool(spec is not None and spec.blurb)
+        leg_status = channel.leg_readiness(row.id)
         facts[row.id] = {
             # 这一家叫什么（人话名），没登记显示名就照 id 原样，不硬编一个"漂亮名字"
             "label": spec.label if spec is not None else row.id,
@@ -423,8 +425,11 @@ def _vendor_facts() -> Dict[str, Dict[str, Any]]:
             "blurb_source": "measured" if measured else ("public" if row.blurb else ""),
             # 能不能派活（False = 只能读它的会话，比如 Marvis / Cursor）
             "offloadable": bool(row.offloadable),
-            # 它有几条派活腿：cli（命令行）/ acp（协议）
+            # 它声明的所有派活腿（acp / cli / mcp / gui 可共存）与默认优先腿
             "legs": list(row.legs),
+            "prefer_leg": row.prefer_leg or (row.legs[0] if row.legs else ""),
+            "ready_legs": [leg for leg, ok in leg_status.items() if ok],
+            "leg_status": leg_status,
             # 派完活能不能接着那条会话继续说（续不上就只能新开）
             "resumable": bool(spec.acp_resume) if spec is not None else bool(row.resume_argv),
             # 它的会话在本机落哪儿（空 = 还没接读法 ⇒ 会话面看不见它）
@@ -466,7 +471,8 @@ def _handle_status(_args: Dict[str, Any], **_kw: Any) -> str:
                 "挑之前先看这几格：`blurb`（这一家是干什么的，空＝还没写）、"
                 "`blurb_source`（measured＝本机实测过、public＝照官方公开信息写的，"
                 "后者只保证「它是谁家的什么东西」，不含本机实测结论）、"
-                "`offloadable`（false 只能读它的会话，派不出去）、`legs`（有哪几条派活腿）、"
+                "`offloadable`（false 只能读它的会话，派不出去）、`legs`（插件声明的所有共存腿：acp/cli/mcp/gui）、"
+                "`prefer_leg`（默认优先腿）、`ready_legs`（当前本机就绪的腿，派活可显式指定 `leg`，留空则按默认腿执行并在不可用/失败时自动回退到下一条就绪腿）、"
                 "`resumable`（true 才能派完接着那条会话说）、"
                 "`session_source`（空＝它的会话在这儿看不见，别指望 scan 到它）。"
             ),
@@ -563,11 +569,13 @@ def _handle_run(args: Dict[str, Any], **_kw: Any) -> str:
         triggered_by="offload_tool",
         status=ACTIVE,
     )
+    leg = str(args.get("leg") or "").strip().lower()
     result = channel.run_task(task, cwd=cwd, agent=agent_name,
                               permission_mode=args.get("permission_mode") or None,
                               reply_to=reply_to,
                               session_id=session_id, session_title=title,
-                              owners=owners, title=title, purpose=purpose)
+                              owners=owners, title=title, purpose=purpose,
+                              leg=leg)
     # 记一趟客席（裁定 240：两条腿的比例按**派活次数**算）。落在这里而不是函数口：
     # 上面那一串 return 全是"本机校验没过、根本没派出去"，记进去会把客席的次数
     # 灌成"试过多少次"，比例就不再是比例了。
@@ -766,6 +774,9 @@ RUN_SCHEMA = {
             "agent": {"type": "string", "description":
                 "交给谁；名字只认 external_offload_status 返回的那份本机清单，别照下面任何一句示例猜。"
                 "留空＝用默认那家。"},
+            "leg": {"type": "string", "enum": ["acp", "cli", "mcp", "gui"], "description":
+                "可选：显式指定该客席的调用腿（acp / cli / mcp / gui，需在该客席的 ready_legs 中）。"
+                "留空＝按插件 prefer_leg 执行，并在当前腿不可用或失败时自动回退到下一条就绪腿。"},
             "session_id": {"type": "string", "description":
                 "要接着用的那条外部会话号（`external_sessions_scan` 里的 `id`）。"
                 "留空＝新开一条。支持 ACP `session/load`、CLI `resume_argv` 及 GUI 侧边栏切入三路续接；"
@@ -928,6 +939,8 @@ SEND_SCHEMA = {
             "vendor": {"type": "string", "description": "哪家软件：" + vendor_list_text() + "。"},
             "id": {"type": "string", "description": "scan 回来的会话号。"},
             "text": {"type": "string", "description": "要说的话或要继续交办的任务。"},
+            "leg": {"type": "string", "enum": ["acp", "cli", "mcp", "gui"], "description":
+                "可选：显式指定续接使用的腿（acp / cli / mcp / gui）。留空则按会话来源与插件 prefer_leg 自动选择并回退。"},
             "attachments": {
                 "type": "array",
                 "items": {"type": "string"},
@@ -1138,14 +1151,15 @@ def _handle_send(args: Dict[str, Any], **_kw: Any) -> str:
     )
 
     text = str(args.get("text") or "")
+    leg = str(args.get("leg") or "").strip().lower()
     if agent:
-        result = send_for_agent(agent, vendor, session_id, text)
+        result = send_for_agent(agent, vendor, session_id, text, leg=leg)
     else:
         # 指挥（Principal）没有 PLOBI_AGENT_ID，允许直接对扫描到的已有会话续聊。
         session = _locate(vendor, session_id)
         if session is None:
             return json.dumps({"ok": False, "status": 404, "error": "没发现这条会话"}, ensure_ascii=False)
-        result = send_message(vendor, session, text)
+        result = send_message(vendor, session, text, leg=leg)
 
     if result.get("ok"):
         spec = capabilities(vendor)

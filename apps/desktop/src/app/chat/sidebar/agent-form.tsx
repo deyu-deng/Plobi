@@ -11,26 +11,22 @@ import {
 } from '@/components/ui/dialog'
 
 import { AgentAppearanceFields, AgentFolderFields, AgentNameFields } from './agent-form-fields'
-import { isValidEnglishName } from './create-agent'
 
 /**
- * 「新建 Agent」与「编辑这个 Agent」**同一个容器**。
+ * 「新建 Agent」与「编辑这个 Agent」共用的弹窗容器。
  *
- * 用户 2026-11-22 的第一刀只切到字段层（`agent-form-fields.tsx` 三块共用），可壳子
- * 还是两套：新建在侧栏里自己拼 Dialog + form + footer，编辑又拼一遍，于是提交按钮的
- * 禁用条件、错误提示的位置、Esc 该不该拦住、文件夹那一格要不要显示，全在两处各写一份。
- * 这一刀把壳子也收成一份——两个调用方只喂数据与文案，不再各写一遍布局。
- *
- * 位置顺序也是统一的（用户抱怨过「两边长得不一样」）：名字 → 中间那一格（新建=品类，
- * 编辑=改名清单）→ 工作目录 → 外观 → 错误 → footer。
+ * 布局统一为：顶部实时图标颜色预览 + 主「名称」框 → 可折叠「多语言名称」→ 可选折叠「高级自定义 ID」→
+ * 分类 / 附加区块 → 工作目录 → 调色盘与可展开搜索图标库 → 错误 → 底部操作栏。
  */
 export function AgentFormDialog({
+  advancedLabels,
   appearanceLabels,
   busy,
   busyLabel,
   canSubmit,
   cancelLabel,
   color,
+  customId,
   description,
   deviceAdder,
   displayName,
@@ -40,12 +36,15 @@ export function AgentFormDialog({
   error,
   extra,
   folderLabels,
+  i18nToggleLabel,
   icon,
   idPrefix,
   nameLabel,
+  namePlaceholder,
   onAddFolder,
   onCancel,
   onChangeColor,
+  onChangeCustomId,
   onChangeIcon,
   onClearAppearance,
   onDisplayNameChange,
@@ -58,19 +57,34 @@ export function AgentFormDialog({
   paths,
   preview,
   retranslateLabel,
+  showCustomId = false,
   showFolders = true,
   submitLabel,
   title,
   translating
 }: {
-  appearanceLabels: { clear: string; hint?: string; label: string }
+  advancedLabels?: {
+    customIdHelp?: string
+    customIdLabel?: string
+    customIdPlaceholder?: string
+    toggle?: string
+  }
+  appearanceLabels: {
+    clear: string
+    customColor?: string
+    hint?: string
+    iconEmpty?: string
+    iconSearchPlaceholder?: string
+    label: string
+    moreIcons?: string
+  }
   busy: boolean
   busyLabel: string
   canSubmit: boolean
   cancelLabel: string
   color: string
+  customId?: string
   description?: string
-  /** 「从其他设备添加」那一块：挂载文件夹不限于本机，由调用方喂进来。 */
   deviceAdder?: ReactNode
   displayName: string
   englishHelp: string
@@ -79,12 +93,15 @@ export function AgentFormDialog({
   error?: null | string
   extra?: ReactNode
   folderLabels: { add: string; empty: string; hint?: string; label: string; primary: string; remove: string }
+  i18nToggleLabel?: string
   icon: string
   idPrefix: string
   nameLabel: string
+  namePlaceholder?: string
   onAddFolder: () => void
   onCancel: () => void
   onChangeColor: (value: string) => void
+  onChangeCustomId?: (value: string) => void
   onChangeIcon: (value: string) => void
   onClearAppearance: () => void
   onDisplayNameChange: (value: string) => void
@@ -97,6 +114,7 @@ export function AgentFormDialog({
   paths: string[]
   preview?: ReactNode
   retranslateLabel: string
+  showCustomId?: boolean
   showFolders?: boolean
   submitLabel: string
   title: string
@@ -105,7 +123,6 @@ export function AgentFormDialog({
   return (
     <Dialog
       onOpenChange={value => {
-        // 正在落库时不接受 Esc / 遮罩关闭：半截状态比不让关更糟。
         if (!value && busy) {
           return
         }
@@ -114,7 +131,7 @@ export function AgentFormDialog({
       }}
       open={open}
     >
-      <DialogContent className="max-w-xl" onInteractOutside={event => busy && event.preventDefault()}>
+      <DialogContent className="max-h-[88vh] max-w-xl overflow-y-auto" onInteractOutside={event => busy && event.preventDefault()}>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           {description && <DialogDescription>{description}</DialogDescription>}
@@ -131,18 +148,28 @@ export function AgentFormDialog({
           }}
         >
           <AgentNameFields
+            advancedCustomIdHelp={advancedLabels?.customIdHelp}
+            advancedCustomIdLabel={advancedLabels?.customIdLabel}
+            advancedCustomIdPlaceholder={advancedLabels?.customIdPlaceholder}
+            advancedLabel={advancedLabels?.toggle}
             autoFocus
+            color={color}
+            customId={customId}
             displayName={displayName}
             englishHelp={englishHelp}
             englishLabel={englishLabel}
             englishName={englishName}
+            i18nToggleLabel={i18nToggleLabel}
+            icon={icon}
             idPrefix={idPrefix}
             nameLabel={nameLabel}
+            namePlaceholder={namePlaceholder}
+            onCustomIdChange={onChangeCustomId}
             onDisplayNameChange={onDisplayNameChange}
             onEnglishNameChange={onEnglishNameChange}
             onRetranslate={onRetranslate}
             retranslateLabel={retranslateLabel}
-            showEnglishHelp={!isValidEnglishName(englishName)}
+            showCustomId={showCustomId}
             translating={translating}
           />
 
@@ -166,9 +193,13 @@ export function AgentFormDialog({
           <AgentAppearanceFields
             clearLabel={appearanceLabels.clear}
             color={color}
+            customColorLabel={appearanceLabels.customColor}
             hint={appearanceLabels.hint}
             icon={icon}
+            iconEmptyText={appearanceLabels.iconEmpty}
+            iconSearchPlaceholder={appearanceLabels.iconSearchPlaceholder}
             label={appearanceLabels.label}
+            moreIconsLabel={appearanceLabels.moreIcons}
             onChangeColor={onChangeColor}
             onChangeIcon={onChangeIcon}
             onClear={onClearAppearance}

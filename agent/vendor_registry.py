@@ -212,8 +212,13 @@ class VendorContract:
     #: ACP 腿的那几家**入口命令就是它自己**——旗标可以空（glm 那台 ACP server
     #: 不接旗标），所以「有没有 ACP 入口」不能只看旗标。
     legs: tuple[str, ...] = ("cli",)
-    #: 纯 GUI 派活腿目标应用名（如 "Marvis"），配合 `cua-driver` 后台驱动。
+    #: 纯 GUI 派活腿目标应用名（如 "Marvis" / "Gemini"），配合 `cua-driver` 后台驱动。
     gui_app: str = ""
+    #: GUI 腿在独立桌面 App 未打开时，是否允许回退探测浏览器宿主窗口（如 Gemini 网页版）。
+    gui_web_fallback: bool = False
+    #: MCP 派活腿声明的服务名与工具名（插件可选声明 `legs` 含 `mcp`）。
+    mcp_server: str = ""
+    mcp_tool: str = ""
     #: 这一家 ACP 那一支**现核到哪一步**（给日志与 tooltip，不上屏）。
     acp_note: str = ""
     #: 回跳到它自己那条会话的旗标（``{session_id}`` 是唯一允许被替换的槽位）。
@@ -701,8 +706,13 @@ class VendorRow:
     #: **不点名时**走哪一条（空 = ``legs`` 的第一条）。
     #: 默认腿是**实测跑通过的那条** ⇒ 不点名时每一家的行为一个字不变。
     prefer_leg: str = ""
-    #: 纯 GUI 派活腿目标应用名（如 "Marvis"），配合 `cua-driver` 后台驱动，不按厂商硬编码。
+    #: 纯 GUI 派活腿目标应用名（如 "Marvis" / "Gemini"），配合 `cua-driver` 后台驱动，不按厂商硬编码。
     gui_app: str = ""
+    #: GUI 腿在独立桌面 App 未打开时，是否允许回退探测浏览器宿主窗口（如 Gemini 网页版）。
+    gui_web_fallback: bool = False
+    #: MCP 派活腿声明的服务名与工具名（插件声明 `legs` 含 `mcp` 时由首席选用）。
+    mcp_server: str = ""
+    mcp_tool: str = ""
     #: ACP 那一腿的**档**怎么对（权限档／agent 模式；表里声明，代码不按厂商分叉）。
     acp_modes: Optional[AcpModeMap] = None
 
@@ -750,6 +760,9 @@ class VendorRow:
             acp_note=self.acp_note,
             legs=self.legs,
             gui_app=self.gui_app,
+            gui_web_fallback=self.gui_web_fallback,
+            mcp_server=self.mcp_server,
+            mcp_tool=self.mcp_tool,
             resume_argv=self.resume_argv,
             resume_note=self.resume_note,
             session_source=self.session.vendor if self.session else "",
@@ -880,6 +893,17 @@ def has_gui_entry(spec: Any) -> bool:
     if spec is None:
         return False
     return bool("gui" in (getattr(spec, "legs", ()) or ()) or getattr(spec, "gui_app", ""))
+
+
+def has_mcp_entry(spec: Any) -> bool:
+    """「有没有 MCP 派活腿入口」（由真源表声明 `legs` 含 `mcp` 或 `mcp_server` / `mcp_tool` 非空）。"""
+    if spec is None:
+        return False
+    return bool(
+        "mcp" in (getattr(spec, "legs", ()) or ())
+        or getattr(spec, "mcp_server", "")
+        or getattr(spec, "mcp_tool", "")
+    )
 
 
 def login_hints_map(rows: Rows = VENDOR_ROWS) -> dict[str, tuple[str, ...]]:

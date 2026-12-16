@@ -60,7 +60,6 @@ export const zh: Translations = {
     'guests-droid': 'Droid',
     'guests-fast-agent': 'Fast Agent',
     'guests-gemini': 'Gemini CLI',
-    'guests-gemini-web': 'Gemini 桌面/网页',
     'guests-glm': 'GLM Agent',
     'guests-goose': 'Goose',
     'guests-grok': 'Grok Build',
@@ -2923,7 +2922,16 @@ export const zh: Translations = {
     // 2026-11-16（i18n 定名刀）：中文名只当显示名，门牌从英文名来。
     newAgentEnglishLabel: '英文名',
     retranslateLabel: '重新翻译',
-    newAgentEnglishHelp: '小写字母、数字、连字符。',
+    newAgentEnglishHelp: '仅用于英文界面展示（可选，不影响智能体 ID）。',
+    newAgentI18nToggleLabel: '多语言名称（中文 / English）',
+    newAgentAdvancedLabel: '高级',
+    newAgentCustomIdLabel: '自定义 ID（可选）',
+    newAgentCustomIdPlaceholder: '留空自动生成（如 ag_01k…）',
+    newAgentCustomIdHelp: '小写字母、数字、连字符或下划线；留空自动生成按时间排序的短 ID。',
+    newAgentCustomColorLabel: '自定义颜色',
+    newAgentMoreIconsLabel: '更多图标',
+    newAgentIconSearchPlaceholder: '搜索图标（如：代码、物理、音乐、日程…）',
+    newAgentIconEmpty: '没有匹配的图标',
     newAgentCategoryLabel: '分类',
     // 每类一行帮助：选这类是干什么的（原来只有一个裸下拉）。
     newAgentCategoryHelp: {

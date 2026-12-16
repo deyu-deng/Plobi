@@ -102,10 +102,9 @@ def test_the_roster_is_the_offloadable_rows_and_nothing_else():
     offloadable = [row.id for row in vr.VENDOR_ROWS if row.offloadable]
 
     assert list(vr.EXTERNAL_AGENTS) == offloadable
-    # 12 家走命令行 ＋ 6 家走 ACP ＋ **23 家新接的纯 ACP 客席**（11-16 第十刀第二步：
-    # 官方注册表里有 ACP 入口 ⇒ 能派活；装没装只管屏上那个「＋」）。
-    # 12-16 再加两家的**纯 GUI 腿**（marvis／gemini-web，cua-driver 后台驱动窗口）⇒ 43。
-    assert len(vr.EXTERNAL_AGENTS) == 43
+    # 12 家走命令行 ＋ 6 家走 ACP ＋ **23 家新接的纯 ACP 客席** ＋ marvis 纯 GUI 腿
+    # （gemini-web 已合并进单一 gemini 插件，多腿 acp/cli/gui 共存）⇒ 42。
+    assert len(vr.EXTERNAL_AGENTS) == 42
 
 
 def test_a_vendor_with_no_login_hints_is_not_in_the_login_table():
@@ -183,7 +182,7 @@ def test_the_session_specs_cover_every_vendor_that_has_sessions():
     """
     assert list(vr.SESSION_SPECS) == [
         "qoder", "codebuddy", "marvis", "cursor", "agy", "opencode",
-        "kiro", "copilot", "qoder-cn", "gemini", "gemini-web", "kilo", "cline",
+        "kiro", "copilot", "qoder-cn", "gemini", "kilo", "cline",
     ]
     for vendor, spec in vr.SESSION_SPECS.items():
         assert spec.vendor == vendor

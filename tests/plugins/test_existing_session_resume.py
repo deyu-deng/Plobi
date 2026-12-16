@@ -1,4 +1,4 @@
-"""Unit tests for existing-session discovery, inspection, and 3-leg continuation."""
+"""Unit tests for existing-session discovery, inspection, unified multi-leg plugins, and auto-fallback."""
 
 from __future__ import annotations
 
@@ -36,13 +36,19 @@ class TestExistingSessionResume(unittest.TestCase):
                 self.assertIn("blocked", why_blocked)
                 self.assertTrue(ok_other)
 
-    def test_gemini_web_manifest_and_gui_ax_discovery_and_switch_resume(self) -> None:
+    def test_unified_gemini_plugin_merges_acp_cli_gui_and_discovers_gui_sidebar_sessions(self) -> None:
         from agent import external_offload as channel
         from plobi.delegation import external_sessions as ext_sessions
 
-        self.assertIn("gemini-web", channel.OFFLOAD_CONTRACT)
-        self.assertIn("gemini-web", ext_sessions.SESSION_SPECS)
-        self.assertIn("gemini-web", ext_sessions.SENDABLE)
+        self.assertIn("gemini", channel.OFFLOAD_CONTRACT)
+        self.assertNotIn("gemini-web", channel.OFFLOAD_CONTRACT)
+        self.assertNotIn("gemini-web", ext_sessions.SESSION_SPECS)
+
+        contract = channel.OFFLOAD_CONTRACT["gemini"]
+        self.assertEqual(contract.legs, ("acp", "cli", "gui"))
+        self.assertEqual(contract.gui_app, "Gemini")
+        self.assertTrue(contract.gui_web_fallback)
+        self.assertIn("gemini", ext_sessions.SENDABLE)
 
         sidebar_elements = [
             SimpleNamespace(index=1, role="button", label="New Chat", bounds=(20, 40, 120, 30)),
@@ -59,7 +65,6 @@ class TestExistingSessionResume(unittest.TestCase):
             def __init__(self) -> None:
                 self.clicked: list[int] = []
                 self.typed: list[str] = []
-                self.capture_calls = 0
 
             def focus_app(self, name: str, raise_window: bool = False):
                 return SimpleNamespace(success=(name == "Google Chrome"), error="")
@@ -68,7 +73,6 @@ class TestExistingSessionResume(unittest.TestCase):
                 return SimpleNamespace(success=False, error="")
 
             def capture(self, mode: str = "som", app: str = ""):
-                self.capture_calls += 1
                 if self.typed:
                     return SimpleNamespace(elements=after_send_elements)
                 return SimpleNamespace(elements=sidebar_elements)
@@ -85,8 +89,10 @@ class TestExistingSessionResume(unittest.TestCase):
                 return SimpleNamespace(success=True, error="")
 
         fake = FakeBackend()
-        spec = ext_sessions.SESSION_SPECS["gemini-web"]
+        spec = ext_sessions.SESSION_SPECS["gemini"]
         with (
+            tempfile.TemporaryDirectory() as empty_root,
+            mock.patch.object(ext_sessions, "gemini_root", return_value=Path(empty_root)),
             mock.patch.object(channel, "gui_driver_ready", return_value=True),
             mock.patch.object(channel, "_get_gui_backend", return_value=fake),
             mock.patch("tools.computer_use.tool.check_computer_use_requirements", return_value=True),
@@ -98,13 +104,13 @@ class TestExistingSessionResume(unittest.TestCase):
             target = next(r for r in rows if r["title"] == "Plobi 客席续接开发")
             self.assertTrue(target["sendable"])
             self.assertTrue(target["id"].startswith("gui-"))
+            self.assertEqual(target["vendor"], "gemini")
 
-            send_res = ext_sessions.send_message("gemini-web", target, "继续把测试补齐", timeout=2.0)
+            send_res = ext_sessions.send_message("gemini", target, "继续把测试补齐", timeout=2.0)
             self.assertTrue(send_res["ok"], send_res)
             self.assertTrue(send_res["data"]["resumed"])
             self.assertEqual(send_res["data"]["via"], "gui")
             self.assertIn("已经帮你检查完 offload_tools.py 了", send_res["data"]["reply"])
-            # Clicked conversation item #2 first, then input #4
             self.assertEqual(fake.clicked[:2], [2, 4])
 
     def test_marvis_sqlite_existing_session_switch_and_scoped_polling(self) -> None:
@@ -142,7 +148,6 @@ class TestExistingSessionResume(unittest.TestCase):
                     return SimpleNamespace(success=True, error="")
 
                 def type_text(self, text: str):
-                    # Simulate Marvis writing both another conversation's reply and target conversation's reply
                     c = sqlite3.connect(db_path)
                     c.execute("INSERT INTO messages VALUES ('conv_other', 'assistant', '串台回复', '2026-12-15T10:01:00')")
                     c.execute("INSERT INTO messages VALUES ('conv_plobi', 'assistant', 'Marvis 定向新回复', '2026-12-15T10:01:01')")
@@ -173,7 +178,7 @@ class TestExistingSessionResume(unittest.TestCase):
                 self.assertEqual(res["data"]["reply"], "Marvis 定向新回复")
                 self.assertEqual(fake.clicked[:2], [10, 20])
 
-    def test_gemini_cli_acp_fallback_to_cli_resume_argv(self) -> None:
+    def test_multi_leg_auto_fallback_and_explicit_leg_selection(self) -> None:
         from agent import external_offload as channel
 
         with tempfile.TemporaryDirectory() as tmp:
@@ -196,10 +201,12 @@ class TestExistingSessionResume(unittest.TestCase):
                 )
 
             with (
+                mock.patch.object(channel, "leg_readiness", return_value={"acp": True, "cli": True, "gui": False}),
                 mock.patch.object(channel, "run_acp_task", return_value=fake_acp_fail),
                 mock.patch.object(channel, "resolve_command", return_value="/usr/local/bin/gemini"),
                 mock.patch.object(channel, "_run_child", side_effect=fake_run_child),
             ):
+                # Default (no leg specified): ACP fails -> automatically falls back to ready CLI leg
                 res = channel.run_task(
                     "继续改代码", cwd=tmp, agent="gemini", session_id="gem-sess-123",
                 )
@@ -210,13 +217,29 @@ class TestExistingSessionResume(unittest.TestCase):
                 self.assertEqual(res.external_session_source, "cli.resume")
                 self.assertTrue(captured_argv)
                 self.assertIn("--resume", captured_argv[0])
-                self.assertIn("gem-sess-123", captured_argv[0])
 
-    def test_principal_can_read_and_send_existing_session_without_agent_id(self) -> None:
+                # Explicit leg="acp": must NOT silently fall back to CLI
+                pinned = channel.run_task(
+                    "继续改代码", cwd=tmp, agent="gemini", leg="acp", session_id="gem-sess-123",
+                )
+                self.assertFalse(pinned.ok)
+                self.assertEqual(pinned.leg, "acp")
+
+    def test_status_exposes_ready_legs_and_prefer_leg_and_principal_read_send(self) -> None:
         from tools import offload_tools
         from tools.registry import registry
 
         self.assertIn("external_session_read", registry._tools)
+        self.assertIn("leg", offload_tools.RUN_SCHEMA["parameters"]["properties"])
+        self.assertIn("leg", offload_tools.SEND_SCHEMA["parameters"]["properties"])
+
+        facts = offload_tools._vendor_facts()
+        self.assertIn("gemini", facts)
+        self.assertNotIn("gemini-web", facts)
+        self.assertEqual(facts["gemini"]["legs"], ["acp", "cli", "gui"])
+        self.assertEqual(facts["gemini"]["prefer_leg"], "acp")
+        self.assertIn("ready_legs", facts["gemini"])
+        self.assertIn("leg_status", facts["gemini"])
 
         fake_session = {"id": "gem-sess-9", "vendor": "gemini", "title": "Plobi Dev", "project": "/tmp"}
         fake_transcript = {

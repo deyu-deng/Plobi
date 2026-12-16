@@ -1013,7 +1013,7 @@ def _read_gui_ax(spec) -> list[dict[str, Any]]:
     try:
         backend = channel._get_gui_backend()
         ok_focus, resolved_app, _ = channel._focus_gui_target(
-            backend, app_name, is_web_gui=vendor.endswith("-web"),
+            backend, app_name, is_web_gui=bool(getattr(contract, "gui_web_fallback", False)),
         )
         if not ok_focus:
             return []
@@ -1056,18 +1056,31 @@ def _read_gui_ax(spec) -> list[dict[str, Any]]:
 
 
 def read_sessions(spec) -> list[dict[str, Any]]:
-    """**通用会话读取器**：一个入口，五种形状（真源表里写哪一种）。"""
+    """**通用会话读取器**：一个入口，五种形状（真源表里写哪一种）。
+
+    若同一家插件同时声明了文件/库会话与允许网页回退的 GUI 腿（如统一后的 Gemini 插件），
+    会自动合并读取侧边栏 GUI 会话（``gui-...``），避免把同一软件拆成两个插件。
+    """
+    rows: list[dict[str, Any]] = []
     if spec.shape == "jsonl-dir":
-        return _read_jsonl_dir(spec)
-    if spec.shape == "sqlite-rows":
-        return _read_sqlite_rows(spec)
-    if spec.shape == "sqlite-kv-json":
-        return _read_sqlite_kv_json(spec)
-    if spec.shape == "json-session-dir":
-        return _read_json_session_dir(spec)
-    if spec.shape == "gui-ax":
+        rows = _read_jsonl_dir(spec)
+    elif spec.shape == "sqlite-rows":
+        rows = _read_sqlite_rows(spec)
+    elif spec.shape == "sqlite-kv-json":
+        rows = _read_sqlite_kv_json(spec)
+    elif spec.shape == "json-session-dir":
+        rows = _read_json_session_dir(spec)
+    elif spec.shape == "gui-ax":
         return _read_gui_ax(spec)
-    return []
+    from agent import external_offload as channel
+
+    contract = channel.OFFLOAD_CONTRACT.get(spec.vendor)
+    if contract is not None and getattr(contract, "gui_web_fallback", False) and channel.has_gui_entry(contract):
+        seen_ids = {str(item.get("id") or "") for item in rows}
+        for gui_item in _read_gui_ax(spec):
+            if str(gui_item.get("id") or "") not in seen_ids:
+                rows.append(gui_item)
+    return rows
 
 def all_sessions() -> list[dict[str, Any]]:
     now = time.time()
@@ -2285,7 +2298,7 @@ def _transcript_gui_ax(spec, session_id: str) -> list[dict[str, Any]]:
     try:
         backend = channel._get_gui_backend()
         ok_focus, resolved_app, _ = channel._focus_gui_target(
-            backend, app_name, is_web_gui=vendor.endswith("-web"),
+            backend, app_name, is_web_gui=bool(getattr(contract, "gui_web_fallback", False)),
         )
         if not ok_focus:
             return []
@@ -2315,6 +2328,8 @@ def _transcript_gui_ax(spec, session_id: str) -> list[dict[str, Any]]:
 
 def read_transcript_messages(spec, session_id: str) -> list[dict[str, Any]]:
     """**通用正文读取器**：一个入口，八种形状（真源表里写哪一种）。"""
+    if str(session_id or "").startswith("gui-"):
+        return _transcript_gui_ax(spec, session_id)
     shape = spec.transcript_shape
     if shape == "jsonl-dialogue":
         return _transcript_jsonl_dialogue(spec, session_id)
@@ -2469,7 +2484,8 @@ def _send_via_gui(vendor: str, session: dict[str, Any], body: str,
 
 
 def send_message(vendor: str, session: dict[str, Any], text: str, *,
-                 timeout: float = 600.0, queue_timeout: float | None = None) -> dict[str, Any]:
+                 timeout: float = 600.0, queue_timeout: float | None = None,
+                 leg: str = "") -> dict[str, Any]:
     """往这条会话里说一句（**同一会话按到达顺序排队**，不打断前面那句）。
 
     排队语义见 :mod:`agent.session_gate`：一条会话同时在发两句，就是我们替它把
@@ -2481,7 +2497,7 @@ def send_message(vendor: str, session: dict[str, Any], text: str, *,
     try:
         with session_gate.session_turn(vendor, str(session.get("id") or ""),
                                        timeout=queue_timeout) as turn:
-            result = _send_now(vendor, session, text, timeout=timeout)
+            result = _send_now(vendor, session, text, timeout=timeout, leg=leg)
     except session_gate.QueueTimeout as exc:
         return {"ok": False, "status": 409, "error": str(exc),
                 "outcome": "waiting", "waiting_on": "turn"}
@@ -2489,7 +2505,8 @@ def send_message(vendor: str, session: dict[str, Any], text: str, *,
     return result
 
 
-def _send_now(vendor: str, session: dict[str, Any], text: str, *, timeout: float = 600.0) -> dict[str, Any]:
+def _send_now(vendor: str, session: dict[str, Any], text: str, *,
+              timeout: float = 600.0, leg: str = "") -> dict[str, Any]:
     body = (text or "").strip()
     if not body:
         return {"ok": False, "status": 400, "error": "说点什么再发"}
@@ -2500,16 +2517,45 @@ def _send_now(vendor: str, session: dict[str, Any], text: str, *, timeout: float
 
     legs = channel.dispatch_legs(vendor)
     prefer = channel.prefer_leg(vendor)
+    explicit_leg = (leg or "").strip().lower()
+    sid = str(session.get("id") or "")
 
-    # 1. 纯 GUI 客席（Marvis、Gemini 桌面/网页端等）：无需工作目录，直接走 cua-driver 切入续聊。
-    if "gui" in legs and (prefer == "gui" or ("cli" not in legs and "acp" not in legs)):
+    # 1. GUI 腿续聊（显式选 gui、纯 GUI 客席、或 `gui-...` 侧边栏会话）：无需工作目录，直接走 cua-driver。
+    if "gui" in legs and (
+        explicit_leg == "gui"
+        or sid.startswith("gui-")
+        or (not explicit_leg and (prefer == "gui" or ("cli" not in legs and "acp" not in legs)))
+    ):
         if vendor not in SENDABLE:
             usable = "、".join(sorted(SENDABLE)) or "（本机一家都接不上）"
             return {"ok": False, "status": 400, "error": f"这家还不能从 Plobi 里说话；现在能续接的：{usable}"}
         return _send_via_gui(vendor, session, body, timeout=timeout)
 
-    # 2. 纯 ACP 客席台账记录 ⇒ 走 ACP `session/load` 接着说。
-    acp_row = _acp_ledger().find(vendor, str(session.get("id") or ""))
+    # 2. 显式指定了其他腿（如 mcp / cli / acp）⇒ 直接按指定腿走通道。
+    if explicit_leg:
+        project = str(session.get("project") or "").strip() or None
+        started = time.time()
+        result = channel.run_task(
+            body, cwd=project, agent=vendor, leg=explicit_leg,
+            session_id=sid, session_title=str(session.get("title") or ""),
+            timeout=timeout,
+        )
+        reply = str(getattr(result, "reply", "") or getattr(result, "text", "") or "")
+        error = str(getattr(result, "error", "") or "")
+        ok = bool(getattr(result, "ok", False)) and bool(reply)
+        return {
+            "ok": ok,
+            "data": {
+                "reply": reply,
+                "resumed": bool(getattr(result, "resumed", False)),
+                "via": str(getattr(result, "leg", "") or explicit_leg),
+                "duration_seconds": round(time.time() - started, 2),
+            },
+            "error": "" if ok else (error or "它没有回话"),
+        }
+
+    # 3. 纯 ACP 客席台账记录 ⇒ 走 ACP `session/load` 接着说。
+    acp_row = _acp_ledger().find(vendor, sid)
     if acp_row is not None:
         return _send_via_acp(vendor, session, body, acp_row, timeout=timeout)
 
@@ -2607,14 +2653,14 @@ def transcript_for_agent(agent_name: str, vendor: str, session_id: str) -> dict[
     return result
 
 
-def send_for_agent(agent_name: str, vendor: str, session_id: str, text: str) -> dict[str, Any]:
+def send_for_agent(agent_name: str, vendor: str, session_id: str, text: str, *, leg: str = "") -> dict[str, Any]:
     if not _in_agent_scope(agent_name, vendor, session_id):
         return {"ok": False, "status": 404, "error": "这条会话不在这个 Agent 的名单里"}
     session = _locate(vendor, session_id)
     if session is None:
         return {"ok": False, "status": 404, "error": "没发现这条会话"}
 
-    return send_message(vendor, session, text)
+    return send_message(vendor, session, text, leg=leg)
 
 
 def mark_for_agent(agent_name: str, items: Iterable[dict[str, Any]]) -> dict[str, Any]:
