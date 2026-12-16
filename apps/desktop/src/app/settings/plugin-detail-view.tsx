@@ -259,9 +259,9 @@ export function PluginDetailView({
   const connectorsCount = toolsets.length + providesTools.length + mcpServers.length
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-(--ui-bg-primary)">
+    <div className="flex h-full min-h-0 flex-col bg-transparent">
       {/* 顶栏面包屑与启停开关（对标 Qoder 详情页顶栏） */}
-      <header className="sticky top-0 z-10 flex items-center justify-between gap-4 border-b border-(--ui-stroke-subtle) bg-(--ui-bg-primary)/90 px-6 py-3 backdrop-blur-md">
+      <header className="sticky top-0 z-10 flex items-center justify-between gap-4 border-b border-(--dl-card-line)/80 bg-(--dl-page-bg)/90 px-6 py-2.5 backdrop-blur-md">
         <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1.5 text-[13px]">
           <button
             className="inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-(--ui-text-secondary) transition-colors hover:bg-(--ui-control-hover-background) hover:text-(--ui-text-primary)"
@@ -439,7 +439,7 @@ export function PluginDetailView({
           {skills.length > 0 ? (
             <section>
               <SectionHeading count={skills.length} title={isZh ? '技能' : 'Skills'} />
-              <div className="divide-y divide-(--ui-stroke-subtle) overflow-hidden rounded-xl border border-(--ui-stroke-subtle) bg-(--ui-bg-primary)">
+              <div className="divide-y divide-(--ui-stroke-subtle) overflow-hidden rounded-xl border border-(--dl-card-line) bg-(--dl-card-bg)">
                 {skills.map(skillName => (
                   <div className="flex items-center gap-3 px-4 py-3" key={skillName}>
                     <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-(--ui-bg-secondary) text-(--ui-text-secondary)">
@@ -458,7 +458,7 @@ export function PluginDetailView({
           {connectorsCount > 0 ? (
             <section>
               <SectionHeading count={connectorsCount} title={isZh ? '工具与连接器' : 'Tools & Connectors'} />
-              <div className="divide-y divide-(--ui-stroke-subtle) overflow-hidden rounded-xl border border-(--ui-stroke-subtle) bg-(--ui-bg-primary)">
+              <div className="divide-y divide-(--ui-stroke-subtle) overflow-hidden rounded-xl border border-(--dl-card-line) bg-(--dl-card-bg)">
                 {toolsets.map(ts => (
                   <div className="flex items-center gap-3 px-4 py-3" key={`ts:${ts}`}>
                     <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-(--ui-bg-secondary) text-(--ui-text-secondary)">
@@ -518,7 +518,7 @@ export function PluginDetailView({
           {guestLegs.length > 0 ? (
             <section>
               <SectionHeading count={guestLegs.length} title={isZh ? '客席接入方式' : 'Guest Transports'} />
-              <div className="divide-y divide-(--ui-stroke-subtle) overflow-hidden rounded-xl border border-(--ui-stroke-subtle) bg-(--ui-bg-primary)">
+              <div className="divide-y divide-(--ui-stroke-subtle) overflow-hidden rounded-xl border border-(--dl-card-line) bg-(--dl-card-bg)">
                 {guestLegs.map((leg, idx) => {
                   const protocol = String(leg.protocol ?? leg.mode ?? leg.kind ?? leg.id ?? `leg-${idx + 1}`)
                   const desc = String(leg.description ?? leg.command ?? leg.transport ?? '')
@@ -547,7 +547,7 @@ export function PluginDetailView({
           {workspaceTabs.length > 0 ? (
             <section>
               <SectionHeading count={workspaceTabs.length} title={t.settings.plugins.workspaceTabs} />
-              <div className="divide-y divide-(--ui-stroke-subtle) overflow-hidden rounded-xl border border-(--ui-stroke-subtle) bg-(--ui-bg-primary)">
+              <div className="divide-y divide-(--ui-stroke-subtle) overflow-hidden rounded-xl border border-(--dl-card-line) bg-(--dl-card-bg)">
                 {workspaceTabs.map(tab => (
                   <div className="flex items-center gap-3 px-4 py-3" key={tab.slot_id ?? tab.id ?? tab.label}>
                     <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-(--ui-bg-secondary) text-(--ui-text-secondary)">
@@ -572,7 +572,7 @@ export function PluginDetailView({
               count={shownCapNames.length > 0 ? shownCapNames.length : undefined}
               title={isZh ? '权限与安全边界' : 'Permissions & Security'}
             />
-            <div className="divide-y divide-(--ui-stroke-subtle) overflow-hidden rounded-xl border border-(--ui-stroke-subtle) bg-(--ui-bg-primary)">
+            <div className="divide-y divide-(--ui-stroke-subtle) overflow-hidden rounded-xl border border-(--dl-card-line) bg-(--dl-card-bg)">
               {approveKey ? (
                 <div className="flex items-center justify-between gap-4 px-4 py-3">
                   <div className="flex min-w-0 items-center gap-3">

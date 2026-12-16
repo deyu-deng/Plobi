@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 
-import { SKILLS_MODES, type SkillsCounts, type SkillsMode, SkillsView } from '@/app/skills'
+import { SKILLS_MODES, type SkillsCounts, type SkillsMode } from '@/app/skills'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { SearchField } from '@/components/ui/search-field'
 import { Tip } from '@/components/ui/tooltip'
@@ -19,6 +19,7 @@ import { PLUGINS_ROUTE, SKILLS_ROUTE } from '../routes'
 
 import { AboutSettings } from './about-settings'
 import { AppearanceSettings } from './appearance-settings'
+import { CapabilitiesSettings } from './capabilities-settings'
 import { ConfigSettings } from './config-settings'
 import { DevicesSettings } from './devices-settings'
 import { GatewaySettings } from './gateway-settings'
@@ -332,7 +333,7 @@ export function SettingsView({ onClose, onConfigSaved, onMainModelChanged }: Set
             // 委派底盘 12-09 起是隔壁那屏（`config:delegation`，协作 › 子代理）。
             <SeatSettings />
           ) : activeView === 'capabilities' ? (
-            <SkillsView embedded mode={capabilitiesView} onCountsChange={setCapabilityCounts} />
+            <CapabilitiesSettings mode={capabilitiesView} onCountsChange={setCapabilityCounts} />
           ) : (
             <SessionsSettings />
           )}

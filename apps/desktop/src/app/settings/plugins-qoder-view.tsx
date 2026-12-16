@@ -192,7 +192,7 @@ function QoderGroupedBucket({
         <h2 className="text-[13.5px] font-semibold tracking-tight text-(--ui-text-primary)">{title}</h2>
         <span className="text-[12.5px] font-medium text-(--ui-text-tertiary)">{count}</span>
       </div>
-      <div className="divide-y divide-(--ui-stroke-subtle) overflow-hidden rounded-xl border border-(--ui-stroke-subtle) bg-(--ui-bg-primary)">
+      <div className="divide-y divide-(--ui-stroke-subtle) overflow-hidden rounded-xl border border-(--dl-card-line) bg-(--dl-card-bg)">
         {rows.map(row => {
           const id = row.key ?? row.name
           const canUpdate = Boolean(row.updatable || row.source === 'git' || row.name === 'magpie')
@@ -282,9 +282,9 @@ export function QoderPluginsListView({
   const visibleCount = visibleGroups.reduce((sum, id) => sum + grouped[id].length, 0)
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-(--ui-bg-primary)">
+    <div className="flex h-full min-h-0 flex-col bg-transparent">
       {/* 顶栏操作区：刷新 + 搜索框 + 添加插件（对标 Qoder 右上角） */}
-      <header className="sticky top-0 z-10 flex items-center justify-end gap-2.5 border-b border-(--ui-stroke-subtle)/70 bg-(--ui-bg-primary)/90 px-6 py-3 backdrop-blur-md">
+      <header className="sticky top-0 z-10 flex items-center justify-end gap-2.5 border-b border-(--dl-card-line)/80 bg-(--dl-page-bg)/90 px-6 py-2.5 backdrop-blur-md">
         <button
           aria-label={t.settings.plugins.refresh}
           className="inline-flex size-8 items-center justify-center rounded-lg text-(--ui-text-secondary) transition-colors hover:bg-(--ui-control-hover-background) hover:text-(--ui-text-primary)"
@@ -565,9 +565,9 @@ export function QoderMarketView({
   const uninstalledCount = useMemo(() => catalog.filter(entry => !entry.installed).length, [catalog])
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-(--ui-bg-primary)">
+    <div className="flex h-full min-h-0 flex-col bg-transparent">
       {/* 顶栏搜索与手动安装 */}
-      <header className="sticky top-0 z-10 flex items-center justify-end gap-2.5 border-b border-(--ui-stroke-subtle)/70 bg-(--ui-bg-primary)/90 px-6 py-3 backdrop-blur-md">
+      <header className="sticky top-0 z-10 flex items-center justify-end gap-2.5 border-b border-(--dl-card-line)/80 bg-(--dl-page-bg)/90 px-6 py-2.5 backdrop-blur-md">
         <button
           aria-label={t.settings.plugins.refresh}
           className="inline-flex size-8 items-center justify-center rounded-lg text-(--ui-text-secondary) transition-colors hover:bg-(--ui-control-hover-background) hover:text-(--ui-text-primary)"
