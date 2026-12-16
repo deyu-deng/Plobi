@@ -305,7 +305,7 @@ describe('KnowledgeView', () => {
     // React 的 onMouseEnter 从 mouseover 派生，直接派发 mouseenter 不触发。
     fireEvent.mouseOver(screen.getByText('工程图学'))
     // 预览有 220ms 的悬停意图门——指针划过不弹，停住才弹。
-    const preview = await waitFor(() => screen.getByTestId('note-hover-preview'), { timeout: 1500 })
+    const preview = await waitFor(() => screen.getByTestId('note-hover-preview'), { timeout: 4000 })
     expect(preview.textContent).toContain('工程图学')
   })
 
@@ -316,11 +316,11 @@ describe('KnowledgeView', () => {
     // 树里那一行（预览卡片上也是这个标题，所以限定在树里找）。
     const row = within(screen.getByTestId('note-tree')).getByText('工程图学')
     fireEvent.mouseOver(row)
-    await waitFor(() => expect(screen.getByTestId('note-hover-preview')).toBeTruthy(), { timeout: 1500 })
+    await waitFor(() => expect(screen.getByTestId('note-hover-preview')).toBeTruthy(), { timeout: 4000 })
 
     // 指针移开：它得自己收起来，不许赖在屏上。
     fireEvent.mouseOut(row)
-    await waitFor(() => expect(screen.queryByTestId('note-hover-preview')).toBeNull(), { timeout: 1500 })
+    await waitFor(() => expect(screen.queryByTestId('note-hover-preview')).toBeNull(), { timeout: 4000 })
   })
 
   it('keeps the preview while the pointer sits on the card, and drops it when the pointer leaves', async () => {
@@ -329,7 +329,7 @@ describe('KnowledgeView', () => {
 
     const row = within(screen.getByTestId('note-tree')).getByText('工程图学')
     fireEvent.mouseOver(row)
-    const preview = await waitFor(() => screen.getByTestId('note-hover-preview'), { timeout: 1500 })
+    const preview = await waitFor(() => screen.getByTestId('note-hover-preview'), { timeout: 4000 })
 
     // 指针从树行挪到卡片上：这一段不许把它晃没了（否则永远点不到）。
     fireEvent.mouseOut(row)
@@ -338,8 +338,11 @@ describe('KnowledgeView', () => {
     expect(screen.queryByTestId('note-hover-preview')).toBeTruthy()
 
     // 指针再挪开：它就收。
+// timeout 给到 4s：悬停意图 220ms + 离开 140ms，本来 1.5s 绰绰有余，但 macOS runner 上
+// 同时跑 4 个 worker 时 jsdom 会被挤到几十毫秒一格，1.5s 会偶发超时（12-16 那条
+// `closes the hover preview with Escape` 就是这么红的）。改的是等多久，不是断言什么。
     fireEvent.mouseOut(preview)
-    await waitFor(() => expect(screen.queryByTestId('note-hover-preview')).toBeNull(), { timeout: 1500 })
+    await waitFor(() => expect(screen.queryByTestId('note-hover-preview')).toBeNull(), { timeout: 4000 })
   })
 
   it('offers rename and delete when a note row is right-clicked', async () => {
@@ -389,9 +392,9 @@ describe('KnowledgeView', () => {
 
     const row = within(screen.getByTestId('note-tree')).getByText('工程图学')
     fireEvent.mouseOver(row)
-    await waitFor(() => expect(screen.getByTestId('note-hover-preview')).toBeTruthy(), { timeout: 1500 })
+    await waitFor(() => expect(screen.getByTestId('note-hover-preview')).toBeTruthy(), { timeout: 4000 })
 
     fireEvent.keyDown(window, { key: 'Escape' })
-    await waitFor(() => expect(screen.queryByTestId('note-hover-preview')).toBeNull(), { timeout: 1500 })
+    await waitFor(() => expect(screen.queryByTestId('note-hover-preview')).toBeNull(), { timeout: 4000 })
   })
 })
