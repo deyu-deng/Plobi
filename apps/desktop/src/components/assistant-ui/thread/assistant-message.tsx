@@ -19,7 +19,7 @@ import { QuoteButton } from '@/components/assistant-ui/thread/quote-button'
 import { StreamStallIndicator } from '@/components/assistant-ui/thread/status'
 import { formatMessageTimestamp } from '@/components/assistant-ui/thread/timestamp'
 import type { ThreadSpeaker } from '@/components/assistant-ui/thread/types'
-import { MESSAGE_AVATAR, MESSAGE_BYLINE } from '@/components/assistant-ui/thread/user-message'
+import { ASSISTANT_BUBBLE, MESSAGE_AVATAR, MESSAGE_BYLINE, MessageRow } from '@/components/assistant-ui/thread/message-row'
 import { TooltipIconButton } from '@/components/assistant-ui/tooltip-icon-button'
 import { PreviewAttachment } from '@/components/chat/preview-attachment'
 import { Codicon } from '@/components/ui/codicon'
@@ -120,57 +120,60 @@ export const AssistantMessage: FC<{
       data-streaming={isRunning ? 'true' : undefined}
       ref={enterRef}
     >
-      {speaker ? (
-        // 抬头那一行：一枚头像 + 名字（用户 11-03「气泡上面旁边或者侧边加上 Agent 的名字
-        // 和头像」）。字形与颜色取名册那一行，与左栏同一份身份；那一行没选图标就退回 hubot。
-        <div className="flex items-center gap-1.5 pb-1" data-slot="aui_assistant-byline">
-          <span
-            aria-hidden
-            className={cn(MESSAGE_AVATAR, 'size-5')}
-            data-slot="aui_assistant-avatar"
-            style={speaker.color ? { borderColor: speaker.color, color: speaker.color } : undefined}
-          >
-            <Codicon name={speaker.icon || 'hubot'} size="0.75rem" />
-          </span>
-          <span className={MESSAGE_BYLINE}>{speaker.name}</span>
-        </div>
-      ) : null}
-      <div
-        className="wrap-anywhere min-w-0 max-w-full overflow-hidden text-pretty text-[length:var(--conversation-text-font-size)] leading-(--dt-line-height) text-foreground"
-        data-slot="aui_assistant-message-content"
-      >
-        {/* Todos render in the composer status stack now, not inline. */}
-        <MessagePrimitive.Parts components={MESSAGE_PARTS_COMPONENTS} />
-        {isRunning && <StreamStallIndicator />}
-        {previewTargets.length > 0 && (
-          <div className="mt-3 flex flex-wrap gap-2">
-            {previewTargets.map(target => (
-              <PreviewAttachment key={target} source="explicit-link" target={target} />
-            ))}
-          </div>
-        )}
-        <MessagePrimitive.Error>
-          <ErrorPrimitive.Root
-            className="mt-1.5 flex items-start gap-1.5 text-[0.78rem] leading-5 text-[color-mix(in_srgb,var(--dt-destructive)_78%,var(--ui-text-secondary))]"
-            role="alert"
-          >
-            <ErrorPrimitive.Message className="min-w-0 flex-1" />
-            {onDismissError && (
-              <TooltipIconButton
-                className="-my-0.5 shrink-0 text-current opacity-70 hover:opacity-100"
-                onClick={() => onDismissError(messageId)}
-                side="top"
-                tooltip={t.assistant.thread.dismissError}
-              >
-                <XIcon className="size-3.5" />
-              </TooltipIconButton>
+      <MessageRow
+        actions={
+          hasVisibleText ? (
+            <AssistantFooter getMessageText={getMessageText} messageId={messageId} onBranchInNewChat={onBranchInNewChat} />
+          ) : null
+        }
+        avatar={
+          speaker ? (
+            <span
+              aria-hidden
+              className={MESSAGE_AVATAR}
+              data-slot="aui_assistant-avatar"
+              style={speaker.color ? { borderColor: speaker.color, color: speaker.color } : undefined}
+            >
+              <Codicon name={speaker.icon || 'hubot'} size="0.75rem" />
+            </span>
+          ) : null
+        }
+        bubble={
+          <div className={ASSISTANT_BUBBLE} data-slot="aui_assistant-message-content">
+            {/* Todos render in the composer status stack now, not inline. */}
+            <MessagePrimitive.Parts components={MESSAGE_PARTS_COMPONENTS} />
+            {isRunning && <StreamStallIndicator />}
+            {previewTargets.length > 0 && (
+              <div className="mt-3 flex flex-wrap gap-2">
+                {previewTargets.map(target => (
+                  <PreviewAttachment key={target} source="explicit-link" target={target} />
+                ))}
+              </div>
             )}
-          </ErrorPrimitive.Root>
-        </MessagePrimitive.Error>
-      </div>
-      {hasVisibleText && (
-        <AssistantFooter getMessageText={getMessageText} messageId={messageId} onBranchInNewChat={onBranchInNewChat} />
-      )}
+            <MessagePrimitive.Error>
+              <ErrorPrimitive.Root
+                className="mt-1.5 flex items-start gap-1.5 text-[0.78rem] leading-5 text-[color-mix(in_srgb,var(--dt-destructive)_78%,var(--ui-text-secondary))]"
+                role="alert"
+              >
+                <ErrorPrimitive.Message className="min-w-0 flex-1" />
+                {onDismissError && (
+                  <TooltipIconButton
+                    className="-my-0.5 shrink-0 text-current opacity-70 hover:opacity-100"
+                    onClick={() => onDismissError(messageId)}
+                    side="top"
+                    tooltip={t.assistant.thread.dismissError}
+                  >
+                    <XIcon className="size-3.5" />
+                  </TooltipIconButton>
+                )}
+              </ErrorPrimitive.Root>
+            </MessagePrimitive.Error>
+          </div>
+        }
+        byline={speaker ? <span className={MESSAGE_BYLINE}>{speaker.name}</span> : null}
+        headerSlot="aui_assistant-byline"
+        side="start"
+      />
     </MessagePrimitive.Root>
   )
 }
@@ -184,7 +187,7 @@ const AssistantActionBar: FC<MessageActionProps> = ({ messageId, getMessageText,
   const canReload = useAuiState(s => s.thread.capabilities.reload)
 
   return (
-    <div className="relative flex w-full shrink-0 justify-end">
+    <div className="relative flex w-full shrink-0 justify-start">
       <ActionBarPrimitive.Root
         className={cn(
           // NOTE: intentionally NOT `hideWhenRunning`. That prop unmounts the
@@ -194,7 +197,7 @@ const AssistantActionBar: FC<MessageActionProps> = ({ messageId, getMessageText,
           // invisible by default (opacity-0 + pointer-events-none, reveals on
           // hover), so keeping it mounted reserves stable layout height with
           // no visual change during streaming.
-          'relative flex flex-row items-center justify-end gap-2 py-1.5 opacity-0 pointer-events-none group-hover:pointer-events-auto group-hover:opacity-100 focus-within:pointer-events-auto focus-within:opacity-100',
+          'relative flex flex-row items-center justify-start gap-2 py-1.5 opacity-0 pointer-events-none group-hover:pointer-events-auto group-hover:opacity-100 focus-within:pointer-events-auto focus-within:opacity-100',
           menuOpen && 'pointer-events-auto opacity-100 [&_button]:opacity-100'
         )}
         data-slot="aui_msg-actions"
@@ -282,7 +285,7 @@ const MessageTimestamp: FC = () => {
 }
 
 const AssistantFooter: FC<MessageActionProps> = props => (
-  <div className="flex min-h-6 flex-col items-end gap-1 pr-(--message-text-indent) pl-(--message-text-indent)">
+  <div className="flex min-h-6 w-full flex-col items-start gap-1">
     <BranchPickerPrimitive.Root
       className="inline-flex h-6 items-center gap-1 text-xs text-muted-foreground"
       hideWhenSingleBranch

@@ -21,24 +21,16 @@ import { cn } from '@/lib/utils'
 import { notifyThreadEditOpen } from '@/store/thread-scroll'
 import { isWatchWindow } from '@/store/windows'
 
-/** 一张气泡最宽多少——所有消息同一把尺。 */
-const MESSAGE_MAX_WIDTH = 'max-w-[min(86%,44rem)]'
+import {
+  EXTERNAL_BUBBLE,
+  MESSAGE_AVATAR,
+  MESSAGE_BYLINE,
+  MESSAGE_MAX_WIDTH,
+  MessageRow,
+  OWNER_BUBBLE
+} from '@/components/assistant-ui/thread/message-row'
 
-/** 气泡表面：圆角 / 描边 / 内边距 / 字号行高。底色按哪一档决定。 */
-const MESSAGE_SURFACE =
-  'rounded-xl border border-border/65 px-3 py-2 text-left text-[length:var(--conversation-text-font-size)] leading-(--dt-line-height) text-foreground/95'
-
-/** 主人自己的消息（右、强调色、不署名）。 */
-const OWNER_BUBBLE = cn(MESSAGE_SURFACE, 'bg-(--dt-user-bubble)')
-
-/** 别人发来的消息（右、中性色）。 */
-const EXTERNAL_BUBBLE = cn(MESSAGE_SURFACE, 'bg-(--ui-chat-surface-background)')
-
-/** 抬头那一行与头像那一枚的尺，两侧共用（`assistant-message.tsx` 也拿这两条，别再量一遍）。 */
-export const MESSAGE_AVATAR =
-  'mt-0.5 grid size-6 shrink-0 place-items-center rounded-full border border-(--ui-stroke-tertiary) bg-(--ui-chat-surface-background) text-[10px] font-medium text-(--ui-text-secondary)'
-
-export const MESSAGE_BYLINE = 'px-1 pb-0.5 text-[10px] leading-none text-(--ui-text-tertiary)'
+export { MESSAGE_AVATAR, MESSAGE_BYLINE }
 
 const MESSAGE_SYSTEM_LINE = cn(
   MESSAGE_MAX_WIDTH,
@@ -383,59 +375,68 @@ export const UserMessage: FC<{
 
     return (
       <div
-        className="group/message flex w-full items-start justify-end gap-2 py-1"
+        className="group/message w-full py-1"
         data-kind={externalSpeaker.kind}
         data-message-id={messageId}
         data-role="user"
         data-slot="aui_external-message"
       >
-        <div className={cn('flex min-w-0 flex-col items-end', MESSAGE_MAX_WIDTH)}>
-          <div className={MESSAGE_BYLINE} data-slot="aui_message-byline" title={label}>
-            {label}
-          </div>
-          <div className={EXTERNAL_BUBBLE}>
-            {richBody ? (
-              // 有原文就整条按原位渲染（附件 chip 也在里面，不再另排一遍）。
-              <UserRichBody className="wrap-anywhere block whitespace-pre-line" quotes={quotes} text={richBody} />
-            ) : (
-              <>
-                <QuoteStrips quotes={quotes} />
-                {splitFilePointers(split.body).map((segment, index) =>
-                  segment.kind === 'file' ? (
-                    <div
-                      className="mt-1 flex items-center gap-1.5 rounded-md border border-border/65 bg-(--ui-chat-surface-background) px-2 py-1 text-[0.75rem] text-(--ui-text-secondary)"
-                      key={`file-${index}`}
-                      title={segment.path}
-                    >
-                      <Codicon name="file" size="0.75rem" />
-                      <span className="truncate font-mono">{segment.path}</span>
-                    </div>
-                  ) : (
-                    <UserMessageText className="wrap-anywhere" key={`text-${index}`} text={segment.text} />
-                  ),
-                )}
-              </>
-            )}
-          </div>
-          <div className={MESSAGE_ACTION_ROW} data-slot="aui_msg-actions">
-            <CopyButton appearance="icon" label={copy.copy} text={split.body} />
-            <QuoteButton id={messageId} text={quoted?.text ?? split.body} />
-          </div>
-        </div>
-        <div
-          aria-hidden
-          className={MESSAGE_AVATAR}
-          style={accent ? { borderColor: accent, color: accent } : undefined}
-          title={label}
-        >
-          {externalSpeaker.kind === 'cron' ? (
-            <AlarmClock aria-hidden className="size-3.5" />
-          ) : roster?.icon ? (
-            <Codicon name={roster.icon} size="0.75rem" />
-          ) : (
-            label.trim().slice(0, 1).toUpperCase()
-          )}
-        </div>
+        <MessageRow
+          actions={
+            <div className={MESSAGE_ACTION_ROW} data-slot="aui_msg-actions">
+              <CopyButton appearance="icon" label={copy.copy} text={split.body} />
+              <QuoteButton id={messageId} text={quoted?.text ?? split.body} />
+            </div>
+          }
+          avatar={
+            <div
+              aria-hidden
+              className={MESSAGE_AVATAR}
+              style={accent ? { borderColor: accent, color: accent } : undefined}
+              title={label}
+            >
+              {externalSpeaker.kind === 'cron' ? (
+                <AlarmClock aria-hidden className="size-3.5" />
+              ) : roster?.icon ? (
+                <Codicon name={roster.icon} size="0.75rem" />
+              ) : (
+                label.trim().slice(0, 1).toUpperCase()
+              )}
+            </div>
+          }
+          bubble={
+            <div className={EXTERNAL_BUBBLE}>
+              {richBody ? (
+                // 有原文就整条按原位渲染（附件 chip 也在里面，不再另排一遍）。
+                <UserRichBody className="wrap-anywhere block whitespace-pre-line" quotes={quotes} text={richBody} />
+              ) : (
+                <>
+                  <QuoteStrips quotes={quotes} />
+                  {splitFilePointers(split.body).map((segment, index) =>
+                    segment.kind === 'file' ? (
+                      <div
+                        className="mt-1 flex items-center gap-1.5 rounded-md border border-border/65 bg-(--ui-chat-surface-background) px-2 py-1 text-[0.75rem] text-(--ui-text-secondary)"
+                        key={`file-${index}`}
+                        title={segment.path}
+                      >
+                        <Codicon name="file" size="0.75rem" />
+                        <span className="truncate font-mono">{segment.path}</span>
+                      </div>
+                    ) : (
+                      <UserMessageText className="wrap-anywhere" key={`text-${index}`} text={segment.text} />
+                    ),
+                  )}
+                </>
+              )}
+            </div>
+          }
+          byline={
+            <span className={MESSAGE_BYLINE} data-slot="aui_message-byline" title={label}>
+              {label}
+            </span>
+          }
+          side="end"
+        />
       </div>
     )
   }
@@ -489,89 +490,12 @@ export const UserMessage: FC<{
         messageId={messageId}
       >
         <ActionBarPrimitive.Root
-          // 裁定 201：**外面来的都在右**——主人自己打的也属于「外面」，靠右并收窄；
-          // 这屏 Agent 自己的回答留在左侧（纯文本）。宽度上限与外部气泡同一把尺。
-          className={`relative ml-auto flex w-full ${MESSAGE_MAX_WIDTH} items-start justify-end gap-2 self-end`}
+          className="relative flex w-full justify-end"
           data-slot="aui_user-bubble-actions"
         >
-          <div className="human-message-with-todos-wrapper flex min-w-0 flex-1 flex-col gap-0">
-            {/* 抬头那一行只放"谁发起的"；动作不再压在气泡上（用户 11-03：
-                「引用符号不要和气泡重合，悬浮时下方出现编辑/复制/引用，不悬浮就隐藏」）。 */}
-            {showByline && (
-              <div className="flex items-center gap-1">
-                <span
-                  className={MESSAGE_BYLINE}
-                  data-slot="aui_user-asked-by"
-                  title={askedBy?.raw || undefined}
-                >
-                  {askedByLabel}
-                </span>
-              </div>
-            )}
-            {/* 只有他自己打的那一条才署「我」。秘书（或别的 Agent）代他发起的那一类不写
-                他的名字，也不给人形头像——那一条不是他打的，上面那行已经写了"谁代他发起"
-                （用户 11-04 指着截图问：「为什么总秘书发的消息的头像也是我呢？」）。 */}
-            {showByline ? null : (
-              <div className="flex items-center justify-end gap-1">
-                <span className={MESSAGE_BYLINE} data-slot="aui_user-byline">
-                  {copy.me}
-                </span>
-              </div>
-            )}
-            <div className="relative flex w-full justify-end">
-              {readOnly || !canEdit ? (
-                // Spectator transcript, and any runtime without an `onEdit` (the
-                // console shell submits through its own injected `submit`, so its
-                // adapter declares no edit): clicking only toggles the clamp so the
-                // full prompt is readable — it never opens an edit composer.
-                <button
-                  aria-expanded={bodyClamped ? expanded : undefined}
-                  className={cn(bubbleClassName, !bodyClamped && 'cursor-default')}
-                  onClick={() => {
-                    if (!bodyClamped) {
-                      return
-                    }
-
-                    triggerHaptic('selection')
-                    setExpanded(value => !value)
-                  }}
-                  title={bodyClamped ? (expanded ? t.common.collapse : copy.expandMessage) : undefined}
-                  type="button"
-                >
-                  {bubbleContent}
-                </button>
-              ) : (
-                // Always editable — clicking opens the edit composer even while a
-                // turn streams; sending the edit reverts (interrupt + rewind).
-                <ActionBarPrimitive.Edit asChild>
-                  <button
-                    aria-label={copy.editMessage}
-                    className={bubbleClassName}
-                    onClick={() => triggerHaptic('selection')}
-                    onPointerDown={() => notifyThreadEditOpen()}
-                    title={copy.editMessage}
-                    type="button"
-                  >
-                    {bubbleContent}
-                  </button>
-                </ActionBarPrimitive.Edit>
-              )}
-              {/* 头像跟着发起方走：他自己打的 = 中性人形；秘书/别家代问的 = 机器人。
-                  名字只在第一种情况下写在气泡上方那一行（`aui_user-byline`）。 */}
-              <div aria-hidden className={cn(MESSAGE_AVATAR, 'self-start')} data-slot="aui_user-avatar">
-                <Codicon name={showByline ? 'hubot' : 'person'} size="0.875rem" />
-              </div>
-            </div>
-
-            {/* 动作条改摆在气泡**下方**，平时不显示、悬浮或键盘聚焦到这一条才出来
-                  （用户 11-03：「悬浮在气泡旁边时下方出现编辑、复制和引用等符号」）。
-                  形状与 Agent 那侧的 `AssistantActionBar` 同一份：`opacity-0` +
-                  `pointer-events-none`，靠 `group-hover` / `group-focus-within` 抬起来。
-                  原来那两颗停止/回到此处是绝对定位压在气泡右下角的，正是要拆掉的"重合"。 */}
-              <div
-                className={MESSAGE_ACTION_ROW}
-                data-slot="aui_msg-actions"
-              >
+          <MessageRow
+            actions={
+              <div className={MESSAGE_ACTION_ROW} data-slot="aui_msg-actions">
                 {bodyClamped ? (
                   <TooltipIconButton
                     aria-expanded={expanded}
@@ -635,31 +559,89 @@ export const UserMessage: FC<{
                 ) : null}
                 <QuoteButton id={messageId} text={messageText} />
               </div>
-            <BranchPickerPrimitive.Root
-              className={cn(
-                'checkpoint-container flex items-center gap-1 pb-0 pt-1 pl-1.5 text-[0.75rem] leading-none text-(--ui-text-tertiary)',
-                readOnly && 'hidden'
-              )}
-              hideWhenSingleBranch
-            >
-              <span aria-hidden className="checkpoint-icon size-1.5 rounded-full border border-current" />
-              <BranchPickerPrimitive.Previous
-                className="checkpoint-restore-text rounded-sm bg-transparent px-1 opacity-65 hover:opacity-100 disabled:hidden disabled:cursor-default"
-                title={copy.restorePrevious}
+            }
+            avatar={
+              <div aria-hidden className={MESSAGE_AVATAR} data-slot="aui_user-avatar">
+                <Codicon name={showByline ? 'hubot' : 'person'} size="0.75rem" />
+              </div>
+            }
+            below={
+              <BranchPickerPrimitive.Root
+                className={cn(
+                  'checkpoint-container flex items-center gap-1 pb-0 pt-1 pl-1.5 text-[0.75rem] leading-none text-(--ui-text-tertiary)',
+                  readOnly && 'hidden'
+                )}
+                hideWhenSingleBranch
               >
-                {copy.restoreCheckpoint}
-              </BranchPickerPrimitive.Previous>
-              <span className="checkpoint-divider opacity-55">
-                <BranchPickerPrimitive.Number />/<BranchPickerPrimitive.Count />
-              </span>
-              <BranchPickerPrimitive.Next
-                className="checkpoint-restore-text rounded-sm bg-transparent px-1 opacity-65 hover:opacity-100 disabled:hidden disabled:cursor-default"
-                title={copy.restoreNext}
-              >
-                {copy.goForward}
-              </BranchPickerPrimitive.Next>
-            </BranchPickerPrimitive.Root>
-          </div>
+                <span aria-hidden className="checkpoint-icon size-1.5 rounded-full border border-current" />
+                <BranchPickerPrimitive.Previous
+                  className="checkpoint-restore-text rounded-sm bg-transparent px-1 opacity-65 hover:opacity-100 disabled:hidden disabled:cursor-default"
+                  title={copy.restorePrevious}
+                >
+                  {copy.restoreCheckpoint}
+                </BranchPickerPrimitive.Previous>
+                <span className="checkpoint-divider opacity-55">
+                  <BranchPickerPrimitive.Number />/<BranchPickerPrimitive.Count />
+                </span>
+                <BranchPickerPrimitive.Next
+                  className="checkpoint-restore-text rounded-sm bg-transparent px-1 opacity-65 hover:opacity-100 disabled:hidden disabled:cursor-default"
+                  title={copy.goForward}
+                >
+                  {copy.goForward}
+                </BranchPickerPrimitive.Next>
+              </BranchPickerPrimitive.Root>
+            }
+            bubble={
+              readOnly || !canEdit ? (
+                <button
+                  aria-expanded={bodyClamped ? expanded : undefined}
+                  className={cn(bubbleClassName, !bodyClamped && 'cursor-default')}
+                  onClick={() => {
+                    if (!bodyClamped) {
+                      return
+                    }
+
+                    triggerHaptic('selection')
+                    setExpanded(value => !value)
+                  }}
+                  title={bodyClamped ? (expanded ? t.common.collapse : copy.expandMessage) : undefined}
+                  type="button"
+                >
+                  {bubbleContent}
+                </button>
+              ) : (
+                <ActionBarPrimitive.Edit asChild>
+                  <button
+                    aria-label={copy.editMessage}
+                    className={bubbleClassName}
+                    onClick={() => triggerHaptic('selection')}
+                    onPointerDown={() => notifyThreadEditOpen()}
+                    title={copy.editMessage}
+                    type="button"
+                  >
+                    {bubbleContent}
+                  </button>
+                </ActionBarPrimitive.Edit>
+              )
+            }
+            byline={
+              showByline ? (
+                <span
+                  className={MESSAGE_BYLINE}
+                  data-slot="aui_user-asked-by"
+                  title={askedBy?.raw || undefined}
+                >
+                  {askedByLabel}
+                </span>
+              ) : (
+                <span className={MESSAGE_BYLINE} data-slot="aui_user-byline">
+                  {copy.me}
+                </span>
+              )
+            }
+            innerClassName="human-message-with-todos-wrapper"
+            side="end"
+          />
         </ActionBarPrimitive.Root>
       </StickyHumanMessageContainer>
     </MessagePrimitive.Root>
