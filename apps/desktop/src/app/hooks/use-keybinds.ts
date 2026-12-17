@@ -9,7 +9,6 @@ import { SESSION_SLOT_COUNT } from '@/lib/keybinds/actions'
 import { comboAllowedInInput, comboFromEvent, isEditableTarget } from '@/lib/keybinds/combo'
 import { $repoStatus } from '@/store/coding-status'
 import { toggleCommandPalette } from '@/store/command-palette'
-import { toggleDiaryCapture } from '@/store/diary-capture'
 import { $capture, $comboIndex, endCapture, setBinding, toggleKeybindPanel } from '@/store/keybinds'
 import {
   CHAT_SIDEBAR_PANE_ID,
@@ -121,7 +120,7 @@ export function useKeybinds(deps: KeybindRuntimeDeps): void {
     'nav.agents': () => navigate(AGENTS_ROUTE),
     'nav.knowledge': () => navigate(KNOWLEDGE_ROUTE),
     'nav.diary': () => navigate(DIARY_ROUTE),
-    'diary.capture': toggleDiaryCapture,
+    'diary.capture': () => window.dispatchEvent(new CustomEvent('plobi:diary-capture-toggle')),
 
     'session.new': () => {
       // Match the sidebar New Session button. A plain keyboard new chat should

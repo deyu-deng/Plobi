@@ -124,7 +124,6 @@ import {
   writeL1MainSessionId
 } from './desktop-controller-utils'
 import { LegacySessionRedirect, SecretaryCenterPane } from './desktop-views'
-import { DiaryCaptureOverlay } from './diary/capture-overlay'
 import { useGatewayBoot } from './gateway/hooks/use-gateway-boot'
 import { useGatewayRequest } from './gateway/hooks/use-gateway-request'
 import { useScopeSync } from './gateway/hooks/use-scope-sync'
@@ -134,7 +133,6 @@ import { usePetBridge } from './hooks/use-pet-bridge'
 import { SIDEBAR_COLLAPSE_MEDIA_QUERY } from './layout-constants'
 import { ModelPickerOverlay } from './model-picker-overlay'
 import { ModelVisibilityOverlay } from './model-visibility-overlay'
-import { PetGenerateOverlay } from './pet-generate/pet-generate-overlay'
 import { FileActionDialogs } from './right-sidebar/file-actions'
 import { RemoteFolderPicker } from './right-sidebar/files/remote-picker'
 import { $terminalTakeover, setTerminalTakeover } from './right-sidebar/store'
@@ -226,6 +224,12 @@ const ThreePreview = lazy(async () => ({
 const SkillsView = lazy(async () => ({ default: (await import('./skills')).SkillsView }))
 const KnowledgeView = lazy(async () => ({ default: (await import('./knowledge')).KnowledgeView }))
 const DiaryView = lazy(async () => ({ default: (await import('./diary')).DiaryView }))
+const DiaryCaptureOverlay = lazy(async () => ({
+  default: (await import('./diary/capture-overlay')).DiaryCaptureOverlay
+}))
+const PetGenerateOverlay = lazy(async () => ({
+  default: (await import('./pet-generate/pet-generate-overlay')).PetGenerateOverlay
+}))
 
 // ── 档案卡的两种形态 ────────────────────────────────────────────────────────
 // **默认并排**（对话右侧占一列）——Qoder 的实证（11-09 11:5x 从 asar 取）：它的
@@ -1965,8 +1969,10 @@ export function DesktopController() {
       <GatewayConnectingOverlay />
       <BootFailureOverlay />
       <CommandPalette />
-      <DiaryCaptureOverlay />
-      <PetGenerateOverlay />
+      <Suspense fallback={null}>
+        <DiaryCaptureOverlay />
+        <PetGenerateOverlay />
+      </Suspense>
       <SessionSwitcher />
       <FileActionDialogs />
       <RemoteFolderPicker />

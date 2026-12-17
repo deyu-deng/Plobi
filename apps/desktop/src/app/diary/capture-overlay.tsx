@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { useI18n } from '@/i18n'
-import { $diaryCaptureOpen, closeDiaryCapture } from '@/store/diary-capture'
+import { $diaryCaptureOpen, closeDiaryCapture, toggleDiaryCapture } from '@/store/diary-capture'
 
 import { captureDiaryLine, todayISO } from './api'
 
@@ -22,6 +22,13 @@ export function DiaryCaptureOverlay() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const inputRef = useRef<HTMLInputElement | null>(null)
+
+  useEffect(() => {
+    const onToggle = () => toggleDiaryCapture()
+    window.addEventListener('plobi:diary-capture-toggle', onToggle)
+
+    return () => window.removeEventListener('plobi:diary-capture-toggle', onToggle)
+  }, [])
 
   useEffect(() => {
     if (open) {
