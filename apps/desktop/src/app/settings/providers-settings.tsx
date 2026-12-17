@@ -169,17 +169,24 @@ function OAuthPicker({
   onDisconnect,
   onTerminalDisconnect,
   onWantApiKey,
-  providers
+  providers,
+  searchQuery,
+  onSearchQueryChange
 }: {
   disconnecting: null | string
   onDisconnect: (provider: OAuthProvider) => void
   onTerminalDisconnect: (provider: OAuthProvider) => void
   onWantApiKey: () => void
   providers: OAuthProvider[]
+  searchQuery?: string
+  onSearchQueryChange?: (next: string) => void
 }) {
   const { t } = useI18n()
   const p = t.settings.providers
-  const [query, setQuery] = useState('')
+  const [localQuery, setLocalQuery] = useState('')
+  const controlled = searchQuery !== undefined
+  const query = controlled ? searchQuery : localQuery
+  const setQuery = onSearchQueryChange ?? setLocalQuery
   const ordered = useMemo(() => sortProviders(providers), [providers])
 
   const matching = useMemo(() => {
@@ -207,12 +214,14 @@ function OAuthPicker({
 
   return (
     <>
-      <SearchField
-        aria-label={p.searchKeys}
-        onChange={setQuery}
-        placeholder={p.searchKeys}
-        value={query}
-      />
+      {!controlled ? (
+        <SearchField
+          aria-label={p.searchKeys}
+          onChange={setQuery}
+          placeholder={p.searchKeys}
+          value={query}
+        />
+      ) : null}
       <SettingsGroup
       action={
         <Button
@@ -335,8 +344,19 @@ function NoProviderKeys() {
 // `Docs/specs/settings-card-system.md`: icon, name, one short line, and exactly one
 // control whose *shape* is the state. Nothing here explains how the hub works, and
 // nothing here names the software itself — the hub's catalog does.
-function SubscriptionsView({ onOpenNetwork }: { onOpenNetwork?: () => void }) {
-  const [query, setQuery] = useState('')
+function SubscriptionsView({
+  onOpenNetwork,
+  onSearchQueryChange,
+  searchQuery
+}: {
+  onOpenNetwork?: () => void
+  onSearchQueryChange?: (next: string) => void
+  searchQuery?: string
+}) {
+  const [localQuery, setLocalQuery] = useState('')
+  const controlled = searchQuery !== undefined
+  const query = controlled ? searchQuery : localQuery
+  const setQuery = onSearchQueryChange ?? setLocalQuery
   const { t } = useI18n()
   const subs = t.settings.providers.subscriptions
   // The card the setup dialog is walking through, if any. Kept by id: the catalog is
@@ -723,12 +743,14 @@ function SubscriptionsView({ onOpenNetwork }: { onOpenNetwork?: () => void }) {
       {/* 一组一张卡（用户 11-02 拍「外壳 + 设置」）：卡内相邻两行之间一条虚线。
           12-07 起屏名与那句说明统一走 `SettingsPageHeader`（同一格与左导航同词）。 */}
       <SettingsPageHeader description={subs.intro} title={t.settings.nav.providerSubscriptions} />
-      <SearchField
-        aria-label={t.settings.providers.searchKeys}
-        onChange={setQuery}
-        placeholder={t.settings.providers.searchKeys}
-        value={query}
-      />
+      {!controlled ? (
+        <SearchField
+          aria-label={t.settings.providers.searchKeys}
+          onChange={setQuery}
+          placeholder={t.settings.providers.searchKeys}
+          value={query}
+        />
+      ) : null}
       <SettingsGroup>
 
       {authCatalog === null ? (
@@ -840,7 +862,9 @@ function SubscriptionsView({ onOpenNetwork }: { onOpenNetwork?: () => void }) {
 export function ProvidersSettings({
   onClose,
   onOpenSettingsView,
+  onSearchQueryChange,
   onViewChange,
+  searchQuery,
   view
 }: ProvidersSettingsProps) {
   const { t } = useI18n()
@@ -855,7 +879,10 @@ export function ProvidersSettings({
   // 移除一个供应商两条路（跑官方命令 / 直接断 API），两条都先挂起再确认。
   const [removal, setRemoval] = useState<null | { mode: 'api' | 'terminal'; provider: OAuthProvider }>(null)
   // Free-text filter for the API-keys view (provider name / env-var key / desc).
-  const [keyQuery, setKeyQuery] = useState('')
+  const [localKeyQuery, setLocalKeyQuery] = useState('')
+  const searchControlled = searchQuery !== undefined
+  const keyQuery = searchControlled ? searchQuery : localKeyQuery
+  const setKeyQuery = onSearchQueryChange ?? setLocalKeyQuery
   // The onboarding overlay owns the OAuth flow. Watch its `manual` flag so we
   // re-read connection state when the user finishes (or dismisses) a sign-in
   // they launched from this page — otherwise the cards keep their stale status.
@@ -953,7 +980,13 @@ export function ProvidersSettings({
   // credential. A slow `vars` must not turn the card list into a spinner
   // (2026-11-10 现场：屏幕上只剩一个转圈，卡片一张都没有).
   if (view === 'desktop') {
-    return <SubscriptionsView onOpenNetwork={() => onOpenSettingsView?.('network')} />
+    return (
+      <SubscriptionsView
+        onOpenNetwork={() => onOpenSettingsView?.('network')}
+        onSearchQueryChange={onSearchQueryChange}
+        searchQuery={searchQuery}
+      />
+    )
   }
 
   if (!vars) {
@@ -996,13 +1029,15 @@ export function ProvidersSettings({
         />
         {keyGroups.length > 0 ? (
           <div className="grid gap-3">
-            <SearchField
-              aria-label={t.settings.providers.searchKeys}
-              containerClassName="w-full"
-              onChange={setKeyQuery}
-              placeholder={t.settings.providers.searchKeys}
-              value={keyQuery}
-            />
+            {!searchControlled ? (
+              <SearchField
+                aria-label={t.settings.providers.searchKeys}
+                containerClassName="w-full"
+                onChange={setKeyQuery}
+                placeholder={t.settings.providers.searchKeys}
+                value={keyQuery}
+              />
+            ) : null}
             {orderedGroups.length > 0 ? (
               /* 一组一张卡（用户 11-08：「API key 那一页还是没有和其他页的一样变成卡片」）：
                  这一页原来是一堆**裸行**浮在页底上，与模型／外观／通知那些页各挂各的卡
@@ -1075,9 +1110,11 @@ export function ProvidersSettings({
       <OAuthPicker
         disconnecting={disconnecting}
         onDisconnect={provider => void handleDisconnect(provider)}
+        onSearchQueryChange={onSearchQueryChange}
         onTerminalDisconnect={handleTerminalDisconnect}
         onWantApiKey={() => onViewChange('keys')}
         providers={oauthProviders}
+        searchQuery={searchQuery}
       />
     </SettingsContent>
   )
@@ -1102,6 +1139,8 @@ interface ProvidersSettingsProps {
    * only for one hop: a network failure is fixed in Proxy, not here.
    */
   onOpenSettingsView?: (view: SettingsView) => void
+  onSearchQueryChange?: (next: string) => void
   onViewChange: (view: ProviderView) => void
+  searchQuery?: string
   view: ProviderView
 }

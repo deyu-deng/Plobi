@@ -298,78 +298,69 @@ export function SettingsView({ onClose, onConfigSaved, onMainModelChanged }: Set
     </>
   )
 
+  const { locale } = useI18n()
+  const isZh = typeof locale === 'string' ? locale.startsWith('zh') : true
+  const [deviceView, setDeviceView] = useState<'all' | 'handsets' | 'peers'>('all')
+  const [providerQuery, setProviderQuery] = useState('')
+
   const settingsTopbarLeft = useMemo(() => {
-    if (activeView === 'providers') {
+    if (activeView === 'devices') {
       return (
-        <TopbarSwitch<ProviderView>
+        <TopbarSwitch<'all' | 'handsets' | 'peers'>
           items={[
-            { id: 'accounts', label: t.settings.nav.providerAccounts },
-            { id: 'keys', label: t.settings.nav.providerApiKeys },
-            { id: 'desktop', label: t.settings.nav.providerSubscriptions }
+            { id: 'all', label: isZh ? '全部' : 'All' },
+            { id: 'handsets', label: isZh ? '随身设备' : 'Companion devices' },
+            { id: 'peers', label: isZh ? '对端机器' : 'Peer devices' }
           ]}
-          onChange={openProviderView}
-          value={providerView}
+          onChange={setDeviceView}
+          value={deviceView}
         />
       )
     }
 
-    if (activeView === 'keys') {
-      return (
-        <TopbarSwitch<KeysView>
-          items={[
-            { id: 'tools', label: t.settings.nav.keysTools },
-            { id: 'settings', label: t.settings.nav.keysSettings }
-          ]}
-          onChange={openKeysView}
-          value={keysView}
-        />
-      )
-    }
-
-    if (activeView.startsWith('config:') && activeSectionGroups.length > 1) {
-      return (
-        <TopbarSwitch
-          items={activeSectionGroups.map(group => ({
-            id: groupValue(group.titleKey),
-            label: labelFor(group.titleKey)
-          }))}
-          onChange={group => openSubView(activeView, 'gview', group, groupValues[0] ?? '')}
-          value={groupView}
-        />
-      )
-    }
-
-    const activeTitle = activeView.startsWith('config:')
-      ? labelFor(`section.${activeView.slice('config:'.length)}`)
-      : activeView === 'about'
-        ? t.settings.nav.about
-        : activeView === 'gateway'
-          ? t.settings.nav.gateway
-          : activeView === 'devices'
-            ? t.settings.nav.devices
-            : activeView === 'network'
-              ? t.settings.nav.network
-              : activeView === 'notifications'
-                ? t.settings.nav.notifications
-                : activeView === 'sources'
-                  ? t.settings.nav.sources
-                  : activeView === 'offload'
-                    ? t.settings.nav.guestSeat
-                    : activeView === 'capabilities'
-                      ? t.skills.tabVirtuosos
-                      : t.settings.nav.archivedChats
+    const activeTitle =
+      activeView === 'providers'
+        ? providerView === 'accounts'
+          ? t.settings.nav.providerAccounts
+          : providerView === 'keys'
+            ? t.settings.nav.providerApiKeys
+            : t.settings.nav.providerSubscriptions
+        : activeView === 'keys'
+          ? keysView === 'tools'
+            ? t.settings.nav.keysTools
+            : t.settings.nav.keysSettings
+          : activeView.startsWith('config:')
+            ? activeSectionGroups.length > 1
+              ? labelFor(
+                  activeSectionGroups.find(group => groupValue(group.titleKey) === groupView)?.titleKey ??
+                    activeSectionGroups[0].titleKey
+                )
+              : labelFor(`section.${activeView.slice('config:'.length)}`)
+            : activeView === 'about'
+              ? t.settings.nav.about
+              : activeView === 'gateway'
+                ? t.settings.nav.gateway
+                : activeView === 'network'
+                  ? t.settings.nav.network
+                  : activeView === 'notifications'
+                    ? t.settings.nav.notifications
+                    : activeView === 'sources'
+                      ? t.settings.nav.sources
+                      : activeView === 'offload'
+                        ? t.settings.nav.guestSeat
+                        : activeView === 'capabilities'
+                          ? t.skills.tabVirtuosos
+                          : t.settings.nav.archivedChats
 
     return <span className="truncate text-[13px] font-medium text-foreground">{activeTitle}</span>
   }, [
     activeSectionGroups,
     activeView,
-    groupValues,
+    deviceView,
     groupView,
+    isZh,
     keysView,
     labelFor,
-    openKeysView,
-    openProviderView,
-    openSubView,
     providerView,
     t
   ])
@@ -387,18 +378,31 @@ export function SettingsView({ onClose, onConfigSaved, onMainModelChanged }: Set
         <OverlayNav
           footer={navFooter}
           groups={filterNavGroups(navGroups, navQuery)}
-          search={
-            <SearchField
-              aria-label={t.titlebar.search}
-              onChange={setNavQuery}
-              placeholder={t.titlebar.search}
-              value={navQuery}
-            />
-          }
         />
 
         <OverlayMain className="px-0 pb-0">
-          <OverlayTopBar left={settingsTopbarLeft} />
+          <OverlayTopBar
+            left={settingsTopbarLeft}
+            right={
+              activeView === 'providers' ? (
+                <SearchField
+                  aria-label={t.settings.providers.searchKeys}
+                  containerClassName="w-44 sm:w-52"
+                  onChange={setProviderQuery}
+                  placeholder={t.settings.providers.searchKeys}
+                  value={providerQuery}
+                />
+              ) : (
+                <SearchField
+                  aria-label={t.titlebar.search}
+                  containerClassName="w-44 sm:w-52"
+                  onChange={setNavQuery}
+                  placeholder={t.titlebar.search}
+                  value={navQuery}
+                />
+              )
+            }
+          />
           {activeView === 'config:appearance' ? (
             <AppearanceSettings />
           ) : activeView === 'about' ? (
@@ -406,7 +410,7 @@ export function SettingsView({ onClose, onConfigSaved, onMainModelChanged }: Set
           ) : activeView === 'gateway' ? (
             <GatewaySettings />
           ) : activeView === 'devices' ? (
-            <DevicesSettings />
+            <DevicesSettings view={deviceView} />
           ) : activeView === 'network' ? (
             <NetworkSettings />
           ) : activeView.startsWith('config:') ? (
@@ -419,11 +423,13 @@ export function SettingsView({ onClose, onConfigSaved, onMainModelChanged }: Set
             />
           ) : activeView === 'providers' ? (
             <ProvidersSettings
-            onClose={onClose}
-            onOpenSettingsView={setActiveView}
-            onViewChange={setProviderView}
-            view={providerView}
-          />
+              onClose={onClose}
+              onOpenSettingsView={setActiveView}
+              onSearchQueryChange={setProviderQuery}
+              onViewChange={setProviderView}
+              searchQuery={providerQuery}
+              view={providerView}
+            />
           ) : activeView === 'keys' ? (
             <KeysSettings view={keysView} />
           ) : activeView === 'notifications' ? (

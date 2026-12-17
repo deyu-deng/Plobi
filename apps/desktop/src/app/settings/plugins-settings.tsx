@@ -102,6 +102,8 @@ export interface PluginsSettingsProps {
   presentation?: 'settings' | 'qoder'
   /** 在 `qoder` 模式下由左侧导航指定的当前分组。 */
   activeGroup?: PluginGroupId | 'all'
+  /** 在 `qoder` 模式下由顶栏 Switch 指定的当前插件集（`all` | `collection.id` | `__loose__`）。 */
+  activeCollection?: string
   /** 在 `qoder` 模式下当前打开全屏详情的插件键。 */
   selectedPluginId?: string
   /** 切换全屏详情插件时的回调。 */
@@ -406,6 +408,7 @@ function MarketPanel({
 }
 
 export function PluginsSettings({
+  activeCollection = 'all',
   activeGroup = 'all',
   mode = 'installed',
   onOpenView,
@@ -881,6 +884,7 @@ export function PluginsSettings({
 
     return (
       <QoderPluginsListView
+        activeCollection={activeCollection}
         activeGroup={activeGroup}
         addOpen={addOpen}
         busy={busy}

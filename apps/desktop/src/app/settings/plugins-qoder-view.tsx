@@ -4,6 +4,7 @@ import { OverlayTopBar } from '@/app/overlays/overlay-split-layout'
 import { Button } from '@/components/ui/button'
 import { Codicon } from '@/components/ui/codicon'
 import { Input } from '@/components/ui/input'
+import { SearchField } from '@/components/ui/search-field'
 import { useI18n } from '@/i18n'
 import {
   Check,
@@ -13,7 +14,6 @@ import {
   Plus,
   Puzzle,
   RefreshCw,
-  Search,
   Sparkles
 } from '@/lib/icons'
 import type { OfficialPluginCatalogRow, PluginHubRow } from '@/plobi'
@@ -21,7 +21,9 @@ import type { OfficialPluginCatalogRow, PluginHubRow } from '@/plobi'
 import { ConfigCard } from './config-card'
 import { PluginBrandAvatar } from './plugin-brand-icon'
 import {
+  collectionBucketsOf,
   displayNameOf,
+  hasCollections,
   localizedLabel,
   monogramOf,
   type PluginGroupId
@@ -38,6 +40,7 @@ const GROUP_DISPLAY_ORDER: readonly PluginGroupId[] = [
 ]
 
 export interface QoderPluginsListViewProps {
+  activeCollection?: string
   activeGroup: PluginGroupId | 'all'
   grouped: Record<PluginGroupId, PluginHubRow[]>
   totalCount: number
@@ -134,6 +137,7 @@ function PluginConfigCard({
 }
 
 export function QoderPluginsListView({
+  activeCollection = 'all',
   activeGroup,
   grouped,
   totalCount,
@@ -213,21 +217,13 @@ export function QoderPluginsListView({
               <RefreshCw aria-hidden size={14} stroke={1.75} />
             </button>
 
-            <div className="relative w-44 sm:w-52">
-              <Search
-                aria-hidden
-                className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-(--ui-text-tertiary)"
-                size={13.5}
-                stroke={1.75}
-              />
-              <Input
-                aria-label={t.settings.plugins.searchPlaceholder}
-                className="h-7 rounded-lg pl-8 text-[12.5px]"
-                onChange={event => onQueryChange(event.target.value)}
-                placeholder={isZh ? '搜索已安装项' : t.settings.plugins.searchPlaceholder}
-                value={query}
-              />
-            </div>
+            <SearchField
+              aria-label={t.settings.plugins.searchPlaceholder}
+              containerClassName="w-44 sm:w-52"
+              onChange={onQueryChange}
+              placeholder={isZh ? '搜索已安装项' : t.settings.plugins.searchPlaceholder}
+              value={query}
+            />
 
             <Button
               aria-expanded={addOpen}
@@ -334,27 +330,82 @@ export function QoderPluginsListView({
               </SettingsGroup>
             )
           })
-        ) : (
-          <SettingsGroup>
-            {grouped[activeGroup].map(row => {
-              const id = row.key ?? row.name
-              const canUpdate = Boolean(row.updatable || row.source === 'git' || row.name === 'magpie')
+        ) : (() => {
+          const groupRows = grouped[activeGroup]
+          const filteredRows =
+            activeCollection === 'all'
+              ? groupRows
+              : activeCollection === '__loose__'
+                ? groupRows.filter(row => !row.collection?.id)
+                : groupRows.filter(row => row.collection?.id === activeCollection)
+
+          if (filteredRows.length === 0) {
+            return (
+              <div className="py-6">
+                <EmptyState description={t.settings.plugins.searchEmpty} title={t.settings.plugins.searchEmptyTitle} />
+              </div>
+            )
+          }
+
+          if (activeCollection === 'all' && hasCollections(filteredRows)) {
+            return collectionBucketsOf(filteredRows).map(bucket => {
+              const label =
+                bucket.id === null
+                  ? isZh
+                    ? '其他'
+                    : 'Other'
+                  : localizedLabel(bucket.name, t.pluginNames, bucket.id)
 
               return (
-                <PluginConfigCard
-                  busy={busy === id}
-                  glyph={glyphs.get(id)}
-                  key={id}
-                  onSelect={() => onSelectPlugin(id)}
-                  onToggle={next => onTogglePlugin(row, next)}
-                  onUpdate={canUpdate ? () => onUpdatePlugin(row) : undefined}
-                  row={row}
-                  updating={updatingPlugin === id}
-                />
+                <SettingsGroup
+                  description={bucket.description}
+                  key={bucket.id ?? '__loose__'}
+                  title={`${label} · ${bucket.rows.length}`}
+                >
+                  {bucket.rows.map(row => {
+                    const id = row.key ?? row.name
+                    const canUpdate = Boolean(row.updatable || row.source === 'git' || row.name === 'magpie')
+
+                    return (
+                      <PluginConfigCard
+                        busy={busy === id}
+                        glyph={glyphs.get(id)}
+                        key={id}
+                        onSelect={() => onSelectPlugin(id)}
+                        onToggle={next => onTogglePlugin(row, next)}
+                        onUpdate={canUpdate ? () => onUpdatePlugin(row) : undefined}
+                        row={row}
+                        updating={updatingPlugin === id}
+                      />
+                    )
+                  })}
+                </SettingsGroup>
               )
-            })}
-          </SettingsGroup>
-        )}
+            })
+          }
+
+          return (
+            <SettingsGroup>
+              {filteredRows.map(row => {
+                const id = row.key ?? row.name
+                const canUpdate = Boolean(row.updatable || row.source === 'git' || row.name === 'magpie')
+
+                return (
+                  <PluginConfigCard
+                    busy={busy === id}
+                    glyph={glyphs.get(id)}
+                    key={id}
+                    onSelect={() => onSelectPlugin(id)}
+                    onToggle={next => onTogglePlugin(row, next)}
+                    onUpdate={canUpdate ? () => onUpdatePlugin(row) : undefined}
+                    row={row}
+                    updating={updatingPlugin === id}
+                  />
+                )
+              })}
+            </SettingsGroup>
+          )
+        })()}
       </SettingsContent>
     </div>
   )
@@ -460,21 +511,13 @@ export function QoderMarketView({
               <RefreshCw aria-hidden size={14} stroke={1.75} />
             </button>
 
-            <div className="relative w-44 sm:w-52">
-              <Search
-                aria-hidden
-                className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-(--ui-text-tertiary)"
-                size={13.5}
-                stroke={1.75}
-              />
-              <Input
-                aria-label={t.settings.plugins.searchPlaceholder}
-                className="h-7 rounded-lg pl-8 text-[12.5px]"
-                onChange={event => setQuery(event.target.value)}
-                placeholder={isZh ? '搜索名称、说明或标签' : t.settings.plugins.searchPlaceholder}
-                value={query}
-              />
-            </div>
+            <SearchField
+              aria-label={t.settings.plugins.searchPlaceholder}
+              containerClassName="w-44 sm:w-52"
+              onChange={setQuery}
+              placeholder={isZh ? '搜索名称、说明或标签' : t.settings.plugins.searchPlaceholder}
+              value={query}
+            />
 
             <Button
               aria-expanded={addOpen}
