@@ -85,6 +85,7 @@ describe('DevicesSettings', () => {
   afterEach(() => {
     cleanup()
     vi.clearAllMocks()
+    delete (window as { plobiDesktop?: unknown }).plobiDesktop
   })
 
   it('shows a pairing button for an unpaired device and surfaces the token exactly once', async () => {
@@ -212,5 +213,82 @@ describe('DevicesSettings', () => {
     render(<DevicesSettings />)
 
     await waitFor(() => expect(screen.getByText('Could not read the device list')).toBeTruthy())
+  })
+
+  it('connects a companion handset via 6-digit code and revokes paired handsets', async () => {
+    const apiMock = vi.fn(async (req: { path: string; method?: string; body?: unknown }) => {
+      if (req.path === '/api/pairing/devices') {
+        return {
+          devices: [{ deviceId: 'matepad-1', name: 'MatePad Pro', pairedAt: 1_760_000_000, lastSeenAt: 1_760_000_500 }],
+          codeExpiresAt: 0,
+          pairingLockedUntil: 0
+        }
+      }
+
+      if (req.path === '/api/pairing/device/start') {
+        return { code: '482913', expiresAt: 1_760_001_000, ttlSeconds: 300 }
+      }
+
+      if (req.path === '/api/pairing/device/revoke') {
+        return { ok: true }
+      }
+
+      return {}
+    })
+
+    ;(window as { plobiDesktop?: unknown }).plobiDesktop = { api: apiMock }
+    request.mockImplementationOnce(() => listWith([]))
+
+    render(<DevicesSettings view="handsets" />)
+
+    await waitFor(() => expect(screen.getByText('MatePad Pro')).toBeTruthy())
+
+    fireEvent.click(screen.getByRole('button', { name: 'Connect device' }))
+
+    await waitFor(() => expect(screen.getByTestId('handset-pair-code').textContent).toBe('482913'))
+    expect(apiMock).toHaveBeenCalledWith({ path: '/api/pairing/device/start', method: 'POST', body: {} })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Revoke MatePad Pro' }))
+
+    await waitFor(() =>
+      expect(apiMock).toHaveBeenCalledWith({
+        path: '/api/pairing/device/revoke',
+        method: 'POST',
+        body: { deviceId: 'matepad-1' }
+      })
+    )
+  })
+
+  it('adds and pairs a peer device manually even when the peer list starts empty', async () => {
+    request.mockImplementationOnce(() => listWith([]))
+    request.mockImplementationOnce(() =>
+      Promise.resolve({
+        device: device({ device_id: 'studio', name: 'Studio', paired: true, token_fingerprint: 'fp:new' }),
+        pairing_token: 'tok-manual'
+      })
+    )
+    request.mockImplementationOnce(() =>
+      listWith([device({ device_id: 'studio', name: 'Studio', paired: true, token_fingerprint: 'fp:new' })])
+    )
+
+    render(<DevicesSettings view="peers" />)
+
+    await waitFor(() => expect(screen.getByText('No devices yet')).toBeTruthy())
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'Connect device' })[0]!)
+    fireEvent.change(screen.getByLabelText('Device name'), { target: { value: 'Studio' } })
+    fireEvent.change(screen.getByLabelText('Host'), { target: { value: '10.0.0.9' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Pair' }))
+
+    await waitFor(() =>
+      expect(request).toHaveBeenNthCalledWith(2, 'devices.pair', {
+        device_id: 'studio',
+        host: '10.0.0.9',
+        name: 'Studio',
+        port: 22,
+        user: ''
+      })
+    )
+    await waitFor(() => expect(screen.getByText('tok-manual')).toBeTruthy())
   })
 })
