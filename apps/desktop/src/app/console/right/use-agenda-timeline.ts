@@ -21,8 +21,8 @@ import { useEffect, useState } from 'react'
 import { getAgenda } from '@/plobi'
 import {
   $agendaEvents,
+  mergeAgendaWindow,
   setAgendaError,
-  setAgendaEvents,
   setAgendaLoading
 } from '@/store/agenda'
 import { $busy } from '@/store/session'
@@ -122,9 +122,14 @@ async function refresh(): Promise<void> {
 
   inFlight = (async () => {
     try {
-      const [rows, routine] = await Promise.all([fetchAllAgendaEvents(), fetchRoutine(new Date())])
+      const now = new Date()
+      const todayKey = localDateKey(now)
+      const tomorrowKey = shiftDateKey(todayKey, 1)
+      const [rows, routine] = await Promise.all([fetchAllAgendaEvents(), fetchRoutine(now)])
 
-      setAgendaEvents(rows)
+      // 只替换「今天+明天」窗口里的行，不冲掉日程页签正在看的其它日期。
+      mergeAgendaWindow(rows, todayKey, tomorrowKey)
+      dayCache.clear()
       setAgendaError(null)
       $agendaAvoidWindows.set(routine.avoid)
       $agendaRhythmOff.set(routine.rhythmOff)

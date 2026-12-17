@@ -10,7 +10,6 @@ import { NowLine, nowMinutesOfDay } from '../../console/right/now-line'
 import {
   emptyDay,
   HOUR_HEIGHT,
-  LABEL_GUTTER_FRACTION,
   layoutDay,
   type TimelineBlock
 } from '../../console/right/timeline-layout'
@@ -365,7 +364,7 @@ function TimeAxis({
   // 钟在走，但**别把用户滚走的位置拽回来**：只在换天／换视图时重新对一次。
   const scrolledFor = useRef<string | null>(null)
   const hours = Array.from({ length: 24 }, (_, hour) => hour)
-  const labelWidth = `${LABEL_GUTTER_FRACTION * 100}%`
+  const labelWidth = '42px'
   // 带小数（秒也算进去）：这条线要随时间连续爬，不是每分钟跳一格。
   const nowMinutes = nowMinutesOfDay(now)
   const columnKey = columns.join(',')
@@ -390,34 +389,36 @@ function TimeAxis({
   }, [anchor, columnKey, nowMinutes])
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col px-2 pb-3">
-      <div className="grid border-b border-(--ui-stroke-tertiary)" style={{ gridTemplateColumns: `${labelWidth} repeat(${columns.length}, minmax(0, 1fr))` }}>
-        <span />
-        {columns.map(key => (
-          <button
-            className={cn(
-              'border-l border-(--ui-stroke-tertiary)/70 px-1 py-1.5 text-center transition-colors hover:bg-(--ui-control-hover-background)',
-              key === anchor && mode === 'day' && 'bg-(--ui-accent)/5'
-            )}
-            key={key}
-            onClick={() => onOpenDay(key)}
-            type="button"
-          >
-            <span className="block text-[0.6rem] text-(--ui-text-tertiary)">
-              {new Intl.DateTimeFormat(locale, { weekday: 'short' }).format(parseDayKey(key))}
-            </span>
-            <span
-              className={cn(
-                'mx-auto mt-0.5 flex size-6 items-center justify-center rounded-full text-[0.7rem] tabular-nums',
-                key === today && 'bg-(--ui-accent) font-semibold text-(--ui-accent-foreground, white)',
-                key === anchor && mode === 'day' && key !== today && 'ring-1 ring-(--ui-accent)'
-              )}
+    <div className="flex min-h-0 flex-1 flex-col px-1.5 pb-3">
+      {mode === 'week' ? (
+        <div
+          className="grid border-b border-(--ui-stroke-tertiary)"
+          data-testid="calendar-week-header"
+          style={{ gridTemplateColumns: `${labelWidth} repeat(${columns.length}, minmax(0, 1fr))` }}
+        >
+          <span />
+          {columns.map(key => (
+            <button
+              className="border-l border-(--ui-stroke-tertiary)/70 px-1 py-1.5 text-center transition-colors hover:bg-(--ui-control-hover-background)"
+              key={key}
+              onClick={() => onOpenDay(key)}
+              type="button"
             >
-              {dayNumber(key)}
-            </span>
-          </button>
-        ))}
-      </div>
+              <span className="block text-[0.6rem] text-(--ui-text-tertiary)">
+                {new Intl.DateTimeFormat(locale, { weekday: 'short' }).format(parseDayKey(key))}
+              </span>
+              <span
+                className={cn(
+                  'mx-auto mt-0.5 flex size-6 items-center justify-center rounded-full text-[0.7rem] tabular-nums',
+                  key === today && 'bg-(--ui-accent) font-semibold text-(--ui-accent-foreground, white)'
+                )}
+              >
+                {dayNumber(key)}
+              </span>
+            </button>
+          ))}
+        </div>
+      ) : null}
 
       <div className="relative min-h-0 flex-1 overflow-y-auto" ref={scrollRef}>
         <div className="flex" style={{ height: 24 * HOUR_HEIGHT }}>

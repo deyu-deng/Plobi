@@ -36,6 +36,34 @@ export function setAgendaEvents(events: AgendaEvent[]): void {
   $agendaEvents.set([...events].sort(byStart))
 }
 
+/**
+ * Merge a window-scoped fetch (`[fromDay, toDay]` inclusive, local `YYYY-MM-DD`)
+ * into `$agendaEvents` without clobbering events outside that window.
+ *
+ * This fixes the cross-consumer race where the right-rail's 8s poll (today +
+ * tomorrow only) overwrote the full week/month/year rows that `AgendaBoard` had
+ * loaded, making events on other days vanish right after clicking them.
+ */
+export function mergeAgendaWindow(events: AgendaEvent[], fromDay: string, toDay: string): void {
+  const outside = $agendaEvents.get().filter(event => {
+    const key = (event.start_at ?? '').slice(0, 10)
+
+    return !key || key < fromDay || key > toDay
+  })
+
+  const byId = new Map<string, AgendaEvent>()
+
+  for (const event of outside) {
+    byId.set(event.id, event)
+  }
+
+  for (const event of events) {
+    byId.set(event.id, event)
+  }
+
+  $agendaEvents.set(Array.from(byId.values()).sort(byStart))
+}
+
 /** Replace one row in place (after confirm / patch) without a full refetch. */
 export function upsertAgendaEvent(event: AgendaEvent): void {
   const current = $agendaEvents.get()

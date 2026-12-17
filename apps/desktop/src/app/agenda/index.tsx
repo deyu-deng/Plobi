@@ -20,8 +20,8 @@ import {
   $agendaLoading,
   $agendaPendingCount,
   $agendaSelected,
+  mergeAgendaWindow,
   setAgendaError,
-  setAgendaEvents,
   setAgendaLoading,
   setAgendaSelectedId
 } from '@/store/agenda'
@@ -143,7 +143,8 @@ export function AgendaBoard({ layout = 'split', now: pinnedNow }: AgendaBoardPro
       const [from, to] = isoBounds(range)
       const rows = await getAgenda(from, to)
 
-      setAgendaEvents(rows)
+      // 只合并当前视图窗口，避免与右栏（今天+明天）互相覆盖。
+      mergeAgendaWindow(rows, range.from, range.to)
       setAgendaError(null)
     } catch (cause) {
       setAgendaError(cause instanceof Error ? cause.message : String(cause))

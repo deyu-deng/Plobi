@@ -24,8 +24,17 @@ import { useStore } from '@nanostores/react'
 import { type ReactNode, useMemo } from 'react'
 
 import { $composerAttachments } from '@/store/composer'
+import { $gateway } from '@/store/gateway'
 import { $activeSessionAwaitingInput } from '@/store/prompts'
-import { $busy, $currentCwd, $currentModel, $currentProvider, $gatewayState, $messages } from '@/store/session'
+import {
+  $activeSessionId,
+  $busy,
+  $currentCwd,
+  $currentModel,
+  $currentProvider,
+  $gatewayState,
+  $messages
+} from '@/store/session'
 
 import type { ChatBarState } from '../../chat/composer/types'
 import { ChatContext, type ChatContextValue } from '../../chat/context'
@@ -73,11 +82,13 @@ export function ScopeChatContext({
   cancel?: CancelFn
   modelMenuContent?: ReactNode
 }) {
+  const activeSessionId = useStore($activeSessionId)
   const awaitingInput = useStore($activeSessionAwaitingInput)
   const busy = useStore($busy)
   const currentCwd = useStore($currentCwd)
   const currentModel = useStore($currentModel)
   const currentProvider = useStore($currentProvider)
+  const gateway = useStore($gateway)
   const gatewayState = useStore($gatewayState)
 
   const gatewayOpen = gatewayState === 'open'
@@ -114,6 +125,8 @@ export function ScopeChatContext({
       busy,
       cwd: currentCwd || null,
       disabled: !gatewayOpen,
+      gateway,
+      sessionId: activeSessionId,
       state,
       onAddContextRef: addContextRefAttachment,
       onAttachDroppedItems: attachDroppedItems,
@@ -151,8 +164,10 @@ export function ScopeChatContext({
       }
     }),
     [
+      activeSessionId,
       awaitingInput,
       busy,
+      gateway,
       gatewayOpen,
       state,
       submit,

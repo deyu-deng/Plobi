@@ -149,4 +149,14 @@ describe('AgendaCalendar modes', () => {
     expect(nowEls).toHaveLength(1)
     expect(nowEls[0].closest(`[data-testid="calendar-column-${ANCHOR}"]`)).toBeTruthy()
   })
+
+  it('hides the redundant standalone day header in day mode and keeps it in week mode', () => {
+    const { unmount } = renderCalendar('day')
+
+    expect(screen.queryByTestId('calendar-week-header')).toBeNull()
+    unmount()
+
+    renderCalendar('week')
+    expect(screen.getByTestId('calendar-week-header')).toBeTruthy()
+  })
 })

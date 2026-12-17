@@ -3,7 +3,8 @@ import { useEffect } from 'react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { setGatewayState } from '@/store/session'
+import { $gateway } from '@/store/gateway'
+import { $activeSessionId, setGatewayState } from '@/store/session'
 
 vi.mock('@/components/assistant-ui/thread', () => ({ Thread: () => <div data-testid="thread" /> }))
 
@@ -193,5 +194,27 @@ describe('ScopeChatContext — composer attach surface', () => {
     await waitFor(() => expect(composer.attachImageBlob).toHaveBeenCalledWith(blob))
     // ...and the text survives into the composer, where the user can see it.
     await waitFor(() => expect(editor.textContent).toContain('这是截图里那句话'))
+  })
+
+  it('wires gateway and active sessionId into ChatContext so / and @ completions can run', () => {
+    const fakeGateway = { request: vi.fn() } as unknown as NonNullable<ReturnType<typeof $gateway.get>>
+    let value: ChatContextValue | undefined
+
+    $gateway.set(fakeGateway)
+    $activeSessionId.set('sess-test-123')
+
+    try {
+      render(
+        <ScopeChatContext>
+          <Probe onValue={next => (value = next)} />
+        </ScopeChatContext>
+      )
+
+      expect(value!.gateway).toBe(fakeGateway)
+      expect(value!.sessionId).toBe('sess-test-123')
+    } finally {
+      $gateway.set(null)
+      $activeSessionId.set(null)
+    }
   })
 })
