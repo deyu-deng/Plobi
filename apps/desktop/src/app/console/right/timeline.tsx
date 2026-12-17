@@ -21,7 +21,7 @@ import { currentI18nLocale, useI18n } from '@/i18n'
 import { cn } from '@/lib/utils'
 import type { AgendaAvoidWindow, AgendaEvent } from '@/types/plobi'
 
-import { NowLine, nowMinutesOfDay } from './now-line'
+import { NowLine, nowMinutesOfDay } from '../../agenda/timeline/now-line'
 import {
   detailRowsForHeight,
   detailRowsOf,
@@ -33,7 +33,7 @@ import {
   type TimelineAvoidBand,
   type TimelineBlock,
   type TimelineDay
-} from './timeline-layout'
+} from '../../agenda/timeline/timeline-layout'
 import {
   type RailDay,
   shiftDateKey,

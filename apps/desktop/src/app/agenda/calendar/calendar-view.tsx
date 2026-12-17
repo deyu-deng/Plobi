@@ -6,13 +6,13 @@ import type { Translations } from '@/i18n'
 import { cn } from '@/lib/utils'
 import type { AgendaEvent } from '@/types/plobi'
 
-import { NowLine, nowMinutesOfDay } from '../../console/right/now-line'
+import { NowLine, nowMinutesOfDay } from '../timeline/now-line'
 import {
   emptyDay,
   HOUR_HEIGHT,
   layoutDay,
   type TimelineBlock
-} from '../../console/right/timeline-layout'
+} from '../timeline/timeline-layout'
 
 import {
   CALENDAR_MODES,
