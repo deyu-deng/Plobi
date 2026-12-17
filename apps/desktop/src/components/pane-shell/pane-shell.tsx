@@ -75,6 +75,8 @@ export interface PaneMainProps {
 export interface PaneShellProps {
   children?: ReactNode
   className?: string
+  /** Minimum width preserved for `<PaneMain>` when clamping sibling column resizes. */
+  mainMinWidth?: WidthValue
   style?: CSSProperties
 }
 
@@ -86,6 +88,7 @@ interface CollectedPane {
   forceWidth?: string
   height: string
   id: string
+  minWidth?: WidthValue
   resizable: boolean
   side: PaneSide
   width: string
@@ -207,6 +210,7 @@ function collectPanes(children: ReactNode) {
       forceWidth: props.forceWidth === undefined ? undefined : widthToCss(props.forceWidth, DEFAULT_WIDTH),
       height: widthToCss(props.height, DEFAULT_HEIGHT),
       id: props.id,
+      minWidth: props.minWidth,
       resizable: props.resizable ?? false,
       side: props.side,
       width: widthToCss(props.width, DEFAULT_WIDTH)
@@ -249,9 +253,33 @@ function heightTrackForPane(pane: CollectedPane, states: PaneStoreState) {
   return override !== undefined ? `${override}px` : pane.height
 }
 
-export function PaneShell({ children, className, style }: PaneShellProps) {
+export function PaneShell({ children, className, mainMinWidth, style }: PaneShellProps) {
   const paneStates = useStore($paneStates)
+  const rootRef = useRef<HTMLDivElement | null>(null)
+  const [shellWidth, setShellWidth] = useState(0)
   const { left, mainCount, right } = useMemo(() => collectPanes(children), [children])
+
+  useEffect(() => {
+    const el = rootRef.current
+
+    if (!el || typeof ResizeObserver === 'undefined') {
+      return
+    }
+
+    const update = () => {
+      const next = el.getBoundingClientRect().width
+
+      if (next > 0) {
+        setShellWidth(next)
+      }
+    }
+
+    update()
+    const observer = new ResizeObserver(update)
+    observer.observe(el)
+
+    return () => observer.disconnect()
+  }, [])
 
   if (import.meta.env.DEV && mainCount > 1) {
     console.warn('[PaneShell] expected at most one <PaneMain>, got', mainCount)
@@ -268,14 +296,45 @@ export function PaneShell({ children, className, style }: PaneShellProps) {
     // and decides which rail gets split into two rows.
     const leftCols = left.filter(pane => !pane.bottomRow)
     const rightCols = right.filter(pane => !pane.bottomRow)
+    const allCols = [...leftCols, ...rightCols]
     const bottomRowPanes = [...left, ...right].filter(pane => pane.bottomRow)
     const activeBottomRow = bottomRowPanes.find(pane => paneIsOpen(pane, paneStates)) ?? null
     const bottomRailSide = activeBottomRow?.side ?? null
 
+    const mainMinPx = widthToPx(mainMinWidth) ?? 0
+    const effectiveShellWidth = shellWidth > 0 ? shellWidth : viewportPx()
+
+    const rawWidths = allCols.map(pane => {
+      const { open, track } = trackForPane(pane, paneStates)
+
+      return { id: pane.id, open, px: open ? (widthToPx(track) ?? 0) : 0, track }
+    })
+
     // Open column panes on the bottom row's side shrink to the top row; everything
     // else (main, the other rail, closed / hover-reveal panes) stays full height.
     const addColumn = (pane: CollectedPane, paneSide: PaneSide) => {
-      const { open, track } = trackForPane(pane, paneStates)
+      const raw = rawWidths.find(item => item.id === pane.id)
+      const open = raw?.open ?? false
+      let track = raw?.track ?? '0px'
+      let maxWidthPx: number | undefined
+
+      if (open && pane.resizable && mainMinPx > 0 && effectiveShellWidth > 0) {
+        const otherOpenWidth = rawWidths.reduce(
+          (sum, item) => (item.id !== pane.id && item.open ? sum + item.px : sum),
+          0
+        )
+
+        const minPx = widthToPx(pane.minWidth) ?? DEFAULT_RESIZE_MIN_WIDTH
+        const available = effectiveShellWidth - otherOpenWidth - mainMinPx
+        maxWidthPx = Math.max(minPx, Math.round(available))
+
+        const currentPx = raw?.px ?? 0
+
+        if (currentPx > maxWidthPx) {
+          track = `${maxWidthPx}px`
+        }
+      }
+
       tracks.push(track)
       cssVars[`--pane-${pane.id}-width`] = track
       const gridRow = open && paneSide === bottomRailSide ? '1 / 2' : '1 / -1'
@@ -284,7 +343,8 @@ export function PaneShell({ children, className, style }: PaneShellProps) {
         side: paneSide,
         gridColumn: `${column} / ${column + 1}`,
         gridRow,
-        bottomRow: false
+        bottomRow: false,
+        maxWidthPx
       })
       column++
     }
@@ -330,7 +390,7 @@ export function PaneShell({ children, className, style }: PaneShellProps) {
       gridTemplate: string
       gridTemplateRows: string
     }
-  }, [left, paneStates, right])
+  }, [left, mainMinWidth, paneStates, right, shellWidth])
 
   const composedStyle = useMemo<CSSProperties>(
     () => ({
@@ -344,7 +404,7 @@ export function PaneShell({ children, className, style }: PaneShellProps) {
 
   return (
     <PaneShellContext.Provider value={{ mainColumn: ctxValue.mainColumn, paneById: ctxValue.paneById }}>
-      <div className={cn('relative grid h-full min-h-0', className)} data-pane-shell="" style={composedStyle}>
+      <div className={cn('relative grid h-full min-h-0', className)} data-pane-shell="" ref={rootRef} style={composedStyle}>
         {children}
       </div>
     </PaneShellContext.Provider>
@@ -434,7 +494,8 @@ export function Pane({
   const sash = SASH[axis]
   const canResize = open && resizable
   const lo = widthToPx(minWidth) ?? DEFAULT_RESIZE_MIN_WIDTH
-  const hi = widthToPx(maxWidth) ?? Number.POSITIVE_INFINITY
+  const explicitHi = widthToPx(maxWidth) ?? Number.POSITIVE_INFINITY
+  const hi = slot?.maxWidthPx !== undefined ? Math.min(explicitHi, slot.maxWidthPx) : explicitHi
   const loH = widthToPx(minHeight) ?? DEFAULT_RESIZE_MIN_HEIGHT
   const hiH = widthToPx(maxHeight) ?? Number.POSITIVE_INFINITY
 

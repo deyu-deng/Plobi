@@ -203,6 +203,7 @@ export function AppShell({
       >
         <PaneShell
           className="min-h-0 flex-1"
+          mainMinWidth={320}
           style={
             cardFocusAnimating
               ? { transition: 'grid-template-columns 200ms cubic-bezier(0.32, 0.72, 0, 1)' }

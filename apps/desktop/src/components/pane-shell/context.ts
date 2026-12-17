@@ -9,6 +9,8 @@ export interface PaneSlot {
   gridRow: string
   /** True when this pane lays out as a horizontal row beneath its rail instead of a vertical column. */
   bottomRow: boolean
+  /** Dynamic container-bounded max width (px) when PaneShell sets `mainMinWidth`. */
+  maxWidthPx?: number
 }
 
 export interface PaneShellContextValue {

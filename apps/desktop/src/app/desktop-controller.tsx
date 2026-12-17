@@ -43,8 +43,6 @@ import {
   $panesFlipped,
   $shellSwapped,
   $sidebarOpen,
-  FILE_BROWSER_DEFAULT_WIDTH,
-  FILE_BROWSER_MIN_WIDTH,
   setCardFocus,
   setChatCardWidth,
   setFileBrowserOpen,
@@ -2581,6 +2579,10 @@ export function DesktopController() {
   // 它和对话卡平级：各占一张 Pane、各自能拖宽；焦点态里被提升进主区的是同一张卡，
   // 所以这一列要让位（同一张卡不能渲染两份），照旧只收成 0 宽、不卸载 ——
   // 列数不变，列宽才能过渡。
+  const CARD_MIN_WIDTH = 320
+  const CARD_DEFAULT_WIDTH = 'clamp(20rem, 40vw, 42rem)'
+  const CARD_MAX_WIDTH = '70%'
+
   const workbenchCardPane = (
     <Pane
       defaultOpen
@@ -2588,18 +2590,28 @@ export function DesktopController() {
       forceCollapsed={narrowViewport}
       id="file-browser"
       key="file-browser"
-      minWidth={FILE_BROWSER_MIN_WIDTH}
+      maxWidth={CARD_MAX_WIDTH}
+      minWidth={CARD_MIN_WIDTH}
       resizable
       side={railSide}
-      width={FILE_BROWSER_DEFAULT_WIDTH}
+      width={CARD_DEFAULT_WIDTH}
     >
       {focusWorkbench ? null : railCard}
     </Pane>
   )
 
-  // 互换后对话卡落到右侧栏原来的位置，宽度与右栏同量级但给到能读宽度、可拖。
+  // 互换后对话卡落到右侧栏原来的位置，与工作区卡片使用同一套对称宽度约束。
   const chatPane = (
-    <Pane defaultOpen id="chat-pane" key="chat-pane" minWidth={360} resizable side="right" width="42rem">
+    <Pane
+      defaultOpen
+      id="chat-pane"
+      key="chat-pane"
+      maxWidth={CARD_MAX_WIDTH}
+      minWidth={CARD_MIN_WIDTH}
+      resizable
+      side="right"
+      width={CARD_DEFAULT_WIDTH}
+    >
       {chatCard}
     </Pane>
   )

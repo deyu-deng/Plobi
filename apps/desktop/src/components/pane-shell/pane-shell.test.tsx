@@ -403,4 +403,42 @@ describe('PaneShell composition', () => {
 
     expect($paneStates.get().preview?.widthOverride).toBe(340)
   })
+
+  it('clamps oversized persisted widthOverride and drag against mainMinWidth', () => {
+    const prevInnerWidth = window.innerWidth
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1000 })
+
+    try {
+      setPaneOpen('sidebar', true)
+      setPaneOpen('preview', true)
+      setPaneWidthOverride('preview', 1400)
+
+      const rendered = render(
+        <PaneShell mainMinWidth={320}>
+          <Pane id="sidebar" side="left" width={200}>
+            sidebar
+          </Pane>
+          <PaneMain>main</PaneMain>
+          <Pane id="preview" minWidth={240} resizable side="right" width={360}>
+            <span data-testid="preview-content">preview</span>
+          </Pane>
+        </PaneShell>
+      )
+
+      // 1000 (viewport) - 200 (sidebar) - 320 (mainMinWidth) = 480
+      expect(getColumnTemplate(gridContainer(rendered))).toEqual(['200px', 'minmax(0,1fr)', '480px'])
+
+      const paneCell = rendered.getByTestId('preview-content').parentElement!
+      mockWidth(paneCell, 480)
+      const separator = rendered.getByLabelText('Resize preview')
+
+      fireEvent.pointerDown(separator, { clientX: 520, pointerId: 1 })
+      fireEvent.pointerMove(window, { clientX: 100 })
+      fireEvent.pointerUp(window, { clientX: 100 })
+
+      expect($paneStates.get().preview?.widthOverride).toBe(480)
+    } finally {
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: prevInnerWidth })
+    }
+  })
 })
