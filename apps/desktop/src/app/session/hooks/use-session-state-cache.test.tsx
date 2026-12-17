@@ -384,4 +384,26 @@ describe('useSessionStateCache — 转录跟着运行时绑定走', () => {
 
     expect(carried?.messages ?? []).toEqual([])
   })
+
+  it('当前激活会话的流式事件漏传 storedSessionId 且运行时重绑时，不清空屏上历史', () => {
+    const history = [userMessage('user-1', '是不是测电阻两端'), assistantText('assistant-1', '先看探针接法')]
+    $messages.set(history)
+    let cache!: Cache
+
+    render(
+      <Harness activeSessionId="runtime-B" onReady={c => (cache = c)} selectedStoredSessionId="stored-S" />
+    )
+
+    // 模拟运行时映射被清理后，mutateStream 仅传 runtime-B（未传 storedSessionId）追加回复
+    act(() => {
+      cache.updateSessionState('runtime-B', state => ({
+        ...state,
+        messages: [...state.messages, assistantText('assistant-2', '哈哈，这就对上了')]
+      }))
+    })
+
+    const state = cache.sessionStateByRuntimeIdRef.current.get('runtime-B')
+    expect(state?.storedSessionId).toBe('stored-S')
+    expect(state?.messages.map(m => m.id)).toEqual(['user-1', 'assistant-1', 'assistant-2'])
+  })
 })

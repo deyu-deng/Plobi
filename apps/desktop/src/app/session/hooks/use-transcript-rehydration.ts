@@ -81,10 +81,17 @@ export function useTranscriptRehydration({
           const messages = toChatMessages(latest.messages)
           updateSessionState(
             runtimeSessionId,
-            state => ({
-              ...state,
-              messages: preserveLocalAssistantErrors(messages, state.messages)
-            }),
+            state => {
+              // 后端在会话刚被回收/重启时可能短暂返回空列表；不要用空列表抹掉屏上已有历史。
+              if (messages.length === 0 && state.messages.length > 0) {
+                return state
+              }
+
+              return {
+                ...state,
+                messages: preserveLocalAssistantErrors(messages, state.messages)
+              }
+            },
             storedSessionId
           )
 

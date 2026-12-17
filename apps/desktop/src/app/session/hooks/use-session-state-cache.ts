@@ -120,22 +120,34 @@ export function useSessionStateCache({
       return existing
     }
 
-    const created = createClientSessionState(storedSessionId ?? null)
+    const effectiveStoredSessionId =
+      storedSessionId !== undefined
+        ? storedSessionId
+        : sessionId === activeSessionIdRef.current
+          ? selectedStoredSessionIdRef.current
+          : null
 
-    if (storedSessionId) {
+    const created = createClientSessionState(effectiveStoredSessionId ?? null)
+
+    if (effectiveStoredSessionId) {
       // 同一场对话换了一个**运行时绑定**（重新接上：运行时被回收／后端重启／
-      // 发消息时那条「活着但没绑定」的续接路）⇒ 屏上那份转录必须跟着走。
+      // 发消息时那条「活着但没绑定」的续接路，或流式事件先于绑定到达且漏传了
+      // storedSessionId）⇒ 屏上那份转录必须跟着走。
       //
-      // 不跟的后果（用户 11-13 12:44 实测）：新运行时的状态从**空**开始 ⇒ 视图
-      // 切到它的那一刻，缓存里那份空列表把屏上的历史整段换掉 ⇒ 几百条消息与
-      // 用户刚发的那一条一起消失，只剩 Agent 正在生成的那段回复。数据在库里
-      // （现核那场会话 352 条、用户那条 12:44:08 入库）——丢的只是界面。
+      // 不跟的后果（用户实测吞消息）：新运行时的状态从**空**开始 ⇒ 视图切到
+      // 它的那一刻，缓存里那份空列表把屏上的历史整段换掉 ⇒ 几百条消息与用户
+      // 刚发的那一条一起消失，只剩 Agent 最后那段回复。
       //
-      // 只从**屏上那一份**继承：屏上这份属于谁，只有 `viewSessionIdRef` 知道
-      // （别的运行时的转录不能嫁到这一场对话上）。
-      const previousRuntimeId = runtimeIdByStoredSessionIdRef.current.get(storedSessionId)
+      // 只在确认为同一场可见对话时才从屏上继承：
+      // 1) 上一个绑定就是当前屏上的 viewSessionIdRef；或
+      // 2) 当前激活运行时与选中的 storedSessionId 都与本次一致（防止映射被提前 delete 后丢失继承）。
+      const previousRuntimeId = runtimeIdByStoredSessionIdRef.current.get(effectiveStoredSessionId)
+      const isSameVisibleThread =
+        (previousRuntimeId && previousRuntimeId === viewSessionIdRef.current) ||
+        (sessionId === activeSessionIdRef.current &&
+          selectedStoredSessionIdRef.current === effectiveStoredSessionId)
 
-      if (previousRuntimeId && previousRuntimeId === viewSessionIdRef.current) {
+      if (isSameVisibleThread) {
         const visible = $messages.get()
 
         if (visible.length) {
@@ -146,8 +158,8 @@ export function useSessionStateCache({
 
     sessionStateByRuntimeIdRef.current.set(sessionId, created)
 
-    if (storedSessionId) {
-      runtimeIdByStoredSessionIdRef.current.set(storedSessionId, sessionId)
+    if (effectiveStoredSessionId) {
+      runtimeIdByStoredSessionIdRef.current.set(effectiveStoredSessionId, sessionId)
     }
 
     return created

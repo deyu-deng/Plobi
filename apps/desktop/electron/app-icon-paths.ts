@@ -65,13 +65,8 @@ export function appIconPaths({
       ]
     : []
 
-  // macOS：开发态 `app.dock.setIcon()` 拿到的图会被**直接铺满** 48pt 方框，既没有
-  // 留白也没有圆角。`apple-touch-icon.png` 是 iOS 的满幅设计（180px，四角全是实色
-  // #cd6b43），喂给 Dock 就得到一个直角大块——用户 11-07 与 11-11 两次截图指的都
-  // 是这个形状。所以 macOS 首选项是 `assets/icon-macos.png`：同一张母版按 Apple 规范
-  // 重排的 1024 画布（图形 824 居中 + 185 圆角 + 轻投影），已入库；
-  // scripts/make-platform-icons.py 不重新生成它，避免把那版验收过的外观改掉。
-  // touch icon 退为最后兜底，不再抢首位。
+  // 全平台统一使用圆角满幅图标（RADIUS_RATIO=0.225，四角透明，无额外缩进留白）。
+  // macOS 首选项为 `assets/icon-macos.png`（由 scripts/make-platform-icons.py 统一生成）。
   const macIcon = isMac
     ? [
         join(appRoot, 'assets', 'icon-macos.png'),
@@ -79,11 +74,7 @@ export function appIconPaths({
       ]
     : []
 
-  // Linux：freedesktop 的惯例恰好相反——`.desktop` 里的图标由桌面环境自己按主题
-  // 裁剪，图本身要**满幅**，自带留白反而会显得比旁边一排小一圈。所以这里用满幅的
-  // `assets/icon-linux.png`（1024，满幅 + 圆角，scripts/make-platform-icons.py 出的），
-  // 跟 macOS 那套 824/1024 不通用。别把 icon-macos.png 塞给 Linux：那是给 Apple 的
-  // 留白缩进，GNOME/KDE 不会替你补回来。
+  // Linux：freedesktop 同样使用圆角满幅 `assets/icon-linux.png`（1024）。
   const linuxIcon = !isWindows && !isMac
     ? [
         join(appRoot, 'assets', 'icon-linux.png'),
