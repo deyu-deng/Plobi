@@ -13,6 +13,7 @@
  */
 
 import { useStore } from '@nanostores/react'
+import { useEffect } from 'react'
 
 import { useGatewayRequest } from '@/app/gateway/hooks/use-gateway-request'
 import { useRouteOverlayActive } from '@/app/hooks/use-route-overlay-active'
@@ -25,7 +26,8 @@ import {
   $petGenError,
   $petGenStatus,
   cleanupPetGenOnClose,
-  closePetGenerate
+  closePetGenerate,
+  openPetGenerate
 } from '@/store/pet-generate'
 
 import { PetGenerateContent } from './pet-generate-content'
@@ -37,6 +39,13 @@ export function PetGenerateOverlay() {
   const status = useStore($petGenStatus)
   const error = useStore($petGenError)
   const drafts = useStore($petGenDrafts)
+
+  useEffect(() => {
+    const onOpen = () => openPetGenerate()
+    window.addEventListener('plobi:pet-generate-open', onOpen)
+
+    return () => window.removeEventListener('plobi:pet-generate-open', onOpen)
+  }, [])
 
   // Yield the screen to a full-screen route overlay (e.g. /settings while the
   // user adds an image-gen key) without tearing down — the store keeps us open,

@@ -53,7 +53,6 @@ import {
   setCommandPaletteOpen
 } from '@/store/command-palette'
 import { $bindings } from '@/store/keybinds'
-import { openPetGenerate } from '@/store/pet-generate'
 import { requestStartWorkSession } from '@/store/projects'
 import { requestFreshSession } from '@/store/scope'
 import { runGatewayRestart } from '@/store/system-actions'
@@ -526,7 +525,7 @@ export function CommandPalette() {
             id: 'appearance-generate-pet',
             keywords: ['pet', 'generate', 'create', 'make', 'new pet', 'mascot', 'hatch', 'ai'],
             label: cc.generatePet.title,
-            run: () => openPetGenerate()
+            run: () => window.dispatchEvent(new CustomEvent('plobi:pet-generate-open'))
           }
         ]
       },
@@ -868,7 +867,7 @@ export function CommandPalette() {
                 <PetPalettePage
                   onGenerate={() => {
                     closeCommandPalette()
-                    openPetGenerate()
+                    window.dispatchEvent(new CustomEvent('plobi:pet-generate-open'))
                   }}
                   search={search}
                 />
