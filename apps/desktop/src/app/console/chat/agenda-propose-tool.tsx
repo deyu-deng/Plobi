@@ -17,7 +17,7 @@ import { useState } from 'react'
 import { useI18n } from '@/i18n'
 import type { AgendaEvent } from '@/types/plobi'
 
-import { confirmAgendaEventAction } from '../api'
+import { confirmAgendaEventAction } from '@/app/agenda/api'
 
 import { PendingEventCard } from './pending-event-card'
 

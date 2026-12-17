@@ -7,7 +7,7 @@ import { AgendaProposeTool } from './agenda-propose-tool'
 
 const confirmAgendaEventAction = vi.hoisted(() => vi.fn())
 
-vi.mock('../api', () => ({
+vi.mock('@/app/agenda/api', () => ({
   confirmAgendaEventAction: (...args: unknown[]) => confirmAgendaEventAction(...args)
 }))
 

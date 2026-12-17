@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { $agendaEvents } from '@/store/agenda'
 import type { AgendaDay } from '@/types/plobi'
 
-import { fetchAllAgendaEvents } from '../api'
+import { fetchAllAgendaEvents } from '@/app/agenda/api'
 
 import {
   $agendaRhythmOff,
@@ -19,7 +19,7 @@ import {
   useAgendaTimeline
 } from './use-agenda-timeline'
 
-vi.mock('../api', () => ({ fetchAllAgendaEvents: vi.fn().mockResolvedValue([]) }))
+vi.mock('@/app/agenda/api', () => ({ fetchAllAgendaEvents: vi.fn().mockResolvedValue([]) }))
 
 const DAY: AgendaDay = { date: '2026-09-16', events: [] }
 

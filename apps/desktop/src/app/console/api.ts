@@ -22,9 +22,6 @@
  * memory; live endpoints reuse the existing request helpers.
  */
 
-import { confirmAgendaEvent, dismissAgendaEvent, getAgenda } from '@/plobi'
-import { removeAgendaEvent, upsertAgendaEvent } from '@/store/agenda'
-import type { AgendaEvent } from '@/types/plobi'
 
 import type {
   Agent,
@@ -40,28 +37,6 @@ import type {
   TaskBoardItem
 } from './types'
 import { MOCK_L2_MODEL } from './types'
-
-/** Naive local ISO, matching the shape the agenda backend already speaks. */
-function localIso(date: Date): string {
-  const pad = (value: number) => String(value).padStart(2, '0')
-
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}:00`
-}
-
-function dayWindow(day: 'today' | 'tomorrow'): { from: string; to: string } {
-  const start = new Date()
-  start.setHours(0, 0, 0, 0)
-
-  if (day === 'tomorrow') {
-    start.setDate(start.getDate() + 1)
-  }
-
-  const end = new Date(start)
-  end.setDate(end.getDate() + 1)
-  end.setMilliseconds(-1)
-
-  return { from: localIso(start), to: localIso(end) }
-}
 
 /** Stand-in latency so the loading state is actually observable in dev. */
 const MOCK_LATENCY_MS = 120
@@ -288,70 +263,7 @@ export async function putAgentModel(
   return unwrapEnvelope(payload)
 }
 
-/**
- * [SPEC-QUESTION] spec §5 names this `GET /api/agenda/events?day=today|tomorrow`
- * while the live backend (see `getAgenda` in `@/plobi`) answers
- * `GET /api/agenda?from=&to=`. Built as specified at the call site (day-based)
- * and translated here, so a contract change touches this function alone.
- */
-export async function fetchAgendaEvents(day: 'today' | 'tomorrow'): Promise<AgendaEvent[]> {
-  const { from, to } = dayWindow(day)
-
-  return getAgenda(from, to)
-}
-
-/**
- * Console-only alias for "the whole agenda, no day window" — delegates to the
- * same `getAgenda()` the full-screen board uses, so the right rail and the
- * board share one source of truth (spec §3.3). The right-rail hook calls THIS
- * (not `@/plobi` directly) so the console keeps a single data-entry point and
- * never speaks to `window.plobiDesktop.api` outside this file.
- */
-export async function fetchAllAgendaEvents(): Promise<AgendaEvent[]> {
-  return getAgenda()
-}
-
-/**
- * Confirm or dismiss a pending event (spec §5 `POST
- * /api/agenda/events/:id/confirm` with `action: confirm|dismiss`).
- *
- * [SPEC-QUESTION] the live backend exposes confirm and dismiss as two separate
- * endpoints (`@/plobi` → `/api/agenda/:id/confirm|dismiss`), not one endpoint
- * with an `action` body. Translated here so a contract change touches this
- * function alone. Dismissing a proposed event answers `{ deleted: true }`
- * instead of a row — normalized to `ok: true` for the caller.
- *
- * Write-back: the shared `$agendaEvents` store (the SAME one the right rail and
- * full-screen board render) is updated in place, so confirming/dismissing a
- * card in the conductor center column immediately reflects in the rail without waiting
- * for the next poll (U5-seg1). Mirrors `AgendaView.handleConfirm/ Dismiss`.
- */
-function isDeletedReply(value: unknown): value is { deleted: true; id: string } {
-  return typeof value === 'object' && value !== null && 'deleted' in value
-}
-
-export async function confirmAgendaEventAction(
-  eventId: string,
-  action: 'confirm' | 'dismiss'
-): Promise<{ ok: true }> {
-  if (action === 'confirm') {
-    const updated = await confirmAgendaEvent(eventId)
-
-    upsertAgendaEvent(updated)
-
-    return { ok: true }
-  }
-
-  const result = await dismissAgendaEvent(eventId)
-
-  if (isDeletedReply(result)) {
-    removeAgendaEvent(eventId)
-  } else {
-    upsertAgendaEvent(result)
-  }
-
-  return { ok: true }
-}
+export { confirmAgendaEventAction, fetchAgendaEvents, fetchAllAgendaEvents } from '@/app/agenda/api'
 
 // --- §5 endpoints (U4, S2 首席 workbench) ------------------------------------
 // All mocked: the backend's agent/:id surface (subagents / outsourced / files
