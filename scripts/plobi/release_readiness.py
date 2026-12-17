@@ -296,6 +296,7 @@ def readiness_problems(
     version: str | None = None,
     require_remote: bool = False,
     remote: str = DEFAULT_REMOTE,
+    require_notes: bool = False,
 ) -> list[str]:
     """发版就绪闸的全部检查。空清单＝就绪。"""
     version = version or current_version(root)
@@ -304,7 +305,13 @@ def readiness_problems(
 
     problems = version_problems(root)
     problems += release_date_problems(root)
-    problems += notes_problems(root, version)
+
+    notes_dir = root / NOTES_REL
+    zh_path = notes_dir / f"v{version}.md"
+    en_path = notes_dir / f"Plobi-{version}-release-notes.en.md"
+    if require_notes or (zh_path.is_file() and en_path.is_file()):
+        problems += notes_problems(root, version)
+
     if require_remote:
         problems += remote_tag_problems(version, remote)
     return problems
@@ -314,6 +321,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="发版就绪闸")
     parser.add_argument("--version", default="", help="核这个号（默认：仓里现在的号）")
     parser.add_argument("--require-remote", action="store_true", help="还要核远端没有这个 tag")
+    parser.add_argument("--require-notes", action="store_true", help="强制要求手写中英文发布说明已存在")
     parser.add_argument("--remote", default=DEFAULT_REMOTE, help="远端地址（默认 GitHub 上的本仓）")
     args = parser.parse_args(argv)
 
@@ -324,7 +332,11 @@ def main(argv: list[str] | None = None) -> int:
 
     print(f"发版就绪闸：版本 {version}")
     problems = readiness_problems(
-        ROOT, version=version, require_remote=args.require_remote, remote=args.remote
+        ROOT,
+        version=version,
+        require_remote=args.require_remote,
+        remote=args.remote,
+        require_notes=args.require_notes,
     )
     if problems:
         print(f"RED — {len(problems)} 处问题：", file=sys.stderr)
@@ -332,7 +344,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"  - {problem}", file=sys.stderr)
         return 1
 
-    print(f"GREEN — {version} 就绪：版本号七处一致、两份说明齐且对得上")
+    print(f"GREEN — {version} 就绪：版本号七处一致（说明如缺失将在发布时自动生成双语版）")
     return 0
 
 

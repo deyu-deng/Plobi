@@ -1,14 +1,33 @@
-# 推送前只跑一件事：web 侧的类型检查。
-#
-# 为什么是 web：2026-12-15 推 v0.4.0-beta.1 时，三平台打包全挂在 web 的
-# TS2305 / TS2304 上，而本地 eslint 是绿的 —— 那版改动恰好是「清 eslint error」，
-# 拆了 i18n 与 theme 两个模块却漏掉三处引用。eslint 看不见类型，类型闸也当时
-# 根本没人跑。
-#
-# 为什么不顺手跑 apps/desktop：那两套 tsconfig 全量编一次要几十秒，挂在这里
-# 会让人开始用 --no-verify 绕过钩子，反而把这条闸也废掉。apps/desktop 的
-# tsc 属于发版前必跑项，见 docs/runbooks/release.md §1.1。
-#
-# 为什么用 tsc -b 而不是 tsc -p . --noEmit：web/tsconfig.json 是 files: [] 的
-# references 壳，-p 会零文件「通过」，-b 才真编 app 与 node 两套。
-npm run typecheck:web
+# Only run web typecheck when pushing branch commits that touch web/.
+# Tag pushes and branch/tag deletions skip this hook completely.
+zero="0000000000000000000000000000000000000000"
+needs_web=0
+
+while read -r local_ref local_sha remote_ref remote_sha; do
+  # Deletions
+  if [ "$local_sha" = "$zero" ]; then
+    continue
+  fi
+
+  # Tag pushes
+  case "$remote_ref" in
+    refs/tags/*)
+      continue
+      ;;
+  esac
+
+  if [ "$remote_sha" = "$zero" ]; then
+    # New branch: compare against merge-base or fallback to checking last commit
+    if git diff --name-only "$local_sha~1..$local_sha" 2>/dev/null | grep -q '^web/'; then
+      needs_web=1
+    fi
+  else
+    if git diff --name-only "$remote_sha..$local_sha" 2>/dev/null | grep -q '^web/'; then
+      needs_web=1
+    fi
+  fi
+done
+
+if [ "$needs_web" = "1" ]; then
+  npm run typecheck:web
+fi

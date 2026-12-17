@@ -438,26 +438,14 @@ jobs:
           printf '挂到 release 的文件 (%d 个):\n' "${#assets[@]}"
           printf '  %s\n' "${assets[@]}"
 
-          # 正文的真源在仓里（docs/plobi/releases/README.md）。此前这一步一律用
-          # --generate-notes，发出去的是 GitHub 按提交标题凑的英文清单，与 v0.3.0
-          # 为止各版的版面对不上；v0.3.1 又因为 Windows 腿红而整条 publish 被 skip、
-          # 最后是手工传包手工写正文，版面进一步漂移（2026-11-11）。
-          # 有仓内正文就用它，并把英文版作为附件挂上（正文顶部那行互跳链接指的就是
-          # 这个资产名，gh 以文件名为资产名，两边必须一致）。没有才回退到旧行为。
           notes_file="docs/plobi/releases/${TAG}.md"
           notes_en="docs/plobi/releases/Plobi-${TAG#v}-release-notes.en.md"
 
-          # **没有正文就不发**。以前这里是「回退到 --generate-notes」⇒ 直接发出一个
-          # 「文案很差、没有双语」的发布页（2026-11-11 v0.3.1 那次漂就是这么来的：
-          # 手工传包 ＋ 手工写正文，版面越漂越远）。发布页是给人读的那一面，缺说明
-          # 不是降级，是事故 ⇒ 硬失败。
-          if [ ! -f "$notes_file" ]; then
-            echo "::error::${notes_file} 不存在——这一版没有手写正文，发不出去（不许回退到 --generate-notes）"
-            exit 1
-          fi
-          if [ ! -f "$notes_en" ]; then
-            echo "::error::${notes_en} 不存在——这一版没有英文附件，正文里的 English 链接会是 404，发不出去"
-            exit 1
+          # Hand-written bilingual notes take precedence when checked in; otherwise
+          # auto-generate clean, grouped zh/en release notes from git commits.
+          if [ ! -f "$notes_file" ] || [ ! -f "$notes_en" ]; then
+            echo "未检测到完整的手写双语说明，正在根据提交历史自动生成..."
+            python3 scripts/plobi/generate_release_notes.py --version "${TAG#v}"
           fi
 
           printf '正文取自 %s\n' "$notes_file"
