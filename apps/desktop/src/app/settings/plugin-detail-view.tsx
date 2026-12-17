@@ -28,7 +28,7 @@ import {
   Trash2,
   Wrench
 } from '@/lib/icons'
-import type { PluginCapabilityRow, PluginHubRow } from '@/plobi'
+import type { PluginCapabilityRow, PluginHubRow, PluginManifestListItem } from '@/plobi'
 
 import { EntityAvatar } from './entity-avatar'
 import { PluginBrandAvatar } from './plugin-brand-icon'
@@ -76,6 +76,69 @@ function hashString(input: string): number {
 
 export function pluginTintClass(key: string): string {
   return ACCENT_TINTS[hashString(key) % ACCENT_TINTS.length]
+}
+
+interface NormalizedManifestEntry {
+  key: string
+  title: string
+  description?: string
+}
+
+function asNonEmptyString(value: unknown): string | undefined {
+  if (typeof value === 'string') {
+    const trimmed = value.trim()
+
+    return trimmed.length > 0 ? trimmed : undefined
+  }
+
+  if (typeof value === 'number' || typeof value === 'boolean') {
+    return String(value)
+  }
+
+  return undefined
+}
+
+function normalizeManifestEntry(
+  entry: PluginManifestListItem,
+  fallbackPrefix: string,
+  index: number
+): NormalizedManifestEntry | null {
+  if (typeof entry === 'string') {
+    const text = entry.trim()
+
+    if (!text) return null
+
+    return { key: `${fallbackPrefix}:${text}:${index}`, title: text }
+  }
+
+  if (entry && typeof entry === 'object') {
+    const record = entry as Record<string, unknown>
+    const label = asNonEmptyString(record.label)
+    const name = asNonEmptyString(record.name)
+    const key = asNonEmptyString(record.key)
+    const id = asNonEmptyString(record.id)
+    const title = label ?? name ?? key ?? id ?? `${fallbackPrefix}-${index + 1}`
+    const description = asNonEmptyString(record.description) ?? asNonEmptyString(record.path)
+
+    return {
+      key: `${fallbackPrefix}:${key ?? id ?? name ?? label ?? index}:${index}`,
+      title,
+      description
+    }
+  }
+
+  return null
+}
+
+function normalizeManifestList(
+  items: PluginManifestListItem[] | undefined,
+  fallbackPrefix: string
+): NormalizedManifestEntry[] {
+  if (!Array.isArray(items)) return []
+
+  return items
+    .map((item, idx) => normalizeManifestEntry(item, fallbackPrefix, idx))
+    .filter((item): item is NormalizedManifestEntry => item !== null)
 }
 
 export interface PluginDetailViewProps {
@@ -158,12 +221,12 @@ export function PluginDetailView({
 
   const sourceLabel = row.source ? (t.settings.plugins.sourceLabels[row.source] ?? row.source) : '—'
 
-  const skills = row.skills ?? []
-  const toolsets = row.toolsets ?? []
-  const providesTools = row.provides_tools ?? []
-  const mcpServers = row.mcp_servers ?? []
-  const guestLegs = row.guest_legs ?? []
-  const workspaceTabs = row.workspace_tabs ?? []
+  const skills = normalizeManifestList(row.skills, 'skill')
+  const toolsets = normalizeManifestList(row.toolsets, 'toolset')
+  const providesTools = normalizeManifestList(row.provides_tools, 'tool')
+  const mcpServers = normalizeManifestList(row.mcp_servers, 'mcp')
+  const guestLegs = Array.isArray(row.guest_legs) ? row.guest_legs : []
+  const workspaceTabs = Array.isArray(row.workspace_tabs) ? row.workspace_tabs : []
 
   const declaredNames = declaredCapabilitiesOf(row)
   const capabilitiesList = capabilities ? capabilitiesOf(capabilities) : []
@@ -324,11 +387,12 @@ export function PluginDetailView({
         {/* 技能列表 */}
         {skills.length > 0 ? (
           <SettingsGroup title={`${isZh ? '技能' : 'Skills'} · ${skills.length}`}>
-            {skills.map(skillName => (
+            {skills.map(skill => (
               <ListRow
+                description={skill.description}
                 icon={<EntityAvatar glyph={<Sparkles aria-hidden size={15} stroke={1.75} />} monogram="SK" />}
-                key={skillName}
-                title={skillName}
+                key={skill.key}
+                title={skill.title}
               />
             ))}
           </SettingsGroup>
@@ -344,31 +408,31 @@ export function PluginDetailView({
                     {on ? (isZh ? '可用' : 'Active') : (isZh ? '已停用' : 'Disabled')}
                   </span>
                 }
-                description={isZh ? '工具集' : 'Toolset'}
+                description={ts.description ?? (isZh ? '工具集' : 'Toolset')}
                 icon={<EntityAvatar glyph={<Layers3 aria-hidden size={15} stroke={1.75} />} monogram="TS" />}
-                key={`ts:${ts}`}
-                title={ts}
+                key={ts.key}
+                title={ts.title}
               />
             ))}
-            {providesTools.map(toolName => (
+            {providesTools.map(tool => (
               <ListRow
                 action={
                   <span className={`text-[12px] ${on ? 'text-emerald-600 dark:text-emerald-400' : 'text-(--ui-text-tertiary)'}`}>
                     {on ? (isZh ? '可用' : 'Active') : (isZh ? '已停用' : 'Disabled')}
                   </span>
                 }
-                description={isZh ? '工具函数' : 'Tool'}
+                description={tool.description ?? (isZh ? '工具函数' : 'Tool')}
                 icon={<EntityAvatar glyph={<Wrench aria-hidden size={15} stroke={1.75} />} monogram="TL" />}
-                key={`tool:${toolName}`}
-                title={<span className="font-mono text-[13px]">{toolName}</span>}
+                key={tool.key}
+                title={<span className="font-mono text-[13px]">{tool.title}</span>}
               />
             ))}
-            {mcpServers.map(serverName => (
+            {mcpServers.map(server => (
               <ListRow
-                description="MCP Server"
+                description={server.description ?? 'MCP Server'}
                 icon={<EntityAvatar glyph={<Server aria-hidden size={15} stroke={1.75} />} monogram="MC" />}
-                key={`mcp:${serverName}`}
-                title={serverName}
+                key={server.key}
+                title={server.title}
               />
             ))}
           </SettingsGroup>
