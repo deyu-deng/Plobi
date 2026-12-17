@@ -1786,6 +1786,10 @@ export const zhHant = defineLocale({
     },
     sessions: {
       loading: '正在載入已封存工作階段…',
+      maxMessagesTitle: '保留的最大訊息則數',
+      maxMessagesDesc: '設定介面中保留顯示的最大訊息則數，設為 0 表示無上限。歷史訊息會一直保存，開啟工作階段時按需懶載入。',
+      maxMessagesUnlimited: '無上限',
+      maxMessagesPlaceholder: '0（無上限）',
       archivedTitle: '已封存工作階段',
       archivedIntro: '已封存的聊天會從側邊欄隱藏，但保留全部訊息。在側邊欄 Ctrl/⌘ 點擊聊天即可封存。',
       emptyArchivedTitle: '暫無封存',
@@ -3785,6 +3789,9 @@ export const zhHant = defineLocale({
       askedByUnrecorded: '發起方未記錄（早於現有記錄）',
       loadingSession: '正在載入工作階段',
       showEarlier: '顯示較早的訊息',
+      loadingEarlier: '正在載入較早的訊息…',
+      compactingContext: '上下文壓縮中',
+      contextCompacted: '上下文已壓縮',
       loadingResponse: 'Plobi 正在載入回覆',
       resumeWhenBackgroundDone: count =>
         count === 1 ? '背景工作完成後將自動繼續' : `${count} 個背景工作完成後將自動繼續`,

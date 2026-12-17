@@ -323,12 +323,28 @@ export function getSession(id: string, profile?: string | null): Promise<Session
   })
 }
 
+export interface GetSessionMessagesOptions {
+  fromEnd?: boolean
+  limit?: number
+  offset?: number
+}
+
 // Reads another profile's transcript. For a remote profile Electron reroutes
 // this GET to the remote backend (which serves its own state.db); for a local
 // profile the primary opens that profile's state.db via ?profile=. Omit for
 // the current/default profile.
-export function getSessionMessages(id: string, profile?: string | null): Promise<SessionMessagesResponse> {
-  const suffix = profile ? scopeQuery(profile) : ''
+export function getSessionMessages(
+  id: string,
+  profile?: string | null,
+  options?: GetSessionMessagesOptions
+): Promise<SessionMessagesResponse> {
+  const params = new URLSearchParams()
+  if (profile) params.set('profile', profile)
+  if (options?.limit != null) params.set('limit', String(options.limit))
+  if (options?.offset != null && options.offset > 0) params.set('offset', String(options.offset))
+  if (options?.fromEnd) params.set('from_end', 'true')
+  const qs = params.toString()
+  const suffix = qs ? `?${qs}` : ''
 
   return window.plobiDesktop.api<SessionMessagesResponse>({
     ...(profile ? { profile } : {}),

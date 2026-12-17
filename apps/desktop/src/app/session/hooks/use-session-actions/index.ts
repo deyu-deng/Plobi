@@ -8,6 +8,8 @@ import { sessionScopeKey } from '@/lib/session-agent'
 import { isSessionBusy } from '@/lib/session-busy'
 import { setSessionApproval, setSessionYolo } from '@/lib/yolo-session'
 import { deleteSession, getSessionMessages, setSessionArchived } from '@/plobi'
+import { setSessionPagination } from '@/store/transcript-pagination'
+import { getInitialTranscriptPageSize } from '@/store/transcript-prefs'
 import { clearQueuedPrompts } from '@/store/composer-queue'
 import { $pinnedSessionIds } from '@/store/layout'
 import { getModelPreset } from '@/store/model-presets'
@@ -499,7 +501,13 @@ export function useSessionActions({
         // max(prefetch, resume) instead of their sum. The prefetch paints the
         // transcript as soon as it lands; the RPC binds the runtime id.
         // Watch windows skip the prefetch — lazy resume attaches the live mirror.
-        const prefetchPromise = watchWindow ? null : getSessionMessages(storedSessionId, sessionProfile)
+        const initialPageSize = getInitialTranscriptPageSize()
+        const prefetchPromise = watchWindow
+          ? null
+          : getSessionMessages(storedSessionId, sessionProfile, {
+              fromEnd: true,
+              limit: initialPageSize
+            })
 
         const resumePromise = requestGateway<SessionResumeResponse>('session.resume', {
           session_id: storedSessionId,
@@ -523,6 +531,16 @@ export function useSessionActions({
             const storedMessages = await prefetchPromise
 
             if (isCurrentResume()) {
+              if (storedMessages.pagination) {
+                const returned = storedMessages.pagination.returned ?? storedMessages.messages.length
+                setSessionPagination(storedSessionId, {
+                  hasMore: Boolean(storedMessages.pagination.has_more),
+                  loadedCount: returned,
+                  loadingEarlier: false,
+                  tailOffset: returned,
+                  total: storedMessages.pagination.total ?? null
+                })
+              }
               localSnapshot = preserveLocalAssistantErrors(toChatMessages(storedMessages.messages), $messages.get())
 
               if (!chatMessageArraysEquivalent($messages.get(), localSnapshot)) {
@@ -611,12 +629,25 @@ export function useSessionActions({
         let fallbackError: unknown = null
 
         try {
-          const fallback = await getSessionMessages(storedSessionId, sessionProfile)
+          const fallback = await getSessionMessages(storedSessionId, sessionProfile, {
+            fromEnd: true,
+            limit: getInitialTranscriptPageSize()
+          })
 
           if (!isCurrentResume()) {
             return
           }
 
+          if (fallback.pagination) {
+            const returned = fallback.pagination.returned ?? fallback.messages.length
+            setSessionPagination(storedSessionId, {
+              hasMore: Boolean(fallback.pagination.has_more),
+              loadedCount: returned,
+              loadingEarlier: false,
+              tailOffset: returned,
+              total: fallback.pagination.total ?? null
+            })
+          }
           setMessages(preserveLocalAssistantErrors(toChatMessages(fallback.messages), $messages.get()))
         } catch (e) {
           // Fallback also failed: nothing to paint. Leave whatever messages are

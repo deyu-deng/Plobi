@@ -1,5 +1,6 @@
 import type { ThreadMessageLike } from '@assistant-ui/react'
 
+import { COMPACTION_DONE_TOKEN, isCompactionSummaryText } from '@/lib/compaction-markers'
 import { dedupeGeneratedImageEchoesInParts } from '@/lib/generated-images'
 import { mediaDisplayLabel, mediaMarkdownHref } from '@/lib/media'
 import { normalize } from '@/lib/text'
@@ -1075,11 +1076,32 @@ export function toChatMessages(messages: SessionMessage[]): ChatMessage[] {
       message.reasoning_content ||
       (typeof message.reasoning_details === 'string' ? message.reasoning_details : '')
 
-    if (reasoning && message.role === 'assistant') {
+    const hasCompactionSummary =
+      isCompactionSummaryText(reasoning) || isCompactionSummaryText(displayContent)
+
+    if (hasCompactionSummary) {
+      const prev = result[result.length - 1]
+      const alreadyNoted =
+        prev?.role === 'system' &&
+        prev.parts.some(part => part.type === 'text' && part.text === COMPACTION_DONE_TOKEN)
+
+      if (!alreadyNoted) {
+        flushPendingTools(index)
+        activeAssistantIndex = null
+        result.push({
+          id: `compaction-done-${index}`,
+          parts: [textPart(COMPACTION_DONE_TOKEN)],
+          role: 'system',
+          timestamp: message.timestamp
+        })
+      }
+    }
+
+    if (reasoning && message.role === 'assistant' && !isCompactionSummaryText(reasoning)) {
       parts.push(reasoningPart(reasoning))
     }
 
-    if (displayContent) {
+    if (displayContent && !isCompactionSummaryText(displayContent)) {
       parts.push(message.role === 'assistant' ? assistantTextPart(displayContent) : textPart(displayContent))
     }
 

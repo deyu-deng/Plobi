@@ -7,6 +7,8 @@ import { latestSessionTodos } from '@/lib/todos'
 import { getSessionMessages, type SessionMessage } from '@/plobi'
 import { $messagingSessions, $sessions } from '@/store/session'
 import { clearSessionTodos, setSessionTodos, todosForHydration } from '@/store/todos'
+import { setSessionPagination } from '@/store/transcript-pagination'
+import { getInitialTranscriptPageSize } from '@/store/transcript-prefs'
 
 import type { ClientSessionState } from '../../types'
 
@@ -77,23 +79,38 @@ export function useTranscriptRehydration({
 
       for (let index = 0; index < Math.max(1, attempts); index += 1) {
         try {
-          const latest = await getSessionMessages(storedSessionId, storedProfile)
-          const messages = toChatMessages(latest.messages)
-          updateSessionState(
-            runtimeSessionId,
-            state => {
-              // 后端在会话刚被回收/重启时可能短暂返回空列表；不要用空列表抹掉屏上已有历史。
-              if (messages.length === 0 && state.messages.length > 0) {
-                return state
-              }
+        const pageSize = getInitialTranscriptPageSize()
+        const latest = await getSessionMessages(storedSessionId, storedProfile, {
+          fromEnd: true,
+          limit: pageSize
+        })
+        const messages = toChatMessages(latest.messages)
+        if (latest.pagination) {
+          const total = latest.pagination.total ?? null
+          const returned = latest.pagination.returned ?? latest.messages.length
+          setSessionPagination(storedSessionId, {
+            hasMore: Boolean(latest.pagination.has_more),
+            loadedCount: returned,
+            loadingEarlier: false,
+            tailOffset: returned,
+            total
+          })
+        }
+        updateSessionState(
+          runtimeSessionId,
+          state => {
+            // 后端在会话刚被回收/重启时可能短暂返回空列表；不要用空列表抹掉屏上已有历史。
+            if (messages.length === 0 && state.messages.length > 0) {
+              return state
+            }
 
-              return {
-                ...state,
-                messages: preserveLocalAssistantErrors(messages, state.messages)
-              }
-            },
-            storedSessionId
-          )
+            return {
+              ...state,
+              messages: preserveLocalAssistantErrors(messages, state.messages)
+            }
+          },
+          storedSessionId
+        )
 
           // Rehydration runs *after* a turn completes, so an "active" stored
           // list (last `todo` still pending/in_progress) means the turn ended

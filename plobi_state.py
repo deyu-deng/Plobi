@@ -4699,6 +4699,7 @@ class SessionDB:
         include_inactive: bool = False,
         limit: Optional[int] = None,
         offset: int = 0,
+        from_end: bool = False,
     ) -> List[Dict[str, Any]]:
         """Load messages for a session in insertion order.
 
@@ -4713,13 +4714,17 @@ class SessionDB:
         When ``limit`` is provided, returns at most ``limit`` messages
         starting from ``offset`` (0-based, in insertion order). Enables
         pagination for the API endpoint to avoid loading entire transcripts.
+        When ``from_end=True``, pages backwards from the newest message
+        (``ORDER BY id DESC LIMIT ? OFFSET ?``) and reverses the result so
+        callers still receive chronological insertion order.
         ``offset`` alone (without ``limit``) also pages — SQLite requires a
         LIMIT clause for OFFSET, so it's emitted as ``LIMIT -1`` (unbounded).
         """
         active_clause = "" if include_inactive else " AND active = 1"
+        order_dir = "DESC" if from_end else "ASC"
         sql = (
             "SELECT * FROM messages WHERE session_id = ?"
-            f"{active_clause} ORDER BY id"
+            f"{active_clause} ORDER BY id {order_dir}"
         )
         params: list = [session_id]
         if limit is not None or offset:
@@ -4729,6 +4734,8 @@ class SessionDB:
         with self._lock:
             cursor = self._conn.execute(sql, params)
             rows = cursor.fetchall()
+        if from_end:
+            rows = list(reversed(rows))
         result = []
         for row in rows:
             msg = dict(row)

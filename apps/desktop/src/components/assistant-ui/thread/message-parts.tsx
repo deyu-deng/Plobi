@@ -11,6 +11,7 @@ import { ActivityTimerText } from '@/components/chat/activity-timer-text'
 import { DisclosureRow } from '@/components/chat/disclosure-row'
 import { GeneratedImage } from '@/components/chat/generated-image-result'
 import { useI18n } from '@/i18n'
+import { isCompactionSummaryText } from '@/lib/compaction-markers'
 import { useEnterAnimation } from '@/lib/use-enter-animation'
 import { cn } from '@/lib/utils'
 
@@ -176,7 +177,13 @@ const ReasoningAccordionGroup: FC<{ children?: ReactNode; endIndex: number; star
   const hasContent = useAuiState(s =>
     s.message.parts
       .slice(Math.max(0, startIndex), endIndex + 1)
-      .some(p => p?.type === 'reasoning' && typeof p.text === 'string' && p.text.trim().length > 0)
+      .some(
+        p =>
+          p?.type === 'reasoning' &&
+          typeof p.text === 'string' &&
+          p.text.trim().length > 0 &&
+          !isCompactionSummaryText(p.text)
+      )
   )
 
   if (!hasContent) {
@@ -194,6 +201,10 @@ const ReasoningTextPart: FC<{ text: string; status?: { type: string } }> = ({ te
   const displayText = text.trimStart()
   const messageRunning = useAuiState(s => s.message.status?.type === 'running')
   const isRunning = status?.type === 'running' || messageRunning
+
+  if (isCompactionSummaryText(displayText)) {
+    return null
+  }
 
   return (
     <MarkdownTextContent

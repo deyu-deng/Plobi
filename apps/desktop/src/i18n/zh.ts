@@ -1951,6 +1951,10 @@ export const zh: Translations = {
     },
     sessions: {
       loading: '正在加载已归档会话…',
+      maxMessagesTitle: '保留的最大消息条数',
+      maxMessagesDesc: '设置界面中保留显示的最大消息条数，设为 0 表示无上限。历史消息会一直保存，打开会话时按需懒加载。',
+      maxMessagesUnlimited: '无上限',
+      maxMessagesPlaceholder: '0（无上限）',
       archivedTitle: '已归档会话',
       archivedIntro: '已归档对话会从侧边栏隐藏，但会保留全部消息。在侧边栏 Ctrl/⌘ 点击对话即可归档。',
       emptyArchivedTitle: '暂无归档',
@@ -4150,6 +4154,9 @@ export const zh: Translations = {
       askedByUnrecorded: '发起方未记录（早于现有记录）',
       loadingSession: '正在加载会话',
       showEarlier: '显示更早的消息',
+      loadingEarlier: '正在加载更早的消息…',
+      compactingContext: '上下文压缩中',
+      contextCompacted: '上下文已压缩',
       loadingResponse: 'Plobi 正在加载回复',
       resumeWhenBackgroundDone: count =>
         count === 1 ? '后台任务完成后将自动继续' : `${count} 个后台任务完成后将自动继续`,

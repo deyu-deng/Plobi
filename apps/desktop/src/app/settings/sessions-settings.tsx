@@ -1,3 +1,4 @@
+import { useStore } from '@nanostores/react'
 import { useCallback, useEffect, useState } from 'react'
 
 import { Button } from '@/components/ui/button'
@@ -12,6 +13,7 @@ import { deleteSession, listAllProfileSessions, setSessionArchived } from '@/plo
 import { notify, notifyError } from '@/store/notifications'
 import { untombstoneSessions } from '@/store/projects'
 import { applyConfiguredDefaultProjectDir, ensureDefaultWorkspaceCwd, setSessions } from '@/store/session'
+import { $maxRetainedMessages, setMaxRetainedMessages } from '@/store/transcript-prefs'
 import type { SessionInfo } from '@/types/plobi'
 
 import {
@@ -138,6 +140,7 @@ export function SessionsSettings() {
       {/* 12-07：屏名与那句「归档意味着什么」搬到统一抬头，卡上只留条数徽标。 */}
       <SettingsPageHeader description={s.archivedIntro} title={t.settings.nav.archivedChats} />
       <DefaultProjectDirSetting />
+      <MaxRetainedMessagesSetting />
 
       {/* 一组一张卡（用户 11-02 拍「外壳 + 设置」）：卡内相邻两行之间一条虚线。 */}
       <SettingsGroup
@@ -301,6 +304,75 @@ function DefaultProjectDirSetting() {
         }
         description={dir || s.defaultsTo(fallback || '~')}
         title={dir ? dir : s.notSet}
+      />
+    </SettingsGroup>
+  )
+}
+
+
+/** 设置界面中保留显示的最大消息条数（0 表示无上限，无最大值限制）。 */
+function MaxRetainedMessagesSetting() {
+  const { t } = useI18n()
+  const s = t.settings.sessions
+  const maxRetained = useStore($maxRetainedMessages)
+  const [draft, setDraft] = useState(() => (maxRetained > 0 ? String(maxRetained) : ''))
+
+  useEffect(() => {
+    setDraft(maxRetained > 0 ? String(maxRetained) : '')
+  }, [maxRetained])
+
+  const commit = useCallback((raw: string) => {
+    const trimmed = raw.trim()
+    if (!trimmed) {
+      setMaxRetainedMessages(0)
+      setDraft('')
+      return
+    }
+    const parsed = Number.parseInt(trimmed, 10)
+    if (!Number.isFinite(parsed) || parsed <= 0) {
+      setMaxRetainedMessages(0)
+      setDraft('')
+      return
+    }
+    setMaxRetainedMessages(parsed)
+    setDraft(String(parsed))
+  }, [])
+
+  return (
+    <SettingsGroup description={s.maxMessagesDesc} title={s.maxMessagesTitle}>
+      <ListRow
+        action={
+          <div className="flex items-center gap-2">
+            <input
+              aria-label={s.maxMessagesTitle}
+              className="h-8 w-36 rounded-md border border-border/70 bg-background px-2.5 text-right text-xs text-foreground outline-none focus:border-ring"
+              inputMode="numeric"
+              min={0}
+              onBlur={e => commit(e.target.value)}
+              onChange={e => setDraft(e.target.value)}
+              onKeyDown={e => {
+                if (e.key === 'Enter') {
+                  commit(e.currentTarget.value)
+                }
+              }}
+              placeholder={s.maxMessagesPlaceholder}
+              type="number"
+              value={draft}
+            />
+            {maxRetained > 0 && (
+              <Button
+                onClick={() => commit('0')}
+                size="sm"
+                type="button"
+                variant="text"
+              >
+                {s.maxMessagesUnlimited}
+              </Button>
+            )}
+          </div>
+        }
+        description={maxRetained > 0 ? String(maxRetained) : s.maxMessagesUnlimited}
+        title={s.maxMessagesTitle}
       />
     </SettingsGroup>
   )

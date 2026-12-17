@@ -1756,6 +1756,10 @@ export const en: Translations = {
     },
     sessions: {
       loading: 'Loading archived sessions…',
+      maxMessagesTitle: 'Max retained messages',
+      maxMessagesDesc: 'Keep at most this many messages loaded in chat history. Set to 0 for unlimited (no cap). Older messages are still preserved and load lazily on scroll.',
+      maxMessagesUnlimited: 'Unlimited',
+      maxMessagesPlaceholder: '0 (unlimited)',
       archivedTitle: 'Archived sessions',
       archivedIntro:
         'Archived chats are hidden from the sidebar but keep all their messages. Ctrl/⌘-click a chat in the sidebar to archive it.',
@@ -4022,6 +4026,9 @@ export const en: Translations = {
       askedByUnrecorded: 'Initiator not recorded (older message)',
       loadingSession: 'Loading session',
       showEarlier: 'Show earlier messages',
+      loadingEarlier: 'Loading earlier messages…',
+      compactingContext: 'Compacting context',
+      contextCompacted: 'Context compacted',
       loadingResponse: 'Plobi is loading a response',
       resumeWhenBackgroundDone: count =>
         count === 1

@@ -8,6 +8,7 @@ import { burstVibeHearts } from '@/components/chat/vibe-hearts'
 import { translateNow } from '@/i18n'
 import { type GatewayEventPayload, textPart } from '@/lib/chat-messages'
 import { coerceGatewayText, coerceThinkingText, normalizePersonalityValue } from '@/lib/chat-runtime'
+import { COMPACTION_DONE_TOKEN } from '@/lib/compaction-markers'
 import { playCompletionSound } from '@/lib/completion-sound'
 import { gatewayEventRequiresSessionId, LEASE_LOST_NOTICE_KEY } from '@/lib/gateway-events'
 import { triggerHaptic } from '@/lib/haptics'
@@ -359,6 +360,7 @@ export function useGatewayEventHandler(deps: GatewayEventDeps) {
         // last item stuck pending/in_progress. Finished lists keep their linger.
         clearActiveSessionTodos(sessionId)
         setSessionCompacting(sessionId, false)
+        const wasCompacted = compactedTurnRef.current.delete(sessionId)
 
         flushQueuedDeltas(sessionId)
 
@@ -366,6 +368,32 @@ export function useGatewayEventHandler(deps: GatewayEventDeps) {
 
         const finalText = coerceGatewayText(payload?.text) || coerceGatewayText(payload?.rendered)
         completeAssistantMessage(sessionId, finalText)
+
+        if (wasCompacted) {
+          updateSessionState(sessionId, state => {
+            const last = state.messages[state.messages.length - 1]
+            const alreadyNoted =
+              last?.role === 'system' &&
+              last.parts.some(p => p.type === 'text' && p.text === COMPACTION_DONE_TOKEN)
+
+            if (alreadyNoted) {
+              return state
+            }
+
+            return {
+              ...state,
+              messages: [
+                ...state.messages,
+                {
+                  id: `compaction-done-${Date.now()}`,
+                  parts: [textPart(COMPACTION_DONE_TOKEN)],
+                  role: 'system',
+                  timestamp: Date.now()
+                }
+              ]
+            }
+          })
+        }
 
         if (isActiveEvent) {
           setTurnStartedAt(null)

@@ -545,8 +545,17 @@ export type AgentOffloadsData = {
   unattributed_reason: string
 }
 
+export interface SessionMessagesPagination {
+  has_more?: boolean
+  limit: number | null
+  offset: number
+  returned: number
+  total?: number
+}
+
 export interface SessionMessagesResponse {
   messages: SessionMessage[]
+  pagination?: SessionMessagesPagination
   session_id: string
 }
 

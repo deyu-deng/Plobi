@@ -14,7 +14,13 @@ import {
 } from 'react'
 import { useStickToBottom } from 'use-stick-to-bottom'
 
+import { useStore } from '@nanostores/react'
 import { useI18n } from '@/i18n'
+import { toChatMessages } from '@/lib/chat-messages'
+import { getSessionMessages } from '@/plobi'
+import { $messages, $selectedStoredSessionId, $sessions, setMessages } from '@/store/session'
+import { $transcriptPagination, setSessionLoadingEarlier, setSessionPagination } from '@/store/transcript-pagination'
+import { DEFAULT_INITIAL_PAGE_SIZE } from '@/store/transcript-prefs'
 import { cn } from '@/lib/utils'
 import {
   onScrollToBottomRequest,
@@ -120,6 +126,11 @@ const ThreadMessageListInner: FC<ThreadMessageListProps> = ({
   })
 
   const [renderBudget, setRenderBudget] = useState(RENDER_BUDGET)
+  const storedSessionId = useStore($selectedStoredSessionId)
+  const paginationMap = useStore($transcriptPagination)
+  const remotePagination = storedSessionId ? paginationMap[storedSessionId] : undefined
+  const remoteHasMore = Boolean(remotePagination?.hasMore)
+  const loadingEarlier = Boolean(remotePagination?.loadingEarlier)
 
   // Walk turns newest-first, summing their part weights until the budget is met;
   // everything before that first kept turn is hidden.
@@ -236,12 +247,49 @@ const ThreadMessageListInner: FC<ThreadMessageListProps> = ({
   // Prepend an older page while preserving the on-screen position. The user is
   // scrolled up (reading history) so the stick-to-bottom lock is escaped and
   // won't fight this manual restore.
-  const showEarlier = useCallback(() => {
+  const showEarlier = useCallback(async () => {
     const el = scrollRef.current
 
     restoreFromBottomRef.current = el ? el.scrollHeight - el.scrollTop : null
-    setRenderBudget(budget => budget + RENDER_BUDGET)
-  }, [scrollRef])
+
+    if (hiddenCount > 0) {
+      setRenderBudget(budget => budget + RENDER_BUDGET)
+      return
+    }
+
+    if (!storedSessionId || !remotePagination?.hasMore || remotePagination.loadingEarlier) {
+      return
+    }
+
+    const storedProfile = $sessions
+      .get()
+      .find(s => s.id === storedSessionId || s._lineage_root_id === storedSessionId)?.profile
+
+    setSessionLoadingEarlier(storedSessionId, true)
+    try {
+      const page = await getSessionMessages(storedSessionId, storedProfile, {
+        fromEnd: true,
+        limit: DEFAULT_INITIAL_PAGE_SIZE,
+        offset: remotePagination.tailOffset
+      })
+      const older = toChatMessages(page.messages)
+      const returned = page.pagination?.returned ?? page.messages.length
+      if (older.length > 0) {
+        const current = $messages.get()
+        setMessages([...older, ...current])
+        setRenderBudget(budget => budget + Math.max(RENDER_BUDGET, older.length * 4))
+      }
+      setSessionPagination(storedSessionId, {
+        hasMore: Boolean(page.pagination?.has_more),
+        loadedCount: remotePagination.loadedCount + returned,
+        loadingEarlier: false,
+        tailOffset: remotePagination.tailOffset + returned,
+        total: page.pagination?.total ?? remotePagination.total
+      })
+    } catch {
+      setSessionLoadingEarlier(storedSessionId, false)
+    }
+  }, [hiddenCount, remotePagination, scrollRef, storedSessionId])
 
   useLayoutEffect(() => {
     const el = scrollRef.current
@@ -292,13 +340,14 @@ const ThreadMessageListInner: FC<ThreadMessageListProps> = ({
             data-slot="aui_thread-content"
             ref={contentRef as React.RefCallback<HTMLDivElement>}
           >
-            {hiddenCount > 0 && (
+            {(hiddenCount > 0 || remoteHasMore) && (
               <button
-                className="mx-auto mb-(--conversation-turn-gap) rounded-full border border-border/65 bg-(--composer-fill) px-3 py-1 text-xs text-muted-foreground hover:text-foreground"
-                onClick={showEarlier}
+                className="mx-auto mb-(--conversation-turn-gap) rounded-full border border-border/65 bg-(--composer-fill) px-3 py-1 text-xs text-muted-foreground hover:text-foreground disabled:opacity-60"
+                disabled={loadingEarlier}
+                onClick={() => void showEarlier()}
                 type="button"
               >
-                {t.assistant.thread.showEarlier}
+                {loadingEarlier ? t.assistant.thread.loadingEarlier : t.assistant.thread.showEarlier}
               </button>
             )}
             {visibleGroups.map(group => (

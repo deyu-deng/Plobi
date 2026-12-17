@@ -10916,6 +10916,7 @@ async def get_session_messages(
     profile: Optional[str] = None,
     limit: Optional[int] = None,
     offset: int = 0,
+    from_end: bool = False,
 ):
     db = _open_session_db_for_profile(profile)
     try:
@@ -10925,14 +10926,19 @@ async def get_session_messages(
         sid = db.resolve_resume_session_id(sid)
         # Clamp limit to prevent abuse (max 500 per page)
         _limit = min(limit, 500) if limit is not None else None
-        messages = db.get_messages(sid, limit=_limit, offset=offset)
+        total = db.message_count(session_id=sid)
+        safe_offset = max(0, offset)
+        messages = db.get_messages(sid, limit=_limit, offset=safe_offset, from_end=from_end)
+        has_more = (safe_offset + len(messages)) < total if _limit is not None else False
         return {
             "session_id": sid,
             "messages": messages,
             "pagination": {
                 "limit": _limit,
-                "offset": offset,
+                "offset": safe_offset,
                 "returned": len(messages),
+                "total": total,
+                "has_more": has_more,
             },
         }
     finally:

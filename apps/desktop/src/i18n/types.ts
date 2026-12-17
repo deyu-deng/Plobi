@@ -1303,6 +1303,10 @@ export interface Translations {
     }
     sessions: {
       loading: string
+      maxMessagesTitle: string
+      maxMessagesDesc: string
+      maxMessagesUnlimited: string
+      maxMessagesPlaceholder: string
       archivedTitle: string
       archivedIntro: string
       emptyArchivedTitle: string
@@ -3351,6 +3355,9 @@ export interface Translations {
       askedByUnrecorded: string
       loadingSession: string
       showEarlier: string
+      loadingEarlier: string
+      compactingContext: string
+      contextCompacted: string
       loadingResponse: string
       resumeWhenBackgroundDone: (count: number) => string
       thinking: string

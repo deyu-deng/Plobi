@@ -29,12 +29,15 @@ const StatusRow: FC<{ children: ReactNode; label: string } & React.ComponentProp
   </div>
 )
 
-// Fixed label while auto-compaction runs — decoupled from backend status text.
-const COMPACTION_LABEL = 'Summarizing thread'
+const CompactionHint: FC = () => {
+  const { t } = useI18n()
 
-const CompactionHint: FC = () => (
-  <span className="shimmer min-w-0 truncate text-muted-foreground/55">{COMPACTION_LABEL}</span>
-)
+  return (
+    <span className="shimmer min-w-0 truncate text-muted-foreground/55">
+      {t.assistant.thread.compactingContext}
+    </span>
+  )
+}
 
 export const CenteredThreadSpinner: FC = () => {
   const { t } = useI18n()
@@ -62,7 +65,7 @@ export const ResponseLoadingIndicator: FC = () => {
   return (
     <StatusRow
       data-slot="aui_response-loading"
-      label={compacting ? COMPACTION_LABEL : t.assistant.thread.loadingResponse}
+      label={compacting ? t.assistant.thread.compactingContext : t.assistant.thread.loadingResponse}
     >
       <span aria-hidden="true" className="dither inline-block size-3 rounded-[2px] text-midground/80 animate-pulse" />
       {compacting && <CompactionHint />}
@@ -134,6 +137,7 @@ export const StreamStallIndicator: FC = () => {
   // A pending clarify / approval / sudo / secret means the turn is paused on the
   // user, not working — so don't resurrect the "thinking" timer while they
   // decide (matches the pet's awaitingInput pose taking priority over busy).
+  const { t } = useI18n()
   const awaitingInput = useStore($activeSessionAwaitingInput)
 
   useEffect(() => {
@@ -154,7 +158,7 @@ export const StreamStallIndicator: FC = () => {
     <StatusRow
       className="mt-1.5"
       data-slot="aui_stream-stall"
-      label={compacting ? COMPACTION_LABEL : 'Plobi is thinking'}
+      label={compacting ? t.assistant.thread.compactingContext : 'Plobi is thinking'}
     >
       <span aria-hidden="true" className="dither inline-block size-3 rounded-[2px] text-midground/80 animate-pulse" />
       {compacting && <CompactionHint />}

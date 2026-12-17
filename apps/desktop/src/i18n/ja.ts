@@ -1816,6 +1816,10 @@ export const ja = defineLocale({
     },
     sessions: {
       loading: 'アーカイブ済みセッションを読み込み中…',
+      maxMessagesTitle: '保持する最大メッセージ数',
+      maxMessagesDesc: 'チャット履歴に保持して表示する最大メッセージ数を設定します。0 で無制限になります。過去のメッセージは保存され、閲覧時に遅延読み込みされます。',
+      maxMessagesUnlimited: '無制限',
+      maxMessagesPlaceholder: '0（無制限）',
       archivedTitle: 'アーカイブ済みセッション',
       archivedIntro:
         'アーカイブ済みチャットはサイドバーでは非表示になりますが、すべてのメッセージは保持されます。サイドバーのチャットを Ctrl/⌘ クリックするとアーカイブできます。',
@@ -3865,6 +3869,9 @@ export const ja = defineLocale({
       askedByUnrecorded: '依頼者が記録されていません（既存記録より前）',
       loadingSession: 'セッションを読み込み中',
       showEarlier: '以前のメッセージを表示',
+      loadingEarlier: '以前のメッセージを読み込み中…',
+      compactingContext: 'コンテキストを圧縮中',
+      contextCompacted: 'コンテキストを圧縮しました',
       loadingResponse: 'Plobi が応答を読み込み中',
       resumeWhenBackgroundDone: count =>
         count === 1
