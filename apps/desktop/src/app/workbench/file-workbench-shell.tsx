@@ -19,7 +19,7 @@ import type { PreviewTarget } from '@/store/preview'
 
 import { CoEditPopover } from './coedit-popover'
 
-export interface QoderFileShellProps {
+export interface FileWorkbenchShellProps {
   children: ReactNode
   filePath: string
   onActivateFile: (path: string) => void
@@ -44,14 +44,14 @@ function buildBreadcrumbs(filePath: string, workspaceCwd: string): string[] {
   return parts.length > 4 ? parts.slice(-4) : parts
 }
 
-export function QoderFileShell({
+export function FileWorkbenchShell({
   children,
   filePath,
   onActivateFile,
   onActivateFolder,
   onOpenFile,
   workspaceCwd
-}: QoderFileShellProps) {
+}: FileWorkbenchShellProps) {
   const [treeOpen, setTreeOpen] = useState(false)
   const [apps, setApps] = useState<PlobiFileApplication[] | null>(null)
   const [loadingApps, setLoadingApps] = useState(false)
@@ -75,7 +75,7 @@ export function QoderFileShell({
   )
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-hidden" data-testid="qoder-file-shell">
+    <div className="flex min-h-0 flex-1 flex-col overflow-hidden" data-testid="file-workbench-shell">
       <div className="flex h-9 shrink-0 items-center justify-between gap-2 border-b border-border/60 bg-surface-1/30 px-3">
         <nav
           aria-label="文件路径"

@@ -39,7 +39,7 @@ const GROUP_DISPLAY_ORDER: readonly PluginGroupId[] = [
   'system'
 ]
 
-export interface QoderPluginsListViewProps {
+export interface PluginsHubListViewProps {
   activeCollection?: string
   activeGroup: PluginGroupId | 'all'
   grouped: Record<PluginGroupId, PluginHubRow[]>
@@ -136,7 +136,7 @@ function PluginConfigCard({
   )
 }
 
-export function QoderPluginsListView({
+export function PluginsHubListView({
   activeCollection = 'all',
   activeGroup,
   grouped,
@@ -160,7 +160,7 @@ export function QoderPluginsListView({
   errorText,
   onClearError,
   topbarLeft
-}: QoderPluginsListViewProps) {
+}: PluginsHubListViewProps) {
   const { locale, t } = useI18n()
   const isZh = locale.startsWith('zh')
 
@@ -411,7 +411,7 @@ export function QoderPluginsListView({
   )
 }
 
-export interface QoderMarketViewProps {
+export interface PluginsMarketViewProps {
   busy: boolean
   catalog: OfficialPluginCatalogRow[]
   errorText: string
@@ -426,7 +426,7 @@ export interface QoderMarketViewProps {
   topbarLeft?: ReactNode
 }
 
-export function QoderMarketView({
+export function PluginsMarketView({
   busy,
   catalog,
   errorText,
@@ -439,7 +439,7 @@ export function QoderMarketView({
   onInstallOfficial,
   onRefresh,
   topbarLeft
-}: QoderMarketViewProps) {
+}: PluginsMarketViewProps) {
   const { locale, t } = useI18n()
   const isZh = locale.startsWith('zh')
   const [query, setQuery] = useState('')
@@ -656,7 +656,7 @@ export function QoderMarketView({
   )
 }
 
-export interface QoderManageViewProps {
+export interface PluginsManageViewProps {
   busy: boolean
   bridgeEnabled: boolean
   errorText: string
@@ -672,7 +672,7 @@ export interface QoderManageViewProps {
   topbarLeft?: ReactNode
 }
 
-export function QoderManageView({
+export function PluginsManageView({
   bridgeEnabled,
   busy,
   errorText,
@@ -686,7 +686,7 @@ export function QoderManageView({
   onRefresh,
   pluginSections,
   topbarLeft
-}: QoderManageViewProps) {
+}: PluginsManageViewProps) {
   const { locale, t } = useI18n()
   const isZh = locale.startsWith('zh')
 

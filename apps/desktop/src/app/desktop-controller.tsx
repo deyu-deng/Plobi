@@ -94,7 +94,7 @@ import { openUpdatesWindow, startUpdatePoller, stopUpdatePoller } from '../store
 import { isSecondaryWindow } from '../store/windows'
 import { $requestedWorkbenchTab, $workbenchFileOpenRequest } from '../store/workbench-tabs'
 
-import { fileUrl } from './agenda/detail'
+import { fileUrl } from '@/lib/file-url'
 import { requestComposerFocus, requestComposerInsert } from './chat/composer/focus'
 import { useComposerActions } from './chat/hooks/use-composer-actions'
 import { ChatSidebar } from './chat/sidebar'
@@ -192,7 +192,7 @@ import { LocalFilePreview } from './workbench/file-preview'
 import { queryGenOfficeDirty } from './workbench/genoffice-dirty'
 import { requestGenOfficeClose } from './workbench/genoffice-sessions'
 import { isModelPath } from './workbench/model-paths'
-import { QoderFileShell } from './workbench/qoder-file-shell'
+import { FileWorkbenchShell } from './workbench/file-workbench-shell'
 import { type RightRailTabDef, type RightRailTabId, RightRailWorkbench } from './workbench/right-rail'
 import { fallbackWorkbenchTabId } from './workbench/tab-fallback'
 import { type WorkbenchTabHost, WorkbenchTabHostProvider } from './workbench/tab-host'
@@ -2119,7 +2119,7 @@ export function DesktopController() {
       const workspaceCwd = agentCwd || currentCwd
 
       const wrap = (body: ReactNode) => (
-        <QoderFileShell
+        <FileWorkbenchShell
           filePath={filePath}
           key={id}
           onActivateFile={path => composer.insertContextPathInlineRef(path)}
@@ -2128,7 +2128,7 @@ export function DesktopController() {
           workspaceCwd={workspaceCwd}
         >
           {body}
-        </QoderFileShell>
+        </FileWorkbenchShell>
       )
 
       if (resolved && !resolved.inlineAvailable && !textFallbackWhenDisabled) {

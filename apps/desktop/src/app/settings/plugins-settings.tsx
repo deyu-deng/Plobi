@@ -70,7 +70,7 @@ import {
   type PluginNameLookup,
   type PluginSort
 } from './plugins-list-model'
-import { QoderManageView, QoderMarketView, QoderPluginsListView } from './plugins-qoder-view'
+import { PluginsManageView, PluginsMarketView, PluginsHubListView } from './plugins-hub-view'
 import { EmptyState, LoadingState, SettingsContent, SettingsGroup, SettingsPageHeader } from './primitives'
 import type { SettingsView } from './types'
 
@@ -98,13 +98,13 @@ export type { PluginGroupId, PluginNameLookup, PluginSort, PluginStatus } from '
 export interface PluginsSettingsProps {
   /** 章内三格：`installed` 是这一页的正文，`market` 只做「按 identifier 装插件」，`manage` 是统一管理页。 */
   mode?: 'installed' | 'market' | 'manage'
-  /** 展示形态：默认 `settings`（兼容设置页与既有测试）；`qoder` 为独立插件中心风格。 */
-  presentation?: 'settings' | 'qoder'
-  /** 在 `qoder` 模式下由左侧导航指定的当前分组。 */
+  /** 展示形态：默认 `settings`（兼容设置页与既有测试）；`hub` 为独立插件中心风格。 */
+  presentation?: 'settings' | 'hub'
+  /** 在 `hub` 模式下由左侧导航指定的当前分组。 */
   activeGroup?: PluginGroupId | 'all'
-  /** 在 `qoder` 模式下由顶栏 Switch 指定的当前插件集（`all` | `collection.id` | `__loose__`）。 */
+  /** 在 `hub` 模式下由顶栏 Switch 指定的当前插件集（`all` | `collection.id` | `__loose__`）。 */
   activeCollection?: string
-  /** 在 `qoder` 模式下当前打开全屏详情的插件键。 */
+  /** 在 `hub` 模式下当前打开全屏详情的插件键。 */
   selectedPluginId?: string
   /** 切换全屏详情插件时的回调。 */
   onSelectPlugin?: (pluginId: string) => void
@@ -785,7 +785,7 @@ export function PluginsSettings({
       .map(section => ({ id: section.id, label: section.label, providedBy: section.providedBy }))
 
     return (
-      <QoderManageView
+      <PluginsManageView
         bridgeEnabled={grant.enabled}
         busy={busy === 'install'}
         errorText={errorText}
@@ -807,9 +807,9 @@ export function PluginsSettings({
   }
 
   if (mode === 'market') {
-    if (presentation === 'qoder') {
+    if (presentation === 'hub') {
       return (
-        <QoderMarketView
+        <PluginsMarketView
           busy={busy === 'install'}
           catalog={officialCatalog}
           errorText={errorText}
@@ -842,7 +842,7 @@ export function PluginsSettings({
     )
   }
 
-  if (presentation === 'qoder') {
+  if (presentation === 'hub') {
     const selectedRow = activePluginId
       ? (rows ?? []).find(item => (item.key ?? item.name) === activePluginId)
       : undefined
@@ -883,7 +883,7 @@ export function PluginsSettings({
     }
 
     return (
-      <QoderPluginsListView
+      <PluginsHubListView
         activeCollection={activeCollection}
         activeGroup={activeGroup}
         addOpen={addOpen}

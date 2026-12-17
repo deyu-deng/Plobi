@@ -25,7 +25,10 @@ import {
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { type Translations, useI18n } from '@/i18n'
+import { fileUrl } from '@/lib/file-url'
 import type { AgendaAttachment, AgendaDetailItem, AgendaEvent, AgendaKind } from '@/types/plobi'
+
+export { fileUrl }
 
 import {
   PanelAction,
@@ -64,15 +67,6 @@ export function toInputValue(iso: string): string {
 
 export function fromInputValue(value: string): string {
   return value.length === 16 ? `${value}:00` : value
-}
-
-/** 附件路径 → `file://` URL；主进程的 openExternal 只认带 scheme 的地址。 */
-export function fileUrl(target: string): string {
-  const normalized = target.replace(/\\/g, '/')
-
-  return normalized.startsWith('/')
-    ? `file://${encodeURI(normalized)}`
-    : `file:///${encodeURI(normalized)}`
 }
 
 export function newDetailId(): string {

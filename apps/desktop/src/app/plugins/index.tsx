@@ -370,7 +370,7 @@ export function PluginsView({ onClose, onConfigSaved, onMainModelChanged }: Plug
               <PluginsSettings
                 mode="market"
                 onOpenView={handleOpenView}
-                presentation="qoder"
+                presentation="hub"
                 topbarLeft={discoverSwitch}
               />
             ) : discoverKind === 'skills' ? (
@@ -417,7 +417,7 @@ export function PluginsView({ onClose, onConfigSaved, onMainModelChanged }: Plug
             <PluginsSettings
               mode="manage"
               onOpenView={handleOpenView}
-              presentation="qoder"
+              presentation="hub"
               topbarLeft={<span className="text-[13px] font-medium text-foreground">{isZh ? '管理' : 'Manage'}</span>}
             />
           ) : activeConfigSectionId ? (
@@ -445,7 +445,7 @@ export function PluginsView({ onClose, onConfigSaved, onMainModelChanged }: Plug
               mode="installed"
               onOpenView={handleOpenView}
               onSelectPlugin={setSelectedPluginId}
-              presentation="qoder"
+              presentation="hub"
               selectedPluginId={selectedPluginId}
               topbarLeft={pluginsTopbarLeft}
             />
