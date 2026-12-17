@@ -31,15 +31,8 @@ const RAIL_ACTION =
   'grid size-6 place-items-center rounded text-(--ui-text-tertiary) transition-colors hover:bg-(--chrome-action-hover) hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring [-webkit-app-region:no-drag]'
 
 /** Tooltip label with a trailing hotkey hint (the user's live binding). */
-function hintLabel(text: string, combo?: string) {
-  return combo ? (
-    <span className="flex items-center gap-2">
-      <span>{text}</span>
-      <span className="opacity-55">{formatCombo(combo)}</span>
-    </span>
-  ) : (
-    text
-  )
+function formatHint(combo?: string) {
+  return combo ? formatCombo(combo) : undefined
 }
 
 /** Thin icon "bookmark" strip blended into the terminal surface, shown whenever a
@@ -79,7 +72,7 @@ export function TerminalRail() {
           />
         ))}
         <li className="flex w-full justify-center">
-          <Tip label={hintLabel(t.rightSidebar.terminalNew, newHint)} side="left">
+          <Tip label={t.rightSidebar.terminalNew} shortcut={formatHint(newHint)} side="left">
             <button
               aria-label={t.rightSidebar.terminalNew}
               className={cn(RAIL_ACTION, 'size-7 text-(--ui-text-quaternary)')}
@@ -130,7 +123,7 @@ function TerminalRailItem({ active, canCloseOthers, index, term, toggleHint }: T
               className="absolute inset-y-0.5 right-0 w-0.5 rounded-l-sm bg-(--ui-stroke-primary)"
             />
           )}
-          <Tip label={hintLabel(label, toggleHint)} side="left">
+          <Tip label={label} shortcut={formatHint(toggleHint)} side="left">
             <button
               aria-label={label}
               aria-selected={active}

@@ -8,6 +8,7 @@ export interface CardEdgeControl {
   icon?: string
   label: string
   onClick: () => void
+  shortcut?: string
 }
 
 /**
@@ -30,7 +31,7 @@ export function CardEdgeControlButtons({ controls }: { controls: CardEdgeControl
   return (
     <>
       {controls.collapse ? (
-        <Tip label={controls.collapse.label}>
+        <Tip label={controls.collapse.label} shortcut={controls.collapse.shortcut}>
           <Button
             aria-label={controls.collapse.label}
             className={EDGE_BUTTON}
@@ -44,7 +45,7 @@ export function CardEdgeControlButtons({ controls }: { controls: CardEdgeControl
         </Tip>
       ) : null}
       {controls.maximize ? (
-        <Tip label={controls.maximize.label}>
+        <Tip label={controls.maximize.label} shortcut={controls.maximize.shortcut}>
           <Button
             aria-label={controls.maximize.label}
             className={EDGE_BUTTON}

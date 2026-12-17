@@ -38,7 +38,7 @@ import { $agentCwd } from '@/store/session'
 export function AgendaTabFace() {
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden px-3 pb-2 pt-1">
-      <AgendaBoard />
+      <AgendaBoard layout="stacked" />
     </div>
   )
 }

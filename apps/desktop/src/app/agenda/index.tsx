@@ -72,6 +72,12 @@ interface AgendaViewProps extends React.ComponentProps<'section'> {
 }
 
 interface AgendaBoardProps extends React.ComponentProps<'section'> {
+  /**
+   * 布局模式：
+   * - `split`（默认）：浮层（`AgendaView`）下日程轨与详情并排，方便看全貌；
+   * - `stacked`：工作区页签下默认只显示日程轨，点击日程块后整格切到详情页，带返回按钮。
+   */
+  layout?: 'split' | 'stacked'
   /** Test seam: the calendar anchors on this instant instead of the wall clock. */
   now?: Date
 }
@@ -88,7 +94,7 @@ interface AgendaBoardProps extends React.ComponentProps<'section'> {
  * 早先只有浮层那一份，页签也直接借它渲染 ⇒ 页签里出现一张 fixed 的居中卡，
  * 遮罩盖住页签栏、X 又因为拿不到 `onClose` 关不掉（用户 12-09）。
  */
-export function AgendaBoard({ now: pinnedNow }: AgendaBoardProps) {
+export function AgendaBoard({ layout = 'split', now: pinnedNow }: AgendaBoardProps) {
   const { t } = useI18n()
   const a = t.agenda
   const events = useStore($agendaEvents)
@@ -96,6 +102,7 @@ export function AgendaBoard({ now: pinnedNow }: AgendaBoardProps) {
   const error = useStore($agendaError)
   const selected = useStore($agendaSelected)
   const pendingCount = useStore($agendaPendingCount)
+  const [tabDetailOpen, setTabDetailOpen] = useState(false)
 
   const [editor, setEditor] = useState<EditorState>({ mode: 'closed' })
   // 用户 10-23：年 / 月 / 周 / 日四态，仿鸿蒙日历；默认停在「日」，与右栏的
@@ -257,50 +264,99 @@ export function AgendaBoard({ now: pinnedNow }: AgendaBoardProps) {
             * 用户 10-23：日 / 周 / 月 / 年四态，仿鸿蒙日历；点日进日视图，点事件看详情。
             */}
           <PanelBody>
-            <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-              <AgendaCalendar
-                anchor={anchor}
-                events={events}
-                importMeta={timetableMeta}
-                mode={mode}
-                now={now}
-                onAnchorChange={setAnchor}
-                onCreate={() => setEditor({ mode: 'create' })}
-                onImport={() => void handlePickTimetable()}
-                onModeChange={setMode}
-                onSelectEvent={id => setAgendaSelectedId(id)}
-                selectedId={selected?.id ?? null}
-                t={a}
-              />
-            </div>
-
-            {selected ? (
-              <AgendaDetail
-                a={a}
-                attachmentsBusy={actions.attachmentBusy === selected.id}
-                busy={actions.busyId === selected.id}
-                event={selected}
-                onAddAttachment={() => void actions.addAttachments(selected)}
-                onConfirm={() => void actions.confirm(selected)}
-                onDelete={() => void actions.remove(selected)}
-                onDismiss={() => void actions.dismiss(selected)}
-                onEdit={() => setEditor({ event: selected, mode: 'edit' })}
-                onRemoveAttachment={attachment => void actions.removeAttachment(selected, attachment)}
-                onToggleDetail={index => void actions.toggleDetail(selected, index)}
-              />
-            ) : events.length === 0 ? (
-              <PanelEmpty
-                action={
-                  <Button onClick={() => setEditor({ mode: 'create' })} size="sm">
-                    {a.newEvent}
-                  </Button>
-                }
-                description={a.emptyDesc}
-                icon="calendar"
-                title={a.emptyTitle}
-              />
+            {layout === 'stacked' ? (
+              selected && tabDetailOpen ? (
+                <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+                  <AgendaDetail
+                    a={a}
+                    attachmentsBusy={actions.attachmentBusy === selected.id}
+                    busy={actions.busyId === selected.id}
+                    event={selected}
+                    onAddAttachment={() => void actions.addAttachments(selected)}
+                    onBack={() => setTabDetailOpen(false)}
+                    onConfirm={() => void actions.confirm(selected)}
+                    onDelete={() => {
+                      setTabDetailOpen(false)
+                      void actions.remove(selected)
+                    }}
+                    onDismiss={() => {
+                      setTabDetailOpen(false)
+                      void actions.dismiss(selected)
+                    }}
+                    onEdit={() => setEditor({ event: selected, mode: 'edit' })}
+                    onRemoveAttachment={attachment => void actions.removeAttachment(selected, attachment)}
+                    onToggleDetail={index => void actions.toggleDetail(selected, index)}
+                  />
+                </div>
+              ) : (
+                <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+                  <AgendaCalendar
+                    anchor={anchor}
+                    events={events}
+                    importMeta={timetableMeta}
+                    mode={mode}
+                    now={now}
+                    onAnchorChange={setAnchor}
+                    onCreate={() => setEditor({ mode: 'create' })}
+                    onImport={() => void handlePickTimetable()}
+                    onModeChange={setMode}
+                    onSelectEvent={id => {
+                      setAgendaSelectedId(id)
+                      setTabDetailOpen(true)
+                    }}
+                    selectedId={selected?.id ?? null}
+                    t={a}
+                  />
+                </div>
+              )
             ) : (
-              <PanelEmpty description={a.emptyDesc} icon="calendar" />
+              <>
+                <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+                  <AgendaCalendar
+                    anchor={anchor}
+                    events={events}
+                    importMeta={timetableMeta}
+                    mode={mode}
+                    now={now}
+                    onAnchorChange={setAnchor}
+                    onCreate={() => setEditor({ mode: 'create' })}
+                    onImport={() => void handlePickTimetable()}
+                    onModeChange={setMode}
+                    onSelectEvent={id => setAgendaSelectedId(id)}
+                    selectedId={selected?.id ?? null}
+                    t={a}
+                  />
+                </div>
+
+                {selected ? (
+                  <AgendaDetail
+                    a={a}
+                    attachmentsBusy={actions.attachmentBusy === selected.id}
+                    busy={actions.busyId === selected.id}
+                    event={selected}
+                    onAddAttachment={() => void actions.addAttachments(selected)}
+                    onConfirm={() => void actions.confirm(selected)}
+                    onDelete={() => void actions.remove(selected)}
+                    onDismiss={() => void actions.dismiss(selected)}
+                    onEdit={() => setEditor({ event: selected, mode: 'edit' })}
+                    onRemoveAttachment={attachment => void actions.removeAttachment(selected, attachment)}
+                    onToggleDetail={index => void actions.toggleDetail(selected, index)}
+                  />
+                ) : events.length === 0 ? (
+                  <PanelEmpty
+                    action={
+                      <Button onClick={() => setEditor({ mode: 'create' })} size="sm">
+                        {a.newEvent}
+                      </Button>
+                    }
+                    description={a.emptyDesc}
+                    icon="calendar"
+                    title={a.emptyTitle}
+                  />
+                ) : (
+                  <PanelEmpty description={a.emptyDesc} icon="calendar" />
+                )}
+              </>
             )}
           </PanelBody>
         </>

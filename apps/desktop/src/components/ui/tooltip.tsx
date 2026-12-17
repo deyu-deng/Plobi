@@ -65,6 +65,7 @@ function TooltipContent({
 
 interface TipProps extends Omit<React.ComponentProps<typeof TooltipPrimitive.Content>, 'content'> {
   label: React.ReactNode
+  shortcut?: string
   children: React.ReactNode
   delayDuration?: number
 }
@@ -73,7 +74,7 @@ interface TipProps extends Omit<React.ComponentProps<typeof TooltipPrimitive.Con
 // position-aware, themed. Self-contained (carries its own Provider) so it works
 // anywhere without a provider ancestor. Renders the child untouched when label
 // is falsy. Open state is trigger-hover only — never sticky, never click-blocking.
-function Tip({ label, children, delayDuration = 0, ...props }: TipProps) {
+function Tip({ label, shortcut, children, delayDuration = 0, ...props }: TipProps) {
   if (!label) {
     return <>{children}</>
   }
@@ -82,7 +83,16 @@ function Tip({ label, children, delayDuration = 0, ...props }: TipProps) {
     <TooltipProvider delayDuration={delayDuration} disableHoverableContent>
       <Tooltip disableHoverableContent>
         <TooltipTrigger asChild>{children}</TooltipTrigger>
-        <TooltipContent {...props}>{label}</TooltipContent>
+        <TooltipContent {...props}>
+          {shortcut ? (
+            <span className="inline-flex items-center gap-1.5">
+              <span>{label}</span>
+              <kbd className="font-sans text-[10px] font-normal opacity-65">{shortcut}</kbd>
+            </span>
+          ) : (
+            label
+          )}
+        </TooltipContent>
       </Tooltip>
     </TooltipProvider>
   )

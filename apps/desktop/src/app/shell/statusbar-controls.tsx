@@ -1,3 +1,4 @@
+import { useStore } from '@nanostores/react'
 import {
   type ComponentProps,
   type CSSProperties,
@@ -13,7 +14,9 @@ import { Codicon } from '@/components/ui/codicon'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Tip, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { useI18n } from '@/i18n'
+import { formatCombo } from '@/lib/keybinds/combo'
 import { cn } from '@/lib/utils'
+import { $bindings } from '@/store/keybinds'
 
 import { dockFitCount, dockItemWidth } from './dock-layout'
 import { pickRailFooterItems, type RailFooterSlot, railFooterSlotMap, railSlotKey } from './rail-footer'
@@ -378,6 +381,17 @@ function DockOverflow({ items, label }: { items: readonly StatusbarItem[]; label
   )
 }
 
+const ROUTE_KEYBIND_ACTION: Record<string, string> = {
+  '/agents': 'nav.agents',
+  '/artifacts': 'nav.artifacts',
+  '/cron': 'nav.cron',
+  '/diary': 'nav.diary',
+  '/knowledge': 'nav.knowledge',
+  '/messaging': 'nav.messaging',
+  '/settings': 'nav.settings',
+  '/skills': 'nav.skills'
+}
+
 function StatusbarItemView({
   dock = false,
   item,
@@ -391,6 +405,7 @@ function StatusbarItemView({
   slot?: RailFooterSlot
 }) {
   const { t } = useI18n()
+  const bindings = useStore($bindings)
   const [menuOpen, setMenuOpen] = useState(false)
 
   // 名字按**声明**兜底（用户 12-03：「让底栏渲染真正消费声明字段的 icon／labelKey」）：状态栏管道给了 label 就用它的（会话/读数是动态文案），没给才走声明的
@@ -402,6 +417,10 @@ function StatusbarItemView({
 
   // 图标条里没有文字可读，tooltip 退到 label 那一句；a11y 也用它当名字。
   const tip = item.title ?? (typeof label === 'string' ? label : undefined)
+  const targetRoute = item.to ?? slot?.route
+  const keybindId = targetRoute ? ROUTE_KEYBIND_ACTION[targetRoute] : undefined
+  const shortcutCombo = keybindId ? bindings[keybindId]?.[0] : undefined
+  const shortcut = shortcutCombo ? formatCombo(shortcutCombo) : undefined
   const dockLabel = dock ? (tip ?? item.id) : undefined
 
   const dockAttrs = {
@@ -551,7 +570,7 @@ function StatusbarItemView({
   }
 
   return (
-    <Tip label={tip}>
+    <Tip label={tip} shortcut={shortcut}>
       <button
         aria-label={dockLabel}
         className={cn(STATUSBAR_ACTION_CLASS, item.className)}

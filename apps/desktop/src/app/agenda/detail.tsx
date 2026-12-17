@@ -109,6 +109,7 @@ export function AgendaDetail({
   busy,
   event,
   onAddAttachment,
+  onBack,
   onConfirm,
   onDelete,
   onDismiss,
@@ -122,6 +123,8 @@ export function AgendaDetail({
   busy: boolean
   event: AgendaEvent
   onAddAttachment: () => void
+  /** 页签堆叠模式下的返回按钮，点击回到日程轨。 */
+  onBack?: () => void
   onConfirm: () => void
   onDelete: () => void
   onDismiss: () => void
@@ -141,6 +144,17 @@ export function AgendaDetail({
   return (
     <PanelDetail>
       <header className="space-y-3">
+        {onBack ? (
+          <button
+            className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[0.75rem] text-(--ui-text-secondary) transition-colors hover:bg-(--ui-control-hover-background) hover:text-foreground"
+            data-testid="agenda-detail-back"
+            onClick={onBack}
+            type="button"
+          >
+            <Codicon name="arrow-left" size="0.8rem" />
+            <span>{t.common.back}</span>
+          </button>
+        ) : null}
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex min-w-0 flex-wrap items-center gap-2">
             <h3 className="text-[0.95rem] font-semibold tracking-tight text-foreground">{event.title}</h3>

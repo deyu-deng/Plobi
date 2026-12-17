@@ -8,13 +8,14 @@ import { cn } from '@/lib/utils'
 
 export interface TooltipIconButtonProps extends ComponentPropsWithRef<typeof Button> {
   tooltip: string
+  shortcut?: string
   side?: 'top' | 'bottom' | 'left' | 'right'
 }
 
 export const TooltipIconButton = forwardRef<HTMLButtonElement, TooltipIconButtonProps>(
-  ({ children, tooltip, side = 'bottom', className, ...rest }, ref) => {
+  ({ children, tooltip, shortcut, side = 'bottom', className, ...rest }, ref) => {
     return (
-      <Tip label={tooltip} side={side}>
+      <Tip label={tooltip} shortcut={shortcut} side={side}>
         <Button
           size="icon-xs"
           variant="ghost"

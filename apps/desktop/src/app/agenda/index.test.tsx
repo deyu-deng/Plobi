@@ -642,4 +642,40 @@ describe('日程两种呈现：页签是页签，浮层才是浮层 (用户 12-0
 
     expect(container.querySelector('.fixed.inset-0')).not.toBeNull()
   })
+
+  it('AgendaBoard stacked（工作区页签）默认只显示日程轨，点击日程块后整格切到详情并可返回', async () => {
+    const event = {
+      created_at: '2026-09-10T00:00:00Z',
+      end_at: '2026-09-11T11:00:00',
+      id: 'e-stacked',
+      kind: 'meeting' as const,
+      location: '东四235',
+      notes: '带实验报告',
+      source: 'manual' as const,
+      start_at: '2026-09-11T09:00:00',
+      status: 'confirmed' as const,
+      title: '大物实验',
+      updated_at: '2026-09-10T00:00:00Z'
+    }
+
+    getAgenda.mockResolvedValue([event])
+    $agendaEvents.set([event])
+    $agendaSelectedId.set('e-stacked')
+
+    render(<AgendaBoard layout="stacked" now={NOW} />)
+
+    // 即使已有选中项，页签默认也只显示日程轨，不同时露出详情页。
+    expect(screen.queryByTestId('agenda-detail-back')).toBeNull()
+    expect(screen.queryByText('带实验报告')).toBeNull()
+
+    // 点击日程块后切到整格详情，并隐藏日程轨。
+    fireEvent.click(await screen.findByText('大物实验'))
+    expect(await screen.findByTestId('agenda-detail-back')).toBeTruthy()
+    expect(screen.getByText('带实验报告')).toBeTruthy()
+
+    // 点击返回回到日程轨。
+    fireEvent.click(screen.getByTestId('agenda-detail-back'))
+    expect(screen.queryByTestId('agenda-detail-back')).toBeNull()
+    expect(screen.queryByText('带实验报告')).toBeNull()
+  })
 })

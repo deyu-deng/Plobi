@@ -7,7 +7,9 @@ import { Codicon } from '@/components/ui/codicon'
 import { Tip } from '@/components/ui/tooltip'
 import { useI18n } from '@/i18n'
 import { triggerHaptic } from '@/lib/haptics'
+import { formatCombo } from '@/lib/keybinds/combo'
 import { cn } from '@/lib/utils'
+import { $bindings } from '@/store/keybinds'
 import {
   $panesFlipped,
   $sidebarOpen,
@@ -29,6 +31,7 @@ export interface TitlebarTool {
   href?: string
   icon: ReactNode
   onSelect?: () => void
+  shortcut?: string
   title?: string
   to?: string
 }
@@ -47,6 +50,9 @@ export function TitlebarControls({ leftTools = [], tools = [] }: TitlebarControl
   const location = useLocation()
   const sidebarOpen = useStore($sidebarOpen)
   const panesFlipped = useStore($panesFlipped)
+  const bindings = useStore($bindings)
+  const sidebarShortcut = bindings['view.toggleSidebar']?.[0]
+  const flipShortcut = bindings['view.flipPanes']?.[0]
 
   // 顶栏这一枚管的是**带图标的那条侧边栏**（会话栏）：换边换的是整条布局，「收起左栏」
   // 永远收它，并且跟着它挪到窗口控件那一侧、图标镜像。
@@ -61,7 +67,8 @@ export function TitlebarControls({ leftTools = [], tools = [] }: TitlebarControl
     onSelect: () => {
       triggerHaptic('tap')
       sessionsEdge.toggle()
-    }
+    },
+    shortcut: sidebarShortcut ? formatCombo(sidebarShortcut) : undefined
   }
 
   const sidebarOnRight = panesFlipped
@@ -76,6 +83,7 @@ export function TitlebarControls({ leftTools = [], tools = [] }: TitlebarControl
         triggerHaptic('tap')
         togglePanesFlipped()
       },
+      shortcut: flipShortcut ? formatCombo(flipShortcut) : undefined,
       title: t.titlebar.swapSidebarSidesTitle
     },
     ...leftTools
@@ -148,7 +156,7 @@ function TitlebarToolButton({ navigate, tool }: { navigate: ReturnType<typeof us
 
   if (tool.href) {
     return (
-      <Tip label={tool.title ?? tool.label}>
+      <Tip label={tool.title ?? tool.label} shortcut={tool.shortcut}>
         <Button asChild className={className} size="icon-titlebar" variant="ghost">
           <a
             aria-label={tool.label}
@@ -165,7 +173,7 @@ function TitlebarToolButton({ navigate, tool }: { navigate: ReturnType<typeof us
   }
 
   return (
-    <Tip label={tool.title ?? tool.label}>
+    <Tip label={tool.title ?? tool.label} shortcut={tool.shortcut}>
       <Button
         aria-label={tool.label}
         aria-pressed={tool.active ?? undefined}
