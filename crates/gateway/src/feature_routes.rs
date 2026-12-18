@@ -3,9 +3,10 @@ use crate::settings_routes::{
     deep_merge_json, load_structured_config, plobi_home_for_state, save_structured_config,
 };
 use hyper::{Method, StatusCode};
+use plobi_tools::ToolOrigin;
 use serde::Deserialize;
 use serde_json::{json, Value};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Deserialize)]
 struct PausedPayload {
@@ -17,7 +18,7 @@ struct ToolsetTogglePayload {
     enabled: bool,
 }
 
-fn read_disabled_toolsets(cfg: &Value) -> BTreeSet<String> {
+pub(crate) fn read_disabled_toolsets(cfg: &Value) -> BTreeSet<String> {
     cfg.get("toolsets")
         .and_then(|t| t.get("disabled"))
         .and_then(|d| d.as_array())
@@ -34,38 +35,64 @@ fn read_disabled_toolsets(cfg: &Value) -> BTreeSet<String> {
 pub(crate) fn build_toolsets_list(state: &GatewayState) -> Vec<Value> {
     let cfg = load_structured_config(state);
     let disabled = read_disabled_toolsets(&cfg);
-    let mut toolsets = Vec::new();
+    let mut builtin_tools: Vec<Value> = Vec::new();
+    let mut grouped: BTreeMap<String, (String, bool, Vec<Value>)> = BTreeMap::new();
 
-    let builtin_names: Vec<Value> = state
-        .tools
-        .list_definitions(None)
-        .into_iter()
-        .map(|d| json!(d.name))
-        .collect();
-    toolsets.push(json!({
+    // Seed configured MCP servers so servers with 0 cached tools still show up cleanly.
+    for server in state.mcp.list_servers() {
+        let key = format!("mcp:{}", server.name);
+        grouped.insert(
+            key.clone(),
+            (
+                "mcp".to_string(),
+                server.enabled && !disabled.contains(&key),
+                Vec::new(),
+            ),
+        );
+    }
+
+    // Populate all active tools from the single unified `ToolRegistry`.
+    for desc in state.tools.list_descriptors(None) {
+        match desc.origin {
+            ToolOrigin::Builtin => builtin_tools.push(json!(desc.name)),
+            ToolOrigin::Runtime | ToolOrigin::Plugin => {
+                let key = desc.toolset.clone();
+                let entry = grouped.entry(key.clone()).or_insert_with(|| {
+                    (
+                        match desc.origin {
+                            ToolOrigin::Plugin => "plugin".to_string(),
+                            _ => "runtime".to_string(),
+                        },
+                        !disabled.contains(&key),
+                        Vec::new(),
+                    )
+                });
+                entry.2.push(json!(desc.name));
+            }
+            ToolOrigin::Mcp => {
+                let key = desc.source_id.clone();
+                let entry = grouped.entry(key.clone()).or_insert_with(|| {
+                    ("mcp".to_string(), !disabled.contains(&key), Vec::new())
+                });
+                entry.2.push(json!(desc.name));
+            }
+        }
+    }
+
+    let mut toolsets = vec![json!({
         "name": "builtin",
         "enabled": !disabled.contains("builtin"),
         "source": "builtin",
-        "tools": builtin_names,
-    }));
-
-    for server in state.mcp.list_servers() {
-        let key = format!("mcp:{}", server.name);
-        let tools: Vec<Value> = state
-            .mcp
-            .cached_tools_for(&server.name)
-            .unwrap_or_default()
-            .into_iter()
-            .map(|t| json!(t.name))
-            .collect();
+        "tools": builtin_tools,
+    })];
+    for (name, (source, enabled, tools)) in grouped {
         toolsets.push(json!({
-            "name": key,
-            "enabled": server.enabled && !disabled.contains(&key),
-            "source": "mcp",
+            "name": name,
+            "enabled": enabled,
+            "source": source,
             "tools": tools,
         }));
     }
-
     toolsets
 }
 

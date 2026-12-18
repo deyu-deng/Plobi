@@ -18,8 +18,11 @@ pub mod scheduler;
 pub mod session_routes;
 pub mod settings_routes;
 pub mod skills_routes;
-pub mod system_routes;
 pub mod stream;
+pub mod system_routes;
+pub mod virtuoso_routes;
+
+use plobi_tools::ToolFilter;
 
 use bytes::Bytes;
 use http_body_util::{BodyExt, Full, Limited};
@@ -120,6 +123,11 @@ impl ChatPayload {
             .map(ApprovalMode::from_str_lossy)
             .unwrap_or(ApprovalMode::Smart);
         let disabled_skills = skills_routes::disabled_skills_from_config(&structured_cfg);
+        let disabled_toolsets = feature_routes::read_disabled_toolsets(&structured_cfg);
+        let tool_filter = (!disabled_toolsets.is_empty()).then(|| ToolFilter {
+            disabled_toolsets,
+            ..Default::default()
+        });
         let aux_cfg = structured_cfg
             .get("auxiliary")
             .and_then(|a| a.get("smart_approve"));
@@ -147,6 +155,8 @@ impl ChatPayload {
             auxiliary_provider_id,
             auxiliary_model,
             disabled_skills,
+            tool_filter,
+            spawn_depth: 0,
             max_iterations: self.max_iterations.unwrap_or(12),
             max_tokens: None,
             compact_budget_tokens: self.compact_budget_tokens,

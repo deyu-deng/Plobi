@@ -1,4 +1,4 @@
-use crate::types::{Tool, ToolContext, ToolError, ToolOutput, ToolResult};
+use crate::types::{SyncTool, ToolContext, ToolError, ToolOutput, ToolResult};
 use serde_json::{json, Value};
 use std::path::PathBuf;
 
@@ -21,7 +21,7 @@ fn resolve_memory_path(ctx: &ToolContext, target: &str) -> ToolResult<PathBuf> {
     Ok(dir.join(filename))
 }
 
-impl Tool for MemoryUpdateTool {
+impl SyncTool for MemoryUpdateTool {
     fn name(&self) -> &str {
         "memory_update"
     }
@@ -57,7 +57,11 @@ impl Tool for MemoryUpdateTool {
         })
     }
 
-    fn execute(&self, ctx: &ToolContext, args: &Value) -> ToolResult<ToolOutput> {
+    fn subagent_allowed(&self) -> bool {
+        false
+    }
+
+    fn execute_sync(&self, ctx: &ToolContext, args: &Value) -> ToolResult<ToolOutput> {
         let target = args
             .get("target")
             .and_then(Value::as_str)
@@ -148,44 +152,44 @@ mod tests {
             workspace_root: tmp.clone(),
             plobi_home: Some(tmp.join("home")),
             session_id: "s-mem".into(),
-            agent_id: "default".into(),
+            ..Default::default()
         };
         let tool = MemoryUpdateTool;
 
         let empty = tool
-            .execute(&ctx, &json!({ "target": "memory", "action": "read" }))
+            .execute_sync(&ctx, &json!({ "target": "memory", "action": "read" }))
             .unwrap();
         assert_eq!(empty.content, "(empty)");
 
-        tool.execute(
+        tool.execute_sync(
             &ctx,
             &json!({ "target": "memory", "action": "append", "content": "- likes rust" }),
         )
         .unwrap();
-        tool.execute(
+        tool.execute_sync(
             &ctx,
             &json!({ "target": "memory", "action": "append", "content": "- prefers concise ui" }),
         )
         .unwrap();
 
         let read_back = tool
-            .execute(&ctx, &json!({ "target": "memory", "action": "read" }))
+            .execute_sync(&ctx, &json!({ "target": "memory", "action": "read" }))
             .unwrap();
         assert!(read_back.content.contains("- likes rust"));
         assert!(read_back.content.contains("- prefers concise ui"));
 
-        tool.execute(
+        tool.execute_sync(
             &ctx,
             &json!({ "target": "user", "action": "replace", "content": "# User\nCiel\n" }),
         )
         .unwrap();
         let user_read = tool
-            .execute(&ctx, &json!({ "target": "user", "action": "read" }))
+            .execute_sync(&ctx, &json!({ "target": "user", "action": "read" }))
             .unwrap();
         assert_eq!(user_read.content, "# User\nCiel\n");
 
         assert!(tool
-            .execute(&ctx, &json!({ "target": "other", "action": "read" }))
+            .execute_sync(&ctx, &json!({ "target": "other", "action": "read" }))
             .is_err());
 
         let _ = std::fs::remove_dir_all(&tmp);

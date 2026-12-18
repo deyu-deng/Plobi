@@ -122,7 +122,8 @@ pub fn assemble_system_prompt(ctx: &PromptContext) -> String {
         "Tool guidance:\n\
          - File tools (`read_file`, `write_file`, `edit_file`, `list_dir`, `grep_search`) are sandboxed to the active workspace.\n\
          - Use `run_command` carefully; high-risk or manual-mode commands may pause for user approval.\n\
-         - Use `memory_update` to persist durable facts to `MEMORY.md` or `USER.md`.\n\
+         - Use `memory_update` to persist durable facts to `MEMORY.md` or `USER.md`, and `read_skill` to load full skill instructions before acting.\n\
+         - When `call_virtuoso` or `delegate_task` is available: handle trivial local lookups directly, dispatch noisy or domain-heavy work to the fitting Virtuoso (`call_virtuoso`), and fan out independent parallel exploration or review via `delegate_task`.\n\
          - When `clarify` is available and user requirements are genuinely ambiguous, ask a concise question rather than guessing."
             .to_string(),
     );

@@ -1,0 +1,57 @@
+{
+  "name": "browser",
+  "display_name": "pluginNames.browser",
+  "kind": "ui",
+  "version": "0.1.0",
+  "developer": "Plobi",
+  "description": "给工作区加上浏览器页签，不想要可以关掉。",
+  "slots": [
+    {
+      "slot": "settings/sections/browser",
+      "id": "browser",
+      "position": "settings",
+      "region": "sections",
+      "kind": "section",
+      "order": 45,
+      "icon": "globe",
+      "label": "浏览器",
+      "keys": [
+        "browser.engine",
+        "browser.cdp_url",
+        "browser.inactivity_timeout",
+        "browser.command_timeout",
+        "browser.record_sessions",
+        "browser.dialog_policy",
+        "browser.dialog_timeout_s",
+        "browser.allow_unsafe_evaluate",
+        "browser.camofox.managed_persistence",
+        "browser.camofox.user_id",
+        "browser.camofox.session_key",
+        "browser.camofox.adopt_existing_tab",
+        "browser.camofox.rewrite_loopback_urls",
+        "browser.camofox.loopback_host_alias"
+      ]
+    },
+    {
+      "slot": "workspace/tabs/browser",
+      "id": "browser",
+      "position": "workspace",
+      "region": "tabs",
+      "kind": "entry-row",
+      "order": 40,
+      "shape": { "icon": true, "label": true },
+      "icon": "globe",
+      "labelKey": "workbench.tabs.browser",
+      "view": "browser",
+      "descriptionKey": "workbench.actions.browser",
+      "shells": ["l1", "l2"]
+    }
+  ],
+  "toolsets": [
+    {
+      "key": "browser",
+      "label": "浏览器",
+      "description": "内置浏览器导航与页面交互工具。"
+    }
+  ]
+}

@@ -16,13 +16,14 @@ use crate::session_routes::dispatch_session_route;
 use crate::settings_routes::{dispatch_settings_route, plobi_home_for_state};
 use crate::skills_routes::dispatch_skills_route;
 use crate::system_routes::dispatch_system_route;
+use crate::virtuoso_routes::dispatch_virtuoso_route;
 use hyper::{Method, StatusCode};
 use plobi_acp::AcpRegistry;
 use plobi_core::read_env_value;
 use plobi_cron::CronScheduler;
 use plobi_mcp::McpManager;
 use plobi_providers::{build_registry_from_env, ProviderRegistry};
-use plobi_runtime::AgentRuntime;
+use plobi_runtime::{AgentRuntime, DelegationEngine};
 use plobi_state::{SessionDb, StateError};
 use plobi_tools::ToolRegistry;
 use serde_json::{json, Value};
@@ -50,6 +51,7 @@ pub struct GatewayState {
     pub acp_path: Option<PathBuf>,
     pub providers: Arc<RwLock<ProviderRegistry>>,
     pub runtime: Option<Arc<AgentRuntime>>,
+    pub delegation: Arc<DelegationEngine>,
     pub hub: EventHub,
     pub active_turns: Arc<Mutex<HashMap<String, ActiveTurnHandle>>>,
     pub next_turn_id: AtomicU64,
@@ -62,6 +64,12 @@ impl GatewayState {
         tools: Arc<ToolRegistry>,
         cron: Arc<Mutex<CronScheduler>>,
     ) -> Self {
+        let providers = Arc::new(RwLock::new(ProviderRegistry::new()));
+        let delegation = Arc::new(DelegationEngine::new(
+            db.clone(),
+            providers.clone(),
+            tools.clone(),
+        ));
         Self {
             db,
             tools,
@@ -73,8 +81,9 @@ impl GatewayState {
             mcp_path: None,
             acp: Arc::new(Mutex::new(AcpRegistry::new())),
             acp_path: None,
-            providers: Arc::new(RwLock::new(ProviderRegistry::new())),
+            providers,
             runtime: None,
+            delegation,
             hub: EventHub::default(),
             active_turns: Arc::new(Mutex::new(HashMap::new())),
             next_turn_id: AtomicU64::new(0),
@@ -125,7 +134,17 @@ impl GatewayState {
     }
 
     pub fn with_shared_providers(mut self, providers: Arc<RwLock<ProviderRegistry>>) -> Self {
-        self.providers = providers;
+        self.providers = providers.clone();
+        self.delegation = Arc::new(DelegationEngine::new(
+            self.db.clone(),
+            providers,
+            self.tools.clone(),
+        ));
+        self
+    }
+
+    pub fn with_delegation(mut self, delegation: Arc<DelegationEngine>) -> Self {
+        self.delegation = delegation;
         self
     }
 
@@ -248,6 +267,9 @@ pub fn dispatch_route(
         return resp;
     }
     if let Some(resp) = dispatch_hub_route(method, path, query_map, body, state) {
+        return resp;
+    }
+    if let Some(resp) = dispatch_virtuoso_route(method, path, body, state) {
         return resp;
     }
     if let Some(resp) = dispatch_agent_route(method, path, query_map, body, state) {

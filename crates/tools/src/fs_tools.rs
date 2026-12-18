@@ -1,10 +1,10 @@
 use crate::sandbox::resolve_workspace_path;
-use crate::types::{Tool, ToolContext, ToolError, ToolOutput, ToolResult};
+use crate::types::{SyncTool, ToolContext, ToolError, ToolOutput, ToolResult};
 use serde_json::{json, Value};
 
 pub struct ReadFileTool;
 
-impl Tool for ReadFileTool {
+impl SyncTool for ReadFileTool {
     fn name(&self) -> &str {
         "read_file"
     }
@@ -29,7 +29,7 @@ impl Tool for ReadFileTool {
         })
     }
 
-    fn execute(&self, ctx: &ToolContext, args: &Value) -> ToolResult<ToolOutput> {
+    fn execute_sync(&self, ctx: &ToolContext, args: &Value) -> ToolResult<ToolOutput> {
         let path_str = args
             .get("path")
             .and_then(Value::as_str)
@@ -63,7 +63,7 @@ impl Tool for ReadFileTool {
 
 pub struct WriteFileTool;
 
-impl Tool for WriteFileTool {
+impl SyncTool for WriteFileTool {
     fn name(&self) -> &str {
         "write_file"
     }
@@ -87,7 +87,7 @@ impl Tool for WriteFileTool {
         })
     }
 
-    fn execute(&self, ctx: &ToolContext, args: &Value) -> ToolResult<ToolOutput> {
+    fn execute_sync(&self, ctx: &ToolContext, args: &Value) -> ToolResult<ToolOutput> {
         let path_str = args
             .get("path")
             .and_then(Value::as_str)
@@ -108,7 +108,7 @@ impl Tool for WriteFileTool {
 
 pub struct EditFileTool;
 
-impl Tool for EditFileTool {
+impl SyncTool for EditFileTool {
     fn name(&self) -> &str {
         "edit_file"
     }
@@ -134,7 +134,7 @@ impl Tool for EditFileTool {
         })
     }
 
-    fn execute(&self, ctx: &ToolContext, args: &Value) -> ToolResult<ToolOutput> {
+    fn execute_sync(&self, ctx: &ToolContext, args: &Value) -> ToolResult<ToolOutput> {
         let path_str = args
             .get("path")
             .and_then(Value::as_str)
@@ -188,7 +188,7 @@ impl Tool for EditFileTool {
 
 pub struct ListDirTool;
 
-impl Tool for ListDirTool {
+impl SyncTool for ListDirTool {
     fn name(&self) -> &str {
         "list_dir"
     }
@@ -210,7 +210,7 @@ impl Tool for ListDirTool {
         })
     }
 
-    fn execute(&self, ctx: &ToolContext, args: &Value) -> ToolResult<ToolOutput> {
+    fn execute_sync(&self, ctx: &ToolContext, args: &Value) -> ToolResult<ToolOutput> {
         let path_str = args.get("path").and_then(Value::as_str).unwrap_or(".");
         let path = resolve_workspace_path(&ctx.workspace_root, path_str)?;
         let mut names = Vec::new();

@@ -1,0 +1,55 @@
+{
+  "name": "agenda",
+  "display_name": "pluginNames.agenda",
+  "kind": "ui",
+  "version": "0.2.0",
+  "developer": "Plobi",
+  "description": "在聊天里回一句确认，就能批掉待办，不必等模型。",
+  "slots": [
+    {
+      "slot": "agenda",
+      "id": "agenda",
+      "position": "settings",
+      "region": "sections",
+      "kind": "section",
+      "icon": "calendar",
+      "label": "日程",
+      "order": 60
+    },
+    {
+      "slot": "sidebar/bottom/agenda",
+      "id": "agenda",
+      "position": "sidebar",
+      "region": "bottom",
+      "kind": "status-item",
+      "order": 40,
+      "shape": { "icon": true, "label": false },
+      "icon": "calendar",
+      "labelKey": "sidebar.nav.agenda",
+      "route": "/agenda",
+      "pipeline": "statusbar",
+      "opens": "overlay"
+    },
+    {
+      "slot": "workspace/tabs/agenda",
+      "id": "agenda",
+      "position": "workspace",
+      "region": "tabs",
+      "kind": "entry-row",
+      "order": 20,
+      "shape": { "icon": true, "label": true },
+      "icon": "calendar",
+      "labelKey": "workbench.tabs.agenda",
+      "view": "agenda",
+      "shells": ["l1", "l2"],
+      "descriptionKey": "workbench.actions.agenda"
+    }
+  ],
+  "toolsets": [
+    {
+      "key": "agenda",
+      "label": "日程",
+      "description": "读写日程（`agenda_read` / `agenda_write`）。"
+    }
+  ]
+}

@@ -1,5 +1,5 @@
 use crate::sandbox::resolve_workspace_path;
-use crate::types::{Tool, ToolContext, ToolError, ToolOutput, ToolResult};
+use crate::types::{SyncTool, ToolContext, ToolError, ToolOutput, ToolResult};
 use serde_json::{json, Value};
 use std::path::Path;
 
@@ -9,7 +9,7 @@ const MAX_FILE_BYTES: u64 = 1_048_576;
 
 pub struct GrepSearchTool;
 
-impl Tool for GrepSearchTool {
+impl SyncTool for GrepSearchTool {
     fn name(&self) -> &str {
         "grep_search"
     }
@@ -34,7 +34,7 @@ impl Tool for GrepSearchTool {
         })
     }
 
-    fn execute(&self, ctx: &ToolContext, args: &Value) -> ToolResult<ToolOutput> {
+    fn execute_sync(&self, ctx: &ToolContext, args: &Value) -> ToolResult<ToolOutput> {
         let query = args
             .get("query")
             .and_then(Value::as_str)

@@ -1,4 +1,4 @@
-use crate::types::{Tool, ToolContext, ToolError, ToolOutput, ToolResult};
+use crate::types::{SyncTool, ToolContext, ToolError, ToolOutput, ToolResult};
 use serde_json::{json, Value};
 use std::io::Read;
 use std::process::{Command, Stdio};
@@ -51,7 +51,7 @@ fn kill_process_tree(child: &mut std::process::Child) {
     let _ = child.wait();
 }
 
-impl Tool for RunCommandTool {
+impl SyncTool for RunCommandTool {
     fn name(&self) -> &str {
         "run_command"
     }
@@ -78,7 +78,11 @@ impl Tool for RunCommandTool {
         })
     }
 
-    fn execute(&self, ctx: &ToolContext, args: &Value) -> ToolResult<ToolOutput> {
+    fn requires_approval(&self) -> bool {
+        true
+    }
+
+    fn execute_sync(&self, ctx: &ToolContext, args: &Value) -> ToolResult<ToolOutput> {
         let command = args
             .get("command")
             .and_then(Value::as_str)
@@ -172,9 +176,8 @@ mod tests {
     fn test_ctx(root: &std::path::Path) -> ToolContext {
         ToolContext {
             workspace_root: root.to_path_buf(),
-            plobi_home: None,
             session_id: "s-shell".into(),
-            agent_id: "default".into(),
+            ..Default::default()
         }
     }
 
@@ -186,13 +189,13 @@ mod tests {
 
         let tool = RunCommandTool;
         let ok_out = tool
-            .execute(&test_ctx(&tmp), &json!({ "command": "echo hello-shell" }))
+            .execute_sync(&test_ctx(&tmp), &json!({ "command": "echo hello-shell" }))
             .unwrap();
         assert!(!ok_out.is_error);
         assert!(ok_out.content.contains("hello-shell"));
 
         let err_out = tool
-            .execute(&test_ctx(&tmp), &json!({ "command": "exit 7" }))
+            .execute_sync(&test_ctx(&tmp), &json!({ "command": "exit 7" }))
             .unwrap();
         assert!(err_out.is_error);
         assert!(err_out.content.contains("exit code 7"));
@@ -209,7 +212,7 @@ mod tests {
         let tool = RunCommandTool;
         let started = Instant::now();
         let out = tool
-            .execute(
+            .execute_sync(
                 &test_ctx(&tmp),
                 &json!({ "command": "sleep 5", "timeout_secs": 1 }),
             )

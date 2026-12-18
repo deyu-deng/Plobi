@@ -1,33 +1,39 @@
 pub mod approval;
+pub mod clarify_tool;
 pub mod context;
+pub mod delegation;
+pub mod mcp_source;
 pub mod prompt;
 
 pub use approval::{
     evaluate_command_approval, heuristic_risk_reason, is_trivially_safe_command,
     parse_approval_response, ApprovalMode, ApprovalVerdict,
 };
+pub use clarify_tool::{ClarifyTool, InteractionFuture, InteractionHandler};
 pub use context::{
     compact_if_needed, estimate_history_tokens, estimate_message_tokens, project_messages,
 };
-use plobi_mcp::{extract_tool_output_text, McpManager};
+pub use delegation::{
+    capability_key_to_toolsets, effective_virtuoso_toolsets, load_virtuoso_overrides,
+    save_virtuoso_overrides, ActiveChildRun, CallVirtuosoTool, DelegateTaskTool,
+    DelegationEngine, DelegationLimits, DelegationOutcome, DelegationRequest,
+    VirtuosoRoleConfig, VirtuosoRoleOverride, VIRTUOSO_CAPABILITY_POOL,
+};
+pub use mcp_source::McpToolSource;
+use plobi_mcp::McpManager;
 use plobi_providers::{
     ChatRequest, LlmProvider, ProviderError, ProviderRegistry, StreamEvent, TokenUsage,
-    ToolDefinition,
 };
 use plobi_state::{AppendMessageParams, SessionDb, StateError};
-use plobi_tools::{ToolContext, ToolRegistry};
+use plobi_tools::{ToolContext, ToolFilter, ToolRegistry};
 pub use prompt::{assemble_system_prompt, PromptContext};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
 use std::future::Future;
 use std::path::PathBuf;
-use std::pin::Pin;
 use std::sync::{Arc, RwLock};
 use thiserror::Error;
-
-pub type InteractionFuture = Pin<Box<dyn Future<Output = Option<Value>> + Send>>;
-pub type InteractionHandler = Arc<dyn Fn(String, String, Value) -> InteractionFuture + Send + Sync>;
 
 #[derive(Debug, Error)]
 pub enum RuntimeError {
@@ -56,6 +62,8 @@ pub struct TurnConfig {
     pub auxiliary_provider_id: Option<String>,
     pub auxiliary_model: Option<String>,
     pub disabled_skills: BTreeSet<String>,
+    pub tool_filter: Option<ToolFilter>,
+    pub spawn_depth: usize,
     pub max_iterations: usize,
     pub max_tokens: Option<u32>,
     /// Optional automatic context compaction budget (in estimated tokens).
@@ -77,6 +85,8 @@ impl Default for TurnConfig {
             auxiliary_provider_id: None,
             auxiliary_model: None,
             disabled_skills: BTreeSet::new(),
+            tool_filter: None,
+            spawn_depth: 0,
             max_iterations: 12,
             max_tokens: None,
             compact_budget_tokens: None,
@@ -137,12 +147,11 @@ pub enum RuntimeEvent {
     },
 }
 
-/// Core Agent ReAct execution loop backed by `SessionDb`, `ProviderRegistry`, and `ToolRegistry`.
+/// Core Agent ReAct execution loop backed by unified `ToolRegistry`, `SessionDb`, and `ProviderRegistry`.
 pub struct AgentRuntime {
     db: Arc<SessionDb>,
     providers: Arc<RwLock<ProviderRegistry>>,
     tools: Arc<ToolRegistry>,
-    mcp: Option<Arc<McpManager>>,
     interaction_handler: Option<InteractionHandler>,
 }
 
@@ -176,46 +185,6 @@ async fn race_cancel<T>(
     }
 }
 
-fn clarify_tool_definition() -> ToolDefinition {
-    ToolDefinition {
-        name: "clarify".to_string(),
-        description: "Ask the user a concise clarifying question (with optional multiple-choice options) when requirements are ambiguous.".to_string(),
-        parameters: json!({
-            "type": "object",
-            "properties": {
-                "question": {
-                    "type": "string",
-                    "description": "The question to display to the user."
-                },
-                "choices": {
-                    "type": "array",
-                    "items": { "type": "string" },
-                    "description": "Optional list of suggested choices."
-                }
-            },
-            "required": ["question"]
-        }),
-    }
-}
-
-fn extract_clarify_output(resp: Option<Value>) -> (bool, String) {
-    let Some(val) = resp else {
-        return (false, "User did not respond to clarification".to_string());
-    };
-    if let Some(s) = val.as_str() {
-        return (true, s.to_string());
-    }
-    for key in ["answer", "choice", "answers"] {
-        if let Some(v) = val.get(key) {
-            if let Some(s) = v.as_str() {
-                return (true, s.to_string());
-            }
-            return (true, v.to_string());
-        }
-    }
-    (true, val.to_string())
-}
-
 impl AgentRuntime {
     pub fn new(
         db: Arc<SessionDb>,
@@ -235,18 +204,19 @@ impl AgentRuntime {
             db,
             providers,
             tools,
-            mcp: None,
             interaction_handler: None,
         }
     }
 
-    pub fn with_mcp(mut self, mcp: Arc<McpManager>) -> Self {
-        self.mcp = Some(mcp);
+    /// Mounts `mcp` as a unified `ToolSource` inside `ToolRegistry`.
+    pub fn with_mcp(self, mcp: Arc<McpManager>) -> Self {
+        self.tools.register_source(Arc::new(McpToolSource::new(mcp)));
         self
     }
 
-    /// Attaches an async interactive prompt broker for `approval` and `clarify` requests.
+    /// Attaches an async interactive prompt broker and registers `clarify` uniformly in `ToolRegistry`.
     pub fn with_interaction_handler(mut self, handler: InteractionHandler) -> Self {
+        self.tools.register(Arc::new(ClarifyTool::new(handler.clone())));
         self.interaction_handler = Some(handler);
         self
     }
@@ -370,24 +340,16 @@ impl AgentRuntime {
             None
         };
 
-        let mut tool_defs = self.tools.list_definitions(None);
-        if self.interaction_handler.is_some() {
-            tool_defs.push(clarify_tool_definition());
-        }
-        if let Some(ref mcp) = self.mcp {
-            for spec in mcp.list_tool_specs() {
-                tool_defs.push(ToolDefinition {
-                    name: spec.namespaced_name(),
-                    description: spec.description,
-                    parameters: spec.input_schema,
-                });
-            }
-        }
+        let tool_defs = match cfg.tool_filter {
+            Some(ref filter) => self.tools.list_definitions_filtered(filter),
+            None => self.tools.list_definitions(None),
+        };
         let tool_ctx = ToolContext {
             workspace_root: cfg.workspace_root.clone(),
             plobi_home: cfg.plobi_home.clone(),
             session_id: cfg.session_id.clone(),
             agent_id: cfg.agent_id.clone(),
+            spawn_depth: cfg.spawn_depth,
         };
 
         let mut total_usage = TokenUsage::default();
@@ -489,101 +451,70 @@ impl AgentRuntime {
                     });
                 }
 
-                let (ok, output) = if call.name == "clarify" {
-                    match self.interaction_handler {
-                        Some(ref handler) => {
-                            let payload = json!({
-                                "question": call.arguments.get("question").cloned().unwrap_or(Value::Null),
-                                "choices": call.arguments.get("choices").cloned().unwrap_or_else(|| json!([])),
-                            });
-                            let reply = race_cancel(
-                                handler(cfg.session_id.clone(), "clarify".to_string(), payload),
-                                cancel_rx.as_mut(),
-                            )
-                            .await?;
-                            extract_clarify_output(reply)
-                        }
-                        None => (
-                            false,
-                            "clarify is unavailable without an active interaction handler".to_string(),
-                        ),
-                    }
-                } else if call.name.starts_with("mcp__") {
-                    match self.mcp {
-                        Some(ref mcp) => {
-                            match mcp
-                                .call_namespaced_tool(&call.name, call.arguments.clone())
-                                .await
-                            {
-                                Ok(val) => extract_tool_output_text(&val),
-                                Err(err) => (false, format!("MCP tool error: {err}")),
-                            }
-                        }
-                        None => (
-                            false,
-                            format!(
-                                "MCP tool error: no MCP manager configured for '{}'",
-                                call.name
-                            ),
-                        ),
-                    }
-                } else {
-                    let mut denied_reason: Option<String> = None;
-                    if call.name == "run_command" && !session_approved_all {
-                        let cmd_text = call
-                            .arguments
-                            .get("command")
-                            .and_then(Value::as_str)
-                            .unwrap_or("");
-                        if !cmd_text.trim().is_empty() {
-                            let aux = self.resolve_auxiliary_for_approval(cfg, &provider);
-                            let verdict = evaluate_command_approval(
-                                cfg.approval_mode,
-                                cmd_text,
-                                &cfg.workspace_root,
-                                aux,
-                            )
-                            .await;
-                            if let ApprovalVerdict::RequireUser { reason } = verdict {
-                                if let Some(ref handler) = self.interaction_handler {
-                                    let payload = json!({
-                                        "tool": "run_command",
-                                        "command": cmd_text,
-                                        "reason": reason,
-                                        "approval_mode": cfg.approval_mode.as_str(),
-                                    });
-                                    let reply = race_cancel(
-                                        handler(
-                                            cfg.session_id.clone(),
-                                            "approval".to_string(),
-                                            payload,
-                                        ),
-                                        cancel_rx.as_mut(),
-                                    )
-                                    .await?;
-                                    let (approved, allow_session) = reply
-                                        .as_ref()
-                                        .map(parse_approval_response)
-                                        .unwrap_or((false, false));
-                                    if approved {
-                                        if allow_session {
-                                            session_approved_all = true;
-                                        }
-                                    } else {
-                                        denied_reason = Some(reason);
+                let mut denied_reason: Option<String> = None;
+                let needs_approval = self
+                    .tools
+                    .descriptor_for(&call.name)
+                    .is_some_and(|d| d.requires_approval);
+                if needs_approval && !session_approved_all {
+                    let cmd_text = call
+                        .arguments
+                        .get("command")
+                        .and_then(Value::as_str)
+                        .unwrap_or("");
+                    if !cmd_text.trim().is_empty() {
+                        let aux = self.resolve_auxiliary_for_approval(cfg, &provider);
+                        let verdict = evaluate_command_approval(
+                            cfg.approval_mode,
+                            cmd_text,
+                            &cfg.workspace_root,
+                            aux,
+                        )
+                        .await;
+                        if let ApprovalVerdict::RequireUser { reason } = verdict {
+                            if let Some(ref handler) = self.interaction_handler {
+                                let payload = json!({
+                                    "tool": call.name,
+                                    "command": cmd_text,
+                                    "reason": reason,
+                                    "approval_mode": cfg.approval_mode.as_str(),
+                                });
+                                let reply = race_cancel(
+                                    handler(
+                                        cfg.session_id.clone(),
+                                        "approval".to_string(),
+                                        payload,
+                                    ),
+                                    cancel_rx.as_mut(),
+                                )
+                                .await?;
+                                let (approved, allow_session) = reply
+                                    .as_ref()
+                                    .map(parse_approval_response)
+                                    .unwrap_or((false, false));
+                                if approved {
+                                    if allow_session {
+                                        session_approved_all = true;
                                     }
+                                } else {
+                                    denied_reason = Some(reason);
                                 }
                             }
                         }
                     }
+                }
 
-                    if let Some(reason) = denied_reason {
-                        (false, format!("Command denied by user: {reason}"))
-                    } else {
-                        match self.tools.dispatch(&tool_ctx, &call.name, &call.arguments) {
-                            Ok(out) => (true, out.content),
-                            Err(err) => (false, format!("Tool error: {err}")),
-                        }
+                let (ok, output) = if let Some(reason) = denied_reason {
+                    (false, format!("Command denied by user: {reason}"))
+                } else {
+                    match race_cancel(
+                        self.tools.dispatch(&tool_ctx, &call.name, &call.arguments),
+                        cancel_rx.as_mut(),
+                    )
+                    .await?
+                    {
+                        Ok(out) => (!out.is_error, out.content),
+                        Err(err) => (false, format!("Tool error: {err}")),
                     }
                 };
 

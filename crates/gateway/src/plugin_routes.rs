@@ -8,9 +8,11 @@ use plobi_plugin::{
     build_plugin_env, discover_plugins, is_safe_plugin_name, plugin_roots, resolve_command_path,
     resolve_plugin_args, DiscoveredPlugin, PluginMcpBackend, PLUGIN_BACKEND_PREFIX,
 };
+use plobi_runtime::{CallVirtuosoTool, DelegateTaskTool, DelegationLimits, VirtuosoRoleConfig};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
+use std::sync::Arc;
 
 #[derive(Deserialize)]
 struct CapabilityGrantPayload {
@@ -60,6 +62,8 @@ fn scan_plugins(state: &GatewayState, disabled: &BTreeSet<String>) -> (Vec<Value
             "kind": entry.manifest.kind,
             "collection": entry.manifest.collection,
             "extensions": entry.manifest.extensions,
+            "toolsets": entry.manifest.toolsets,
+            "virtuosos": entry.manifest.virtuosos,
             "dir": entry.dir_name,
             "path": entry.dir_path.display().to_string(),
             "version": entry.manifest.version,
@@ -78,8 +82,9 @@ fn scan_plugins(state: &GatewayState, disabled: &BTreeSet<String>) -> (Vec<Value
     (plugins, slots)
 }
 
-/// Synchronizes enabled language-agnostic plugins' MCP and ACP backends into `GatewayState`
-/// under `plugin:<name>` without touching or persisting user-defined MCP/ACP entries.
+/// Synchronizes enabled language-agnostic plugins' MCP/ACP backends, Virtuoso specialist roles,
+/// delegation limits, and plugin-gated orchestration tools (`delegate_task`, `call_virtuoso`)
+/// into `GatewayState` without mutating user MCP/ACP files.
 pub fn sync_plugin_backends(state: &GatewayState) -> Value {
     let home = plobi_home_for_state(state);
     let cfg = load_structured_config(state);
@@ -88,11 +93,34 @@ pub fn sync_plugin_backends(state: &GatewayState) -> Value {
 
     let mut desired_mcp = BTreeSet::new();
     let mut desired_acp = BTreeSet::new();
+    let mut collected_roles: Vec<VirtuosoRoleConfig> = Vec::new();
+    let mut seen_roles = BTreeSet::new();
+    let mut agents_plugin_enabled = false;
+    let mut virtuosos_plugin_enabled = false;
 
     for entry in &discovered {
         let enabled = !disabled.contains(&entry.manifest.name) && !disabled.contains(&entry.dir_name);
         if !enabled {
             continue;
+        }
+        if entry.manifest.name == "agents" {
+            agents_plugin_enabled = true;
+        }
+        if entry.manifest.name == "virtuosos" {
+            virtuosos_plugin_enabled = true;
+        }
+        for vr in &entry.manifest.virtuosos {
+            let key = vr.key.trim().to_ascii_lowercase();
+            if !key.is_empty() && seen_roles.insert(key.clone()) {
+                collected_roles.push(VirtuosoRoleConfig {
+                    key,
+                    label: vr.label.clone(),
+                    mark: vr.mark.clone(),
+                    duty: vr.duty.clone(),
+                    default_capabilities: vr.default_capabilities.clone(),
+                    default_toolsets: vr.default_toolsets.clone(),
+                });
+            }
         }
         let backend_id = format!("{PLUGIN_BACKEND_PREFIX}{}", entry.manifest.name);
 
@@ -152,9 +180,57 @@ pub fn sync_plugin_backends(state: &GatewayState) -> Value {
         }
     }
 
+    // Sync delegation limits, active Virtuoso roles, and plugin-gated orchestration tools.
+    let del_cfg = cfg.get("delegation");
+    let default_limits = DelegationLimits::default();
+    let next_limits = DelegationLimits {
+        max_spawn_depth: del_cfg
+            .and_then(|d| d.get("max_spawn_depth"))
+            .and_then(Value::as_u64)
+            .map(|v| (v as usize).clamp(1, 3))
+            .unwrap_or(default_limits.max_spawn_depth),
+        max_concurrent_children: del_cfg
+            .and_then(|d| d.get("max_concurrent_children"))
+            .and_then(Value::as_u64)
+            .map(|v| (v as usize).clamp(1, 16))
+            .unwrap_or(default_limits.max_concurrent_children),
+        max_child_iterations: del_cfg
+            .and_then(|d| d.get("max_iterations"))
+            .and_then(Value::as_u64)
+            .map(|v| (v as usize).clamp(1, 50))
+            .unwrap_or(default_limits.max_child_iterations),
+        max_summary_chars: del_cfg
+            .and_then(|d| d.get("max_summary_chars"))
+            .and_then(Value::as_u64)
+            .map(|v| (v as usize).clamp(256, 32_000))
+            .unwrap_or(default_limits.max_summary_chars),
+    };
+    state.delegation.set_limits(next_limits);
+    state.delegation.set_roles(collected_roles.clone());
+
+    if agents_plugin_enabled {
+        state
+            .tools
+            .register(Arc::new(DelegateTaskTool::new(state.delegation.clone())));
+    } else {
+        state.tools.unregister("delegate_task");
+    }
+
+    let virtuosos_active = virtuosos_plugin_enabled && !collected_roles.is_empty();
+    if virtuosos_active {
+        state
+            .tools
+            .register(Arc::new(CallVirtuosoTool::new(state.delegation.clone())));
+    } else {
+        state.tools.unregister("call_virtuoso");
+    }
+
     json!({
         "mcp_plugins": desired_mcp.len(),
         "acp_plugins": desired_acp.len(),
+        "virtuoso_roles": collected_roles.len(),
+        "delegate_enabled": agents_plugin_enabled,
+        "virtuosos_enabled": virtuosos_active,
     })
 }
 

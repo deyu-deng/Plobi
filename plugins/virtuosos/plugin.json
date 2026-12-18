@@ -1,0 +1,71 @@
+{
+  "name": "virtuosos",
+  "display_name": "skills.tabVirtuosos",
+  "kind": "orchestrator",
+  "version": "0.1.0",
+  "developer": "Plobi",
+  "description": "领域专职名手团队（文件 / 浏览器 / 软件 / 电脑）：各配最小默认工具面、独立模型路由与主区工作日志。",
+  "slots": [
+    {
+      "slot": "settings/collaboration/virtuosos",
+      "id": "virtuosos",
+      "position": "settings",
+      "region": "sections",
+      "kind": "section",
+      "icon": "sparkle",
+      "labelKey": "skills.tabVirtuosos",
+      "order": 52
+    },
+    {
+      "slot": "sidebar/virtuosos",
+      "id": "virtuosos-strip",
+      "position": "sidebar",
+      "region": "strip",
+      "kind": "strip",
+      "icon": "sparkle",
+      "labelKey": "console.virtuososTitle",
+      "order": 20
+    }
+  ],
+  "toolsets": [
+    {
+      "key": "virtuosos",
+      "label": "名手",
+      "description": "召唤领域专职名手（`call_virtuoso`）。"
+    }
+  ],
+  "virtuosos": [
+    {
+      "key": "file",
+      "label": "文件",
+      "mark": "文",
+      "duty": "你是名手（文件与资料）：只负责读、整理、写文件（资料汇总、格式转换、按目录归档）。不跑命令、不联网。做完把产出路径与一句结论交回去。",
+      "default_capabilities": ["read_files", "write_files"],
+      "default_toolsets": ["filesystem", "search"]
+    },
+    {
+      "key": "browser",
+      "label": "浏览器",
+      "mark": "浏",
+      "duty": "你是名手（浏览器）：只负责打开网页、点按、抄下页面上的事实（含来源 URL 与抓取时间）。不改本地文件、不跑命令；抄不到就说抄不到。",
+      "default_capabilities": ["browse", "read_pages"],
+      "default_toolsets": ["browser", "web"]
+    },
+    {
+      "key": "software",
+      "label": "软件",
+      "mark": "软",
+      "duty": "你是名手（软件与脚本）：只负责装/跑/修本机软件与脚本，交付时给命令、退出码与原始输出。不联网找资料、不改网页。",
+      "default_capabilities": ["run_commands", "read_files", "write_files"],
+      "default_toolsets": ["terminal", "filesystem", "search"]
+    },
+    {
+      "key": "computer",
+      "label": "电脑",
+      "mark": "电",
+      "duty": "你是名手（电脑运维）：只负责本机的系统设置、进程与窗口操作；动作前先说你要动什么，破坏性操作一律先问。",
+      "default_capabilities": ["run_commands", "operate_desktop"],
+      "default_toolsets": ["terminal", "computer_use"]
+    }
+  ]
+}

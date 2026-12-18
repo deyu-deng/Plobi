@@ -11,7 +11,7 @@ pub mod manifest;
 
 pub use manifest::{
     is_safe_plugin_name, load_manifest, PluginAcpBackend, PluginCollection, PluginManifest,
-    PluginMcpBackend, MANIFEST_FILENAMES,
+    PluginMcpBackend, VirtuosoRoleManifest, MANIFEST_FILENAMES,
 };
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
@@ -411,6 +411,12 @@ mod tests {
         let names: BTreeSet<&str> = found.iter().map(|p| p.manifest.name.as_str()).collect();
         assert_eq!(found.iter().filter(|p| p.manifest.name == "office").count(), 1);
         assert!(names.contains("office"));
+        assert!(names.contains("virtuosos"));
+        assert!(names.contains("agents"));
+        assert!(names.contains("agenda"));
+        assert!(names.contains("browser"));
+        assert!(names.contains("terminal"));
+        assert!(names.contains("review"));
         assert!(names.contains("file-handler-pdf"));
         assert!(names.contains("file-handler-model-3d"));
         assert!(names.contains("file-handler-cad"));

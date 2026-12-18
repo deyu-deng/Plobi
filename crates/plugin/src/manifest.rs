@@ -61,6 +61,22 @@ pub struct PluginCollection {
     pub order: i32,
 }
 
+/// Virtuoso specialist role declaration inside `plugin.json` (e.g. `plugins/virtuosos/plugin.json`).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct VirtuosoRoleManifest {
+    pub key: String,
+    #[serde(default)]
+    pub label: String,
+    #[serde(default)]
+    pub mark: String,
+    #[serde(default)]
+    pub duty: String,
+    #[serde(default)]
+    pub default_capabilities: Vec<String>,
+    #[serde(default)]
+    pub default_toolsets: Vec<String>,
+}
+
 /// Normalized, language-agnostic plugin manifest.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PluginManifest {
@@ -84,6 +100,10 @@ pub struct PluginManifest {
     pub extensions: Vec<String>,
     #[serde(default)]
     pub slots: Vec<Value>,
+    #[serde(default)]
+    pub toolsets: Vec<Value>,
+    #[serde(default)]
+    pub virtuosos: Vec<VirtuosoRoleManifest>,
     #[serde(default)]
     pub capabilities: Vec<String>,
     #[serde(default)]
@@ -114,6 +134,8 @@ impl PluginManifest {
             ui_entry: default_ui_entry(),
             extensions: Vec::new(),
             slots: Vec::new(),
+            toolsets: Vec::new(),
+            virtuosos: Vec::new(),
             capabilities: Vec::new(),
             mcp: None,
             acp: None,
@@ -179,6 +201,15 @@ mod tests {
             "description": "Office converter plugin",
             "extensions": [".docx", ".xlsx"],
             "slots": [{ "id": "office-panel", "title": "Office" }],
+            "toolsets": [{ "key": "office", "label": "Office" }],
+            "virtuosos": [{
+                "key": "docs",
+                "label": "Docs",
+                "mark": "D",
+                "duty": "Handle office docs",
+                "default_capabilities": ["read_files"],
+                "default_toolsets": ["filesystem"]
+            }],
             "capabilities": ["fs:read", "fs:write"],
             "mcp": {
                 "transport": "stdio",
@@ -200,6 +231,9 @@ mod tests {
         assert_eq!(m.collection.as_ref().unwrap().id, "file-handlers");
         assert_eq!(m.collection.as_ref().unwrap().order, 25);
         assert_eq!(m.extensions, vec![".docx", ".xlsx"]);
+        assert_eq!(m.toolsets.len(), 1);
+        assert_eq!(m.virtuosos.len(), 1);
+        assert_eq!(m.virtuosos[0].key, "docs");
         assert_eq!(m.developer, "Plobi");
         assert_eq!(m.ui_entry, "index.html");
         assert!(m.has_backend());

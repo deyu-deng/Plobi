@@ -1,0 +1,31 @@
+{
+  "name": "terminal",
+  "display_name": "pluginNames.terminal",
+  "kind": "ui",
+  "version": "0.1.0",
+  "developer": "Plobi",
+  "description": "给工作区加上终端页签，不想要可以关掉。",
+  "slots": [
+    {
+      "slot": "workspace/tabs/terminal",
+      "id": "terminal",
+      "position": "workspace",
+      "region": "tabs",
+      "kind": "entry-row",
+      "order": 50,
+      "shape": { "icon": true, "label": true },
+      "icon": "terminal",
+      "labelKey": "workbench.tabs.terminal",
+      "view": "terminal",
+      "descriptionKey": "workbench.actions.terminal",
+      "shells": ["l1", "l2"]
+    }
+  ],
+  "toolsets": [
+    {
+      "key": "terminal",
+      "label": "终端",
+      "description": "本地终端会话执行工具。"
+    }
+  ]
+}
