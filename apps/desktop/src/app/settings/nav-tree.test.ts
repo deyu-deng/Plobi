@@ -240,9 +240,7 @@ describe('settings nav tree', () => {
     )
 
     expect(model?.children?.map(child => child.id)).toEqual([
-      'pview:accounts',
-      'pview:keys',
-      'pview:desktop',
+      'providers',
       'config:model'
     ])
     // 通知页归「显示」章的消息那一格（规格 §7 例外登记）。
@@ -255,7 +253,7 @@ describe('settings nav tree', () => {
       group => group.id === 'model'
     )
 
-    expect(model?.children).toHaveLength(4)
+    expect(model?.children).toHaveLength(2)
   })
 
   it('opens the picked group as a sub view of the same section', () => {

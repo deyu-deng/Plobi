@@ -12,33 +12,192 @@ struct SetModelPayload {
     context_length: Option<u64>,
 }
 
-/// Returns the JSON schema descriptor for structured `config.json` settings.
+/// Returns the structured `ConfigSchemaResponse` (`{ category_order, fields }`)
+/// expected by the desktop settings form renderer.
 pub fn config_schema_json() -> Value {
     json!({
-        "type": "object",
-        "properties": {
-            "model": { "type": "string", "title": "Active Model" },
-            "provider": { "type": "string", "title": "Active Provider" },
-            "context_length": { "type": "integer", "minimum": 1024, "title": "Context Length" },
-            "skills": {
-                "type": "object",
-                "properties": {
-                    "disabled": { "type": "array", "items": { "type": "string" } }
-                }
+        "category_order": ["model", "chat", "voice", "memory", "safety", "workspace", "advanced"],
+        "fields": {
+            "model_context_length": {
+                "category": "model",
+                "type": "number",
+                "label": "Context Length",
+                "description": "Maximum context window length in tokens."
             },
-            "plugins": {
-                "type": "object",
-                "properties": {
-                    "disabled": { "type": "array", "items": { "type": "string" } },
-                    "capabilities": { "type": "object" }
-                }
+            "display.personality": {
+                "category": "chat",
+                "type": "select",
+                "options": ["", "concise", "warm", "direct", "technical"],
+                "label": "Personality"
             },
-            "ui": {
-                "type": "object",
-                "properties": {
-                    "theme": { "type": "string" },
-                    "fontSize": { "type": "number" }
-                }
+            "timezone": {
+                "category": "chat",
+                "type": "string",
+                "label": "Timezone"
+            },
+            "display.show_reasoning": {
+                "category": "chat",
+                "type": "boolean",
+                "label": "Show Reasoning"
+            },
+            "agent.image_input_mode": {
+                "category": "chat",
+                "type": "select",
+                "options": ["auto", "native", "caption", "off"],
+                "label": "Image Input Mode"
+            },
+            "stt.enabled": {
+                "category": "voice",
+                "type": "boolean",
+                "label": "Enable Dictation"
+            },
+            "stt.echo_transcripts": {
+                "category": "voice",
+                "type": "boolean",
+                "label": "Echo Transcripts"
+            },
+            "stt.provider": {
+                "category": "voice",
+                "type": "select",
+                "options": ["local", "openai", "groq", "mistral", "elevenlabs"],
+                "label": "STT Provider"
+            },
+            "stt.local.model": {
+                "category": "voice",
+                "type": "select",
+                "options": ["tiny", "base", "small", "medium", "large-v3"],
+                "label": "Local Whisper Model"
+            },
+            "stt.local.language": {
+                "category": "voice",
+                "type": "string",
+                "label": "Local Language"
+            },
+            "stt.openai.model": {
+                "category": "voice",
+                "type": "string",
+                "label": "OpenAI STT Model"
+            },
+            "stt.groq.model": {
+                "category": "voice",
+                "type": "string",
+                "label": "Groq STT Model"
+            },
+            "stt.mistral.model": {
+                "category": "voice",
+                "type": "string",
+                "label": "Mistral STT Model"
+            },
+            "stt.elevenlabs.model_id": {
+                "category": "voice",
+                "type": "string",
+                "label": "ElevenLabs STT Model"
+            },
+            "stt.elevenlabs.language_code": {
+                "category": "voice",
+                "type": "string",
+                "label": "ElevenLabs Language"
+            },
+            "stt.elevenlabs.tag_audio_events": {
+                "category": "voice",
+                "type": "boolean",
+                "label": "Tag Audio Events"
+            },
+            "stt.elevenlabs.diarize": {
+                "category": "voice",
+                "type": "boolean",
+                "label": "Speaker Diarization"
+            },
+            "voice.record_key": {
+                "category": "voice",
+                "type": "string",
+                "label": "Record Key"
+            },
+            "voice.max_recording_seconds": {
+                "category": "voice",
+                "type": "number",
+                "label": "Max Recording Seconds"
+            },
+            "tts.provider": {
+                "category": "voice",
+                "type": "select",
+                "options": ["edge", "openai", "elevenlabs", "minimax", "mistral", "gemini", "xai", "piper"],
+                "label": "TTS Provider"
+            },
+            "voice.auto_tts": {
+                "category": "voice",
+                "type": "boolean",
+                "label": "Auto Read Aloud"
+            },
+            "tts.edge.voice": {
+                "category": "voice",
+                "type": "string",
+                "label": "Edge Voice"
+            },
+            "tts.openai.model": {
+                "category": "voice",
+                "type": "string",
+                "label": "OpenAI TTS Model"
+            },
+            "tts.openai.voice": {
+                "category": "voice",
+                "type": "string",
+                "label": "OpenAI TTS Voice"
+            },
+            "tts.elevenlabs.voice_id": {
+                "category": "voice",
+                "type": "string",
+                "label": "ElevenLabs Voice"
+            },
+            "tts.elevenlabs.model_id": {
+                "category": "voice",
+                "type": "string",
+                "label": "ElevenLabs TTS Model"
+            },
+            "tts.minimax.model": {
+                "category": "voice",
+                "type": "string",
+                "label": "MiniMax TTS Model"
+            },
+            "tts.minimax.voice_id": {
+                "category": "voice",
+                "type": "string",
+                "label": "MiniMax Voice ID"
+            },
+            "tts.gemini.model": {
+                "category": "voice",
+                "type": "string",
+                "label": "Gemini TTS Model"
+            },
+            "tts.gemini.voice": {
+                "category": "voice",
+                "type": "string",
+                "label": "Gemini Voice"
+            },
+            "tts.xai.voice_id": {
+                "category": "voice",
+                "type": "string",
+                "label": "xAI Voice ID"
+            },
+            "tts.xai.language": {
+                "category": "voice",
+                "type": "string",
+                "label": "xAI Language"
+            },
+            "tts.mistral.model": {
+                "category": "voice",
+                "type": "string",
+                "label": "Mistral TTS Model"
+            },
+            "tts.mistral.voice_id": {
+                "category": "voice",
+                "type": "string",
+                "label": "Mistral Voice ID"
+            },
+            "tts.piper.voice": {
+                "category": "voice",
+                "type": "string",
+                "label": "Piper Voice"
             }
         }
     })
@@ -221,7 +380,9 @@ mod tests {
         let (st, schema) =
             dispatch_model_route(&Method::GET, "/api/config/schema", &[], &state).unwrap();
         assert_eq!(st, StatusCode::OK);
-        assert_eq!(schema["type"], "object");
+        assert!(schema["fields"].is_object());
+        assert!(schema["fields"]["stt.enabled"].is_object());
+        assert!(schema["fields"]["tts.provider"].is_object());
 
         let _ = std::fs::remove_dir_all(&tmp);
     }

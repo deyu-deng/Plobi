@@ -108,23 +108,26 @@ pub(crate) fn merged_roster_json(state: &GatewayState) -> Vec<Value> {
     for row in stored {
         by_id.insert(row.id.clone(), row);
     }
-    if let Ok(rows) = state.db.list_sessions(&ListSessionsQuery {
-        include_archived: true,
-        limit: 500,
-        ..Default::default()
-    }) {
-        for s in rows {
-            let id = s.agent_id.trim();
-            if !id.is_empty() && !by_id.contains_key(id) {
-                by_id.insert(id.to_string(), RosterAgent::default_entry(id));
-            }
-        }
-    }
 
     by_id
         .into_values()
         .map(|a| {
             let mut val = serde_json::to_value(&a).unwrap_or_else(|_| json!({}));
+
+            // 桌面 /api/agents/roster 同时充当 ProfileInfo[] 的来源
+            // （plobi.ts::getProfiles -> store/scope.ts::refreshProfiles）。
+            // 前端硬性要求：
+            //   - is_default === true 的行才是"指挥"，才被允许占用保留名 default；
+            //   - 缺这个标记时，name='default' 的行会被判定为冒名行并被**拒绝加载**，
+            //     表现就是首席/指挥从名册里整条消失（还会弹"名册中存在名为 default 的行"）。
+            // 所以这里必须显式下发 is_default 及其余 ProfileInfo 字段，不能只丢 RosterAgent。
+            let is_default = a.id == "default" || a.name.eq_ignore_ascii_case("secretary");
+            let profile_dir = if is_default {
+                home.clone()
+            } else {
+                home.join("profiles").join(&a.name)
+            };
+
             if let Some(map) = val.as_object_mut() {
                 map.insert(
                     "thread_id".to_string(),
@@ -140,10 +143,30 @@ pub(crate) fn merged_roster_json(state: &GatewayState) -> Vec<Value> {
                 );
                 map.insert("status".to_string(), json!("idle"));
                 map.insert("askable".to_string(), json!(true));
+
+                // ProfileInfo 契约字段
+                map.insert("is_default".to_string(), json!(is_default));
+                map.insert("path".to_string(), json!(profile_dir.to_string_lossy()));
+                map.insert("has_env".to_string(), json!(profile_dir.join(".env").is_file()));
+                map.insert(
+                    "skill_count".to_string(),
+                    json!(count_skill_dirs(&profile_dir)),
+                );
             }
             val
         })
         .collect()
+}
+
+/// 统计某个 profile 目录下可用 skill 数（`skills/<name>/SKILL.md` 形态）。
+fn count_skill_dirs(profile_dir: &std::path::Path) -> usize {
+    let Ok(entries) = std::fs::read_dir(profile_dir.join("skills")) else {
+        return 0;
+    };
+    entries
+        .flatten()
+        .filter(|entry| entry.path().join("SKILL.md").is_file())
+        .count()
 }
 
 fn publish_agent_changed(state: &GatewayState, action: &str, agent_id: &str) {

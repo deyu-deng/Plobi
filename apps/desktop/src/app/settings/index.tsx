@@ -218,14 +218,15 @@ export function SettingsView({ onClose, onConfigSaved, onMainModelChanged }: Set
 
   // 十章从章节树派生（裁定 241）：加一格只改 nav-tree.ts，渲染层不动。
   const labelFor = (key: string): string => {
-    const dot = key.indexOf('.')
+    const normalized = key.startsWith('settings.') ? key.slice('settings.'.length) : key
+    const dot = normalized.indexOf('.')
 
     if (dot < 0) {
-      return key
+      return normalized
     }
 
-    const ns = key.slice(0, dot)
-    const name = key.slice(dot + 1)
+    const ns = normalized.slice(0, dot)
+    const name = normalized.slice(dot + 1)
 
     if (ns === 'section') {
       const section = sections.find(item => item.id === name)
