@@ -12,3 +12,6 @@ plobi-core.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 trash.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+open.workspace = true

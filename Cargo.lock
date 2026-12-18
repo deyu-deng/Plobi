@@ -2994,6 +2994,7 @@ name = "plobi-fs"
 version = "0.4.0"
 dependencies = [
  "notify-debouncer-mini",
+ "open",
  "plobi-core",
  "serde",
  "serde_json",
