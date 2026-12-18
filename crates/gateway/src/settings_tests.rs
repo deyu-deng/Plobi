@@ -1,0 +1,172 @@
+use super::*;
+use crate::routes::dispatch_route;
+use plobi_cron::CronScheduler;
+use plobi_mcp::McpToolSpec;
+use plobi_state::SessionDb;
+use plobi_tools::ToolRegistry;
+use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex};
+
+#[test]
+fn memory_mcp_servers_and_raw_config_roundtrip() {
+    let tmp = std::env::temp_dir().join(format!("plobi-settings-test-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&tmp);
+    std::fs::create_dir_all(tmp.join("memories")).unwrap();
+    std::fs::write(tmp.join("memories").join("MEMORY.md"), "remember this").unwrap();
+    std::fs::write(tmp.join("memories").join("USER.md"), "user note").unwrap();
+
+    let state = GatewayState::new(
+        Arc::new(SessionDb::open_in_memory().unwrap()),
+        Arc::new(ToolRegistry::with_builtins()),
+        Arc::new(Mutex::new(CronScheduler::new())),
+    )
+    .with_plobi_home(tmp.clone())
+    .with_mcp_path(tmp.join("mcp").join("servers.json"));
+
+    let (st, mem) = dispatch_settings_route(&Method::GET, "/api/memory", &[], &state).unwrap();
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(mem["active"], "builtin");
+    assert_eq!(mem["builtin_files"]["memory"], 13);
+    assert_eq!(mem["builtin_files"]["user"], 9);
+
+    let reset_body = serde_json::to_vec(&json!({ "target": "user" })).unwrap();
+    let (st, reset_resp) =
+        dispatch_settings_route(&Method::POST, "/api/memory/reset", &reset_body, &state)
+            .unwrap();
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(reset_resp["deleted"], json!(["USER.md"]));
+    assert!(!tmp.join("memories").join("USER.md").exists());
+    assert!(tmp.join("memories").join("MEMORY.md").exists());
+
+    let mcp_body = serde_json::to_vec(&json!({
+        "name": "fs-mcp",
+        "transport": "stdio",
+        "command": "npx",
+        "args": ["-y", "@modelcontextprotocol/server-filesystem"],
+        "enabled": true
+    }))
+    .unwrap();
+    let (st, _) =
+        dispatch_settings_route(&Method::POST, "/api/mcp/servers", &mcp_body, &state).unwrap();
+    assert_eq!(st, StatusCode::CREATED);
+    assert!(tmp.join("mcp").join("servers.json").is_file());
+
+    state.mcp.set_cached_tools(
+        "fs-mcp",
+        vec![McpToolSpec {
+            server: "fs-mcp".into(),
+            name: "list_dir".into(),
+            description: "List directory".into(),
+            input_schema: json!({"type": "object"}),
+        }],
+    );
+
+    let (st, list) =
+        dispatch_settings_route(&Method::GET, "/api/mcp/servers", &[], &state).unwrap();
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(list["servers"].as_array().unwrap().len(), 1);
+    assert_eq!(list["servers"][0]["name"], "fs-mcp");
+    assert_eq!(list["servers"][0]["tools"], json!(["list_dir"]));
+    assert_eq!(
+        extract_mcp_test_server("/api/mcp/servers/fs%2Dmcp/test").as_deref(),
+        Some("fs-mcp")
+    );
+    // Reject empty or nested DELETE MCP server paths
+    assert!(dispatch_settings_route(&Method::DELETE, "/api/mcp/servers/", &[], &state).is_none());
+    assert!(dispatch_settings_route(&Method::DELETE, "/api/mcp/servers/a/b", &[], &state).is_none());
+
+    // Toggle disabled clears cached tools
+    let dis_body = serde_json::to_vec(&json!({ "enabled": false })).unwrap();
+    let (st, _) = dispatch_settings_route(
+        &Method::PUT,
+        "/api/mcp/servers/fs-mcp/enabled",
+        &dis_body,
+        &state,
+    )
+    .unwrap();
+    assert_eq!(st, StatusCode::OK);
+    assert!(!state.mcp.get_server("fs-mcp").unwrap().enabled);
+    assert!(state.mcp.cached_tools_for("fs-mcp").is_none());
+
+    let (st, _) =
+        dispatch_settings_route(&Method::DELETE, "/api/mcp/servers/fs-mcp", &[], &state)
+            .unwrap();
+    assert_eq!(st, StatusCode::OK);
+
+    let cfg_body =
+        serde_json::to_vec(&json!({ "content": "model: claude-sonnet-4\n" })).unwrap();
+    let (st, _) =
+        dispatch_settings_route(&Method::PUT, "/api/config/raw", &cfg_body, &state).unwrap();
+    assert_eq!(st, StatusCode::OK);
+
+    let (st, raw) =
+        dispatch_settings_route(&Method::GET, "/api/config/raw", &[], &state).unwrap();
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(raw["exists"], true);
+    assert_eq!(raw["content"], "model: claude-sonnet-4\n");
+
+    let _ = std::fs::remove_dir_all(&tmp);
+}
+
+#[test]
+fn structured_config_deep_merge_and_model_info_work() {
+    let tmp = std::env::temp_dir().join(format!("plobi-cfg-merge-test-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&tmp);
+    let state = GatewayState::new(
+        Arc::new(SessionDb::open_in_memory().unwrap()),
+        Arc::new(ToolRegistry::with_builtins()),
+        Arc::new(Mutex::new(CronScheduler::new())),
+    )
+    .with_plobi_home(tmp.clone());
+
+    // Rejects non-object config
+    let bad = serde_json::to_vec(&json!({ "config": ["bad"] })).unwrap();
+    let (st, _) = dispatch_settings_route(&Method::PUT, "/api/config", &bad, &state).unwrap();
+    assert_eq!(st, StatusCode::BAD_REQUEST);
+
+    // Initial write
+    let first = serde_json::to_vec(&json!({
+        "config": {
+            "model": "claude-sonnet-4",
+            "provider": "anthropic",
+            "ui": { "theme": "dark", "fontSize": 14 }
+        }
+    }))
+    .unwrap();
+    let (st, _) = dispatch_settings_route(&Method::PUT, "/api/config", &first, &state).unwrap();
+    assert_eq!(st, StatusCode::OK);
+
+    // Second write deep-merges nested object and preserves siblings
+    let second = serde_json::to_vec(&json!({
+        "config": {
+            "context_length": 200000,
+            "ui": { "theme": "light" }
+        }
+    }))
+    .unwrap();
+    let (st, _) =
+        dispatch_settings_route(&Method::PUT, "/api/config", &second, &state).unwrap();
+    assert_eq!(st, StatusCode::OK);
+
+    let (st, loaded) =
+        dispatch_settings_route(&Method::GET, "/api/config", &[], &state).unwrap();
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(loaded["model"], "claude-sonnet-4");
+    assert_eq!(loaded["ui"]["theme"], "light");
+    assert_eq!(loaded["ui"]["fontSize"], 14);
+
+    let (st, defaults) =
+        dispatch_settings_route(&Method::GET, "/api/config/defaults", &[], &state).unwrap();
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(defaults, json!({}));
+
+    // /api/model/info reads from structured config.json
+    let (st, info) =
+        dispatch_route(&Method::GET, "/api/model/info", &BTreeMap::new(), &[], &state);
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(info["model"], "claude-sonnet-4");
+    assert_eq!(info["provider"], "anthropic");
+    assert_eq!(info["effective_context_length"], 200000);
+
+    let _ = std::fs::remove_dir_all(&tmp);
+}

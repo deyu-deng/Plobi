@@ -1,0 +1,191 @@
+//! Language-agnostic `plugin.json` / `manifest.json` specification.
+//!
+//! Decouples the Rust host from plugin implementation languages:
+//! - UI panels are served as static Web bundles from `<plugin-dir>/ui/` via `plobi-plugin://`.
+//! - Tool / data backends attach via MCP (`stdio` or `streamable_http`, JSON-RPC 2.0).
+//! - Autonomous agent backends attach via ACP (`stdio`, JSON-RPC 2.0).
+
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::Path;
+
+pub const MANIFEST_FILENAMES: &[&str] = &["plugin.json", "manifest.json"];
+
+/// Returns `true` if `name` is a single safe directory/plugin identifier with no traversal chars.
+pub fn is_safe_plugin_name(name: &str) -> bool {
+    !name.is_empty()
+        && !name.contains('/')
+        && !name.contains('\\')
+        && !name.contains('\0')
+        && !name.contains("..")
+        && !name.starts_with('.')
+}
+
+/// Optional MCP backend declaration allowing any language (Python, Node, Go, Rust, Shell)
+/// to provide tools over JSON-RPC 2.0.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(tag = "transport", rename_all = "snake_case")]
+pub enum PluginMcpBackend {
+    Stdio {
+        command: String,
+        #[serde(default)]
+        args: Vec<String>,
+        #[serde(default)]
+        env: BTreeMap<String, String>,
+    },
+    StreamableHttp {
+        url: String,
+        #[serde(default)]
+        headers: BTreeMap<String, String>,
+    },
+}
+
+/// Optional ACP external-agent backend declaration over `stdio` JSON-RPC 2.0.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct PluginAcpBackend {
+    pub command: String,
+    #[serde(default)]
+    pub args: Vec<String>,
+    #[serde(default)]
+    pub capabilities: Vec<String>,
+}
+
+/// Normalized, language-agnostic plugin manifest.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PluginManifest {
+    #[serde(default)]
+    pub name: String,
+    #[serde(default = "default_version")]
+    pub version: String,
+    #[serde(default)]
+    pub developer: String,
+    #[serde(default)]
+    pub description: String,
+    #[serde(default = "default_ui_entry")]
+    pub ui_entry: String,
+    #[serde(default)]
+    pub slots: Vec<Value>,
+    #[serde(default)]
+    pub capabilities: Vec<String>,
+    #[serde(default)]
+    pub mcp: Option<PluginMcpBackend>,
+    #[serde(default)]
+    pub acp: Option<PluginAcpBackend>,
+}
+
+fn default_version() -> String {
+    "0.0.0".to_string()
+}
+
+fn default_ui_entry() -> String {
+    "index.html".to_string()
+}
+
+impl PluginManifest {
+    /// Creates a minimal fallback manifest for directories lacking `plugin.json`/`manifest.json`.
+    pub fn fallback(dir_name: &str) -> Self {
+        Self {
+            name: dir_name.to_string(),
+            version: default_version(),
+            developer: String::new(),
+            description: String::new(),
+            ui_entry: default_ui_entry(),
+            slots: Vec::new(),
+            capabilities: Vec::new(),
+            mcp: None,
+            acp: None,
+        }
+    }
+
+    /// Parses a JSON manifest string, filling `name` from `fallback_dir` when omitted.
+    pub fn parse_json(raw: &str, fallback_dir: &str) -> Result<Self, serde_json::Error> {
+        let mut parsed: Self = serde_json::from_str(raw)?;
+        if parsed.name.trim().is_empty() {
+            parsed.name = fallback_dir.to_string();
+        }
+        if parsed.version.trim().is_empty() {
+            parsed.version = default_version();
+        }
+        if parsed.ui_entry.trim().is_empty() {
+            parsed.ui_entry = default_ui_entry();
+        }
+        Ok(parsed)
+    }
+
+    /// Returns `true` if this plugin exposes any cross-language backend (`mcp` or `acp`).
+    pub fn has_backend(&self) -> bool {
+        self.mcp.is_some() || self.acp.is_some()
+    }
+}
+
+/// Loads `plugin.json` or `manifest.json` from `plugin_dir` if present.
+/// Returns `(manifest, has_manifest_file)`.
+pub fn load_manifest(plugin_dir: &Path, dir_name: &str) -> (PluginManifest, bool) {
+    for fname in MANIFEST_FILENAMES {
+        let candidate = plugin_dir.join(fname);
+        if candidate.is_file() {
+            if let Ok(raw) = fs::read_to_string(&candidate) {
+                if let Ok(manifest) = PluginManifest::parse_json(&raw, dir_name) {
+                    return (manifest, true);
+                }
+            }
+            return (PluginManifest::fallback(dir_name), true);
+        }
+    }
+    (PluginManifest::fallback(dir_name), false)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn parses_cross_language_mcp_and_acp_manifest() {
+        let raw = json!({
+            "name": "office",
+            "version": "1.2.0",
+            "developer": "Plobi",
+            "description": "Office converter plugin",
+            "slots": [{ "id": "office-panel", "title": "Office" }],
+            "capabilities": ["fs:read", "fs:write"],
+            "mcp": {
+                "transport": "stdio",
+                "command": "python3",
+                "args": ["server.py"]
+            },
+            "acp": {
+                "command": "node",
+                "args": ["agent.mjs"],
+                "capabilities": ["document"]
+            }
+        })
+        .to_string();
+
+        let m = PluginManifest::parse_json(&raw, "office-dir").unwrap();
+        assert_eq!(m.name, "office");
+        assert_eq!(m.developer, "Plobi");
+        assert_eq!(m.ui_entry, "index.html");
+        assert!(m.has_backend());
+        assert_eq!(m.capabilities, vec!["fs:read", "fs:write"]);
+        assert!(matches!(m.mcp, Some(PluginMcpBackend::Stdio { .. })));
+        assert!(m.acp.is_some());
+    }
+
+    #[test]
+    fn fallback_and_safe_name_guards_work() {
+        let m = PluginManifest::parse_json("{}", "agenda").unwrap();
+        assert_eq!(m.name, "agenda");
+        assert_eq!(m.version, "0.0.0");
+        assert!(!m.has_backend());
+
+        assert!(is_safe_plugin_name("agenda"));
+        assert!(is_safe_plugin_name("delegation-guard"));
+        assert!(!is_safe_plugin_name("../etc"));
+        assert!(!is_safe_plugin_name("a/b"));
+        assert!(!is_safe_plugin_name(".hidden"));
+        assert!(!is_safe_plugin_name(""));
+    }
+}

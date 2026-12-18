@@ -1,0 +1,24 @@
+[package]
+name = "plobi-cli"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "plobi"
+path = "src/main.rs"
+
+[dependencies]
+clap.workspace = true
+plobi-acp.workspace = true
+plobi-core.workspace = true
+plobi-cron.workspace = true
+plobi-gateway.workspace = true
+plobi-mcp.workspace = true
+plobi-providers.workspace = true
+plobi-runtime.workspace = true
+plobi-state.workspace = true
+plobi-tools.workspace = true
+tokio.workspace = true

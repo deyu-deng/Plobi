@@ -1,0 +1,32 @@
+[package]
+name = "plobi-shell"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+name = "plobi_shell_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build.workspace = true
+
+[dependencies]
+plobi-core.workspace = true
+plobi-fs.workspace = true
+plobi-git.workspace = true
+plobi-pty.workspace = true
+plobi-sidecar.workspace = true
+plobi-proxy.workspace = true
+plobi-plugin.workspace = true
+arboard.workspace = true
+open.workspace = true
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tauri.workspace = true
+tauri-plugin-dialog.workspace = true
+tauri-plugin-notification.workspace = true
+tokio.workspace = true

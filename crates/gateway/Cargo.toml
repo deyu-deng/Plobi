@@ -1,0 +1,28 @@
+[package]
+name = "plobi-gateway"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+bytes.workspace = true
+http-body-util.workspace = true
+hyper.workspace = true
+hyper-util.workspace = true
+plobi-acp.workspace = true
+plobi-core.workspace = true
+plobi-cron.workspace = true
+plobi-fs.workspace = true
+plobi-mcp.workspace = true
+plobi-plugin.workspace = true
+plobi-providers.workspace = true
+plobi-runtime.workspace = true
+plobi-state.workspace = true
+plobi-tools.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+url.workspace = true

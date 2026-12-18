@@ -1,0 +1,1 @@
+{"default":{"identifier":"default","description":"Default capability for Plobi Desktop main window","local":true,"windows":["main","session-*","new-session","pet-overlay"],"permissions":["core:default","core:window:allow-start-dragging","core:window:allow-toggle-maximize","dialog:default","notification:default"]}}

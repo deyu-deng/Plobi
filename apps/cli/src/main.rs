@@ -1,0 +1,199 @@
+use clap::{Parser, Subcommand};
+use plobi_core::{get_env_path, read_env_value};
+use plobi_cron::CronScheduler;
+use plobi_gateway::{spawn_cron_runner, spawn_gateway, GatewayState};
+use plobi_providers::build_registry_from_env;
+use plobi_runtime::AgentRuntime;
+use plobi_state::{ListSessionsQuery, SessionDb};
+use plobi_tools::ToolRegistry;
+use std::io::Write;
+use std::net::SocketAddr;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+#[derive(Parser)]
+#[command(name = "plobi", version, about = "Plobi native Rust CLI")]
+struct Cli {
+    /// Override state.db path
+    #[arg(long, global = true)]
+    db: Option<PathBuf>,
+
+    #[command(subcommand)]
+    command: Commands,
+}
+
+#[derive(Subcommand)]
+enum Commands {
+    /// Print Plobi workspace status and SQLite state summary
+    Status,
+    /// List built-in tools registered in the Rust engine
+    Tools,
+    /// Inspect an Agent's continuous conversation thread or search history
+    Sessions {
+        #[command(subcommand)]
+        action: SessionAction,
+    },
+    /// Start the local Rust HTTP gateway server
+    Gateway {
+        #[arg(long, default_value = "127.0.0.1:8765")]
+        addr: SocketAddr,
+    },
+}
+
+#[derive(Subcommand)]
+enum SessionAction {
+    /// List Agent conversation ledgers
+    List {
+        #[arg(long, default_value_t = 20)]
+        limit: usize,
+    },
+    /// Full-text & CJK search across conversation history
+    Search {
+        query: String,
+        #[arg(long, default_value_t = 20)]
+        limit: usize,
+    },
+}
+
+fn load_providers() -> Arc<plobi_providers::ProviderRegistry> {
+    let env_file = get_env_path();
+    let reg = build_registry_from_env(|key| {
+        std::env::var(key)
+            .ok()
+            .filter(|v| !v.trim().is_empty())
+            .or_else(|| read_env_value(Some(&env_file), key))
+    });
+    Arc::new(reg)
+}
+
+#[tokio::main]
+async fn main() {
+    let cli = Cli::parse();
+
+    if matches!(cli.command, Commands::Tools) {
+        let tools = ToolRegistry::with_builtins();
+        for def in tools.list_definitions(None) {
+            println!("{}\t{}", def.name, def.description);
+        }
+        return;
+    }
+
+    let db = match SessionDb::open(cli.db.as_deref()) {
+        Ok(db) => Arc::new(db),
+        Err(err) => {
+            eprintln!("failed to open state db: {err}");
+            std::process::exit(1);
+        }
+    };
+
+    match cli.command {
+        Commands::Tools => unreachable!(),
+        Commands::Status => {
+            let sessions = db
+                .list_sessions(&ListSessionsQuery {
+                    limit: 1000,
+                    include_archived: true,
+                    ..Default::default()
+                })
+                .unwrap_or_default();
+            let tools = ToolRegistry::with_builtins();
+            let providers = load_providers();
+            println!("Plobi Rust Engine v{}", env!("CARGO_PKG_VERSION"));
+            println!(
+                "State DB:  {} (schema v{}, fts={})",
+                db.db_path()
+                    .map(|p| p.display().to_string())
+                    .unwrap_or_else(|| ":memory:".into()),
+                db.schema_version(),
+                db.fts_enabled()
+            );
+            println!("Config:    {}", plobi_core::get_config_path().display());
+            println!("Threads:   {}", sessions.len());
+            println!("Tools:     {}", tools.len());
+            println!(
+                "Providers: {} (default={})",
+                if providers.list_ids().is_empty() {
+                    "none".to_string()
+                } else {
+                    providers.list_ids().join(", ")
+                },
+                providers.default_id().unwrap_or("none")
+            );
+        }
+        Commands::Sessions { action } => match action {
+            SessionAction::List { limit } => {
+                let rows = db
+                    .list_sessions(&ListSessionsQuery {
+                        limit,
+                        ..Default::default()
+                    })
+                    .unwrap_or_default();
+                for s in rows {
+                    println!(
+                        "{}\t[{}]\t{} msgs\t{}",
+                        s.id,
+                        s.source,
+                        s.message_count,
+                        s.title.as_deref().unwrap_or("(untitled)")
+                    );
+                }
+            }
+            SessionAction::Search { query, limit } => {
+                let hits = db
+                    .search_messages(&query, None, None, limit)
+                    .unwrap_or_default();
+                for h in hits {
+                    println!("{} ({}) [{}]: {}", h.session_id, h.role, h.source, h.snippet);
+                }
+            }
+        },
+        Commands::Gateway { addr } => {
+            let tools = Arc::new(ToolRegistry::with_builtins());
+            let plobi_home = plobi_core::get_plobi_home();
+            let cron_path = plobi_home.join("cron").join("jobs.json");
+            let cron_store = CronScheduler::load(&cron_path).unwrap_or_default();
+            let cron = Arc::new(Mutex::new(cron_store));
+            let mcp_path = plobi_home.join("mcp").join("servers.json");
+            let mcp = Arc::new(plobi_mcp::McpManager::load_from(&mcp_path).unwrap_or_default());
+            let acp_path = plobi_home.join("acp").join("agents.json");
+            let acp_store = plobi_acp::AcpRegistry::load(&acp_path).unwrap_or_default();
+            let acp = Arc::new(Mutex::new(acp_store));
+            let providers = load_providers();
+            let has_providers = !providers.list_ids().is_empty();
+            let mut state = GatewayState::new(db.clone(), tools.clone(), cron)
+                .with_cron_path(cron_path)
+                .with_mcp(mcp.clone())
+                .with_mcp_path(mcp_path)
+                .with_acp(acp)
+                .with_acp_path(acp_path)
+                .with_plobi_home(plobi_home)
+                .with_providers(providers.clone());
+            if has_providers {
+                let runtime =
+                    Arc::new(AgentRuntime::new(db, providers, tools).with_mcp(mcp));
+                state = state.with_runtime(runtime);
+            }
+            let shared_state = Arc::new(state);
+            let cron_handle = spawn_cron_runner(shared_state.clone(), Duration::from_secs(15));
+            match spawn_gateway(addr, shared_state).await {
+                Ok((bound, handle)) => {
+                    println!("PLOBI_BACKEND_READY port={}", bound.port());
+                    println!(
+                        "Plobi Rust gateway listening on http://{bound} (runtime={})",
+                        if has_providers { "enabled" } else { "no-providers" }
+                    );
+                    let _ = std::io::stdout().flush();
+                    let _ = tokio::signal::ctrl_c().await;
+                    cron_handle.abort();
+                    handle.abort();
+                }
+                Err(err) => {
+                    cron_handle.abort();
+                    eprintln!("failed to start gateway: {err}");
+                    std::process::exit(1);
+                }
+            }
+        }
+    }
+}
