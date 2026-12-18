@@ -1065,7 +1065,7 @@ export function DesktopController() {
 
   // ⌘/Ctrl+W 在「有文件页签开着」时关页签，否则交给主进程关整窗。
   // 预览轨删掉之后这个开关的语义跟着换了：判据从「预览轨在不在」变成「工作区卡里有没有
-  // 文件页签」，主进程那边（`electron/main.ts` 的 `previewShortcutActive`）一个字没改。
+  // 文件页签」，壳层那边（`window_cmds` 的 `setPreviewShortcutActive`）一个字没改。
   useEffect(() => {
     window.plobiDesktop?.setPreviewShortcutActive?.(
       Boolean(secretaryShellOpen && workbenchFileTabOpen)

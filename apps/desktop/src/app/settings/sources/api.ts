@@ -146,8 +146,8 @@ export interface TryResult {
 /**
  * 拆信封。**这一层是整个模块最容易搞错的地方，所以单独一个函数并配一条用例。**
  *
- * 后端这几条路由回的是 `{ ok: true, data: … }`，而 `fetchJson`（electron/main.ts）
- * **只 JSON.parse、不解包**——所以 `window.plobiDesktop.api()` 拿到的是**整个信封**。
+ * 后端这几条路由回的是 `{ ok: true, data: … }`，而桥接层 `api()`（Rust 壳层 plobi_api 代理）
+ * **只透传、不解包**——所以 `window.plobiDesktop.api()` 拿到的是**整个信封**。
  * （`/api/collect/*` 别处回的是裸对象，那几条才是这一族里的异类；改它们是破坏性的，
  * 所以这里适配，不动它们。）
  *

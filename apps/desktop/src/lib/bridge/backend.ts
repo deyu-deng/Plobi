@@ -12,6 +12,9 @@ interface RawConnectionInfo {
   token?: string | null
 }
 
+// 注意：isFullscreen / logs / nativeOverlayWidth / source / windowButtonPosition
+// 是壳层本地状态，Rust ConnectionInfo 不返回，这里只是满足 PlobiConnection 的类型下限，
+// 不代表后端真实值——需要真实数据时要另外从 shell 状态取，不要读这里的兜底。
 function toPlobiConnection(raw: RawConnectionInfo | null | undefined, wsUrl = ''): PlobiConnection {
   return {
     authMode: raw?.authMode ?? 'token',
@@ -36,14 +39,15 @@ export function createBackendBridge() {
       return toPlobiConnection(raw)
     },
     revalidateConnection: async () => {
-      await tauriInvoke<RawConnectionInfo>('plobi_connection_revalidate')
+      const raw = await tauriInvoke<RawConnectionInfo>('plobi_connection_revalidate')
 
-      return { ok: true, rebuilt: false }
+      // ok 必须反映后端 probe 的真实结果；rebuilt 暂无 Rust 侧数据源，壳层不臆造。
+      return { ok: raw?.ready === true, rebuilt: false }
     },
     touchBackend: async (profile?: null | string) => {
-      await tauriInvoke<RawConnectionInfo>('plobi_connection', { profile: profile ?? null })
+      const raw = await tauriInvoke<RawConnectionInfo>('plobi_connection', { profile: profile ?? null })
 
-      return { ok: true }
+      return { ok: raw?.ready === true }
     },
     getGatewayWsUrl: (profile?: null | string) =>
       tauriInvoke<string>('plobi_gateway_ws_url', { profile: profile ?? null }),

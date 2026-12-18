@@ -8,7 +8,7 @@ import { $awaitingResponse, $busy } from '@/store/session'
  * Controller for the pop-out pet overlay (main-renderer side).
  *
  * Shift-clicking the in-window pet "pops it out" into a transparent,
- * always-on-top OS window (created in electron/main.ts) that can leave the
+ * always-on-top OS window (created by the Rust shell) that can leave the
  * app's bounds and stays visible while Plobi is minimized. That window carries
  * NO gateway connection — this renderer remains the single source of truth and
  * pushes the live pet state to it over IPC. Control flows back (pop the pet back
