@@ -18,7 +18,7 @@
   "dependencies": {
     "@nanostores/react": "^2.0.1",
     "@plobi/ink": "file:./packages/plobi-ink",
-    "ink": "^6.8.0",
+    "ink": "^8.0.0",
     "ink-text-input": "^6.0.0",
     "nanostores": "^1.5.4",
     "react": "^19.3.0",
