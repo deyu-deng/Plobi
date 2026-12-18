@@ -1,0 +1,25 @@
+{
+  "name": "xai-provider",
+  "display_name": "pluginNames.model-providers-xai",
+  "kind": "model-provider",
+  "version": "1.0.0",
+  "developer": "Nous Research",
+  "description": "xAI Grok 系列模型接入。",
+  "collection": {
+    "id": "provider-api-keys",
+    "name": "pluginNames.collections.provider-api-keys",
+    "order": 20
+  },
+  "env_vars": [
+    {
+      "key": "XAI_API_KEY",
+      "provider": "xai",
+      "provider_label": "xAI",
+      "category": "provider",
+      "description": "xAI Grok 系列模型接入。",
+      "url": null,
+      "advanced": false,
+      "is_password": true
+    }
+  ]
+}

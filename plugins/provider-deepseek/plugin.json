@@ -1,0 +1,25 @@
+{
+  "name": "deepseek-provider",
+  "display_name": "pluginNames.model-providers-deepseek",
+  "kind": "model-provider",
+  "version": "1.0.0",
+  "developer": "Nous Research",
+  "description": "DeepSeek 系列模型接入。",
+  "collection": {
+    "id": "provider-api-keys",
+    "name": "pluginNames.collections.provider-api-keys",
+    "order": 20
+  },
+  "env_vars": [
+    {
+      "key": "DEEPSEEK_API_KEY",
+      "provider": "deepseek",
+      "provider_label": "DeepSeek",
+      "category": "provider",
+      "description": "DeepSeek 系列模型接入。",
+      "url": "https://platform.deepseek.com/",
+      "advanced": false,
+      "is_password": true
+    }
+  ]
+}

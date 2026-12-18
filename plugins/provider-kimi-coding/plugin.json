@@ -1,0 +1,35 @@
+{
+  "name": "kimi-coding-provider",
+  "display_name": "pluginNames.model-providers-kimi-coding",
+  "kind": "model-provider",
+  "version": "1.0.0",
+  "developer": "Nous Research",
+  "description": "Moonshot Kimi 编码套餐模型，国内国际均可。",
+  "collection": {
+    "id": "provider-subscriptions",
+    "name": "pluginNames.collections.provider-subscriptions",
+    "order": 30
+  },
+  "env_vars": [
+    {
+      "key": "KIMI_API_KEY",
+      "provider": "kimi-coding",
+      "provider_label": "Moonshot (Kimi)",
+      "category": "provider",
+      "description": "Moonshot Kimi 编码套餐模型，国内国际均可。",
+      "url": null,
+      "advanced": false,
+      "is_password": true
+    },
+    {
+      "key": "KIMI_CODING_API_KEY",
+      "provider": "kimi-coding",
+      "provider_label": "Moonshot (Kimi)",
+      "category": "provider",
+      "description": "Moonshot Kimi 编码套餐模型，国内国际均可。",
+      "url": null,
+      "advanced": true,
+      "is_password": true
+    }
+  ]
+}

@@ -1,0 +1,35 @@
+{
+  "name": "commandcode-provider",
+  "display_name": "pluginNames.model-providers-commandcode",
+  "kind": "model-provider",
+  "version": "1.0.0",
+  "developer": "Nous Research",
+  "description": "CommandCode 模型接入。",
+  "collection": {
+    "id": "provider-api-keys",
+    "name": "pluginNames.collections.provider-api-keys",
+    "order": 20
+  },
+  "env_vars": [
+    {
+      "key": "COMMANDCODE_API_KEY",
+      "provider": "commandcode",
+      "provider_label": "CommandCode",
+      "category": "provider",
+      "description": "CommandCode 模型接入。",
+      "url": "https://commandcode.ai/",
+      "advanced": false,
+      "is_password": true
+    },
+    {
+      "key": "COMMANDCODE_BASE_URL",
+      "provider": "commandcode",
+      "provider_label": "CommandCode",
+      "category": "provider",
+      "description": "CommandCode 模型接入。",
+      "url": "https://commandcode.ai/",
+      "advanced": true,
+      "is_password": false
+    }
+  ]
+}

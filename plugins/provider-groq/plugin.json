@@ -1,0 +1,35 @@
+{
+  "name": "groq-provider",
+  "display_name": "pluginNames.model-providers-groq",
+  "kind": "model-provider",
+  "collection": {
+    "id": "provider-api-keys",
+    "name": "pluginNames.collections.provider-api-keys",
+    "order": 20
+  },
+  "version": "1.0.0",
+  "developer": "Plobi",
+  "description": "Groq fast inference provider plugin.",
+  "env_vars": [
+    {
+      "key": "GROQ_API_KEY",
+      "provider": "groq",
+      "provider_label": "Groq",
+      "category": "provider",
+      "description": "API key for Groq",
+      "url": "https://console.groq.com/keys",
+      "advanced": false,
+      "is_password": true
+    },
+    {
+      "key": "GROQ_BASE_URL",
+      "provider": "groq",
+      "provider_label": "Groq",
+      "category": "provider",
+      "description": "Optional Groq API base URL override",
+      "url": "https://console.groq.com/keys",
+      "advanced": true,
+      "is_password": false
+    }
+  ]
+}

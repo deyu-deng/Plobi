@@ -1,0 +1,13 @@
+{
+  "name": "openai-codex-provider",
+  "display_name": "pluginNames.model-providers-openai-codex",
+  "kind": "model-provider",
+  "version": "1.0.0",
+  "developer": "Nous Research",
+  "description": "用 ChatGPT 账号登录后调用 OpenAI Codex 模型。",
+  "collection": {
+    "id": "provider-accounts",
+    "name": "pluginNames.collections.provider-accounts",
+    "order": 10
+  }
+}

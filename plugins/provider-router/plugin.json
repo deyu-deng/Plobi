@@ -1,0 +1,45 @@
+{
+  "name": "router-provider",
+  "display_name": "pluginNames.model-providers-router",
+  "kind": "model-provider",
+  "version": "1.0.0",
+  "developer": "Nous Research",
+  "description": "Ramp Router 模型路由接入。",
+  "collection": {
+    "id": "provider-api-keys",
+    "name": "pluginNames.collections.provider-api-keys",
+    "order": 20
+  },
+  "env_vars": [
+    {
+      "key": "RAMP_ROUTER_API_KEY",
+      "provider": "router",
+      "provider_label": "Ramp Router",
+      "category": "provider",
+      "description": "Ramp Router 模型路由接入。",
+      "url": "https://app.router.com/keys",
+      "advanced": false,
+      "is_password": true
+    },
+    {
+      "key": "ROUTER_API_KEY",
+      "provider": "router",
+      "provider_label": "Ramp Router",
+      "category": "provider",
+      "description": "Ramp Router 模型路由接入。",
+      "url": "https://app.router.com/keys",
+      "advanced": true,
+      "is_password": true
+    },
+    {
+      "key": "RAMP_ROUTER_BASE_URL",
+      "provider": "router",
+      "provider_label": "Ramp Router",
+      "category": "provider",
+      "description": "Ramp Router 模型路由接入。",
+      "url": "https://app.router.com/keys",
+      "advanced": true,
+      "is_password": false
+    }
+  ]
+}

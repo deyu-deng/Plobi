@@ -1,0 +1,35 @@
+{
+  "name": "upstage-provider",
+  "display_name": "pluginNames.model-providers-upstage",
+  "kind": "model-provider",
+  "version": "1.0.0",
+  "developer": "Nous Research",
+  "description": "Upstage Solar 模型接入。",
+  "collection": {
+    "id": "provider-api-keys",
+    "name": "pluginNames.collections.provider-api-keys",
+    "order": 20
+  },
+  "env_vars": [
+    {
+      "key": "UPSTAGE_API_KEY",
+      "provider": "upstage",
+      "provider_label": "Upstage Solar",
+      "category": "provider",
+      "description": "Upstage Solar 模型接入。",
+      "url": "https://console.upstage.ai/api-keys",
+      "advanced": false,
+      "is_password": true
+    },
+    {
+      "key": "UPSTAGE_BASE_URL",
+      "provider": "upstage",
+      "provider_label": "Upstage Solar",
+      "category": "provider",
+      "description": "Upstage Solar 模型接入。",
+      "url": "https://console.upstage.ai/api-keys",
+      "advanced": true,
+      "is_password": false
+    }
+  ]
+}

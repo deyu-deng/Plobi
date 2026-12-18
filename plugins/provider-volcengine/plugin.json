@@ -1,0 +1,35 @@
+{
+  "name": "volcengine-provider",
+  "display_name": "pluginNames.model-providers-volcengine",
+  "kind": "model-provider",
+  "collection": {
+    "id": "provider-api-keys",
+    "name": "pluginNames.collections.provider-api-keys",
+    "order": 20
+  },
+  "version": "1.0.0",
+  "developer": "Plobi",
+  "description": "Volcano Engine Ark provider plugin.",
+  "env_vars": [
+    {
+      "key": "ARK_API_KEY",
+      "provider": "volcengine",
+      "provider_label": "Volcano Ark",
+      "category": "provider",
+      "description": "API key for Volcano Ark",
+      "url": "https://console.volcengine.com/ark",
+      "advanced": false,
+      "is_password": true
+    },
+    {
+      "key": "ARK_BASE_URL",
+      "provider": "volcengine",
+      "provider_label": "Volcano Ark",
+      "category": "provider",
+      "description": "Optional Volcano Ark API base URL override",
+      "url": "https://console.volcengine.com/ark",
+      "advanced": true,
+      "is_password": false
+    }
+  ]
+}

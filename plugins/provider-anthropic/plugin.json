@@ -1,0 +1,45 @@
+{
+  "name": "anthropic-provider",
+  "display_name": "pluginNames.model-providers-anthropic",
+  "kind": "model-provider",
+  "version": "1.0.0",
+  "developer": "Nous Research",
+  "description": "Anthropic Claude 系列模型，含最新 Claude 家族。",
+  "collection": {
+    "id": "provider-api-keys",
+    "name": "pluginNames.collections.provider-api-keys",
+    "order": 20
+  },
+  "env_vars": [
+    {
+      "key": "ANTHROPIC_API_KEY",
+      "provider": "anthropic",
+      "provider_label": "Anthropic",
+      "category": "provider",
+      "description": "Anthropic Claude 系列模型，含最新 Claude 家族。",
+      "url": null,
+      "advanced": false,
+      "is_password": true
+    },
+    {
+      "key": "ANTHROPIC_TOKEN",
+      "provider": "anthropic",
+      "provider_label": "Anthropic",
+      "category": "provider",
+      "description": "Anthropic Claude 系列模型，含最新 Claude 家族。",
+      "url": null,
+      "advanced": true,
+      "is_password": true
+    },
+    {
+      "key": "CLAUDE_CODE_OAUTH_TOKEN",
+      "provider": "anthropic",
+      "provider_label": "Anthropic",
+      "category": "provider",
+      "description": "Anthropic Claude 系列模型，含最新 Claude 家族。",
+      "url": null,
+      "advanced": true,
+      "is_password": true
+    }
+  ]
+}

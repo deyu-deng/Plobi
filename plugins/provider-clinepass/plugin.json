@@ -1,0 +1,35 @@
+{
+  "name": "clinepass-provider",
+  "display_name": "pluginNames.model-providers-clinepass",
+  "kind": "model-provider",
+  "version": "1.0.0",
+  "developer": "Plobi",
+  "description": "ClinePass 订阅套餐的模型接入。",
+  "collection": {
+    "id": "provider-subscriptions",
+    "name": "pluginNames.collections.provider-subscriptions",
+    "order": 30
+  },
+  "env_vars": [
+    {
+      "key": "CLINE_API_KEY",
+      "provider": "clinepass",
+      "provider_label": "ClinePass",
+      "category": "provider",
+      "description": "ClinePass 订阅套餐的模型接入。",
+      "url": "https://cline.bot/",
+      "advanced": false,
+      "is_password": true
+    },
+    {
+      "key": "CLINEPASS_API_KEY",
+      "provider": "clinepass",
+      "provider_label": "ClinePass",
+      "category": "provider",
+      "description": "ClinePass 订阅套餐的模型接入。",
+      "url": "https://cline.bot/",
+      "advanced": true,
+      "is_password": true
+    }
+  ]
+}

@@ -1,0 +1,45 @@
+{
+  "name": "copilot-provider",
+  "display_name": "pluginNames.model-providers-copilot",
+  "kind": "model-provider",
+  "version": "1.0.0",
+  "developer": "Nous Research",
+  "description": "GitHub Copilot 账号的模型接入。",
+  "collection": {
+    "id": "provider-accounts",
+    "name": "pluginNames.collections.provider-accounts",
+    "order": 10
+  },
+  "env_vars": [
+    {
+      "key": "COPILOT_GITHUB_TOKEN",
+      "provider": "copilot",
+      "provider_label": "GitHub Copilot",
+      "category": "provider",
+      "description": "GitHub Copilot 账号的模型接入。",
+      "url": null,
+      "advanced": false,
+      "is_password": true
+    },
+    {
+      "key": "GH_TOKEN",
+      "provider": "copilot",
+      "provider_label": "GitHub Copilot",
+      "category": "provider",
+      "description": "GitHub Copilot 账号的模型接入。",
+      "url": null,
+      "advanced": true,
+      "is_password": true
+    },
+    {
+      "key": "GITHUB_TOKEN",
+      "provider": "copilot",
+      "provider_label": "GitHub Copilot",
+      "category": "provider",
+      "description": "GitHub Copilot 账号的模型接入。",
+      "url": null,
+      "advanced": true,
+      "is_password": true
+    }
+  ]
+}

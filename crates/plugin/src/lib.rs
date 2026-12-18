@@ -430,7 +430,15 @@ mod tests {
         assert!(names.contains("file-handler-model-3d"));
         assert!(names.contains("file-handler-cad"));
         assert!(names.contains("file-handler-notebook-archive"));
+        assert!(names.contains("openai-provider"));
+        assert!(names.contains("anthropic-provider"));
+        assert!(names.contains("deepseek-provider"));
+        assert!(names.contains("mistral-provider"));
+        assert!(names.contains("groq-provider"));
+        assert!(names.contains("siliconflow-provider"));
+        assert!(names.contains("volcengine-provider"));
         assert!(!names.contains("__pycache__"));
         assert!(!names.contains("file-handlers"));
+        assert!(!names.contains("model-providers"));
     }
 }

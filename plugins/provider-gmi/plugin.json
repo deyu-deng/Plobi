@@ -1,0 +1,35 @@
+{
+  "name": "gmi-provider",
+  "display_name": "pluginNames.model-providers-gmi",
+  "kind": "model-provider",
+  "version": "1.0.0",
+  "developer": "Nous Research",
+  "description": "GMI Cloud 托管模型的接入。",
+  "collection": {
+    "id": "provider-api-keys",
+    "name": "pluginNames.collections.provider-api-keys",
+    "order": 20
+  },
+  "env_vars": [
+    {
+      "key": "GMI_API_KEY",
+      "provider": "gmi",
+      "provider_label": "GMI Cloud",
+      "category": "provider",
+      "description": "GMI Cloud 托管模型的接入。",
+      "url": "https://www.gmicloud.ai/",
+      "advanced": false,
+      "is_password": true
+    },
+    {
+      "key": "GMI_BASE_URL",
+      "provider": "gmi",
+      "provider_label": "GMI Cloud",
+      "category": "provider",
+      "description": "GMI Cloud 托管模型的接入。",
+      "url": "https://www.gmicloud.ai/",
+      "advanced": true,
+      "is_password": false
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "name": "vertex-provider",
+  "display_name": "pluginNames.model-providers-vertex",
+  "kind": "model-provider",
+  "version": "1.0.0",
+  "developer": "Steve Lawton (@slawt), Plobi Agent",
+  "description": "Google Vertex AI 上的 Gemini 模型接入。",
+  "collection": {
+    "id": "provider-accounts",
+    "name": "pluginNames.collections.provider-accounts",
+    "order": 10
+  }
+}

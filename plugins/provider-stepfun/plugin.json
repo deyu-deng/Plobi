@@ -1,0 +1,25 @@
+{
+  "name": "stepfun-provider",
+  "display_name": "pluginNames.model-providers-stepfun",
+  "kind": "model-provider",
+  "version": "1.0.0",
+  "developer": "Nous Research",
+  "description": "阶跃星辰 Step 系列模型接入。",
+  "collection": {
+    "id": "provider-api-keys",
+    "name": "pluginNames.collections.provider-api-keys",
+    "order": 20
+  },
+  "env_vars": [
+    {
+      "key": "STEPFUN_API_KEY",
+      "provider": "stepfun",
+      "provider_label": "StepFun",
+      "category": "provider",
+      "description": "阶跃星辰 Step 系列模型接入。",
+      "url": null,
+      "advanced": false,
+      "is_password": true
+    }
+  ]
+}

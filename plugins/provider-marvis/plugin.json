@@ -1,0 +1,35 @@
+{
+  "name": "marvis-provider",
+  "display_name": "pluginNames.model-providers-marvis",
+  "kind": "model-provider",
+  "version": "1.0.0",
+  "developer": "Plobi",
+  "description": "通过社区 Magpie 桥接（MYCF711/magpie-marvis）复用本机 Marvis 额度作为模型来源。注意：该桥接属社区逆向协议，可能触发上游 403 或风控限制，相关风险由用户自行承担。",
+  "collection": {
+    "id": "provider-subscriptions",
+    "name": "pluginNames.collections.provider-subscriptions",
+    "order": 95
+  },
+  "env_vars": [
+    {
+      "key": "MARVIS_BASE_URL",
+      "provider": "marvis",
+      "provider_label": "Marvis（Magpie 桥接）",
+      "category": "provider",
+      "description": "通过社区 Magpie 桥接（MYCF711/magpie-marvis）复用本机 Marvis 额度作为模型来源。注意：该桥接属社区逆向协议，可能触发上游 403 或风控限制，相关风险由用户自行承担。",
+      "url": null,
+      "advanced": true,
+      "is_password": false
+    },
+    {
+      "key": "MARVIS_API_KEY",
+      "provider": "marvis",
+      "provider_label": "Marvis（Magpie 桥接）",
+      "category": "provider",
+      "description": "通过社区 Magpie 桥接（MYCF711/magpie-marvis）复用本机 Marvis 额度作为模型来源。注意：该桥接属社区逆向协议，可能触发上游 403 或风控限制，相关风险由用户自行承担。",
+      "url": null,
+      "advanced": true,
+      "is_password": true
+    }
+  ]
+}

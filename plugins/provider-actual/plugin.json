@@ -1,0 +1,25 @@
+{
+  "name": "actual-provider",
+  "display_name": "pluginNames.model-providers-actual",
+  "kind": "model-provider",
+  "version": "1.0.0",
+  "developer": "Nous Research",
+  "description": "Actual Computer 模型接入。",
+  "collection": {
+    "id": "provider-api-keys",
+    "name": "pluginNames.collections.provider-api-keys",
+    "order": 20
+  },
+  "env_vars": [
+    {
+      "key": "ACTUAL_API_KEY",
+      "provider": "actual",
+      "provider_label": "Actual Computer",
+      "category": "provider",
+      "description": "Actual Computer 模型接入。",
+      "url": "https://actual.inc",
+      "advanced": false,
+      "is_password": true
+    }
+  ]
+}

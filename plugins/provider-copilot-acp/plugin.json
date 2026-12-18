@@ -1,0 +1,13 @@
+{
+  "name": "copilot-acp-provider",
+  "display_name": "pluginNames.model-providers-copilot-acp",
+  "kind": "model-provider",
+  "version": "1.0.0",
+  "developer": "Nous Research",
+  "description": "借本机 GitHub Copilot 进程用它的模型。",
+  "collection": {
+    "id": "provider-subscriptions",
+    "name": "pluginNames.collections.provider-subscriptions",
+    "order": 30
+  }
+}

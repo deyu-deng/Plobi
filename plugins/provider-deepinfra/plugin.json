@@ -1,0 +1,35 @@
+{
+  "name": "deepinfra-provider",
+  "display_name": "pluginNames.model-providers-deepinfra",
+  "kind": "model-provider",
+  "version": "1.0.0",
+  "developer": "Nous Research",
+  "description": "DeepInfra 开源模型接入。",
+  "collection": {
+    "id": "provider-api-keys",
+    "name": "pluginNames.collections.provider-api-keys",
+    "order": 20
+  },
+  "env_vars": [
+    {
+      "key": "DEEPINFRA_API_KEY",
+      "provider": "deepinfra",
+      "provider_label": "DeepInfra",
+      "category": "provider",
+      "description": "DeepInfra 开源模型接入。",
+      "url": "https://deepinfra.com/dash/api_keys",
+      "advanced": false,
+      "is_password": true
+    },
+    {
+      "key": "DEEPINFRA_BASE_URL",
+      "provider": "deepinfra",
+      "provider_label": "DeepInfra",
+      "category": "provider",
+      "description": "DeepInfra 开源模型接入。",
+      "url": "https://deepinfra.com/dash/api_keys",
+      "advanced": true,
+      "is_password": false
+    }
+  ]
+}

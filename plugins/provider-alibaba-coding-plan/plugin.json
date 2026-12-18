@@ -1,0 +1,45 @@
+{
+  "name": "alibaba-coding-plan-provider",
+  "display_name": "pluginNames.model-providers-alibaba-coding-plan",
+  "kind": "model-provider",
+  "version": "1.0.0",
+  "developer": "Nous Research",
+  "description": "阿里云 Coding Plan 套餐的模型接入。",
+  "collection": {
+    "id": "provider-subscriptions",
+    "name": "pluginNames.collections.provider-subscriptions",
+    "order": 30
+  },
+  "env_vars": [
+    {
+      "key": "ALIBABA_CODING_PLAN_API_KEY",
+      "provider": "alibaba-coding-plan",
+      "provider_label": "Alibaba Cloud (Coding Plan)",
+      "category": "provider",
+      "description": "阿里云 Coding Plan 套餐的模型接入。",
+      "url": "https://help.aliyun.com/zh/model-studio/",
+      "advanced": false,
+      "is_password": true
+    },
+    {
+      "key": "DASHSCOPE_API_KEY",
+      "provider": "alibaba-coding-plan",
+      "provider_label": "Alibaba Cloud (Coding Plan)",
+      "category": "provider",
+      "description": "阿里云 Coding Plan 套餐的模型接入。",
+      "url": "https://help.aliyun.com/zh/model-studio/",
+      "advanced": true,
+      "is_password": true
+    },
+    {
+      "key": "ALIBABA_CODING_PLAN_BASE_URL",
+      "provider": "alibaba-coding-plan",
+      "provider_label": "Alibaba Cloud (Coding Plan)",
+      "category": "provider",
+      "description": "阿里云 Coding Plan 套餐的模型接入。",
+      "url": "https://help.aliyun.com/zh/model-studio/",
+      "advanced": true,
+      "is_password": false
+    }
+  ]
+}

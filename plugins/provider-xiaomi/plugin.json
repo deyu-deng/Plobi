@@ -1,0 +1,25 @@
+{
+  "name": "xiaomi-provider",
+  "display_name": "pluginNames.model-providers-xiaomi",
+  "kind": "model-provider",
+  "version": "1.0.0",
+  "developer": "Nous Research",
+  "description": "小米 MiMo 系列模型接入。",
+  "collection": {
+    "id": "provider-api-keys",
+    "name": "pluginNames.collections.provider-api-keys",
+    "order": 20
+  },
+  "env_vars": [
+    {
+      "key": "XIAOMI_API_KEY",
+      "provider": "xiaomi",
+      "provider_label": "Xiaomi MiMo",
+      "category": "provider",
+      "description": "小米 MiMo 系列模型接入。",
+      "url": null,
+      "advanced": false,
+      "is_password": true
+    }
+  ]
+}

@@ -145,9 +145,8 @@ fn env_var_info_json(
     })
 }
 
-/// Discovers `env_vars` declared by enabled plugins (both flat `plugins/<name>/`
-/// and nested `plugins/model-providers/<name>/`), with user `$PLOBI_HOME/plugins`
-/// shadowing bundled repository plugins.
+/// Discovers `env_vars` declared by enabled flat plugins in `plugin_roots`
+/// (`$PLOBI_HOME/plugins` shadows bundled repository `plugins/`).
 fn collect_plugin_env_vars(state: &GatewayState) -> Vec<plobi_plugin::ProviderEnvVarManifest> {
     let cfg = crate::settings_routes::load_structured_config(state);
     let disabled = crate::plugin_routes::disabled_plugins_from_config(&cfg);
@@ -159,18 +158,9 @@ fn collect_plugin_env_vars(state: &GatewayState) -> Vec<plobi_plugin::ProviderEn
         state.repo_plugins_dir.as_deref(),
     );
 
-    let mut search_roots = Vec::new();
-    for root in &roots {
-        search_roots.push(root.clone());
-        let nested = root.join("model-providers");
-        if nested.is_dir() {
-            search_roots.push(nested);
-        }
-    }
-
     let mut declared = Vec::new();
     let mut seen_keys = std::collections::BTreeSet::new();
-    for plugin in plobi_plugin::discover_plugins(&search_roots) {
+    for plugin in plobi_plugin::discover_plugins(&roots) {
         if disabled.contains(&plugin.manifest.name) || disabled.contains(&plugin.dir_name) {
             continue;
         }
@@ -348,7 +338,7 @@ mod tests {
         std::fs::create_dir_all(tmp.join("logs")).unwrap();
         std::fs::write(tmp.join("logs").join("plobi.log"), "l1\nl2\nl3\nl4\n").unwrap();
 
-        let plugin_dir = tmp.join("plugins").join("model-providers").join("openai");
+        let plugin_dir = tmp.join("plugins").join("provider-openai");
         std::fs::create_dir_all(&plugin_dir).unwrap();
         std::fs::write(
             plugin_dir.join("plugin.json"),

@@ -1,0 +1,35 @@
+{
+  "name": "mistral-provider",
+  "display_name": "pluginNames.model-providers-mistral",
+  "kind": "model-provider",
+  "collection": {
+    "id": "provider-api-keys",
+    "name": "pluginNames.collections.provider-api-keys",
+    "order": 20
+  },
+  "version": "1.0.0",
+  "developer": "Plobi",
+  "description": "Mistral API provider plugin.",
+  "env_vars": [
+    {
+      "key": "MISTRAL_API_KEY",
+      "provider": "mistral",
+      "provider_label": "Mistral",
+      "category": "provider",
+      "description": "API key for Mistral",
+      "url": "https://console.mistral.ai/api-keys/",
+      "advanced": false,
+      "is_password": true
+    },
+    {
+      "key": "MISTRAL_BASE_URL",
+      "provider": "mistral",
+      "provider_label": "Mistral",
+      "category": "provider",
+      "description": "Optional Mistral API base URL override",
+      "url": "https://console.mistral.ai/api-keys/",
+      "advanced": true,
+      "is_password": false
+    }
+  ]
+}

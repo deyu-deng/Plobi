@@ -1,0 +1,25 @@
+{
+  "name": "openrouter-provider",
+  "display_name": "pluginNames.model-providers-openrouter",
+  "kind": "model-provider",
+  "version": "1.0.0",
+  "developer": "Nous Research",
+  "description": "OpenRouter 聚合的数百个模型，一把密钥全用。",
+  "collection": {
+    "id": "provider-api-keys",
+    "name": "pluginNames.collections.provider-api-keys",
+    "order": 20
+  },
+  "env_vars": [
+    {
+      "key": "OPENROUTER_API_KEY",
+      "provider": "openrouter",
+      "provider_label": "OpenRouter",
+      "category": "provider",
+      "description": "OpenRouter 聚合的数百个模型，一把密钥全用。",
+      "url": "https://openrouter.ai/keys",
+      "advanced": false,
+      "is_password": true
+    }
+  ]
+}

@@ -1,0 +1,35 @@
+{
+  "name": "azure-foundry-provider",
+  "display_name": "pluginNames.model-providers-azure-foundry",
+  "kind": "model-provider",
+  "version": "1.0.0",
+  "developer": "Nous Research",
+  "description": "微软 Foundry 上的模型接入。",
+  "collection": {
+    "id": "provider-api-keys",
+    "name": "pluginNames.collections.provider-api-keys",
+    "order": 20
+  },
+  "env_vars": [
+    {
+      "key": "AZURE_FOUNDRY_API_KEY",
+      "provider": "azure-foundry",
+      "provider_label": "Azure Foundry",
+      "category": "provider",
+      "description": "微软 Foundry 上的模型接入。",
+      "url": "https://ai.azure.com/",
+      "advanced": false,
+      "is_password": true
+    },
+    {
+      "key": "AZURE_FOUNDRY_BASE_URL",
+      "provider": "azure-foundry",
+      "provider_label": "Azure Foundry",
+      "category": "provider",
+      "description": "微软 Foundry 上的模型接入。",
+      "url": "https://ai.azure.com/",
+      "advanced": true,
+      "is_password": false
+    }
+  ]
+}

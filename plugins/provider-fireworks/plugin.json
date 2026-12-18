@@ -1,0 +1,25 @@
+{
+  "name": "fireworks-provider",
+  "display_name": "pluginNames.model-providers-fireworks",
+  "kind": "model-provider",
+  "version": "1.0.0",
+  "developer": "Alex Jestin Taylor (@alex-fireworks) + Plobi Agent",
+  "description": "Fireworks AI 上的开源与商用模型接入。",
+  "collection": {
+    "id": "provider-api-keys",
+    "name": "pluginNames.collections.provider-api-keys",
+    "order": 20
+  },
+  "env_vars": [
+    {
+      "key": "FIREWORKS_API_KEY",
+      "provider": "fireworks",
+      "provider_label": "Fireworks AI",
+      "category": "provider",
+      "description": "Fireworks AI 上的开源与商用模型接入。",
+      "url": "https://app.fireworks.ai/settings/users/api-keys",
+      "advanced": false,
+      "is_password": true
+    }
+  ]
+}

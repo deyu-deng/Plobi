@@ -1,0 +1,25 @@
+{
+  "name": "nvidia-provider",
+  "display_name": "pluginNames.model-providers-nvidia",
+  "kind": "model-provider",
+  "version": "1.0.0",
+  "developer": "Nous Research",
+  "description": "NVIDIA NIM 上的模型接入。",
+  "collection": {
+    "id": "provider-api-keys",
+    "name": "pluginNames.collections.provider-api-keys",
+    "order": 20
+  },
+  "env_vars": [
+    {
+      "key": "NVIDIA_API_KEY",
+      "provider": "nvidia",
+      "provider_label": "NVIDIA NIM",
+      "category": "provider",
+      "description": "NVIDIA NIM 上的模型接入。",
+      "url": "https://build.nvidia.com/",
+      "advanced": false,
+      "is_password": true
+    }
+  ]
+}

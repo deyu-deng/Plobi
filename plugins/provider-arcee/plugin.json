@@ -1,0 +1,25 @@
+{
+  "name": "arcee-provider",
+  "display_name": "pluginNames.model-providers-arcee",
+  "kind": "model-provider",
+  "version": "1.0.0",
+  "developer": "Nous Research",
+  "description": "Arcee AI 托管模型的接入入口。",
+  "collection": {
+    "id": "provider-api-keys",
+    "name": "pluginNames.collections.provider-api-keys",
+    "order": 20
+  },
+  "env_vars": [
+    {
+      "key": "ARCEEAI_API_KEY",
+      "provider": "arcee",
+      "provider_label": "Arcee",
+      "category": "provider",
+      "description": "Arcee AI 托管模型的接入入口。",
+      "url": null,
+      "advanced": false,
+      "is_password": true
+    }
+  ]
+}

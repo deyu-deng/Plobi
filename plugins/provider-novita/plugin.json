@@ -1,0 +1,35 @@
+{
+  "name": "novita-provider",
+  "display_name": "pluginNames.model-providers-novita",
+  "kind": "model-provider",
+  "version": "1.0.0",
+  "developer": "Nous Research",
+  "description": "Novita AI 云上的模型接入。",
+  "collection": {
+    "id": "provider-api-keys",
+    "name": "pluginNames.collections.provider-api-keys",
+    "order": 20
+  },
+  "env_vars": [
+    {
+      "key": "NOVITA_API_KEY",
+      "provider": "novita",
+      "provider_label": "NovitaAI",
+      "category": "provider",
+      "description": "Novita AI 云上的模型接入。",
+      "url": "https://novita.ai/settings/key-management",
+      "advanced": false,
+      "is_password": true
+    },
+    {
+      "key": "NOVITA_BASE_URL",
+      "provider": "novita",
+      "provider_label": "NovitaAI",
+      "category": "provider",
+      "description": "Novita AI 云上的模型接入。",
+      "url": "https://novita.ai/settings/key-management",
+      "advanced": true,
+      "is_password": false
+    }
+  ]
+}

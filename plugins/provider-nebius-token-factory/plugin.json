@@ -1,0 +1,45 @@
+{
+  "name": "nebius-token-factory-provider",
+  "display_name": "pluginNames.model-providers-nebius-token-factory",
+  "kind": "model-provider",
+  "version": "1.0.0",
+  "developer": "Nous Research",
+  "description": "Nebius Token Factory 模型接入。",
+  "collection": {
+    "id": "provider-api-keys",
+    "name": "pluginNames.collections.provider-api-keys",
+    "order": 20
+  },
+  "env_vars": [
+    {
+      "key": "NEBIUS_API_KEY",
+      "provider": "nebius-token-factory",
+      "provider_label": "Nebius Token Factory",
+      "category": "provider",
+      "description": "Nebius Token Factory 模型接入。",
+      "url": "https://tokenfactory.nebius.com/",
+      "advanced": false,
+      "is_password": true
+    },
+    {
+      "key": "NEBIUS_TOKEN_FACTORY_API_KEY",
+      "provider": "nebius-token-factory",
+      "provider_label": "Nebius Token Factory",
+      "category": "provider",
+      "description": "Nebius Token Factory 模型接入。",
+      "url": "https://tokenfactory.nebius.com/",
+      "advanced": true,
+      "is_password": true
+    },
+    {
+      "key": "NEBIUS_BASE_URL",
+      "provider": "nebius-token-factory",
+      "provider_label": "Nebius Token Factory",
+      "category": "provider",
+      "description": "Nebius Token Factory 模型接入。",
+      "url": "https://tokenfactory.nebius.com/",
+      "advanced": true,
+      "is_password": false
+    }
+  ]
+}

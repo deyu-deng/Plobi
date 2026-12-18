@@ -1,0 +1,35 @@
+{
+  "name": "tencent-tokenplan-provider",
+  "display_name": "pluginNames.model-providers-tencent-tokenplan",
+  "kind": "model-provider",
+  "version": "1.0.0",
+  "developer": "Plobi",
+  "description": "腾讯 TokenPlan 订阅模型接入。",
+  "collection": {
+    "id": "provider-api-keys",
+    "name": "pluginNames.collections.provider-api-keys",
+    "order": 20
+  },
+  "env_vars": [
+    {
+      "key": "TOKENPLAN_API_KEY",
+      "provider": "tencent-tokenplan",
+      "provider_label": "Tencent TokenPlan",
+      "category": "provider",
+      "description": "腾讯 TokenPlan 订阅模型接入。",
+      "url": "https://cloud.tencent.com/",
+      "advanced": false,
+      "is_password": true
+    },
+    {
+      "key": "TOKENPLAN_BASE_URL",
+      "provider": "tencent-tokenplan",
+      "provider_label": "Tencent TokenPlan",
+      "category": "provider",
+      "description": "腾讯 TokenPlan 订阅模型接入。",
+      "url": "https://cloud.tencent.com/",
+      "advanced": true,
+      "is_password": false
+    }
+  ]
+}

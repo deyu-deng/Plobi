@@ -1,0 +1,25 @@
+{
+  "name": "minimax-provider",
+  "display_name": "pluginNames.model-providers-minimax",
+  "kind": "model-provider",
+  "version": "1.0.0",
+  "developer": "Nous Research",
+  "description": "MiniMax M 系列模型，支持账号登录。",
+  "collection": {
+    "id": "provider-api-keys",
+    "name": "pluginNames.collections.provider-api-keys",
+    "order": 20
+  },
+  "env_vars": [
+    {
+      "key": "MINIMAX_API_KEY",
+      "provider": "minimax",
+      "provider_label": "MiniMax (OAuth)",
+      "category": "provider",
+      "description": "MiniMax M 系列模型，支持账号登录。",
+      "url": "https://api.minimax.io/",
+      "advanced": false,
+      "is_password": true
+    }
+  ]
+}

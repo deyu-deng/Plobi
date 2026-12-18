@@ -1,0 +1,13 @@
+{
+  "name": "custom-provider",
+  "display_name": "pluginNames.model-providers-custom",
+  "kind": "model-provider",
+  "version": "1.0.0",
+  "developer": "Nous Research",
+  "description": "自建或本地兼容接口，填地址和密钥即可。",
+  "collection": {
+    "id": "provider-api-keys",
+    "name": "pluginNames.collections.provider-api-keys",
+    "order": 20
+  }
+}

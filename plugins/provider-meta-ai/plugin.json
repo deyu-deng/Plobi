@@ -1,0 +1,55 @@
+{
+  "name": "meta-ai-provider",
+  "display_name": "pluginNames.model-providers-meta-ai",
+  "kind": "model-provider",
+  "version": "1.0.0",
+  "developer": "Nous Research",
+  "description": "Meta Model API 模型接入。",
+  "collection": {
+    "id": "provider-api-keys",
+    "name": "pluginNames.collections.provider-api-keys",
+    "order": 20
+  },
+  "env_vars": [
+    {
+      "key": "MODEL_API_KEY",
+      "provider": "meta-ai",
+      "provider_label": "Meta Model API",
+      "category": "provider",
+      "description": "Meta Model API 模型接入。",
+      "url": "https://developer.meta.com/ai/",
+      "advanced": false,
+      "is_password": true
+    },
+    {
+      "key": "META_API_KEY",
+      "provider": "meta-ai",
+      "provider_label": "Meta Model API",
+      "category": "provider",
+      "description": "Meta Model API 模型接入。",
+      "url": "https://developer.meta.com/ai/",
+      "advanced": true,
+      "is_password": true
+    },
+    {
+      "key": "META_MODEL_API_KEY",
+      "provider": "meta-ai",
+      "provider_label": "Meta Model API",
+      "category": "provider",
+      "description": "Meta Model API 模型接入。",
+      "url": "https://developer.meta.com/ai/",
+      "advanced": true,
+      "is_password": true
+    },
+    {
+      "key": "META_BASE_URL",
+      "provider": "meta-ai",
+      "provider_label": "Meta Model API",
+      "category": "provider",
+      "description": "Meta Model API 模型接入。",
+      "url": "https://developer.meta.com/ai/",
+      "advanced": true,
+      "is_password": false
+    }
+  ]
+}

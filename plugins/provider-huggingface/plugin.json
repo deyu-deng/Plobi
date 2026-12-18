@@ -1,0 +1,25 @@
+{
+  "name": "huggingface-provider",
+  "display_name": "pluginNames.model-providers-huggingface",
+  "kind": "model-provider",
+  "version": "1.0.0",
+  "developer": "Nous Research",
+  "description": "Hugging Face 推理服务上的模型接入。",
+  "collection": {
+    "id": "provider-api-keys",
+    "name": "pluginNames.collections.provider-api-keys",
+    "order": 20
+  },
+  "env_vars": [
+    {
+      "key": "HF_TOKEN",
+      "provider": "huggingface",
+      "provider_label": "HuggingFace",
+      "category": "provider",
+      "description": "Hugging Face 推理服务上的模型接入。",
+      "url": "https://huggingface.co/settings/tokens",
+      "advanced": false,
+      "is_password": true
+    }
+  ]
+}

@@ -1,0 +1,35 @@
+{
+  "name": "gemini-provider",
+  "display_name": "pluginNames.model-providers-gemini",
+  "kind": "model-provider",
+  "version": "1.0.0",
+  "developer": "Nous Research",
+  "description": "Google Gemini 系列模型，密钥或谷歌账号均可。",
+  "collection": {
+    "id": "provider-api-keys",
+    "name": "pluginNames.collections.provider-api-keys",
+    "order": 20
+  },
+  "env_vars": [
+    {
+      "key": "GOOGLE_API_KEY",
+      "provider": "gemini",
+      "provider_label": "Google Gemini",
+      "category": "provider",
+      "description": "Google Gemini 系列模型，密钥或谷歌账号均可。",
+      "url": null,
+      "advanced": false,
+      "is_password": true
+    },
+    {
+      "key": "GEMINI_API_KEY",
+      "provider": "gemini",
+      "provider_label": "Google Gemini",
+      "category": "provider",
+      "description": "Google Gemini 系列模型，密钥或谷歌账号均可。",
+      "url": null,
+      "advanced": true,
+      "is_password": true
+    }
+  ]
+}

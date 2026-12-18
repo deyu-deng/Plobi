@@ -1,0 +1,25 @@
+{
+  "name": "ollama-cloud-provider",
+  "display_name": "pluginNames.model-providers-ollama-cloud",
+  "kind": "model-provider",
+  "version": "1.0.0",
+  "developer": "Nous Research",
+  "description": "Ollama 云端托管的模型接入。",
+  "collection": {
+    "id": "provider-api-keys",
+    "name": "pluginNames.collections.provider-api-keys",
+    "order": 20
+  },
+  "env_vars": [
+    {
+      "key": "OLLAMA_API_KEY",
+      "provider": "ollama-cloud",
+      "provider_label": "Ollama Cloud",
+      "category": "provider",
+      "description": "Ollama 云端托管的模型接入。",
+      "url": null,
+      "advanced": false,
+      "is_password": true
+    }
+  ]
+}

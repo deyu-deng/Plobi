@@ -1,0 +1,45 @@
+{
+  "name": "zai-provider",
+  "display_name": "pluginNames.model-providers-zai",
+  "kind": "model-provider",
+  "version": "1.0.0",
+  "developer": "Nous Research",
+  "description": "智谱 GLM 系列模型接入。",
+  "collection": {
+    "id": "provider-api-keys",
+    "name": "pluginNames.collections.provider-api-keys",
+    "order": 20
+  },
+  "env_vars": [
+    {
+      "key": "GLM_API_KEY",
+      "provider": "zai",
+      "provider_label": "Z.AI (GLM)",
+      "category": "provider",
+      "description": "智谱 GLM 系列模型接入。",
+      "url": "https://z.ai/",
+      "advanced": false,
+      "is_password": true
+    },
+    {
+      "key": "ZAI_API_KEY",
+      "provider": "zai",
+      "provider_label": "Z.AI (GLM)",
+      "category": "provider",
+      "description": "智谱 GLM 系列模型接入。",
+      "url": "https://z.ai/",
+      "advanced": true,
+      "is_password": true
+    },
+    {
+      "key": "Z_AI_API_KEY",
+      "provider": "zai",
+      "provider_label": "Z.AI (GLM)",
+      "category": "provider",
+      "description": "智谱 GLM 系列模型接入。",
+      "url": "https://z.ai/",
+      "advanced": true,
+      "is_password": true
+    }
+  ]
+}

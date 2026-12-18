@@ -1,0 +1,25 @@
+{
+  "name": "nous-provider",
+  "display_name": "pluginNames.model-providers-nous",
+  "kind": "model-provider",
+  "version": "1.0.0",
+  "developer": "Nous Research",
+  "description": "Nous 门户上托管的模型接入。",
+  "collection": {
+    "id": "provider-accounts",
+    "name": "pluginNames.collections.provider-accounts",
+    "order": 10
+  },
+  "env_vars": [
+    {
+      "key": "NOUS_API_KEY",
+      "provider": "nous",
+      "provider_label": "Nous Research",
+      "category": "provider",
+      "description": "Nous 门户上托管的模型接入。",
+      "url": "https://nousresearch.com/",
+      "advanced": false,
+      "is_password": true
+    }
+  ]
+}

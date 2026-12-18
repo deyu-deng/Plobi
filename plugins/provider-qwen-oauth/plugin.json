@@ -1,0 +1,25 @@
+{
+  "name": "qwen-oauth-provider",
+  "display_name": "pluginNames.model-providers-qwen-oauth",
+  "kind": "model-provider",
+  "version": "1.0.0",
+  "developer": "Nous Research",
+  "description": "通义千问门户账号登录后使用模型。",
+  "collection": {
+    "id": "provider-accounts",
+    "name": "pluginNames.collections.provider-accounts",
+    "order": 10
+  },
+  "env_vars": [
+    {
+      "key": "QWEN_API_KEY",
+      "provider": "qwen-oauth",
+      "provider_label": "Qwen Portal",
+      "category": "provider",
+      "description": "通义千问门户账号登录后使用模型。",
+      "url": null,
+      "advanced": false,
+      "is_password": true
+    }
+  ]
+}
