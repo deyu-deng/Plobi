@@ -222,7 +222,7 @@ pub fn dispatch_settings_route(
             let summary = summarize_mcp_server(&cfg, &state.mcp);
             state.mcp.upsert_server(cfg);
             if let Some(ref path) = state.mcp_path {
-                let _ = state.mcp.save_to(path);
+                let _ = state.mcp.save_user_servers_to(path);
             }
             Some((StatusCode::CREATED, json!({ "server": summary })))
         }
@@ -241,7 +241,7 @@ pub fn dispatch_settings_route(
                 ));
             }
             if let Some(ref path) = state.mcp_path {
-                let _ = state.mcp.save_to(path);
+                let _ = state.mcp.save_user_servers_to(path);
             }
             Some((StatusCode::OK, json!({ "ok": true })))
         }
@@ -250,7 +250,7 @@ pub fn dispatch_settings_route(
             match state.mcp.remove_server(&name) {
                 Some(_) => {
                     if let Some(ref path) = state.mcp_path {
-                        let _ = state.mcp.save_to(path);
+                        let _ = state.mcp.save_user_servers_to(path);
                     }
                     Some((StatusCode::OK, json!({ "deleted": name })))
                 }

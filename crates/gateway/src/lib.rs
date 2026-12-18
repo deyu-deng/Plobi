@@ -7,6 +7,7 @@ pub mod env_routes;
 pub mod feature_routes;
 pub mod hub;
 pub mod hub_routes;
+pub mod interactions;
 pub mod learning_routes;
 pub mod model_routes;
 pub mod ops_routes;
@@ -27,21 +28,23 @@ use hyper::service::service_fn;
 use hyper::{Method, Request, Response, StatusCode};
 use hyper_util::rt::TokioIo;
 pub use hub::{BroadcastEnvelope, EventHub};
-use plobi_runtime::{RuntimeEvent, TurnConfig};
-pub use routes::{dispatch_route, percent_decode_segment, GatewayState};
+use plobi_providers::TokenUsage;
+use plobi_runtime::{RuntimeError, RuntimeEvent, TurnConfig, TurnOutcome};
+pub use routes::{dispatch_route, percent_decode_segment, ActiveTurnHandle, GatewayState};
 pub use scheduler::spawn_cron_runner;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::net::SocketAddr;
 use std::path::PathBuf;
+use std::sync::atomic::Ordering;
 use std::sync::Arc;
 pub use stream::{format_raw_sse, format_sse_event, GatewayBody, SSE_CHANNEL_CAPACITY};
 use stream::sse_response;
 use thiserror::Error;
 use tokio::net::TcpListener;
 use tokio::sync::broadcast::error::RecvError;
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, watch};
 
 const MAX_REQUEST_BODY_BYTES: usize = 8 * 1024 * 1024;
 
@@ -59,14 +62,21 @@ struct ChatPayload {
     session_id: Option<String>,
     #[serde(default = "default_agent_id")]
     agent_id: String,
+    #[serde(default, alias = "text")]
     message: String,
     #[serde(default)]
     model: String,
     provider_id: Option<String>,
     system_prompt: Option<String>,
+    #[serde(alias = "cwd")]
     workspace_root: Option<String>,
     max_iterations: Option<usize>,
     compact_budget_tokens: Option<usize>,
+}
+
+#[derive(Deserialize)]
+struct InterruptPayload {
+    session_id: String,
 }
 
 fn default_agent_id() -> String {
@@ -191,10 +201,19 @@ async fn handle_request(
     if method == Method::POST && path == "/api/chat" {
         return handle_chat(&body, &state).await;
     }
+    if method == Method::POST && path == "/api/chat/submit" {
+        return handle_chat_submit(&body, &state);
+    }
     if method == Method::POST && path == "/api/chat/stream" {
         return handle_chat_stream(&body, &state);
     }
+    if method == Method::POST && path == "/api/chat/interrupt" {
+        return handle_chat_interrupt(&body, &state);
+    }
     if method == Method::POST {
+        if let Some(session_id) = extract_session_interrupt_id(&path) {
+            return interrupt_session(&session_id, &state);
+        }
         if let Some(name) = settings_routes::extract_mcp_test_server(&path) {
             return handle_mcp_test(&name, &state).await;
         }
@@ -290,28 +309,176 @@ fn handle_events_stream(
     sse_response(rx)
 }
 
-async fn handle_chat(body: &[u8], state: &GatewayState) -> Response<GatewayBody> {
-    let Some(ref runtime) = state.runtime else {
-        return json_response(
-            StatusCode::SERVICE_UNAVAILABLE,
-            json!({ "error": "no LLM runtime configured on gateway" }),
-        );
-    };
-    let Ok(payload) = serde_json::from_slice::<ChatPayload>(body) else {
-        return json_response(
-            StatusCode::BAD_REQUEST,
-            json!({ "error": "invalid chat json" }),
-        );
-    };
+struct ActiveTurnGuard {
+    session_id: String,
+    turn_id: u64,
+    state: Arc<GatewayState>,
+}
 
-    let (cfg, user_message) = match payload.into_turn_config(state) {
-        Ok(pair) => pair,
-        Err(err) => {
-            return json_response(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                json!({ "error": err }),
-            )
+impl Drop for ActiveTurnGuard {
+    fn drop(&mut self) {
+        if let Ok(mut guard) = self.state.active_turns.lock() {
+            let matches = guard
+                .get(&self.session_id)
+                .is_some_and(|h| h.turn_id == self.turn_id);
+            if matches {
+                guard.remove(&self.session_id);
+            }
         }
+        self.state.interactions.cancel_session(&self.session_id);
+    }
+}
+
+fn extract_session_interrupt_id(path: &str) -> Option<String> {
+    let rest = path.strip_prefix("/api/sessions/")?;
+    let raw = rest.strip_suffix("/interrupt")?.trim_end_matches('/');
+    if raw.is_empty() || raw.contains('/') {
+        return None;
+    }
+    Some(percent_decode_segment(raw))
+}
+
+fn prepare_chat_turn(
+    body: &[u8],
+    state: &GatewayState,
+) -> Result<(Arc<plobi_runtime::AgentRuntime>, TurnConfig, String), Response<GatewayBody>> {
+    let Some(runtime) = state.runtime.clone() else {
+        return Err(json_error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "no LLM runtime configured on gateway",
+        ));
+    };
+    if state.list_provider_ids().is_empty() {
+        return Err(json_error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "No LLM provider configured. Add an API key in Settings -> Providers.",
+        ));
+    }
+    let Ok(payload) = serde_json::from_slice::<ChatPayload>(body) else {
+        return Err(json_error(StatusCode::BAD_REQUEST, "invalid chat json"));
+    };
+    let (cfg, user_message) = payload
+        .into_turn_config(state)
+        .map_err(|err| json_error(StatusCode::INTERNAL_SERVER_ERROR, err))?;
+    Ok((runtime, cfg, user_message))
+}
+
+fn register_active_turn(state: &Arc<GatewayState>, session_id: &str) -> (u64, watch::Receiver<bool>) {
+    let turn_id = state.next_turn_id.fetch_add(1, Ordering::Relaxed) + 1;
+    let (cancel_tx, cancel_rx) = watch::channel(false);
+    let prev = state.active_turns.lock().ok().and_then(|mut guard| {
+        guard.insert(
+            session_id.to_string(),
+            ActiveTurnHandle { turn_id, cancel_tx },
+        )
+    });
+    if let Some(old) = prev {
+        let _ = old.cancel_tx.send(true);
+    }
+    (turn_id, cancel_rx)
+}
+
+fn spawn_turn_task(
+    runtime: Arc<plobi_runtime::AgentRuntime>,
+    cfg: TurnConfig,
+    user_message: String,
+    state: Arc<GatewayState>,
+    sse_tx: Option<mpsc::Sender<Bytes>>,
+) {
+    let session_id = cfg.session_id.clone();
+    let (turn_id, cancel_rx) = register_active_turn(&state, &session_id);
+
+    tokio::spawn(async move {
+        let _guard = ActiveTurnGuard {
+            session_id: session_id.clone(),
+            turn_id,
+            state: state.clone(),
+        };
+        let tx_ev = sse_tx.clone();
+        let hub_ev = state.hub.clone();
+        let sid_ev = session_id.clone();
+
+        let res = runtime
+            .run_turn_stream_cancellable(&cfg, &user_message, cancel_rx, &move |ev| {
+                hub_ev.publish(sid_ev.clone(), ev.clone());
+                if let Some(ref tx) = tx_ev {
+                    let _ = tx.try_send(format_sse_event(&ev));
+                }
+            })
+            .await;
+
+        match res {
+            Ok(_) => {}
+            Err(RuntimeError::Cancelled) => {
+                let done = RuntimeEvent::TurnDone {
+                    outcome: TurnOutcome {
+                        session_id: session_id.clone(),
+                        final_text: String::new(),
+                        iterations: 0,
+                        tool_calls_executed: 0,
+                        total_usage: TokenUsage::default(),
+                    },
+                };
+                state.hub.publish(session_id, done.clone());
+                if let Some(ref tx) = sse_tx {
+                    let _ = tx.send(format_sse_event(&done)).await;
+                }
+            }
+            Err(err) => {
+                let ev = RuntimeEvent::Error {
+                    message: err.to_string(),
+                };
+                state.hub.publish(session_id, ev.clone());
+                if let Some(ref tx) = sse_tx {
+                    let _ = tx.send(format_sse_event(&ev)).await;
+                }
+            }
+        }
+    });
+}
+
+fn interrupt_session(session_id: &str, state: &GatewayState) -> Response<GatewayBody> {
+    let trimmed = session_id.trim();
+    if trimmed.is_empty() {
+        return json_error(StatusCode::BAD_REQUEST, "session_id must not be empty");
+    }
+    let interrupted = state
+        .active_turns
+        .lock()
+        .ok()
+        .and_then(|guard| guard.get(trimmed).map(|h| h.cancel_tx.send(true).is_ok()))
+        .unwrap_or(false);
+    state.interactions.cancel_session(trimmed);
+    json_response(
+        StatusCode::OK,
+        json!({ "ok": true, "interrupted": interrupted, "session_id": trimmed }),
+    )
+}
+
+fn handle_chat_interrupt(body: &[u8], state: &GatewayState) -> Response<GatewayBody> {
+    let Ok(payload) = serde_json::from_slice::<InterruptPayload>(body) else {
+        return json_error(StatusCode::BAD_REQUEST, "invalid interrupt json");
+    };
+    interrupt_session(&payload.session_id, state)
+}
+
+fn handle_chat_submit(body: &[u8], state: &Arc<GatewayState>) -> Response<GatewayBody> {
+    let (runtime, cfg, user_message) = match prepare_chat_turn(body, state) {
+        Ok(triple) => triple,
+        Err(resp) => return resp,
+    };
+    let session_id = cfg.session_id.clone();
+    spawn_turn_task(runtime, cfg, user_message, state.clone(), None);
+    json_response(
+        StatusCode::ACCEPTED,
+        json!({ "status": "accepted", "session_id": session_id }),
+    )
+}
+
+async fn handle_chat(body: &[u8], state: &GatewayState) -> Response<GatewayBody> {
+    let (runtime, cfg, user_message) = match prepare_chat_turn(body, state) {
+        Ok(triple) => triple,
+        Err(resp) => return resp,
     };
     match runtime.run_turn(&cfg, &user_message).await {
         Ok(outcome) => json_response(StatusCode::OK, json!(outcome)),
@@ -322,52 +489,13 @@ async fn handle_chat(body: &[u8], state: &GatewayState) -> Response<GatewayBody>
     }
 }
 
-fn handle_chat_stream(body: &[u8], state: &GatewayState) -> Response<GatewayBody> {
-    let Some(runtime) = state.runtime.clone() else {
-        return json_response(
-            StatusCode::SERVICE_UNAVAILABLE,
-            json!({ "error": "no LLM runtime configured on gateway" }),
-        );
+fn handle_chat_stream(body: &[u8], state: &Arc<GatewayState>) -> Response<GatewayBody> {
+    let (runtime, cfg, user_message) = match prepare_chat_turn(body, state) {
+        Ok(triple) => triple,
+        Err(resp) => return resp,
     };
-    let Ok(payload) = serde_json::from_slice::<ChatPayload>(body) else {
-        return json_response(
-            StatusCode::BAD_REQUEST,
-            json!({ "error": "invalid chat json" }),
-        );
-    };
-
-    let (cfg, user_message) = match payload.into_turn_config(state) {
-        Ok(pair) => pair,
-        Err(err) => {
-            return json_response(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                json!({ "error": err }),
-            )
-        }
-    };
-    let session_id = cfg.session_id.clone();
-    let hub = state.hub.clone();
     let (tx, rx) = mpsc::channel::<Bytes>(SSE_CHANNEL_CAPACITY);
-
-    tokio::spawn(async move {
-        let tx_ev = tx.clone();
-        let hub_ev = hub.clone();
-        let sid_ev = session_id.clone();
-        let res = runtime
-            .run_turn_stream(&cfg, &user_message, &move |ev| {
-                hub_ev.publish(sid_ev.clone(), ev.clone());
-                let _ = tx_ev.try_send(format_sse_event(&ev));
-            })
-            .await;
-        if let Err(err) = res {
-            let ev = RuntimeEvent::Error {
-                message: err.to_string(),
-            };
-            hub.publish(session_id, ev.clone());
-            let _ = tx.send(format_sse_event(&ev)).await;
-        }
-    });
-
+    spawn_turn_task(runtime, cfg, user_message, state.clone(), Some(tx));
     sse_response(rx)
 }
 

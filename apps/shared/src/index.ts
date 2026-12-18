@@ -1,4 +1,14 @@
 export {
+  HttpSseGatewayClient,
+  normalizeGatewayHttpTarget,
+  resolveGatewayHttpTarget,
+  translateRuntimeEventToGatewayEvent,
+  type GatewayTargetInput,
+  type HttpGatewayConnectionInput,
+  type HttpGatewayTarget,
+  type HttpSseGatewayClientOptions
+} from './http-sse-gateway'
+export {
   JsonRpcGatewayClient,
   type ConnectionState,
   type GatewayClientOptions,

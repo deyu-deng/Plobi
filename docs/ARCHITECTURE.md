@@ -14,28 +14,23 @@ AIGC:
 > 本文是 Plobi 代码库的**总览与导航**。它只回答「东西在哪、怎么连起来」，
 > 不复述各子系统细节——细节在文末的细分文档里。
 >
-> 最后核对：2026-12-15，对应 `main@21f2d47`。仓库 7,988 个受版本控制文件，
-> 其中 Python 3,848 / TypeScript 1,795。
+> 最后核对：2026-12-18（Rust + Tauri v2 主线重构）。
 
 ---
 
 ## 1. Plobi 是什么（从架构看）
 
-Plobi 是一个 Electron 桌面应用，外壳是 TypeScript，核心是一个 Python 后端。
+Plobi 是原生 **Rust + Tauri v2 + React** 桌面智能体平台：桌面宿主 (`crates/shell`)、
+本地网关与智能体运行时 (`apps/cli` + `crates/*`) 全量以原生 Rust 构建，并通过插件清单 +
+MCP / ACP 标准协议把扩展能力解耦到进程外（支持 Python、Node/TS、Go、Rust、Shell 等任意语言）。
 
-它解决的问题不是「跑一个模型」，而是**调度多个互不相通的 AI 工具的额度**：桌面 AI 应用
-（Cursor、Antigravity、WorkBuddy、Marvis、DevEco）各自养着自己的免费额度，互相看不见。
-Plobi 站在它们上面，把额度聚合成一个池子，再按任务把活派下去。
-
-因此架构上有两条独立的主轴，理解 Plobi 的大部分困惑都来自把这两条混成一条：
+因此架构上有两条独立的主轴，加上一条可插拔扩展轴：
 
 | 轴 | 关心什么 | 落点 |
 |---|---|---|
-| **会话轴** | 用户这句话怎么被理解、拆解、执行 | `agent/` → `plugins/core/` |
-| **额度轴** | 这次调用用谁的额度、还剩多少、坏了换谁 | `providers/` → `plugins/model-providers/` |
-
-两条轴在 `providers/runtime/registry.py` 交汇：会话轴要发出一次模型调用时，
-向额度轴索取一个健康的 leg。
+| **会话轴** | 用户这句话怎么被理解、拆解、持久化、执行 | `crates/runtime` + `crates/state` + `crates/tools` |
+| **额度与模型轴** | Provider 鉴权、热重载、OpenAI/Anthropic 流式适配 | `crates/providers` |
+| **多语言插件轴** | 沙盒 UI (`plobi-plugin://`)、MCP 工具集、ACP 外置 Agent | `crates/plugin` + `crates/mcp` + `crates/acp` |
 
 ---
 
@@ -43,116 +38,76 @@ Plobi 站在它们上面，把额度聚合成一个池子，再按任务把活�
 
 ```
 ┌─────────────────────────────────────────────────────────────┐
-│  Electron 主进程            apps/desktop/electron/           │
-│  产物: dist/electron-main.mjs                                │
-│  职责: 拉起后端 / 健康探测 / 密钥对账 / 窗口生命周期          │
+│  Tauri v2 桌面宿主           crates/shell/ (plobi-shell)     │
+│  职责: 拉起 sidecar / 窗口托盘 / 原生 FS/Git/PTY / plugin:// │
 └───────────────────────────┬─────────────────────────────────┘
-                            │ spawn `plobi serve`
-                            │ （旧运行时回退 `dashboard --no-open`）
+                            │ spawn `plobi gateway` (默认 RustGateway；
+                            │ `PLOBI_BACKEND_MODE=python` 可显式回退 legacy/)
                             ▼
 ┌─────────────────────────────────────────────────────────────┐
-│  Python 后端                 plobi_cli/                      │
-│  默认 bind 127.0.0.1:<ephemeral>                             │
-│  PLOBI_LAN=1 时 bind 0.0.0.0:8787                            │
-│  （见 electron/backend-command.ts 的 WP-H1-LAN 注释）         │
+│  原生 Rust HTTP+SSE 网关      apps/cli/ + crates/gateway/    │
+│  默认 bind 127.0.0.1:<ephemeral> (`PLOBI_LAN=1` bind 8787)  │
 └───────────────────────────┬─────────────────────────────────┘
-                            │ WebSocket RPC
+                            │ HTTP REST + SSE (`/api/events`, `/api/chat/submit`)
                             ▼
 ┌─────────────────────────────────────────────────────────────┐
-│  渲染进程            apps/desktop/src/                       │
-│  React 19 + Vite，三栏 console                               │
+│  共享传输 & 桌面渲染          apps/shared/ + apps/desktop/    │
+│  HttpSseGatewayClient + React 19 + Vite + Nanostores        │
 └─────────────────────────────────────────────────────────────┘
 ```
 
-**关键约束**：聊天**不走** `POST /api/chat`，走 gateway 的 WebSocket RPC。
-这是架构裁定（`Docs/DECISIONS.md` 裁定 2），不是实现偏好。
-
-启动链路上的纯函数（可脱离 Electron 单测）都在 `electron/` 下独立成文件：
-`backend-command.ts` 决定用哪个子命令、`backend-ready.ts` 等就绪、
-`backend-probes.ts` 探活、`backend-env.ts` 组装环境变量、`bezel-key-reconcile.ts` 对账网关密钥。
+**关键约束**：
+- **纯 HTTP + SSE 通信**：桌面端聊天通过 `POST /api/chat/submit` 提交回合、通过长连接
+  `GET /api/events` 接收 `turn_start` → `text_delta` / `tool_start` / `tool_result` → `turn_done`
+  事件流，以及 `POST /api/chat/interrupt`、`/api/approval/respond`、`/api/clarify/respond` 完成交互控制；不再新建 WebSocket JSON-RPC 依赖。
+- **插件语言无关**：宿主只提供通用基础设施（`plobi-plugin://` 静态 UI 沙盒、能力授权、`stdio`/`streamable_http` MCP 与 `stdio` ACP 注册发现）。第三方插件通过 `plugin.json` 声明 `mcp` 或 `acp` 后端，由宿主以 `plugin:<name>` 命名空间动态挂载/卸载（不污染用户配置文件）。
 
 ---
 
 ## 3. 目录 → 职责
 
-顶层目录数量多且命名不直观，下表是唯一权威映射。
+### 3.1 Rust 核心与宿主（17 个 Workspace Crates）
 
-### 3.1 后端核心
-
-| 目录 | 职责 | 备注 |
-|---|---|---|
-| `agent/` | Agent 运行时：上下文引擎、压缩、排队、模型适配器 | 含 `egress/` `lsp/` `pet/` `secret_sources/` `transports/` |
-| `plobi_cli/` | CLI 入口（`plobi` 命令）与全部子命令 | 后端进程由它承载 |
-| `gateway/` | 消息平台接入 + HTTP API 层 | `platforms/` 下有 qqbot、bluebubbles、msgraph、api_server |
-| `tui_gateway/` | **WebSocket RPC 服务端** | `ws.py` `transport.py` `server.py` `event_publisher.py` |
-| `cron/` | 定时任务注册表与调度 | |
-| `tools/` | Agent 可调用的工具实现 | |
-| `utils.py` | 跨模块公用 | |
-
-### 3.2 额度与供应商
-
-| 目录 | 职责 | 备注 |
-|---|---|---|
-| `providers/hub/` | **额度聚合网关**（原 `bezel/`，2026-12-13 搬迁） | OpenAI 兼容 `/v1/chat/completions`，启动 `python -m providers.hub` |
-| `providers/runtime/` | provider 运行时：注册表、健康度、冷却、令牌库 | `registry.py` `legs.py` `model_health.py` `leg_cooldown.py` `tokens/` |
-| `providers/apps/` | 具名应用的 provider 适配（如 `magpie/`） | 真源 `providers/apps/magpie/providers.yaml` |
-| `plugins/model-providers/` | 46 个模型供应商插件 | **provider layer**，见 `provider-layer.md` |
-| `plugins/guests/` | 客席插件：外部 AI 应用会话 | **guest layer**，见 `guest-layer.md` |
-
-> `bezel` 一词在代码中大量残留，它是 **Quota Hub 的历史内部名**。
-> 见到 `bezel` 一律理解为 `providers/hub/`。`apps/desktop/build/bezel/` 是打包产物，不是源码。
-
-### 3.3 插件与技能
-
-| 目录 | 职责 |
+| 路径 | 职责 |
 |---|---|
-| `plugins/core/` | 核心插件：`facade.py` `master.py` `compute_router.py` |
-| `plugins/` | 其他插件（485 文件） |
-| `skills/` | 随包分发的内置技能 |
-| `optional-skills/` | 可选技能，不默认安装 |
+| `apps/cli/` | 原生 `plobi` CLI 入口（`gateway`、`status`、`sessions`、`tools`） |
+| `crates/shell/` | Tauri v2 桌面宿主（`plobi-shell`）、窗口/托盘、本地命令、`plobi-plugin://` 协议 |
+| `crates/sidecar/` | 后端进程孵化器，默认拉起 Rust `plobi gateway`（`PLOBI_BACKEND_MODE=python` 回退） |
+| `crates/gateway/` | Hyper HTTP+SSE 网关：`/api/events`、`/api/chat/*`、`/api/sessions/*`、`/api/interactions/*`、插件同步 |
+| `crates/runtime/` | Agent ReAct 主循环、`TurnConfig`、`RuntimeEvent`、可中断流、上下文压缩 |
+| `crates/providers/` | OpenAI-compatible & Anthropic 流式客户端、`ProviderRegistry`（支持 env 热重载） |
+| `crates/state/` | SQLite `state.db`（schema v21、FTS5 + trigram 搜索、租约栅栏） |
+| `crates/tools/` | 宿主通用内建工具（fs、search、shell）与沙盒校验 |
+| `crates/plugin/` | 语言无关 `plugin.json` 发现、`plobi-plugin://` 路径逃逸防护与严格 CSP |
+| `crates/mcp/`, `crates/acp/` | 标准 JSON-RPC 2.0 MCP 工具客户端与 ACP 外部 Agent 进程管理 |
+| `crates/cron/`, `crates/fs/`, `crates/git/`, `crates/pty/`, `crates/proxy/`, `crates/core/` | Cron 调度、原子读写/监听、Git Porcelain、PTY 终端、代理与 Keychain |
 
-一家软件为什么拆成两个插件（额度插件 + 客席插件）——见 `software-dual-plugin.md`，
-这是已经定型的模式，Cursor 是第一个走通的实例。
-
-### 3.4 前端三面
+### 3.2 前端、插件与遗留参考
 
 | 目录 | 形态 | 说明 |
 |---|---|---|
-| `apps/desktop/` | Electron 桌面应用 | 主形态。`electron/` 主进程 + `src/` 渲染进程 |
-| `ui-tui/` | 终端 TUI（Node） | 381 文件 |
-| `web/` | 浏览器界面（Vite） | 142 文件 |
-
-三套前端共享后端 RPC，不共享 UI 代码。`apps/shared/` 放跨端共享类型。
-
-### 3.5 工程设施
-
-| 目录 | 职责 |
-|---|---|
-| `tests/` | Python 测试（2,510 文件） |
-| `ci/` | 已知失败基线：`known-test-failures.yml` `known-ui-test-failures.yml` 及对比脚本 |
-| `scripts/` | 构建与发布脚本，含 `plobi/release_readiness.py` `bump_version.py` |
-| `docker/` `nix/` `packaging/` | 三种打包路径 |
-| `docs/` | 仓内技术文档（本文件所在） |
-| `.github/workflows/` | 9 条流水线，见 §5 |
+| `apps/shared/` | 共享通信层 | `HttpSseGatewayClient`（桌面主用 HTTP+SSE 客户端）与协议类型 |
+| `apps/desktop/` | 桌面渲染器 | React 19 + Vite + Tauri Bridge（`electron/` 保留作只读参考） |
+| `apps/tui/`, `apps/web/`, `apps/website/` | 终端 TUI、Web 界面、文档站 | 各自前端界面 |
+| `plugins/` | 多语言插件集合 | `$PLOBI_HOME/plugins` 优先于仓库 `plugins/` |
+| `skills/` | 内置与可选技能 | `SKILL.md` |
+| `legacy/` | 只读历史参考 | 原 Python 运行时与 CLI，主路径稳定后整包移除 |
+| `infra/` | 工程基础设施 | CI、Docker、Nix、打包与辅助脚本 |
+| `docs/` | 仓内技术文档 | 本文件与 specs / ADR / runbooks |
 
 ---
 
 ## 4. 一次调用的实际走向
 
-以「用户在桌面端说一句话」为例：
+以「用户在桌面端发送一条消息」为例：
 
-1. 渲染进程 `apps/desktop/src/` 通过 WebSocket 连上 `tui_gateway/`，发出请求。
-2. `tui_gateway/` 把事件交给 `agent/` —— 上下文引擎组装历史（`context_engine.py`、
-   `context_compressor.py` 负责裁剪）。
-3. `agent/` 需要模型调用时，向 `providers/runtime/registry.py` 索取 leg。
-4. `registry.py` 检查各 provider 健康度（`model_health.py`）、冷却状态（`leg_cooldown.py`），
-   授权额度，返回一个可用 leg。
-5. 若这个 leg 指向桌面应用额度，实际请求从 `providers/hub/` 转发出去，
-   用 `providers/runtime/tokens/vault.py` 里加密存放的凭据。
-6. 结果沿原路回到 `tui_gateway/`，推送回渲染进程。
-
-派工（把活拆给首席/名手/客席）发生在第 2 步与第 3 步之间，由
-`plugins/core/` 承担，不改变上面这条链路的形状。
+1. 渲染进程 `apps/desktop/src/` 通过 `apps/shared/src/http-sse-gateway.ts` 的 `HttpSseGatewayClient`
+   维持 `GET /api/events` SSE 长连接，并通过 `POST /api/chat/submit` 提交对话回合。
+2. `crates/gateway/` 立即返回 `202 Accepted` 并在后台触发 `crates/runtime` (`AgentRuntime`)；
+   若触发 `POST /api/chat/interrupt` 或 `/api/approval/respond` / `/api/clarify/respond`，由网关协调取消或应答。
+3. `crates/runtime` 读取 `crates/state`（SQLite `state.db`）的会话历史并投影消息，从热重载 `ProviderRegistry` 解析 `LlmProvider` 发起流式补全。
+4. 工具调用由 `crates/tools`（宿主通用工具）及 `crates/mcp`（含 `plugin:<name>` 外部多语言 MCP 后端）统一调度。
+5. 所有 `RuntimeEvent` 经 `EventHub` 扇出到 `/api/events`，由 `HttpSseGatewayClient` 翻译为前端事件流渲染。
 
 ---
 

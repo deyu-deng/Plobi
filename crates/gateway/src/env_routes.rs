@@ -169,7 +169,13 @@ pub fn dispatch_env_route(
                 lines.push(new_line);
             }
             match write_env_lines(&path, &lines) {
-                Ok(()) => Some((StatusCode::OK, json!({ "ok": true, "key": key }))),
+                Ok(()) => {
+                    let providers = state.reload_providers();
+                    Some((
+                        StatusCode::OK,
+                        json!({ "ok": true, "key": key, "providers": providers }),
+                    ))
+                }
                 Err(err) => Some((
                     StatusCode::INTERNAL_SERVER_ERROR,
                     json!({ "error": err }),
@@ -204,7 +210,13 @@ pub fn dispatch_env_route(
                 })
                 .collect();
             match write_env_lines(&path, &filtered) {
-                Ok(()) => Some((StatusCode::OK, json!({ "ok": true, "deleted": key }))),
+                Ok(()) => {
+                    let providers = state.reload_providers();
+                    Some((
+                        StatusCode::OK,
+                        json!({ "ok": true, "deleted": key, "providers": providers }),
+                    ))
+                }
                 Err(err) => Some((
                     StatusCode::INTERNAL_SERVER_ERROR,
                     json!({ "error": err }),

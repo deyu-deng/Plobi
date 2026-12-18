@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 /// Registry holding configured LLM providers by ID.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct ProviderRegistry {
     providers: BTreeMap<String, Arc<dyn LlmProvider>>,
     default_provider_id: Option<String>,
@@ -12,6 +12,12 @@ pub struct ProviderRegistry {
 impl ProviderRegistry {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Replaces the entire registry contents in place (used for runtime hot-reload).
+    pub fn replace_from(&mut self, other: Self) {
+        self.providers = other.providers;
+        self.default_provider_id = other.default_provider_id;
     }
 
     pub fn register(&mut self, provider: Arc<dyn LlmProvider>) {

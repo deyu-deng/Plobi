@@ -58,10 +58,7 @@ fn active_model_and_provider(state: &GatewayState) -> (String, String, Option<u6
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .map(ToString::to_string);
-    let default_provider = state
-        .providers
-        .as_ref()
-        .and_then(|reg| reg.default_id().map(ToString::to_string));
+    let default_provider = state.default_provider_id();
     let provider = cfg_provider.or(default_provider).unwrap_or_default();
     let ctx_len = cfg.get("context_length").and_then(|v| v.as_u64());
     (model, provider, ctx_len)
@@ -86,11 +83,7 @@ pub fn dispatch_model_route(
         }
         (&Method::GET, "/api/model/options") => {
             let (model, provider, ctx_len) = active_model_and_provider(state);
-            let providers = state
-                .providers
-                .as_ref()
-                .map(|r| r.list_ids())
-                .unwrap_or_default();
+            let providers = state.list_provider_ids();
             Some((
                 StatusCode::OK,
                 json!({

@@ -7,26 +7,35 @@ use crate::env_routes::dispatch_env_route;
 use crate::feature_routes::dispatch_feature_route;
 use crate::hub::EventHub;
 use crate::hub_routes::dispatch_hub_route;
+use crate::interactions::{dispatch_interaction_route, InteractionBroker};
 use crate::learning_routes::dispatch_learning_route;
 use crate::model_routes::dispatch_model_route;
 use crate::ops_routes::dispatch_ops_route;
-use crate::plugin_routes::dispatch_plugin_route;
+use crate::plugin_routes::{dispatch_plugin_route, sync_plugin_backends};
 use crate::session_routes::dispatch_session_route;
-use crate::settings_routes::dispatch_settings_route;
+use crate::settings_routes::{dispatch_settings_route, plobi_home_for_state};
 use crate::skills_routes::dispatch_skills_route;
 use crate::system_routes::dispatch_system_route;
 use hyper::{Method, StatusCode};
 use plobi_acp::AcpRegistry;
+use plobi_core::read_env_value;
 use plobi_cron::CronScheduler;
 use plobi_mcp::McpManager;
-use plobi_providers::ProviderRegistry;
+use plobi_providers::{build_registry_from_env, ProviderRegistry};
 use plobi_runtime::AgentRuntime;
 use plobi_state::{SessionDb, StateError};
 use plobi_tools::ToolRegistry;
 use serde_json::{json, Value};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
+use std::sync::atomic::AtomicU64;
+use std::sync::{Arc, Mutex, RwLock};
+use tokio::sync::watch;
+
+pub struct ActiveTurnHandle {
+    pub turn_id: u64,
+    pub cancel_tx: watch::Sender<bool>,
+}
 
 pub struct GatewayState {
     pub db: Arc<SessionDb>,
@@ -34,13 +43,17 @@ pub struct GatewayState {
     pub cron: Arc<Mutex<CronScheduler>>,
     pub cron_path: Option<PathBuf>,
     pub plobi_home: Option<PathBuf>,
+    pub repo_plugins_dir: Option<PathBuf>,
     pub mcp: Arc<McpManager>,
     pub mcp_path: Option<PathBuf>,
     pub acp: Arc<Mutex<AcpRegistry>>,
     pub acp_path: Option<PathBuf>,
-    pub providers: Option<Arc<ProviderRegistry>>,
+    pub providers: Arc<RwLock<ProviderRegistry>>,
     pub runtime: Option<Arc<AgentRuntime>>,
     pub hub: EventHub,
+    pub active_turns: Arc<Mutex<HashMap<String, ActiveTurnHandle>>>,
+    pub next_turn_id: AtomicU64,
+    pub interactions: Arc<InteractionBroker>,
 }
 
 impl GatewayState {
@@ -55,13 +68,17 @@ impl GatewayState {
             cron,
             cron_path: None,
             plobi_home: None,
+            repo_plugins_dir: None,
             mcp: Arc::new(McpManager::new()),
             mcp_path: None,
             acp: Arc::new(Mutex::new(AcpRegistry::new())),
             acp_path: None,
-            providers: None,
+            providers: Arc::new(RwLock::new(ProviderRegistry::new())),
             runtime: None,
             hub: EventHub::default(),
+            active_turns: Arc::new(Mutex::new(HashMap::new())),
+            next_turn_id: AtomicU64::new(0),
+            interactions: Arc::new(InteractionBroker::new()),
         }
     }
 
@@ -72,6 +89,11 @@ impl GatewayState {
 
     pub fn with_plobi_home(mut self, home: PathBuf) -> Self {
         self.plobi_home = Some(home);
+        self
+    }
+
+    pub fn with_repo_plugins_dir(mut self, path: PathBuf) -> Self {
+        self.repo_plugins_dir = Some(path);
         self
     }
 
@@ -95,14 +117,52 @@ impl GatewayState {
         self
     }
 
-    pub fn with_providers(mut self, providers: Arc<ProviderRegistry>) -> Self {
-        self.providers = Some(providers);
+    pub fn with_providers(self, providers: Arc<ProviderRegistry>) -> Self {
+        if let Ok(mut guard) = self.providers.write() {
+            guard.replace_from((*providers).clone());
+        }
+        self
+    }
+
+    pub fn with_shared_providers(mut self, providers: Arc<RwLock<ProviderRegistry>>) -> Self {
+        self.providers = providers;
         self
     }
 
     pub fn with_runtime(mut self, runtime: Arc<AgentRuntime>) -> Self {
         self.runtime = Some(runtime);
         self
+    }
+
+    pub fn list_provider_ids(&self) -> Vec<String> {
+        self.providers
+            .read()
+            .map(|r| r.list_ids())
+            .unwrap_or_default()
+    }
+
+    pub fn default_provider_id(&self) -> Option<String> {
+        self.providers
+            .read()
+            .ok()
+            .and_then(|r| r.default_id().map(ToString::to_string))
+    }
+
+    /// Rebuilds the active `ProviderRegistry` from process env + `<plobi_home>/.env`.
+    pub fn reload_providers(&self) -> Vec<String> {
+        let env_file = plobi_home_for_state(self).join(".env");
+        let fresh = build_registry_from_env(|key| {
+            read_env_value(Some(&env_file), key).or_else(|| {
+                std::env::var(key)
+                    .ok()
+                    .filter(|v| !v.trim().is_empty())
+            })
+        });
+        let ids = fresh.list_ids();
+        if let Ok(mut guard) = self.providers.write() {
+            guard.replace_from(fresh);
+        }
+        ids
     }
 }
 
@@ -163,6 +223,9 @@ pub fn dispatch_route(
         return (StatusCode::NO_CONTENT, Value::Null);
     }
 
+    if let Some(resp) = dispatch_interaction_route(method, path, body, state) {
+        return resp;
+    }
     if let Some(resp) = dispatch_settings_route(method, path, body, state) {
         return resp;
     }
@@ -210,32 +273,106 @@ pub fn dispatch_route(
     }
 
     match (method, path) {
-        (&Method::GET, "/health") | (&Method::GET, "/api/status") => (
+        (&Method::GET, "/health") | (&Method::GET, "/api/status") => {
+            let provider_ids = state.list_provider_ids();
+            (
+                StatusCode::OK,
+                json!({
+                    "ok": true,
+                    "status": "ok",
+                    "engine": "rust",
+                    "version": env!("CARGO_PKG_VERSION"),
+                    "schema_version": state.db.schema_version(),
+                    "fts_enabled": state.db.fts_enabled(),
+                    "providers_configured": provider_ids.len(),
+                    "runtime_enabled": state.runtime.is_some() && !provider_ids.is_empty(),
+                    "event_subscribers": state.hub.subscriber_count(),
+                }),
+            )
+        }
+        (&Method::GET, "/api/providers") => (
             StatusCode::OK,
             json!({
-                "ok": true,
-                "status": "ok",
-                "engine": "rust",
-                "version": env!("CARGO_PKG_VERSION"),
-                "schema_version": state.db.schema_version(),
-                "fts_enabled": state.db.fts_enabled(),
-                "providers_configured": state
-                    .providers
-                    .as_ref()
-                    .map(|p| p.list_ids().len())
-                    .unwrap_or(0),
-                "runtime_enabled": state.runtime.is_some(),
-                "event_subscribers": state.hub.subscriber_count(),
+                "providers": state.list_provider_ids(),
+                "default": state.default_provider_id(),
             }),
         ),
-        (&Method::GET, "/api/providers") => {
-            let (ids, default_id) = match state.providers.as_ref() {
-                Some(reg) => (reg.list_ids(), reg.default_id().map(ToString::to_string)),
-                None => (Vec::new(), None),
+        (&Method::POST, "/api/reload/env") => {
+            let providers = state.reload_providers();
+            (
+                StatusCode::OK,
+                json!({
+                    "ok": true,
+                    "providers": providers,
+                    "default": state.default_provider_id(),
+                }),
+            )
+        }
+        (&Method::POST, "/api/reload/mcp") => {
+            if let Some(ref path) = state.mcp_path {
+                let _ = state.mcp.reload_from(path);
+            }
+            let sync = sync_plugin_backends(state);
+            (
+                StatusCode::OK,
+                json!({
+                    "ok": true,
+                    "servers": state.mcp.list_servers().len(),
+                    "backend_sync": sync,
+                }),
+            )
+        }
+        (&Method::GET, "/api/setup/status") => {
+            let providers = state.list_provider_ids();
+            (
+                StatusCode::OK,
+                json!({
+                    "ok": true,
+                    "provider_configured": !providers.is_empty(),
+                    "providers": providers,
+                    "default_provider": state.default_provider_id(),
+                }),
+            )
+        }
+        (&Method::GET, "/api/setup/runtime-check") => {
+            let providers = state.list_provider_ids();
+            let requested = query_map
+                .get("provider")
+                .map(|s| s.trim())
+                .filter(|s| !s.is_empty());
+            let (ok, provider_out, err_out) = if state.runtime.is_none() {
+                (
+                    false,
+                    requested.map(ToString::to_string),
+                    Some("Agent runtime is not initialized on gateway".to_string()),
+                )
+            } else if providers.is_empty() {
+                (
+                    false,
+                    requested.map(ToString::to_string),
+                    Some("Add a provider credential before sending your first message.".to_string()),
+                )
+            } else if let Some(req_p) = requested {
+                let found = providers.iter().any(|p| p == req_p);
+                if found {
+                    (true, Some(req_p.to_string()), None)
+                } else {
+                    (
+                        false,
+                        Some(req_p.to_string()),
+                        Some(format!("Provider '{req_p}' is not configured.")),
+                    )
+                }
+            } else {
+                (true, state.default_provider_id(), None)
             };
             (
                 StatusCode::OK,
-                json!({ "providers": ids, "default": default_id }),
+                json!({
+                    "ok": ok,
+                    "provider": provider_out,
+                    "error": err_out,
+                }),
             )
         }
         (&Method::GET, "/api/search") | (&Method::GET, "/api/sessions/search") => {

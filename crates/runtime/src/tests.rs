@@ -238,3 +238,82 @@ async fn runtime_advertises_mcp_tools_and_reports_missing_server_cleanly() {
     assert!(outcome.final_text.contains("MCP tool error:"));
     assert!(outcome.final_text.contains("ghost"));
 }
+
+struct SlowProvider;
+
+impl LlmProvider for SlowProvider {
+    fn id(&self) -> &str {
+        "slow"
+    }
+
+    fn kind(&self) -> ProviderKind {
+        ProviderKind::OpenAiCompatible
+    }
+
+    fn complete<'a>(
+        &'a self,
+        _request: &'a ChatRequest,
+    ) -> BoxFuture<'a, ProviderResult<ChatResponse>> {
+        Box::pin(async move {
+            tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+            Ok(ChatResponse {
+                model: "slow".into(),
+                content: Some("too late".into()),
+                tool_calls: Vec::new(),
+                finish_reason: FinishReason::Stop,
+                usage: TokenUsage::default(),
+            })
+        })
+    }
+}
+
+#[tokio::test]
+async fn cancellable_turn_aborts_inflight_provider_promptly() {
+    let db = Arc::new(SessionDb::open_in_memory().unwrap());
+    db.create_session(&CreateSessionParams {
+        id: "sess-cancel".into(),
+        source: "desktop".into(),
+        agent_id: "default".into(),
+        ..Default::default()
+    })
+    .unwrap();
+
+    let mut providers = ProviderRegistry::new();
+    providers.register(Arc::new(SlowProvider));
+
+    let rt = AgentRuntime::new(
+        db,
+        Arc::new(providers),
+        Arc::new(ToolRegistry::with_builtins()),
+    );
+    let (cancel_tx, cancel_rx) = tokio::sync::watch::channel(false);
+    let events: Mutex<Vec<RuntimeEvent>> = Mutex::new(Vec::new());
+
+    let canceller = tokio::spawn(async move {
+        tokio::time::sleep(std::time::Duration::from_millis(30)).await;
+        let _ = cancel_tx.send(true);
+    });
+
+    let started = std::time::Instant::now();
+    let res = rt
+        .run_turn_stream_cancellable(
+            &TurnConfig {
+                session_id: "sess-cancel".into(),
+                model: "slow".into(),
+                ..Default::default()
+            },
+            "hello",
+            cancel_rx,
+            &|ev| events.lock().unwrap().push(ev),
+        )
+        .await;
+    let _ = canceller.await;
+
+    assert!(matches!(res, Err(RuntimeError::Cancelled)));
+    assert!(started.elapsed() < std::time::Duration::from_secs(2));
+    assert!(events
+        .into_inner()
+        .unwrap()
+        .iter()
+        .any(|e| matches!(e, RuntimeEvent::TurnStart { session_id } if session_id == "sess-cancel")));
+}

@@ -32,6 +32,19 @@ impl AcpRegistry {
         Ok(())
     }
 
+    /// Persists ACP agents while omitting ephemeral entries (e.g. `plugin:` backends).
+    pub fn save_excluding_prefix(&self, path: &Path, prefix: &str) -> AcpResult<()> {
+        let filtered = AcpRegistry {
+            agents: self
+                .agents
+                .iter()
+                .filter(|(k, _)| !k.starts_with(prefix))
+                .map(|(k, v)| (k.clone(), v.clone()))
+                .collect(),
+        };
+        filtered.save(path)
+    }
+
     pub fn register(&mut self, entry: AcpAgentEntry) {
         self.agents.insert(entry.id.clone(), entry);
     }

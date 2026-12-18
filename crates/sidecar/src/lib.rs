@@ -27,11 +27,11 @@ pub enum BackendMode {
 }
 
 /// Resolves the backend mode from `PLOBI_BACKEND_MODE`.
-/// Only the literal value `"rust"` (trimmed, case-insensitive) enables `RustGateway`.
+/// Defaults to native `RustGateway`; `"python"` or `"legacy"` opts into `PythonLegacy`.
 pub fn resolve_backend_mode(env_override: Option<&str>) -> BackendMode {
     match env_override.map(|s| s.trim().to_ascii_lowercase()).as_deref() {
-        Some("rust") => BackendMode::RustGateway,
-        _ => BackendMode::PythonLegacy,
+        Some("python") | Some("legacy") => BackendMode::PythonLegacy,
+        _ => BackendMode::RustGateway,
     }
 }
 
@@ -138,7 +138,7 @@ pub fn parse_ready_port(line: &str) -> Option<u16> {
 }
 
 /// Walks up from `current_dir` / `current_exe` to find the repo root containing
-/// `legacy/plobi_cli/main.py` (or legacy root `plobi_cli/main.py`).
+/// the Rust workspace (`Cargo.toml` + `crates/`) or legacy Python layout.
 pub fn resolve_default_repo_root() -> Option<PathBuf> {
     let mut starts = Vec::new();
     if let Ok(cwd) = std::env::current_dir() {
@@ -152,7 +152,8 @@ pub fn resolve_default_repo_root() -> Option<PathBuf> {
     for start in starts {
         let mut cur = Some(start.as_path());
         while let Some(dir) = cur {
-            if dir.join("legacy").join("plobi_cli").join("main.py").is_file()
+            if (dir.join("Cargo.toml").is_file() && dir.join("crates").is_dir())
+                || dir.join("legacy").join("plobi_cli").join("main.py").is_file()
                 || dir.join("plobi_cli").join("main.py").is_file()
             {
                 return Some(dir.to_path_buf());
@@ -163,10 +164,18 @@ pub fn resolve_default_repo_root() -> Option<PathBuf> {
     None
 }
 
-/// Locates the native Rust `plobi` binary in `target/{release,debug}` when present.
+/// Locates the native Rust `plobi` binary beside `current_exe` or in `target/{release,debug}`.
 pub fn resolve_rust_cli_binary(repo_root: Option<&Path>) -> Option<PathBuf> {
-    let root = repo_root?;
     let exe_name = if cfg!(windows) { "plobi.exe" } else { "plobi" };
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(dir) = exe.parent() {
+            let sibling = dir.join(exe_name);
+            if sibling.is_file() && sibling != exe {
+                return Some(sibling);
+            }
+        }
+    }
+    let root = repo_root?;
     let candidates = [
         root.join("target").join("release").join(exe_name),
         root.join("target").join("debug").join(exe_name),
@@ -331,7 +340,7 @@ pub async fn spawn_backend(repo_root: Option<PathBuf>) -> HostResult<BackendProc
     })
 }
 
-/// Spawns the backend using `PLOBI_BACKEND_MODE` (defaults to `PythonLegacy`).
+/// Spawns the backend using `PLOBI_BACKEND_MODE` (defaults to `RustGateway`).
 pub async fn spawn_backend_auto(repo_root: Option<PathBuf>) -> HostResult<BackendProcess> {
     let env_val = std::env::var(BACKEND_MODE_ENV_KEY).ok();
     match resolve_backend_mode(env_val.as_deref()) {
@@ -386,12 +395,14 @@ mod tests {
     }
 
     #[test]
-    fn backend_mode_defaults_to_python_legacy_and_accepts_rust() {
+    fn backend_mode_defaults_to_rust_and_accepts_python_legacy() {
+        assert_eq!(resolve_backend_mode(None), BackendMode::RustGateway);
+        assert_eq!(resolve_backend_mode(Some("")), BackendMode::RustGateway);
+        assert_eq!(resolve_backend_mode(Some("auto")), BackendMode::RustGateway);
         assert_eq!(resolve_backend_mode(Some("rust")), BackendMode::RustGateway);
         assert_eq!(resolve_backend_mode(Some(" RUST ")), BackendMode::RustGateway);
         assert_eq!(resolve_backend_mode(Some("python")), BackendMode::PythonLegacy);
-        assert_eq!(resolve_backend_mode(Some("auto")), BackendMode::PythonLegacy);
-        assert_eq!(resolve_backend_mode(None), BackendMode::PythonLegacy);
+        assert_eq!(resolve_backend_mode(Some(" LEGACY ")), BackendMode::PythonLegacy);
     }
 
     #[test]

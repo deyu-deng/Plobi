@@ -105,11 +105,7 @@ pub fn dispatch_ops_route(
                 true
             };
             let env_exists = home.join(".env").is_file();
-            let providers_count = state
-                .providers
-                .as_ref()
-                .map(|r| r.list_ids().len())
-                .unwrap_or(0);
+            let providers_count = state.list_provider_ids().len();
             let checks = json!([
                 { "name": "sqlite_schema", "ok": state.db.schema_version() == 21, "detail": format!("schema v{}", state.db.schema_version()) },
                 { "name": "fts5_index", "ok": state.db.fts_enabled(), "detail": format!("trigram={}", state.db.trigram_enabled()) },

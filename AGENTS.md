@@ -104,16 +104,17 @@ gate). Entry points worth knowing:
 
 | Path | What lives there |
 |---|---|
-| `run_agent.py` / `agent/` | Agent core: providers, prompt assembly, memory, caching, compression |
-| `model_tools.py` / `toolsets.py` | Tool registry dispatch, toolset definitions |
-| `tools/` | Core tool implementations (auto-discovered via `tools/registry.py`) |
-| `plobi_cli/` | CLI subcommands, config, plugins loader, skin engine |
-| `tui_gateway/`, `ui-tui/` | Python JSON-RPC backend for the TUI + the Ink (React) terminal UI |
-| `gateway/` | Messaging gateway (session, run, platform adapters) |
-| `plugins/` | Bundled plugins (platforms, memory providers, model providers, kanban…) |
-| `apps/desktop/` | Electron + React renderer; `apps/shared/` is the transport package |
-| `cron/` | Scheduler and job store |
-| `tests/` | Pytest suite — one file per behavior, subprocess-isolated |
+| `apps/cli/` | Native Rust `plobi` CLI & gateway server entry (`gateway`, `status`, `sessions`, `tools`) |
+| `crates/shell/` | Tauri v2 desktop host (`plobi-shell`), native bridge commands, `plobi-plugin://` sandbox |
+| `crates/sidecar/` | Backend launcher (defaults to Rust `plobi gateway`; `PLOBI_BACKEND_MODE=python` legacy opt-in) |
+| `crates/gateway/`, `crates/runtime/` | Hyper HTTP+SSE gateway (`/api/events`, `/api/chat/*`), ReAct loop, cancellation & interactions |
+| `crates/providers/`, `crates/state/`, `crates/tools/` | Streaming LLM adapters (hot-reloadable), SQLite v21 ledger, generic built-in tools |
+| `crates/plugin/`, `crates/mcp/`, `crates/acp/` | Language-agnostic `plugin.json` discovery, `plugin:*` MCP tool / ACP agent runtime bridge |
+| `apps/desktop/`, `apps/shared/` | React 19 + Vite desktop renderer & `HttpSseGatewayClient` (`electron/` read-only reference) |
+| `apps/tui/`, `apps/web/`, `apps/website/` | Terminal Ink UI, web UI, documentation site |
+| `plugins/`, `skills/` | Bundled multi-language plugins (`plugin.json` + MCP/ACP/UI) and built-in/optional skills |
+| `legacy/`, `infra/` | Read-only Python runtime reference (`legacy/`) and CI/Docker/Nix/scripts (`infra/`) |
+| `tests/` | Legacy Python pytest suite & contract tests (`cargo test --workspace` owns Rust tests) |
 
 ---
 
@@ -178,12 +179,15 @@ system prompt, to keep the cache warm.
 dashboard embeds the real TUI over a PTY. Do not re-implement the transcript,
 composer, or terminal in React.
 
-**Desktop** (`apps/desktop/`) — its own renderer; it talks JSON-RPC to the
-`plobi serve` backend. Two load-bearing rules: slash-command curation lives in
-`src/lib/desktop-slash-commands.ts` (`isDesktopSlashCommand` gates execution,
-`isDesktopSlashSuggestion` gates discovery — non-built-ins must keep flowing
-through both, they are user-activated extensions); and the desktop never grows a
-second chat surface nor re-implements the TUI.
+**Desktop** (`apps/desktop/`, `apps/shared/`, `crates/shell/`) — Tauri v2
+is the primary shell, launching the Rust `plobi gateway` backend by default and
+communicating over pure **HTTP + SSE** (`HttpSseGatewayClient`, `/api/events`,
+`/api/chat/submit`, `/api/chat/interrupt`). Two load-bearing rules:
+slash-command curation lives in `src/lib/desktop-slash-commands.ts`
+(`isDesktopSlashCommand` gates execution, `isDesktopSlashSuggestion` gates
+discovery — non-built-ins must keep flowing through both, they are
+user-activated extensions); and the desktop never grows a second chat surface nor
+re-implements the TUI.
 
 ---
 
@@ -234,18 +238,17 @@ adds a process-wide ceiling, a lease TTL, and a quota breaker, gating on
 
 ---
 
-## 8. Plugins
+## 8. Plugins (Language-Agnostic Architecture)
 
-- Discovery: `plobi_cli/plugins.py` scans `~/.plobi/plugins/`, `./.plobi/plugins/`,
-  and entry points; hooks (`pre_tool_call`, `post_tool_call`, `pre_llm_call`,
-  `on_session_start`, …) and `ctx.register_tool` / `ctx.register_cli_command`
-  are the extension surface.
-- Plugins must not modify core files; if a capability is missing, extend the
-  generic plugin surface instead of hardcoding.
-- Third-party product integrations do not live in this tree — ship them as
-  standalone plugin repos.
-- Memory backends and model providers are separate discovery systems
-  (`plugins/memory/`, `plugins/model-providers/`); the latter is lazy.
+- **Host keeps only generic primitives**: sandboxed static UI serving (`plobi-plugin://`
+  with strict CSP + canonical traversal checks in `crates/plugin`), manifest discovery,
+  capability grants, and standard JSON-RPC 2.0 `stdio` / `streamable_http` bridges (`crates/mcp`, `crates/acp`).
+- **Any implementation language**: Plugins in `$PLOBI_HOME/plugins/` or `plugins/` declare
+  `plugin.json` / `manifest.json` (`ui_entry`, `slots`, `capabilities`, `mcp`, `acp`) and can
+  run Python, Node/TS, Go, Rust, Shell, or compiled binaries without coupling to host internals.
+- `crates/gateway/src/plugin_routes.rs::sync_plugin_backends` mounts enabled plugins' MCP/ACP
+  declarations under ephemeral `plugin:<name>` IDs without mutating user `mcp/servers.json` or `acp/agents.json`.
+- Third-party product integrations do not live in core — ship them as standalone plugins.
 
 ---
 

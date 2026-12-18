@@ -2,14 +2,14 @@ use clap::{Parser, Subcommand};
 use plobi_core::{get_env_path, read_env_value};
 use plobi_cron::CronScheduler;
 use plobi_gateway::{spawn_cron_runner, spawn_gateway, GatewayState};
-use plobi_providers::build_registry_from_env;
+use plobi_providers::{build_registry_from_env, ProviderRegistry};
 use plobi_runtime::AgentRuntime;
 use plobi_state::{ListSessionsQuery, SessionDb};
 use plobi_tools::ToolRegistry;
 use std::io::Write;
 use std::net::SocketAddr;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, RwLock};
 use std::time::Duration;
 
 #[derive(Parser)]
@@ -56,15 +56,15 @@ enum SessionAction {
     },
 }
 
-fn load_providers() -> Arc<plobi_providers::ProviderRegistry> {
+fn load_providers() -> ProviderRegistry {
     let env_file = get_env_path();
-    let reg = build_registry_from_env(|key| {
-        std::env::var(key)
-            .ok()
-            .filter(|v| !v.trim().is_empty())
-            .or_else(|| read_env_value(Some(&env_file), key))
-    });
-    Arc::new(reg)
+    build_registry_from_env(|key| {
+        read_env_value(Some(&env_file), key).or_else(|| {
+            std::env::var(key)
+                .ok()
+                .filter(|v| !v.trim().is_empty())
+        })
+    })
 }
 
 #[tokio::main]
@@ -159,21 +159,27 @@ async fn main() {
             let acp_path = plobi_home.join("acp").join("agents.json");
             let acp_store = plobi_acp::AcpRegistry::load(&acp_path).unwrap_or_default();
             let acp = Arc::new(Mutex::new(acp_store));
-            let providers = load_providers();
-            let has_providers = !providers.list_ids().is_empty();
-            let mut state = GatewayState::new(db.clone(), tools.clone(), cron)
+            let providers_reg = load_providers();
+            let has_providers = !providers_reg.list_ids().is_empty();
+            let providers = Arc::new(RwLock::new(providers_reg));
+            let runtime =
+                Arc::new(AgentRuntime::with_shared_providers(db.clone(), providers.clone(), tools.clone()).with_mcp(mcp.clone()));
+            let mut state = GatewayState::new(db, tools, cron)
                 .with_cron_path(cron_path)
-                .with_mcp(mcp.clone())
+                .with_mcp(mcp)
                 .with_mcp_path(mcp_path)
                 .with_acp(acp)
                 .with_acp_path(acp_path)
                 .with_plobi_home(plobi_home)
-                .with_providers(providers.clone());
-            if has_providers {
-                let runtime =
-                    Arc::new(AgentRuntime::new(db, providers, tools).with_mcp(mcp));
-                state = state.with_runtime(runtime);
+                .with_shared_providers(providers)
+                .with_runtime(runtime);
+            if let Ok(cwd) = std::env::current_dir() {
+                let candidate = cwd.join("plugins");
+                if candidate.is_dir() {
+                    state = state.with_repo_plugins_dir(candidate);
+                }
             }
+            let _ = plobi_gateway::plugin_routes::sync_plugin_backends(&state);
             let shared_state = Arc::new(state);
             let cron_handle = spawn_cron_runner(shared_state.clone(), Duration::from_secs(15));
             match spawn_gateway(addr, shared_state).await {

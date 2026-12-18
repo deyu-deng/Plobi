@@ -43,10 +43,13 @@ pub fn format_raw_sse(event_name: &str, json_data: &str) -> Bytes {
 /// Formats a `RuntimeEvent` as a single standard SSE frame (`event: ...\ndata: ...\n\n`).
 pub fn format_sse_event(event: &RuntimeEvent) -> Bytes {
     let event_name = match event {
+        RuntimeEvent::TurnStart { .. } => "turn_start",
         RuntimeEvent::TextDelta { .. } => "text_delta",
         RuntimeEvent::ReasoningDelta { .. } => "reasoning_delta",
         RuntimeEvent::ToolStart { .. } => "tool_start",
         RuntimeEvent::ToolResult { .. } => "tool_result",
+        RuntimeEvent::InteractionRequest { .. } => "interaction_request",
+        RuntimeEvent::SessionInfo { .. } => "session_info",
         RuntimeEvent::Usage { .. } => "usage",
         RuntimeEvent::TurnDone { .. } => "turn_done",
         RuntimeEvent::Error { .. } => "error",
@@ -67,7 +70,10 @@ pub fn sse_response(rx: mpsc::Receiver<Bytes>) -> Response<GatewayBody> {
             "access-control-allow-methods",
             "GET, POST, PUT, DELETE, OPTIONS",
         )
-        .header("access-control-allow-headers", "content-type, authorization")
+        .header(
+            "access-control-allow-headers",
+            "content-type, authorization, x-plobi-session-token",
+        )
         .body(GatewayBody::Stream(rx))
         .unwrap()
 }

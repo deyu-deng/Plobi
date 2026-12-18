@@ -1,4 +1,4 @@
-import { type ConnectionState, type GatewayEvent, resolveGatewayWsUrl } from '@plobi/shared'
+import { type ConnectionState, type GatewayEvent, resolveGatewayHttpTarget } from '@plobi/shared'
 import { atom } from 'nanostores'
 
 import { PlobiGateway } from '@/plobi'
@@ -110,8 +110,8 @@ async function openSecondary(entry: Secondary): Promise<void> {
   }
 
   const conn = await desktop.getConnection(entry.profile)
-  const wsUrl = await resolveGatewayWsUrl(desktop, conn)
-  await entry.gateway.connect(wsUrl)
+  const target = await resolveGatewayHttpTarget(desktop, conn)
+  await entry.gateway.connect(target)
   void desktop.touchBackend?.(entry.profile).catch(() => undefined)
 }
 

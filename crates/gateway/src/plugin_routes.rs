@@ -1,11 +1,15 @@
 use crate::routes::{percent_decode_segment, GatewayState};
 use crate::settings_routes::{load_structured_config, plobi_home_for_state, save_structured_config};
 use hyper::{Method, StatusCode};
-use plobi_plugin::{is_safe_plugin_name, load_manifest};
+use plobi_acp::AcpAgentEntry;
+use plobi_mcp::{McpServerConfig, McpTransport};
+use plobi_plugin::{
+    build_plugin_env, discover_plugins, is_safe_plugin_name, plugin_roots, resolve_command_path,
+    resolve_plugin_args, DiscoveredPlugin, PluginMcpBackend, PLUGIN_BACKEND_PREFIX,
+};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
-use std::path::Path;
 
 #[derive(Deserialize)]
 struct CapabilityGrantPayload {
@@ -32,52 +36,119 @@ fn disabled_plugins_from_config(cfg: &Value) -> BTreeSet<String> {
         .unwrap_or_default()
 }
 
-fn scan_plugins_dir(dir: &Path, disabled: &BTreeSet<String>) -> (Vec<Value>, Vec<Value>) {
+fn discover_for_state(state: &GatewayState) -> Vec<DiscoveredPlugin> {
+    let home = plobi_home_for_state(state);
+    let roots = plugin_roots(false, None, Some(&home), state.repo_plugins_dir.as_deref());
+    discover_plugins(&roots)
+}
+
+fn scan_plugins(state: &GatewayState, disabled: &BTreeSet<String>) -> (Vec<Value>, Vec<Value>) {
     let mut plugins = Vec::new();
     let mut slots = Vec::new();
-    let Ok(entries) = std::fs::read_dir(dir) else {
-        return (plugins, slots);
-    };
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if !path.is_dir() {
-            continue;
-        }
-        let dir_name = entry.file_name().to_string_lossy().to_string();
-        if !is_safe_plugin_name(&dir_name) {
-            continue;
-        }
-        let (manifest, has_manifest) = load_manifest(&path, &dir_name);
-        let enabled = !disabled.contains(&manifest.name) && !disabled.contains(&dir_name);
-
+    for entry in discover_for_state(state) {
+        let enabled = !disabled.contains(&entry.manifest.name) && !disabled.contains(&entry.dir_name);
         if enabled {
-            for slot in &manifest.slots {
+            for slot in &entry.manifest.slots {
                 slots.push(slot.clone());
             }
         }
-
         plugins.push(json!({
-            "name": manifest.name,
-            "dir": dir_name,
-            "version": manifest.version,
-            "developer": manifest.developer,
-            "description": manifest.description,
-            "ui_entry": manifest.ui_entry,
-            "capabilities": manifest.capabilities,
-            "has_backend": manifest.has_backend(),
-            "mcp": manifest.mcp,
-            "acp": manifest.acp,
+            "name": entry.manifest.name,
+            "dir": entry.dir_name,
+            "path": entry.dir_path.display().to_string(),
+            "version": entry.manifest.version,
+            "developer": entry.manifest.developer,
+            "description": entry.manifest.description,
+            "ui_entry": entry.manifest.ui_entry,
+            "capabilities": entry.manifest.capabilities,
+            "has_backend": entry.manifest.has_backend(),
+            "mcp": entry.manifest.mcp,
+            "acp": entry.manifest.acp,
             "enabled": enabled,
-            "has_manifest": has_manifest,
+            "has_manifest": entry.has_manifest,
         }));
     }
-    plugins.sort_by(|a, b| {
-        a["name"]
-            .as_str()
-            .unwrap_or("")
-            .cmp(b["name"].as_str().unwrap_or(""))
-    });
     (plugins, slots)
+}
+
+/// Synchronizes enabled language-agnostic plugins' MCP and ACP backends into `GatewayState`
+/// under `plugin:<name>` without touching or persisting user-defined MCP/ACP entries.
+pub fn sync_plugin_backends(state: &GatewayState) -> Value {
+    let home = plobi_home_for_state(state);
+    let cfg = load_structured_config(state);
+    let disabled = disabled_plugins_from_config(&cfg);
+    let discovered = discover_for_state(state);
+
+    let mut desired_mcp = BTreeSet::new();
+    let mut desired_acp = BTreeSet::new();
+
+    for entry in &discovered {
+        let enabled = !disabled.contains(&entry.manifest.name) && !disabled.contains(&entry.dir_name);
+        if !enabled {
+            continue;
+        }
+        let backend_id = format!("{PLUGIN_BACKEND_PREFIX}{}", entry.manifest.name);
+
+        if let Some(ref mcp) = entry.manifest.mcp {
+            let transport = match mcp {
+                PluginMcpBackend::Stdio { command, args, env } => McpTransport::Stdio {
+                    command: resolve_command_path(&entry.dir_path, command),
+                    args: resolve_plugin_args(&entry.dir_path, args),
+                    env: build_plugin_env(&entry.dir_path, Some(&home), env),
+                },
+                PluginMcpBackend::StreamableHttp { url, headers } => McpTransport::StreamableHttp {
+                    url: url.clone(),
+                    headers: headers.clone(),
+                },
+            };
+            let next_cfg = McpServerConfig {
+                name: backend_id.clone(),
+                transport,
+                enabled: true,
+            };
+            if state.mcp.get_server(&backend_id).as_ref() != Some(&next_cfg) {
+                state.mcp.upsert_server(next_cfg);
+            }
+            desired_mcp.insert(backend_id.clone());
+        }
+
+        if let Some(ref acp) = entry.manifest.acp {
+            let next_acp = AcpAgentEntry {
+                id: backend_id.clone(),
+                display_name: entry.manifest.name.clone(),
+                command: resolve_command_path(&entry.dir_path, &acp.command),
+                args: resolve_plugin_args(&entry.dir_path, &acp.args),
+                capabilities: acp.capabilities.clone(),
+                enabled: true,
+            };
+            if let Ok(mut guard) = state.acp.lock() {
+                guard.register(next_acp);
+            }
+            desired_acp.insert(backend_id);
+        }
+    }
+
+    for existing in state.mcp.list_servers() {
+        if existing.name.starts_with(PLUGIN_BACKEND_PREFIX) && !desired_mcp.contains(&existing.name) {
+            state.mcp.remove_server(&existing.name);
+        }
+    }
+    if let Ok(mut guard) = state.acp.lock() {
+        let stale: Vec<String> = guard
+            .list()
+            .into_iter()
+            .map(|a| a.id.clone())
+            .filter(|id| id.starts_with(PLUGIN_BACKEND_PREFIX) && !desired_acp.contains(id))
+            .collect();
+        for id in stale {
+            guard.remove(&id);
+        }
+    }
+
+    json!({
+        "mcp_plugins": desired_mcp.len(),
+        "acp_plugins": desired_acp.len(),
+    })
 }
 
 fn parse_agent_plugin_toggle(path: &str) -> Option<(String, bool)> {
@@ -136,17 +207,14 @@ pub fn dispatch_plugin_route(
         (&Method::GET, "/api/slots") => {
             let cfg = load_structured_config(state);
             let disabled = disabled_plugins_from_config(&cfg);
-            let (_, slots) =
-                scan_plugins_dir(&plobi_home_for_state(state).join("plugins"), &disabled);
+            let (_, slots) = scan_plugins(state, &disabled);
             Some((StatusCode::OK, json!({ "slots": slots })))
         }
         (&Method::GET, "/api/dashboard/plugins")
-        | (&Method::GET, "/api/dashboard/plugins/hub")
-        | (&Method::POST, "/api/dashboard/plugins/rescan") => {
+        | (&Method::GET, "/api/dashboard/plugins/hub") => {
             let cfg = load_structured_config(state);
             let disabled = disabled_plugins_from_config(&cfg);
-            let (plugins, slots) =
-                scan_plugins_dir(&plobi_home_for_state(state).join("plugins"), &disabled);
+            let (plugins, slots) = scan_plugins(state, &disabled);
             Some((
                 StatusCode::OK,
                 json!({
@@ -157,13 +225,32 @@ pub fn dispatch_plugin_route(
                 }),
             ))
         }
+        (&Method::POST, "/api/dashboard/plugins/rescan") => {
+            let sync = sync_plugin_backends(state);
+            let cfg = load_structured_config(state);
+            let disabled = disabled_plugins_from_config(&cfg);
+            let (plugins, slots) = scan_plugins(state, &disabled);
+            Some((
+                StatusCode::OK,
+                json!({
+                    "plugins": plugins,
+                    "agent_plugins": plugins,
+                    "panel_plugins": [],
+                    "slots": slots,
+                    "backend_sync": sync,
+                }),
+            ))
+        }
         (&Method::POST, p) if p.starts_with("/api/dashboard/agent-plugins/") => {
             let (name, enabled) = parse_agent_plugin_toggle(p)?;
             match set_plugin_enabled(state, &name, enabled) {
-                Ok(()) => Some((
-                    StatusCode::OK,
-                    json!({ "ok": true, "name": name, "enabled": enabled }),
-                )),
+                Ok(()) => {
+                    let sync = sync_plugin_backends(state);
+                    Some((
+                        StatusCode::OK,
+                        json!({ "ok": true, "name": name, "enabled": enabled, "backend_sync": sync }),
+                    ))
+                }
                 Err(err) => Some((
                     StatusCode::INTERNAL_SERVER_ERROR,
                     json!({ "error": err }),
@@ -186,6 +273,7 @@ pub fn dispatch_plugin_route(
                 ));
             }
             let _ = set_plugin_enabled(state, &name, true);
+            let _ = sync_plugin_backends(state);
             Some((StatusCode::OK, json!({ "ok": true, "deleted": name })))
         }
         (&Method::GET, "/api/plugin-capabilities") => {
@@ -345,6 +433,89 @@ mod tests {
         assert_eq!(st, StatusCode::OK);
         assert_eq!(del["deleted"], "office");
         assert!(!pdir.exists());
+
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn sync_plugin_backends_registers_mcp_and_acp_without_polluting_user_files() {
+        let tmp = std::env::temp_dir().join(format!("plobi-plugin-sync-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        let plugin_dir = tmp.join("plugins").join("polyglot");
+        std::fs::create_dir_all(&plugin_dir).unwrap();
+        std::fs::write(plugin_dir.join("server.mjs"), "// node mcp server").unwrap();
+        std::fs::write(
+            plugin_dir.join("plugin.json"),
+            serde_json::to_string(&json!({
+                "name": "polyglot",
+                "version": "1.0.0",
+                "mcp": {
+                    "transport": "stdio",
+                    "command": "node",
+                    "args": ["server.mjs"]
+                },
+                "acp": {
+                    "command": "python3",
+                    "args": ["-m", "agent"],
+                    "capabilities": ["docs"]
+                }
+            }))
+            .unwrap(),
+        )
+        .unwrap();
+
+        let mcp_path = tmp.join("mcp").join("servers.json");
+        let acp_path = tmp.join("acp").join("agents.json");
+
+        let state = GatewayState::new(
+            Arc::new(SessionDb::open_in_memory().unwrap()),
+            Arc::new(ToolRegistry::with_builtins()),
+            Arc::new(Mutex::new(CronScheduler::new())),
+        )
+        .with_plobi_home(tmp.clone())
+        .with_mcp_path(mcp_path.clone())
+        .with_acp_path(acp_path.clone());
+
+        // User adds their own MCP server
+        let user_mcp = serde_json::to_vec(&json!({
+            "name": "user-tool",
+            "transport": "stdio",
+            "command": "echo"
+        }))
+        .unwrap();
+        let _ = crate::settings_routes::dispatch_settings_route(
+            &Method::POST,
+            "/api/mcp/servers",
+            &user_mcp,
+            &state,
+        );
+
+        let sync = sync_plugin_backends(&state);
+        assert_eq!(sync["mcp_plugins"], 1);
+        assert_eq!(sync["acp_plugins"], 1);
+
+        let plugin_mcp = state.mcp.get_server("plugin:polyglot").unwrap();
+        assert!(matches!(plugin_mcp.transport, McpTransport::Stdio { .. }));
+        assert!(state.acp.lock().unwrap().get("plugin:polyglot").is_ok());
+
+        // Persisting user MCP must omit ephemeral `plugin:*` entries
+        state.mcp.save_user_servers_to(&mcp_path).unwrap();
+        let saved_raw = std::fs::read_to_string(&mcp_path).unwrap();
+        assert!(saved_raw.contains("user-tool"));
+        assert!(!saved_raw.contains("plugin:polyglot"));
+
+        // Disabling plugin unregisters `plugin:*` backends while keeping `user-tool`
+        let (st, _) = dispatch_plugin_route(
+            &Method::POST,
+            "/api/dashboard/agent-plugins/polyglot/disable",
+            &[],
+            &state,
+        )
+        .unwrap();
+        assert_eq!(st, StatusCode::OK);
+        assert!(state.mcp.get_server("plugin:polyglot").is_none());
+        assert!(state.acp.lock().unwrap().get("plugin:polyglot").is_err());
+        assert!(state.mcp.get_server("user-tool").is_some());
 
         let _ = std::fs::remove_dir_all(&tmp);
     }

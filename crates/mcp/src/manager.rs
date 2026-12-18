@@ -40,6 +40,27 @@ impl McpManager {
         reg.save(path)
     }
 
+    /// Saves user-configured MCP servers while omitting ephemeral `plugin:` entries.
+    pub fn save_user_servers_to(&self, path: &Path) -> McpResult<()> {
+        let reg = self
+            .registry
+            .read()
+            .map_err(|_| McpError::Storage("mcp registry lock poisoned".into()))?;
+        reg.save_excluding_prefix(path, "plugin:")
+    }
+
+    /// Reloads persistent MCP servers from `path` (dropping cached tool specs).
+    pub fn reload_from(&self, path: &Path) -> McpResult<()> {
+        let fresh = McpRegistry::load(path)?;
+        if let Ok(mut reg) = self.registry.write() {
+            *reg = fresh;
+        }
+        if let Ok(mut cache) = self.tool_cache.write() {
+            cache.clear();
+        }
+        Ok(())
+    }
+
     pub fn upsert_server(&self, config: McpServerConfig) {
         let name = config.name.clone();
         if let Ok(mut reg) = self.registry.write() {

@@ -10,7 +10,7 @@ use plobi_tools::{ToolContext, ToolRegistry};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, RwLock};
 use thiserror::Error;
 
 #[derive(Debug, Error)]
@@ -21,6 +21,8 @@ pub enum RuntimeError {
     Provider(#[from] ProviderError),
     #[error("max tool-calling iterations ({0}) exceeded")]
     MaxIterationsExceeded(usize),
+    #[error("turn cancelled")]
+    Cancelled,
 }
 
 pub type RuntimeResult<T> = Result<T, RuntimeError>;
@@ -70,8 +72,15 @@ pub struct TurnOutcome {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum RuntimeEvent {
-    TextDelta { text: String },
-    ReasoningDelta { text: String },
+    TurnStart {
+        session_id: String,
+    },
+    TextDelta {
+        text: String,
+    },
+    ReasoningDelta {
+        text: String,
+    },
     ToolStart {
         id: String,
         name: String,
@@ -83,15 +92,29 @@ pub enum RuntimeEvent {
         ok: bool,
         output: String,
     },
-    Usage { usage: TokenUsage },
-    TurnDone { outcome: TurnOutcome },
-    Error { message: String },
+    InteractionRequest {
+        kind: String,
+        request_id: String,
+        payload: Value,
+    },
+    SessionInfo {
+        payload: Value,
+    },
+    Usage {
+        usage: TokenUsage,
+    },
+    TurnDone {
+        outcome: TurnOutcome,
+    },
+    Error {
+        message: String,
+    },
 }
 
 /// Core Agent ReAct execution loop backed by `SessionDb`, `ProviderRegistry`, and `ToolRegistry`.
 pub struct AgentRuntime {
     db: Arc<SessionDb>,
-    providers: Arc<ProviderRegistry>,
+    providers: Arc<RwLock<ProviderRegistry>>,
     tools: Arc<ToolRegistry>,
     mcp: Option<Arc<McpManager>>,
 }
@@ -100,6 +123,15 @@ impl AgentRuntime {
     pub fn new(
         db: Arc<SessionDb>,
         providers: Arc<ProviderRegistry>,
+        tools: Arc<ToolRegistry>,
+    ) -> Self {
+        Self::with_shared_providers(db, Arc::new(RwLock::new((*providers).clone())), tools)
+    }
+
+    /// Shares a hot-reloadable `ProviderRegistry` across the runtime and gateway state.
+    pub fn with_shared_providers(
+        db: Arc<SessionDb>,
+        providers: Arc<RwLock<ProviderRegistry>>,
         tools: Arc<ToolRegistry>,
     ) -> Self {
         Self {
@@ -116,7 +148,7 @@ impl AgentRuntime {
     }
 
     pub async fn run_turn(&self, cfg: &TurnConfig, user_input: &str) -> RuntimeResult<TurnOutcome> {
-        self.run_turn_inner(cfg, user_input, None).await
+        self.run_turn_inner(cfg, user_input, None, None).await
     }
 
     /// Runs a full ReAct turn while streaming normalized `RuntimeEvent`s to `on_event`.
@@ -126,19 +158,55 @@ impl AgentRuntime {
         user_input: &str,
         on_event: &(dyn Fn(RuntimeEvent) + Send + Sync),
     ) -> RuntimeResult<TurnOutcome> {
-        self.run_turn_inner(cfg, user_input, Some(on_event)).await
+        self.run_turn_inner(cfg, user_input, None, Some(on_event))
+            .await
+    }
+
+    /// Runs a cancellable ReAct turn while streaming normalized `RuntimeEvent`s to `on_event`.
+    pub async fn run_turn_stream_cancellable(
+        &self,
+        cfg: &TurnConfig,
+        user_input: &str,
+        cancel_rx: tokio::sync::watch::Receiver<bool>,
+        on_event: &(dyn Fn(RuntimeEvent) + Send + Sync),
+    ) -> RuntimeResult<TurnOutcome> {
+        self.run_turn_inner(cfg, user_input, Some(cancel_rx), Some(on_event))
+            .await
+    }
+
+    fn resolve_provider(&self, provider_id: Option<&str>) -> RuntimeResult<Arc<dyn plobi_providers::LlmProvider>> {
+        let guard = self
+            .providers
+            .read()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let provider = match provider_id {
+            Some(id) => guard.get(id)?,
+            None => guard.default_provider()?,
+        };
+        Ok(provider)
     }
 
     async fn run_turn_inner(
         &self,
         cfg: &TurnConfig,
         user_input: &str,
+        mut cancel_rx: Option<tokio::sync::watch::Receiver<bool>>,
         on_event: Option<&(dyn Fn(RuntimeEvent) + Send + Sync)>,
     ) -> RuntimeResult<TurnOutcome> {
-        let provider = match cfg.provider_id.as_deref() {
-            Some(id) => self.providers.get(id)?,
-            None => self.providers.default_provider()?,
+        let is_cancelled = |rx: &Option<tokio::sync::watch::Receiver<bool>>| -> bool {
+            rx.as_ref().is_some_and(|r| *r.borrow())
         };
+        if is_cancelled(&cancel_rx) {
+            return Err(RuntimeError::Cancelled);
+        }
+
+        let provider = self.resolve_provider(cfg.provider_id.as_deref())?;
+
+        if let Some(sink) = on_event {
+            sink(RuntimeEvent::TurnStart {
+                session_id: cfg.session_id.clone(),
+            });
+        }
 
         self.db.append_message(&AppendMessageParams {
             session_id: cfg.session_id.clone(),
@@ -172,6 +240,9 @@ impl AgentRuntime {
         let max_iters = cfg.max_iterations.max(1);
 
         for iter in 1..=max_iters {
+            if is_cancelled(&cancel_rx) {
+                return Err(RuntimeError::Cancelled);
+            }
             let history = self.db.get_messages(&cfg.session_id, false, None, false)?;
             let messages = project_messages(cfg.system_prompt.as_deref(), history);
             let req = ChatRequest {
@@ -182,24 +253,45 @@ impl AgentRuntime {
                 temperature: None,
             };
 
-            let resp = match on_event {
-                Some(sink) => {
-                    provider
-                        .complete_stream(&req, &|ev| match ev {
-                            StreamEvent::TextDelta { text } => {
-                                sink(RuntimeEvent::TextDelta { text });
+            let resp = {
+                let llm_fut = async {
+                    match on_event {
+                        Some(sink) => {
+                            provider
+                                .complete_stream(&req, &|ev| match ev {
+                                    StreamEvent::TextDelta { text } => {
+                                        sink(RuntimeEvent::TextDelta { text });
+                                    }
+                                    StreamEvent::ReasoningDelta { text } => {
+                                        sink(RuntimeEvent::ReasoningDelta { text });
+                                    }
+                                    StreamEvent::Usage { usage } => {
+                                        sink(RuntimeEvent::Usage { usage });
+                                    }
+                                    StreamEvent::ToolCallDelta { .. } | StreamEvent::Done { .. } => {}
+                                })
+                                .await
+                        }
+                        None => provider.complete(&req).await,
+                    }
+                };
+                match cancel_rx.as_mut() {
+                    Some(rx) => {
+                        tokio::select! {
+                            res = llm_fut => res?,
+                            _ = async {
+                                while !*rx.borrow() {
+                                    if rx.changed().await.is_err() {
+                                        std::future::pending::<()>().await;
+                                    }
+                                }
+                            } => {
+                                return Err(RuntimeError::Cancelled);
                             }
-                            StreamEvent::ReasoningDelta { text } => {
-                                sink(RuntimeEvent::ReasoningDelta { text });
-                            }
-                            StreamEvent::Usage { usage } => {
-                                sink(RuntimeEvent::Usage { usage });
-                            }
-                            StreamEvent::ToolCallDelta { .. } | StreamEvent::Done { .. } => {}
-                        })
-                        .await?
+                        }
+                    }
+                    None => llm_fut.await?,
                 }
-                None => provider.complete(&req).await?,
             };
             total_usage.add_assign(&resp.usage);
 
@@ -247,6 +339,9 @@ impl AgentRuntime {
             }
 
             for call in &resp.tool_calls {
+                if is_cancelled(&cancel_rx) {
+                    return Err(RuntimeError::Cancelled);
+                }
                 tool_calls_executed += 1;
                 if let Some(sink) = on_event {
                     sink(RuntimeEvent::ToolStart {

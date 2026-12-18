@@ -7,71 +7,67 @@ import { $gatewayState } from '@/store/session'
 import { useGatewayBoot } from './use-gateway-boot'
 
 // End-to-end-ish repro of the "remote VPS → stuck on CONNECTING, no Settings"
-// bug that drives the REAL useGatewayBoot hook + REAL PlobiGateway through a
-// fake WebSocket we fully control. No Docker / no real port: from the desktop's
-// point of view a "remote VPS" is just a WebSocket that opens once and later
-// refuses to reopen, so that is exactly (and only) what we fake.
-//
-// The previous test (gateway-connecting-overlay.test.tsx) hand-set the stores
-// and asserted the overlays; this one proves the HOOK actually PRODUCES that
-// stuck store combo — closing the "inferred by reading code" gap on the
-// post-boot reconnect loop.
+// bug that drives the REAL useGatewayBoot hook + REAL PlobiGateway (HttpSseGatewayClient)
+// through a fake HTTP+SSE fetch transport we fully control.
 
-type Listener = (ev: unknown) => void
+interface FakeSseStream {
+  drop: () => void
+  url: string
+}
 
-// Minimal WebSocket stand-in implementing only what json-rpc-gateway.connect()
-// touches: readyState, add/removeEventListener('open'|'error'|'close'), close().
-class FakeWebSocket {
-  static OPEN = 1
-  static CLOSED = 3
-  // Flipped by the test: 'open' = next socket connects; 'fail' = next socket
-  // errors (a dead remote). Mirrors a VPS going away after the first connect.
-  static mode: 'open' | 'fail' = 'open'
-  static instances: FakeWebSocket[] = []
+const fakeSse = {
+  drops: [] as Array<() => void>,
+  instances: [] as FakeSseStream[],
+  mode: 'open' as 'fail' | 'open'
+}
 
-  readyState = 0
-  private listeners: Record<string, Set<Listener>> = {}
+function createControllableSseFetch() {
+  return vi.fn(async (input: RequestInfo | URL) => {
+    const url = String(input)
 
-  constructor(public url: string) {
-    FakeWebSocket.instances.push(this)
-    const willOpen = FakeWebSocket.mode === 'open'
-    // Resolve on the next microtask/macrotask so connect()'s promise wiring is
-    // in place before open/error fires (matches real async socket handshake).
-    setTimeout(() => {
-      if (willOpen) {
-        this.readyState = FakeWebSocket.OPEN
-        this.emit('open', {})
-      } else {
-        this.readyState = FakeWebSocket.CLOSED
-        this.emit('error', {})
+    if (url.endsWith('/api/status')) {
+      if (fakeSse.mode === 'fail') {
+        throw new Error('ECONNREFUSED')
       }
-    }, 0)
-  }
 
-  addEventListener(type: string, fn: Listener) {
-    ;(this.listeners[type] ??= new Set()).add(fn)
-  }
-
-  removeEventListener(type: string, fn: Listener) {
-    this.listeners[type]?.delete(fn)
-  }
-
-  close() {
-    this.readyState = FakeWebSocket.CLOSED
-    this.emit('close', {})
-  }
-
-  // Force-drop an open socket, as a sleeping laptop / restarted remote would.
-  drop() {
-    this.readyState = FakeWebSocket.CLOSED
-    this.emit('close', {})
-  }
-
-  private emit(type: string, ev: unknown) {
-    for (const fn of this.listeners[type] ?? []) {
-      fn(ev)
+      return new Response(JSON.stringify({ ok: true, engine: 'rust' }), {
+        headers: { 'Content-Type': 'application/json' },
+        status: 200
+      })
     }
-  }
+
+    if (url.endsWith('/api/events')) {
+      if (fakeSse.mode === 'fail') {
+        throw new Error('SSE unavailable')
+      }
+
+      let controllerRef: ReadableStreamDefaultController<Uint8Array> | null = null
+      const stream = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controllerRef = controller
+          controller.enqueue(new TextEncoder().encode(': connected\n\n'))
+        }
+      })
+
+      const drop = () => {
+        try {
+          controllerRef?.close()
+        } catch {
+          // ignore already-closed stream
+        }
+      }
+
+      fakeSse.drops.push(drop)
+      fakeSse.instances.push({ drop, url })
+
+      return new Response(stream, {
+        headers: { 'Content-Type': 'text/event-stream' },
+        status: 200
+      })
+    }
+
+    return new Response(JSON.stringify({}), { status: 200 })
+  })
 }
 
 function fakeDesktop() {
@@ -117,13 +113,14 @@ function Harness() {
   return null
 }
 
-const originalWebSocket = globalThis.WebSocket
+const originalFetch = globalThis.fetch
 
 beforeEach(() => {
   vi.useFakeTimers()
-  FakeWebSocket.mode = 'open'
-  FakeWebSocket.instances = []
-  ;(globalThis as { WebSocket: unknown }).WebSocket = FakeWebSocket
+  fakeSse.mode = 'open'
+  fakeSse.instances = []
+  fakeSse.drops = []
+  ;(globalThis as { fetch: unknown }).fetch = createControllableSseFetch()
   ;(window as { plobiDesktop?: unknown }).plobiDesktop = fakeDesktop()
   $gatewayState.set('idle')
   $desktopBoot.set({
@@ -141,11 +138,11 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   vi.useRealTimers()
-  ;(globalThis as { WebSocket: unknown }).WebSocket = originalWebSocket
+  ;(globalThis as { fetch: unknown }).fetch = originalFetch
   delete (window as { plobiDesktop?: unknown }).plobiDesktop
 })
 
-// Let pending microtasks (awaits) AND the queued 0ms socket open/error fire.
+// Let pending microtasks and zero-delay timers settle.
 async function flushAsync() {
   await act(async () => {
     await vi.advanceTimersByTimeAsync(0)
@@ -161,14 +158,8 @@ async function advanceBackoff() {
   })
 }
 
-describe('useGatewayBoot remote reconnect loop (real hook, fake socket)', () => {
+describe('useGatewayBoot remote reconnect loop (real hook, fake HTTP+SSE)', () => {
   it('INITIAL boot against a dead VPS: getConnection hangs (waitForPlobi) → app sits in the connecting combo, then fails', async () => {
-    // The report's actual path: a fresh launch pointed at an unreachable VPS.
-    // startPlobi()'s remote branch awaits waitForPlobi() for 45s before it
-    // throws, so the renderer's `await desktop.getConnection()` stays pending
-    // that whole window. During it: gatewayState is still 'idle' (connect was
-    // never reached) and boot.error is null → connecting=true → the fullscreen
-    // CONNECTING overlay, latched, blocking Settings.
     let rejectConn: (e: Error) => void = () => undefined
     const desktop = fakeDesktop()
     desktop.getConnection = vi.fn(
@@ -182,15 +173,10 @@ describe('useGatewayBoot remote reconnect loop (real hook, fake socket)', () => 
     render(<Harness />)
     await flushAsync()
 
-    // getConnection is still pending — the dead-VPS wait. No socket was ever
-    // created, gatewayState never left idle, boot.error is null.
-    expect(FakeWebSocket.instances).toHaveLength(0)
+    expect(fakeSse.instances).toHaveLength(0)
     expect($gatewayState.get()).not.toBe('open')
     expect($desktopBoot.get().error).toBeNull()
-    // ^ connecting === true here → fullscreen CONNECTING, no Settings.
 
-    // After ~45s waitForPlobi gives up and getConnection rejects → boot()
-    // catch → failDesktopBoot → the BootFailureOverlay recovery surface.
     await act(async () => {
       rejectConn(new Error('Plobi backend did not become ready: timeout'))
       await vi.advanceTimersByTimeAsync(0)
@@ -199,32 +185,23 @@ describe('useGatewayBoot remote reconnect loop (real hook, fake socket)', () => 
     expect($desktopBoot.get().error).toBeTruthy()
   })
 
-  it('a remote that drops post-boot keeps looping with NO boot.error (the dead-end CONNECTING combo)', async () => {
+  it('a remote that drops post-boot keeps looping with NO boot.error before escalation', async () => {
     render(<Harness />)
     await flushAsync()
 
-    // Initial boot connected.
     expect($gatewayState.get()).toBe('open')
     expect($desktopBoot.get().error).toBeNull()
-    expect(FakeWebSocket.instances).toHaveLength(1)
+    expect(fakeSse.instances).toHaveLength(1)
 
-    // The remote VPS goes away: drop the live socket, and make every reopen
-    // fail from here on.
-    FakeWebSocket.mode = 'fail'
-    act(() => FakeWebSocket.instances[0].drop())
+    fakeSse.mode = 'fail'
+    act(() => fakeSse.instances[0].drop())
     await flushAsync()
 
-    // Burn a couple backoff cycles BEFORE the escalation threshold (<6 attempts,
-    // ~the first ~15s). This is the window where stock and fixed behave the
-    // same: socket down, hook retrying, gatewayState non-open, boot.error still
-    // null → CONNECTING covers the screen with no recovery surface. (Past ~45s
-    // the fix raises boot.error; that's asserted in the next test.)
     await advanceBackoff()
 
     expect($gatewayState.get()).not.toBe('open')
     expect($desktopBoot.get().error).toBeNull()
-    // It is actively retrying, not idle — more sockets were minted.
-    expect(FakeWebSocket.instances.length).toBeGreaterThan(1)
+    expect((globalThis.fetch as ReturnType<typeof vi.fn>).mock.calls.length).toBeGreaterThan(2)
   })
 
   it('FIX: after the prolonged drop the hook raises a recoverable boot error (the escape hatch)', async () => {
@@ -232,17 +209,14 @@ describe('useGatewayBoot remote reconnect loop (real hook, fake socket)', () => 
     await flushAsync()
     expect($desktopBoot.get().error).toBeNull()
 
-    FakeWebSocket.mode = 'fail'
-    act(() => FakeWebSocket.instances[0].drop())
+    fakeSse.mode = 'fail'
+    act(() => fakeSse.instances[0].drop())
     await flushAsync()
 
-    // Walk the backoff past the >=6 attempt threshold (~45s of failures).
     for (let i = 0; i < 8; i += 1) {
       await advanceBackoff()
     }
 
-    // The hook surfaced the recoverable error → BootFailureOverlay (Use local
-    // gateway / Sign in / Retry) becomes reachable instead of CONNECTING.
     expect($desktopBoot.get().error).toBeTruthy()
   })
 
@@ -250,8 +224,8 @@ describe('useGatewayBoot remote reconnect loop (real hook, fake socket)', () => 
     render(<Harness />)
     await flushAsync()
 
-    FakeWebSocket.mode = 'fail'
-    act(() => FakeWebSocket.instances[0].drop())
+    fakeSse.mode = 'fail'
+    act(() => fakeSse.instances[0].drop())
     await flushAsync()
 
     for (let i = 0; i < 8; i += 1) {
@@ -260,8 +234,7 @@ describe('useGatewayBoot remote reconnect loop (real hook, fake socket)', () => 
 
     expect($desktopBoot.get().error).toBeTruthy()
 
-    // The remote comes back: next reconnect attempt opens.
-    FakeWebSocket.mode = 'open'
+    fakeSse.mode = 'open'
     await advanceBackoff()
 
     expect($gatewayState.get()).toBe('open')

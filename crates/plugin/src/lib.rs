@@ -14,11 +14,102 @@ pub use manifest::{
     MANIFEST_FILENAMES,
 };
 use serde::Serialize;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 
 pub const PLUGIN_PROTOCOL: &str = "plobi-plugin";
 pub const PLUGIN_UI_SUBDIR: &str = "ui";
+pub const PLUGIN_BACKEND_PREFIX: &str = "plugin:";
+
+#[derive(Debug, Clone)]
+pub struct DiscoveredPlugin {
+    pub dir_name: String,
+    pub dir_path: PathBuf,
+    pub manifest: PluginManifest,
+    pub has_manifest: bool,
+}
+
+/// Discovers plugins across ordered `roots` (earlier roots shadow later ones on matching dir names).
+pub fn discover_plugins(roots: &[PathBuf]) -> Vec<DiscoveredPlugin> {
+    let mut seen = BTreeSet::new();
+    let mut out = Vec::new();
+    for root in roots {
+        let Ok(entries) = fs::read_dir(root) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if !path.is_dir() {
+                continue;
+            }
+            let dir_name = entry.file_name().to_string_lossy().to_string();
+            if !is_safe_plugin_name(&dir_name) || !seen.insert(dir_name.clone()) {
+                continue;
+            }
+            let (manifest, has_manifest) = load_manifest(&path, &dir_name);
+            out.push(DiscoveredPlugin {
+                dir_name,
+                dir_path: path,
+                manifest,
+                has_manifest,
+            });
+        }
+    }
+    out.sort_by(|a, b| a.manifest.name.cmp(&b.manifest.name));
+    out
+}
+
+/// Resolves relative plugin entry executables (`./...` or files inside `plugin_dir`); keeps PATH commands verbatim.
+pub fn resolve_command_path(plugin_dir: &Path, command: &str) -> String {
+    let trimmed = command.trim();
+    if trimmed.is_empty() {
+        return String::new();
+    }
+    let rel = Path::new(trimmed);
+    if !rel.is_absolute()
+        && (trimmed.starts_with("./") || trimmed.starts_with("../") || plugin_dir.join(rel).is_file())
+    {
+        return plugin_dir.join(rel).to_string_lossy().to_string();
+    }
+    trimmed.to_string()
+}
+
+/// Resolves argument entries that point to existing files inside `plugin_dir` (e.g. `server.py`, `dist/index.js`).
+pub fn resolve_plugin_args(plugin_dir: &Path, args: &[String]) -> Vec<String> {
+    args.iter()
+        .map(|arg| {
+            let trimmed = arg.trim();
+            if !trimmed.is_empty() && !trimmed.starts_with('-') {
+                let rel = Path::new(trimmed);
+                if !rel.is_absolute() && plugin_dir.join(rel).exists() {
+                    return plugin_dir.join(rel).to_string_lossy().to_string();
+                }
+            }
+            arg.clone()
+        })
+        .collect()
+}
+
+/// Builds the execution environment for a language-agnostic plugin subprocess (`PLOBI_PLUGIN_DIR`, `PLOBI_HOME`, plus manifest env).
+pub fn build_plugin_env(
+    plugin_dir: &Path,
+    plobi_home: Option<&Path>,
+    extra: &BTreeMap<String, String>,
+) -> BTreeMap<String, String> {
+    let mut env = extra.clone();
+    env.insert(
+        "PLOBI_PLUGIN_DIR".to_string(),
+        plugin_dir.to_string_lossy().to_string(),
+    );
+    if let Some(home) = plobi_home {
+        env.insert(
+            "PLOBI_HOME".to_string(),
+            home.to_string_lossy().to_string(),
+        );
+    }
+    env
+}
 
 /// Strict non-relaxable CSP for sandboxed plugin UI bundles.
 pub fn plugin_asset_csp() -> &'static str {
@@ -260,5 +351,50 @@ mod tests {
         assert!(csp.contains("script-src 'self'"));
         assert!(csp.contains("connect-src 'none'"));
         assert!(!csp.contains("unsafe-eval"));
+    }
+
+    #[test]
+    fn discover_plugins_respects_root_precedence_and_resolves_paths() {
+        let tmp = std::env::temp_dir().join(format!("plobi-plugin-disc-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&tmp);
+        let user_root = tmp.join("user_plugins");
+        let repo_root = tmp.join("repo_plugins");
+        fs::create_dir_all(user_root.join("notes")).unwrap();
+        fs::create_dir_all(repo_root.join("notes")).unwrap();
+        fs::create_dir_all(repo_root.join("calc")).unwrap();
+        fs::write(user_root.join("notes/plugin.json"), r#"{"name":"notes","version":"2.0.0"}"#)
+            .unwrap();
+        fs::write(repo_root.join("notes/plugin.json"), r#"{"name":"notes","version":"1.0.0"}"#)
+            .unwrap();
+        fs::write(repo_root.join("calc/server.py"), "# py mcp").unwrap();
+        fs::write(
+            repo_root.join("calc/plugin.json"),
+            r#"{"name":"calc","mcp":{"transport":"stdio","command":"python3","args":["server.py","--stdio"]}}"#,
+        )
+        .unwrap();
+
+        let found = discover_plugins(&[user_root.clone(), repo_root.clone()]);
+        assert_eq!(found.len(), 2);
+        let notes = found.iter().find(|p| p.manifest.name == "notes").unwrap();
+        assert_eq!(notes.manifest.version, "2.0.0");
+
+        let calc = found.iter().find(|p| p.manifest.name == "calc").unwrap();
+        assert_eq!(resolve_command_path(&calc.dir_path, "python3"), "python3");
+        let args = resolve_plugin_args(
+            &calc.dir_path,
+            &["server.py".to_string(), "--stdio".to_string()],
+        );
+        assert!(args[0].ends_with("server.py"));
+        assert!(Path::new(&args[0]).is_absolute());
+        assert_eq!(args[1], "--stdio");
+
+        let env = build_plugin_env(&calc.dir_path, Some(&tmp), &BTreeMap::new());
+        assert_eq!(env.get("PLOBI_HOME").unwrap(), &tmp.to_string_lossy().to_string());
+        assert_eq!(
+            env.get("PLOBI_PLUGIN_DIR").unwrap(),
+            &calc.dir_path.to_string_lossy().to_string()
+        );
+
+        let _ = fs::remove_dir_all(&tmp);
     }
 }

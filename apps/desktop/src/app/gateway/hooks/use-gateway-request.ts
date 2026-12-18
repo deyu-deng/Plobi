@@ -1,5 +1,5 @@
 import { useStore } from '@nanostores/react'
-import { isGatewayReauthRequired, resolveGatewayWsUrl } from '@plobi/shared'
+import { isGatewayReauthRequired, resolveGatewayHttpTarget } from '@plobi/shared'
 import { useCallback, useEffect, useRef } from 'react'
 
 import { CONFIG_SET_REQUEST_TIMEOUT_MS, type PlobiGateway } from '@/plobi'
@@ -75,13 +75,8 @@ export function useGatewayRequest() {
         const conn = await desktop.getConnection($scopeAgent.get())
         connectionRef.current = conn
         setConnection(conn)
-        // Re-mint the WS URL before reconnecting. OAuth tickets are single-use
-        // and short-lived, so the cached conn.wsUrl ticket is dead here;
-        // resolveGatewayWsUrl() throws a reauth error in OAuth mode rather than
-        // connecting with a stale ticket. Stash it so requestGateway can show
-        // the actionable "sign in again" message.
-        const wsUrl = await resolveGatewayWsUrl(desktop, conn)
-        await existing.connect(wsUrl)
+        const target = await resolveGatewayHttpTarget(desktop, conn)
+        await existing.connect(target)
 
         return existing
       } catch (error) {

@@ -32,17 +32,8 @@ export function createBackendBridge() {
   return {
     getConnection: async (profile?: null | string): Promise<PlobiConnection> => {
       const raw = await tauriInvoke<RawConnectionInfo>('plobi_connection', { profile: profile ?? null })
-      let wsUrl = ''
 
-      if (raw?.baseUrl) {
-        try {
-          wsUrl = await tauriInvoke<string>('plobi_gateway_ws_url', { profile: profile ?? null })
-        } catch {
-          wsUrl = ''
-        }
-      }
-
-      return toPlobiConnection(raw, wsUrl)
+      return toPlobiConnection(raw)
     },
     revalidateConnection: async () => {
       await tauriInvoke<RawConnectionInfo>('plobi_connection_revalidate')

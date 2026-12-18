@@ -274,7 +274,7 @@ pub fn dispatch_hub_route(
                 "version": env!("CARGO_PKG_VERSION"),
                 "schema_version": state.db.schema_version(),
                 "fts_enabled": state.db.fts_enabled(),
-                "providers_count": state.providers.as_ref().map(|p| p.list_ids().len()).unwrap_or(0),
+                "providers_count": state.list_provider_ids().len(),
                 "mcp_servers_count": state.mcp.list_servers().len(),
                 "generated_at": ts,
             });

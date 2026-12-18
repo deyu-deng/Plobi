@@ -1,4 +1,4 @@
-import { JsonRpcGatewayClient } from '@plobi/shared'
+import { HttpSseGatewayClient } from '@plobi/shared'
 
 import type {
   ActionResponse,
@@ -185,12 +185,11 @@ export type {
   ToolsetModelsResponse
 } from '@/types/plobi'
 
-export class PlobiGateway extends JsonRpcGatewayClient {
+export class PlobiGateway extends HttpSseGatewayClient {
   constructor() {
     super({
       closedErrorMessage: 'Plobi gateway connection closed',
       connectErrorMessage: 'Could not connect to Plobi gateway',
-      createRequestId: nextId => nextId,
       notConnectedErrorMessage: 'Plobi gateway is not connected',
       requestTimeoutMs: DEFAULT_GATEWAY_REQUEST_TIMEOUT_MS
     })

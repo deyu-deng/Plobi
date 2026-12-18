@@ -1,12 +1,13 @@
 use crate::routes::{percent_decode_segment, GatewayState};
 use hyper::{Method, StatusCode};
 use plobi_acp::{AcpAgentEntry, AcpRegistry};
+use plobi_plugin::PLUGIN_BACKEND_PREFIX;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
 fn persist_acp(registry: &AcpRegistry, state: &GatewayState) {
     if let Some(ref path) = state.acp_path {
-        let _ = registry.save(path);
+        let _ = registry.save_excluding_prefix(path, PLUGIN_BACKEND_PREFIX);
     }
 }
 

@@ -2,7 +2,7 @@ use crate::routes::{
     parse_bool_query, percent_decode_segment, state_error_to_http, GatewayState,
 };
 use hyper::{Method, StatusCode};
-use plobi_runtime::compact_if_needed;
+use plobi_runtime::{compact_if_needed, RuntimeEvent};
 use plobi_state::{AppendMessageParams, CreateSessionParams, ListSessionsQuery};
 use serde::de::DeserializeOwned;
 use serde::Deserialize;
@@ -48,6 +48,11 @@ struct RewindPayload {
 #[derive(Deserialize)]
 struct RestorePayload {
     from_message_id: i64,
+}
+
+#[derive(Deserialize)]
+struct CwdPayload {
+    cwd: String,
 }
 
 #[derive(Deserialize)]
@@ -372,6 +377,44 @@ pub fn dispatch_session_route(
             }
             if let Some(session_id) = extract_session_subpath(p, "/restore") {
                 return Some(handle_restore(state, &session_id, body));
+            }
+            if let Some(session_id) = extract_session_subpath(p, "/cwd") {
+                let payload: CwdPayload = match parse_json_body(body, "cwd") {
+                    Ok(p) => p,
+                    Err(resp) => return Some(resp),
+                };
+                let cwd = payload.cwd.trim();
+                if cwd.is_empty() {
+                    return Some((
+                        StatusCode::BAD_REQUEST,
+                        json!({ "error": "cwd must not be empty" }),
+                    ));
+                }
+                match state.db.get_session(&session_id) {
+                    Ok(Some(_)) => {}
+                    Ok(None) => {
+                        return Some((
+                            StatusCode::NOT_FOUND,
+                            json!({ "error": "session not found" }),
+                        ))
+                    }
+                    Err(err) => return Some(state_error_to_http(err)),
+                }
+                return Some(match state.db.update_session_cwd(&session_id, cwd) {
+                    Ok(()) => {
+                        state.hub.publish(
+                            session_id.clone(),
+                            RuntimeEvent::SessionInfo {
+                                payload: json!({ "cwd": cwd }),
+                            },
+                        );
+                        (
+                            StatusCode::OK,
+                            json!({ "ok": true, "session_id": session_id, "cwd": cwd }),
+                        )
+                    }
+                    Err(err) => state_error_to_http(err),
+                });
             }
             if let Some(session_id) = extract_session_subpath(p, "/lease") {
                 let payload: LeaseAcquirePayload = match parse_json_body(body, "lease") {
