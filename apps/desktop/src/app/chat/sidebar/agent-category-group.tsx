@@ -81,6 +81,7 @@ export function AgentCategoryGroup({
 }: AgentCategoryGroupProps) {
   // Which agent's session drawer is expanded (one at a time keeps rows calm).
   const [openAgentId, setOpenAgentId] = useState<null | string>(null)
+  const [menuOpenAgentId, setMenuOpenAgentId] = useState<null | string>(null)
   const collapsedIds = useStore($sidebarAgentCategoryCollapsedIds)
   const open = !collapsedIds.includes(category)
 
@@ -152,7 +153,12 @@ export function AgentCategoryGroup({
                       )}
                       {/* 「三个点」：这一格只放这个 Agent 自己的事（打开 / 能力 /
                           归档）。profile 那个概念已退役，菜单里不再有它。 */}
-                      <AgentActionsMenu agent={agent} onNavigate={onNavigateAgent} />
+                      <AgentActionsMenu
+                        agent={agent}
+                        onNavigate={onNavigateAgent}
+                        onOpenChange={next => setMenuOpenAgentId(next ? agent.id : null)}
+                        open={menuOpenAgentId === agent.id}
+                      />
                     </>
                   }
                   className={cn(
@@ -160,6 +166,10 @@ export function AgentCategoryGroup({
                     isActive && 'bg-(--ui-row-active-background)',
                     !navigable && 'cursor-default opacity-70'
                   )}
+                  onContextMenu={event => {
+                    event.preventDefault()
+                    setMenuOpenAgentId(agent.id)
+                  }}
                 >
                   {agentWorking && <span aria-hidden="true" className="arc-border" />}
                   <SidebarRowBody

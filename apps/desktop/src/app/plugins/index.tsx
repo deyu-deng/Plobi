@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
-import { useMemo, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
 
 import { useRouteEnumParam } from '@/app/hooks/use-route-enum-param'
 import {
@@ -25,7 +25,7 @@ import { useSettingsSections } from '@/app/settings/use-settings-sections'
 import type { SkillsCounts } from '@/app/skills'
 import { useI18n } from '@/i18n'
 import { isDesktopToolsetVisible } from '@/lib/desktop-toolsets'
-import { Puzzle, Server, SlidersHorizontal, Sparkles, Wand, Wrench } from '@/lib/icons'
+import { Box, Cpu, Package, Plug, Puzzle, Server, SlidersHorizontal, Sparkles, Terminal, Users, Wand, Wrench } from '@/lib/icons'
 import { getPlobiPluginHub, getSkills, getToolsets } from '@/plobi'
 
 export interface PluginsViewProps {
@@ -62,9 +62,21 @@ export function PluginsView({ onClose, onConfigSaved, onMainModelChanged }: Plug
   const { locale, t } = useI18n()
   const isZh = locale.startsWith('zh')
   const navigate = useNavigate()
+  const { search } = useLocation()
   const sections = useSettingsSections()
   const importInputRef = useRef<HTMLInputElement | null>(null)
-  const [selectedPluginId, setSelectedPluginId] = useState('')
+  const [selectedPluginId, setSelectedPluginId] = useState(() => {
+    const param = new URLSearchParams(search).get('plugin')
+
+    return param ? param.trim() : ''
+  })
+  useEffect(() => {
+    const param = new URLSearchParams(search).get('plugin')
+
+    if (param && param.trim()) {
+      setSelectedPluginId(param.trim())
+    }
+  }, [search])
   const [discoverKind, setDiscoverKind] = useState<DiscoverKind>('plugins')
   const [activeCollection, setActiveCollection] = useState<string>('all')
   const [capabilityCounts, setCapabilityCounts] = useState<SkillsCounts>({ skills: null, toolsets: null })
@@ -187,6 +199,15 @@ export function PluginsView({ onClose, onConfigSaved, onMainModelChanged }: Plug
   )
 
   const pluginGroupChildren = useMemo(() => {
+    const groupIcons: Record<PluginGroupId, typeof Puzzle> = {
+      builtin: Package,
+      experimental: Box,
+      guests: Users,
+      integrations: Plug,
+      providers: Cpu,
+      system: Terminal
+    }
+
     const items: Array<{ count: number; id: PluginGroupId; label: string }> = [
       { count: groupedCounts.builtin, id: 'builtin', label: t.settings.plugins.installedSection },
       { count: groupedCounts.integrations, id: 'integrations', label: t.settings.plugins.integrationsSection },
@@ -205,7 +226,7 @@ export function PluginsView({ onClose, onConfigSaved, onMainModelChanged }: Plug
 
     return items.map(item => ({
       active: activeGroup === item.id && isPluginsTab,
-      icon: Puzzle,
+      icon: groupIcons[item.id] ?? Package,
       id: `group:${item.id}`,
       label: item.label,
       meta: item.count > 0 ? item.count : null,

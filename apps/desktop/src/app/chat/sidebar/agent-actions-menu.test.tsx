@@ -11,6 +11,7 @@ import { AgentActionsMenu } from './agent-actions-menu'
 // 点头，且失败要出声。
 
 const dissolveAgent = vi.fn(async () => ({ id: 'aura' }) as never)
+const deleteAgent = vi.fn(async () => undefined)
 const updateAgent = vi.fn(async () => ({ id: 'aura' }) as never)
 const pickProjectFolder = vi.fn(async (): Promise<null | string> => null)
 const refreshConsoleAgents = vi.fn(async () => {})
@@ -20,6 +21,7 @@ const navigate = vi.fn()
 const writeClipboardText = vi.fn(async (_text: string) => {})
 
 vi.mock('@/app/console/api', () => ({
+  deleteAgent: (...args: unknown[]) => deleteAgent(...(args as [])),
   dissolveAgent: (...args: unknown[]) => dissolveAgent(...(args as [])),
   updateAgent: (...args: unknown[]) => updateAgent(...(args as []))
 }))
@@ -49,22 +51,29 @@ vi.mock('react-router-dom', () => ({
 vi.mock('@/i18n', () => ({
   useI18n: () => ({
     t: {
-      common: { close: '关闭' },
+      common: { cancel: '取消', close: '关闭', confirm: '确定', done: '已完成', loading: '处理中…' },
+      errors: { genericFailure: '操作失败' },
       console: {
         agentMenuMore: '更多',
         agentMenuMoreFor: (name: string) => `${name} 的更多操作`,
-        agentMenuOpen: '打开对话',
+        agentMenuOpen: '打开',
         agentMenuCopyId: '复制 ID',
         agentMenuCopied: 'Agent 的 ID 已复制。',
         agentMenuCopyFailed: 'ID 没能复制：',
-        agentMenuArchive: '归档这个 Agent',
+        agentMenuArchive: '归档',
         agentMenuArchiveConfirmTitle: '归档这个 Agent？',
         agentMenuArchiveConfirmBody: '{name} 会从左栏消失。',
         agentMenuArchiveCancel: '取消',
         agentMenuArchiveConfirmAction: '归档',
         agentMenuArchived: 'Agent 已归档。',
         agentMenuArchiveFailed: '这个 Agent 没能归档：',
-        agentMenuEdit: '编辑这个 Agent…',
+        agentMenuDelete: '删除',
+        agentMenuDeleteConfirmTitle: '删除这个 Agent？',
+        agentMenuDeleteConfirmBody: '{name} 将被永久删除。',
+        agentMenuDeleteConfirmAction: '删除',
+        agentMenuDeleted: 'Agent 已删除。',
+        agentMenuDeleteFailed: '删除失败：',
+        agentMenuEdit: '编辑',
         agentEditTitle: '编辑 Agent',
         agentEditBody: '改的是 {name} 的名字、样子和文件夹。',
         agentEditNameLabel: '左栏里叫它什么',
@@ -107,6 +116,7 @@ const agent: Agent = {
 afterEach(() => {
   cleanup()
   dissolveAgent.mockClear()
+  deleteAgent.mockClear()
   updateAgent.mockClear()
   pickProjectFolder.mockClear()
   refreshConsoleAgents.mockClear()
@@ -132,11 +142,11 @@ describe('AgentActionsMenu', () => {
       pointerType: 'mouse'
     })
 
-    expect(await screen.findByRole('menuitem', { name: '打开对话' })).toBeTruthy()
+    expect(await screen.findByRole('menuitem', { name: '打开' })).toBeTruthy()
     expect(screen.getByRole('menuitem', { name: '复制 ID' })).toBeTruthy()
     // 2026-10-21：用户要「可以编辑更多信息，比如修改添加工作目录。重命名等等」
-    expect(screen.getByRole('menuitem', { name: '编辑这个 Agent…' })).toBeTruthy()
-    expect(screen.getByRole('menuitem', { name: '归档这个 Agent' })).toBeTruthy()
+    expect(screen.getByRole('menuitem', { name: '编辑' })).toBeTruthy()
+    expect(screen.getByRole('menuitem', { name: '归档' })).toBeTruthy()
     // profile 那个概念已退役：菜单里不许再冒出它。
     expect(screen.queryByText(/profile/i)).toBeNull()
   })
@@ -150,7 +160,7 @@ describe('AgentActionsMenu', () => {
       ctrlKey: false,
       pointerType: 'mouse'
     })
-    fireEvent.click(await screen.findByRole('menuitem', { name: '打开对话' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: '打开' }))
     expect(onNavigate).toHaveBeenCalledWith('aura')
 
     fireEvent.pointerDown(screen.getByLabelText('Aura 的更多操作'), {
@@ -176,7 +186,7 @@ describe('AgentActionsMenu', () => {
       ctrlKey: false,
       pointerType: 'mouse'
     })
-    fireEvent.click(await screen.findByRole('menuitem', { name: '编辑这个 Agent…' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: '编辑' }))
 
     // 回填现状（显示名 + 已有目录）
     const nameInput = (await screen.findByDisplayValue('Aura')) as HTMLInputElement
@@ -210,7 +220,7 @@ describe('AgentActionsMenu', () => {
       ctrlKey: false,
       pointerType: 'mouse'
     })
-    fireEvent.click(await screen.findByRole('menuitem', { name: '归档这个 Agent' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: '归档' }))
 
     // 点头之前不许动手。
     expect(await screen.findByText('归档这个 Agent？')).toBeTruthy()
@@ -232,7 +242,7 @@ describe('AgentActionsMenu', () => {
       ctrlKey: false,
       pointerType: 'mouse'
     })
-    fireEvent.click(await screen.findByRole('menuitem', { name: '归档这个 Agent' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: '归档' }))
     fireEvent.click(screen.getByText('归档'))
 
     await waitFor(() => expect(notifyError).toHaveBeenCalled())

@@ -2127,6 +2127,12 @@ export interface Translations {
     agentMenuArchiveConfirmAction: string
     agentMenuArchived: string
     agentMenuArchiveFailed: string
+    agentMenuDelete: string
+    agentMenuDeleteConfirmTitle: string
+    agentMenuDeleteConfirmBody: string
+    agentMenuDeleteConfirmAction: string
+    agentMenuDeleted: string
+    agentMenuDeleteFailed: string
     agentMenuEdit: string
     agentEditTitle: string
     agentEditBody: string

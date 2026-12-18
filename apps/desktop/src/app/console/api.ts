@@ -144,6 +144,14 @@ export async function dissolveAgent(agentId: string): Promise<Agent> {
   return unwrapEnvelope<Agent>(payload)
 }
 
+/** 永久删除一个 Agent（调用方应先弹应用内 ConfirmDialog）。 */
+export async function deleteAgent(agentId: string): Promise<void> {
+  await window.plobiDesktop.api<unknown>({
+    method: 'DELETE',
+    path: `/api/agents/${encodeURIComponent(agentId)}`
+  })
+}
+
 /**
  * 改一条**已有的** Agent（用户 10-21：「可以编辑更多信息，比如修改添加工作目录。
  * 重命名等等」）。
