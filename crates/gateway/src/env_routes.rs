@@ -110,130 +110,6 @@ fn read_tail_logs(state: &GatewayState, limit: usize) -> Value {
     })
 }
 
-struct ProviderEnvTemplate {
-    key: &'static str,
-    provider: &'static str,
-    provider_label: &'static str,
-    description: &'static str,
-    url: &'static str,
-    advanced: bool,
-}
-
-const BUILTIN_PROVIDER_ENV_VARS: &[ProviderEnvTemplate] = &[
-    ProviderEnvTemplate {
-        key: "OPENAI_API_KEY",
-        provider: "openai",
-        provider_label: "OpenAI",
-        description: "API key for OpenAI GPT and o-series models",
-        url: "https://platform.openai.com/api-keys",
-        advanced: false,
-    },
-    ProviderEnvTemplate {
-        key: "ANTHROPIC_API_KEY",
-        provider: "anthropic",
-        provider_label: "Anthropic",
-        description: "API key for Anthropic Claude models",
-        url: "https://console.anthropic.com/settings/keys",
-        advanced: false,
-    },
-    ProviderEnvTemplate {
-        key: "GEMINI_API_KEY",
-        provider: "google",
-        provider_label: "Google Gemini",
-        description: "API key for Google Gemini models",
-        url: "https://aistudio.google.com/apikey",
-        advanced: false,
-    },
-    ProviderEnvTemplate {
-        key: "DEEPSEEK_API_KEY",
-        provider: "deepseek",
-        provider_label: "DeepSeek",
-        description: "API key for DeepSeek models",
-        url: "https://platform.deepseek.com/api_keys",
-        advanced: false,
-    },
-    ProviderEnvTemplate {
-        key: "OPENROUTER_API_KEY",
-        provider: "openrouter",
-        provider_label: "OpenRouter",
-        description: "Unified API key for OpenRouter multi-model routing",
-        url: "https://openrouter.ai/keys",
-        advanced: false,
-    },
-    ProviderEnvTemplate {
-        key: "XAI_API_KEY",
-        provider: "xai",
-        provider_label: "xAI",
-        description: "API key for xAI Grok models",
-        url: "https://console.x.ai/",
-        advanced: false,
-    },
-    ProviderEnvTemplate {
-        key: "MISTRAL_API_KEY",
-        provider: "mistral",
-        provider_label: "Mistral",
-        description: "API key for Mistral models",
-        url: "https://console.mistral.ai/api-keys/",
-        advanced: false,
-    },
-    ProviderEnvTemplate {
-        key: "GROQ_API_KEY",
-        provider: "groq",
-        provider_label: "Groq",
-        description: "API key for Groq fast inference",
-        url: "https://console.groq.com/keys",
-        advanced: false,
-    },
-    ProviderEnvTemplate {
-        key: "MOONSHOT_API_KEY",
-        provider: "moonshot",
-        provider_label: "Moonshot (Kimi)",
-        description: "API key for Moonshot / Kimi models",
-        url: "https://platform.moonshot.cn/console/api-keys",
-        advanced: false,
-    },
-    ProviderEnvTemplate {
-        key: "ZHIPUAI_API_KEY",
-        provider: "zhipu",
-        provider_label: "Zhipu GLM",
-        description: "API key for Zhipu AI GLM models",
-        url: "https://open.bigmodel.cn/usercenter/apikeys",
-        advanced: false,
-    },
-    ProviderEnvTemplate {
-        key: "MINIMAX_API_KEY",
-        provider: "minimax",
-        provider_label: "MiniMax",
-        description: "API key for MiniMax models",
-        url: "https://platform.minimaxi.com/user-center/basic-information/interface-key",
-        advanced: false,
-    },
-    ProviderEnvTemplate {
-        key: "DASHSCOPE_API_KEY",
-        provider: "dashscope",
-        provider_label: "Qwen (DashScope)",
-        description: "API key for Alibaba DashScope / Qwen models",
-        url: "https://dashscope.console.aliyun.com/apiKey",
-        advanced: false,
-    },
-    ProviderEnvTemplate {
-        key: "SILICONFLOW_API_KEY",
-        provider: "siliconflow",
-        provider_label: "SiliconFlow",
-        description: "API key for SiliconFlow hosted models",
-        url: "https://cloud.siliconflow.cn/account/ak",
-        advanced: false,
-    },
-    ProviderEnvTemplate {
-        key: "ARK_API_KEY",
-        provider: "volcengine",
-        provider_label: "Volcano Ark",
-        description: "API key for ByteDance Volcano Engine Ark models",
-        url: "https://console.volcengine.com/ark",
-        advanced: false,
-    },
-];
-
 fn env_var_info_json(
     value: Option<&str>,
     category: &str,
@@ -242,37 +118,93 @@ fn env_var_info_json(
     description: &str,
     url: Option<&str>,
     advanced: bool,
+    is_password: bool,
 ) -> Value {
     let raw = value.unwrap_or("");
     let is_set = !raw.is_empty();
+    let redacted = if is_set {
+        if is_password {
+            json!(mask_secret(raw))
+        } else {
+            json!(raw)
+        }
+    } else {
+        Value::Null
+    };
     json!({
         "advanced": advanced,
         "category": category,
         "description": description,
-        "is_password": true,
+        "is_password": is_password,
         "is_set": is_set,
         "provider": provider,
         "provider_label": provider_label,
-        "redacted_value": if is_set { json!(mask_secret(raw)) } else { Value::Null },
+        "redacted_value": redacted,
         "tools": [],
         "url": url,
     })
 }
 
-fn build_env_catalog_response(entries: &BTreeMap<String, String>) -> Value {
+/// Discovers `env_vars` declared by enabled plugins (both flat `plugins/<name>/`
+/// and nested `plugins/model-providers/<name>/`), with user `$PLOBI_HOME/plugins`
+/// shadowing bundled repository plugins.
+fn collect_plugin_env_vars(state: &GatewayState) -> Vec<plobi_plugin::ProviderEnvVarManifest> {
+    let cfg = crate::settings_routes::load_structured_config(state);
+    let disabled = crate::plugin_routes::disabled_plugins_from_config(&cfg);
+    let home = plobi_home_for_state(state);
+    let roots = plobi_plugin::plugin_roots(
+        false,
+        None,
+        Some(&home),
+        state.repo_plugins_dir.as_deref(),
+    );
+
+    let mut search_roots = Vec::new();
+    for root in &roots {
+        search_roots.push(root.clone());
+        let nested = root.join("model-providers");
+        if nested.is_dir() {
+            search_roots.push(nested);
+        }
+    }
+
+    let mut declared = Vec::new();
+    let mut seen_keys = std::collections::BTreeSet::new();
+    for plugin in plobi_plugin::discover_plugins(&search_roots) {
+        if disabled.contains(&plugin.manifest.name) || disabled.contains(&plugin.dir_name) {
+            continue;
+        }
+        for spec in plugin.manifest.env_vars {
+            let key = spec.key.trim().to_string();
+            if !is_valid_env_key(&key) || !seen_keys.insert(key.clone()) {
+                continue;
+            }
+            let mut normalized = spec;
+            normalized.key = key;
+            declared.push(normalized);
+        }
+    }
+    declared
+}
+
+fn build_env_catalog_response(
+    entries: &BTreeMap<String, String>,
+    declared: &[plobi_plugin::ProviderEnvVarManifest],
+) -> Value {
     let mut map = serde_json::Map::new();
-    for tpl in BUILTIN_PROVIDER_ENV_VARS {
-        let val = entries.get(tpl.key).map(String::as_str);
+    for spec in declared {
+        let val = entries.get(&spec.key).map(String::as_str);
         map.insert(
-            tpl.key.to_string(),
+            spec.key.clone(),
             env_var_info_json(
                 val,
-                "provider",
-                tpl.provider,
-                tpl.provider_label,
-                tpl.description,
-                Some(tpl.url),
-                tpl.advanced,
+                &spec.category,
+                &spec.provider,
+                &spec.provider_label,
+                &spec.description,
+                spec.url.as_deref(),
+                spec.advanced,
+                spec.is_password,
             ),
         );
     }
@@ -282,7 +214,7 @@ fn build_env_catalog_response(entries: &BTreeMap<String, String>) -> Value {
         }
         map.insert(
             k.clone(),
-            env_var_info_json(Some(v.as_str()), "other", "", "", "", None, false),
+            env_var_info_json(Some(v.as_str()), "other", "", "", "", None, false, true),
         );
     }
     Value::Object(map)
@@ -300,7 +232,8 @@ pub fn dispatch_env_route(
         (&Method::GET, "/api/env") => {
             let path = env_file_path(state);
             let entries = parse_env_entries(&read_env_lines(&path));
-            Some((StatusCode::OK, build_env_catalog_response(&entries)))
+            let declared = collect_plugin_env_vars(state);
+            Some((StatusCode::OK, build_env_catalog_response(&entries, &declared)))
         }
         (&Method::PUT, "/api/env") | (&Method::POST, "/api/env") => {
             let payload: SetEnvPayload = match parse_json(body, "env payload") {
@@ -415,6 +348,30 @@ mod tests {
         std::fs::create_dir_all(tmp.join("logs")).unwrap();
         std::fs::write(tmp.join("logs").join("plobi.log"), "l1\nl2\nl3\nl4\n").unwrap();
 
+        let plugin_dir = tmp.join("plugins").join("model-providers").join("openai");
+        std::fs::create_dir_all(&plugin_dir).unwrap();
+        std::fs::write(
+            plugin_dir.join("plugin.json"),
+            serde_json::to_string(&json!({
+                "name": "openai-provider",
+                "kind": "model-provider",
+                "env_vars": [
+                    {
+                        "key": "OPENAI_API_KEY",
+                        "provider": "openai",
+                        "provider_label": "OpenAI",
+                        "category": "provider",
+                        "description": "API key for OpenAI",
+                        "url": "https://platform.openai.com/api-keys",
+                        "advanced": false,
+                        "is_password": true
+                    }
+                ]
+            }))
+            .unwrap(),
+        )
+        .unwrap();
+
         let state = GatewayState::new(
             Arc::new(SessionDb::open_in_memory().unwrap()),
             Arc::new(ToolRegistry::with_builtins()),
@@ -423,7 +380,7 @@ mod tests {
         .with_plobi_home(tmp.clone());
         let empty = BTreeMap::new();
 
-        // Set secret
+        // Set secret + unrelated custom env var
         let set_body =
             serde_json::to_vec(&json!({ "key": "OPENAI_API_KEY", "value": "sk-test-123456" }))
                 .unwrap();
@@ -431,15 +388,21 @@ mod tests {
             dispatch_env_route(&Method::PUT, "/api/env", &empty, &set_body, &state).unwrap();
         assert_eq!(st, StatusCode::OK);
 
-        // GET returns flat EnvVarInfo map including builtin provider templates + masked secret
+        let custom_body =
+            serde_json::to_vec(&json!({ "key": "CUSTOM_TOKEN", "value": "tok-9999" })).unwrap();
+        let (st, _) =
+            dispatch_env_route(&Method::PUT, "/api/env", &empty, &custom_body, &state).unwrap();
+        assert_eq!(st, StatusCode::OK);
+
+        // GET returns plugin-declared provider env vars + .env entries, with no hardcoded providers
         let (st, got) = dispatch_env_route(&Method::GET, "/api/env", &empty, &[], &state).unwrap();
         assert_eq!(st, StatusCode::OK);
         assert_eq!(got["OPENAI_API_KEY"]["category"], "provider");
         assert_eq!(got["OPENAI_API_KEY"]["provider_label"], "OpenAI");
         assert_eq!(got["OPENAI_API_KEY"]["is_set"], true);
         assert_eq!(got["OPENAI_API_KEY"]["redacted_value"], "****3456");
-        assert_eq!(got["ANTHROPIC_API_KEY"]["category"], "provider");
-        assert_eq!(got["ANTHROPIC_API_KEY"]["is_set"], false);
+        assert_eq!(got["CUSTOM_TOKEN"]["category"], "other");
+        assert!(got.get("ANTHROPIC_API_KEY").is_none());
 
         // Reveal returns raw secret
         let rev_body = serde_json::to_vec(&json!({ "key": "OPENAI_API_KEY" })).unwrap();
@@ -449,7 +412,7 @@ mod tests {
         assert_eq!(st, StatusCode::OK);
         assert_eq!(rev["value"], "sk-test-123456");
 
-        // Delete removes secret and resets template to unset
+        // Delete removes secret and resets plugin-declared key to unset
         let mut del_q = BTreeMap::new();
         del_q.insert("key".into(), "OPENAI_API_KEY".into());
         let (st, _) =

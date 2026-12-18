@@ -1,0 +1,35 @@
+{
+  "name": "openai-provider",
+  "display_name": "pluginNames.model-providers-openai",
+  "kind": "model-provider",
+  "collection": {
+    "id": "provider-api-keys",
+    "name": "pluginNames.collections.provider-api-keys",
+    "order": 20
+  },
+  "version": "1.0.0",
+  "developer": "Plobi",
+  "description": "OpenAI GPT and o-series API provider plugin.",
+  "env_vars": [
+    {
+      "key": "OPENAI_API_KEY",
+      "provider": "openai",
+      "provider_label": "OpenAI",
+      "category": "provider",
+      "description": "API key for OpenAI GPT and o-series models",
+      "url": "https://platform.openai.com/api-keys",
+      "advanced": false,
+      "is_password": true
+    },
+    {
+      "key": "OPENAI_BASE_URL",
+      "provider": "openai",
+      "provider_label": "OpenAI",
+      "category": "provider",
+      "description": "Optional OpenAI-compatible API base URL override",
+      "url": "https://platform.openai.com/docs/api-reference",
+      "advanced": true,
+      "is_password": false
+    }
+  ]
+}

@@ -77,6 +77,35 @@ pub struct VirtuosoRoleManifest {
     pub default_toolsets: Vec<String>,
 }
 
+/// Optional environment variable declaration inside `plugin.json` (used by `model-provider`
+/// plugins so the host never hardcodes provider catalogs).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct ProviderEnvVarManifest {
+    pub key: String,
+    #[serde(default)]
+    pub provider: String,
+    #[serde(default)]
+    pub provider_label: String,
+    #[serde(default = "default_env_category")]
+    pub category: String,
+    #[serde(default)]
+    pub description: String,
+    #[serde(default)]
+    pub url: Option<String>,
+    #[serde(default)]
+    pub advanced: bool,
+    #[serde(default = "default_true")]
+    pub is_password: bool,
+}
+
+fn default_env_category() -> String {
+    "provider".to_string()
+}
+
+fn default_true() -> bool {
+    true
+}
+
 /// Normalized, language-agnostic plugin manifest.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PluginManifest {
@@ -104,6 +133,8 @@ pub struct PluginManifest {
     pub toolsets: Vec<Value>,
     #[serde(default)]
     pub virtuosos: Vec<VirtuosoRoleManifest>,
+    #[serde(default)]
+    pub env_vars: Vec<ProviderEnvVarManifest>,
     #[serde(default)]
     pub capabilities: Vec<String>,
     #[serde(default)]
@@ -136,6 +167,7 @@ impl PluginManifest {
             slots: Vec::new(),
             toolsets: Vec::new(),
             virtuosos: Vec::new(),
+            env_vars: Vec::new(),
             capabilities: Vec::new(),
             mcp: None,
             acp: None,
