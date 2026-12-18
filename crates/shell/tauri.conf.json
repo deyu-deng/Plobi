@@ -4,7 +4,7 @@
   "version": "0.4.0",
   "identifier": "com.plobi.desktop",
   "build": {
-    "beforeDevCommand": "npm --prefix ../../apps/desktop run dev:renderer",
+    "beforeDevCommand": "",
     "devUrl": "http://127.0.0.1:5174",
     "beforeBuildCommand": "",
     "frontendDist": "../../apps/desktop/dist"
