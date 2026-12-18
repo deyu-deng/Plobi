@@ -1,0 +1,23 @@
+{
+  "name": "pending",
+  "display_name": "pluginNames.pending",
+  "kind": "ui",
+  "version": "0.1.0",
+  "developer": "Plobi",
+  "description": "对话卡右上角的待放行收件箱，集中审批待确认操作。",
+  "slots": [
+    {
+      "id": "pending",
+      "slot": "chat-card/top-right/pending",
+      "position": "chat-card",
+      "region": "top-right",
+      "kind": "entry-row",
+      "order": 20,
+      "shape": { "icon": true, "label": false },
+      "icon": "inbox",
+      "labelKey": "surface.pendingTickets",
+      "view": "pending",
+      "badge": "pending-inbox"
+    }
+  ]
+}

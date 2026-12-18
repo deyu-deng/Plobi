@@ -1,0 +1,8 @@
+{
+  "name": "google_meet",
+  "display_name": "pluginNames.google_meet",
+  "kind": "standalone",
+  "version": "0.2.0",
+  "developer": "NousResearch",
+  "description": "让助手进 Google Meet 开会，实时转写并代你发言。"
+}

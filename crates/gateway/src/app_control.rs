@@ -1,6 +1,8 @@
 use crate::acp_routes::{persist_acp, sync_guest_tool};
 use crate::agent_routes::merged_roster_json;
-use crate::feature_routes::set_toolset_enabled;
+use crate::feature_routes::{
+    build_host_proxy_json, load_host_proxy_config, save_host_proxy_config, set_toolset_enabled,
+};
 use crate::interactions::make_runtime_interaction_handler;
 use crate::plugin_routes::{
     disabled_plugins_from_config, scan_plugins, set_plugin_enabled, sync_plugin_backends,
@@ -60,7 +62,7 @@ fn optional_str_vec(params: &Value, key: &str) -> Option<Vec<String>> {
     })
 }
 
-fn publish_change(state: &GatewayState, action: &str, detail: Value) {
+pub(crate) fn publish_change(state: &GatewayState, action: &str, detail: Value) {
     state.hub.publish(
         SessionDb::canonical_agent_thread_id("default"),
         RuntimeEvent::SessionInfo {
@@ -114,8 +116,29 @@ impl AppControlHandler for GatewayAppControl {
                     if patch.get("plugins").is_some() || patch.get("delegation").is_some() {
                         let _ = sync_plugin_backends(&state);
                     }
+                    if patch.get("network").is_some() {
+                        let _ = state.reload_providers();
+                    }
                     publish_change(&state, &action, patch.clone());
                     Ok(json!({ "ok": true, "config": cfg }))
+                }
+
+                "network.proxy.get" => {
+                    let proxy_cfg = load_host_proxy_config(&state);
+                    Ok(build_host_proxy_json(&state, &proxy_cfg))
+                }
+                "network.proxy.set" => {
+                    let proxy_val = params.get("proxy").unwrap_or(&params);
+                    let mut next: plobi_proxy::HostProxyConfig =
+                        serde_json::from_value(proxy_val.clone()).map_err(|e| {
+                            ToolError::InvalidArguments(format!("invalid network proxy config: {e}"))
+                        })?;
+                    next.url = next.url.trim().to_string();
+                    next.no_proxy = next.no_proxy.trim().to_string();
+                    save_host_proxy_config(&state, &next).map_err(ToolError::InvalidArguments)?;
+                    let payload = build_host_proxy_json(&state, &next);
+                    publish_change(&state, &action, payload.clone());
+                    Ok(json!({ "ok": true, "proxy": payload }))
                 }
 
                 "agents.list" => Ok(json!({ "agents": merged_roster_json(&state) })),
@@ -561,6 +584,29 @@ mod tests {
         let (_, virt_http) =
             dispatch_route(&Method::GET, "/api/virtuosos/roles", &empty, &[], &state);
         assert_eq!(virt_http["data"]["roles"][0]["model"], "fast-file-1");
+
+        // 3. Symmetric network.proxy.set + network.proxy.get via app_control
+        let set_proxy = state
+            .tools
+            .dispatch(
+                &ctx,
+                "app_control",
+                &json!({
+                    "action": "network.proxy.set",
+                    "params": {
+                        "mode": "manual",
+                        "url": "http://127.0.0.1:7890",
+                        "no_proxy": "localhost"
+                    }
+                }),
+            )
+            .await
+            .unwrap();
+        assert!(!set_proxy.is_error);
+        let (_, proxy_http) =
+            dispatch_route(&Method::GET, "/api/network/proxy", &empty, &[], &state);
+        assert_eq!(proxy_http["mode"], "manual");
+        assert_eq!(proxy_http["url"], "http://127.0.0.1:7890");
 
         let _ = std::fs::remove_dir_all(&tmp);
     }

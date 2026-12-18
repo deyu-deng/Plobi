@@ -1,0 +1,15 @@
+name: vpn
+display_name: pluginNames.vpn
+version: "1.0.0"
+kind: standalone
+description: "可选官方 VPN 与代理池插件：提供节点订阅、规则引擎与左下底栏控制面板；关闭后宿主仅保留轻量代理配置。"
+developer: Plobi
+author: Plobi
+slots:
+  - slot: sidebar/bottom/egress
+    id: egress
+    position: sidebar
+    region: bottom
+    kind: status-item
+    icon: globe
+    order: 45

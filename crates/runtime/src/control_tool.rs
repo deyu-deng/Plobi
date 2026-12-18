@@ -46,6 +46,7 @@ const HIGH_RISK_PLUGINS: &[&str] = &["security-guidance", "delegation-guard"];
 pub fn classify_app_control_risk(action: &str, params: &Value) -> AppControlRisk {
     match action.trim() {
         "config.get"
+        | "network.proxy.get"
         | "agents.list"
         | "agents.get_soul"
         | "plugins.list"
@@ -186,6 +187,8 @@ impl Tool for AppControlTool {
                     "enum": [
                         "config.get",
                         "config.patch",
+                        "network.proxy.get",
+                        "network.proxy.set",
                         "agents.list",
                         "agents.create",
                         "agents.update",

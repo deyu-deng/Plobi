@@ -1,20 +1,12 @@
+use crate::feature_routes::load_host_proxy_config;
+use crate::plugin_routes::is_plugin_enabled;
 use crate::routes::{state_error_to_http, GatewayState};
 use crate::settings_routes::{plobi_home_for_state, structured_config_path};
 use hyper::{Method, StatusCode};
+use plobi_proxy::{detect_system_proxy, redact_proxy_url, HostProxyMode};
 use serde_json::{json, Value};
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
-
-fn redact_proxy_url(raw: &str) -> String {
-    let trimmed = raw.trim();
-    if let (Some(scheme_end), Some(at_pos)) = (trimmed.find("://"), trimmed.rfind('@')) {
-        let host_start = scheme_end + 3;
-        if at_pos > host_start {
-            return format!("{}***@{}", &trimmed[..host_start], &trimmed[at_pos + 1..]);
-        }
-    }
-    trimmed.to_string()
-}
 
 fn check_env_permissions(env_path: &Path) -> (bool, String) {
     if !env_path.is_file() {
@@ -150,20 +142,32 @@ pub fn dispatch_ops_route(
             ),
         }),
         (&Method::GET, "/api/network/status") => {
-            let proxy_env = ["HTTPS_PROXY", "HTTP_PROXY", "ALL_PROXY", "https_proxy", "http_proxy", "all_proxy"]
-                .into_iter()
-                .find_map(|k| std::env::var(k).ok().filter(|v| !v.trim().is_empty()))
-                .map(|raw| redact_proxy_url(&raw));
-            let no_proxy = std::env::var("NO_PROXY")
+            let proxy_cfg = load_host_proxy_config(state);
+            let effective_proxy = match proxy_cfg.mode {
+                HostProxyMode::Direct => None,
+                HostProxyMode::Manual => {
+                    let t = proxy_cfg.url.trim();
+                    (!t.is_empty()).then(|| redact_proxy_url(t))
+                }
+                HostProxyMode::System => detect_system_proxy().map(|raw| redact_proxy_url(&raw)),
+            };
+            let env_no_proxy = std::env::var("NO_PROXY")
                 .or_else(|_| std::env::var("no_proxy"))
                 .ok()
                 .filter(|v| !v.trim().is_empty());
+            let no_proxy = if !proxy_cfg.no_proxy.trim().is_empty() {
+                Some(proxy_cfg.no_proxy.clone())
+            } else {
+                env_no_proxy
+            };
             Some((
                 StatusCode::OK,
                 json!({
-                    "proxy_configured": proxy_env.is_some(),
-                    "proxy_url": proxy_env,
+                    "proxy_mode": proxy_cfg.mode,
+                    "proxy_configured": effective_proxy.is_some(),
+                    "proxy_url": effective_proxy,
                     "no_proxy": no_proxy,
+                    "vpn_plugin_enabled": is_plugin_enabled(state, "vpn"),
                 }),
             ))
         }

@@ -2962,9 +2962,11 @@ dependencies = [
  "plobi-gateway",
  "plobi-mcp",
  "plobi-providers",
+ "plobi-proxy",
  "plobi-runtime",
  "plobi-state",
  "plobi-tools",
+ "serde_json",
  "tokio",
 ]
 
@@ -3013,6 +3015,7 @@ dependencies = [
  "plobi-mcp",
  "plobi-plugin",
  "plobi-providers",
+ "plobi-proxy",
  "plobi-runtime",
  "plobi-state",
  "plobi-tools",

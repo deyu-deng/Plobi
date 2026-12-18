@@ -16,15 +16,16 @@ pub struct AnthropicProvider {
 
 impl AnthropicProvider {
     pub fn new(config: ProviderConfig) -> ProviderResult<Self> {
+        Self::with_client(config, reqwest::Client::new())
+    }
+
+    pub fn with_client(config: ProviderConfig, client: reqwest::Client) -> ProviderResult<Self> {
         if config.base_url.trim().is_empty() {
             return Err(ProviderError::InvalidConfig(
                 "base_url must not be empty".to_string(),
             ));
         }
-        Ok(Self {
-            config,
-            client: reqwest::Client::new(),
-        })
+        Ok(Self { config, client })
     }
 
     pub fn build_request_body(&self, req: &ChatRequest, stream: bool) -> Value {

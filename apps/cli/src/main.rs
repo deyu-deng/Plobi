@@ -4,7 +4,8 @@ use plobi_cron::CronScheduler;
 use plobi_gateway::{
     make_runtime_interaction_handler, spawn_cron_runner, spawn_gateway, GatewayState,
 };
-use plobi_providers::{build_registry_from_env, ProviderRegistry};
+use plobi_providers::{build_registry_from_env_with_client, ProviderRegistry};
+use plobi_proxy::{build_http_client_for_proxy, HostProxyConfig};
 use plobi_runtime::AgentRuntime;
 use plobi_state::{ListSessionsQuery, SessionDb};
 use plobi_tools::ToolRegistry;
@@ -59,14 +60,25 @@ enum SessionAction {
 }
 
 fn load_providers() -> ProviderRegistry {
+    let home = plobi_core::get_plobi_home();
     let env_file = get_env_path();
-    build_registry_from_env(|key| {
-        read_env_value(Some(&env_file), key).or_else(|| {
-            std::env::var(key)
-                .ok()
-                .filter(|v| !v.trim().is_empty())
-        })
-    })
+    let proxy_cfg: HostProxyConfig = std::fs::read_to_string(home.join("config.json"))
+        .ok()
+        .and_then(|raw| serde_json::from_str::<serde_json::Value>(&raw).ok())
+        .and_then(|v| v.pointer("/network/proxy").cloned())
+        .and_then(|v| serde_json::from_value(v).ok())
+        .unwrap_or_default();
+    let client = build_http_client_for_proxy(&proxy_cfg, None).ok();
+    build_registry_from_env_with_client(
+        |key| {
+            read_env_value(Some(&env_file), key).or_else(|| {
+                std::env::var(key)
+                    .ok()
+                    .filter(|v| !v.trim().is_empty())
+            })
+        },
+        client,
+    )
 }
 
 #[tokio::main]

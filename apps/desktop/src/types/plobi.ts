@@ -1535,6 +1535,22 @@ export interface NetworkSection {
   force_ipv4?: boolean
 }
 
+export type HostProxyMode = 'direct' | 'system' | 'manual'
+
+export interface HostProxyRule {
+  pattern: string
+  action: string
+}
+
+export interface HostProxyRecord {
+  mode: HostProxyMode
+  url: string
+  no_proxy: string
+  rules: HostProxyRule[]
+  system_proxy?: string | null
+  vpn_plugin_enabled?: boolean
+}
+
 export interface NetworkEgressRecord {
   declared?: boolean
   engine_only_rules?: string[]

@@ -1034,8 +1034,8 @@ export const DEFAULT_SLOT_DECLARATION: readonly SlotDeclaration[] = [
     order: 45,
     shape: { icon: true, label: false },
     props: { pipeline: 'statusbar' },
-    // 官方预置插件「代理」（用户 12-03）：默认装、可以关。
-    default: { id: 'egress', icon: 'globe', providedBy: 'plobi.official.proxy' }
+    // 官方预置 VPN 插件（用户 12-18 拍定）：默认装、可以关，关掉后底栏入口与 VPN 控制同步消失。
+    default: { id: 'egress', icon: 'globe', providedBy: 'plobi.official.vpn' }
   },
 
   // ── 对话卡右上角 ────────────────────────────────────────────────────────

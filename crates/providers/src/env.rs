@@ -18,19 +18,34 @@ pub fn build_registry_from_env<F>(get_var: F) -> ProviderRegistry
 where
     F: Fn(&str) -> Option<String>,
 {
+    build_registry_from_env_with_client(get_var, None)
+}
+
+/// Builds a `ProviderRegistry` using an optional preconfigured `reqwest::Client` (e.g. proxy-aware).
+pub fn build_registry_from_env_with_client<F>(
+    get_var: F,
+    client: Option<reqwest::Client>,
+) -> ProviderRegistry
+where
+    F: Fn(&str) -> Option<String>,
+{
     let non_empty = |key: &str| get_var(key).map(|v| v.trim().to_string()).filter(|v| !v.is_empty());
     let mut reg = ProviderRegistry::new();
+    let client = client.unwrap_or_default();
 
     if let (Some(key), Some(base_url)) = (non_empty("OPENAI_API_KEY"), non_empty("OPENAI_BASE_URL")) {
         let default_model = non_empty("OPENAI_MODEL").unwrap_or_else(|| "gpt-4o".to_string());
-        if let Ok(p) = OpenAiCompatibleProvider::new(ProviderConfig {
-            id: "openai".to_string(),
-            kind: ProviderKind::OpenAiCompatible,
-            base_url,
-            api_key: Some(key),
-            default_model,
-            extra_headers: BTreeMap::new(),
-        }) {
+        if let Ok(p) = OpenAiCompatibleProvider::with_client(
+            ProviderConfig {
+                id: "openai".to_string(),
+                kind: ProviderKind::OpenAiCompatible,
+                base_url,
+                api_key: Some(key),
+                default_model,
+                extra_headers: BTreeMap::new(),
+            },
+            client.clone(),
+        ) {
             reg.register(Arc::new(p));
         }
     }
@@ -41,14 +56,17 @@ where
     ) {
         let default_model =
             non_empty("ANTHROPIC_MODEL").unwrap_or_else(|| "claude-sonnet-4-20250514".to_string());
-        if let Ok(p) = AnthropicProvider::new(ProviderConfig {
-            id: "anthropic".to_string(),
-            kind: ProviderKind::Anthropic,
-            base_url,
-            api_key: Some(key),
-            default_model,
-            extra_headers: BTreeMap::new(),
-        }) {
+        if let Ok(p) = AnthropicProvider::with_client(
+            ProviderConfig {
+                id: "anthropic".to_string(),
+                kind: ProviderKind::Anthropic,
+                base_url,
+                api_key: Some(key),
+                default_model,
+                extra_headers: BTreeMap::new(),
+            },
+            client.clone(),
+        ) {
             reg.register(Arc::new(p));
         }
     }
@@ -59,14 +77,17 @@ where
     ) {
         let default_model =
             non_empty("DEEPSEEK_MODEL").unwrap_or_else(|| "deepseek-chat".to_string());
-        if let Ok(p) = OpenAiCompatibleProvider::new(ProviderConfig {
-            id: "deepseek".to_string(),
-            kind: ProviderKind::OpenAiCompatible,
-            base_url,
-            api_key: Some(key),
-            default_model,
-            extra_headers: BTreeMap::new(),
-        }) {
+        if let Ok(p) = OpenAiCompatibleProvider::with_client(
+            ProviderConfig {
+                id: "deepseek".to_string(),
+                kind: ProviderKind::OpenAiCompatible,
+                base_url,
+                api_key: Some(key),
+                default_model,
+                extra_headers: BTreeMap::new(),
+            },
+            client.clone(),
+        ) {
             reg.register(Arc::new(p));
         }
     }
@@ -77,14 +98,17 @@ where
     ) {
         let default_model = non_empty("OPENROUTER_MODEL")
             .unwrap_or_else(|| "anthropic/claude-sonnet-4".to_string());
-        if let Ok(p) = OpenAiCompatibleProvider::new(ProviderConfig {
-            id: "openrouter".to_string(),
-            kind: ProviderKind::OpenAiCompatible,
-            base_url,
-            api_key: Some(key),
-            default_model,
-            extra_headers: BTreeMap::new(),
-        }) {
+        if let Ok(p) = OpenAiCompatibleProvider::with_client(
+            ProviderConfig {
+                id: "openrouter".to_string(),
+                kind: ProviderKind::OpenAiCompatible,
+                base_url,
+                api_key: Some(key),
+                default_model,
+                extra_headers: BTreeMap::new(),
+            },
+            client.clone(),
+        ) {
             reg.register(Arc::new(p));
         }
     }
@@ -97,14 +121,17 @@ where
         };
         let default_model =
             non_empty("OLLAMA_MODEL").unwrap_or_else(|| "qwen2.5-coder:latest".to_string());
-        if let Ok(p) = OpenAiCompatibleProvider::new(ProviderConfig {
-            id: "ollama".to_string(),
-            kind: ProviderKind::Ollama,
-            base_url: normalized,
-            api_key: None,
-            default_model,
-            extra_headers: BTreeMap::new(),
-        }) {
+        if let Ok(p) = OpenAiCompatibleProvider::with_client(
+            ProviderConfig {
+                id: "ollama".to_string(),
+                kind: ProviderKind::Ollama,
+                base_url: normalized,
+                api_key: None,
+                default_model,
+                extra_headers: BTreeMap::new(),
+            },
+            client,
+        ) {
             reg.register(Arc::new(p));
         }
     }

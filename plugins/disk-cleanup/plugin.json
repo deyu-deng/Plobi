@@ -1,0 +1,8 @@
+{
+  "name": "disk-cleanup",
+  "display_name": "pluginNames.disk-cleanup",
+  "kind": "backend",
+  "version": "2.0.0",
+  "developer": "NousResearch",
+  "description": "自动清掉会话里产生的临时文件和脚本。"
+}

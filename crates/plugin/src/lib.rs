@@ -421,6 +421,11 @@ mod tests {
         assert!(names.contains("diary"));
         assert!(names.contains("kanban"));
         assert!(names.contains("dossier"));
+        assert!(names.contains("vpn"));
+        assert!(names.contains("magpie"));
+        assert!(names.contains("pending"));
+        assert!(names.contains("security-guidance"));
+        assert!(names.contains("delegation-guard"));
         assert!(names.contains("file-handler-pdf"));
         assert!(names.contains("file-handler-model-3d"));
         assert!(names.contains("file-handler-cad"));

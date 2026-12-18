@@ -1,0 +1,13 @@
+{
+  "name": "magpie",
+  "display_name": "pluginNames.magpie",
+  "kind": "model-provider",
+  "collection": {
+    "id": "provider-subscriptions",
+    "name": "pluginNames.collections.provider-subscriptions",
+    "order": 30
+  },
+  "version": "1.0.0",
+  "developer": "Plobi",
+  "description": "Magpie subscription quota & multi-account gateway adapter with independent updates."
+}

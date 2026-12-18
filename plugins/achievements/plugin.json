@@ -1,0 +1,8 @@
+{
+  "name": "achievements",
+  "display_name": "pluginNames.achievements",
+  "kind": "standalone",
+  "version": "0.4.0",
+  "developer": "Plobi",
+  "description": "Steam-style achievements for vibe coding and agentic workflows."
+}

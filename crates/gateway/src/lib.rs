@@ -378,9 +378,17 @@ fn handle_events_stream(
         loop {
             match rx_hub.recv().await {
                 Ok(env) => {
-                    if let Some(ref only) = session_filter {
-                        if &env.session_id != only {
-                            continue;
+                    let is_global_app_event = matches!(
+                        &env.event,
+                        RuntimeEvent::SessionInfo { payload }
+                            if payload.get("event").and_then(Value::as_str)
+                                == Some("app_state_changed")
+                    );
+                    if !is_global_app_event {
+                        if let Some(ref only) = session_filter {
+                            if &env.session_id != only {
+                                continue;
+                            }
                         }
                     }
                     let data = serde_json::to_string(&env).unwrap_or_else(|_| "{}".to_string());

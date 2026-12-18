@@ -107,14 +107,6 @@ pub fn dispatch_compat_route(
                 json!({ "ok": true, "session_id": session_id }),
             ))
         }
-        (&Method::POST, "/api/dashboard/agent-plugins/install") => Some((
-            StatusCode::NOT_IMPLEMENTED,
-            json!({
-                "ok": false,
-                "supported": false,
-                "error": "Remote agent plugin installation is not yet enabled in Rust engine.",
-            }),
-        )),
         (&Method::POST, "/api/offload/resume") => Some((
             StatusCode::NOT_IMPLEMENTED,
             json!({
@@ -259,7 +251,6 @@ mod tests {
         assert_eq!(oauth_del["session_id"], "sess-1");
 
         for not_impl_path in [
-            "/api/dashboard/agent-plugins/install",
             "/api/offload/resume",
             "/api/audio/transcribe",
             "/api/audio/speak",

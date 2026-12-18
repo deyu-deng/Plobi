@@ -840,6 +840,20 @@ export interface Translations {
       transportOff: string
       transportSystem: string
       transportTun: string
+      hostProxyTitle: string
+      hostProxyDesc: string
+      modeDirect: string
+      modeSystem: string
+      modeManual: string
+      proxyUrlPlaceholder: string
+      noProxyLabel: string
+      noProxyPlaceholder: string
+      hostRoutingTitle: string
+      hostRoutingHint: string
+      systemProxyDetected: (url: string) => string
+      systemProxyNone: string
+      vpnPluginSectionTitle: string
+      viaProxy: string
     }
     notifications: {
       title: string

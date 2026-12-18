@@ -1,0 +1,8 @@
+{
+  "name": "security-guidance",
+  "display_name": "pluginNames.security-guidance",
+  "kind": "backend",
+  "version": "0.1.0",
+  "developer": "NousResearch",
+  "description": "写文件时碰上危险写法，会提醒助手及时改掉。"
+}

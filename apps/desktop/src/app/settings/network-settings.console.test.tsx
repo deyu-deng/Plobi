@@ -21,6 +21,8 @@ vi.mock('@/plobi', () => ({
 }))
 
 //: 屏幕上的字来自 i18n 目录，断言也从目录取：换语言不许把测试换红。
+import { createSlotRegistry } from '@/app/shell/slot-registry'
+import { SlotRegistryContext } from '@/app/shell/slot-registry-context'
 import { TRANSLATIONS } from '@/i18n/catalog'
 
 import { NetworkSettings } from './network-settings'
@@ -160,5 +162,19 @@ describe('设置里那一屏只剩编辑', () => {
     expect(screen.queryByText(/client’s own cache/i)).toBeNull()
     expect(screen.queryByText(/客户端的缓存|客戶端的快取|キャッシュ/)).toBeNull()
     expect(getNetworkImportClients).not.toHaveBeenCalled()
+  })
+
+  it('停用 vpn 插件时隐藏所有 VPN 节点/订阅界面，只留宿主轻量网络代理卡片', () => {
+    const withoutVpn = createSlotRegistry({ disabledPlugins: ['vpn'] })
+    render(
+      <SlotRegistryContext.Provider value={withoutVpn}>
+        <NetworkSettings />
+      </SlotRegistryContext.Provider>
+    )
+
+    expect(screen.getAllByText(copy.hostProxyTitle).length).toBeGreaterThan(0)
+    expect(screen.queryByText(copy.vpnPluginSectionTitle)).toBeNull()
+    expect(screen.queryByPlaceholderText(copy.pasteHint)).toBeNull()
+    expect(getNetworkEgress).not.toHaveBeenCalled()
   })
 })

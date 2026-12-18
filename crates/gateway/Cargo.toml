@@ -18,6 +18,7 @@ plobi-fs.workspace = true
 plobi-mcp.workspace = true
 plobi-plugin.workspace = true
 plobi-providers.workspace = true
+plobi-proxy.workspace = true
 plobi-runtime.workspace = true
 plobi-state.workspace = true
 plobi-tools.workspace = true

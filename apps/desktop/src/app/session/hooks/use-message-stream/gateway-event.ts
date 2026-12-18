@@ -240,6 +240,25 @@ export function useGatewayEventHandler(deps: GatewayEventDeps) {
 
         void refreshPlobiConfig()
 
+        if (payload?.event === 'app_state_changed') {
+          for (const key of [
+            'plobi-slots',
+            'plobi-plugins-hub',
+            'plobi-config',
+            'agents',
+            'virtuosos',
+            'mcp-servers',
+            'acp-agents',
+            'skills',
+            'network-proxy'
+          ]) {
+            void queryClient.invalidateQueries({ queryKey: [key] })
+          }
+          if (typeof window !== 'undefined') {
+            window.dispatchEvent(new CustomEvent('plobi:app-state-changed', { detail: payload }))
+          }
+        }
+
         if (modelChanged || providerChanged) {
           void queryClient.invalidateQueries({
             queryKey: explicitSid && sessionId ? ['model-options', sessionId] : ['model-options']

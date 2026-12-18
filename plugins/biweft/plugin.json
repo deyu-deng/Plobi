@@ -1,0 +1,8 @@
+{
+  "name": "biweft",
+  "display_name": "pluginNames.biweft",
+  "kind": "backend",
+  "version": "0.1.0",
+  "developer": "Plobi",
+  "description": "通过 Biweft 语义规格与覆盖层，让人类（外部 GUI 软件）与 Agent 双向协同编辑 Office（.docx / .pptx / .xlsx）等文档，支持差异提取、上下文注入与快照回滚。"
+}

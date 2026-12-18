@@ -1,10 +1,24 @@
 import { useEffect, useState } from 'react'
 
+import { useSlotRegistry } from '@/app/shell/slot-registry-context'
 import { Button } from '@/components/ui/button'
+import { DisclosureCaret } from '@/components/ui/disclosure-caret'
 import { Input } from '@/components/ui/input'
 import { useI18n } from '@/i18n'
-import { getNetworkEgress, getNetworkStatus, getNetworkSubscription, importNetworkPool, importNetworkSubscription, saveNetworkEgress } from '@/plobi'
+import { Check, Globe, Plus, Route, X } from '@/lib/icons'
+import {
+  getNetworkEgress,
+  getNetworkProxy,
+  getNetworkStatus,
+  getNetworkSubscription,
+  importNetworkPool,
+  importNetworkSubscription,
+  saveNetworkEgress,
+  saveNetworkProxy
+} from '@/plobi'
 import type {
+  HostProxyMode,
+  HostProxyRule,
   NetworkEgressBlock,
   NetworkEgressRecord,
   NetworkSection,
@@ -116,16 +130,7 @@ export function toGroupRows(record: NetworkEgressRecord | null): GroupRow[] {
   }))
 }
 
-/** Rebuild the `network:` section from the two editable lists.
- *
- *  Empty pieces are dropped rather than written as `{}` / `[]`: an empty rules
- *  list means "no opinion" to the parser, and leaving a stray empty map on disk
- *  reads later like a rule that was forgotten about.
- *
- *  Everything the pane does not edit is carried through verbatim, because the save
- *  is a whole-section replace: dropping `engine`, the node pool or `system_proxy`
- *  here would silently undo them every time someone presses Save.
- */
+/** Rebuild the `network:` section from the two editable lists. */
 export function buildSection(
   exits: ExitRow[],
   rules: RuleRow[],
@@ -158,9 +163,6 @@ export function buildSection(
         }
 
         if (node.credKey) {
-          // The pane renders exactly one credential control, and it holds a NAME. Whatever
-          // cleartext sibling happens to sit in the carried entry goes out with this save —
-          // `password_env` and `password` must not coexist with the value winning by accident.
           for (const secret of ['password', 'uuid', 'username', 'tls-alpn', 'client_id']) {
             delete entry[secret]
           }
@@ -214,11 +216,6 @@ export interface EngineAnswer {
   probe?: string
 }
 
-/**
- * One line saying what supervision did with the table just saved — the answer to
- * "配了不生效". Words come from the backend verbatim; this pane never re-derives
- * whether the engine is up (裁定 94: one reading, several renderings).
- */
 export function appliedNote(engineLabel: string, engine?: EngineAnswer): string {
   if (!engine) {
     return ''
@@ -228,14 +225,29 @@ export function appliedNote(engineLabel: string, engine?: EngineAnswer): string 
 }
 
 /**
- * 设置里的那一屏：**导入成员 + 配置规则**（用户 11-01 令）。
- *
- * 开关、选节点、TUN/系统代理都不在这页了——它们在左下底栏那枚图标点出来的面板里
- * （`@/app/shell/egress-panel`）。这一页只留下会把表改写的编辑动作。
+ * 网络设置：
+ * - 上方始终保留宿主轻量「网络代理」卡片（直连 / 跟随系统 / 手动 + 按域名轻分流）；
+ * - 下方仅在官方 VPN 插件（`plugins/vpn`）启用时挂载代理池、订阅与分流编辑卡片，
+ *   插件停用时宿主零残留。
  */
 export function NetworkSettings() {
   const { t } = useI18n()
   const copy = t.settings.network
+  const slotRegistry = useSlotRegistry()
+  const vpnEnabled = slotRegistry.contentFor('sidebar', 'bottom', 'egress') !== undefined
+
+  // Host Proxy state
+  const [proxyMode, setProxyMode] = useState<HostProxyMode>('system')
+  const [proxyUrl, setProxyUrl] = useState('')
+  const [noProxy, setNoProxy] = useState('')
+  const [hostRules, setHostRules] = useState<HostProxyRule[]>([])
+  const [systemProxyDetected, setSystemProxyDetected] = useState<string | null>(null)
+  const [routingOpen, setRoutingOpen] = useState(false)
+  const [proxySaving, setProxySaving] = useState(false)
+  const [proxySaved, setProxySaved] = useState(false)
+  const [proxyError, setProxyError] = useState('')
+
+  // VPN Plugin Egress state (loaded & rendered only when plugins/vpn is enabled)
   const [record, setRecord] = useState<NetworkEgressRecord | null>(null)
   const [status, setStatus] = useState<NetworkStatus | null>(null)
   const [exits, setExits] = useState<ExitRow[]>([])
@@ -244,8 +256,6 @@ export function NetworkSettings() {
   const [groups, setGroups] = useState<GroupRow[]>([])
   const [poolPath, setPoolPath] = useState('')
   const [subUrl, setSubUrl] = useState('')
-  //: 用户 10-30 问到的第二种配置方式：把别人给的整份配置**粘进来**。解析器一直支持
-  //: （yaml / base64 / 一行一个链接），只是没有入口。
   const [pasted, setPasted] = useState('')
   const [savedLink, setSavedLink] = useState(false)
   const [poolNotes, setPoolNotes] = useState<string[]>([])
@@ -254,14 +264,56 @@ export function NetworkSettings() {
   const [saved, setSaved] = useState(false)
   const [applied, setApplied] = useState('')
   const [saving, setSaving] = useState(false)
-  //: Whether the table actually came back. Saving from a draft that never loaded
-  //: writes the empty draft over the real table — measured 10-29: the whole table
-  //: (46 members, 17 groups, 3 rules) went to `{system_proxy: {enabled: false}}`
-  //: because the pane loaded nothing and then saved. Nothing may be written until
-  //: a load has succeeded.
   const [loaded, setLoaded] = useState(false)
 
-  const load = async () => {
+  const loadHostProxy = async () => {
+    if (typeof getNetworkProxy !== 'function') {
+      return
+    }
+    const fetched = await getNetworkProxy()
+    setProxyMode(fetched.mode ?? 'system')
+    setProxyUrl(fetched.url ?? '')
+    setNoProxy(fetched.no_proxy ?? '')
+    setHostRules(Array.isArray(fetched.rules) ? fetched.rules : [])
+    setSystemProxyDetected(fetched.system_proxy ?? null)
+  }
+
+  const persistHostProxy = async (next: {
+    mode: HostProxyMode
+    url?: string
+    no_proxy?: string
+    rules?: HostProxyRule[]
+  }) => {
+    if (typeof saveNetworkProxy !== 'function') {
+      return
+    }
+    setProxySaving(true)
+    setProxyError('')
+    setProxySaved(false)
+    try {
+      const cleanedRules = (next.rules ?? hostRules)
+        .map((rule) => ({ pattern: rule.pattern.trim(), action: rule.action.trim() || 'direct' }))
+        .filter((rule) => rule.pattern.length > 0)
+      const res = await saveNetworkProxy({
+        mode: next.mode,
+        url: next.url ?? proxyUrl,
+        no_proxy: next.no_proxy ?? noProxy,
+        rules: cleanedRules
+      })
+      setProxyMode(res.proxy.mode)
+      setProxyUrl(res.proxy.url ?? '')
+      setNoProxy(res.proxy.no_proxy ?? '')
+      setHostRules(res.proxy.rules ?? cleanedRules)
+      setSystemProxyDetected(res.proxy.system_proxy ?? null)
+      setProxySaved(true)
+    } catch (cause: unknown) {
+      setProxyError(cause instanceof Error ? cause.message : String(cause))
+    } finally {
+      setProxySaving(false)
+    }
+  }
+
+  const loadEgress = async () => {
     const fetched = await getNetworkEgress()
     setRecord(fetched)
     setExits(toExitRows(fetched))
@@ -273,20 +325,34 @@ export function NetworkSettings() {
 
   useEffect(() => {
     let alive = true
-    load().catch((error: unknown) => alive && setError(String(error)))
-    getNetworkStatus()
-      .then((next) => alive && setStatus(next))
-      .catch(() => {})
-    getNetworkSubscription()
-      .then((next) => alive && setSavedLink(Boolean(next.saved)))
-      .catch(() => {})
+    loadHostProxy().catch((cause: unknown) => alive && setProxyError(String(cause)))
+
+    const onAppStateChanged = () => {
+      loadHostProxy().catch(() => {})
+    }
+    if (typeof window !== 'undefined') {
+      window.addEventListener('plobi:app-state-changed', onAppStateChanged)
+    }
+
+    if (vpnEnabled) {
+      loadEgress().catch((cause: unknown) => alive && setError(String(cause)))
+      getNetworkStatus()
+        .then((next) => alive && setStatus(next))
+        .catch(() => {})
+      getNetworkSubscription()
+        .then((next) => alive && setSavedLink(Boolean(next.saved)))
+        .catch(() => {})
+    }
 
     return () => {
       alive = false
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('plobi:app-state-changed', onAppStateChanged)
+      }
     }
-  }, [])
+  }, [vpnEnabled])
 
-  const save = async () => {
+  const saveEgress = async () => {
     setSaving(true)
     setError('')
     setApplied('')
@@ -295,13 +361,9 @@ export function NetworkSettings() {
       const result = await saveNetworkEgress(buildSection(exits, rules, nodes, groups, record))
       setSaved(true)
       setApplied(appliedNote(copy.engine, result.engine))
-      // The backend re-reads the table on save; refresh both so the badges and
-      // the live status describe what is now on disk, not what we typed.
-      await load()
+      await loadEgress()
       setStatus(await getNetworkStatus())
     } catch (cause: unknown) {
-      // A refused save is the parser talking, not a transport failure — its
-      // words are the useful part, so they go on the pane instead of a toast.
       setError(cause instanceof Error ? cause.message : String(cause))
       setSaved(false)
     } finally {
@@ -309,22 +371,17 @@ export function NetworkSettings() {
     }
   }
 
-  /** 一条规则在这个面上只能被说成"引擎会判"或"孩子那条腿表达不了"——两个都摆出来。 */
   const badgeFor = (match: string) => {
-    // 后端少一个键就把整屏炸掉过一次（测试里就是这么喂的）——每一处都当「可能没有」读。
     const rule = (status?.rules ?? []).find((entry) => entry.match === match)
 
     if (!rule) {return ''}
-
     if (rule.engine_only) {return copy.engineOnly}
-
     if (rule.env_dropped) {return copy.envDropped}
 
     return ''
   }
 
   const exitNames = exits.map((exit) => exit.name.trim()).filter(Boolean)
-
   const engineNames = [...nodes.map((node) => node.name.trim()), ...groups.map((group) => group.name.trim())].filter(
     Boolean
   )
@@ -336,14 +393,9 @@ export function NetworkSettings() {
 
     try {
       const answer = await importNetworkPool(poolPath.trim())
-
-      // The import lands in the rows, not on disk: the user still has to press Save, and a
-      // refusal from the parser is still the parser talking (a pool that names a group member
-      // that is not under `nodes` must not become a half-written table).
       setNodes(toNodeRows({ network: { egress: answer.egress } } as unknown as NetworkEgressRecord))
       setGroups(toGroupRows({ network: { egress: answer.egress } } as unknown as NetworkEgressRecord))
       const envNames = answer.env_names ?? []
-
       setPoolNotes([...(answer.notes ?? []), ...(envNames.length ? [copy.needEnvVars(envNames.join(', '))] : [])])
     } catch (cause: unknown) {
       setError(cause instanceof Error ? cause.message : String(cause))
@@ -352,17 +404,11 @@ export function NetworkSettings() {
     }
   }
 
-  /**
-   * 订阅：点一下才拉（不自动拉，不静默重试）。回来的成员与组**并进**当前行——同一个名字以订阅为准，
-   * 手写的其他成员保留，因为"更新我的订阅"不该把用户自己加的节点抹掉。仍然要点保存才写盘。
-   */
   const importSubscription = async () => {
     setImporting(true)
     setError('')
 
     try {
-      // The link is a credential: storing it in the root .env now means 「更新」 later needs
-      // neither the app nor retyping (CLI: `plobi network import-subscription --refresh`).
       const answer = await importNetworkSubscription({ keepGroups: true, save: true, url: subUrl.trim() })
       applyImport(answer)
 
@@ -376,8 +422,6 @@ export function NetworkSettings() {
     }
   }
 
-  /** 按存过的链接再拉一次：`plobi network import-subscription --refresh` 的屏幕形状。
-   *  不自动拉、失败不静默重试；成员换，用户自己配的组不换。 */
   const refreshSubscription = async () => {
     setImporting(true)
     setError('')
@@ -394,7 +438,6 @@ export function NetworkSettings() {
     }
   }
 
-  /** 粘贴一段配置就导入：与链接、文件走同一个解析器（一份 yaml / base64 / 链接清单）。 */
   const importPasted = async () => {
     setImporting(true)
     setError('')
@@ -413,7 +456,6 @@ export function NetworkSettings() {
     }
   }
 
-  /** 一次导入的共同落法：成员与组并进当前行，凭据名字与格式写进 notes。 */
   const applyImport = (answer: {
     format?: string
     groups?: NetworkEgressBlock['groups']
@@ -437,290 +479,452 @@ export function NetworkSettings() {
     ])
   }
 
+  const systemHint =
+    proxyMode === 'system'
+      ? systemProxyDetected
+        ? copy.systemProxyDetected(systemProxyDetected)
+        : copy.systemProxyNone
+      : undefined
+
   return (
     <SettingsContent>
       <SettingsPageHeader
         description={t.settings.pageIntros.network}
         title={t.settings.nav.network}
       />
-      {/* 标题不摆 `engine.state`：`running-ours` 这类机器词不许上屏（用户 10-27 令），
-          而引擎在不在跑已经由底栏那枚图标的颜色和面板上的点说了。 */}
-      {!loaded ? (
-        <p className="mb-2 text-sm text-destructive">{copy.notLoaded}</p>
-      ) : null}
 
-      {/* 「这套出口现在到底成没成」：读数来自与面板、托盘、CLI 同一份快照
-          （裁定 94），所以这一屏不可能长出自己的第二套说法。 */}
-      <NetworkStatusHeader ruleMatches={rules.map((rule) => rule.match)} status={status} />
-
-      {/* 一组一张卡（用户 11-02 拍「外壳 + 设置」）：组名在卡**上方**，卡内相邻两行之间一条虚线。
-          那句 intro 讲的是机制，按 10-27 的文案纪律仍只在悬停里，不上屏。 */}
-      <SettingsGroup title={<span title={copy.intro}>{copy.title}</span>}>
-
-      <div className="grid gap-2">
-        <div className="flex items-center justify-between">
-          <h3 className="text-sm font-medium">{copy.nodes}</h3>
-          <Button
-            disabled={importing || !poolPath.trim()}
-            onClick={() => void importPool()}
-            size="sm"
-            variant="outline"
-          >
-            {importing ? '…' : copy.importPool}
-          </Button>
-        </div>
-        <Input onChange={(event) => setPoolPath(event.target.value)} placeholder={copy.importPath} value={poolPath} />
-        <div className="flex items-center gap-2">
-          <Input
-            className="flex-1"
-            onChange={(event) => setSubUrl(event.target.value)}
-            placeholder={copy.subUrl}
-            value={subUrl}
-          />
-          <Button disabled={importing || !subUrl.trim()} onClick={() => void importSubscription()} size="sm" variant="outline">
-            {importing ? '…' : copy.importSub}
-          </Button>
-          <Button
-            disabled={importing || !savedLink}
-            onClick={() => void refreshSubscription()}
-            size="sm"
-            title={copy.refreshSubHint}
-            variant="outline"
-          >
-            {importing ? '…' : copy.refreshSub}
-          </Button>
-        </div>
-        <div className="grid gap-1">
-          <textarea
-            className="min-h-20 w-full rounded-md border border-(--stroke-nous) bg-transparent p-2 font-mono text-xs text-(--ui-text-secondary)"
-            onChange={(event) => setPasted(event.target.value)}
-            placeholder={copy.pasteHint}
-            value={pasted}
-          />
-          <div>
-            <Button
-              disabled={importing || !pasted.trim()}
-              onClick={() => void importPasted()}
-              size="sm"
-              variant="outline"
+      {/* 宿主轻量代理卡片：直连 / 跟随系统 / 手动 + 按域名分流，不接管整机网络 */}
+      <SettingsGroup title={copy.hostProxyTitle}>
+        <ListRow
+          action={
+            <select
+              aria-label={copy.hostProxyTitle}
+              className="h-8 rounded-md border border-(--stroke-nous) bg-transparent px-2.5 text-sm text-foreground outline-none"
+              disabled={proxySaving}
+              onChange={(event) => {
+                const nextMode = event.target.value as HostProxyMode
+                setProxyMode(nextMode)
+                if (nextMode !== 'manual' || proxyUrl.trim()) {
+                  void persistHostProxy({ mode: nextMode })
+                }
+              }}
+              value={proxyMode}
             >
-              {importing ? '…' : copy.importPasted}
-            </Button>
-          </div>
-        </div>
-        {poolNotes.map((note, index) => (
-          <p className={CAPTION} key={index}>
-            {note}
-          </p>
-        ))}
-
-        {/* 成员一行一条：名字与地址各占一段，**不截断**——长名字（`🇺🇲 美国W01 | IEPL | x1.5`）
-            被裁掉就等于没这条（用户 11-01）。窄的时候整条换到第二行，而不是把字挤没。 */}
-        <div className="grid gap-1.5">
-          {nodes.map((node, index) => (
-            <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-(--stroke-nous) px-2 py-1.5" key={index}>
-              <Input
-                aria-label={copy.name}
-                className="min-w-40 flex-[2] border-none bg-transparent px-0 focus-visible:ring-0"
-                onChange={(event) => setNodes(nodes.map((row, i) => (i === index ? { ...row, name: event.target.value } : row)))}
-                placeholder={copy.name}
-                value={node.name}
-              />
-              <Input
-                aria-label={copy.type}
-                className="w-24 border-none bg-transparent px-0 focus-visible:ring-0"
-                onChange={(event) => setNodes(nodes.map((row, i) => (i === index ? { ...row, type: event.target.value } : row)))}
-                placeholder={copy.type}
-                value={node.type}
-              />
-              <Input
-                aria-label={copy.server}
-                className="min-w-32 flex-[3] border-none bg-transparent px-0 focus-visible:ring-0"
-                onChange={(event) => setNodes(nodes.map((row, i) => (i === index ? { ...row, server: event.target.value } : row)))}
-                placeholder={copy.server}
-                value={node.server}
-              />
-              <Input
-                aria-label={copy.port}
-                className="w-16 border-none bg-transparent px-0 focus-visible:ring-0"
-                onChange={(event) => setNodes(nodes.map((row, i) => (i === index ? { ...row, port: event.target.value } : row)))}
-                placeholder={copy.port}
-                value={node.port}
-              />
-              <Button
-                aria-label={`删除 ${node.name || index + 1}`}
-                onClick={() => setNodes(nodes.filter((_, i) => i !== index))}
-                size="icon"
-                variant="ghost"
-              >
-                ×
-              </Button>
-              {node.credKey ? (
+              <option value="direct">{copy.modeDirect}</option>
+              <option value="system">{copy.modeSystem}</option>
+              <option value="manual">{copy.modeManual}</option>
+            </select>
+          }
+          below={
+            proxyMode === 'manual' ? (
+              <div className="mt-2.5 grid gap-2 sm:grid-cols-[minmax(0,2fr)_minmax(0,1.2fr)_auto]">
                 <Input
-                  aria-label={node.credKey}
-                  className="basis-full border-none bg-transparent px-0 text-xs focus-visible:ring-0"
-                  onChange={(event) => setNodes(nodes.map((row, i) => (i === index ? { ...row, cred: event.target.value } : row)))}
-                  placeholder={node.credKey}
-                  value={node.cred}
+                  aria-label={copy.url}
+                  onChange={(event) => {
+                    setProxyUrl(event.target.value)
+                    setProxySaved(false)
+                  }}
+                  placeholder={copy.proxyUrlPlaceholder}
+                  value={proxyUrl}
                 />
-              ) : null}
-            </div>
-          ))}
-          <Button
-            onClick={() => setNodes([...nodes, { cred: '', credKey: 'password_env', name: '', port: '', raw: {}, server: '', type: 'ss' }])}
-            size="sm"
-            variant="outline"
-          >
-            {copy.addNode}
-          </Button>
-        </div>
-      </div>
-
-      <div className="grid gap-2">
-        <div className="flex items-center justify-between">
-          <h3 className="text-sm font-medium">{copy.groups}</h3>
-          <Button
-            onClick={() => setGroups([...groups, { include: '', name: '', raw: {}, type: 'url-test' }])}
-            size="sm"
-            variant="outline"
-          >
-            {copy.addGroup}
-          </Button>
-        </div>
-        {groups.map((group, index) => (
-          <div className="grid gap-1" key={index}>
-            <div className="flex items-center gap-2">
-              <Input
-                aria-label={copy.name}
-                className="min-w-0 flex-1"
-                onChange={(event) => setGroups(groups.map((row, i) => (i === index ? { ...row, name: event.target.value } : row)))}
-                placeholder={copy.name}
-                value={group.name}
-              />
-              <Input
-                aria-label={copy.type}
-                className="w-28"
-                onChange={(event) => setGroups(groups.map((row, i) => (i === index ? { ...row, type: event.target.value } : row)))}
-                placeholder={copy.type}
-                value={group.type}
-              />
-              <Button aria-label={`删除 ${group.name || index + 1}`} onClick={() => setGroups(groups.filter((_, i) => i !== index))} size="icon" variant="ghost">
-                ×
-              </Button>
-            </div>
-            <Input
-              aria-label={copy.members}
-              onChange={(event) => setGroups(groups.map((row, i) => (i === index ? { ...row, include: event.target.value } : row)))}
-              placeholder={copy.members}
-              value={group.include}
-            />
-          </div>
-        ))}
-      </div>
-
-      <div className="grid gap-2">
-        <div className="flex items-center justify-between">
-          <h3 className="text-sm font-medium">{copy.rules}</h3>
-          <Button onClick={() => setRules([...rules, { match: '', via: 'direct' }])} size="sm" variant="outline">
-            {copy.addRule}
-          </Button>
-        </div>
-        {rules.map((rule, index) => {
-          const badge = badgeFor(rule.match)
-
-          return (
-            <div className="grid gap-1" key={index}>
-              <div className="flex items-center gap-2">
                 <Input
-                  aria-label={copy.match}
-                  className="min-w-0 flex-1"
-                  onChange={(event) =>
-                    setRules(rules.map((row, i) => (i === index ? { ...row, match: event.target.value } : row)))
-                  }
-                  placeholder={copy.match}
-                  value={rule.match}
+                  aria-label={copy.noProxyLabel}
+                  onChange={(event) => {
+                    setNoProxy(event.target.value)
+                    setProxySaved(false)
+                  }}
+                  placeholder={copy.noProxyPlaceholder}
+                  value={noProxy}
                 />
-                <select
-                  aria-label={copy.direct}
-                  className="rounded-md border px-2 py-1 text-sm"
-                  onChange={(event) =>
-                    setRules(rules.map((row, i) => (i === index ? { ...row, via: event.target.value } : row)))
-                  }
-                  value={rule.via}
+                <Button
+                  aria-label={`${copy.save} ${copy.hostProxyTitle}`}
+                  disabled={proxySaving}
+                  onClick={() => void persistHostProxy({ mode: 'manual', url: proxyUrl, no_proxy: noProxy })}
+                  size="icon"
+                  title={copy.save}
+                  variant="outline"
                 >
-                  <option value="direct">{copy.direct}</option>
-                  {exitNames.map((name) => (
-                    <option key={`p-${name}`} value={`proxy:${name}`}>
-                      {name}
-                    </option>
-                  ))}
-                  {engineNames
-                    .filter((name) => !exitNames.includes(name))
-                    .map((name) => (
-                      <option key={`n-${name}`} value={name}>
-                        {name}
-                      </option>
-                    ))}
-                </select>
-                <Button aria-label={`删除 ${rule.match || index + 1}`} onClick={() => setRules(rules.filter((_, i) => i !== index))} size="icon" variant="ghost">
-                  ×
+                  <Check className="size-4" />
                 </Button>
               </div>
-              {badge ? <p className={CAPTION}>{badge}</p> : null}
+            ) : null
+          }
+          description={copy.hostProxyDesc}
+          hint={proxyError || (proxySaved ? copy.saved : systemHint)}
+          icon={<Globe className="size-4 text-(--ui-text-tertiary)" />}
+          title={copy.hostProxyTitle}
+        />
+
+        <ListRow
+          action={
+            <div className="flex items-center gap-1">
+              <Button
+                aria-label={copy.addRule}
+                onClick={() => {
+                  setRoutingOpen(true)
+                  setHostRules([...hostRules, { pattern: '', action: 'direct' }])
+                }}
+                size="icon"
+                title={copy.addRule}
+                variant="ghost"
+              >
+                <Plus className="size-4" />
+              </Button>
+              <DisclosureCaret className="size-4 text-(--ui-text-tertiary)" open={routingOpen} />
             </div>
-          )
-        })}
-      </div>
-
-      <div className="grid gap-2">
-        <div className="flex items-center justify-between">
-          <h3 className="text-sm font-medium">{copy.exits}</h3>
-          <Button onClick={() => setExits([...exits, { name: '', url: '' }])} size="sm" variant="outline">
-            {copy.addExit}
-          </Button>
-        </div>
-        {exits.map((exit, index) => (
-          <div className="flex items-center gap-2" key={index}>
-            <Input
-              aria-label={copy.name}
-              className="w-40"
-              onChange={(event) =>
-                setExits(exits.map((row, i) => (i === index ? { ...row, name: event.target.value } : row)))
-              }
-              placeholder={copy.name}
-              value={exit.name}
-            />
-            <Input
-              aria-label="url"
-              className="min-w-0 flex-1"
-              onChange={(event) =>
-                setExits(exits.map((row, i) => (i === index ? { ...row, url: event.target.value } : row)))
-              }
-              placeholder="http://127.0.0.1:7890"
-              value={exit.url}
-            />
-            <Button aria-label={`删除 ${exit.name || index + 1}`} onClick={() => setExits(exits.filter((_, i) => i !== index))} size="icon" variant="ghost">
-              ×
-            </Button>
-          </div>
-        ))}
-      </div>
-
-      <ListRow
-        action={
-          <Button disabled={saving || !loaded} onClick={() => void save()}>
-            {saving ? '…' : copy.save}
-          </Button>
-        }
-        description={saved && !error ? `${copy.saved}${applied ? ` · ${applied}` : ''}` : undefined}
-        title={copy.save}
-      />
-      {error ? (
-        <p className="text-sm text-destructive">
-          {copy.refused}: {error}
-        </p>
-      ) : null}
+          }
+          below={
+            routingOpen ? (
+              <div className="mt-2.5 grid gap-2">
+                {hostRules.map((rule, index) => (
+                  <div className="flex items-center gap-2" key={index}>
+                    <Input
+                      aria-label={copy.match}
+                      className="min-w-0 flex-1"
+                      onChange={(event) =>
+                        setHostRules(hostRules.map((r, i) => (i === index ? { ...r, pattern: event.target.value } : r)))
+                      }
+                      placeholder="*.anthropic.com"
+                      value={rule.pattern}
+                    />
+                    <select
+                      aria-label={copy.ruleVia}
+                      className="h-8 rounded-md border border-(--stroke-nous) bg-transparent px-2 text-xs"
+                      onChange={(event) =>
+                        setHostRules(hostRules.map((r, i) => (i === index ? { ...r, action: event.target.value } : r)))
+                      }
+                      value={rule.action}
+                    >
+                      <option value="direct">{copy.direct}</option>
+                      <option value="proxy">{copy.viaProxy}</option>
+                    </select>
+                    <Button
+                      aria-label={`${copy.remove} ${rule.pattern || index + 1}`}
+                      onClick={() => setHostRules(hostRules.filter((_, i) => i !== index))}
+                      size="icon"
+                      title={copy.remove}
+                      variant="ghost"
+                    >
+                      <X className="size-3.5" />
+                    </Button>
+                  </div>
+                ))}
+                <div className="flex justify-end">
+                  <Button
+                    aria-label={`${copy.save} ${copy.hostRoutingTitle}`}
+                    disabled={proxySaving}
+                    onClick={() => void persistHostProxy({ mode: proxyMode, rules: hostRules })}
+                    size="icon"
+                    title={copy.save}
+                    variant="outline"
+                  >
+                    <Check className="size-4" />
+                  </Button>
+                </div>
+              </div>
+            ) : null
+          }
+          description={copy.hostRoutingHint}
+          expanded={routingOpen}
+          icon={<Route className="size-4 text-(--ui-text-tertiary)" />}
+          onActivate={() => setRoutingOpen((open) => !open)}
+          title={copy.hostRoutingTitle}
+        />
       </SettingsGroup>
+
+      {/* 官方 VPN 插件卡片：关闭 plugins/vpn 时完全消失，宿主零残留 */}
+      {vpnEnabled ? (
+        <>
+          {!loaded ? (
+            <p className="mt-3 text-sm text-destructive">{copy.notLoaded}</p>
+          ) : null}
+
+          <NetworkStatusHeader ruleMatches={rules.map((rule) => rule.match)} status={status} />
+
+          <SettingsGroup title={<span title={copy.intro}>{copy.vpnPluginSectionTitle}</span>}>
+            <div className="grid gap-2 py-3">
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-medium">{copy.nodes}</h3>
+                <Button
+                  disabled={importing || !poolPath.trim()}
+                  onClick={() => void importPool()}
+                  size="sm"
+                  variant="outline"
+                >
+                  {importing ? '…' : copy.importPool}
+                </Button>
+              </div>
+              <Input onChange={(event) => setPoolPath(event.target.value)} placeholder={copy.importPath} value={poolPath} />
+              <div className="flex items-center gap-2">
+                <Input
+                  className="flex-1"
+                  onChange={(event) => setSubUrl(event.target.value)}
+                  placeholder={copy.subUrl}
+                  value={subUrl}
+                />
+                <Button disabled={importing || !subUrl.trim()} onClick={() => void importSubscription()} size="sm" variant="outline">
+                  {importing ? '…' : copy.importSub}
+                </Button>
+                <Button
+                  disabled={importing || !savedLink}
+                  onClick={() => void refreshSubscription()}
+                  size="sm"
+                  title={copy.refreshSubHint}
+                  variant="outline"
+                >
+                  {importing ? '…' : copy.refreshSub}
+                </Button>
+              </div>
+              <div className="grid gap-1">
+                <textarea
+                  className="min-h-20 w-full rounded-md border border-(--stroke-nous) bg-transparent p-2 font-mono text-xs text-(--ui-text-secondary)"
+                  onChange={(event) => setPasted(event.target.value)}
+                  placeholder={copy.pasteHint}
+                  value={pasted}
+                />
+                <div>
+                  <Button
+                    disabled={importing || !pasted.trim()}
+                    onClick={() => void importPasted()}
+                    size="sm"
+                    variant="outline"
+                  >
+                    {importing ? '…' : copy.importPasted}
+                  </Button>
+                </div>
+              </div>
+              {poolNotes.map((note, index) => (
+                <p className={CAPTION} key={index}>
+                  {note}
+                </p>
+              ))}
+
+              <div className="grid gap-1.5">
+                {nodes.map((node, index) => (
+                  <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-(--stroke-nous) px-2 py-1.5" key={index}>
+                    <Input
+                      aria-label={copy.name}
+                      className="min-w-40 flex-[2] border-none bg-transparent px-0 focus-visible:ring-0"
+                      onChange={(event) => setNodes(nodes.map((row, i) => (i === index ? { ...row, name: event.target.value } : row)))}
+                      placeholder={copy.name}
+                      value={node.name}
+                    />
+                    <Input
+                      aria-label={copy.type}
+                      className="w-24 border-none bg-transparent px-0 focus-visible:ring-0"
+                      onChange={(event) => setNodes(nodes.map((row, i) => (i === index ? { ...row, type: event.target.value } : row)))}
+                      placeholder={copy.type}
+                      value={node.type}
+                    />
+                    <Input
+                      aria-label={copy.server}
+                      className="min-w-32 flex-[3] border-none bg-transparent px-0 focus-visible:ring-0"
+                      onChange={(event) => setNodes(nodes.map((row, i) => (i === index ? { ...row, server: event.target.value } : row)))}
+                      placeholder={copy.server}
+                      value={node.server}
+                    />
+                    <Input
+                      aria-label={copy.port}
+                      className="w-16 border-none bg-transparent px-0 focus-visible:ring-0"
+                      onChange={(event) => setNodes(nodes.map((row, i) => (i === index ? { ...row, port: event.target.value } : row)))}
+                      placeholder={copy.port}
+                      value={node.port}
+                    />
+                    <Button
+                      aria-label={`${copy.remove} ${node.name || index + 1}`}
+                      onClick={() => setNodes(nodes.filter((_, i) => i !== index))}
+                      size="icon"
+                      title={copy.remove}
+                      variant="ghost"
+                    >
+                      <X className="size-3.5" />
+                    </Button>
+                    {node.credKey ? (
+                      <Input
+                        aria-label={node.credKey}
+                        className="basis-full border-none bg-transparent px-0 text-xs focus-visible:ring-0"
+                        onChange={(event) => setNodes(nodes.map((row, i) => (i === index ? { ...row, cred: event.target.value } : row)))}
+                        placeholder={node.credKey}
+                        value={node.cred}
+                      />
+                    ) : null}
+                  </div>
+                ))}
+                <Button
+                  onClick={() => setNodes([...nodes, { cred: '', credKey: 'password_env', name: '', port: '', raw: {}, server: '', type: 'ss' }])}
+                  size="sm"
+                  variant="outline"
+                >
+                  {copy.addNode}
+                </Button>
+              </div>
+            </div>
+
+            <div className="grid gap-2 py-3">
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-medium">{copy.groups}</h3>
+                <Button
+                  onClick={() => setGroups([...groups, { include: '', name: '', raw: {}, type: 'url-test' }])}
+                  size="sm"
+                  variant="outline"
+                >
+                  {copy.addGroup}
+                </Button>
+              </div>
+              {groups.map((group, index) => (
+                <div className="grid gap-1" key={index}>
+                  <div className="flex items-center gap-2">
+                    <Input
+                      aria-label={copy.name}
+                      className="min-w-0 flex-1"
+                      onChange={(event) => setGroups(groups.map((row, i) => (i === index ? { ...row, name: event.target.value } : row)))}
+                      placeholder={copy.name}
+                      value={group.name}
+                    />
+                    <Input
+                      aria-label={copy.type}
+                      className="w-28"
+                      onChange={(event) => setGroups(groups.map((row, i) => (i === index ? { ...row, type: event.target.value } : row)))}
+                      placeholder={copy.type}
+                      value={group.type}
+                    />
+                    <Button
+                      aria-label={`${copy.remove} ${group.name || index + 1}`}
+                      onClick={() => setGroups(groups.filter((_, i) => i !== index))}
+                      size="icon"
+                      title={copy.remove}
+                      variant="ghost"
+                    >
+                      <X className="size-3.5" />
+                    </Button>
+                  </div>
+                  <Input
+                    aria-label={copy.members}
+                    onChange={(event) => setGroups(groups.map((row, i) => (i === index ? { ...row, include: event.target.value } : row)))}
+                    placeholder={copy.members}
+                    value={group.include}
+                  />
+                </div>
+              ))}
+            </div>
+
+            <div className="grid gap-2 py-3">
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-medium">{copy.rules}</h3>
+                <Button onClick={() => setRules([...rules, { match: '', via: 'direct' }])} size="sm" variant="outline">
+                  {copy.addRule}
+                </Button>
+              </div>
+              {rules.map((rule, index) => {
+                const badge = badgeFor(rule.match)
+
+                return (
+                  <div className="grid gap-1" key={index}>
+                    <div className="flex items-center gap-2">
+                      <Input
+                        aria-label={copy.match}
+                        className="min-w-0 flex-1"
+                        onChange={(event) =>
+                          setRules(rules.map((row, i) => (i === index ? { ...row, match: event.target.value } : row)))
+                        }
+                        placeholder={copy.match}
+                        value={rule.match}
+                      />
+                      <select
+                        aria-label={copy.direct}
+                        className="rounded-md border px-2 py-1 text-sm"
+                        onChange={(event) =>
+                          setRules(rules.map((row, i) => (i === index ? { ...row, via: event.target.value } : row)))
+                        }
+                        value={rule.via}
+                      >
+                        <option value="direct">{copy.direct}</option>
+                        {exitNames.map((name) => (
+                          <option key={`p-${name}`} value={`proxy:${name}`}>
+                            {name}
+                          </option>
+                        ))}
+                        {engineNames
+                          .filter((name) => !exitNames.includes(name))
+                          .map((name) => (
+                            <option key={`n-${name}`} value={name}>
+                              {name}
+                            </option>
+                          ))}
+                      </select>
+                      <Button
+                        aria-label={`${copy.remove} ${rule.match || index + 1}`}
+                        onClick={() => setRules(rules.filter((_, i) => i !== index))}
+                        size="icon"
+                        title={copy.remove}
+                        variant="ghost"
+                      >
+                        <X className="size-3.5" />
+                      </Button>
+                    </div>
+                    {badge ? <p className={CAPTION}>{badge}</p> : null}
+                  </div>
+                )
+              })}
+            </div>
+
+            <div className="grid gap-2 py-3">
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-medium">{copy.exits}</h3>
+                <Button onClick={() => setExits([...exits, { name: '', url: '' }])} size="sm" variant="outline">
+                  {copy.addExit}
+                </Button>
+              </div>
+              {exits.map((exit, index) => (
+                <div className="flex items-center gap-2" key={index}>
+                  <Input
+                    aria-label={copy.name}
+                    className="w-40"
+                    onChange={(event) =>
+                      setExits(exits.map((row, i) => (i === index ? { ...row, name: event.target.value } : row)))
+                    }
+                    placeholder={copy.name}
+                    value={exit.name}
+                  />
+                  <Input
+                    aria-label="url"
+                    className="min-w-0 flex-1"
+                    onChange={(event) =>
+                      setExits(exits.map((row, i) => (i === index ? { ...row, url: event.target.value } : row)))
+                    }
+                    placeholder="http://127.0.0.1:7890"
+                    value={exit.url}
+                  />
+                  <Button
+                    aria-label={`${copy.remove} ${exit.name || index + 1}`}
+                    onClick={() => setExits(exits.filter((_, i) => i !== index))}
+                    size="icon"
+                    title={copy.remove}
+                    variant="ghost"
+                  >
+                    <X className="size-3.5" />
+                  </Button>
+                </div>
+              ))}
+            </div>
+
+            <ListRow
+              action={
+                <Button disabled={saving || !loaded} onClick={() => void saveEgress()}>
+                  {saving ? '…' : copy.save}
+                </Button>
+              }
+              description={saved && !error ? `${copy.saved}${applied ? ` · ${applied}` : ''}` : undefined}
+              title={copy.save}
+            />
+            {error ? (
+              <p className="pb-3 text-sm text-destructive">
+                {copy.refused}: {error}
+              </p>
+            ) : null}
+          </SettingsGroup>
+        </>
+      ) : null}
     </SettingsContent>
   )
 }

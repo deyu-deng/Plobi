@@ -179,31 +179,8 @@ export const CHAPTERS: readonly NavChapter[] = [
     nodes: [],
     splitByGroups: ['voice']
   },
-  // 5 高级（19 项 / 四屏）：工作区、执行后端、智能体运行、读取与输出上限。
-  // 章名只说「平时不用改」，屏名才说清每一屏是什么；章内早就不止终端，图标也一并换掉。
-  {
-    id: 'runtime',
-    labelKey: 'nav.chapterRuntime',
-    icon: Settings,
-    nodes: [
-      {
-        id: 'config:workspace',
-        labelKey: 'section.workspace',
-        sectionId: 'workspace',
-        view: 'config:workspace' as SettingsView
-      },
-      {
-        id: 'config:advanced',
-        labelKey: 'section.advanced',
-        sectionId: 'advanced',
-        view: 'config:advanced' as SettingsView
-      }
-    ],
-    // 15 个字段（B9）：只有「高级」那一格按三组展开，工作区那格不动。
-    splitByGroups: ['advanced'],
-  },
 
-  // 7 权限（33 项 / 4 子 tab）：审批、围栏、安全策略、工具输出预算——都是「准不准」。
+  // 6 权限（33 项 / 4 子 tab）：审批、围栏、安全策略、工具输出预算——都是「准不准」。
   {
     id: 'permission',
     labelKey: 'nav.chapterPermission',
@@ -294,6 +271,28 @@ export const CHAPTERS: readonly NavChapter[] = [
     labelKey: 'nav.chapterData',
     icon: Archive,
     nodes: [{ icon: History, id: 'sessions', labelKey: 'nav.archivedChats', view: 'sessions' }]
+  },
+  // 高级（工作区、执行后端、智能体运行、读取与输出上限）：按惯例收在「关于」上方末章。
+  {
+    id: 'runtime',
+    labelKey: 'nav.chapterRuntime',
+    icon: Settings,
+    nodes: [
+      {
+        id: 'config:workspace',
+        labelKey: 'section.workspace',
+        sectionId: 'workspace',
+        view: 'config:workspace' as SettingsView
+      },
+      {
+        id: 'config:advanced',
+        labelKey: 'section.advanced',
+        sectionId: 'advanced',
+        view: 'config:advanced' as SettingsView
+      }
+    ],
+    // 15 个字段（B9）：只有「高级」那一格按三组展开，工作区那格不动。
+    splitByGroups: ['advanced'],
   },
 
   // 15 关于（10 项 / 平铺）：从页脚升成章（规格 §1：页脚不再常驻）。

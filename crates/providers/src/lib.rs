@@ -8,7 +8,7 @@ pub mod stream_acc;
 pub mod types;
 
 pub use anthropic::{AnthropicProvider, ANTHROPIC_API_VERSION};
-pub use env::build_registry_from_env;
+pub use env::{build_registry_from_env, build_registry_from_env_with_client};
 pub use openai::OpenAiCompatibleProvider;
 pub use registry::ProviderRegistry;
 pub use sse::{SseFrame, SseParser};

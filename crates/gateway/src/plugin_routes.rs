@@ -5,13 +5,15 @@ use hyper::{Method, StatusCode};
 use plobi_acp::AcpAgentEntry;
 use plobi_mcp::{McpServerConfig, McpTransport};
 use plobi_plugin::{
-    build_plugin_env, discover_plugins, is_safe_plugin_name, plugin_roots, resolve_command_path,
-    resolve_plugin_args, DiscoveredPlugin, PluginMcpBackend, PLUGIN_BACKEND_PREFIX,
+    build_plugin_env, discover_plugins, is_safe_plugin_name, load_manifest, plugin_roots,
+    resolve_command_path, resolve_plugin_args, DiscoveredPlugin, PluginMcpBackend,
+    MANIFEST_FILENAMES, PLUGIN_BACKEND_PREFIX,
 };
 use plobi_runtime::{CallVirtuosoTool, DelegateTaskTool, DelegationLimits, VirtuosoRoleConfig};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 #[derive(Deserialize)]
@@ -43,6 +45,16 @@ fn discover_for_state(state: &GatewayState) -> Vec<DiscoveredPlugin> {
     let home = plobi_home_for_state(state);
     let roots = plugin_roots(false, None, Some(&home), state.repo_plugins_dir.as_deref());
     discover_plugins(&roots)
+}
+
+pub(crate) fn is_plugin_enabled(state: &GatewayState, plugin_name: &str) -> bool {
+    let cfg = load_structured_config(state);
+    let disabled = disabled_plugins_from_config(&cfg);
+    discover_for_state(state).into_iter().any(|entry| {
+        (entry.manifest.name == plugin_name || entry.dir_name == plugin_name)
+            && !disabled.contains(&entry.manifest.name)
+            && !disabled.contains(&entry.dir_name)
+    })
 }
 
 pub(crate) fn scan_plugins(state: &GatewayState, disabled: &BTreeSet<String>) -> (Vec<Value>, Vec<Value>) {
@@ -275,6 +287,131 @@ pub(crate) fn set_plugin_enabled(state: &GatewayState, name: &str, enabled: bool
     save_structured_config(state, &cfg)
 }
 
+#[derive(Deserialize)]
+struct InstallPluginPayload {
+    #[serde(default)]
+    path: String,
+    #[serde(default)]
+    source: String,
+    #[serde(default)]
+    url: String,
+}
+
+fn copy_plugin_dir_recursive(src: &Path, dst: &Path) -> Result<(), String> {
+    std::fs::create_dir_all(dst).map_err(|e| e.to_string())?;
+    let entries = std::fs::read_dir(src).map_err(|e| e.to_string())?;
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let name_str = name.to_string_lossy();
+        if matches!(name_str.as_ref(), "__pycache__" | ".git" | "node_modules") {
+            continue;
+        }
+        let child_src = entry.path();
+        let child_dst = dst.join(&name);
+        if child_src.is_dir() {
+            copy_plugin_dir_recursive(&child_src, &child_dst)?;
+        } else if child_src.is_file() {
+            std::fs::copy(&child_src, &child_dst).map_err(|e| e.to_string())?;
+        }
+    }
+    Ok(())
+}
+
+fn install_local_plugin(state: &GatewayState, body: &[u8]) -> (StatusCode, Value) {
+    let payload: InstallPluginPayload = match parse_json(body, "plugin install") {
+        Ok(p) => p,
+        Err(resp) => return resp,
+    };
+    let raw_src = if !payload.path.trim().is_empty() {
+        payload.path.trim()
+    } else if !payload.source.trim().is_empty() {
+        payload.source.trim()
+    } else {
+        payload.url.trim()
+    };
+    if raw_src.is_empty() {
+        return bad_request("missing local plugin directory 'path'");
+    }
+    if raw_src.starts_with("http://") || raw_src.starts_with("https://") {
+        return (
+            StatusCode::NOT_IMPLEMENTED,
+            json!({
+                "ok": false,
+                "supported": false,
+                "error": "Remote URL plugin installation is not yet enabled; pass a local directory path.",
+            }),
+        );
+    }
+
+    let src_dir = PathBuf::from(raw_src);
+    if !src_dir.is_dir() {
+        return bad_request(format!("plugin directory not found: '{raw_src}'"));
+    }
+    let has_manifest = MANIFEST_FILENAMES
+        .iter()
+        .any(|fname| src_dir.join(fname).is_file());
+    if !has_manifest {
+        return bad_request("local plugin directory must contain plugin.json or manifest.json");
+    }
+
+    let fallback_name = src_dir
+        .file_name()
+        .and_then(|s| s.to_str())
+        .unwrap_or("")
+        .trim()
+        .to_string();
+    let (manifest, _) = load_manifest(&src_dir, &fallback_name);
+    let target_name = if is_safe_plugin_name(&manifest.name) {
+        manifest.name.clone()
+    } else if is_safe_plugin_name(&fallback_name) {
+        fallback_name
+    } else {
+        return bad_request("invalid plugin name in manifest/directory");
+    };
+
+    let dest_dir = plobi_home_for_state(state).join("plugins").join(&target_name);
+    if let (Ok(canon_src), Ok(canon_dst)) = (
+        std::fs::canonicalize(&src_dir),
+        std::fs::canonicalize(&dest_dir),
+    ) {
+        if canon_src == canon_dst {
+            let _ = set_plugin_enabled(state, &target_name, true);
+            let sync = sync_plugin_backends(state);
+            return (
+                StatusCode::OK,
+                json!({
+                    "ok": true,
+                    "name": target_name,
+                    "installed_path": dest_dir.display().to_string(),
+                    "backend_sync": sync,
+                }),
+            );
+        }
+    }
+
+    if dest_dir.exists() {
+        if let Err(err) = std::fs::remove_dir_all(&dest_dir) {
+            return internal_error(err.to_string());
+        }
+    }
+    if let Err(err) = copy_plugin_dir_recursive(&src_dir, &dest_dir) {
+        return internal_error(err);
+    }
+    if let Err(err) = set_plugin_enabled(state, &target_name, true) {
+        return internal_error(err);
+    }
+    let sync = sync_plugin_backends(state);
+    (
+        StatusCode::OK,
+        json!({
+            "ok": true,
+            "name": target_name,
+            "installed_path": dest_dir.display().to_string(),
+            "backend_sync": sync,
+        }),
+    )
+}
+
 /// Handles `/api/slots`, `/api/dashboard/plugins*`, `/api/dashboard/agent-plugins/*`,
 /// and `/api/plugin-capabilities*`.
 pub fn dispatch_plugin_route(
@@ -320,6 +457,9 @@ pub fn dispatch_plugin_route(
                     "backend_sync": sync,
                 }),
             ))
+        }
+        (&Method::POST, "/api/dashboard/agent-plugins/install") => {
+            Some(install_local_plugin(state, body))
         }
         (&Method::POST, p) if p.starts_with("/api/dashboard/agent-plugins/") => {
             let (name, enabled) = parse_agent_plugin_toggle(p)?;
@@ -587,6 +727,34 @@ mod tests {
         assert!(state.mcp.get_server("plugin:polyglot").is_none());
         assert!(state.acp.lock().unwrap().get("plugin:polyglot").is_err());
         assert!(state.mcp.get_server("user-tool").is_some());
+
+        // Local plugin directory install copies manifest + syncs backends
+        let src_dir = tmp.join("external_src").join("local-echo");
+        std::fs::create_dir_all(&src_dir).unwrap();
+        std::fs::write(src_dir.join("echo.py"), "# local echo").unwrap();
+        std::fs::write(
+            src_dir.join("plugin.json"),
+            serde_json::to_string(&json!({
+                "name": "local-echo",
+                "version": "0.1.0",
+                "mcp": { "transport": "stdio", "command": "python3", "args": ["echo.py"] }
+            }))
+            .unwrap(),
+        )
+        .unwrap();
+        let install_body =
+            serde_json::to_vec(&json!({ "path": src_dir.display().to_string() })).unwrap();
+        let (st, inst) = dispatch_plugin_route(
+            &Method::POST,
+            "/api/dashboard/agent-plugins/install",
+            &install_body,
+            &state,
+        )
+        .unwrap();
+        assert_eq!(st, StatusCode::OK);
+        assert_eq!(inst["ok"], true);
+        assert_eq!(inst["name"], "local-echo");
+        assert!(state.mcp.get_server("plugin:local-echo").is_some());
 
         let _ = std::fs::remove_dir_all(&tmp);
     }

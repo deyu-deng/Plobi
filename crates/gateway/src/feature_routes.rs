@@ -1,8 +1,13 @@
+use crate::http_util::{bad_request, internal_error, parse_json};
+use crate::plugin_routes::is_plugin_enabled;
 use crate::routes::{percent_decode_segment, GatewayState};
 use crate::settings_routes::{
     deep_merge_json, load_structured_config, plobi_home_for_state, save_structured_config,
 };
 use hyper::{Method, StatusCode};
+use plobi_proxy::{
+    detect_system_proxy, redact_proxy_url, validate_proxy_url, HostProxyConfig, HostProxyMode,
+};
 use plobi_tools::ToolOrigin;
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -153,15 +158,47 @@ fn scan_learning_graph(state: &GatewayState) -> Value {
     json!({ "nodes": nodes, "edges": edges })
 }
 
-fn redact_proxy(raw: &str) -> String {
-    let trimmed = raw.trim();
-    if let (Some(scheme_end), Some(at_pos)) = (trimmed.find("://"), trimmed.rfind('@')) {
-        let host_start = scheme_end + 3;
-        if at_pos > host_start {
-            return format!("{}***@{}", &trimmed[..host_start], &trimmed[at_pos + 1..]);
+pub(crate) fn load_host_proxy_config(state: &GatewayState) -> HostProxyConfig {
+    let cfg = load_structured_config(state);
+    cfg.pointer("/network/proxy")
+        .and_then(|v| serde_json::from_value(v.clone()).ok())
+        .unwrap_or_default()
+}
+
+pub(crate) fn build_host_proxy_json(state: &GatewayState, cfg: &HostProxyConfig) -> Value {
+    let sys = detect_system_proxy().map(|u| redact_proxy_url(&u));
+    json!({
+        "mode": cfg.mode,
+        "url": redact_proxy_url(&cfg.url),
+        "no_proxy": cfg.no_proxy,
+        "rules": cfg.rules,
+        "system_proxy": sys,
+        "vpn_plugin_enabled": is_plugin_enabled(state, "vpn"),
+    })
+}
+
+pub(crate) fn save_host_proxy_config(
+    state: &GatewayState,
+    proxy: &HostProxyConfig,
+) -> Result<(), String> {
+    if proxy.mode == HostProxyMode::Manual || !proxy.url.trim().is_empty() {
+        validate_proxy_url(&proxy.url)?;
+    }
+    for rule in &proxy.rules {
+        let act = rule.action.trim();
+        if !act.is_empty()
+            && !act.eq_ignore_ascii_case("direct")
+            && !act.eq_ignore_ascii_case("proxy")
+        {
+            validate_proxy_url(act)?;
         }
     }
-    trimmed.to_string()
+    let mut cfg = load_structured_config(state);
+    let proxy_val = serde_json::to_value(proxy).map_err(|e| e.to_string())?;
+    deep_merge_json(&mut cfg, &json!({ "network": { "proxy": proxy_val } }));
+    save_structured_config(state, &cfg)?;
+    let _ = state.reload_providers();
+    Ok(())
 }
 
 pub(crate) fn set_toolset_enabled(
@@ -270,10 +307,7 @@ pub fn dispatch_feature_route(
         }
         (&Method::GET, "/api/learning/graph") => Some((StatusCode::OK, scan_learning_graph(state))),
         (&Method::GET, "/api/network/system-proxy") => {
-            let proxy_env = ["HTTPS_PROXY", "HTTP_PROXY", "ALL_PROXY", "https_proxy", "http_proxy", "all_proxy"]
-                .into_iter()
-                .find_map(|k| std::env::var(k).ok().filter(|v| !v.trim().is_empty()))
-                .map(|raw| redact_proxy(&raw));
+            let proxy_env = detect_system_proxy().map(|raw| redact_proxy_url(&raw));
             Some((
                 StatusCode::OK,
                 json!({
@@ -282,14 +316,77 @@ pub fn dispatch_feature_route(
                 }),
             ))
         }
+        (&Method::GET, "/api/network/proxy") => {
+            let proxy_cfg = load_host_proxy_config(state);
+            Some((StatusCode::OK, build_host_proxy_json(state, &proxy_cfg)))
+        }
+        (&Method::PUT, "/api/network/proxy") => {
+            let incoming: Value = match parse_json(body, "network proxy") {
+                Ok(v) => v,
+                Err(resp) => return Some(resp),
+            };
+            let proxy_val = incoming.get("proxy").unwrap_or(&incoming);
+            let mut next: HostProxyConfig = match serde_json::from_value(proxy_val.clone()) {
+                Ok(c) => c,
+                Err(err) => return Some(bad_request(format!("invalid network proxy config: {err}"))),
+            };
+            next.url = next.url.trim().to_string();
+            next.no_proxy = next.no_proxy.trim().to_string();
+            if let Err(err) = save_host_proxy_config(state, &next) {
+                return Some(bad_request(err));
+            }
+            let payload = build_host_proxy_json(state, &next);
+            crate::app_control::publish_change(state, "network.proxy.set", payload.clone());
+            Some((StatusCode::OK, json!({ "ok": true, "proxy": payload })))
+        }
         (&Method::GET, "/api/network/egress") => {
             let cfg = load_structured_config(state);
             let egress = cfg
                 .get("network")
                 .and_then(|n| n.get("egress"))
                 .cloned()
-                .unwrap_or_else(|| json!({ "mode": "direct", "nodes": [] }));
-            Some((StatusCode::OK, egress))
+                .unwrap_or_else(|| json!({ "mode": "direct", "nodes": {} }));
+            Some((StatusCode::OK, json!({ "network": { "egress": egress } })))
+        }
+        (&Method::PUT, "/api/network/egress") => {
+            let incoming: Value = match parse_json(body, "network egress") {
+                Ok(v) => v,
+                Err(resp) => return Some(resp),
+            };
+            let egress_val = incoming
+                .pointer("/network/egress")
+                .or_else(|| incoming.get("egress"))
+                .cloned()
+                .unwrap_or(incoming);
+            if !egress_val.is_object() {
+                return Some(bad_request("egress payload must be a JSON object"));
+            }
+            let mut cfg = load_structured_config(state);
+            let root_map = cfg.as_object_mut().unwrap();
+            let network_entry = root_map
+                .entry("network".to_string())
+                .or_insert_with(|| json!({}));
+            if let Some(net_map) = network_entry.as_object_mut() {
+                net_map.insert("egress".to_string(), egress_val);
+            }
+            let vpn_enabled = is_plugin_enabled(state, "vpn");
+            Some(match save_structured_config(state, &cfg) {
+                Ok(()) => (
+                    StatusCode::OK,
+                    json!({
+                        "ok": true,
+                        "engine": {
+                            "state": if vpn_enabled { "plugin-managed" } else { "plugin-disabled" },
+                            "detail": if vpn_enabled {
+                                "Saved to config.json; managed by plugins/vpn."
+                            } else {
+                                "Saved to config.json; enable plugins/vpn to apply egress rules."
+                            }
+                        }
+                    }),
+                ),
+                Err(err) => internal_error(err),
+            })
         }
         (&Method::GET, "/api/messaging/platforms") => {
             Some((StatusCode::OK, json!({ "platforms": [] })))
@@ -375,6 +472,41 @@ mod tests {
             dispatch_feature_route(&Method::GET, "/api/messaging/platforms", &[], &state).unwrap();
         assert_eq!(st, StatusCode::OK);
         assert_eq!(msg["platforms"], json!([]));
+
+        // Host Network Proxy + Egress save & readback (independently preserved)
+        let proxy_put = serde_json::to_vec(&json!({
+            "mode": "manual",
+            "url": "http://127.0.0.1:7890",
+            "no_proxy": "localhost, .corp.local",
+            "rules": [{ "pattern": "*.anthropic.com", "action": "direct" }]
+        }))
+        .unwrap();
+        let (st, saved_proxy) =
+            dispatch_feature_route(&Method::PUT, "/api/network/proxy", &proxy_put, &state).unwrap();
+        assert_eq!(st, StatusCode::OK);
+        assert_eq!(saved_proxy["proxy"]["mode"], "manual");
+        assert_eq!(saved_proxy["proxy"]["url"], "http://127.0.0.1:7890");
+
+        let egress_put = serde_json::to_vec(&json!({
+            "network": { "egress": { "mode": "rule", "nodes": { "hk-1": { "type": "ss" } } } }
+        }))
+        .unwrap();
+        let (st, saved_egress) =
+            dispatch_feature_route(&Method::PUT, "/api/network/egress", &egress_put, &state)
+                .unwrap();
+        assert_eq!(st, StatusCode::OK);
+        assert_eq!(saved_egress["ok"], true);
+
+        let (st, read_proxy) =
+            dispatch_feature_route(&Method::GET, "/api/network/proxy", &[], &state).unwrap();
+        assert_eq!(st, StatusCode::OK);
+        assert_eq!(read_proxy["url"], "http://127.0.0.1:7890");
+        assert_eq!(read_proxy["rules"][0]["action"], "direct");
+
+        let (st, read_egress) =
+            dispatch_feature_route(&Method::GET, "/api/network/egress", &[], &state).unwrap();
+        assert_eq!(st, StatusCode::OK);
+        assert_eq!(read_egress["network"]["egress"]["mode"], "rule");
 
         let _ = std::fs::remove_dir_all(&tmp);
     }

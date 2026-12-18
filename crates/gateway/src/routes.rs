@@ -13,7 +13,9 @@ use crate::model_routes::dispatch_model_route;
 use crate::ops_routes::dispatch_ops_route;
 use crate::plugin_routes::{dispatch_plugin_route, sync_plugin_backends};
 use crate::session_routes::dispatch_session_route;
-use crate::settings_routes::{dispatch_settings_route, plobi_home_for_state};
+use crate::settings_routes::{
+    dispatch_settings_route, load_structured_config, plobi_home_for_state,
+};
 use crate::skills_routes::dispatch_skills_route;
 use crate::system_routes::dispatch_system_route;
 use crate::virtuoso_routes::dispatch_virtuoso_route;
@@ -22,7 +24,8 @@ use plobi_acp::AcpRegistry;
 use plobi_core::read_env_value;
 use plobi_cron::CronScheduler;
 use plobi_mcp::McpManager;
-use plobi_providers::{build_registry_from_env, ProviderRegistry};
+use plobi_providers::{build_registry_from_env_with_client, ProviderRegistry};
+use plobi_proxy::{build_http_client_for_proxy, HostProxyConfig};
 use plobi_runtime::{AgentRuntime, DelegationEngine};
 use plobi_state::{SessionDb, StateError};
 use plobi_tools::ToolRegistry;
@@ -167,16 +170,26 @@ impl GatewayState {
             .and_then(|r| r.default_id().map(ToString::to_string))
     }
 
-    /// Rebuilds the active `ProviderRegistry` from process env + `<plobi_home>/.env`.
+    /// Rebuilds the active `ProviderRegistry` from process env + `<plobi_home>/.env`,
+    /// binding any configured `network.proxy` routing from `<plobi_home>/config.json`.
     pub fn reload_providers(&self) -> Vec<String> {
         let env_file = plobi_home_for_state(self).join(".env");
-        let fresh = build_registry_from_env(|key| {
-            read_env_value(Some(&env_file), key).or_else(|| {
-                std::env::var(key)
-                    .ok()
-                    .filter(|v| !v.trim().is_empty())
-            })
-        });
+        let cfg = load_structured_config(self);
+        let proxy_cfg: HostProxyConfig = cfg
+            .pointer("/network/proxy")
+            .and_then(|v| serde_json::from_value(v.clone()).ok())
+            .unwrap_or_default();
+        let client = build_http_client_for_proxy(&proxy_cfg, None).ok();
+        let fresh = build_registry_from_env_with_client(
+            |key| {
+                read_env_value(Some(&env_file), key).or_else(|| {
+                    std::env::var(key)
+                        .ok()
+                        .filter(|v| !v.trim().is_empty())
+                })
+            },
+            client,
+        );
         let ids = fresh.list_ids();
         if let Ok(mut guard) = self.providers.write() {
             guard.replace_from(fresh);

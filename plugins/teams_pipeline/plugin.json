@@ -1,0 +1,8 @@
+{
+  "name": "teams_pipeline",
+  "display_name": "pluginNames.teams_pipeline",
+  "kind": "standalone",
+  "version": "0.1.0",
+  "developer": "NousResearch",
+  "description": "自动整理 Teams 会议：记下要点，会后出纪要。"
+}

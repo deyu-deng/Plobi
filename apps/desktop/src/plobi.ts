@@ -22,6 +22,9 @@ import type {
   ElevenLabsVoicesResponse,
   EnvProbeResponse,
   EnvVarInfo,
+  HostProxyMode,
+  HostProxyRecord,
+  HostProxyRule,
   LogsResponse,
   McpCatalogResponse,
   McpServerSummary,
@@ -798,6 +801,27 @@ export function savePlobiConfig(config: PlobiConfigRecord): Promise<{ ok: boolea
  *  Not `/api/config`: that endpoint deep-merges, so a rule or exit deleted in
  *  the UI would survive on disk — the same trap the MCP editor had and fixed
  *  with its own replace route. */
+export function getNetworkProxy(): Promise<HostProxyRecord> {
+  return window.plobiDesktop.api<HostProxyRecord>({
+    ...profileScoped(),
+    path: '/api/network/proxy'
+  })
+}
+
+export function saveNetworkProxy(proxy: {
+  mode: HostProxyMode
+  url?: string
+  no_proxy?: string
+  rules?: HostProxyRule[]
+}): Promise<{ ok: boolean; proxy: HostProxyRecord }> {
+  return window.plobiDesktop.api<{ ok: boolean; proxy: HostProxyRecord }>({
+    ...profileScoped(),
+    path: '/api/network/proxy',
+    method: 'PUT',
+    body: { proxy }
+  })
+}
+
 export function getNetworkEgress(): Promise<NetworkEgressRecord> {
   return window.plobiDesktop.api<NetworkEgressRecord>({
     ...profileScoped(),

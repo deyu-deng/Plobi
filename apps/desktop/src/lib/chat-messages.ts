@@ -266,6 +266,9 @@ export type GatewayEventPayload = {
   status?: string
   message?: string
   id?: string
+  event?: string
+  action?: string
+  detail?: unknown
   name?: string
   tool_id?: string
   tool_call_id?: string

@@ -1,3 +1,10 @@
+pub mod egress;
+
+pub use egress::{
+    build_http_client_for_proxy, detect_system_proxy, detect_system_proxy_with, redact_proxy_url,
+    resolve_proxy_for_url, validate_proxy_url, HostProxyConfig, HostProxyMode, HostProxyRule,
+};
+
 use plobi_core::{connection_scope_key, HostResult};
 use reqwest::header::{HeaderMap, HeaderName, HeaderValue};
 use reqwest::Method;

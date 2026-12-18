@@ -61,25 +61,28 @@ describe('settings nav tree', () => {
       'appearance',
       'display',
       'sound',
-      'runtime',
       'permission',
       'agents',
       'memory',
       'connections',
       'data',
+      'runtime',
       'about'
     ])
   })
 
   /**
-   * 插件已从设置移出到侧栏底栏独立覆盖层；「关于」留在末尾且与上方的「数据」保留更大间距。
+   * 插件已从设置移出到侧栏底栏独立覆盖层；「高级」收在「关于」上方，
+   * 「关于」留在末尾且与上方保留更大间距。
    */
-  it('keeps data before about and separates about with the large gap', () => {
+  it('keeps data, runtime before about and separates about with the large gap', () => {
     const data = SETTINGS_CHAPTER_IDS.indexOf('data')
+    const runtime = SETTINGS_CHAPTER_IDS.indexOf('runtime')
     const about = SETTINGS_CHAPTER_IDS.indexOf('about')
 
     expect(SETTINGS_CHAPTER_IDS).not.toContain('plugins')
-    expect(data).toBe(SETTINGS_CHAPTER_IDS.length - 2)
+    expect(data).toBe(SETTINGS_CHAPTER_IDS.length - 3)
+    expect(runtime).toBe(SETTINGS_CHAPTER_IDS.length - 2)
     expect(about).toBe(SETTINGS_CHAPTER_IDS.length - 1)
     expect(CHAPTERS.find(chapter => chapter.id === 'about')?.gapBefore).toBe('large')
     // 别章不吃这条大缝：只有「关于」那一章有 gapBefore。
