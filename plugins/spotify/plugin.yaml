@@ -23,3 +23,7 @@ provides_tools:
   - spotify_playlists
   - spotify_albums
   - spotify_library
+toolsets:
+  - key: spotify
+    label: Spotify
+    description: Spotify 播放控制、队列、搜索与歌单工具。

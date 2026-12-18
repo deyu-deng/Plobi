@@ -278,3 +278,52 @@ def test_an_unknown_acp_answer_falls_through_to_the_old_tiers(monkeypatch):
     out = offload_surface._login_evidence({}, True, _Answer())
     assert out["value"] is True
     assert out["source"] == "local"
+
+
+def test_probe_acp_login_isolates_child_process_group(monkeypatch, tmp_path):
+    """真子进程回归：probe_acp_login 必须把子进程放进独立进程组再杀树，绝不误杀宿主。"""
+    import os
+    import time
+
+    marker = tmp_path / "child_pgid.txt"
+    script = tmp_path / "fake_acp.py"
+    script.write_text(
+        "import json, os, pathlib, sys, time\n"
+        f"marker = pathlib.Path({str(marker)!r})\n"
+        "pgid = os.getpgid(0) if hasattr(os, 'getpgid') else os.getpid()\n"
+        "marker.write_text(f'{os.getpid()},{pgid}', encoding='utf-8')\n"
+        "for raw in sys.stdin:\n"
+        "    msg = json.loads(raw)\n"
+        "    mid = msg.get('id')\n"
+        "    if mid == 1:\n"
+        "        sys.stdout.write(json.dumps({'jsonrpc': '2.0', 'id': 1, 'result': {'protocolVersion': 1}}) + '\\n')\n"
+        "        sys.stdout.flush()\n"
+        "    elif mid == 2:\n"
+        "        sys.stdout.write(json.dumps({'jsonrpc': '2.0', 'id': 2, 'result': {'sessionId': 's-real', 'models': {'availableModels': []}}}) + '\\n')\n"
+        "        sys.stdout.flush()\n"
+        "        break\n"
+        "time.sleep(60)\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(channel, "acp_argv", lambda _vendor: (sys.executable, str(script)))
+    monkeypatch.setattr(contract, "_remember", lambda answer: answer)
+
+    answer = contract.probe_acp_login("codebuddy", timeout=5.0, use_cache=False)
+    assert answer.value is True
+    assert answer.source == "acp"
+
+    pid_str, pgid_str = marker.read_text(encoding="utf-8").strip().split(",")
+    child_pid = int(pid_str)
+    child_pgid = int(pgid_str)
+    if os.name != "nt":
+        assert child_pgid != os.getpgrp(), "被探测的 ACP 子进程必须处于独立进程组"
+
+    deadline = time.time() + 5.0
+    while time.time() < deadline:
+        try:
+            os.kill(child_pid, 0)
+        except (OSError, ProcessLookupError):
+            break
+        time.sleep(0.1)
+    else:
+        raise AssertionError("probe_acp_login 收摊后子进程仍存活")

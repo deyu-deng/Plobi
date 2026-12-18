@@ -11,3 +11,5 @@ author: Plobi
 kind: model-provider
 icon: plug
 updatable: true
+engines:
+  plobi: ">=0.3.0"

@@ -9,3 +9,7 @@ skills:
   - name: cua-driver
     path: skills/cua-driver/SKILL.md
     description: 规范 Agent 通过 Cua-Driver 后台控制桌面应用与纯 GUI 客席的工作流。
+toolsets:
+  - key: computer_use
+    label: 桌面控制
+    description: 基于 Cua-Driver 的后台桌面操作工具。

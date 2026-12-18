@@ -236,3 +236,39 @@ def test_a_timeout_kills_the_whole_tree_not_just_the_shell(tmp_path):
         time.sleep(0.5)
     else:
         pytest.fail("孙进程还活着 ⇒ 进程树没杀干净")
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX process-group guard")
+def test_kill_descendants_never_killpg_own_process_group():
+    """同组防误杀护栏：子进程没开 start_new_session 时与宿主同 PGID，只能单杀 pid，不能 killpg。"""
+    proc = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+    try:
+        assert os.getpgid(proc.pid) == os.getpgrp()
+        note = offload._kill_descendants(proc)
+        assert "同组" in note or "跳过" in note
+        proc.wait(timeout=5)
+        assert proc.poll() is not None
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+            proc.wait(timeout=5)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX process-group isolation")
+def test_acp_client_isolates_child_process_group_and_closes_cleanly(tmp_path):
+    """AcpClient.start 必须让子进程独立成组，close 杀整棵树而不误杀宿主。"""
+    from agent.acp_client import AcpClient
+
+    client = AcpClient(
+        [sys.executable, "-c", "import time; time.sleep(60)"],
+        cwd=str(tmp_path),
+        env=dict(os.environ),
+    )
+    client.start()
+    try:
+        assert client.proc is not None
+        assert os.getpgid(client.proc.pid) != os.getpgrp()
+    finally:
+        note = client.close()
+    assert note
+    assert client.proc is not None and client.proc.poll() is not None

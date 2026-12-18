@@ -6,3 +6,7 @@ developer: Plobi
 author: Plobi
 kind: standalone
 icon: project
+toolsets:
+  - key: kanban
+    label: 看板
+    description: 多 Agent 协作任务看板工具。
