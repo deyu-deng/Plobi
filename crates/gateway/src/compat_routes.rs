@@ -1,4 +1,5 @@
-use crate::routes::{percent_decode_segment, GatewayState};
+use crate::http_util::{bad_request, extract_single_segment, internal_error, parse_json};
+use crate::routes::GatewayState;
 use crate::settings_routes::{deep_merge_json, load_structured_config, save_structured_config};
 use hyper::{Method, StatusCode};
 use serde::Deserialize;
@@ -10,31 +11,21 @@ struct MemoryProviderConfigPayload {
 }
 
 fn is_safe_provider_name(raw: &str) -> bool {
-    !raw.is_empty()
-        && !raw.contains('/')
-        && !raw.contains('\\')
-        && !raw.contains("..")
-        && raw.len() <= 64
+    !raw.is_empty() && !raw.contains("..") && raw.len() <= 64
 }
 
 fn extract_memory_provider_segment(path: &str, suffix: &str) -> Option<String> {
-    let rest = path.strip_prefix("/api/memory/providers/")?;
-    let name = rest.strip_suffix(suffix)?.trim_end_matches('/');
-    let decoded = percent_decode_segment(name);
+    let decoded = extract_single_segment(path, "/api/memory/providers/", suffix)?;
     is_safe_provider_name(&decoded).then_some(decoded)
 }
 
 fn extract_action_status_name(path: &str) -> Option<String> {
-    let rest = path.strip_prefix("/api/actions/")?;
-    let name = rest.strip_suffix("/status")?.trim_end_matches('/');
-    let decoded = percent_decode_segment(name);
+    let decoded = extract_single_segment(path, "/api/actions/", "/status")?;
     is_safe_provider_name(&decoded).then_some(decoded)
 }
 
 fn extract_oauth_session_id(path: &str) -> Option<String> {
-    let rest = path.strip_prefix("/api/providers/oauth/sessions/")?;
-    let trimmed = rest.trim_end_matches('/');
-    let decoded = percent_decode_segment(trimmed);
+    let decoded = extract_single_segment(path, "/api/providers/oauth/sessions/", "")?;
     is_safe_provider_name(&decoded).then_some(decoded)
 }
 
@@ -79,17 +70,12 @@ pub fn dispatch_compat_route(
         }
         (&Method::PUT, p) if p.starts_with("/api/memory/providers/") => {
             let provider = extract_memory_provider_segment(p, "/config")?;
-            let Ok(payload) = serde_json::from_slice::<MemoryProviderConfigPayload>(body) else {
-                return Some((
-                    StatusCode::BAD_REQUEST,
-                    json!({ "error": "invalid memory provider config json" }),
-                ));
+            let payload: MemoryProviderConfigPayload = match parse_json(body, "memory provider config") {
+                Ok(p) => p,
+                Err(resp) => return Some(resp),
             };
             if !payload.values.is_object() {
-                return Some((
-                    StatusCode::BAD_REQUEST,
-                    json!({ "error": "values must be a JSON object" }),
-                ));
+                return Some(bad_request("values must be a JSON object"));
             }
             let mut cfg = load_structured_config(state);
             deep_merge_json(
@@ -98,10 +84,7 @@ pub fn dispatch_compat_route(
             );
             Some(match save_structured_config(state, &cfg) {
                 Ok(()) => (StatusCode::OK, json!({ "ok": true })),
-                Err(err) => (
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    json!({ "error": err }),
-                ),
+                Err(err) => internal_error(err),
             })
         }
         (&Method::POST, p) if p.starts_with("/api/memory/providers/") => {

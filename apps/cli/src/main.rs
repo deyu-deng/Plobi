@@ -189,6 +189,7 @@ async fn main() {
             }
             let _ = plobi_gateway::plugin_routes::sync_plugin_backends(&state);
             let shared_state = Arc::new(state);
+            plobi_gateway::app_control::attach_app_control(&shared_state);
             let cron_handle = spawn_cron_runner(shared_state.clone(), Duration::from_secs(15));
             match spawn_gateway(addr, shared_state).await {
                 Ok((bound, handle)) => {

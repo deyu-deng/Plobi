@@ -1,6 +1,7 @@
 pub mod acp_routes;
 pub mod agent_routes;
 pub mod agenda_routes;
+pub mod app_control;
 pub mod compat_routes;
 pub mod cron_routes;
 pub mod env_routes;
@@ -103,9 +104,16 @@ impl ChatPayload {
         };
         let home = settings_routes::plobi_home_for_state(state);
         let structured_cfg = settings_routes::load_structured_config(state);
+        let roster_agent = plobi_runtime::find_roster_agent(&home, &self.agent_id);
+
         let configured_approval = self
             .approval_mode
             .as_deref()
+            .or_else(|| {
+                roster_agent
+                    .as_ref()
+                    .and_then(|a| a.approval_mode.as_deref())
+            })
             .or_else(|| {
                 structured_cfg
                     .get("approvals")
@@ -122,12 +130,39 @@ impl ChatPayload {
         let approval_mode = configured_approval
             .map(ApprovalMode::from_str_lossy)
             .unwrap_or(ApprovalMode::Smart);
-        let disabled_skills = skills_routes::disabled_skills_from_config(&structured_cfg);
-        let disabled_toolsets = feature_routes::read_disabled_toolsets(&structured_cfg);
+
+        let mut disabled_skills = skills_routes::disabled_skills_from_config(&structured_cfg);
+        let mut disabled_toolsets = feature_routes::read_disabled_toolsets(&structured_cfg);
+        if let Some(ref ra) = roster_agent {
+            for s in &ra.disabled_skills {
+                disabled_skills.insert(s.clone());
+            }
+            for ts in &ra.disabled_toolsets {
+                disabled_toolsets.insert(ts.clone());
+            }
+            for mcp in &ra.disabled_mcp_servers {
+                disabled_toolsets.insert(format!("mcp:{mcp}"));
+            }
+        }
         let tool_filter = (!disabled_toolsets.is_empty()).then(|| ToolFilter {
             disabled_toolsets,
             ..Default::default()
         });
+
+        let effective_provider = self.provider_id.or_else(|| {
+            roster_agent
+                .as_ref()
+                .and_then(|a| a.provider.clone())
+        });
+        let effective_model = if self.model.trim().is_empty() {
+            roster_agent
+                .as_ref()
+                .and_then(|a| a.model.clone())
+                .unwrap_or(self.model)
+        } else {
+            self.model
+        };
+
         let aux_cfg = structured_cfg
             .get("auxiliary")
             .and_then(|a| a.get("smart_approve"));
@@ -143,13 +178,19 @@ impl ChatPayload {
         let cfg = TurnConfig {
             session_id,
             agent_id: self.agent_id,
-            provider_id: self.provider_id,
-            model: self.model,
+            provider_id: effective_provider,
+            model: effective_model,
             system_prompt: self.system_prompt,
             workspace_root: self
                 .workspace_root
                 .map(PathBuf::from)
-                .unwrap_or_else(|| PathBuf::from(".")),
+                .unwrap_or_else(|| {
+                    roster_agent
+                        .as_ref()
+                        .and_then(|a| a.project_paths.first())
+                        .map(PathBuf::from)
+                        .unwrap_or_else(|| PathBuf::from("."))
+                }),
             plobi_home: Some(home),
             approval_mode,
             auxiliary_provider_id,

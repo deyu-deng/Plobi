@@ -1,9 +1,13 @@
-use crate::routes::{percent_decode_segment, GatewayState};
+use crate::http_util::{
+    bad_request, extract_single_segment, internal_error, not_found, parse_json,
+    read_json_or_default, save_json_atomic,
+};
+use crate::routes::GatewayState;
 use crate::settings_routes::plobi_home_for_state;
 use hyper::{Method, StatusCode};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -54,27 +58,9 @@ fn agenda_path(state: &GatewayState) -> PathBuf {
     plobi_home_for_state(state).join("agenda").join("items.json")
 }
 
-fn load_items(path: &Path) -> Vec<AgendaItem> {
-    std::fs::read_to_string(path)
-        .ok()
-        .and_then(|raw| serde_json::from_str::<Vec<AgendaItem>>(&raw).ok())
-        .unwrap_or_default()
-}
-
-fn save_items(path: &Path, items: &[AgendaItem]) -> Result<(), String> {
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-    }
-    let text = serde_json::to_string_pretty(items).map_err(|e| e.to_string())?;
-    plobi_fs::write_buffer_atomic(path.to_string_lossy().to_string(), text.as_bytes()).map(|_| ())
-}
-
 fn extract_agenda_id(path: &str) -> Option<String> {
-    let rest = path.strip_prefix("/api/agenda/")?.trim_end_matches('/');
-    if rest.is_empty() || rest.contains('/') || rest == "pending" {
-        return None;
-    }
-    Some(percent_decode_segment(rest))
+    let seg = extract_single_segment(path, "/api/agenda/", "")?;
+    (seg != "pending").then_some(seg)
 }
 
 fn is_valid_status(status: &str) -> bool {
@@ -90,11 +76,11 @@ pub fn dispatch_agenda_route(
 ) -> Option<(StatusCode, Value)> {
     match (method, path) {
         (&Method::GET, "/api/agenda") => {
-            let items = load_items(&agenda_path(state));
+            let items: Vec<AgendaItem> = read_json_or_default(&agenda_path(state));
             Some((StatusCode::OK, json!({ "items": items })))
         }
         (&Method::GET, "/api/agenda/pending") => {
-            let items: Vec<AgendaItem> = load_items(&agenda_path(state))
+            let items: Vec<AgendaItem> = read_json_or_default::<Vec<AgendaItem>>(&agenda_path(state))
                 .into_iter()
                 .filter(|it| it.status == "pending" || it.status == "in_progress")
                 .collect();
@@ -104,21 +90,16 @@ pub fn dispatch_agenda_route(
             ))
         }
         (&Method::POST, "/api/agenda") => {
-            let Ok(payload) = serde_json::from_slice::<CreateAgendaPayload>(body) else {
-                return Some((
-                    StatusCode::BAD_REQUEST,
-                    json!({ "error": "invalid agenda json" }),
-                ));
+            let payload: CreateAgendaPayload = match parse_json(body, "agenda") {
+                Ok(p) => p,
+                Err(resp) => return Some(resp),
             };
             let title = payload.title.trim();
             if title.is_empty() {
-                return Some((
-                    StatusCode::BAD_REQUEST,
-                    json!({ "error": "agenda title must not be empty" }),
-                ));
+                return Some(bad_request("agenda title must not be empty"));
             }
             let path = agenda_path(state);
-            let mut items = load_items(&path);
+            let mut items: Vec<AgendaItem> = read_json_or_default(&path);
             let now = now_secs();
             let id = payload
                 .id
@@ -136,37 +117,26 @@ pub fn dispatch_agenda_route(
             };
             items.retain(|it| it.id != item.id);
             items.push(item.clone());
-            match save_items(&path, &items) {
+            match save_json_atomic(&path, &items) {
                 Ok(()) => Some((StatusCode::CREATED, json!({ "ok": true, "item": item }))),
-                Err(err) => Some((
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    json!({ "error": err }),
-                )),
+                Err(err) => Some(internal_error(err)),
             }
         }
         (&Method::PATCH, p) if p.starts_with("/api/agenda/") => {
             let id = extract_agenda_id(p)?;
-            let Ok(payload) = serde_json::from_slice::<PatchAgendaPayload>(body) else {
-                return Some((
-                    StatusCode::BAD_REQUEST,
-                    json!({ "error": "invalid agenda patch json" }),
-                ));
+            let payload: PatchAgendaPayload = match parse_json(body, "agenda patch") {
+                Ok(p) => p,
+                Err(resp) => return Some(resp),
             };
             if let Some(ref st) = payload.status {
                 if !is_valid_status(st) {
-                    return Some((
-                        StatusCode::BAD_REQUEST,
-                        json!({ "error": "invalid agenda status" }),
-                    ));
+                    return Some(bad_request("invalid agenda status"));
                 }
             }
             let path = agenda_path(state);
-            let mut items = load_items(&path);
+            let mut items: Vec<AgendaItem> = read_json_or_default(&path);
             let Some(item) = items.iter_mut().find(|it| it.id == id) else {
-                return Some((
-                    StatusCode::NOT_FOUND,
-                    json!({ "error": format!("agenda item '{id}' not found") }),
-                ));
+                return Some(not_found(format!("agenda item '{id}' not found")));
             };
             if let Some(t) = payload.title {
                 let trimmed = t.trim();
@@ -185,32 +155,23 @@ pub fn dispatch_agenda_route(
             }
             item.updated_at = now_secs();
             let updated = item.clone();
-            match save_items(&path, &items) {
+            match save_json_atomic(&path, &items) {
                 Ok(()) => Some((StatusCode::OK, json!({ "ok": true, "item": updated }))),
-                Err(err) => Some((
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    json!({ "error": err }),
-                )),
+                Err(err) => Some(internal_error(err)),
             }
         }
         (&Method::DELETE, p) if p.starts_with("/api/agenda/") => {
             let id = extract_agenda_id(p)?;
             let path = agenda_path(state);
-            let mut items = load_items(&path);
+            let mut items: Vec<AgendaItem> = read_json_or_default(&path);
             let before = items.len();
             items.retain(|it| it.id != id);
             if items.len() == before {
-                return Some((
-                    StatusCode::NOT_FOUND,
-                    json!({ "error": format!("agenda item '{id}' not found") }),
-                ));
+                return Some(not_found(format!("agenda item '{id}' not found")));
             }
-            match save_items(&path, &items) {
+            match save_json_atomic(&path, &items) {
                 Ok(()) => Some((StatusCode::OK, json!({ "ok": true, "deleted": id }))),
-                Err(err) => Some((
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    json!({ "error": err }),
-                )),
+                Err(err) => Some(internal_error(err)),
             }
         }
         _ => None,

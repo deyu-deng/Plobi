@@ -1,3 +1,4 @@
+use crate::http_util::{bad_request, internal_error, not_found, parse_json};
 use crate::routes::{percent_decode_segment, GatewayState};
 use crate::settings_routes::plobi_home_for_state;
 use hyper::{Method, StatusCode};
@@ -97,22 +98,13 @@ pub fn dispatch_learning_route(
     match (method, path) {
         (&Method::GET, "/api/learning/node") => {
             let Some(id) = query_map.get("id").map(|s| s.trim()).filter(|s| !s.is_empty()) else {
-                return Some((
-                    StatusCode::BAD_REQUEST,
-                    json!({ "error": "missing id query parameter" }),
-                ));
+                return Some(bad_request("missing id query parameter"));
             };
             let Some((kind, target, _)) = resolve_learning_node_path(state, id) else {
-                return Some((
-                    StatusCode::BAD_REQUEST,
-                    json!({ "error": "invalid learning node id" }),
-                ));
+                return Some(bad_request("invalid learning node id"));
             };
             if !target.is_file() {
-                return Some((
-                    StatusCode::NOT_FOUND,
-                    json!({ "error": format!("learning node '{id}' not found") }),
-                ));
+                return Some(not_found(format!("learning node '{id}' not found")));
             }
             Some(match std::fs::read_to_string(&target) {
                 Ok(content) => (
@@ -124,31 +116,20 @@ pub fn dispatch_learning_route(
                         "content": content,
                     }),
                 ),
-                Err(err) => (
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    json!({ "error": err.to_string() }),
-                ),
+                Err(err) => internal_error(err.to_string()),
             })
         }
         (&Method::PUT, "/api/learning/node") => {
-            let Ok(payload) = serde_json::from_slice::<LearningNodeWritePayload>(body) else {
-                return Some((
-                    StatusCode::BAD_REQUEST,
-                    json!({ "error": "invalid learning node payload json" }),
-                ));
+            let payload: LearningNodeWritePayload = match parse_json(body, "learning node payload") {
+                Ok(p) => p,
+                Err(resp) => return Some(resp),
             };
             let Some((_, target, _)) = resolve_learning_node_path(state, payload.id.trim()) else {
-                return Some((
-                    StatusCode::BAD_REQUEST,
-                    json!({ "error": "invalid learning node id" }),
-                ));
+                return Some(bad_request("invalid learning node id"));
             };
             if let Some(parent) = target.parent() {
                 if let Err(err) = std::fs::create_dir_all(parent) {
-                    return Some((
-                        StatusCode::INTERNAL_SERVER_ERROR,
-                        json!({ "error": err.to_string() }),
-                    ));
+                    return Some(internal_error(err.to_string()));
                 }
             }
             Some(
@@ -160,25 +141,17 @@ pub fn dispatch_learning_route(
                         StatusCode::OK,
                         json!({ "ok": true, "message": "Saved node." }),
                     ),
-                    Err(err) => (
-                        StatusCode::INTERNAL_SERVER_ERROR,
-                        json!({ "error": err }),
-                    ),
+                    Err(err) => internal_error(err),
                 },
             )
         }
         (&Method::DELETE, "/api/learning/node") => {
-            let Ok(payload) = serde_json::from_slice::<LearningNodeDeletePayload>(body) else {
-                return Some((
-                    StatusCode::BAD_REQUEST,
-                    json!({ "error": "invalid learning node delete json" }),
-                ));
+            let payload: LearningNodeDeletePayload = match parse_json(body, "learning node delete") {
+                Ok(p) => p,
+                Err(resp) => return Some(resp),
             };
             let Some((_, target, is_skill_dir)) = resolve_learning_node_path(state, payload.id.trim()) else {
-                return Some((
-                    StatusCode::BAD_REQUEST,
-                    json!({ "error": "invalid learning node id" }),
-                ));
+                return Some(bad_request("invalid learning node id"));
             };
             let res = if is_skill_dir {
                 match target.parent() {
@@ -215,20 +188,14 @@ pub fn dispatch_learning_route(
                 .map(|s| percent_decode_segment(s))
                 .unwrap_or_default();
             if !is_safe_segment(&raw) {
-                return Some((
-                    StatusCode::BAD_REQUEST,
-                    json!({ "error": "invalid skill identifier" }),
-                ));
+                return Some(bad_request("invalid skill identifier"));
             }
             let skill_md = plobi_home_for_state(state)
                 .join("skills")
                 .join(&raw)
                 .join("SKILL.md");
             if !skill_md.is_file() {
-                return Some((
-                    StatusCode::NOT_FOUND,
-                    json!({ "error": format!("skill '{raw}' not found locally") }),
-                ));
+                return Some(not_found(format!("skill '{raw}' not found locally")));
             }
             Some(match std::fs::read_to_string(&skill_md) {
                 Ok(content) => (
@@ -239,10 +206,7 @@ pub fn dispatch_learning_route(
                         "source": "local",
                     }),
                 ),
-                Err(err) => (
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    json!({ "error": err.to_string() }),
-                ),
+                Err(err) => internal_error(err.to_string()),
             })
         }
         (&Method::GET, "/api/skills/hub/scan") => {
@@ -251,20 +215,14 @@ pub fn dispatch_learning_route(
                 .map(|s| percent_decode_segment(s))
                 .unwrap_or_default();
             if !is_safe_segment(&raw) {
-                return Some((
-                    StatusCode::BAD_REQUEST,
-                    json!({ "error": "invalid skill identifier" }),
-                ));
+                return Some(bad_request("invalid skill identifier"));
             }
             let skill_md = plobi_home_for_state(state)
                 .join("skills")
                 .join(&raw)
                 .join("SKILL.md");
             if !skill_md.is_file() {
-                return Some((
-                    StatusCode::NOT_FOUND,
-                    json!({ "error": format!("skill '{raw}' not found locally") }),
-                ));
+                return Some(not_found(format!("skill '{raw}' not found locally")));
             }
             Some(match std::fs::read_to_string(&skill_md) {
                 Ok(content) => {
@@ -280,18 +238,13 @@ pub fn dispatch_learning_route(
                         }),
                     )
                 }
-                Err(err) => (
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    json!({ "error": err.to_string() }),
-                ),
+                Err(err) => internal_error(err.to_string()),
             })
         }
         (&Method::POST, "/api/skills/hub/uninstall") => {
-            let Ok(payload) = serde_json::from_slice::<SkillUninstallPayload>(body) else {
-                return Some((
-                    StatusCode::BAD_REQUEST,
-                    json!({ "error": "invalid skill uninstall json" }),
-                ));
+            let payload: SkillUninstallPayload = match parse_json(body, "skill uninstall") {
+                Ok(p) => p,
+                Err(resp) => return Some(resp),
             };
             let name = payload.name.trim();
             if !is_safe_segment(name) {

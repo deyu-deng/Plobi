@@ -1,0 +1,31 @@
+{
+  "name": "diary",
+  "display_name": "pluginNames.diary",
+  "kind": "ui",
+  "version": "0.1.0",
+  "developer": "Plobi",
+  "description": "按天记一页的日记，侧栏一键打开。",
+  "slots": [
+    {
+      "slot": "sidebar/top/diary",
+      "id": "diary",
+      "position": "sidebar",
+      "region": "top",
+      "kind": "entry-row",
+      "order": 50,
+      "shape": { "icon": true, "label": true },
+      "icon": "edit",
+      "labelKey": "sidebar.nav.diary",
+      "route": "/diary",
+      "opens": "diary",
+      "action": "nav.diary"
+    }
+  ],
+  "toolsets": [
+    {
+      "key": "diary",
+      "label": "日记",
+      "description": "读写日记（`diary_read` / `diary_write` / `diary_list` / `diary_append`）。"
+    }
+  ]
+}

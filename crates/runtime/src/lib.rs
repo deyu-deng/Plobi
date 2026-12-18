@@ -1,9 +1,12 @@
 pub mod approval;
 pub mod clarify_tool;
 pub mod context;
+pub mod control_tool;
 pub mod delegation;
+pub mod guest_tool;
 pub mod mcp_source;
 pub mod prompt;
+pub mod roster;
 
 pub use approval::{
     evaluate_command_approval, heuristic_risk_reason, is_trivially_safe_command,
@@ -13,13 +16,24 @@ pub use clarify_tool::{ClarifyTool, InteractionFuture, InteractionHandler};
 pub use context::{
     compact_if_needed, estimate_history_tokens, estimate_message_tokens, project_messages,
 };
+pub use control_tool::{
+    classify_app_control_risk, requires_user_confirmation, AppControlConfirmMode,
+    AppControlHandler, AppControlRisk, AppControlTool,
+};
 pub use delegation::{
     capability_key_to_toolsets, effective_virtuoso_toolsets, load_virtuoso_overrides,
     save_virtuoso_overrides, ActiveChildRun, CallVirtuosoTool, DelegateTaskTool,
     DelegationEngine, DelegationLimits, DelegationOutcome, DelegationRequest,
     VirtuosoRoleConfig, VirtuosoRoleOverride, VIRTUOSO_CAPABILITY_POOL,
 };
+pub use guest_tool::CallGuestTool;
 pub use mcp_source::McpToolSource;
+pub use roster::{
+    delete_roster_agent, dissolve_roster_agent, find_roster_agent, load_roster, patch_roster_agent,
+    read_agent_soul, rename_roster_agent, roster_path, sanitize_agent_id, save_roster,
+    set_agent_model_override, set_agent_tool_prefs, soul_path_for, suggest_agent_name,
+    upsert_roster_agent, write_agent_soul, RosterAgent, RosterAgentPatch,
+};
 use plobi_mcp::McpManager;
 use plobi_providers::{
     ChatRequest, LlmProvider, ProviderError, ProviderRegistry, StreamEvent, TokenUsage,
@@ -218,6 +232,15 @@ impl AgentRuntime {
     pub fn with_interaction_handler(mut self, handler: InteractionHandler) -> Self {
         self.tools.register(Arc::new(ClarifyTool::new(handler.clone())));
         self.interaction_handler = Some(handler);
+        self
+    }
+
+    /// Registers `app_control` uniformly into `ToolRegistry` using the active interaction handler.
+    pub fn with_app_control(self, handler: Arc<dyn AppControlHandler>) -> Self {
+        self.tools.register(Arc::new(AppControlTool::new(
+            handler,
+            self.interaction_handler.clone(),
+        )));
         self
     }
 

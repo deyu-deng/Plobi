@@ -26,7 +26,7 @@ fn default_true() -> bool {
     true
 }
 
-fn disabled_plugins_from_config(cfg: &Value) -> BTreeSet<String> {
+pub(crate) fn disabled_plugins_from_config(cfg: &Value) -> BTreeSet<String> {
     cfg.get("plugins")
         .and_then(|p| p.get("disabled"))
         .and_then(|d| d.as_array())
@@ -45,7 +45,7 @@ fn discover_for_state(state: &GatewayState) -> Vec<DiscoveredPlugin> {
     discover_plugins(&roots)
 }
 
-fn scan_plugins(state: &GatewayState, disabled: &BTreeSet<String>) -> (Vec<Value>, Vec<Value>) {
+pub(crate) fn scan_plugins(state: &GatewayState, disabled: &BTreeSet<String>) -> (Vec<Value>, Vec<Value>) {
     let mut plugins = Vec::new();
     let mut slots = Vec::new();
     for entry in discover_for_state(state) {
@@ -225,12 +225,15 @@ pub fn sync_plugin_backends(state: &GatewayState) -> Value {
         state.tools.unregister("call_virtuoso");
     }
 
+    let guest_count = crate::acp_routes::sync_guest_tool(state);
+
     json!({
         "mcp_plugins": desired_mcp.len(),
         "acp_plugins": desired_acp.len(),
         "virtuoso_roles": collected_roles.len(),
         "delegate_enabled": agents_plugin_enabled,
         "virtuosos_enabled": virtuosos_active,
+        "guest_agents": guest_count,
     })
 }
 
@@ -252,7 +255,7 @@ fn parse_agent_plugin_delete(path: &str) -> Option<String> {
     is_safe_plugin_name(&decoded).then_some(decoded)
 }
 
-fn set_plugin_enabled(state: &GatewayState, name: &str, enabled: bool) -> Result<(), String> {
+pub(crate) fn set_plugin_enabled(state: &GatewayState, name: &str, enabled: bool) -> Result<(), String> {
     let mut cfg = load_structured_config(state);
     let mut disabled = disabled_plugins_from_config(&cfg);
     if enabled {

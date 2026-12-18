@@ -417,6 +417,10 @@ mod tests {
         assert!(names.contains("browser"));
         assert!(names.contains("terminal"));
         assert!(names.contains("review"));
+        assert!(names.contains("knowledge"));
+        assert!(names.contains("diary"));
+        assert!(names.contains("kanban"));
+        assert!(names.contains("dossier"));
         assert!(names.contains("file-handler-pdf"));
         assert!(names.contains("file-handler-model-3d"));
         assert!(names.contains("file-handler-cad"));

@@ -1,12 +1,83 @@
-use crate::http_util::extract_single_segment;
+use crate::http_util::{bad_request, extract_single_segment, internal_error, parse_json};
 use crate::routes::{parse_bool_query, state_error_to_http, GatewayState};
 use crate::session_routes::{handle_compact, handle_restore, handle_rewind};
+use crate::settings_routes::plobi_home_for_state;
 use hyper::{Method, StatusCode};
+use plobi_runtime::{
+    delete_roster_agent, dissolve_roster_agent, find_roster_agent, load_roster,
+    patch_roster_agent, read_agent_soul, rename_roster_agent, sanitize_agent_id,
+    set_agent_model_override, set_agent_tool_prefs, suggest_agent_name, upsert_roster_agent,
+    write_agent_soul, RosterAgent, RosterAgentPatch, RuntimeEvent,
+};
 use plobi_state::{ListSessionsQuery, SessionDb};
+use serde::Deserialize;
 use serde_json::{json, Value};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
-const RESERVED_AGENT_NAMES: &[&str] = &["roster", "sessions"];
+const RESERVED_AGENT_NAMES: &[&str] = &["roster", "sessions", "suggest-name"];
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CreateAgentPayload {
+    id: Option<String>,
+    name: Option<String>,
+    display_name: Option<String>,
+    display_name_en: Option<String>,
+    category: Option<String>,
+    description: Option<String>,
+    icon: Option<String>,
+    color: Option<String>,
+    project_path: Option<String>,
+    project_paths: Option<Vec<String>>,
+    soul: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct PatchAgentPayload {
+    display_name: Option<String>,
+    display_name_en: Option<String>,
+    category: Option<String>,
+    description: Option<String>,
+    icon: Option<String>,
+    color: Option<String>,
+    project_paths: Option<Vec<String>>,
+    approval_mode: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct SuggestNamePayload {
+    name: String,
+}
+
+#[derive(Deserialize)]
+struct SoulPayload {
+    content: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RenamePayload {
+    new_name: String,
+    #[serde(default)]
+    dry_run: bool,
+}
+
+#[derive(Deserialize)]
+struct ModelOverridePayload {
+    #[serde(default)]
+    provider: String,
+    #[serde(default)]
+    model: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ToolPrefsPayload {
+    disabled_toolsets: Option<Vec<String>>,
+    disabled_skills: Option<Vec<String>>,
+    disabled_mcp_servers: Option<Vec<String>>,
+}
 
 fn extract_agent_id_only(path: &str) -> Option<String> {
     let seg = extract_single_segment(path, "/api/agents/", "")?;
@@ -29,7 +100,67 @@ fn resolve_agent_thread_id(
         .map_err(state_error_to_http)
 }
 
-/// Handles canonical `/api/agents/*` and `/api/profiles` routes under the
+pub(crate) fn merged_roster_json(state: &GatewayState) -> Vec<Value> {
+    let home = plobi_home_for_state(state);
+    let stored = load_roster(&home);
+    let mut by_id: BTreeMap<String, RosterAgent> = BTreeMap::new();
+    by_id.insert("default".to_string(), RosterAgent::default_entry("default"));
+    for row in stored {
+        by_id.insert(row.id.clone(), row);
+    }
+    if let Ok(rows) = state.db.list_sessions(&ListSessionsQuery {
+        include_archived: true,
+        limit: 500,
+        ..Default::default()
+    }) {
+        for s in rows {
+            let id = s.agent_id.trim();
+            if !id.is_empty() && !by_id.contains_key(id) {
+                by_id.insert(id.to_string(), RosterAgent::default_entry(id));
+            }
+        }
+    }
+
+    by_id
+        .into_values()
+        .map(|a| {
+            let mut val = serde_json::to_value(&a).unwrap_or_else(|_| json!({}));
+            if let Some(map) = val.as_object_mut() {
+                map.insert(
+                    "thread_id".to_string(),
+                    json!(SessionDb::canonical_agent_thread_id(&a.id)),
+                );
+                map.insert(
+                    "threadId".to_string(),
+                    json!(SessionDb::canonical_agent_thread_id(&a.id)),
+                );
+                map.insert(
+                    "projectPath".to_string(),
+                    json!(a.project_paths.first().cloned().unwrap_or_default()),
+                );
+                map.insert("status".to_string(), json!("idle"));
+                map.insert("askable".to_string(), json!(true));
+            }
+            val
+        })
+        .collect()
+}
+
+fn publish_agent_changed(state: &GatewayState, action: &str, agent_id: &str) {
+    state.hub.publish(
+        SessionDb::canonical_agent_thread_id(agent_id),
+        RuntimeEvent::SessionInfo {
+            payload: json!({
+                "event": "app_state_changed",
+                "scope": "agents",
+                "action": action,
+                "agent_id": agent_id,
+            }),
+        },
+    );
+}
+
+/// Handles canonical `/api/agents*` and `/api/profiles` routes under the
 /// one-Agent-one-continuous-conversation model.
 pub fn dispatch_agent_route(
     method: &Method,
@@ -39,34 +170,108 @@ pub fn dispatch_agent_route(
     state: &GatewayState,
 ) -> Option<(StatusCode, Value)> {
     match (method, path) {
+        (&Method::GET, "/api/agents") => {
+            let agents = merged_roster_json(state);
+            Some((StatusCode::OK, json!({ "ok": true, "data": agents })))
+        }
         (&Method::GET, "/api/agents/roster") | (&Method::GET, "/api/profiles") => {
-            let mut seen = BTreeSet::new();
-            seen.insert("default".to_string());
-            if let Ok(rows) = state.db.list_sessions(&ListSessionsQuery {
-                include_archived: true,
-                limit: 500,
-                ..Default::default()
-            }) {
-                for s in rows {
-                    let id = s.agent_id.trim();
-                    if !id.is_empty() {
-                        seen.insert(id.to_string());
-                    }
-                }
-            }
-            let agents: Vec<Value> = seen
-                .into_iter()
-                .map(|id| {
-                    json!({
-                        "id": id,
-                        "name": id,
-                        "thread_id": SessionDb::canonical_agent_thread_id(&id),
-                    })
-                })
-                .collect();
+            let agents = merged_roster_json(state);
             Some((
                 StatusCode::OK,
                 json!({ "agents": agents, "profiles": agents }),
+            ))
+        }
+        (&Method::POST, "/api/agents") => {
+            let payload: CreateAgentPayload = match parse_json(body, "create agent") {
+                Ok(p) => p,
+                Err(resp) => return Some(resp),
+            };
+            let display_name = payload
+                .display_name
+                .or(payload.name)
+                .unwrap_or_default()
+                .trim()
+                .to_string();
+            let raw_id = payload
+                .id
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(ToString::to_string)
+                .unwrap_or_else(|| {
+                    if let Some(ref en) = payload.display_name_en {
+                        let s = sanitize_agent_id(en);
+                        if !s.is_empty() {
+                            return s;
+                        }
+                    }
+                    suggest_agent_name(&display_name).0
+                });
+
+            let mut project_paths = payload.project_paths.unwrap_or_default();
+            if project_paths.is_empty() {
+                if let Some(single) = payload.project_path.map(|s| s.trim().to_string()) {
+                    if !single.is_empty() {
+                        project_paths.push(single);
+                    }
+                }
+            }
+
+            let mut agent = RosterAgent::default_entry(&raw_id);
+            if !display_name.is_empty() {
+                agent.display_name = display_name;
+            }
+            if let Some(en) = payload.display_name_en {
+                agent.display_name_en = en;
+            }
+            if let Some(cat) = payload.category {
+                if !cat.trim().is_empty() {
+                    agent.category = cat.trim().to_string();
+                }
+            }
+            if let Some(desc) = payload.description {
+                agent.description = desc;
+            }
+            if let Some(icon) = payload.icon {
+                agent.icon = icon;
+            }
+            if let Some(color) = payload.color {
+                agent.color = color;
+            }
+            agent.project_paths = project_paths;
+
+            let home = plobi_home_for_state(state);
+            let created = match upsert_roster_agent(&home, agent, payload.soul.as_deref()) {
+                Ok(a) => a,
+                Err(err) => return Some(bad_request(err)),
+            };
+            let _ = state.db.ensure_agent_thread(
+                &created.id,
+                "desktop",
+                None,
+                created.project_paths.first().map(String::as_str),
+            );
+            publish_agent_changed(state, "created", &created.id);
+            Some((
+                StatusCode::CREATED,
+                json!({ "ok": true, "data": created, "agent": created }),
+            ))
+        }
+        (&Method::POST, "/api/agents/suggest-name") => {
+            let payload: SuggestNamePayload = match parse_json(body, "suggest-name") {
+                Ok(p) => p,
+                Err(resp) => return Some(resp),
+            };
+            let (agent_id, english_name) = suggest_agent_name(&payload.name);
+            Some((
+                StatusCode::OK,
+                json!({
+                    "ok": true,
+                    "data": {
+                        "agentId": agent_id,
+                        "englishName": english_name,
+                    }
+                }),
             ))
         }
         (&Method::GET, "/api/agents/sessions") => {
@@ -112,6 +317,14 @@ pub fn dispatch_agent_route(
             })
         }
         (&Method::GET, p) => {
+            if let Some(agent_id) = extract_agent_subpath(p, "/soul") {
+                let home = plobi_home_for_state(state);
+                let content = read_agent_soul(&home, &agent_id);
+                return Some((
+                    StatusCode::OK,
+                    json!({ "agent_id": agent_id, "content": content }),
+                ));
+            }
             if let Some(agent_id) = extract_agent_subpath(p, "/thread") {
                 return Some(
                     match state.db.ensure_agent_thread(&agent_id, "desktop", None, None) {
@@ -155,24 +368,177 @@ pub fn dispatch_agent_route(
                     .get_messages(&thread.id, false, None, false)
                     .map(|m| m.len())
                     .unwrap_or(0);
+                let home = plobi_home_for_state(state);
+                let roster = find_roster_agent(&home, &agent_id)
+                    .unwrap_or_else(|| RosterAgent::default_entry(&agent_id));
+                let mut agent_obj = serde_json::to_value(&roster).unwrap_or_else(|_| json!({}));
+                if let Some(map) = agent_obj.as_object_mut() {
+                    map.insert("thread_id".to_string(), json!(thread.id));
+                    map.insert("message_count".to_string(), json!(msg_count));
+                    if map.get("model").is_none_or(Value::is_null) {
+                        map.insert("model".to_string(), json!(thread.model));
+                    }
+                    if roster.project_paths.is_empty() {
+                        map.insert("cwd".to_string(), json!(thread.cwd));
+                    } else {
+                        map.insert("cwd".to_string(), json!(roster.project_paths[0]));
+                    }
+                }
                 return Some((
                     StatusCode::OK,
                     json!({
-                        "agent": {
-                            "id": agent_id,
-                            "name": agent_id,
-                            "thread_id": thread.id,
-                            "model": thread.model,
-                            "cwd": thread.cwd,
-                            "message_count": msg_count,
-                        },
+                        "agent": agent_obj,
                         "thread": thread,
                     }),
                 ));
             }
             None
         }
+        (&Method::PATCH, p) => {
+            let agent_id = extract_agent_id_only(p)?;
+            let payload: PatchAgentPayload = match parse_json(body, "patch agent") {
+                Ok(p) => p,
+                Err(resp) => return Some(resp),
+            };
+            let home = plobi_home_for_state(state);
+            let updated = match patch_roster_agent(
+                &home,
+                &agent_id,
+                RosterAgentPatch {
+                    display_name: payload.display_name,
+                    display_name_en: payload.display_name_en,
+                    category: payload.category,
+                    description: payload.description,
+                    icon: payload.icon,
+                    color: payload.color,
+                    project_paths: payload.project_paths,
+                    approval_mode: payload.approval_mode,
+                },
+            ) {
+                Ok(a) => a,
+                Err(err) => return Some(bad_request(err)),
+            };
+            publish_agent_changed(state, "updated", &updated.id);
+            Some((StatusCode::OK, json!({ "ok": true, "data": updated })))
+        }
+        (&Method::PUT, p) => {
+            if let Some(agent_id) = extract_agent_subpath(p, "/soul") {
+                let payload: SoulPayload = match parse_json(body, "soul") {
+                    Ok(p) => p,
+                    Err(resp) => return Some(resp),
+                };
+                let home = plobi_home_for_state(state);
+                if let Err(err) = write_agent_soul(&home, &agent_id, &payload.content) {
+                    return Some(internal_error(err));
+                }
+                publish_agent_changed(state, "soul_updated", &agent_id);
+                return Some((StatusCode::OK, json!({ "ok": true, "agent_id": agent_id })));
+            }
+            if let Some(agent_id) = extract_agent_subpath(p, "/model") {
+                let payload: ModelOverridePayload = match parse_json(body, "agent model") {
+                    Ok(p) => p,
+                    Err(resp) => return Some(resp),
+                };
+                let home = plobi_home_for_state(state);
+                match set_agent_model_override(&home, &agent_id, &payload.provider, &payload.model)
+                {
+                    Ok((cleared, provider, model)) => {
+                        publish_agent_changed(state, "model_updated", &agent_id);
+                        return Some((
+                            StatusCode::OK,
+                            json!({
+                                "ok": true,
+                                "data": {
+                                    "ok": true,
+                                    "cleared": cleared,
+                                    "provider": provider,
+                                    "model": model,
+                                }
+                            }),
+                        ));
+                    }
+                    Err(err) => return Some(bad_request(err)),
+                }
+            }
+            if let Some(agent_id) = extract_agent_subpath(p, "/tool-prefs") {
+                let payload: ToolPrefsPayload = match parse_json(body, "tool-prefs") {
+                    Ok(p) => p,
+                    Err(resp) => return Some(resp),
+                };
+                let home = plobi_home_for_state(state);
+                match set_agent_tool_prefs(
+                    &home,
+                    &agent_id,
+                    payload.disabled_toolsets,
+                    payload.disabled_skills,
+                    payload.disabled_mcp_servers,
+                ) {
+                    Ok(updated) => {
+                        publish_agent_changed(state, "tool_prefs_updated", &updated.id);
+                        return Some((
+                            StatusCode::OK,
+                            json!({
+                                "ok": true,
+                                "data": {
+                                    "id": updated.id,
+                                    "disabledToolsets": updated.disabled_toolsets,
+                                    "disabledSkills": updated.disabled_skills,
+                                    "disabledMcpServers": updated.disabled_mcp_servers,
+                                }
+                            }),
+                        ));
+                    }
+                    Err(err) => return Some(bad_request(err)),
+                }
+            }
+            None
+        }
+        (&Method::DELETE, p) => {
+            let agent_id = extract_agent_id_only(p)?;
+            let home = plobi_home_for_state(state);
+            match delete_roster_agent(&home, &agent_id) {
+                Ok(removed) => {
+                    publish_agent_changed(state, "deleted", &agent_id);
+                    Some((
+                        StatusCode::OK,
+                        json!({ "ok": true, "deleted": agent_id, "removed": removed }),
+                    ))
+                }
+                Err(err) => Some(bad_request(err)),
+            }
+        }
         (&Method::POST, p) => {
+            if let Some(agent_id) = extract_agent_subpath(p, "/dissolve") {
+                let home = plobi_home_for_state(state);
+                return Some(match dissolve_roster_agent(&home, &agent_id) {
+                    Ok(agent) => {
+                        publish_agent_changed(state, "dissolved", &agent.id);
+                        (StatusCode::OK, json!({ "ok": true, "data": agent }))
+                    }
+                    Err(err) => bad_request(err),
+                });
+            }
+            if let Some(agent_id) = extract_agent_subpath(p, "/rename") {
+                let payload: RenamePayload = match parse_json(body, "rename") {
+                    Ok(p) => p,
+                    Err(resp) => return Some(resp),
+                };
+                let home = plobi_home_for_state(state);
+                return Some(match rename_roster_agent(
+                    &home,
+                    &agent_id,
+                    &payload.new_name,
+                    payload.dry_run,
+                ) {
+                    Ok(data) => {
+                        if !payload.dry_run {
+                            publish_agent_changed(state, "renamed", &agent_id);
+                        }
+                        (StatusCode::OK, json!({ "ok": true, "data": data }))
+                    }
+                    Err(err) => bad_request(err),
+                });
+            }
             if let Some(agent_id) = extract_agent_subpath(p, "/compact") {
                 let thread_id = match resolve_agent_thread_id(state, &agent_id) {
                     Ok(id) => id,
@@ -209,29 +575,50 @@ mod tests {
     use std::sync::{Arc, Mutex};
 
     #[test]
-    fn agent_detail_and_reserved_paths_behave_cleanly() {
+    fn agent_detail_roster_lifecycle_and_reserved_paths_behave_cleanly() {
+        let tmp = std::env::temp_dir().join(format!("plobi-agent-rt-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        std::fs::create_dir_all(&tmp).unwrap();
+
         let state = GatewayState::new(
             Arc::new(SessionDb::open_in_memory().unwrap()),
             Arc::new(ToolRegistry::with_builtins()),
             Arc::new(Mutex::new(CronScheduler::new())),
-        );
+        )
+        .with_plobi_home(tmp.clone());
         let empty = BTreeMap::new();
 
         assert!(extract_agent_id_only("/api/agents/roster").is_none());
         assert!(extract_agent_id_only("/api/agents/sessions").is_none());
+        assert!(extract_agent_id_only("/api/agents/suggest-name").is_none());
         assert_eq!(extract_agent_id_only("/api/agents/nova").as_deref(), Some("nova"));
 
-        let (st, detail) =
-            dispatch_agent_route(&Method::GET, "/api/agents/nova", &empty, &[], &state).unwrap();
-        assert_eq!(st, StatusCode::OK);
-        assert_eq!(detail["agent"]["id"], "nova");
-        assert_eq!(detail["agent"]["thread_id"], "agent:nova");
-        assert_eq!(detail["agent"]["message_count"], 0);
+        let create_body = serde_json::to_vec(&json!({
+            "id": "nova",
+            "name": "诺瓦",
+            "displayNameEn": "Nova",
+            "icon": "sparkles",
+            "color": "#8b5cf6",
+            "soul": "Nova SOUL prompt"
+        }))
+        .unwrap();
+        let (st, created) =
+            dispatch_agent_route(&Method::POST, "/api/agents", &empty, &create_body, &state)
+                .unwrap();
+        assert_eq!(st, StatusCode::CREATED);
+        assert_eq!(created["data"]["id"], "nova");
+        assert_eq!(created["data"]["displayName"], "诺瓦");
 
-        let (st, roster) =
-            dispatch_agent_route(&Method::GET, "/api/agents/roster", &empty, &[], &state).unwrap();
+        let (st, soul_get) =
+            dispatch_agent_route(&Method::GET, "/api/agents/nova/soul", &empty, &[], &state)
+                .unwrap();
         assert_eq!(st, StatusCode::OK);
-        let ids: Vec<&str> = roster["agents"]
+        assert_eq!(soul_get["content"], "Nova SOUL prompt");
+
+        let (st, list_env) =
+            dispatch_agent_route(&Method::GET, "/api/agents", &empty, &[], &state).unwrap();
+        assert_eq!(st, StatusCode::OK);
+        let ids: Vec<&str> = list_env["data"]
             .as_array()
             .unwrap()
             .iter()
@@ -239,5 +626,7 @@ mod tests {
             .collect();
         assert!(ids.contains(&"default"));
         assert!(ids.contains(&"nova"));
+
+        let _ = std::fs::remove_dir_all(&tmp);
     }
 }

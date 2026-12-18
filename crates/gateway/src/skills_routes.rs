@@ -81,6 +81,45 @@ fn scan_skills_dir(dir: &Path, source: &str, disabled: &BTreeSet<String>, out: &
     }
 }
 
+pub(crate) fn list_skills_json(state: &GatewayState) -> Vec<Value> {
+    let cfg = load_structured_config(state);
+    let disabled = disabled_skills_from_config(&cfg);
+    let home = plobi_home_for_state(state);
+    let mut skills = Vec::new();
+    scan_skills_dir(&home.join("skills"), "user", &disabled, &mut skills);
+    skills.sort_by(|a, b| {
+        a["name"]
+            .as_str()
+            .unwrap_or("")
+            .cmp(b["name"].as_str().unwrap_or(""))
+    });
+    skills
+}
+
+pub(crate) fn set_skill_enabled(
+    state: &GatewayState,
+    target: &str,
+    enabled: bool,
+) -> Result<(), String> {
+    let mut cfg = load_structured_config(state);
+    let mut disabled = disabled_skills_from_config(&cfg);
+    if enabled {
+        disabled.remove(target);
+    } else {
+        disabled.insert(target.to_string());
+    }
+    let next_list: Vec<Value> = disabled.into_iter().map(Value::String).collect();
+    if let Some(root) = cfg.as_object_mut() {
+        let skills_obj = root
+            .entry("skills".to_string())
+            .or_insert_with(|| json!({}));
+        if let Some(s_map) = skills_obj.as_object_mut() {
+            s_map.insert("disabled".to_string(), Value::Array(next_list));
+        }
+    }
+    save_structured_config(state, &cfg)
+}
+
 /// Handles `/api/skills` and `/api/skills/toggle`.
 pub fn dispatch_skills_route(
     method: &Method,
@@ -90,18 +129,7 @@ pub fn dispatch_skills_route(
 ) -> Option<(StatusCode, Value)> {
     match (method, path) {
         (&Method::GET, "/api/skills") => {
-            let cfg = load_structured_config(state);
-            let disabled = disabled_skills_from_config(&cfg);
-            let home = plobi_home_for_state(state);
-            let mut skills = Vec::new();
-            scan_skills_dir(&home.join("skills"), "user", &disabled, &mut skills);
-            skills.sort_by(|a, b| {
-                a["name"]
-                    .as_str()
-                    .unwrap_or("")
-                    .cmp(b["name"].as_str().unwrap_or(""))
-            });
-            Some((StatusCode::OK, json!({ "skills": skills })))
+            Some((StatusCode::OK, json!({ "skills": list_skills_json(state) })))
         }
         (&Method::POST, "/api/skills/toggle") => {
             let payload: ToggleSkillPayload = match parse_json(body, "skills toggle") {
@@ -112,23 +140,7 @@ pub fn dispatch_skills_route(
             if target.is_empty() {
                 return Some(bad_request("skill name must not be empty"));
             }
-            let mut cfg = load_structured_config(state);
-            let mut disabled = disabled_skills_from_config(&cfg);
-            if payload.enabled {
-                disabled.remove(target);
-            } else {
-                disabled.insert(target.to_string());
-            }
-            let next_list: Vec<Value> = disabled.into_iter().map(Value::String).collect();
-            if let Some(root) = cfg.as_object_mut() {
-                let skills_obj = root
-                    .entry("skills".to_string())
-                    .or_insert_with(|| json!({}));
-                if let Some(s_map) = skills_obj.as_object_mut() {
-                    s_map.insert("disabled".to_string(), Value::Array(next_list));
-                }
-            }
-            match save_structured_config(state, &cfg) {
+            match set_skill_enabled(state, target, payload.enabled) {
                 Ok(()) => Some((
                     StatusCode::OK,
                     json!({ "ok": true, "name": target, "enabled": payload.enabled }),

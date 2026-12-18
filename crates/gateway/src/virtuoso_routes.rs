@@ -170,6 +170,64 @@ fn build_role_view(
     })
 }
 
+pub(crate) fn list_virtuosos_json(state: &GatewayState) -> Value {
+    let home = plobi_home_for_state(state);
+    let overrides = load_virtuoso_overrides(&home);
+    let roles: Vec<Value> = state
+        .delegation
+        .list_roles()
+        .iter()
+        .map(|r| build_role_view(r, &overrides))
+        .collect();
+    json!({
+        "roles": roles,
+        "capabilities": legacy_capabilities_json(),
+        "global_capabilities": global_capabilities_json(state),
+    })
+}
+
+pub(crate) fn update_virtuoso_role(
+    state: &GatewayState,
+    role_key: &str,
+    model: Option<&str>,
+    disabled_capabilities: Option<Vec<String>>,
+    enabled_capabilities: Option<Vec<String>>,
+) -> Result<Value, (StatusCode, Value)> {
+    let Some(role) = state.delegation.get_role(role_key) else {
+        return Err(not_found(format!("virtuoso role '{role_key}' not found")));
+    };
+    let home = plobi_home_for_state(state);
+    let mut overrides = load_virtuoso_overrides(&home);
+    let entry = overrides.entry(role.key.clone()).or_default();
+
+    if let Some(model_raw) = model {
+        let clean = model_raw.trim();
+        entry.model = if clean.is_empty() {
+            None
+        } else {
+            Some(clean.to_string())
+        };
+    }
+    if let Some(disabled) = disabled_capabilities {
+        entry.disabled_capabilities = disabled;
+    }
+    if let Some(enabled) = enabled_capabilities {
+        entry.enabled_capabilities = enabled;
+    }
+
+    let updated_model = entry.model.clone();
+    let updated_disabled = entry.disabled_capabilities.clone();
+    let updated_enabled = entry.enabled_capabilities.clone();
+
+    save_virtuoso_overrides(&home, &overrides).map_err(internal_error)?;
+    Ok(json!({
+        "role": role.key,
+        "model": updated_model,
+        "disabled_capabilities": updated_disabled,
+        "enabled_capabilities": updated_enabled,
+    }))
+}
+
 /// Handles `/api/virtuosos/roles`, `/api/virtuosos/roles/:role`,
 /// `/api/agents/:id/virtuosos`, and `/api/delegation/status`.
 pub fn dispatch_virtuoso_route(
@@ -179,74 +237,29 @@ pub fn dispatch_virtuoso_route(
     state: &GatewayState,
 ) -> Option<(StatusCode, Value)> {
     match (method, path) {
-        (&Method::GET, "/api/virtuosos/roles") => {
-            let home = plobi_home_for_state(state);
-            let overrides = load_virtuoso_overrides(&home);
-            let roles: Vec<Value> = state
-                .delegation
-                .list_roles()
-                .iter()
-                .map(|r| build_role_view(r, &overrides))
-                .collect();
-            Some((
-                StatusCode::OK,
-                json!({
-                    "ok": true,
-                    "data": {
-                        "roles": roles,
-                        "capabilities": legacy_capabilities_json(),
-                        "global_capabilities": global_capabilities_json(state),
-                    }
-                }),
-            ))
-        }
+        (&Method::GET, "/api/virtuosos/roles") => Some((
+            StatusCode::OK,
+            json!({
+                "ok": true,
+                "data": list_virtuosos_json(state),
+            }),
+        )),
         (&Method::PUT, p) if p.starts_with("/api/virtuosos/roles/") => {
             let role_key = extract_single_segment(p, "/api/virtuosos/roles/", "")?;
-            let Some(role) = state.delegation.get_role(&role_key) else {
-                return Some(not_found(format!("virtuoso role '{role_key}' not found")));
-            };
             let payload: UpdateVirtuosoRolePayload = match parse_json(body, "virtuoso role") {
                 Ok(p) => p,
                 Err(resp) => return Some(resp),
             };
-            let home = plobi_home_for_state(state);
-            let mut overrides = load_virtuoso_overrides(&home);
-            let entry = overrides.entry(role.key.clone()).or_default();
-
-            if let Some(ref model_raw) = payload.model {
-                let clean = model_raw.trim();
-                entry.model = if clean.is_empty() {
-                    None
-                } else {
-                    Some(clean.to_string())
-                };
+            match update_virtuoso_role(
+                state,
+                &role_key,
+                payload.model.as_deref(),
+                payload.disabled_capabilities,
+                payload.enabled_capabilities,
+            ) {
+                Ok(data) => Some((StatusCode::OK, json!({ "ok": true, "data": data }))),
+                Err(resp) => Some(resp),
             }
-            if let Some(disabled) = payload.disabled_capabilities {
-                entry.disabled_capabilities = disabled;
-            }
-            if let Some(enabled) = payload.enabled_capabilities {
-                entry.enabled_capabilities = enabled;
-            }
-
-            let updated_model = entry.model.clone();
-            let updated_disabled = entry.disabled_capabilities.clone();
-            let updated_enabled = entry.enabled_capabilities.clone();
-
-            if let Err(err) = save_virtuoso_overrides(&home, &overrides) {
-                return Some(internal_error(err));
-            }
-            Some((
-                StatusCode::OK,
-                json!({
-                    "ok": true,
-                    "data": {
-                        "role": role.key,
-                        "model": updated_model,
-                        "disabled_capabilities": updated_disabled,
-                        "enabled_capabilities": updated_enabled,
-                    }
-                }),
-            ))
         }
         (&Method::GET, p) if p.starts_with("/api/agents/") && p.ends_with("/virtuosos") => {
             let agent_id = extract_single_segment(p, "/api/agents/", "/virtuosos")?;

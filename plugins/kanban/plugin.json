@@ -1,0 +1,15 @@
+{
+  "name": "kanban",
+  "display_name": "pluginNames.kanban",
+  "kind": "standalone",
+  "version": "1.0.0",
+  "developer": "Plobi",
+  "description": "Multi-agent collaboration board — drag-drop cards across columns, read comment threads, and track profile runs.",
+  "toolsets": [
+    {
+      "key": "kanban",
+      "label": "看板",
+      "description": "多 Agent 协作任务看板工具。"
+    }
+  ]
+}

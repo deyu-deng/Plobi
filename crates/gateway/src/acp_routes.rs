@@ -1,24 +1,40 @@
-use crate::routes::{percent_decode_segment, GatewayState};
+use crate::http_util::{bad_request, extract_single_segment, internal_error, not_found, parse_json};
+use crate::routes::GatewayState;
 use hyper::{Method, StatusCode};
 use plobi_acp::{AcpAgentEntry, AcpRegistry};
 use plobi_plugin::PLUGIN_BACKEND_PREFIX;
+use plobi_runtime::CallGuestTool;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
-fn persist_acp(registry: &AcpRegistry, state: &GatewayState) {
+pub(crate) fn persist_acp(registry: &AcpRegistry, state: &GatewayState) {
     if let Some(ref path) = state.acp_path {
         let _ = registry.save_excluding_prefix(path, PLUGIN_BACKEND_PREFIX);
     }
 }
 
+/// Registers `call_guest` in `state.tools` when >=1 enabled ACP guest exists,
+/// and unregisters it cleanly when zero enabled ACP guests remain.
+pub fn sync_guest_tool(state: &GatewayState) -> usize {
+    let enabled_count = state
+        .acp
+        .lock()
+        .map(|reg| reg.list().into_iter().filter(|e| e.enabled).count())
+        .unwrap_or(0);
+    if enabled_count > 0 {
+        state
+            .tools
+            .register(Arc::new(CallGuestTool::new(state.acp.clone())));
+    } else {
+        state.tools.unregister("call_guest");
+    }
+    enabled_count
+}
+
 /// Extracts `<id>` from `POST /api/acp/agents/<id>/test`.
 pub fn extract_acp_test_id(path: &str) -> Option<String> {
-    let rest = path.strip_prefix("/api/acp/agents/")?;
-    let id_raw = rest.strip_suffix("/test")?.trim_end_matches('/');
-    if id_raw.is_empty() || id_raw.contains('/') {
-        return None;
-    }
-    Some(percent_decode_segment(id_raw))
+    extract_single_segment(path, "/api/acp/agents/", "/test")
 }
 
 /// Handles `/api/acp/agents` and `/api/acp/agents/{id}` routes.
@@ -47,56 +63,42 @@ pub fn dispatch_acp_route(
             Some((StatusCode::OK, json!({ "agents": agents })))
         }
         (&Method::POST, "/api/acp/agents") => {
-            let Ok(entry) = serde_json::from_slice::<AcpAgentEntry>(body) else {
-                return Some((
-                    StatusCode::BAD_REQUEST,
-                    json!({ "error": "invalid acp agent json" }),
-                ));
+            let entry: AcpAgentEntry = match parse_json(body, "acp agent") {
+                Ok(e) => e,
+                Err(resp) => return Some(resp),
             };
             if entry.id.trim().is_empty() || entry.command.trim().is_empty() {
-                return Some((
-                    StatusCode::BAD_REQUEST,
-                    json!({ "error": "acp agent id and command must not be empty" }),
-                ));
+                return Some(bad_request("acp agent id and command must not be empty"));
             }
-            let Ok(mut guard) = state.acp.lock() else {
-                return Some((
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    json!({ "error": "acp lock poisoned" }),
-                ));
-            };
             let saved = entry.clone();
-            guard.register(entry);
-            persist_acp(&guard, state);
+            {
+                let Ok(mut guard) = state.acp.lock() else {
+                    return Some(internal_error("acp lock poisoned"));
+                };
+                guard.register(entry);
+                persist_acp(&guard, state);
+            }
+            let _ = sync_guest_tool(state);
             Some((StatusCode::CREATED, json!({ "agent": saved })))
         }
         (&Method::DELETE, p) if p.starts_with("/api/acp/agents/") => {
-            let id = percent_decode_segment(
-                p.strip_prefix("/api/acp/agents/")
-                    .unwrap_or("")
-                    .trim_end_matches('/'),
-            );
-            if id.is_empty() {
-                return Some((
-                    StatusCode::BAD_REQUEST,
-                    json!({ "error": "acp agent id must not be empty" }),
-                ));
-            }
-            let Ok(mut guard) = state.acp.lock() else {
-                return Some((
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    json!({ "error": "acp lock poisoned" }),
-                ));
-            };
-            match guard.remove(&id) {
-                Some(_) => {
+            let id = extract_single_segment(p, "/api/acp/agents/", "")?;
+            let removed = {
+                let Ok(mut guard) = state.acp.lock() else {
+                    return Some(internal_error("acp lock poisoned"));
+                };
+                let rem = guard.remove(&id);
+                if rem.is_some() {
                     persist_acp(&guard, state);
+                }
+                rem
+            };
+            match removed {
+                Some(_) => {
+                    let _ = sync_guest_tool(state);
                     Some((StatusCode::OK, json!({ "deleted": id })))
                 }
-                None => Some((
-                    StatusCode::NOT_FOUND,
-                    json!({ "error": format!("acp agent '{id}' not found") }),
-                )),
+                None => Some(not_found(format!("acp agent '{id}' not found"))),
             }
         }
         _ => None,
@@ -151,6 +153,7 @@ mod tests {
             .unwrap();
         assert_eq!(st, StatusCode::CREATED);
         assert!(tmp_acp.is_file());
+        assert!(state.tools.get("call_guest").is_some());
         assert_eq!(
             extract_acp_test_id("/api/acp/agents/codex%2Dcli/test").as_deref(),
             Some("codex-cli")
@@ -158,15 +161,17 @@ mod tests {
 
         let mut cap_q = BTreeMap::new();
         cap_q.insert("capability".into(), "code_edit".into());
-        let (st, found) =
+        let (st, filtered) =
             dispatch_acp_route(&Method::GET, "/api/acp/agents", &cap_q, &[], &state).unwrap();
         assert_eq!(st, StatusCode::OK);
-        assert_eq!(found["agents"].as_array().unwrap().len(), 1);
+        assert_eq!(filtered["agents"].as_array().unwrap().len(), 1);
 
-        let (st, _) =
+        let (st, del) =
             dispatch_acp_route(&Method::DELETE, "/api/acp/agents/codex", &empty, &[], &state)
                 .unwrap();
         assert_eq!(st, StatusCode::OK);
+        assert_eq!(del["deleted"], "codex");
+        assert!(state.tools.get("call_guest").is_none());
 
         let _ = std::fs::remove_file(&tmp_acp);
     }

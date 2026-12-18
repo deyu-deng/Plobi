@@ -1,0 +1,45 @@
+{
+  "name": "knowledge",
+  "display_name": "pluginNames.knowledge",
+  "kind": "ui",
+  "version": "0.3.0",
+  "developer": "Plobi",
+  "description": "管理与检索你的长期笔记，在侧栏与工作区页签中随时阅读与编辑，并向相关 Agent 注入笔记索引。",
+  "slots": [
+    {
+      "slot": "sidebar/top/knowledge",
+      "id": "knowledge",
+      "position": "sidebar",
+      "region": "top",
+      "kind": "entry-row",
+      "order": 40,
+      "shape": { "icon": true, "label": true },
+      "icon": "book",
+      "labelKey": "sidebar.nav.knowledge",
+      "route": "/knowledge",
+      "opens": "knowledge",
+      "action": "nav.knowledge"
+    },
+    {
+      "slot": "workspace/tabs/notes",
+      "id": "notes",
+      "position": "workspace",
+      "region": "tabs",
+      "kind": "entry-row",
+      "order": 60,
+      "shape": { "icon": true, "label": true },
+      "icon": "notebook",
+      "labelKey": "workbench.tabs.notes",
+      "view": "notes",
+      "shells": ["l2"],
+      "descriptionKey": "workbench.actions.notes"
+    }
+  ],
+  "toolsets": [
+    {
+      "key": "note",
+      "label": "笔记",
+      "description": "读写与检索笔记（`note_read` / `note_write` / `note_search`）。"
+    }
+  ]
+}

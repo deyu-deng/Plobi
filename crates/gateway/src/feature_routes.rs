@@ -164,6 +164,23 @@ fn redact_proxy(raw: &str) -> String {
     trimmed.to_string()
 }
 
+pub(crate) fn set_toolset_enabled(
+    state: &GatewayState,
+    name: &str,
+    enabled: bool,
+) -> Result<(), String> {
+    let mut cfg = load_structured_config(state);
+    let mut disabled = read_disabled_toolsets(&cfg);
+    if enabled {
+        disabled.remove(name);
+    } else {
+        disabled.insert(name.to_string());
+    }
+    let list: Vec<Value> = disabled.into_iter().map(Value::String).collect();
+    deep_merge_json(&mut cfg, &json!({ "toolsets": { "disabled": list } }));
+    save_structured_config(state, &cfg)
+}
+
 /// Handles peripheral dashboard routes: `/api/tools/toolsets/{name}`, `/api/curator*`,
 /// `/api/learning*`, `/api/network/{system-proxy,egress}`, `/api/messaging/platforms`,
 /// and `/api/plobi/update/check`.
@@ -195,16 +212,7 @@ pub fn dispatch_feature_route(
                     json!({ "error": "invalid toolset toggle json" }),
                 ));
             };
-            let mut cfg = load_structured_config(state);
-            let mut disabled = read_disabled_toolsets(&cfg);
-            if payload.enabled {
-                disabled.remove(&name);
-            } else {
-                disabled.insert(name.clone());
-            }
-            let list: Vec<Value> = disabled.into_iter().map(Value::String).collect();
-            deep_merge_json(&mut cfg, &json!({ "toolsets": { "disabled": list } }));
-            Some(match save_structured_config(state, &cfg) {
+            Some(match set_toolset_enabled(state, &name, payload.enabled) {
                 Ok(()) => (
                     StatusCode::OK,
                     json!({ "ok": true, "name": name, "enabled": payload.enabled }),
