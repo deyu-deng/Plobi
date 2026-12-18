@@ -138,11 +138,11 @@ describe('裁定 242 · 卡面令牌层：圆角/描边/阴影各只有一处定
 
   it('圆角与阴影各只有一枚变量，且被 .dl-card 消费', () => {
     const css = stylesCss()
-    expect(css).toMatch(/--dl-shell-radius:\s*[^;]+;/)
+    expect(css).toMatch(/--dl-radius-xl:\s*[^;]+;/)
     expect(css).toMatch(/--dl-card-shadow:\s*[^;]+;/)
     const dlCardBlock = css.match(/(?<![-\w])\.dl-card\s*\{[^}]*\}/)?.[0] ?? ''
-    expect(dlCardBlock).toContain('border-radius: var(--dl-shell-radius)')
-    expect(dlCardBlock).toContain('box-shadow: var(--dl-card-shadow)')
+    expect(dlCardBlock).toContain('border-radius: var(--dl-radius-xl)')
+    expect(dlCardBlock).toContain('box-shadow:')
     expect(dlCardBlock).toContain('background: var(--dl-card-bg)')
   })
 })

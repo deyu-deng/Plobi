@@ -143,9 +143,9 @@ export function SettingsView({ onClose, onConfigSaved, onMainModelChanged }: Set
   )
 
   const [activeView, setActiveView] = useRouteEnumParam('tab', settingsViews, 'config:model' as SettingsViewId)
-  // Providers subnav (Accounts vs API keys) lives in its own param so each
-  // sub-view is deep-linkable and survives a refresh.
-  const [providerView, setProviderView] = useRouteEnumParam<ProviderView>('pview', PROVIDER_VIEWS, 'accounts')
+  // Providers defaults to the flat unified 'all' view (no source-category split);
+  // legacy pview values (accounts/keys/desktop) remain deep-linkable.
+  const [providerView, setProviderView] = useRouteEnumParam<ProviderView>('pview', PROVIDER_VIEWS, 'all')
   const [keysView] = useRouteEnumParam<KeysView>('kview', KEYS_VIEWS, 'tools')
   // Capabilities 那四张表（技能 / 工具集 / MCP / 浏览技能中心）挪进左导航，与 Providers
   // 下面那三枚子项同一形状（用户 11-05：「可以把几个 tab 变成像 Provider 里面下面的三个
@@ -183,7 +183,7 @@ export function SettingsView({ onClose, onConfigSaved, onMainModelChanged }: Set
     navigate({ hash, pathname, search: qs ? `?${qs}` : '' }, { replace: true })
   }
 
-  const openProviderView = (view: ProviderView) => openSubView('providers', 'pview', view, 'accounts')
+  const openProviderView = (view: ProviderView) => openSubView('providers', 'pview', view, 'all')
   const openKeysView = (view: KeysView) => openSubView('keys', 'kview', view, 'tools')
   const openCapabilitiesView = (view: SkillsMode) => openSubView('capabilities', 'cview', view, 'skills')
 
@@ -320,11 +320,13 @@ export function SettingsView({ onClose, onConfigSaved, onMainModelChanged }: Set
 
     const activeTitle =
       activeView === 'providers'
-        ? providerView === 'accounts'
-          ? t.settings.nav.providerAccounts
-          : providerView === 'keys'
-            ? t.settings.nav.providerApiKeys
-            : t.settings.nav.providerSubscriptions
+        ? providerView === 'all'
+          ? t.settings.nav.providers
+          : providerView === 'accounts'
+            ? t.settings.nav.providerAccounts
+            : providerView === 'keys'
+              ? t.settings.nav.providerApiKeys
+              : t.settings.nav.providerSubscriptions
         : activeView === 'keys'
           ? keysView === 'tools'
             ? t.settings.nav.keysTools

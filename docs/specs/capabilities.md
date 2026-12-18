@@ -14,7 +14,7 @@
 | `plobi_cli/` | 202 py / 14.3 万行 | 核心后端：CLI 入口、Web 服务、网关、子命令 | `plobi_cli/main.py`（602KB，CLI 总入口）、`plobi_cli/web_server.py`（681KB，REST+WS）、`plobi_cli/gateway.py`（286KB）、`subcommands/`（40 py）、`proxy/`、`dashboard_auth/` |
 | `gateway/` | 72 py / 7 万行 | 网关层：RPC 协议、relay 中继、平台适配器 | `gateway/platforms/`（27 py，各平台 Adapter）、`gateway/relay/`（6 py）、`gateway/adapter.py`、`builtin_hooks/` |
 | `agent/` | 150 py / 8.2 万行 | Agent 执行层：transport 注册、缓存、用量统计、LSP | `agent/__init__.py`（register_transport/get_transport）、`_cache.py`（DiskCache）、`account_usage.py`、`lsp/` |
-| `plugins/` | 209 py / 9.4 万行 | 插件系统：平台、模型 provider、业务插件 | `plugins/` 顶层目录见 §3.4；自研：`plobi-agenda`、`plobi-north-star` |
+| `plugins/` | 209 py / 9.4 万行 | 插件系统：平台、模型 provider、业务插件 | `plugins/` 顶层目录见 §3.4；自研：`agenda`、`plobi-north-star` |
 | `plugins/memory/mind/` | 3 py | MindProvider 桥接层（实现底座 `MemoryProvider` ABC，复用 `plobi.mind`，非平行实现） | `plugins/memory/mind/mind.py` |
 | `plobi/` | 28 py / 2.6 千行 | **Plobi 自研业务层**（非底座继承） | `plobi/__init__.py`（get_notifier）、各子包见 §3.2 |
 | `aigw/` | 37 py / 5.4 千行 | 自研 AI 网关：桌面配额 provider 转发（Antigravity/WorkBuddy/Cursor/Marvis CLI） | `aigw/aigw/main.py`、`providers/base.py`、`tokens/manager.py`、`config.py` |
@@ -39,7 +39,7 @@
 |---|---|---|
 | 发通知（钉钉等） | `Notifier` 协议 + `get_notifier()` | `plobi/notify/`（base.py / dingtalk.py）、`plobi/__init__.py` |
 | 发消息（平台） | `send_message_tool.py` | `tools/send_message_tool.py` |
-| 钉钉确认流（"确认 3"/"忽略 3"） | `plobi-agenda` 插件 hooks | `plugins/plobi-agenda/` |
+| 钉钉确认流（"确认 3"/"忽略 3"） | `agenda` 插件 hooks | `plugins/agenda/` |
 
 ### 2.2 会话 / 模型调用
 
@@ -159,7 +159,7 @@ L3 便宜模型（文档/配置/验证/审查脏活）
 
 ### 3.5 自研层与底座集成方式（hooks / ABC / 挂载）
 
-- 插件 hook：`plobi-agenda`、`plobi-north-star` 通过 `pre_gateway_dispatch` hook 接入底座 gateway
+- 插件 hook：`agenda`、`plobi-north-star` 通过 `pre_gateway_dispatch` hook 接入底座 gateway
 - ABC 实现：`plugins/memory/mind/mind.py` 实现底座 `MemoryProvider` ABC（桥接 `plobi.mind`）
 - web_server 挂载：agenda router 与 chatlog webhook 挂载进底座 `plobi_cli/web_server.py`（:266-274）
 - 调度注册：`scripts/plobi/register_cron.py` / `register_report.py` 复用 `cron.jobs` + `plobi_constants`
@@ -184,7 +184,7 @@ L3 便宜模型（文档/配置/验证/审查脏活）
 ## 5. Agent 写代码前强制检查清单
 
 1. **工具层**：grep `tools/` 是否已有对应工具（100+ 现成实现）
-2. **插件层**：查 `plugins/` 是否已有对应插件（含 `plobi-agenda` / `plobi-north-star` 等自研）
+2. **插件层**：查 `plugins/` 是否已有对应插件（含 `agenda` / `plobi-north-star` 等自研）
 3. **自研层**：查 `plobi/` 是否已有对应子包（agenda / collectors / mind / notify / routing）
 4. **底座层**：查 `plobi_cli/` / `gateway/` / `agent/` 是否已有 API（session / prompt / provider / cron）
 5. **契约层**：查 `docs/adr/` 与 `docs/plobi/north_star/` 是否已有相关决策（勿违反已拍板 ADR）

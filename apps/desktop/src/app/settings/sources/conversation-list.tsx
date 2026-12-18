@@ -235,7 +235,7 @@ export function ConversationList({ labels, source }: { labels: Labels, source: s
             <button
               aria-expanded={open}
               aria-label={`${kindLabel(group.kind, labels)} — ${open ? labels.groups.collapse : labels.groups.expand}`}
-              className="-mx-1 flex w-[calc(100%+0.5rem)] items-center gap-1.5 rounded-md px-1 py-0.5 text-left row-hover"
+              className="flex w-full items-center gap-1.5 rounded-md px-2 py-1 text-left row-hover"
               data-testid={`conversations-${source}-group-${group.kind}-toggle`}
               onClick={() => { decideRoster(rosterFold, source, group.kind, !open) }}
               type="button"

@@ -234,8 +234,11 @@ export function ListRow({
       {onActivate ? (
         <button
           aria-expanded={expanded ?? false}
-          className="-mx-1 flex w-[calc(100%+0.5rem)] items-center gap-1.5 rounded-md px-1 text-left transition-colors hover:text-foreground"
-          onClick={onActivate}
+          className="flex w-full items-center gap-1.5 text-left transition-colors hover:text-foreground"
+          onClick={event => {
+            event.stopPropagation()
+            onActivate()
+          }}
           type="button"
         >
           {heading}
@@ -252,12 +255,24 @@ export function ListRow({
         </div>
       )}
       {hint && <div className="mt-0.5 truncate text-[11.5px] text-(--ui-text-quaternary)">{hint}</div>}
-      {below}
+      {below ? (
+        <div onClick={event => event.stopPropagation()} onKeyDown={event => event.stopPropagation()}>
+          {below}
+        </div>
+      ) : null}
     </div>
   )
 
   return (
-    <div className="@container" data-slot="settings-row">
+    <div
+      className={cn(
+        '@container',
+        onActivate && '-mx-4 cursor-pointer px-4 transition-colors hover:bg-(--ui-row-hover-background)'
+      )}
+      data-interactive={onActivate ? 'true' : undefined}
+      data-slot="settings-row"
+      onClick={onActivate ? () => onActivate() : undefined}
+    >
       <div
         className={cn(
           'grid gap-3.5 py-3.5',
@@ -272,7 +287,15 @@ export function ListRow({
         ) : (
           label
         )}
-        {action && <div className={cn('min-w-0', !wide && '@2xl:justify-self-end')}>{action}</div>}
+        {action && (
+          <div
+            className={cn('min-w-0', !wide && '@2xl:justify-self-end')}
+            onClick={event => event.stopPropagation()}
+            onKeyDown={event => event.stopPropagation()}
+          >
+            {action}
+          </div>
+        )}
       </div>
     </div>
   )

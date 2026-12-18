@@ -17,22 +17,32 @@ import {
   SiXiaomi
 } from '@icons-pack/react-simple-icons'
 
+import zaiMark from './brand/zai.svg'
 import { EntityAvatar } from './entity-avatar'
 
 /**
  * Brand mark for one provider card (Accounts / API keys). User 2026-11-08: 「图标记得找啊」.
  *
- * Sources are the pack we already depend on (`@icons-pack/react-simple-icons`), not files we
- * drew: a mark is a brand's own glyph, and the pack ships the vendor's official path. A
- * provider it does not carry falls back to the spec's own fallback — first letter on the
- * brand's neutral tile — rather than a made-up logo. Matched on the *credential* var
- * prefix (the one thing every row has), so the same table serves the Keys tab, whose rows
- * only carry an env var and a label.
- *
- * Not mapped on purpose: OpenAI / Fireworks / Tencent / StepFun / DeepInfra / Nebius /
- * Upstage / Z.AI / CommandCode / Actual / Router — the pack has no official glyph for them
- * here, and a wrong logo is worse than a letter. Add a mapping the day the pack carries one.
+ * Sources are the pack we already depend on (`@icons-pack/react-simple-icons`) plus
+ * local official vendor SVGs in `./brand/*.svg`. A provider without an official mark
+ * falls back to the first letter on a neutral tile rather than a made-up logo.
  */
+const OFFICIAL_MARKS_BY_PREFIX: Array<[string, string, string]> = [
+  ['ZAI', zaiMark, '#126EF6'],
+  ['Z_AI', zaiMark, '#126EF6'],
+  ['ZHIPU', zaiMark, '#126EF6'],
+  ['CHATGLM', zaiMark, '#126EF6'],
+  ['GLM_', zaiMark, '#126EF6']
+]
+
+const OFFICIAL_MARKS_BY_SLUG: Record<string, [string, string]> = {
+  zcode: [zaiMark, '#126EF6'],
+  zai: [zaiMark, '#126EF6'],
+  'z-ai': [zaiMark, '#126EF6'],
+  zhipu: [zaiMark, '#126EF6'],
+  chatglm: [zaiMark, '#126EF6']
+}
+
 const BY_ENV_PREFIX: Array<[string, typeof SiAnthropic, string]> = [
   ['ANTHROPIC', SiAnthropic, '#D97757'],
   ['CLAUDE', SiAnthropic, '#D97757'],
@@ -84,13 +94,33 @@ export function ProviderBrand({
   slug?: string
 }) {
   const upper = (envKey || '').toUpperCase()
-  const bySlug = BY_SLUG[slug.toLowerCase()]
+  const lowerSlug = slug.toLowerCase()
+  const monogram = (name || envKey || '?').trim().charAt(0).toUpperCase()
+
+  const officialMark =
+    OFFICIAL_MARKS_BY_SLUG[lowerSlug] ??
+    (() => {
+      const match = OFFICIAL_MARKS_BY_PREFIX.find(([prefix]) => upper.startsWith(prefix))
+
+      return match ? ([match[1], match[2]] as [string, string]) : undefined
+    })()
+
+  if (officialMark) {
+    return (
+      <EntityAvatar
+        className={className}
+        color={officialMark[1]}
+        iconUrl={officialMark[0]}
+        monogram={monogram}
+      />
+    )
+  }
+
+  const bySlug = BY_SLUG[lowerSlug]
 
   const hit = bySlug !== undefined
     ? BY_ENV_PREFIX[bySlug]
     : BY_ENV_PREFIX.find(([prefix]) => upper.startsWith(prefix))
-
-  const monogram = (name || envKey || '?').trim().charAt(0).toUpperCase()
 
   if (!hit) {
     return <EntityAvatar className={className} monogram={monogram} />

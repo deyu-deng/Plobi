@@ -67,11 +67,11 @@ platform_toolsets:
     - plobi_core
 
 plugins:
-  # Standalone plugins are opt-in — this profile must enable plobi-core.
+  # Standalone plugins are opt-in — this profile must enable core.
   enabled:
-    - plobi-core
+    - core
   entries:
-    plobi-core:
+    core:
       enabled: true
 
 # Approvals: human closes high-risk; night mode respects the risk queue.

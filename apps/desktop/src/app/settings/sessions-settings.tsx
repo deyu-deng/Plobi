@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react'
 
 import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
+import { Input } from '@/components/ui/input'
 import { Tip } from '@/components/ui/tooltip'
 import { useI18n } from '@/i18n'
 import { sessionTitle } from '@/lib/chat-runtime'
@@ -343,9 +344,9 @@ function MaxRetainedMessagesSetting() {
       <ListRow
         action={
           <div className="flex items-center gap-2">
-            <input
+            <Input
               aria-label={s.maxMessagesTitle}
-              className="h-8 w-36 rounded-md border border-border/70 bg-background px-2.5 text-right text-xs text-foreground outline-none focus:border-ring"
+              className="h-8 w-36 text-right text-xs"
               inputMode="numeric"
               min={0}
               onBlur={e => commit(e.target.value)}

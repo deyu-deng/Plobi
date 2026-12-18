@@ -4,10 +4,9 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Tip } from '@/components/ui/tooltip'
-import type { DesktopAuthProvider, DesktopCloudAgent, DesktopCloudOrg, DesktopConnectionProbeResult } from '@/global'
+import type { DesktopAuthProvider, DesktopConnectionProbeResult } from '@/global'
 import { useI18n } from '@/i18n'
-import { ExternalLink } from '@/lib/external-link'
-import { AlertCircle, Check, Cloud, FileText, Globe, HelpCircle, Loader2, LogIn, Monitor, RefreshCw } from '@/lib/icons'
+import { AlertCircle, Check, FileText, Globe, HelpCircle, Loader2, LogIn, Monitor } from '@/lib/icons'
 import { selectableCardClass } from '@/lib/selectable-card'
 import { cn } from '@/lib/utils'
 import { previewGatewaySwitch } from '@/store/gateway-switch'
@@ -25,11 +24,9 @@ import {
   SettingsPageHeader
 } from './primitives'
 
-type Mode = 'local' | 'remote' | 'cloud'
+type Mode = 'local' | 'remote'
 type AuthMode = 'oauth' | 'token'
 type ProbeStatus = 'idle' | 'probing' | 'done' | 'error'
-// Plobi Cloud discovery lifecycle for the cloud-mode panel.
-type CloudDiscoverStatus = 'idle' | 'loading' | 'done' | 'error'
 
 interface GatewaySettingsState {
   envOverride: boolean
@@ -39,7 +36,6 @@ interface GatewaySettingsState {
   remoteTokenPreview: string | null
   remoteTokenSet: boolean
   remoteUrl: string
-  cloudOrg: string
 }
 
 const EMPTY_STATE: GatewaySettingsState = {
@@ -49,8 +45,11 @@ const EMPTY_STATE: GatewaySettingsState = {
   remoteOauthConnected: false,
   remoteTokenPreview: null,
   remoteTokenSet: false,
-  remoteUrl: '',
-  cloudOrg: ''
+  remoteUrl: ''
+}
+
+function normalizeMode(mode: 'local' | 'remote' | 'cloud'): Mode {
+  return mode === 'local' ? 'local' : 'remote'
 }
 
 function ModeCard({
@@ -131,35 +130,6 @@ export function GatewaySettings() {
   const [remoteToken, setRemoteToken] = useState('')
   const [lastTest, setLastTest] = useState<null | string>(null)
 
-  // --- Plobi Cloud (cloud mode) state ---
-  // One portal session powers discovery + the silent per-agent cascade. These
-  // track the cloud panel: whether we're signed in, the discovered agent list,
-  // and which agent is mid-connect.
-  const [cloudSignedIn, setCloudSignedIn] = useState(false)
-  const [cloudSigningIn, setCloudSigningIn] = useState(false)
-  const [cloudAgents, setCloudAgents] = useState<DesktopCloudAgent[]>([])
-  const [cloudDiscover, setCloudDiscover] = useState<CloudDiscoverStatus>('idle')
-  const [cloudConnectingId, setCloudConnectingId] = useState<null | string>(null)
-  // Multi-org users: when discovery returns needsOrgSelection, we hold the org
-  // list here and show a picker. `cloudOrg` is the chosen org slug/id (null =
-  // not yet chosen / single-org user).
-  const [cloudOrgs, setCloudOrgs] = useState<DesktopCloudOrg[]>([])
-  const [cloudOrg, setCloudOrgState] = useState<null | string>(null)
-  // Mirror the selected org into a ref so connect reads the CURRENT value, not a
-  // value captured in a stale render closure. discoverCloud() resolves the org
-  // asynchronously (from the NAS response) and a user can click Connect in the
-  // same render tick; without the ref, connectCloudAgent could persist a null
-  // org even though discovery just resolved one. Always set both together.
-  const cloudOrgRef = useRef<null | string>(null)
-
-  const setCloudOrg = (value: null | string) => {
-    cloudOrgRef.current = value
-    setCloudOrgState(value)
-  }
-
-  // Connection scope: null = the global/default connection (the original
-  // behavior); a profile name = that profile's per-profile remote override, so
-  // each profile can point at its own backend.
   const [scope, setScope] = useState<null | string>(null)
   const profiles = useStore($profiles)
 
@@ -167,9 +137,6 @@ export function GatewaySettings() {
     void refreshActiveProfile()
   }, [])
 
-  // Auth-mode probe: as the user types a remote URL we ask the gateway (via
-  // its public /api/status) whether it gates with OAuth or a static session
-  // token, so we can show the right control (login button vs token box).
   const [probeStatus, setProbeStatus] = useState<ProbeStatus>('idle')
   const [probe, setProbe] = useState<DesktopConnectionProbeResult | null>(null)
   const probeSeq = useRef(0)
@@ -185,8 +152,6 @@ export function GatewaySettings() {
     }
 
     setLoading(true)
-    // Clear scope-local entry state so a token from one scope can't leak into
-    // the next when switching profiles.
     setRemoteToken('')
     setLastTest(null)
 
@@ -197,7 +162,15 @@ export function GatewaySettings() {
           return
         }
 
-        setState(config)
+        setState({
+          envOverride: config.envOverride,
+          mode: normalizeMode(config.mode),
+          remoteAuthMode: config.remoteAuthMode,
+          remoteOauthConnected: config.remoteOauthConnected,
+          remoteTokenPreview: config.remoteTokenPreview,
+          remoteTokenSet: config.remoteTokenSet,
+          remoteUrl: config.remoteUrl
+        })
       })
       .catch(err => notifyError(err, g.failedLoad))
       .finally(() => {
@@ -210,26 +183,7 @@ export function GatewaySettings() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reload on scope change only; copy is stable
   }, [scope])
 
-  // Debounced probe of the entered remote URL. Only runs in remote mode with a
-  // syntactically plausible URL. The probe result drives whether we render the
-  // OAuth login button or the session-token entry box. The effective auth mode
-  // prefers a fresh probe result over the saved value.
   const trimmedUrl = state.remoteUrl.trim()
-
-  // The dashboardUrl of the currently-connected cloud instance (the saved
-  // cloud connection's remoteUrl), normalized for comparison against each
-  // discovered agent's dashboardUrl so we can highlight the active one and hide
-  // its Connect button. Empty unless the saved connection is a cloud one.
-  // The saved cloud URL was stored via the main-side normalizeRemoteBaseUrl
-  // (which lowercases the host through URL.toString()), but a discovered agent's
-  // dashboardUrl arrives raw from NAS — so normalize both sides the same way
-  // (trim, drop trailing slash, lowercase) or a host-casing difference would
-  // silently break the connected-highlight.
-  const normalizeCloudUrl = (url: string) => url.trim().replace(/\/+$/, '').toLowerCase()
-  const connectedCloudUrl = state.mode === 'cloud' ? normalizeCloudUrl(state.remoteUrl) : ''
-
-  const isConnectedAgent = (agent: DesktopCloudAgent) =>
-    Boolean(connectedCloudUrl && agent.dashboardUrl && normalizeCloudUrl(agent.dashboardUrl) === connectedCloudUrl)
 
   useEffect(() => {
     if (state.mode !== 'remote' || !trimmedUrl || !/^https?:\/\//i.test(trimmedUrl)) {
@@ -272,8 +226,6 @@ export function GatewaySettings() {
     return () => clearTimeout(timer)
   }, [state.mode, trimmedUrl])
 
-  // Effective auth mode: a reachable probe wins; otherwise fall back to the
-  // saved config's mode so a re-open of settings doesn't flicker.
   const authMode: AuthMode = useMemo(() => {
     if (probeStatus === 'done' && probe && probe.authMode !== 'unknown') {
       return probe.authMode
@@ -282,17 +234,6 @@ export function GatewaySettings() {
     return state.remoteAuthMode
   }, [probe, probeStatus, state.remoteAuthMode])
 
-  // Whether we actually KNOW how this gateway authenticates yet. Until we do,
-  // neither the OAuth button nor the session-token box should render —
-  // `authMode` defaults to 'token', so without this gate the token box flashes
-  // for every gateway (including OAuth ones) during the idle/probing window
-  // before the first probe lands. The scheme is known when either:
-  //   * the live probe finished (probeStatus 'done'), or
-  //   * we're idle but showing a previously-saved remote config (re-opening
-  //     settings for a gateway already signed-in or with a saved token), so
-  //     its control appears immediately with no flicker.
-  // While probing (or after a probe error), the scheme is unknown and we show
-  // the probe status row instead of a control.
   const hasSavedRemote = state.remoteTokenSet || state.remoteOauthConnected
 
   const authResolved = useMemo(() => {
@@ -317,21 +258,12 @@ export function GatewaySettings() {
     return t.boot.failure.identityProvider
   }, [probe, t.boot.failure.identityProvider])
 
-  // A username/password gateway authenticates through a credential form on the
-  // gateway's /login page (POST /auth/password-login) rather than an OAuth
-  // redirect. Everything downstream — the session cookie, the ws-ticket mint,
-  // the persistent partition — is identical, so the desktop drives it through
-  // the same sign-in window; only the button copy changes. We treat the
-  // gateway as password-style only when EVERY advertised provider supports
-  // password, so a mixed deployment keeps the generic OAuth copy.
   const isPasswordProvider = useMemo(() => {
     const providers: DesktopAuthProvider[] = probe?.providers ?? []
 
     return providers.length > 0 && providers.every(p => p.supportsPassword)
   }, [probe])
 
-  // The 'default' profile uses the global ("All profiles") connection, so the
-  // per-profile scopes are the named, non-default profiles.
   const namedProfiles = useMemo(() => profiles.filter(profile => profile.name !== 'default'), [profiles])
 
   const oauthConnected = state.remoteOauthConnected
@@ -374,7 +306,15 @@ export function GatewaySettings() {
         ? await window.plobiDesktop.applyConnectionConfig(payload())
         : await window.plobiDesktop.saveConnectionConfig(payload())
 
-      setState(next)
+      setState({
+        envOverride: next.envOverride,
+        mode: normalizeMode(next.mode),
+        remoteAuthMode: next.remoteAuthMode,
+        remoteOauthConnected: next.remoteOauthConnected,
+        remoteTokenPreview: next.remoteTokenPreview,
+        remoteTokenSet: next.remoteTokenSet,
+        remoteUrl: next.remoteUrl
+      })
       setRemoteToken('')
       notify({
         kind: 'success',
@@ -388,9 +328,6 @@ export function GatewaySettings() {
     }
   }
 
-  // OAuth sign-in: persist the URL + oauth mode first (so the saved config has
-  // the URL the login window needs), then open the gateway login window and
-  // refresh the connection status from the saved config once it completes.
   const signIn = async () => {
     if (!trimmedUrl) {
       notify({ kind: 'warning', title: g.incompleteTitle, message: g.enterUrlFirst })
@@ -401,8 +338,6 @@ export function GatewaySettings() {
     setSigningIn(true)
 
     try {
-      // Save (don't apply/restart) so the login window has a URL to use and the
-      // oauth mode is persisted, without yet flipping the live connection.
       const saved = await window.plobiDesktop.saveConnectionConfig({
         mode: state.mode,
         profile: scope ?? undefined,
@@ -410,13 +345,29 @@ export function GatewaySettings() {
         remoteUrl: trimmedUrl
       })
 
-      setState(saved)
+      setState({
+        envOverride: saved.envOverride,
+        mode: normalizeMode(saved.mode),
+        remoteAuthMode: saved.remoteAuthMode,
+        remoteOauthConnected: saved.remoteOauthConnected,
+        remoteTokenPreview: saved.remoteTokenPreview,
+        remoteTokenSet: saved.remoteTokenSet,
+        remoteUrl: saved.remoteUrl
+      })
 
       const result = await window.plobiDesktop.oauthLoginConnectionConfig(trimmedUrl)
 
       if (result.connected) {
         const refreshed = await window.plobiDesktop.getConnectionConfig(scope)
-        setState(refreshed)
+        setState({
+          envOverride: refreshed.envOverride,
+          mode: normalizeMode(refreshed.mode),
+          remoteAuthMode: refreshed.remoteAuthMode,
+          remoteOauthConnected: refreshed.remoteOauthConnected,
+          remoteTokenPreview: refreshed.remoteTokenPreview,
+          remoteTokenSet: refreshed.remoteTokenSet,
+          remoteUrl: refreshed.remoteUrl
+        })
         notify({ kind: 'success', title: g.signedIn, message: g.connectedTo(providerLabel) })
       } else {
         notify({
@@ -438,240 +389,20 @@ export function GatewaySettings() {
     try {
       await window.plobiDesktop.oauthLogoutConnectionConfig(trimmedUrl || undefined)
       const refreshed = await window.plobiDesktop.getConnectionConfig(scope)
-      setState(refreshed)
+      setState({
+        envOverride: refreshed.envOverride,
+        mode: normalizeMode(refreshed.mode),
+        remoteAuthMode: refreshed.remoteAuthMode,
+        remoteOauthConnected: refreshed.remoteOauthConnected,
+        remoteTokenPreview: refreshed.remoteTokenPreview,
+        remoteTokenSet: refreshed.remoteTokenSet,
+        remoteUrl: refreshed.remoteUrl
+      })
       notify({ kind: 'success', title: g.signedOutTitle, message: g.signedOutMessage })
     } catch (err) {
       notifyError(err, g.signOutFailed)
     } finally {
       setSigningIn(false)
-    }
-  }
-
-  // --- Plobi Cloud handlers ---
-
-  // Pull the discovered agent list over the shared portal session. Tolerant of
-  // a lapsed session: a needsCloudLogin error flips us back to signed-out.
-  // `org` scopes discovery for multi-org users; when discovery comes back with
-  // needsOrgSelection we surface the org list and show a picker instead.
-  const discoverCloud = async (org?: string) => {
-    const desktop = window.plobiDesktop
-
-    if (!desktop?.cloud) {
-      return
-    }
-
-    setCloudDiscover('loading')
-
-    try {
-      const result = await desktop.cloud.discover(org)
-
-      if ('needsOrgSelection' in result && result.needsOrgSelection) {
-        // Multi-org user with no org chosen yet: show the picker. Don't clear a
-        // previously-chosen org list on a refresh.
-        setCloudOrgs(result.orgs)
-        setCloudAgents([])
-        setCloudDiscover('done')
-
-        return
-      }
-
-      // Single org (or org now chosen): we have agents.
-      setCloudAgents('agents' in result ? result.agents : [])
-
-      // Record the org AUTHORITATIVELY from the response (NAS echoes the org the
-      // list was scoped to), falling back to the org we requested. This is what
-      // gets persisted on connect, so it must be set even on single-membership
-      // auto-resolve where no picker ran and no `org` arg was passed.
-      const resolvedOrgRef = 'org' in result && result.org ? (result.org.slug ?? result.org.id) : null
-
-      if (resolvedOrgRef) {
-        setCloudOrg(resolvedOrgRef)
-      } else if (org) {
-        setCloudOrg(org)
-      }
-
-      setCloudDiscover('done')
-    } catch (err) {
-      setCloudAgents([])
-      setCloudDiscover('error')
-
-      // A lapsed/absent portal session means we're effectively signed out.
-      if (err && typeof err === 'object' && 'needsCloudLogin' in err) {
-        setCloudSignedIn(false)
-      }
-
-      notifyError(err, g.cloudDiscoverFailed)
-    }
-  }
-
-  // User picked an org from the multi-org picker: remember it and re-run
-  // discovery scoped to it.
-  const selectCloudOrg = (org: DesktopCloudOrg) => {
-    const ref = org.slug ?? org.id
-    setCloudOrg(ref)
-    void discoverCloud(ref)
-  }
-
-  // "Change org": clear the selected org and re-discover with no org arg. A
-  // multi-org user gets NAS's 409 → the picker; a single-org user auto-resolves
-  // back to their one org. Also clear the agent list so the current org's
-  // agents don't linger under the picker while discovery re-runs.
-  const changeCloudOrg = () => {
-    setCloudOrg(null)
-    setCloudAgents([])
-    void discoverCloud()
-  }
-
-  // On entering cloud mode (or scope change), read the portal session status and
-  // auto-discover when already signed in, so the picker is populated on open.
-  useEffect(() => {
-    if (state.mode !== 'cloud') {
-      return
-    }
-
-    const desktop = window.plobiDesktop
-
-    if (!desktop?.cloud) {
-      return
-    }
-
-    let cancelled = false
-    desktop.cloud
-      .status()
-      .then(status => {
-        if (cancelled) {
-          return
-        }
-
-        setCloudSignedIn(status.signedIn)
-
-        if (status.signedIn) {
-          // Restore the persisted org (if any) so we reopen straight into that
-          // org's agent list instead of the picker; discoverCloud(org) also
-          // records it as the selected org. Empty → normal discovery (single-org
-          // resolves automatically; multi-org shows the picker).
-          const savedOrg = state.cloudOrg || ''
-
-          if (savedOrg) {
-            setCloudOrg(savedOrg)
-          }
-
-          void discoverCloud(savedOrg || undefined)
-        } else {
-          setCloudAgents([])
-          setCloudOrgs([])
-          setCloudOrg(null)
-          setCloudDiscover('idle')
-        }
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setCloudSignedIn(false)
-        }
-      })
-
-    return () => void (cancelled = true)
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- reload on mode/scope change only
-  }, [state.mode, scope])
-
-  const cloudSignIn = async () => {
-    const desktop = window.plobiDesktop
-
-    if (!desktop?.cloud) {
-      return
-    }
-
-    setCloudSigningIn(true)
-
-    try {
-      const result = await desktop.cloud.login()
-      setCloudSignedIn(result.signedIn)
-
-      if (result.signedIn) {
-        await discoverCloud()
-      }
-    } catch (err) {
-      notifyError(err, g.cloudSignInFailed)
-    } finally {
-      setCloudSigningIn(false)
-    }
-  }
-
-  const cloudSignOut = async () => {
-    const desktop = window.plobiDesktop
-
-    if (!desktop?.cloud) {
-      return
-    }
-
-    setCloudSigningIn(true)
-
-    try {
-      await desktop.cloud.logout()
-      setCloudSignedIn(false)
-      setCloudAgents([])
-      setCloudOrgs([])
-      setCloudOrg(null)
-      setCloudDiscover('idle')
-      notify({ kind: 'success', title: g.cloudSignedOutTitle, message: g.cloudSignedOutMessage })
-    } catch (err) {
-      notifyError(err, g.signOutFailed)
-    } finally {
-      setCloudSigningIn(false)
-    }
-  }
-
-  // Select a discovered agent: drive the silent per-agent cascade (no second
-  // prompt — the shared portal session auto-approves), then persist a cloud-mode
-  // connection pointed at its dashboardUrl and apply it (soft-reconnects in place).
-  const connectCloudAgent = async (agent: DesktopCloudAgent) => {
-    if (!agent.dashboardUrl) {
-      return
-    }
-
-    const desktop = window.plobiDesktop
-
-    if (!desktop?.cloud) {
-      return
-    }
-
-    setCloudConnectingId(agent.id)
-
-    try {
-      const result = await desktop.cloud.agentSignIn(agent.dashboardUrl)
-
-      if (!result.connected) {
-        notify({
-          kind: 'warning',
-          title: t.boot.failure.signInIncompleteTitle,
-          message: t.boot.failure.signInIncompleteMessage
-        })
-
-        return
-      }
-
-  // Persist a cloud-mode connection (remote-shaped, oauth) and soft-reconnect.
-  // Include the selected org so Settings reopens into the same org + instance.
-  // Read the REF (not the cloudOrg state) so a just-resolved org from
-  // discovery in this same render tick is captured, not a stale null.
-      const next = await desktop.applyConnectionConfig({
-        mode: 'cloud',
-        profile: scope ?? undefined,
-        remoteAuthMode: 'oauth',
-        remoteUrl: agent.dashboardUrl,
-        cloudOrg: cloudOrgRef.current ?? undefined
-      })
-
-      setState(next)
-      notify({ kind: 'success', title: g.cloudConnectedTitle, message: g.cloudConnectedTo(agent.name) })
-    } catch (err) {
-      if (err && typeof err === 'object' && 'needsCloudLogin' in err) {
-        setCloudSignedIn(false)
-      }
-
-      notifyError(err, g.cloudConnectFailed)
-    } finally {
-      setCloudConnectingId(null)
     }
   }
 
@@ -718,9 +449,6 @@ export function GatewaySettings() {
 
   return (
     <SettingsContent>
-      {/* 一组一张卡（用户 11-02 拍「外壳 + 设置」）：屏名与那句说明在卡**上方**（12-07 起
-          统一走 `SettingsPageHeader`），env 覆盖那枚徽标跟着组名走落在抬头右侧；
-          卡内相邻两行之间一条虚线。 */}
       <SettingsPageHeader description={g.intro} title={t.settings.nav.gateway} />
       <SettingsGroup
         action={state.envOverride ? <Pill tone="primary">{g.envOverride}</Pill> : null}
@@ -763,7 +491,7 @@ export function GatewaySettings() {
         <div className="text-[length:var(--conversation-caption-font-size)] font-medium text-(--ui-text-secondary)">
           {g.modeTitle}
         </div>
-        <div className="grid auto-rows-fr grid-cols-1 gap-2 min-[42rem]:grid-cols-3">
+        <div className="grid auto-rows-fr grid-cols-1 gap-2 min-[42rem]:grid-cols-2">
           <ModeCard
             active={state.mode === 'local'}
             description={g.localDesc}
@@ -771,14 +499,6 @@ export function GatewaySettings() {
             icon={Monitor}
             onSelect={() => setState(current => ({ ...current, mode: 'local' }))}
             title={g.localTitle}
-          />
-          <ModeCard
-            active={state.mode === 'cloud'}
-            description={g.cloudDesc}
-            disabled={state.envOverride}
-            icon={Cloud}
-            onSelect={() => setState(current => ({ ...current, mode: 'cloud' }))}
-            title={g.cloudTitle}
           />
           <ModeCard
             active={state.mode === 'remote'}
@@ -791,151 +511,6 @@ export function GatewaySettings() {
           />
         </div>
       </div>
-
-      {/* Plobi Cloud panel: one portal sign-in, then a discovered-agent picker
-          whose selection drives the silent per-agent cascade + a cloud
-          connection. Replaces the URL/token form while in cloud mode. */}
-      {state.mode === 'cloud' && !state.envOverride ? (
-        <div className="mt-5 grid gap-1">
-          <ListRow
-            action={
-              cloudSignedIn ? (
-                <div className="flex items-center gap-2">
-                  <Pill tone="primary">
-                    <Check className="size-3" /> {g.cloudSignedIn}
-                  </Pill>
-                  <Button disabled={cloudSigningIn} onClick={() => void cloudSignOut()} variant="outline">
-                    {cloudSigningIn ? <Loader2 className="animate-spin" /> : null}
-                    {g.signOut}
-                  </Button>
-                </div>
-              ) : (
-                <Button disabled={cloudSigningIn} onClick={() => void cloudSignIn()}>
-                  {cloudSigningIn ? <Loader2 className="animate-spin" /> : <LogIn />}
-                  {g.cloudSignIn}
-                </Button>
-              )
-            }
-            description={cloudSignedIn ? g.cloudSignedInDesc : g.cloudNeedsSignIn}
-            title={g.cloudSignInTitle}
-          />
-
-          {cloudSignedIn ? (
-            cloudOrgs.length > 0 && !cloudOrg ? (
-              // Multi-org user who hasn't picked an org yet: show the org picker
-              // instead of the agent list. Selecting one re-runs discovery
-              // scoped to it.
-              <div className="mt-3">
-                <div className="mb-2 text-[length:var(--conversation-caption-font-size)] font-medium text-(--ui-text-secondary)">
-                  {g.cloudOrgPickerTitle}
-                </div>
-                <div className="grid gap-1">
-                  {cloudOrgs.map(orgEntry => (
-                    <ListRow
-                      action={
-                        <Button onClick={() => selectCloudOrg(orgEntry)} size="sm">
-                          {g.cloudOrgSelect}
-                        </Button>
-                      }
-                      description={g.cloudOrgRole(orgEntry.role)}
-                      key={orgEntry.id}
-                      title={orgEntry.name}
-                    />
-                  ))}
-                </div>
-              </div>
-            ) : (
-              <div className="mt-3">
-                <div className="mb-2 flex items-center justify-between">
-                  <div className="text-[length:var(--conversation-caption-font-size)] font-medium text-(--ui-text-secondary)">
-                    {g.cloudAgentsTitle}
-                  </div>
-                  <div className="flex items-center gap-2">
-                    {cloudOrg ? (
-                      // Let the user switch orgs. Gating on cloudOrgs.length would
-                      // hide this after a restore-open (which discovers straight
-                      // into the saved org and never populates the org list). So
-                      // show it whenever an org is selected: clicking clears the
-                      // org and re-runs discovery with no org arg — a multi-org
-                      // user gets the picker (NAS 409), a single-org user simply
-                      // auto-resolves back to their one org (harmless).
-                      <Button onClick={() => changeCloudOrg()} size="sm" variant="text">
-                        {g.cloudOrgChange}
-                      </Button>
-                    ) : null}
-                    <Button
-                      disabled={cloudDiscover === 'loading'}
-                      onClick={() => void discoverCloud(cloudOrg ?? undefined)}
-                      size="sm"
-                      variant="text"
-                    >
-                      {cloudDiscover === 'loading' ? <Loader2 className="animate-spin" /> : <RefreshCw />}
-                      {g.cloudRefresh}
-                    </Button>
-                  </div>
-                </div>
-
-                {cloudDiscover === 'loading' ? (
-                  <div className="flex items-center gap-2 py-3 text-[length:var(--conversation-caption-font-size)] text-(--ui-text-tertiary)">
-                    <Loader2 className="size-4 animate-spin" />
-                    {g.cloudLoadingAgents}
-                  </div>
-                ) : cloudAgents.length === 0 ? (
-                  <div className="flex items-start gap-2 py-3 text-[length:var(--conversation-caption-font-size)] text-(--ui-text-tertiary)">
-                    <AlertCircle className="mt-0.5 size-4 shrink-0" />
-                    <span>
-                      {g.cloudNoAgents.before}
-                      <ExternalLink href="https://portal.nousresearch.com/agents" showExternalIcon={false}>
-                        {g.cloudNoAgents.linkText}
-                      </ExternalLink>
-                      {g.cloudNoAgents.after}
-                    </span>
-                  </div>
-                ) : (
-                  <div className="grid gap-1">
-                    {cloudAgents.map(agent => {
-                      const connected = isConnectedAgent(agent)
-
-                      return (
-                        <div
-                          className={cn('rounded-md px-2', connected && 'bg-primary/5 ring-1 ring-primary/25')}
-                          key={agent.id}
-                        >
-                          <ListRow
-                            action={
-                              connected ? (
-                                <Pill tone="primary">
-                                  <Check className="mr-1 inline size-3" />
-                                  {g.cloudConnectedPill}
-                                </Pill>
-                              ) : (
-                                <Button
-                                  disabled={!agent.dashboardUrl || cloudConnectingId !== null}
-                                  onClick={() => void connectCloudAgent(agent)}
-                                  size="sm"
-                                >
-                                  {cloudConnectingId === agent.id ? <Loader2 className="animate-spin" /> : null}
-                                  {agent.dashboardUrl
-                                    ? cloudConnectingId === agent.id
-                                      ? g.cloudConnecting
-                                      : g.cloudConnect
-                                    : g.cloudAgentProvisioning}
-                                </Button>
-                              )
-                            }
-                            description={g.cloudStatusLabel(agent.dashboardGatewayState)}
-                            title={agent.name}
-                          />
-                        </div>
-                      )
-                    })}
-                  </div>
-                )}
-              </div>
-            )
-          ) : null}
-        </div>
-      ) : null}
 
       {state.mode === 'remote' && !state.envOverride ? (
         <div className="mt-5 grid gap-1">
@@ -953,22 +528,21 @@ export function GatewaySettings() {
             title={g.remoteUrlTitle}
           />
 
-          {state.mode === 'remote' && probeStatus === 'probing' ? (
+          {probeStatus === 'probing' ? (
             <div className="flex items-center gap-2 py-3 text-[length:var(--conversation-caption-font-size)] text-(--ui-text-tertiary)">
               <Loader2 className="size-4 animate-spin" />
               {g.probing}
             </div>
           ) : null}
 
-          {state.mode === 'remote' && probeStatus === 'error' ? (
+          {probeStatus === 'error' ? (
             <div className="flex items-start gap-2 py-3 text-[length:var(--conversation-caption-font-size)] text-(--ui-text-tertiary)">
               <AlertCircle className="mt-0.5 size-4 shrink-0" />
               {g.probeError}
             </div>
           ) : null}
 
-          {/* OAuth / password gateways: present a sign-in button + connection status. */}
-          {state.mode === 'remote' && authResolved && authMode === 'oauth' ? (
+          {authResolved && authMode === 'oauth' ? (
             <ListRow
               action={
                 oauthConnected ? (
@@ -1001,8 +575,7 @@ export function GatewaySettings() {
             />
           ) : null}
 
-          {/* Session-token gateways: keep the existing token entry box. */}
-          {state.mode === 'remote' && authResolved && authMode === 'token' ? (
+          {authResolved && authMode === 'token' ? (
             <ListRow
               action={
                 <Input
@@ -1028,37 +601,32 @@ export function GatewaySettings() {
 
       {lastTest ? <div className="mt-4 text-xs text-primary">{lastTest}</div> : null}
 
-      {/* Test/Save apply to local + remote. Cloud connects via the agent picker
-          above (which applies a cloud connection on select), so its only
-          bottom-row action would be redundant — hidden in cloud mode. */}
-      {state.mode !== 'cloud' ? (
-        <div className="mt-6 flex flex-wrap items-center justify-end gap-4">
-          {state.mode === 'remote' ? (
-            <Button
-              className="mr-auto"
-              disabled={state.envOverride || testing || !canUseRemote}
-              onClick={() => void testRemote()}
-              size="sm"
-              variant="text"
-            >
-              {testing ? <Loader2 className="animate-spin" /> : null}
-              {g.testRemote}
-            </Button>
-          ) : null}
+      <div className="mt-6 flex flex-wrap items-center justify-end gap-4">
+        {state.mode === 'remote' ? (
           <Button
-            disabled={state.envOverride || saving}
-            onClick={() => void save(false)}
+            className="mr-auto"
+            disabled={state.envOverride || testing || !canUseRemote}
+            onClick={() => void testRemote()}
             size="sm"
-            variant="textStrong"
+            variant="text"
           >
-            {g.saveForRestart}
+            {testing ? <Loader2 className="animate-spin" /> : null}
+            {g.testRemote}
           </Button>
-          <Button disabled={state.envOverride || saving} onClick={() => void save(true)} size="sm">
-            {saving ? <Loader2 className="animate-spin" /> : null}
-            {g.saveAndReconnect}
-          </Button>
-        </div>
-      ) : null}
+        ) : null}
+        <Button
+          disabled={state.envOverride || saving}
+          onClick={() => void save(false)}
+          size="sm"
+          variant="textStrong"
+        >
+          {g.saveForRestart}
+        </Button>
+        <Button disabled={state.envOverride || saving} onClick={() => void save(true)} size="sm">
+          {saving ? <Loader2 className="animate-spin" /> : null}
+          {g.saveAndReconnect}
+        </Button>
+      </div>
 
       <div className="mt-6 grid gap-1">
         <ListRow

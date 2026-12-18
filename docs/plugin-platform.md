@@ -36,7 +36,7 @@ AIGC:
 | `plugins-settings.tsx:57` | `import { ConfigCard } from './config-card'` |
 | `plugins-list-model.ts:36` | `PLUGIN_GROUPS = ['builtin','integrations','providers','guests','experimental','system']`（六组） |
 | `plugins-list-model.ts:54` | `pluginGroupOf(row)`：判定顺序 experimental → `kind==='model-provider'` → `kind==='backend'\|'platform'` → `kind==='guest-surface'`（归 guests） → `source==='bundled' && (kind ?? 'standalone')==='standalone'` → 其余归 integrations |
-| `plugins-list-model.ts:88 / :284` | `groupPlugins` 六桶、`monogramOf`（`plobi-agenda`→`PA`，`deepseek`→`D`，`observability/nemo_relay`→`ON`） |
+| `plugins-list-model.ts:88 / :284` | `groupPlugins` 六桶、`monogramOf`（`agenda`→`PA`，`deepseek`→`D`，`observability/nemo_relay`→`ON`） |
 | `plugins-settings.tsx:145 / :173` | `PluginGroupSection`（平铺组）、`CollapsiblePluginGroup`（默认折叠组） |
 | `plugins-settings.tsx:728` | 单卡渲染：`ConfigCard`，`mode="toggle"`，`checked` 取 `runtime_status==='enabled'`，`onToggle` 走 `toggleEnabled` 乐观更新链路，`onActivate` 展开，`below` 放能力清单与「打开它的设置」 |
 | `plugins-settings.tsx:793–:847` | 六组按序渲染（793 / 800 / 807 / 817 / 827 / 836 六处）；模型供应商、客席、实验性三组默认折叠并在标题显示数量；实验性组 `length > 0` 才渲染 |
@@ -48,7 +48,7 @@ AIGC:
 
 - 140 份 `plugin.yaml`；`kind` 分布：`guest-surface` 50、`model-provider` 36、`backend` 23、`platform` 20、`standalone` 11（含缺省的，按 standalone 处理）。
 - 客席 50 家单独成组，是 12-12「一家软件两个插件」落地后的结果：客席面在 `plugins/guests/<id>/plugin.yaml`，额度面在 `plugins/model-providers/<id>/plugin.yaml`，两侧只共享 `software_id`，见 `docs/software-dual-plugin.md` 与 `docs/guest-layer.md`。
-- `display_name`、插件级 `icon`、`experimental: true` 全库 **0 个**；`dashboard_manifest.json` **0 个**；声明 `slots` 的只有 `plobi-agenda` 1 个（且是设置段，不是工作区页签）。
+- `display_name`、插件级 `icon`、`experimental: true` 全库 **0 个**；`dashboard_manifest.json` **0 个**；声明 `slots` 的只有 `agenda` 1 个（且是设置段，不是工作区页签）。
 
 ### 1.2 插件章拆两个子页签
 
@@ -62,7 +62,7 @@ AIGC:
 
 ### 1.3 「日程」从导航章撤出
 
-原先 `plugin-section:plobi-agenda` 被无条件拼进「插件」章尾部，导致同一个插件的「配置」与「启停」两个层面被压平在导航同一层。现已撤出该节点，配置入口下移到已安装页 `plobi-agenda` 卡片的 `below` 区。
+原先 `plugin-section:agenda` 被无条件拼进「插件」章尾部，导致同一个插件的「配置」与「启停」两个层面被压平在导航同一层。现已撤出该节点，配置入口下移到已安装页 `agenda` 卡片的 `below` 区。
 
 ### 1.4 开关真联动（乙方案）
 
@@ -70,7 +70,7 @@ AIGC:
 
 | 位置 | 内容 |
 |---|---|
-| `:1579` | `pluginIdOf()`：取末段 → 小写 → 按 `_ . -` 切词 → 丢 `plobi`/`official` → 连字符连回。`plobi.official.agenda`、`plobi-agenda`、`plugins/plobi-agenda`、`Plobi-Agenda` 全部折成 `agenda` |
+| `:1579` | `pluginIdOf()`：取末段 → 小写 → 按 `_ . -` 切词 → 丢 `plobi`/`official` → 连字符连回。`plobi.official.agenda`、`agenda`、`plugins/agenda`、`Plobi-Agenda` 全部折成 `agenda` |
 | `:1652–:1653` | `disabledPlugins` 集合由 `options.disabledPlugins.map(pluginIdOf)` 构建 |
 | `:1656–:1660` | `pluginSwitchedOff()` 判定 |
 | `:1667` | 默认槽：`if (slot.default && !removed.has(key) && !pluginSwitchedOff(slot.default.providedBy))` |
@@ -89,8 +89,8 @@ AIGC:
 |---|---|---|
 | 侧栏/底栏格 | `slot-registry.test.ts:347 起` | 停用后 `contentFor('sidebar','bottom','agenda')` 为 `undefined` |
 | 工作区页签 | 同上 | `contentFor('workspace','tabs','agenda')` 为 `undefined`；四种名字变体效果一致 |
-| 状态栏项 | `use-statusbar-items.test.tsx:81–:110` | 停用 `plobi-agenda` 少 `agenda`；停用 `plobi.official.cron` 少 `cron`（证明非特判）；`client-version` 不受影响 |
-| 设置段 | `slot-registry.test.ts` | 停用后 `settingsSectionsFor` 不含 `plobi-agenda` |
+| 状态栏项 | `use-statusbar-items.test.tsx:81–:110` | 停用 `agenda` 少 `agenda`；停用 `plobi.official.cron` 少 `cron`（证明非特判）；`client-version` 不受影响 |
+| 设置段 | `slot-registry.test.ts` | 停用后 `settingsSectionsFor` 不含 `agenda` |
 
 ### 1.5 hub 透传 icon
 
@@ -204,11 +204,11 @@ AIGC:
 
 代价明写：切走再切回会**重新加载**，插件页面自己的临时状态（输入框里的半句话、滚动位置）会丢。原计划把 `storage.get/set` 当 P2 的必需项，但 P2 落地时能力闭集固定为八项、**没有 storage 这一类**（见 §4.3.4），所以这个代价本轮照单全收：插件要么能从自己声明的数据重建界面，要么等闭集扩容。
 
-**六、试点插件 `plugins/plobi-hello`**（双层目录：`plugins/<目录>/plugin.yaml`）
+**六、试点插件 `plugins/hello`**（双层目录：`plugins/<目录>/plugin.yaml`）
 
 ```
-plugins/plobi-hello/
-├── plugin.yaml     slots: [{slot: workspace/tabs/hello, view: plugin:plobi-hello, label/icon/order}]
+plugins/hello/
+├── plugin.yaml     slots: [{slot: workspace/tabs/hello, view: plugin:hello, label/icon/order}]
 ├── __init__.py     空入口（加载器按目录加载模块，少了它会加载失败）
 └── ui/index.html   一行文字 + 一个计数按钮，样式脚本全内联
 ```
@@ -241,8 +241,8 @@ plugins/plobi-hello/
 
 **本地模拟装机态（不需要真签名）。**
 
-1. `npm run build`（或至少 `node scripts/collect-plugins.mjs`）→ 确认 `apps/desktop/build/plugins/plobi-hello/{plugin.yaml,ui/index.html}` 存在。
-2. `npx electron-builder --dir`（等价 `npm run pack` 的打包半段，只出目录、不出安装包、不签名）→ 打开 `release/<platform>-unpacked/Plobi.app`，确认 `Contents/Resources/plugins/plobi-hello/ui/index.html` 在。
+1. `npm run build`（或至少 `node scripts/collect-plugins.mjs`）→ 确认 `apps/desktop/build/plugins/hello/{plugin.yaml,ui/index.html}` 存在。
+2. `npx electron-builder --dir`（等价 `npm run pack` 的打包半段，只出目录、不出安装包、不签名）→ 打开 `release/<platform>-unpacked/Plobi.app`，确认 `Contents/Resources/plugins/hello/ui/index.html` 在。
 3. 启动该 unpacked 应用：右栏应出现「你好插件」页签、点开能数数；从 `plugins.enabled` 里去掉它重启，页签消失 ⇒ 证明走的就是随包那份。
 4. 只验根解析、不出包：`PLOBI_DESKTOP_IS_PACKAGED=1 npx electron .`（`electron/main.ts:268` 已把该环境变量折进 `IS_PACKAGED`）。此时 roots 只剩 `resourcesPath/plugins`，页签 404 → `failed` 才是**预期**，恰好说明装机态没有偷偷回退 `$PLOBI_HOME/plugins`；要让页签真开，把 `build/plugins` 拷到该 Electron 的 `Resources/` 下再启动。
 5. 纯函数层：`node --import tsx --test electron/plugin-protocol.test.ts`——装机态单根、源码态两根、同名优先级、全未命中四组用例都不需要 electron。
@@ -359,7 +359,7 @@ plugins/plobi-hello/
 
 **为什么总闸必须保留。** 三个理由都不靠"方便"：① 它是**一次性刹车**——插件出问题、怀疑某个陌生插件在探宿主能力时，关掉总闸是唯一不需要逐个确认"我批过哪些"的动作；若只留按插件授权，事故当下的正确操作变成"翻一遍列表把它们一个个关掉"，而列表可能很长、可能加载失败、可能被新装的插件悄悄加长。② 第二层的键来自**插件自己声明的身份**（`providedBy` / `key`），新插件第一次出现在列表里时用户**没有主动批过它**——如果总闸不存在，判定只能落到"单插件未批准 ⇒ 拒"，那么任何一条键解析回归（归一化变了、hub 少给了 `key`）都会让**全部插件同时失效或全部静默放行**，没有中间档。总闸给了这条链一个"与插件列表无关"的独立开关，回归时它会一直把门关着。③ 语义上两层回答的是两个不同问题：总闸答"这台机器允不允许插件碰宿主能力"，按插件答"哪一个插件被允许"——把后者当成前者，等于把"我信任 A"误读成"我信任所有插件"。
 
-**为什么归一化键是正确性前提。** `plugins.bridge_grants` 的键必须是**规范化后的插件键**，取值走 `grantKeyOf()`，它复用 `slot-registry.pluginIdOf()`（不是第二套实现）：`engine/name`、`dir/name`、裸名三套写法归一到同一段短名，并滤掉 `plobi` / `official` 这类来源前缀（所以卡片上的 `plobi-agenda` 与表里的 `agenda` 是同一把钥匙）。若设置页的开关写的是卡片显示名、判定读的是 `providedBy`，一旦两者写法不同（`model-providers/x` 对 `x`），结果就是**开关拨了但判定读不到，而且不报错**——用户在界面上看到"已允许"，插件实际仍被拒；反过来更危险：`true` 写进了某个恰好被别的插件归一化命中的键，等于**批准了没打算批的那个插件**。故键的生成只在 `grantKeyOf` 一处，设置页、Provider、`buildPluginGrantTable` 全都调它；`grantKeyOf` 拿到非字符串返回空串，调用方按"没这颗开关"处理，绝不写空键。
+**为什么归一化键是正确性前提。** `plugins.bridge_grants` 的键必须是**规范化后的插件键**，取值走 `grantKeyOf()`，它复用 `slot-registry.pluginIdOf()`（不是第二套实现）：`engine/name`、`dir/name`、裸名三套写法归一到同一段短名，并滤掉 `plobi` / `official` 这类来源前缀（所以卡片上的 `agenda` 与表里的 `agenda` 是同一把钥匙）。若设置页的开关写的是卡片显示名、判定读的是 `providedBy`，一旦两者写法不同（`model-providers/x` 对 `x`），结果就是**开关拨了但判定读不到，而且不报错**——用户在界面上看到"已允许"，插件实际仍被拒；反过来更危险：`true` 写进了某个恰好被别的插件归一化命中的键，等于**批准了没打算批的那个插件**。故键的生成只在 `grantKeyOf` 一处，设置页、Provider、`buildPluginGrantTable` 全都调它；`grantKeyOf` 拿到非字符串返回空串，调用方按"没这颗开关"处理，绝不写空键。
 
 **拒绝码语义（新增一个，不复用）。** 新码 `'plugin_not_approved'`，只表示**第二层没过**（总闸开着、但该插件在 `bridge_grants` 里没被批准或值为非 `true`）。它与既有码的分工：
 

@@ -13,6 +13,8 @@ vi.mock('@/plobi', () => ({
 }))
 
 import { FIRST_RUN_STEPS, FirstRunFlow } from './first-run'
+import { DesktopOnboardingOverlay } from './index'
+import { $desktopOnboarding, type OnboardingContext, setFirstRunPhase } from '@/store/onboarding'
 
 beforeAll(() => {
   Element.prototype.scrollIntoView = vi.fn()
@@ -213,5 +215,96 @@ describe('首装那几步（WP-ONBOARDING-WELCOME-FLOW）', () => {
       })
     )
     expect(onCompleted).toHaveBeenCalled()
+  })
+
+  it('clicking Start on the final screen dismisses DesktopOnboardingOverlay even when no provider was configured', async () => {
+    listOAuthProviders.mockResolvedValue({ providers: [] })
+    getGlobalModelOptions.mockResolvedValue({ providers: [] })
+    setOnboardingProfile.mockResolvedValue({ ok: true })
+    window.localStorage.clear()
+    $desktopOnboarding.set({
+      configured: false,
+      flow: { status: 'idle' },
+      mode: 'oauth',
+      providers: [],
+      reason: null,
+      requested: false,
+      firstRunSkipped: false,
+      manual: false,
+      localEndpoint: false,
+      firstRunPhase: 'profile'
+    })
+
+    const onCompleted = vi.fn()
+    const requestGateway = vi.fn(async () => ({ ready: false, configured: false })) as unknown as OnboardingContext['requestGateway']
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+
+    render(
+      <QueryClientProvider client={client}>
+        <DesktopOnboardingOverlay enabled onCompleted={onCompleted} requestGateway={requestGateway} />
+      </QueryClientProvider>
+    )
+
+    await vi.waitFor(() => expect(screen.getAllByText(/Two questions|两个问题/).length).toBeGreaterThan(0), {
+      timeout: 4000
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: /Later|以后再说/ }))
+    await vi.waitFor(() => expect(screen.getAllByText(/All set|好了/).length).toBeGreaterThan(0), {
+      timeout: 4000
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: /Start|开始用/ }))
+
+    await vi.waitFor(() => expect(onCompleted).toHaveBeenCalled(), { timeout: 4000 })
+    expect($desktopOnboarding.get().firstRunSkipped).toBe(true)
+    expect(screen.queryByRole('button', { name: /Start|开始用/ })).toBeNull()
+  })
+
+  it('clicking Start after confirming_model completes onboarding and marks configured=true', async () => {
+    listOAuthProviders.mockResolvedValue({ providers: [] })
+    getGlobalModelOptions.mockResolvedValue({ providers: [] })
+    setOnboardingProfile.mockResolvedValue({ ok: true })
+    window.matchMedia = vi.fn(() => ({ matches: true }) as unknown as MediaQueryList)
+    $desktopOnboarding.set({
+      configured: false,
+      flow: {
+        status: 'confirming_model',
+        providerSlug: 'openai',
+        currentModel: 'gpt-5',
+        label: 'OpenAI',
+        saving: false
+      },
+      mode: 'oauth',
+      providers: [],
+      reason: null,
+      requested: false,
+      firstRunSkipped: false,
+      manual: false,
+      localEndpoint: false,
+      firstRunPhase: 'profile'
+    })
+    setFirstRunPhase('profile')
+
+    const onCompleted = vi.fn()
+    const requestGateway = vi.fn(async () => ({ ready: true, configured: true })) as unknown as OnboardingContext['requestGateway']
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+
+    render(
+      <QueryClientProvider client={client}>
+        <DesktopOnboardingOverlay enabled onCompleted={onCompleted} requestGateway={requestGateway} />
+      </QueryClientProvider>
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: /Later|以后再说/ }))
+    await vi.waitFor(() => expect(screen.getAllByText(/All set|好了/).length).toBeGreaterThan(0), {
+      timeout: 4000
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: /Start|开始用/ }))
+
+    await vi.waitFor(() => expect(onCompleted).toHaveBeenCalled(), { timeout: 4000 })
+    expect($desktopOnboarding.get().configured).toBe(true)
+    expect(screen.queryByRole('button', { name: /Start|开始用/ })).toBeNull()
   })
 })

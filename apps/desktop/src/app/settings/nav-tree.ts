@@ -133,31 +133,17 @@ export type NavChapter = {
  * 508 个后端字段目前只有 90 键上屏，其余等 slot 声明补，不是这张表的事）。
  */
 export const CHAPTERS: readonly NavChapter[] = [
-  // 1 模型（36 项 / 4 子 tab）：账号、密钥、订阅额度、模型参数——都围着「让哪个模型干活」。
+  // 1 模型（2 屏：提供商 / 管理）：平铺展示所有已注册的模型提供商（账号、密钥、订阅额度、
+  // 模型提供商插件如 Magpie），不再按来源分类；安装新提供商插件后自动在此出现新卡片。
   {
     id: 'model',
     labelKey: 'nav.chapterModel',
     icon: Cpu,
     nodes: [
       {
-        icon: Users,
-        id: 'pview:accounts',
-        labelKey: 'nav.providerAccounts',
-        sub: { fallback: 'accounts', param: 'pview', value: 'accounts' },
-        view: 'providers'
-      },
-      {
-        icon: KeyRound,
-        id: 'pview:keys',
-        labelKey: 'nav.providerApiKeys',
-        sub: { fallback: 'accounts', param: 'pview', value: 'keys' },
-        view: 'providers'
-      },
-      {
-        icon: Gauge,
-        id: 'pview:desktop',
-        labelKey: 'nav.providerSubscriptions',
-        sub: { fallback: 'accounts', param: 'pview', value: 'desktop' },
+        icon: Plug,
+        id: 'providers',
+        labelKey: 'nav.providers',
         view: 'providers'
       },
       {

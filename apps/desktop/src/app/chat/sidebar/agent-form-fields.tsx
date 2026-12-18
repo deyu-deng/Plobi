@@ -165,7 +165,7 @@ export function AgentNameFields({
       </div>
 
       {/* 可折叠：多语言名称（展示其余全部支持语言 + 自动翻译按钮） */}
-      <div className="rounded-lg border border-(--ui-stroke-tertiary) bg-(--ui-bg-secondary)/30">
+      <div className="border-t border-(--ui-stroke-tertiary) pt-1.5">
         <button
           aria-expanded={i18nOpen}
           className="flex w-full items-center gap-1.5 px-2.5 py-1.5 text-left text-xs font-medium text-(--ui-text-secondary) transition-colors hover:text-foreground"
@@ -230,7 +230,7 @@ export function AgentNameFields({
 
       {/* 可选：高级自定义 ID（仅新建时显示） */}
       {showCustomId && onCustomIdChange ? (
-        <div className="rounded-lg border border-(--ui-stroke-tertiary) bg-(--ui-bg-secondary)/20">
+        <div className="border-t border-(--ui-stroke-tertiary) pt-1.5">
           <button
             aria-expanded={advancedOpen}
             className="flex w-full items-center gap-1.5 px-2.5 py-1.5 text-left text-xs font-medium text-(--ui-text-tertiary) transition-colors hover:text-foreground"
@@ -340,7 +340,7 @@ export function AgentAppearanceFields({
   }
 
   return (
-    <div className="flex flex-col gap-2.5 rounded-xl border border-(--ui-stroke-tertiary) bg-(--ui-bg-secondary)/30 p-3">
+    <div className="flex flex-col gap-2.5 border-t border-(--ui-stroke-tertiary) pt-3">
       <div className="flex items-center justify-between gap-2">
         <span className="text-[0.6875rem] font-medium text-(--ui-text-secondary)">{label}</span>
         {(icon || color) ? (
@@ -481,7 +481,7 @@ export function AgentAppearanceFields({
         </div>
 
         {libraryOpen && (
-          <div className="grid gap-2 rounded-lg border border-(--ui-stroke-tertiary) bg-background/80 p-2">
+          <div className="grid gap-2 border-t border-(--ui-stroke-tertiary) pt-2">
             <div className="relative flex items-center">
               <Codicon
                 className="pointer-events-none absolute left-2 text-(--ui-text-tertiary)"

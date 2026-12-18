@@ -39,6 +39,8 @@ export function isRemoteReauthFailure(config: DesktopConnectionConfig | null | u
     return false
   }
 
+  // Legacy 'cloud' configs fall back to remote reauth behavior since Plobi Cloud
+  // has been removed in favor of user-configured remote endpoints.
   return (
     (config.mode === 'remote' || config.mode === 'cloud') &&
     config.remoteAuthMode === 'oauth' &&

@@ -215,6 +215,34 @@ export function DesktopOnboardingOverlay({ enabled, onCompleted, requestGateway 
     window.setTimeout(() => confirmOnboardingModel(ctx), ONBOARDING_EXIT_MS)
   }
 
+  const completeFirstRun = async () => {
+    if (leaving) {
+      return
+    }
+
+    if ($desktopOnboarding.get().flow.status === 'confirming_model') {
+      const reduce = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+
+      if (reduce) {
+        confirmOnboardingModel(ctx)
+
+        return
+      }
+
+      setLeaving(true)
+      window.setTimeout(() => confirmOnboardingModel(ctx), ONBOARDING_EXIT_MS)
+
+      return
+    }
+
+    const readyNow = await refreshOnboarding(ctx)
+
+    if (!readyNow) {
+      dismissFirstRunOnboarding()
+      ctx.onCompleted?.()
+    }
+  }
+
   useEffect(() => {
     if (enabled || onboarding.requested) {
       void refreshOnboarding(ctx)
@@ -304,7 +332,7 @@ export function DesktopOnboardingOverlay({ enabled, onCompleted, requestGateway 
     return (
       <FirstRunFlow
         ctx={ctx}
-        onCompleted={finalizeOnboarding}
+        onCompleted={completeFirstRun}
         onConfigureKey={() => setFirstRunPhase('model')}
         startAt={firstRunPhase === 'profile' ? 'profile' : 'intro'}
       />

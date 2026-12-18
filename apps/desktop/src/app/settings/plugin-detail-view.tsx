@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 
 import { OverlayTopBar } from '@/app/overlays/overlay-split-layout'
 import { usePluginBridgeDenials } from '@/app/shell/plugin-bridge-log'
@@ -28,7 +28,13 @@ import {
   Trash2,
   Wrench
 } from '@/lib/icons'
-import type { PluginCapabilityRow, PluginHubRow, PluginManifestListItem } from '@/plobi'
+import {
+  getPlobiPluginHub,
+  installPlobiPlugin,
+  type PluginCapabilityRow,
+  type PluginHubRow,
+  type PluginManifestListItem
+} from '@/plobi'
 
 import { EntityAvatar } from './entity-avatar'
 import { PluginBrandAvatar } from './plugin-brand-icon'
@@ -186,6 +192,73 @@ export function PluginDetailView({
   const isZh = locale.startsWith('zh')
   const grant = usePluginGrantContext()
   const [arming, setArming] = useState(false)
+  const isMagpie = row.name === 'magpie'
+  const [adapterInstalledKeys, setAdapterInstalledKeys] = useState<Set<string>>(() => new Set())
+  const [installingAdapter, setInstallingAdapter] = useState('')
+
+  useEffect(() => {
+    if (!isMagpie) {
+      return
+    }
+
+    let cancelled = false
+
+    void getPlobiPluginHub()
+      .then(hub => {
+        if (cancelled) {
+          return
+        }
+
+        const installed = new Set<string>()
+
+        for (const item of hub?.plugins ?? []) {
+          if (item.key) installed.add(item.key)
+          installed.add(item.name)
+        }
+
+        setAdapterInstalledKeys(installed)
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setAdapterInstalledKeys(new Set())
+        }
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [isMagpie])
+
+  const magpieAdapters = isMagpie
+    ? [
+        {
+          description: isZh
+            ? '通过社区 Magpie 桥接（MYCF711/magpie-marvis）复用本机 Marvis 额度作为模型来源。'
+            : 'Reuse local Marvis quota via community Magpie bridge (MYCF711/magpie-marvis).',
+          displayName: 'Marvis (Magpie Bridge)',
+          installRef: 'official:model-providers/marvis',
+          pluginKey: 'model-providers/marvis'
+        }
+      ]
+    : []
+
+  const handleInstallAdapter = (installRef: string, pluginKey: string) => {
+    setInstallingAdapter(pluginKey)
+    onClearRowError()
+
+    void installPlobiPlugin(installRef)
+      .then(() => {
+        setAdapterInstalledKeys(prev => {
+          const next = new Set(prev)
+          next.add(pluginKey)
+
+          return next
+        })
+        onRefresh()
+      })
+      .catch((cause: unknown) => onFail(cause))
+      .finally(() => setInstallingAdapter(''))
+  }
 
   const name = row.key ?? row.name
   const displayName = displayNameOf(row, t.pluginNames)
@@ -383,6 +456,48 @@ export function PluginDetailView({
             title={isZh ? '标识' : 'ID'}
           />
         </SettingsGroup>
+
+        {/* Magpie 适配插件管理 */}
+        {magpieAdapters.length > 0 ? (
+          <SettingsGroup
+            description={
+              isZh
+                ? '由 Magpie 插件管理的适配桥接；安装后会在「设置 → 模型 → 提供商」中显示对应卡片。'
+                : 'Adapters managed by the Magpie plugin; installed adapters appear under Settings → Model → Provider.'
+            }
+            title={`${isZh ? '适配插件' : 'Adapters'} · ${magpieAdapters.length}`}
+          >
+            {magpieAdapters.map(adapter => {
+              const installed = adapterInstalledKeys.has(adapter.pluginKey)
+              const installing = installingAdapter === adapter.pluginKey
+
+              return (
+                <ListRow
+                  action={
+                    installed ? (
+                      <Badge variant="muted">{isZh ? '已安装' : 'Installed'}</Badge>
+                    ) : (
+                      <Button
+                        disabled={installing}
+                        onClick={() => handleInstallAdapter(adapter.installRef, adapter.pluginKey)}
+                        size="sm"
+                        type="button"
+                        variant="outline"
+                      >
+                        {installing ? <Loader2 aria-hidden className="animate-spin" size={13} stroke={1.75} /> : null}
+                        {t.settings.plugins.install}
+                      </Button>
+                    )
+                  }
+                  description={adapter.description}
+                  icon={<EntityAvatar glyph={<Plug aria-hidden size={15} stroke={1.75} />} monogram="AD" />}
+                  key={adapter.pluginKey}
+                  title={adapter.displayName}
+                />
+              )
+            })}
+          </SettingsGroup>
+        ) : null}
 
         {/* 技能列表 */}
         {skills.length > 0 ? (

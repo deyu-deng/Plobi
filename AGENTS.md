@@ -214,7 +214,7 @@ backends ship as standalone plugins.
 **Toolsets** are defined in `toolsets.py` (the live list, not this file).
 `delegate_task` spawns subagents: `role="leaf"` (no delegation, no
 clarify/memory/send_message) and `role="orchestrator"`; `max_spawn_depth`
-defaults to 1 (flat conductor→principal by default). The `plobi-delegation-guard` plugin
+defaults to 1 (flat conductor→principal by default). The `delegation-guard` plugin
 adds a process-wide ceiling, a lease TTL, and a quota breaker, gating on
 `pre_tool_call` (not `subagent_start`, which would deadlock).
 

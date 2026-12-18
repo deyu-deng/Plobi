@@ -26,6 +26,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useState } from 'react'
 
 import { ConfigCard } from '@/app/settings/config-card'
+import { SettingsGroup } from '@/app/settings/primitives'
 import { ProviderBrand } from '@/app/settings/provider-brand'
 import { QuotaAppIcon } from '@/app/settings/quota-app-icon'
 import { buildLoginCards, cardDetail, isConfigured, type LoginCard } from '@/app/settings/quota-login-cards'
@@ -66,7 +67,7 @@ export type ProviderLane = 'accounts' | 'keys' | 'desktop'
 export interface FirstRunFlowProps {
   ctx: OnboardingContext
   /** 末步落完两份文件之后。 */
-  onCompleted?: () => void
+  onCompleted?: () => void | Promise<void>
   /** 从哪儿起：`intro` = 欢迎那几屏；`profile` = 配完模型之后回来（画像那几屏）。 */
   startAt?: 'intro' | 'profile'
   /** 密钥那一栏的 `＋` ⇒ 交给既有的 key 表单那一屏（那边是真正的输入面板）。 */
@@ -131,7 +132,7 @@ export function FirstRunFlow({
 
     try {
       await setOnboardingProfile(answers)
-      onCompleted?.()
+      await onCompleted?.()
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
     } finally {
@@ -496,8 +497,9 @@ function CardsStep({
     <Screen className="fr-fill fr-lane-screen">
       <Title>{current?.label}</Title>
       <div className="fr-list-scroll">
-        {lane === 'accounts'
-          ? (oauth ?? []).map(p => (
+        {lane === 'accounts' ? (
+          <SettingsGroup>
+            {(oauth ?? []).map(p => (
               <ConfigCard
                 avatar={<ProviderBrand name={providerTitle(p)} slug={p.id} />}
                 configureLabel={copy.configureLabel.replace('{name}', providerTitle(p))}
@@ -509,10 +511,12 @@ function CardsStep({
                 onConfigure={() => void startProviderOAuth(p, ctx)}
                 toggleLabel={copy.toggleLabel.replace('{name}', providerTitle(p))}
               />
-            ))
-          : null}
-        {lane === 'keys'
-          ? (keyProviders ?? []).map(p => (
+            ))}
+          </SettingsGroup>
+        ) : null}
+        {lane === 'keys' ? (
+          <SettingsGroup>
+            {(keyProviders ?? []).map(p => (
               <ConfigCard
                 avatar={<ProviderBrand envKey={p.key_env} name={p.name} slug={p.slug} />}
                 configureLabel={copy.configureLabel.replace('{name}', p.name)}
@@ -526,10 +530,12 @@ function CardsStep({
                 }}
                 toggleLabel={copy.toggleLabel.replace('{name}', p.name)}
               />
-            ))
-          : null}
-        {lane === 'desktop'
-          ? quotaCards.map(card => (
+            ))}
+          </SettingsGroup>
+        ) : null}
+        {lane === 'desktop' ? (
+          <SettingsGroup>
+            {quotaCards.map(card => (
               <ConfigCard
                 avatar={<QuotaAppIcon id={card.id} name={card.name} />}
                 configureLabel={copy.configureLabel.replace('{name}', card.name)}
@@ -541,8 +547,9 @@ function CardsStep({
                 onConfigure={() => setSetupCard(card)}
                 toggleLabel={copy.toggleLabel.replace('{name}', card.name)}
               />
-            ))
-          : null}
+            ))}
+          </SettingsGroup>
+        ) : null}
       </div>
       {/* hub 那条腿的登录抽屉：设置页那一个（同一个组件），`onLogin` 直调网关的 auth。 */}
       {setupCard ? (
@@ -789,8 +796,8 @@ const FIRST_RUN_CSS = `
 .fr-cards-head { display: flex; width: 100%; flex: none; flex-direction: column; margin-bottom: 1.25rem; }
 .fr-lanes { display: grid; width: 100%; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.75rem; }
 /* 玻璃磨砂的大卡：半透底 ＋ 模糊 ＋ 主题色渐变 ＋ 左下角那团柔光。 */
-.fr-lane { position: relative; display: flex; min-height: 13rem; flex-direction: column; overflow: hidden; border-radius: 1rem; border: 1px solid color-mix(in srgb, var(--ui-stroke-secondary) 72%, transparent); background: color-mix(in srgb, var(--dt-card) 58%, transparent); backdrop-filter: blur(0.75rem) saturate(1.12); -webkit-backdrop-filter: blur(0.75rem) saturate(1.12); text-align: left; color: var(--ui-text-primary); transition: transform 0.18s ease, border-color 0.18s ease; }
-.fr-lane:hover { transform: translateY(-2px); border-color: color-mix(in srgb, var(--ui-accent) 45%, transparent); }
+.fr-lane { position: relative; display: flex; min-height: 13rem; flex-direction: column; overflow: hidden; border-radius: 1rem; border: 1px solid color-mix(in srgb, var(--ui-stroke-secondary) 72%, transparent); background: color-mix(in srgb, var(--dt-card) 58%, transparent); backdrop-filter: blur(0.75rem) saturate(1.12); -webkit-backdrop-filter: blur(0.75rem) saturate(1.12); text-align: left; color: var(--ui-text-primary); transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease; }
+.fr-lane:hover { transform: translateY(-2px); border-color: color-mix(in srgb, var(--ui-accent) 45%, transparent); box-shadow: var(--dl-card-shadow-hover); }
 .fr-lane::before { content: ''; position: absolute; inset: 0; background: linear-gradient(152deg, color-mix(in srgb, var(--ui-accent) 26%, transparent), transparent 58%); pointer-events: none; }
 .fr-lane::after { content: ''; position: absolute; left: -25%; bottom: -60%; width: 95%; height: 95%; border-radius: 9999px; background: radial-gradient(circle, color-mix(in srgb, var(--ui-accent) 30%, transparent), transparent 70%); filter: blur(14px); pointer-events: none; }
 .fr-lane-body { position: relative; z-index: 1; display: flex; height: 100%; flex-direction: column; padding: 0.875rem; }

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { useI18n } from '@/i18n'
+import { tauriListen } from '@/lib/bridge/runtime'
 
 import {
   decidePluginRequest,
@@ -358,6 +359,25 @@ export function PluginFrame({
     updateStatus('loading')
     setAttempt(current => current + 1)
   }, [updateStatus])
+
+  // 热重载：宿主发出 `plobi:plugins-changed` 且命中当前插件（或全局刷新）时重挂 iframe。
+  useEffect(
+    () =>
+      tauriListen('plobi:plugins-changed', payload => {
+        const plugin =
+          payload && typeof payload === 'object' && 'plugin' in payload
+            ? (payload as { plugin?: unknown }).plugin
+            : undefined
+
+        if (!plugin || plugin === dir) {
+          setFailures(0)
+          setEvicted(false)
+          updateStatus('loading')
+          setAttempt(current => current + 1)
+        }
+      }),
+    [dir, updateStatus]
+  )
 
   // 还没到上限的失败＝正在退避，界面按"还在载入"呈现（别闪一下错误文案再自己好）。
   const backingOff = status === 'failed' && pluginReadyRetryDelayMs(failures - 1) !== null

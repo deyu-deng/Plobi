@@ -1944,6 +1944,7 @@ code {
   --dl-card-bg: var(--theme-shell-card, var(--theme-card-seed, var(--dl-surface-base, #fff)));
   --dl-card-line: var(--theme-shell-line, var(--theme-border, var(--dl-stroke-hairline, #e5e5e5)));
   --dl-card-shadow: 0 1px 2px rgba(16, 24, 40, 0.05), 0 10px 30px -14px rgba(16, 24, 40, 0.16);
+  --dl-card-shadow-hover: 0 2px 6px rgba(16, 24, 40, 0.08), 0 14px 32px -12px rgba(16, 24, 40, 0.22);
   /* 页比卡暗一档（明暗两边都成立：混的是主题自己的前景色，不是写死的灰）。
      4% 是照 Qoder 截图上那一档色差定的——再大就开始像表格底纹。 */
   --dl-page-bg: color-mix(in srgb, var(--dl-card-bg) 96%, var(--theme-foreground, #0b0b0a) 4%);
@@ -1977,6 +1978,14 @@ code {
     /* Chromium 139+；老内核忽略这一行时退回普通圆角，不会坏 */
     corner-shape: squircle;
     box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
+    transition: box-shadow 160ms ease, border-color 160ms ease, background-color 160ms ease;
+  }
+
+  .dl-card.dl-card-interactive:hover,
+  [data-slot='config-card-compact'].dl-card:hover,
+  .dl-card:has([data-slot='settings-row'][data-interactive='true']):hover {
+    box-shadow: var(--dl-card-shadow-hover);
+    border-color: color-mix(in srgb, var(--ui-stroke-primary, var(--dl-card-line)) 32%, var(--dl-card-line));
   }
 
   /* 卡里相邻两行之间**不画线**（用户 11-07 拍：一组一张卡、行内无线，靠上下呼吸分组）。
@@ -2031,7 +2040,7 @@ code {
   /* 顶栏是浮层（absolute），主区从 y=0 开始 ⇒ 卡片必须自己把顶栏那一条让出来。
      用户 10-30 截图里卡片压住了标题栏，就是漏了这一句。 */
   padding: var(--dl-shell-margin);
-  padding-top: calc(var(--titlebar-height, 28px) + 6px);
+  padding-top: 0;
   background-color: var(--theme-background-seed, var(--dl-surface-canvas));
   box-sizing: border-box;
 }
@@ -2115,14 +2124,22 @@ code {
    底部再空出一条给左下图标条（那条是 fixed 的，不占栏内文档流）。 */
 .shell-cards [data-pane-id='chat-sidebar']:not([data-pane-hover-reveal]) [data-sidebar='content'] {
   /* 用户 10-31：左栏文字离最左边有点远 → 内容左内缩 10 → 4（行自己还有 8） */
+  padding-top: calc(var(--titlebar-height) + 4px);
   padding-left: 4px;
   padding-right: 6px;
 }
 
-.shell-cards [data-pane-id='chat-sidebar']:not([data-pane-hover-reveal])
-  [data-sidebar='content']
-  > [data-sidebar='group']:first-child {
-  padding-top: 0.375rem;
+/* 折叠态图标条同样坐在画布左上角，必须让出 macOS 红绿灯与顶栏高度，否则 "+" 图标会被红点压住。 */
+.shell-cards [data-pane-id='chat-sidebar']:not([data-pane-hover-reveal]) [data-slot='sidebar-strip'] {
+  padding-top: calc(var(--titlebar-height) + 4px);
+}
+
+/* 左栏收起成 40px 图标条时，红绿灯和顶栏控制按钮会越过左栏压到对话卡抬头左侧；
+   按 --titlebar-content-inset 把抬头文字往右让开，展开态不受影响。 */
+.shell-cards
+  [data-pane-shell]:has(> [data-pane-id='chat-sidebar'][data-pane-side='left']:not([data-pane-hover-reveal]) [data-slot='sidebar-strip'])
+  [data-chat-topbar-row] {
+  padding-left: max(0.625rem, calc(var(--titlebar-content-inset, 0px) - var(--dl-shell-margin, 8px) - 40px - var(--dl-shell-gap, 1px)));
 }
 
 /* 对话与右栏是**同一张白卡**（用户 10-31：「右栏应该是和对话窗口一样的白色卡片，一模一样」）。

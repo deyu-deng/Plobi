@@ -1,7 +1,8 @@
-import { useQuery } from '@tanstack/react-query'
-import { createContext, type ReactNode, useContext, useMemo } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { createContext, type ReactNode, useContext, useEffect, useMemo } from 'react'
 
 import { usePlobiConfigRecord } from '@/app/hooks/use-config-record'
+import { tauriListen } from '@/lib/bridge/runtime'
 import { getPlobiPluginHub, getPlobiSlots } from '@/plobi'
 
 import { createSlotRegistry, readRemovedSlots, type SlotRegistry } from './slot-registry'
@@ -33,7 +34,17 @@ export const SlotRegistryContext = createContext<SlotRegistry>(DEFAULT_REGISTRY)
  * 别让一次失败拖慢整屏）与**用户关掉的**（配置里的 `slots.removed`）。
  */
 export function SlotRegistryProvider({ children }: { children: ReactNode }) {
+  const queryClient = useQueryClient()
   const { data: configRecord } = usePlobiConfigRecord()
+
+  useEffect(
+    () =>
+      tauriListen('plobi:plugins-changed', () => {
+        void queryClient.invalidateQueries({ queryKey: ['plobi-slots'] })
+        void queryClient.invalidateQueries({ queryKey: ['plobi-plugins-hub'] })
+      }),
+    [queryClient]
+  )
 
   const { data: slotData } = useQuery({
     queryKey: ['plobi-slots'],

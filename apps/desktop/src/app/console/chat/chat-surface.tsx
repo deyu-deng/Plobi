@@ -188,14 +188,13 @@ export function ChatSurface({
               className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2 px-8 text-center"
               data-testid="chat-surface-empty"
             >
-              {/* 空态：品牌几何字标（随主题色），底下是一句招呼语 ＋ 一句提示。
+              {/* 空态：品牌几何字标（随主题色），底下是一句动态招呼语。
                   原来这里写的是 Agent 的名字——那个名字撞上产品名时，活文字看着像
                   一行没排版的品牌字样（用户 11-08：「空态现在就是一个 Plobi 的纯文字」）。
                   名字本来就在面板抬头写着，这里不重复。招呼语取自文案池
-                  （`intro-copy.jsonl`），随语言、随挂载换一句。 */}
+                  （`intro-copy.jsonl`），随语言、随挂载换一句；不再叠第二行静态提示。 */}
               <PlobiWordmark className="w-48" />
               <p className="text-sm text-(--ui-text-secondary)">{greeting}</p>
-              <p className="text-xs text-(--ui-text-tertiary)">{t.console.chatEmptyHint}</p>
             </div>
           )}
         </div>

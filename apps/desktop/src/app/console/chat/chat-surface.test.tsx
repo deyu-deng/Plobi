@@ -202,13 +202,11 @@ describe('ChatSurface — 切换时的加载态与空态（WP-AGENT-RAIL-LIVE �
     const wordmark = empty.querySelector('svg[role="img"]')
     expect(wordmark?.getAttribute('aria-label')).toBe('Plobi')
     expect(wordmark?.getAttribute('class')).toContain('text-(--theme-primary)')
-    // 两句：一句招呼语（随语言、随挂载轮换）＋ 一句提示（跟着当前语言走，测试环境是 en）。
+    // 一句动态招呼语（随语言、随挂载轮换，取自 `intro-copy.jsonl`），不再叠重复的静态提示行。
     const lines = [...empty.querySelectorAll('p')].map(node => node.textContent ?? '')
-    expect(lines.length).toBe(2)
-    expect(new Set(lines).size, '招呼语与提示不许是同一句').toBe(2)
-    // 招呼语不是随手写的：它得是文案池里的一句（池子 = `intro-copy.jsonl`）。
+    expect(lines.length).toBe(1)
     const candidates = introGreetingCandidates('en')
-    expect(lines.filter(line => candidates.includes(line)).length, '招呼语不在文案池里').toBe(1)
+    expect(candidates.includes(lines[0]), '招呼语不在文案池里').toBe(true)
     expect(empty.textContent).not.toContain('日程秘书')
   })
 

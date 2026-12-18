@@ -1,7 +1,9 @@
 import { useStore } from '@nanostores/react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 
 import { runInTerminal } from '@/app/right-sidebar/store'
+import { PLUGINS_ROUTE } from '@/app/routes'
 import {
   FEATURED_ID,
   FeaturedProviderRow,
@@ -10,13 +12,20 @@ import {
   sortProviders
 } from '@/components/onboarding'
 import { Button } from '@/components/ui/button'
+import { Codicon } from '@/components/ui/codicon'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { SearchField } from '@/components/ui/search-field'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useI18n } from '@/i18n'
 import { ChevronRight, RefreshCw, Terminal } from '@/lib/icons'
 import { normalize } from '@/lib/text'
-import { disconnectOAuthProvider, getGlobalModelOptions, listOAuthProviders } from '@/plobi'
+import {
+  disconnectOAuthProvider,
+  getGlobalModelOptions,
+  getPlobiPluginHub,
+  listOAuthProviders,
+  type PluginHubRow
+} from '@/plobi'
 import {
   $connectedDesktopApps,
   isHubSoftwareRow,
@@ -36,6 +45,7 @@ import { isKeyVar, ProviderKeyRows } from './credential-key-ui'
 import { useEnvCredentials } from './env-credentials'
 import { providerGroup, providerMeta, providerPriority } from './helpers'
 import { gatewayRequester, MagpieImportRow } from './magpie-import-row'
+import { localizedLabel } from './plugins-list-model'
 import { ListRow, LoadingState, SettingsContent, SettingsGroup, SettingsPageHeader } from './primitives'
 import { QuotaAppIcon } from './quota-app-icon'
 import {
@@ -54,8 +64,9 @@ import type { SettingsView } from './types'
 // exists in the Electron desktop shell, not the web dashboard.
 const canRunInTerminal = () => typeof window !== 'undefined' && Boolean(window.plobiDesktop?.terminal)
 
-// Sub-views surfaced as a sidebar subnav: account sign-in vs raw API keys.
-export const PROVIDER_VIEWS = ['accounts', 'keys', 'desktop'] as const
+// Sub-views: `'all'` is the default flat unified list (no source-category split);
+// `'accounts'`, `'keys'`, `'desktop'` remain for legacy deep-link compatibility.
+export const PROVIDER_VIEWS = ['all', 'accounts', 'keys', 'desktop'] as const
 
 // Which software this screen offers is the hub's answer, never a list in this file:
 // adding a leg must not mean editing the app (user 2026-10-26). The screen therefore
@@ -868,17 +879,19 @@ export function ProvidersSettings({
   view
 }: ProvidersSettingsProps) {
   const { t } = useI18n()
-  // The key data is only for the Accounts / API-keys views. The Subscriptions
+  const navigate = useNavigate()
+  // The key data is only for the Accounts / API-keys / flat views. The Subscriptions
   // pillar shows the hub's card list and never a key ⇒ it must not drag that
   // read in (it costs the backend a credential probe per provider, and its
   // failure is a toast nobody can act on).
   const { clearConfirm, rowProps, vars } = useEnvCredentials({ enabled: view !== 'desktop' })
   const [oauthProviders, setOauthProviders] = useState<OAuthProvider[]>([])
+  const [providerPlugins, setProviderPlugins] = useState<PluginHubRow[]>([])
   const [openProvider, setOpenProvider] = useState<null | string>(null)
   const [disconnecting, setDisconnecting] = useState<null | string>(null)
   // 移除一个供应商两条路（跑官方命令 / 直接断 API），两条都先挂起再确认。
   const [removal, setRemoval] = useState<null | { mode: 'api' | 'terminal'; provider: OAuthProvider }>(null)
-  // Free-text filter for the API-keys view (provider name / env-var key / desc).
+  // Free-text filter for the API-keys / flat views (provider name / env-var key / desc).
   const [localKeyQuery, setLocalKeyQuery] = useState('')
   const searchControlled = searchQuery !== undefined
   const keyQuery = searchControlled ? searchQuery : localKeyQuery
@@ -887,6 +900,33 @@ export function ProvidersSettings({
   // re-read connection state when the user finishes (or dismisses) a sign-in
   // they launched from this page — otherwise the cards keep their stale status.
   const onboardingActive = useStore($desktopOnboarding).manual
+
+  useEffect(() => {
+    if (view !== 'all') {
+      return
+    }
+
+    let cancelled = false
+
+    void getPlobiPluginHub()
+      .then(hub => {
+        if (cancelled) {
+          return
+        }
+
+        const rows = (hub?.plugins ?? []).filter(row => row.kind === 'model-provider')
+        setProviderPlugins(rows)
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setProviderPlugins([])
+        }
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [view])
 
   const refreshOAuthProviders = useCallback(async () => {
     // OAuth providers are best-effort — a failure here just hides the panel.
@@ -999,6 +1039,160 @@ export function ProvidersSettings({
   const showApiKeys = view === 'keys' || !hasOauth
 
   const keyGroups = buildProviderKeyGroups(vars)
+
+  // Flat unified 「提供商」 view: no source-category headers. Shows all installed
+  // `model-provider` plugins (clicking opens the plugin detail page, e.g. Magpie
+  // adapter management), OAuth accounts (connected first), and API-key providers
+  // together inside one `SettingsGroup`.
+  if (view === 'all') {
+    const q = normalize(keyQuery)
+    const selectOAuth = (provider: OAuthProvider) => startManualProviderOAuth(provider.id)
+
+    const matchingPlugins = providerPlugins
+      .filter(row => {
+        const label = localizedLabel(row.display_name, t.pluginNames, row.name)
+
+        return (
+          matchesQuery(label, q) ||
+          matchesQuery(row.name, q) ||
+          matchesQuery(row.description ?? '', q)
+        )
+      })
+      .sort((a, b) => {
+        const aOn = Number(a.runtime_status === 'enabled')
+        const bOn = Number(b.runtime_status === 'enabled')
+
+        return bOn - aOn || localizedLabel(a.display_name, t.pluginNames, a.name).localeCompare(localizedLabel(b.display_name, t.pluginNames, b.name))
+      })
+
+    const orderedOAuth = sortProviders(oauthProviders)
+    const matchingOAuth = q
+      ? orderedOAuth.filter(provider => providerTitle(provider).toLowerCase().includes(q.toLowerCase()))
+      : orderedOAuth
+    const connectedOAuth = matchingOAuth.filter(provider => provider.status?.logged_in)
+    const otherOAuth = matchingOAuth.filter(provider => !provider.status?.logged_in)
+
+    const visibleGroups = q
+      ? keyGroups.filter(group => {
+          const haystack = [group.name, group.description ?? '', group.primary[0], ...group.advanced.map(([k]) => k)]
+
+          return haystack.some(s => s.toLowerCase().includes(q.toLowerCase()))
+        })
+      : keyGroups
+    const orderedGroups = visibleGroups
+      .slice()
+      .sort(
+        (a, b) =>
+          Number(b.hasAnySet) - Number(a.hasAnySet) ||
+          a.priority - b.priority ||
+          a.name.localeCompare(b.name)
+      )
+
+    const hasAnyRow = matchingPlugins.length > 0 || matchingOAuth.length > 0 || orderedGroups.length > 0
+
+    return (
+      <SettingsContent>
+        {clearConfirm}
+        <ConfirmDialog
+          destructive
+          dismissOnConfirm
+          onClose={() => setRemoval(null)}
+          onConfirm={async () => {
+            if (!removal) {
+              return
+            }
+
+            if (removal.mode === 'terminal') {
+              runTerminalDisconnect(removal.provider)
+            } else {
+              await runDisconnect(removal.provider)
+            }
+          }}
+          open={removal !== null}
+          title={
+            removal === null
+              ? ''
+              : removal.mode === 'terminal'
+                ? t.settings.providers.removeTerminalConfirm(
+                    providerTitle(removal.provider),
+                    removal.provider.disconnect_command ?? ''
+                  )
+                : t.settings.providers.removeConfirm(providerTitle(removal.provider))
+          }
+        />
+        <SettingsPageHeader
+          description={t.settings.pageIntros.providers}
+          title={t.settings.nav.providers}
+        />
+        <div className="grid gap-3">
+          {!searchControlled ? (
+            <SearchField
+              aria-label={t.settings.providers.searchKeys}
+              containerClassName="w-full"
+              onChange={setKeyQuery}
+              placeholder={t.settings.providers.searchKeys}
+              value={keyQuery}
+            />
+          ) : null}
+          {hasAnyRow ? (
+            <SettingsGroup>
+              {matchingPlugins.map(plugin => {
+                const pluginKey = plugin.key ?? plugin.name
+                const label = localizedLabel(plugin.display_name, t.pluginNames, plugin.name)
+
+                return (
+                  <ConfigCard
+                    configureLabel={t.settings.providers.subscriptions.configure.replace('{name}', label)}
+                    description={plugin.description ?? ''}
+                    glyph={plugin.icon ? <Codicon name={plugin.icon} size="0.9rem" /> : undefined}
+                    key={`plugin:${pluginKey}`}
+                    mode="none"
+                    monogram={label.trim().slice(0, 2).toUpperCase()}
+                    name={label}
+                    onActivate={() =>
+                      navigate(`${PLUGINS_ROUTE}?tab=group:providers&plugin=${encodeURIComponent(pluginKey)}`)
+                    }
+                    testId={`provider-plugin-card-${plugin.name}`}
+                    toggleLabel={label}
+                    trailingAction={
+                      <ChevronRight className="size-4 text-muted-foreground" />
+                    }
+                  />
+                )
+              })}
+              {connectedOAuth.map(provider => (
+                <ConnectedProviderRow
+                  disconnecting={disconnecting === provider.id}
+                  key={`oauth:${provider.id}`}
+                  onDisconnect={item => void handleDisconnect(item)}
+                  onSelect={selectOAuth}
+                  onTerminalDisconnect={handleTerminalDisconnect}
+                  provider={provider}
+                />
+              ))}
+              {otherOAuth.map(provider => (
+                <ProviderRow key={`oauth:${provider.id}`} onSelect={selectOAuth} provider={provider} />
+              ))}
+              {orderedGroups.map(group => (
+                <ProviderKeyRows
+                  expanded={openProvider === group.name}
+                  group={group}
+                  key={`key:${group.name}`}
+                  onExpand={() => setOpenProvider(group.name)}
+                  onToggle={() => setOpenProvider(prev => (prev === group.name ? null : group.name))}
+                  rowProps={rowProps}
+                />
+              ))}
+            </SettingsGroup>
+          ) : (
+            <div className="grid min-h-24 place-items-center px-4 py-6 text-center text-[length:var(--conversation-caption-font-size)] text-muted-foreground">
+              {t.settings.providers.noKeysMatch}
+            </div>
+          )}
+        </div>
+      </SettingsContent>
+    )
+  }
 
   if (showApiKeys) {
     const q = normalize(keyQuery)

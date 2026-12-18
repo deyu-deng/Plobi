@@ -5,6 +5,11 @@ import './styles.css'
 import './store/translucency'
 
 import { runBootstrap } from './lib/boot-recovery'
+import { installTauriDesktopBridge } from './lib/desktop-bridge'
+
+// No-op on Electron; installs a compatible `window.plobiDesktop` shim when
+// running inside the incremental Tauri v2 shell (`src-tauri/`).
+installTauriDesktopBridge()
 
 // R-083 — the application now mounts through a dynamic import so that ANY break
 // in the module graph (a half-applied HMR shard mid-session is the common one)

@@ -251,7 +251,7 @@ export function SourcesSettings() {
             aria-label={expanded ? labels.groups.collapse : labels.groups.expand}
             className={expanded
               ? 'flex min-h-11 w-full items-end justify-between gap-3 px-1 text-left'
-              : '-mx-1 flex min-h-11 w-[calc(100%+0.5rem)] items-center justify-between gap-3 rounded-md px-1 text-left row-hover'}
+              : 'flex min-h-11 w-full items-center justify-between gap-3 px-4 text-left row-hover'}
             data-testid={`source-group-${group.category}-toggle`}
             onClick={() => { decide(group.category, !expanded) }}
             type="button"
@@ -275,7 +275,7 @@ export function SourcesSettings() {
             {/* 组抬头照 `SettingsGroup` 那份统一外壳（11-02 拍）：12px 常规体 tertiary，
                 不再是中黑体＋图标那一行。10-26 那条「缩进＋左边界」被用户 11-05 的统一令取代：
                 行住进 `.dl-card`（8px squircle＋发丝边＋行间虚线），组与组靠卡分开，不靠缩进猜。 */}
-            {expanded ? header : <div className="dl-card px-4">{header}</div>}
+            {expanded ? header : <div className="dl-card dl-card-interactive overflow-hidden">{header}</div>}
 
             {expanded
               ? (

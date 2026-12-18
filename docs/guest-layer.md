@@ -24,7 +24,7 @@
 |---|---|---|---|
 | 通道/派活/登录/回跳/装法 ★ | `plugins/guests/<id>/plugin.yaml` 的 `guest:` 段 | **50 家** | 声明式 yaml → `VendorRow` |
 | 通道选哪条（hid/bezel/local） ★ | `plugins/guests/<id>/plugin.yaml` 的 `route:` 段 | 每家有自己一条 | 声明式 yaml → `ROUTE_TABLE` |
-| GUI 操作脚本 | `plugins/plobi-core/lib/hid/adapters/` 的内置三份 + 插件点名 | 3 个（cursor/marvis/browser） | `SurfaceAdapter` ABC；cursor 由插件 `hid_adapter:` 点名 |
+| GUI 操作脚本 | `plugins/core/lib/hid/adapters/` 的内置三份 + 插件点名 | 3 个（cursor/marvis/browser） | `SurfaceAdapter` ABC；cursor 由插件 `hid_adapter:` 点名 |
 | 协议/CLI 腿实现 | `providers/hub/providers/apps/` | 7 个 | 目录发现 + `PROVIDER_CLASSES` 硬编码注册（**仍在此，属执行层**） |
 | 额度 profile 声明 ★ | `plugins/model-providers/*/plugin.yaml` | 46 个 | 声明式 yaml；与客席清单靠 `software_id` 互认 |
 
@@ -60,8 +60,8 @@ Code/plugins/guests/<id>/                        ← 每个外部软件 = 一个
 
 Code/agent/guest_plugins.py                      ← 客席插件加载层：kind: guest-surface 的持有者
 Code/agent/vendor_registry.py                    ← 只剩 dataclass 契约与派生出口表；VENDOR_ROWS 由插件长出
-Code/plugins/plobi-core/lib/compute_router.py    ← BASE_RULES + guest_rules()
-Code/plugins/plobi-core/lib/hid/adapters/__init__.py ← BASE_ADAPTERS + guest_hid_adapters()
+Code/plugins/core/lib/compute_router.py    ← BASE_RULES + guest_rules()
+Code/plugins/core/lib/hid/adapters/__init__.py ← BASE_ADAPTERS + guest_hid_adapters()
 ```
 
 一份清单长这样（`plugins/guests/cursor/plugin.yaml` 节选）：
@@ -101,7 +101,7 @@ guest:                              # 这一家的 VendorRow 事实，字段名�
 | `LOGIN_HINTS` | 同上 | `tools/offload_tools.py` |
 | `RESUME_ARGV` | 同上 | 控制台 `OFFLOAD_RESUME_ARGV` |
 | `OFFLOAD_CONTRACT` | 同上 | `plobi/delegation/offload_contract.py` |
-| `ROUTE_TABLE` | `compute_router.route_table()` = `BASE_RULES` + `guest_route_table()` | `plugins/plobi-core/lib/compute_router.py` |
+| `ROUTE_TABLE` | `compute_router.route_table()` = `BASE_RULES` + `guest_route_table()` | `plugins/core/lib/compute_router.py` |
 | `HID_ADAPTERS` | `hid/adapters.list_adapters()` = `BASE_ADAPTERS` + `guest_hid_adapters()` | `hid` 派发 |
 
 **关掉一张清单，它就该从这六张表里一起消失**（`plugins.disabled` 里的名字命中

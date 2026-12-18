@@ -31,7 +31,7 @@ Plobi 站在它们上面，把额度聚合成一个池子，再按任务把活�
 
 | 轴 | 关心什么 | 落点 |
 |---|---|---|
-| **会话轴** | 用户这句话怎么被理解、拆解、执行 | `agent/` → `plugins/plobi-core/` |
+| **会话轴** | 用户这句话怎么被理解、拆解、执行 | `agent/` → `plugins/core/` |
 | **额度轴** | 这次调用用谁的额度、还剩多少、坏了换谁 | `providers/` → `plugins/model-providers/` |
 
 两条轴在 `providers/runtime/registry.py` 交汇：会话轴要发出一次模型调用时，
@@ -106,7 +106,7 @@ Plobi 站在它们上面，把额度聚合成一个池子，再按任务把活�
 
 | 目录 | 职责 |
 |---|---|
-| `plugins/plobi-core/` | 核心插件：`facade.py` `master.py` `compute_router.py` |
+| `plugins/core/` | 核心插件：`facade.py` `master.py` `compute_router.py` |
 | `plugins/` | 其他插件（485 文件） |
 | `skills/` | 随包分发的内置技能 |
 | `optional-skills/` | 可选技能，不默认安装 |
@@ -152,7 +152,7 @@ Plobi 站在它们上面，把额度聚合成一个池子，再按任务把活�
 6. 结果沿原路回到 `tui_gateway/`，推送回渲染进程。
 
 派工（把活拆给首席/名手/客席）发生在第 2 步与第 3 步之间，由
-`plugins/plobi-core/` 承担，不改变上面这条链路的形状。
+`plugins/core/` 承担，不改变上面这条链路的形状。
 
 ---
 
@@ -251,8 +251,8 @@ Plobi 是 **[Hermes Agent](https://github.com/NousResearch/hermes-agent)** 的 f
   新代码优先落到已有目录的语义位置；确属新领域才开新目录，并在此文 §3 补一行。
 - **`providers/` 与 `plugins/model-providers/` 不是一回事**：前者是运行时与网关实现，
   后者是插件声明。改错地方会绕过插件加载。
-- **`agent/` 与 `plugins/plobi-core/` 的分界**：通用 Agent 能力在 `agent/`，
-  Plobi 特有的派工与指挥逻辑在 `plugins/plobi-core/`。
+- **`agent/` 与 `plugins/core/` 的分界**：通用 Agent 能力在 `agent/`，
+  Plobi 特有的派工与指挥逻辑在 `plugins/core/`。
 - 提交前请确认 `ci/known-test-failures.yml` 基线未被你新增的失败污染——
   基线是逐条比对，不是「允许失败」的白名单。
 *（内容由AI生成，仅供参考）*

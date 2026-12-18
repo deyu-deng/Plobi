@@ -112,10 +112,10 @@ export function ConfigCard({
     return (
       <div
         className={cn(
-          'dl-card group/row flex w-full shrink-0 items-center gap-2 px-2.5 py-2 transition-colors',
+          'dl-card group/row flex w-full shrink-0 items-center gap-2 px-2.5 py-2 transition-[box-shadow,border-color,background-color] duration-150',
           selected
             ? 'border-(--ui-accent)/45 bg-(--ui-row-active-background) text-foreground ring-1 ring-(--ui-accent)/20'
-            : 'text-(--ui-text-secondary) hover:bg-(--chrome-action-hover) hover:text-foreground'
+            : 'text-(--ui-text-secondary) hover:text-foreground'
         )}
         data-selected={selected ? 'true' : undefined}
         data-slot="config-card-compact"
