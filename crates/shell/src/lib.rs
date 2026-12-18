@@ -16,8 +16,9 @@ use plobi_fs::watcher::FileWatcherManager;
 use plobi_proxy::{build_gateway_ws_url, build_shared_client, proxy_api_request, ApiProxyRequest};
 use plobi_pty::{PtyManager, TerminalResize, TerminalStartOptions};
 use plobi_sidecar::{probe_backend_ready, resolve_default_repo_root, serve_backend_spec, spawn_backend_auto, BackendProcess, ServeSpec};
-use serde_json::Value;
+use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::Arc;
 use tauri::{AppHandle, Emitter, Manager, RunEvent, State};
 use tokio::sync::{Mutex, RwLock};
@@ -27,6 +28,8 @@ pub struct ShellState {
     pub http: reqwest::Client,
     pub connection: Arc<RwLock<ConnectionInfo>>,
     pub backend: Arc<Mutex<Option<BackendProcess>>>,
+    pub backend_stopping: Arc<AtomicBool>,
+    pub zoom_percent: Arc<AtomicU32>,
     pub pty: Arc<PtyManager>,
     pub watcher: Arc<FileWatcherManager>,
 }
@@ -49,9 +52,20 @@ impl ShellState {
             http,
             connection: Arc::new(RwLock::new(info)),
             backend: Arc::new(Mutex::new(None)),
+            backend_stopping: Arc::new(AtomicBool::new(false)),
+            zoom_percent: Arc::new(AtomicU32::new(100)),
             pty: Arc::new(PtyManager::new()),
             watcher: Arc::new(FileWatcherManager::new()),
         })
+    }
+}
+
+fn zoom_info_from_percent(percent: u32) -> ZoomInfo {
+    let clamped = percent.clamp(50, 200);
+    let level = ((clamped as f64) / 100.0).log(1.2);
+    ZoomInfo {
+        level,
+        percent: clamped,
     }
 }
 
@@ -63,8 +77,24 @@ fn plobi_version(app: AppHandle) -> String {
 }
 
 #[tauri::command]
-fn plobi_zoom_get() -> ZoomInfo {
-    ZoomInfo { level: 0.0, percent: 100 }
+fn plobi_zoom_get(state: State<'_, ShellState>) -> ZoomInfo {
+    zoom_info_from_percent(state.zoom_percent.load(Ordering::Relaxed))
+}
+
+#[tauri::command]
+fn plobi_zoom_set_percent(
+    app: AppHandle,
+    state: State<'_, ShellState>,
+    percent: u32,
+) -> HostResult<ZoomInfo> {
+    let info = zoom_info_from_percent(percent);
+    state.zoom_percent.store(info.percent, Ordering::Relaxed);
+    if let Some(win) = app.get_webview_window("main") {
+        win.set_zoom((info.percent as f64) / 100.0)
+            .map_err(|e| e.to_string())?;
+    }
+    let _ = app.emit("plobi:zoom-changed", &info);
+    Ok(info)
 }
 
 #[tauri::command]
@@ -91,7 +121,23 @@ fn plobi_workspace_sanitize(cwd: Option<String>) -> Option<String> {
 
 #[tauri::command]
 fn plobi_logs_recent() -> Vec<String> {
-    Vec::new()
+    let logs_dir = plobi_core::get_plobi_home().join("logs");
+    let Ok(entries) = std::fs::read_dir(&logs_dir) else {
+        return Vec::new();
+    };
+    let mut files: Vec<PathBuf> = entries
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.is_file() && p.extension().and_then(|s| s.to_str()) == Some("log"))
+        .collect();
+    files.sort();
+    let Some(latest) = files.last() else {
+        return Vec::new();
+    };
+    let raw = std::fs::read_to_string(latest).unwrap_or_default();
+    let all: Vec<&str> = raw.lines().collect();
+    let start = all.len().saturating_sub(200);
+    all[start..].iter().map(|s| (*s).to_string()).collect()
 }
 
 // --- Sidecar & connection / proxy commands ---
@@ -101,7 +147,46 @@ fn plobi_backend_serve_args() -> ServeSpec {
     serve_backend_spec()
 }
 
-async fn ensure_backend(state: &ShellState, repo_root: Option<PathBuf>) -> HostResult<ConnectionInfo> {
+fn spawn_backend_exit_monitor(app: AppHandle, state: &ShellState) {
+    let backend = Arc::clone(&state.backend);
+    let connection = Arc::clone(&state.connection);
+    let stopping = Arc::clone(&state.backend_stopping);
+    tauri::async_runtime::spawn(async move {
+        loop {
+            tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+            let exited_code = {
+                let mut guard = backend.lock().await;
+                let Some(proc_handle) = guard.as_mut() else {
+                    break;
+                };
+                match proc_handle.child.try_wait() {
+                    Ok(Some(status)) => {
+                        *guard = None;
+                        Some(status.code())
+                    }
+                    Ok(None) => None,
+                    Err(_) => {
+                        *guard = None;
+                        Some(None)
+                    }
+                }
+            };
+            if let Some(code) = exited_code {
+                connection.write().await.ready = false;
+                if !stopping.load(Ordering::Relaxed) {
+                    let _ = app.emit("plobi:backend-exit", json!({ "code": code }));
+                }
+                break;
+            }
+        }
+    });
+}
+
+async fn ensure_backend(
+    app: &AppHandle,
+    state: &ShellState,
+    repo_root: Option<PathBuf>,
+) -> HostResult<ConnectionInfo> {
     let mut slot = state.backend.lock().await;
     if let Some(ref proc_handle) = *slot {
         let mut conn = state.connection.write().await;
@@ -111,33 +196,67 @@ async fn ensure_backend(state: &ShellState, repo_root: Option<PathBuf>) -> HostR
         conn.error = None;
         return Ok(conn.clone());
     }
+    state.backend_stopping.store(false, Ordering::Relaxed);
+    host_cmds::emit_boot_progress(
+        app,
+        "backend.starting",
+        "Starting Plobi backend",
+        35,
+        true,
+        None,
+    );
     let root = repo_root.or_else(resolve_default_repo_root);
     let spawned = match spawn_backend_auto(root).await {
         Ok(s) => s,
         Err(err) => {
             state.connection.write().await.error = Some(err.clone());
+            host_cmds::emit_boot_progress(
+                app,
+                "backend.error",
+                "Failed to start Plobi backend",
+                0,
+                false,
+                Some(err.clone()),
+            );
             return Err(err);
         }
     };
     let base_url = spawned.base_url.clone();
     let token = spawned.token.clone();
     *slot = Some(spawned);
+    drop(slot);
+    spawn_backend_exit_monitor(app.clone(), state);
+
+    let ready = probe_backend_ready(&state.http, &base_url).await;
     let mut conn = state.connection.write().await;
-    conn.base_url = Some(base_url.clone());
+    conn.base_url = Some(base_url);
     conn.token = Some(token);
-    conn.ready = probe_backend_ready(&state.http, &base_url).await;
+    conn.ready = ready;
     conn.error = None;
+    host_cmds::emit_boot_progress(
+        app,
+        "backend.ready",
+        "Backend ready",
+        90,
+        true,
+        None,
+    );
     Ok(conn.clone())
 }
 
 #[tauri::command]
-async fn plobi_backend_start(state: State<'_, ShellState>, repo_root: Option<String>) -> HostResult<ConnectionInfo> {
+async fn plobi_backend_start(
+    app: AppHandle,
+    state: State<'_, ShellState>,
+    repo_root: Option<String>,
+) -> HostResult<ConnectionInfo> {
     let root = repo_root.filter(|s| !s.trim().is_empty()).map(PathBuf::from);
-    ensure_backend(&state, root).await
+    ensure_backend(&app, &state, root).await
 }
 
 #[tauri::command]
 async fn plobi_backend_stop(state: State<'_, ShellState>) -> HostResult<()> {
+    state.backend_stopping.store(true, Ordering::Relaxed);
     if let Some(mut proc_handle) = state.backend.lock().await.take() {
         proc_handle.stop().await;
     }
@@ -146,10 +265,14 @@ async fn plobi_backend_stop(state: State<'_, ShellState>) -> HostResult<()> {
 }
 
 #[tauri::command]
-async fn plobi_connection(state: State<'_, ShellState>, profile: Option<String>) -> HostResult<ConnectionInfo> {
+async fn plobi_connection(
+    app: AppHandle,
+    state: State<'_, ShellState>,
+    profile: Option<String>,
+) -> HostResult<ConnectionInfo> {
     let existing = state.connection.read().await.clone();
     let mut conn = if existing.base_url.is_none() {
-        ensure_backend(&state, None).await?
+        ensure_backend(&app, &state, None).await?
     } else {
         let mut c = existing;
         if let Some(ref url) = c.base_url {
@@ -162,10 +285,13 @@ async fn plobi_connection(state: State<'_, ShellState>, profile: Option<String>)
 }
 
 #[tauri::command]
-async fn plobi_connection_revalidate(state: State<'_, ShellState>) -> HostResult<ConnectionInfo> {
+async fn plobi_connection_revalidate(
+    app: AppHandle,
+    state: State<'_, ShellState>,
+) -> HostResult<ConnectionInfo> {
     let existing = state.connection.read().await.clone();
     if existing.base_url.is_none() {
-        return ensure_backend(&state, None).await;
+        return ensure_backend(&app, &state, None).await;
     }
     let mut guard = state.connection.write().await;
     if let Some(ref url) = guard.base_url {
@@ -240,9 +366,16 @@ pub fn run() {
         })
         .on_window_event(|window, event| {
             if window.label() == "main" {
-                if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                    api.prevent_close();
-                    let _ = window.hide();
+                match event {
+                    tauri::WindowEvent::CloseRequested { api, .. } => {
+                        api.prevent_close();
+                        let _ = window.hide();
+                    }
+                    tauri::WindowEvent::Resized(_) | tauri::WindowEvent::Focused(_) => {
+                        let is_fullscreen = window.is_fullscreen().unwrap_or(false);
+                        let _ = window.emit("plobi:window-state", json!({ "isFullscreen": is_fullscreen }));
+                    }
+                    _ => {}
                 }
             }
         })
@@ -250,6 +383,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             plobi_version,
             plobi_zoom_get,
+            plobi_zoom_set_percent,
             plobi_write_clipboard,
             plobi_open_external,
             plobi_workspace_sanitize,
@@ -357,6 +491,7 @@ pub fn run() {
     app.run(|handle, event| {
         if matches!(event, RunEvent::Exit) {
             if let Some(state) = handle.try_state::<ShellState>() {
+                state.backend_stopping.store(true, Ordering::Relaxed);
                 state.watcher.stop_all();
                 state.pty.dispose_all();
                 let backend = Arc::clone(&state.backend);

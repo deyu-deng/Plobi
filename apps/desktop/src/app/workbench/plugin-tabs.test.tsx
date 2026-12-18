@@ -133,10 +133,11 @@ describe('三格的「脸」仍是宿主内建渲染（不走 plugin: 的 iframe
     expect(webview?.getAttribute('webpreferences')).toContain('sandbox=yes')
   })
 
-  it('窗口仍然开着 `webviewTag`（关掉它，上面那枚 webview 就永远不会加载）', () => {
-    const source = readFileSync(resolve(process.cwd(), 'electron/session-windows.ts'), 'utf8')
+  it('Tauri 宿主仍注册了 `plobi-plugin://` 协议与独立插件帧渲染通道', () => {
+    const source = readFileSync(resolve(process.cwd(), '../../crates/shell/src/lib.rs'), 'utf8')
 
-    expect(source).toContain('webviewTag: true')
+    expect(source).toContain('register_uri_scheme_protocol')
+    expect(source).toContain('PLUGIN_PROTOCOL')
   })
 
   it('文件那一格在宿主里拿得到 context 时按 cwd 挂上（cwd 来自宿主，插件只管"这一格在不在"）', () => {

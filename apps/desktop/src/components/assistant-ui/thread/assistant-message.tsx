@@ -15,11 +15,11 @@ import {
   pickPrimaryPreviewTarget
 } from '@/components/assistant-ui/thread/content'
 import { MESSAGE_PARTS_COMPONENTS } from '@/components/assistant-ui/thread/message-parts'
+import { ASSISTANT_BUBBLE, MESSAGE_AVATAR, MESSAGE_BYLINE, MessageRow } from '@/components/assistant-ui/thread/message-row'
 import { QuoteButton } from '@/components/assistant-ui/thread/quote-button'
 import { StreamStallIndicator } from '@/components/assistant-ui/thread/status'
 import { formatMessageTimestamp } from '@/components/assistant-ui/thread/timestamp'
 import type { ThreadSpeaker } from '@/components/assistant-ui/thread/types'
-import { ASSISTANT_BUBBLE, MESSAGE_AVATAR, MESSAGE_BYLINE, MessageRow } from '@/components/assistant-ui/thread/message-row'
 import { TooltipIconButton } from '@/components/assistant-ui/tooltip-icon-button'
 import { PreviewAttachment } from '@/components/chat/preview-attachment'
 import { Codicon } from '@/components/ui/codicon'

@@ -58,6 +58,7 @@ import {
 import { ConfigCard } from './config-card'
 import { PluginCard } from './plugin-card'
 import { PluginDetailView } from './plugin-detail-view'
+import { PluginsHubListView, PluginsManageView, PluginsMarketView } from './plugins-hub-view'
 import { assignPluginIcons } from './plugins-icons'
 import {
   arrangePlugins,
@@ -70,7 +71,6 @@ import {
   type PluginNameLookup,
   type PluginSort
 } from './plugins-list-model'
-import { PluginsManageView, PluginsMarketView, PluginsHubListView } from './plugins-hub-view'
 import { EmptyState, LoadingState, SettingsContent, SettingsGroup, SettingsPageHeader } from './primitives'
 import type { SettingsView } from './types'
 
@@ -419,6 +419,7 @@ export function PluginsSettings({
 }: PluginsSettingsProps) {
   const [internalSelectedPluginId, setInternalSelectedPluginId] = useState('')
   const activePluginId = selectedPluginId ?? internalSelectedPluginId
+
   const selectPlugin = useCallback(
     (id: string) => {
       if (onSelectPlugin) {
@@ -429,6 +430,7 @@ export function PluginsSettings({
     },
     [onSelectPlugin]
   )
+
   const { locale, t } = useI18n()
   const queryClient = useQueryClient()
   const registry = useSlotRegistry()

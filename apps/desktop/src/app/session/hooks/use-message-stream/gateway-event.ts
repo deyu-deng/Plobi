@@ -372,6 +372,7 @@ export function useGatewayEventHandler(deps: GatewayEventDeps) {
         if (wasCompacted) {
           updateSessionState(sessionId, state => {
             const last = state.messages[state.messages.length - 1]
+
             const alreadyNoted =
               last?.role === 'system' &&
               last.parts.some(p => p.type === 'text' && p.text === COMPACTION_DONE_TOKEN)

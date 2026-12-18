@@ -171,6 +171,7 @@ export function insertInlineRefsIntoEditor(
   // offset 0, which previously caused every quote/attachment chip to prepend
   // to the very beginning of the message instead of inserting in order!
   const selection = window.getSelection()
+
   const liveRange =
     selection?.rangeCount && editor.contains(selection.getRangeAt(0).commonAncestorContainer)
       ? selection.getRangeAt(0)
@@ -191,10 +192,12 @@ export function insertInlineRefsIntoEditor(
 
     const beforeText = plainTextInRange(editor, targetRange, 'before')
     const afterText = plainTextInRange(editor, targetRange, 'after')
+
     const fragment = buildRefFragment(parsed, {
       needsAfterSpace: afterText.length === 0 || !/^\s/.test(afterText),
       needsBeforeSpace: beforeText.length > 0 && !/\s$/.test(beforeText)
     })
+
     const tail = fragment.lastChild
 
     targetRange.insertNode(fragment)

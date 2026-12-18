@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Office Plugin</title>
+    <link rel="stylesheet" href="office.css" />
+  </head>
+  <body>
+    <main class="office-shell">
+      <header class="office-bar">
+        <span class="office-badge" id="office-kind">OFFICE</span>
+        <span class="office-path" id="office-path">No document open</span>
+      </header>
+      <section class="office-body">
+        <h1 class="office-title" id="office-title">Office Document</h1>
+        <p class="office-desc" id="office-desc">
+          Served from sandboxed <code>plobi-plugin://office/</code>. Toggle this plugin off in Settings → Plugins to detach Office rendering from the workbench.
+        </p>
+      </section>
+    </main>
+    <script src="office.js"></script>
+  </body>
+</html>

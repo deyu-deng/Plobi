@@ -8,8 +8,6 @@ import { sessionScopeKey } from '@/lib/session-agent'
 import { isSessionBusy } from '@/lib/session-busy'
 import { setSessionApproval, setSessionYolo } from '@/lib/yolo-session'
 import { deleteSession, getSessionMessages, setSessionArchived } from '@/plobi'
-import { setSessionPagination } from '@/store/transcript-pagination'
-import { getInitialTranscriptPageSize } from '@/store/transcript-prefs'
 import { clearQueuedPrompts } from '@/store/composer-queue'
 import { $pinnedSessionIds } from '@/store/layout'
 import { getModelPreset } from '@/store/model-presets'
@@ -50,6 +48,8 @@ import {
   workspaceCwdForNewSession
 } from '@/store/session'
 import { broadcastSessionsChanged } from '@/store/session-sync'
+import { setSessionPagination } from '@/store/transcript-pagination'
+import { getInitialTranscriptPageSize } from '@/store/transcript-prefs'
 import { isWatchWindow } from '@/store/windows'
 import type { SessionCreateResponse, SessionResumeResponse, UsageStats } from '@/types/plobi'
 
@@ -188,6 +188,7 @@ export function useSessionActions({
           $newChatProfile.get(),
           normalizeProfileKey($scopeAgent.get())
         )
+
         await ensureGatewayProfile(newChatProfile)
         const cwd = $currentCwd.get().trim() || workspaceCwdForNewSession()
         // The composer's model/effort/fast is sticky UI state ($currentModel,
@@ -502,6 +503,7 @@ export function useSessionActions({
         // transcript as soon as it lands; the RPC binds the runtime id.
         // Watch windows skip the prefetch — lazy resume attaches the live mirror.
         const initialPageSize = getInitialTranscriptPageSize()
+
         const prefetchPromise = watchWindow
           ? null
           : getSessionMessages(storedSessionId, sessionProfile, {
@@ -541,6 +543,7 @@ export function useSessionActions({
                   total: storedMessages.pagination.total ?? null
                 })
               }
+
               localSnapshot = preserveLocalAssistantErrors(toChatMessages(storedMessages.messages), $messages.get())
 
               if (!chatMessageArraysEquivalent($messages.get(), localSnapshot)) {
@@ -648,6 +651,7 @@ export function useSessionActions({
               total: fallback.pagination.total ?? null
             })
           }
+
           setMessages(preserveLocalAssistantErrors(toChatMessages(fallback.messages), $messages.get()))
         } catch (e) {
           // Fallback also failed: nothing to paint. Leave whatever messages are

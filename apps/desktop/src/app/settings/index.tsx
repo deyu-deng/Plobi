@@ -117,6 +117,7 @@ export function SettingsView({ onClose, onConfigSaved, onMainModelChanged }: Set
               : cview === 'hub'
                 ? 'discover'
                 : 'skills'
+
         navigate(`${PLUGINS_ROUTE}?tab=${target}`, { replace: true })
 
         return

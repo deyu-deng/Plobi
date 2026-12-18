@@ -584,6 +584,7 @@ describe('usePromptActions submit / queue drain semantics', () => {
     $notifications.set([])
 
     const seeds: Record<string, unknown>[] = []
+
     const requestGateway = vi.fn(async (method: string) => {
       if (method === 'prompt.submit') {
         return { max: 10, queue_depth: 10, reason: 'queue_full', status: 'rejected' } as never

@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
+import { extractDisabledPluginIds } from '@/app/shell/slot-registry'
+
 import { fileExtensionOf, resolveFileHandler } from './file-handler-registry'
 
 describe('file-handler-registry', () => {
@@ -50,5 +52,18 @@ describe('file-handler-registry', () => {
     const threeOn = resolveFileHandler('mesh.stl', ['file-handler-pdf'])
     expect(threeOn?.enabled).toBe(true)
     expect(threeOn?.inlineAvailable).toBe(true)
+  })
+
+  it('extracts disabled plugin ids from both legacy runtime_status and Rust enabled flags', () => {
+    const disabled = extractDisabledPluginIds([
+      { key: 'office', name: 'office', enabled: false, runtime_status: 'disabled' },
+      { name: 'file-handler-pdf', runtime_status: 'disabled' },
+      { name: 'terminal', enabled: false },
+      { name: 'knowledge', enabled: true, runtime_status: 'enabled' }
+    ])
+
+    expect(disabled).toEqual(['office', 'file-handler-pdf', 'terminal'])
+    expect(resolveFileHandler('report.docx', disabled)?.enabled).toBe(false)
+    expect(resolveFileHandler('sheet.xlsx', disabled)?.inlineAvailable).toBe(false)
   })
 })

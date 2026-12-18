@@ -87,9 +87,9 @@ MCP / ACP 标准协议把扩展能力解耦到进程外（支持 Python、Node/T
 | 目录 | 形态 | 说明 |
 |---|---|---|
 | `apps/shared/` | 共享通信层 | `HttpSseGatewayClient`（桌面主用 HTTP+SSE 客户端）与协议类型 |
-| `apps/desktop/` | 桌面渲染器 | React 19 + Vite + Tauri Bridge（`electron/` 保留作只读参考） |
+| `apps/desktop/` | 桌面渲染器 | React 19 + Vite + Tauri Bridge（原生宿主在 `crates/shell/`） |
 | `apps/tui/`, `apps/web/`, `apps/website/` | 终端 TUI、Web 界面、文档站 | 各自前端界面 |
-| `plugins/` | 多语言插件集合 | `$PLOBI_HOME/plugins` 优先于仓库 `plugins/` |
+| `plugins/` | 多语言插件集合 | `$PLOBI_HOME/plugins` 优先于仓库 `plugins/`（如 `plugins/office/` 通过 `plobi-plugin://` 承载 Word/Sheets/Slides 渲染，关停后宿主不带 Office 编辑器） |
 | `skills/` | 内置与可选技能 | `SKILL.md` |
 | `legacy/` | 只读历史参考 | 原 Python 运行时与 CLI，主路径稳定后整包移除 |
 | `infra/` | 工程基础设施 | CI、Docker、Nix、打包与辅助脚本 |

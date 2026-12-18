@@ -129,6 +129,7 @@ export function collectionBucketsOf(rows: readonly PluginHubRow[]): PluginCollec
 
     if (!collection?.id) {
       loose.push(row)
+
       continue
     }
 
@@ -136,6 +137,7 @@ export function collectionBucketsOf(rows: readonly PluginHubRow[]): PluginCollec
 
     if (bucket) {
       bucket.rows.push(row)
+
       continue
     }
 

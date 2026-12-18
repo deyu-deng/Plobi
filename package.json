@@ -54,16 +54,6 @@
     "husky": "^9.1.7"
   },
   "overrides": {
-    "@univerjs/core": {
-      ".": "0.25.1",
-      "nanoid": "6.0.2"
-    },
-    "@univerjs/themes": "0.25.1",
-    "@bitclub.ai/opendesk-office": {
-      "esbuild": "0.28.2",
-      "pdfjs-dist": "6.5.438"
-    },
-    "electron": "43.8.13",
     "lodash": "4.18.1",
     "yauzl": "^3.3.1",
     "@types/react": "19.3.0",

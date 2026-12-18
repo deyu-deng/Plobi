@@ -85,27 +85,14 @@ jobs:
       - name: Install workspace deps
         run: npm ci --ignore-scripts
 
-      - name: Typecheck renderer and electron
+      - name: Typecheck renderer
         working-directory: apps/desktop
         run: npm run typecheck
 
-      # web 是根 package.json 里独立的一棵 workspace 树，apps/desktop 的两套
-      # tsconfig 一根 src 都覆盖不到它 —— 2026-12-15 推 v0.4.0-beta.1 时就是这个
-      # 缺口：lint 绿、test-suite 绿，release-desktop 的三平台打包全挂在 web 的
-      # TS2305（useI18n 从 @/i18n/context 导）与 TS2304（ThemeContextValue 未引入）上，
-      # 而本 job 一点都没看见。
-      #
-      # 必须用 tsc -b 而不是 tsc -p . --noEmit：web/tsconfig.json 是纯 references
-      # 壳（files: []），-p 会把零个文件当成「检查通过」，-b 才会顺着 references
-      # 真的编 app 与 node 两套。web 的 package.json typecheck 已统一成 tsc -b。
       - name: Typecheck web
         working-directory: web
         run: npm run typecheck
 
-      # --quiet 只报 error，不报 warning。理由是 warnings 剩 21 条
-      # react-hooks/exhaustive-deps：它们是真提示，但修法要动 effect 依赖数组，
-      # 属行为风险，不该由格式闸来逼。error 那一档在 b00abc92 里已经清零，
-      # 所以这里能当硬闸用。
       - name: ESLint (errors only)
         working-directory: apps/desktop
         run: npm run lint -- --quiet

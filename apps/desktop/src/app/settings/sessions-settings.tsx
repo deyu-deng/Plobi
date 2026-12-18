@@ -324,17 +324,23 @@ function MaxRetainedMessagesSetting() {
 
   const commit = useCallback((raw: string) => {
     const trimmed = raw.trim()
+
     if (!trimmed) {
       setMaxRetainedMessages(0)
       setDraft('')
+
       return
     }
+
     const parsed = Number.parseInt(trimmed, 10)
+
     if (!Number.isFinite(parsed) || parsed <= 0) {
       setMaxRetainedMessages(0)
       setDraft('')
+
       return
     }
+
     setMaxRetainedMessages(parsed)
     setDraft(String(parsed))
   }, [])

@@ -15,16 +15,37 @@ use serde_json::Value;
 use std::path::PathBuf;
 use std::process::Command;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
-use tauri::{AppHandle, Manager, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 
 const CONFIG_FILE_NAME: &str = "desktop-config.json";
 const TEST_TIMEOUT: Duration = Duration::from_secs(6);
 
-fn now_ms() -> u64 {
+pub(crate) fn now_ms() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_millis() as u64)
         .unwrap_or(0)
+}
+
+pub(crate) fn emit_boot_progress(
+    app: &AppHandle,
+    phase: &str,
+    message: &str,
+    progress: u8,
+    running: bool,
+    error: Option<String>,
+) {
+    let dto = BootProgressDto {
+        error,
+        fake_mode: false,
+        message: message.to_string(),
+        phase: phase.to_string(),
+        progress,
+        running,
+        sidecars: Vec::new(),
+        timestamp: now_ms(),
+    };
+    let _ = app.emit("plobi:boot-progress", &dto);
 }
 
 fn config_path(app: &AppHandle) -> HostResult<PathBuf> {
@@ -192,7 +213,9 @@ pub fn plobi_save_connection_config(
     let mut cfg = load_config(&app);
     let _ = apply_input_to_cfg(&mut cfg, &payload);
     save_config(&app, &cfg)?;
-    Ok(to_dto(&cfg, payload.profile))
+    let dto = to_dto(&cfg, payload.profile);
+    let _ = app.emit("plobi:connection-applied", &dto);
+    Ok(dto)
 }
 
 #[tauri::command]
@@ -218,7 +241,9 @@ pub async fn plobi_apply_connection_config(
             guard.auth_mode = None;
         }
     }
-    Ok(to_dto(&cfg, payload.profile))
+    let dto = to_dto(&cfg, payload.profile);
+    let _ = app.emit("plobi:connection-applied", &dto);
+    Ok(dto)
 }
 
 #[tauri::command]

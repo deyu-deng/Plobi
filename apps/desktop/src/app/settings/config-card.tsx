@@ -109,6 +109,7 @@ export function ConfigCard({
 }: ConfigCardProps) {
   if (compact) {
     const resolvedToggleLabel = toggleLabel || name
+
     return (
       <div
         className={cn(

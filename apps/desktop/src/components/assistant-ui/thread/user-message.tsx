@@ -5,6 +5,14 @@ import { type CSSProperties, type FC, type ReactNode, useCallback, useRef, useSt
 import { $consoleAgents } from '@/app/console/store/agents'
 import { DirectiveContent } from '@/components/assistant-ui/directive-text'
 import { messageAttachmentRefs, messageContentText } from '@/components/assistant-ui/thread/content'
+import {
+  EXTERNAL_BUBBLE,
+  MESSAGE_AVATAR,
+  MESSAGE_BYLINE,
+  MESSAGE_MAX_WIDTH,
+  MessageRow,
+  OWNER_BUBBLE
+} from '@/components/assistant-ui/thread/message-row'
 import { QuoteButton } from '@/components/assistant-ui/thread/quote-button'
 import { type RestoreMessageTarget } from '@/components/assistant-ui/thread/types'
 import { UserMessageText } from '@/components/assistant-ui/thread/user-message-text'
@@ -20,15 +28,6 @@ import { AlarmClock, StopFilled } from '@/lib/icons'
 import { cn } from '@/lib/utils'
 import { notifyThreadEditOpen } from '@/store/thread-scroll'
 import { isWatchWindow } from '@/store/windows'
-
-import {
-  EXTERNAL_BUBBLE,
-  MESSAGE_AVATAR,
-  MESSAGE_BYLINE,
-  MESSAGE_MAX_WIDTH,
-  MessageRow,
-  OWNER_BUBBLE
-} from '@/components/assistant-ui/thread/message-row'
 
 export { MESSAGE_AVATAR, MESSAGE_BYLINE }
 

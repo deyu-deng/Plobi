@@ -9,9 +9,9 @@ import { $sidebarAgentCategoryCollapsedIds, toggleSidebarAgentCategoryCollapsed 
 import type { SessionInfo } from '@/types/plobi'
 
 import { AgentActionsMenu } from './agent-actions-menu'
-import { AgentIcon } from './agent-icon'
 import type { AgentCategory } from './agent-groups'
 import { isNavigableAgent } from './agent-groups'
+import { AgentIcon } from './agent-icon'
 import {
   SIDEBAR_ROW_DOT_SIZE,
   SidebarRowBody,

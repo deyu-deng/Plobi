@@ -832,9 +832,11 @@ function LocalFileTargetPreview({ reloadKey, target }: { reloadKey: number; targ
   const isMedia = mediaType === 'audio' || mediaType === 'video'
   const isArchive = /\.zip$/iu.test(filePath.split(/[?#]/u)[0] ?? filePath) && Boolean(resolvedHandler?.inlineAvailable)
   const is3d = isModelPath(filePath) && Boolean(resolvedHandler?.inlineAvailable)
+
   const showHandlerFallback = Boolean(
     resolvedHandler && !resolvedHandler.inlineAvailable && !delimited && !isRawNotebook
   )
+
   const [gridMode, setGridMode] = useState(false)
 
   const delimitedTooLarge = useMemo(
@@ -846,6 +848,7 @@ function LocalFileTargetPreview({ reloadKey, target }: { reloadKey: number; targ
     Boolean(delimited) &&
     !delimitedTooLarge &&
     (resolvedHandler?.handler.id === 'office' ? resolvedHandler.inlineAvailable : true)
+
   const { change: diskChange } = useFileRevision(filePath)
   const lastDiskChange = useRef(0)
 

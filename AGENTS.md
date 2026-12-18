@@ -110,7 +110,7 @@ gate). Entry points worth knowing:
 | `crates/gateway/`, `crates/runtime/` | Hyper HTTP+SSE gateway (`/api/events`, `/api/chat/*`), ReAct loop, cancellation & interactions |
 | `crates/providers/`, `crates/state/`, `crates/tools/` | Streaming LLM adapters (hot-reloadable), SQLite v21 ledger, generic built-in tools |
 | `crates/plugin/`, `crates/mcp/`, `crates/acp/` | Language-agnostic `plugin.json` discovery, `plugin:*` MCP tool / ACP agent runtime bridge |
-| `apps/desktop/`, `apps/shared/` | React 19 + Vite desktop renderer & `HttpSseGatewayClient` (`electron/` read-only reference) |
+| `apps/desktop/`, `apps/shared/` | React 19 + Vite desktop renderer (Tauri-only) & `HttpSseGatewayClient` |
 | `apps/tui/`, `apps/web/`, `apps/website/` | Terminal Ink UI, web UI, documentation site |
 | `plugins/`, `skills/` | Bundled multi-language plugins (`plugin.json` + MCP/ACP/UI) and built-in/optional skills |
 | `legacy/`, `infra/` | Read-only Python runtime reference (`legacy/`) and CI/Docker/Nix/scripts (`infra/`) |
@@ -336,9 +336,8 @@ What matters when you are in a hurry:
 4. **Two notes per version, written by hand**: `docs/plobi/releases/vX.Y.Z.md` and
    `Plobi-X.Y.Z-release-notes.en.md`. Style, blocked words and the asset-name rule live in
    `docs/plobi/releases/README.md`; the gate scans those two files only.
-5. **Frontend tests are not in any workflow.** `tsc -p . --noEmit`, `tsc -p tsconfig.electron.json --noEmit`
-   and `vitest run --environment jsdom` must be run locally, **with `export PATH="/opt/homebrew/bin:$PATH"`** —
-   the bundled node (Tencent Team ID + hardened runtime) cannot load the adhoc-signed rolldown binding.
-   A known-red baseline exists; before calling a red a regression, reproduce it on a clean `git worktree`.
+5. **Frontend tests**: Run `npm run typecheck` and `vitest run --environment jsdom` locally
+   with `export PATH="/opt/homebrew/bin:$PATH"` — the bundled node (Tencent Team ID +
+   hardened runtime) cannot load the adhoc-signed rolldown binding.
 6. **Never `release.py --publish`.** It races the pipeline's `gh release create`, and the loser is
    usually the run holding the installers.

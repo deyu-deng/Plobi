@@ -1,4 +1,5 @@
 import { ThreadPrimitive, useAuiEvent, useAuiState } from '@assistant-ui/react'
+import { useStore } from '@nanostores/react'
 import {
   type ComponentProps,
   type CSSProperties,
@@ -14,14 +15,11 @@ import {
 } from 'react'
 import { useStickToBottom } from 'use-stick-to-bottom'
 
-import { useStore } from '@nanostores/react'
 import { useI18n } from '@/i18n'
 import { toChatMessages } from '@/lib/chat-messages'
+import { cn } from '@/lib/utils'
 import { getSessionMessages } from '@/plobi'
 import { $messages, $selectedStoredSessionId, $sessions, setMessages } from '@/store/session'
-import { $transcriptPagination, setSessionLoadingEarlier, setSessionPagination } from '@/store/transcript-pagination'
-import { DEFAULT_INITIAL_PAGE_SIZE } from '@/store/transcript-prefs'
-import { cn } from '@/lib/utils'
 import {
   onScrollToBottomRequest,
   onThreadEditClose,
@@ -29,6 +27,8 @@ import {
   resetThreadScroll,
   setThreadAtBottom
 } from '@/store/thread-scroll'
+import { $transcriptPagination, setSessionLoadingEarlier, setSessionPagination } from '@/store/transcript-pagination'
+import { DEFAULT_INITIAL_PAGE_SIZE } from '@/store/transcript-prefs'
 import { isSecondaryWindow } from '@/store/windows'
 
 import { MessageRenderBoundary } from '../message-render-boundary'
@@ -254,6 +254,7 @@ const ThreadMessageListInner: FC<ThreadMessageListProps> = ({
 
     if (hiddenCount > 0) {
       setRenderBudget(budget => budget + RENDER_BUDGET)
+
       return
     }
 
@@ -266,19 +267,23 @@ const ThreadMessageListInner: FC<ThreadMessageListProps> = ({
       .find(s => s.id === storedSessionId || s._lineage_root_id === storedSessionId)?.profile
 
     setSessionLoadingEarlier(storedSessionId, true)
+
     try {
       const page = await getSessionMessages(storedSessionId, storedProfile, {
         fromEnd: true,
         limit: DEFAULT_INITIAL_PAGE_SIZE,
         offset: remotePagination.tailOffset
       })
+
       const older = toChatMessages(page.messages)
       const returned = page.pagination?.returned ?? page.messages.length
+
       if (older.length > 0) {
         const current = $messages.get()
         setMessages([...older, ...current])
         setRenderBudget(budget => budget + Math.max(RENDER_BUDGET, older.length * 4))
       }
+
       setSessionPagination(storedSessionId, {
         hasMore: Boolean(page.pagination?.has_more),
         loadedCount: remotePagination.loadedCount + returned,

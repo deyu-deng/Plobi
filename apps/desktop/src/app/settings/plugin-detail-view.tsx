@@ -18,7 +18,6 @@ import {
   LayoutGrid,
   Loader2,
   Plug,
-  Puzzle,
   RefreshCw,
   Server,
   Settings,
@@ -44,7 +43,6 @@ import {
   declaredCapabilitiesOf,
   displayNameOf,
   localizedLabel,
-  monogramOf,
   pluginGroupOf
 } from './plugins-list-model'
 import { ListRow, SettingsContent, SettingsGroup, SettingsPageHeader } from './primitives'
@@ -112,7 +110,7 @@ function normalizeManifestEntry(
   if (typeof entry === 'string') {
     const text = entry.trim()
 
-    if (!text) return null
+    if (!text) {return null}
 
     return { key: `${fallbackPrefix}:${text}:${index}`, title: text }
   }
@@ -140,7 +138,7 @@ function normalizeManifestList(
   items: PluginManifestListItem[] | undefined,
   fallbackPrefix: string
 ): NormalizedManifestEntry[] {
-  if (!Array.isArray(items)) return []
+  if (!Array.isArray(items)) {return []}
 
   return items
     .map((item, idx) => normalizeManifestEntry(item, fallbackPrefix, idx))
@@ -212,7 +210,7 @@ export function PluginDetailView({
         const installed = new Set<string>()
 
         for (const item of hub?.plugins ?? []) {
-          if (item.key) installed.add(item.key)
+          if (item.key) {installed.add(item.key)}
           installed.add(item.name)
         }
 
@@ -267,6 +265,7 @@ export function PluginDetailView({
   const denials = usePluginBridgeDenials(name)
 
   const groupId = pluginGroupOf(row)
+
   const groupLabel =
     groupId === 'builtin'
       ? t.settings.plugins.installedSection
@@ -307,8 +306,10 @@ export function PluginDetailView({
   const capRows = new Map(capabilitiesList.map(item => [item.name, item]))
 
   const approveKey = grantKeyOf(name)
+
   const grantState =
     approveKey === '' ? 'missing' : grantFingerprintState(grant.approved.get(approveKey), row.fingerprint)
+
   const approved = grantState === 'match'
   const needsReapproval = grantState === 'mismatch' || grantState === 'legacy'
 
@@ -668,6 +669,7 @@ export function PluginDetailView({
               const granted = capabilities?.granted[capabilityName] === true
               const blocked = capabilities?.ungrantable.includes(capabilityName) === true
               const access = capabilityAccessOf(capabilityName)
+
               const accessLabel =
                 access === 'write'
                   ? t.settings.plugins.accessWrite

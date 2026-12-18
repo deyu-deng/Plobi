@@ -430,6 +430,7 @@ const DirectiveImage: FC<{ id: string; label: string }> = ({ id, label }) => {
     }
 
     let alive = true
+
     const load =
       window.plobiDesktop && isRemoteGateway() ? gatewayMediaDataUrl(id) : window.plobiDesktop?.readFileDataUrl(id)
 

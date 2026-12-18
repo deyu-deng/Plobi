@@ -21,7 +21,5 @@
       "@plobi/shared": ["../shared/src/index.ts"]
     }
   },
-  "include": ["src", "../shared/src"],
-  "exclude": ["src/genoffice"],
-  "references": [{ "path": "./tsconfig.electron.json" }]
+  "include": ["src", "../shared/src"]
 }

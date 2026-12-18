@@ -156,9 +156,6 @@ export function createCompatBridge() {
         appPath: appPath ?? null,
         filePath
       }),
-    genofficePreloadUrl: () => Promise.resolve(''),
-    genofficeRequestClose: () => Promise.resolve(true),
-    genofficeQueryDirty: () => Promise.resolve(false),
     requestQuotaApps: () => Promise.resolve(false),
     authCatalog: () => Promise.resolve([]),
     getBootstrapState: () => Promise.resolve({ ...defaultBootstrapState }),

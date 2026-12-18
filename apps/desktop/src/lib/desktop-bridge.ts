@@ -11,12 +11,17 @@
 import { createBackendBridge } from './bridge/backend'
 import { createFsBridge } from './bridge/fs'
 import { createGitBridge } from './bridge/git'
-import { type DesktopRuntime, detectDesktopRuntime, type HostWindow, isTauriRuntime, noopUnsubscribe } from './bridge/runtime'
+import { type DesktopRuntime, detectDesktopRuntime, type HostWindow, isTauriRuntime, tauriListen } from './bridge/runtime'
 import { createTerminalBridge } from './bridge/terminal'
 import { createCompatBridge, createWindowsBridge } from './bridge/windows'
 
 export type { DesktopRuntime }
 export { detectDesktopRuntime, isTauriRuntime }
+
+function listenBridge<T>(event: string) {
+  return (callback: (payload: T) => void) =>
+    tauriListen(event, payload => callback(payload as T))
+}
 
 export function installTauriDesktopBridge(): boolean {
   if (typeof window === 'undefined') {
@@ -37,20 +42,19 @@ export function installTauriDesktopBridge(): boolean {
     ...createGitBridge(),
     ...createWindowsBridge(),
 
-    // Event subscription stubs for channels not yet emitting from Rust
-    onBackendExit: noopUnsubscribe,
-    onBootProgress: noopUnsubscribe,
-    onBootstrapEvent: noopUnsubscribe,
-    onClosePreviewRequested: noopUnsubscribe,
-    onConnectionApplied: noopUnsubscribe,
-    onDeepLink: noopUnsubscribe,
-    onFocusSession: noopUnsubscribe,
-    onMagpieUpdateProgress: noopUnsubscribe,
-    onNotificationAction: noopUnsubscribe,
-    onOpenUpdatesRequested: noopUnsubscribe,
-    onPowerResume: noopUnsubscribe,
-    onQuotaApps: noopUnsubscribe,
-    onWindowStateChanged: noopUnsubscribe,
+    onBackendExit: listenBridge('plobi:backend-exit'),
+    onBootProgress: listenBridge('plobi:boot-progress'),
+    onBootstrapEvent: listenBridge('plobi:bootstrap'),
+    onClosePreviewRequested: listenBridge('plobi:close-preview'),
+    onConnectionApplied: listenBridge('plobi:connection-applied'),
+    onDeepLink: listenBridge('plobi:deep-link'),
+    onFocusSession: listenBridge('plobi:focus-session'),
+    onMagpieUpdateProgress: listenBridge('plobi:magpie-update'),
+    onNotificationAction: listenBridge('plobi:notification-action'),
+    onOpenUpdatesRequested: listenBridge('plobi:open-updates'),
+    onPowerResume: listenBridge('plobi:power-resume'),
+    onQuotaApps: listenBridge('plobi:quota-apps'),
+    onWindowStateChanged: listenBridge('plobi:window-state'),
     setNativeTheme: () => {},
     setPreviewShortcutActive: () => {},
     setTitleBarTheme: () => {},

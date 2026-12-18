@@ -308,6 +308,7 @@ describe('settings nav tree', () => {
     const group = buildSettingsNav(makeContext({ activeView: 'devices' as SettingsView })).find(
       item => item.id === 'connections'
     )
+
     const child = group?.children?.find(item => item.id === 'devices')
 
     expect(child?.active).toBe(true)

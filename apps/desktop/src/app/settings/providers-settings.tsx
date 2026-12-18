@@ -1066,9 +1066,11 @@ export function ProvidersSettings({
       })
 
     const orderedOAuth = sortProviders(oauthProviders)
+
     const matchingOAuth = q
       ? orderedOAuth.filter(provider => providerTitle(provider).toLowerCase().includes(q.toLowerCase()))
       : orderedOAuth
+
     const connectedOAuth = matchingOAuth.filter(provider => provider.status?.logged_in)
     const otherOAuth = matchingOAuth.filter(provider => !provider.status?.logged_in)
 
@@ -1079,6 +1081,7 @@ export function ProvidersSettings({
           return haystack.some(s => s.toLowerCase().includes(q.toLowerCase()))
         })
       : keyGroups
+
     const orderedGroups = visibleGroups
       .slice()
       .sort(

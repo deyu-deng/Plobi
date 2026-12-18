@@ -136,9 +136,9 @@ export function textBeforeRange(container: Node, range: Range): string {
 }
 
 /**
- * 外部喂进来的选区（webview 那一档用）：文字 + 已换算成主页面视口坐标的矩形。
- * GenOffice 的选区活在 webview 的独立渲染进程里，`window.getSelection()` 够不到，
- * 由宿主读出来再喂进来。给了它就不再自己监听鼠标/键盘事件。
+ * 外部喂进来的选区（iframe / 插件视图等用）：文字 + 已换算成主页面视口坐标的矩形。
+ * 子窗口的选区活在独立文档上下文里，`window.getSelection()` 够不到，
+ * 由插件消息或宿主桥传进来。给了它就不再自己监听鼠标/键盘事件。
  */
 export interface ExternalSelection {
   rect: SelectionRect

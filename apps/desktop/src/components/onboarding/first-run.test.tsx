@@ -12,9 +12,11 @@ vi.mock('@/plobi', () => ({
   setOnboardingProfile: (body: unknown) => setOnboardingProfile(body)
 }))
 
-import { FIRST_RUN_STEPS, FirstRunFlow } from './first-run'
-import { DesktopOnboardingOverlay } from './index'
 import { $desktopOnboarding, type OnboardingContext, setFirstRunPhase } from '@/store/onboarding'
+
+import { FIRST_RUN_STEPS, FirstRunFlow } from './first-run'
+
+import { DesktopOnboardingOverlay } from './index'
 
 beforeAll(() => {
   Element.prototype.scrollIntoView = vi.fn()

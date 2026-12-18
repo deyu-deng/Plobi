@@ -1550,6 +1550,23 @@ export function pluginIdOf(name: string | null | undefined): string {
     .join('-')
 }
 
+/**
+ * Extracts normalized disabled plugin identifiers from a plugin-hub payload.
+ * Handles both legacy `runtime_status: 'disabled'` and Rust gateway `enabled: false`.
+ */
+export function extractDisabledPluginIds(
+  plugins: ReadonlyArray<{ enabled?: boolean; key?: string; name?: string; runtime_status?: string }> | null | undefined
+): string[] {
+  if (!plugins?.length) {
+    return []
+  }
+
+  return plugins
+    .filter(row => row.runtime_status === 'disabled' || row.enabled === false)
+    .map(row => row.key ?? row.name ?? '')
+    .filter(Boolean)
+}
+
 /** 宿主侧的一册 slot：声明 ＋ 谁填了什么 ＋ 用户关掉了哪些。 */
 export interface SlotRegistry {
   /** 某个位置上（某块区域里）的 slot，按顺序。 */

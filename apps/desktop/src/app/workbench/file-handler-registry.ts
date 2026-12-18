@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { useMemo } from 'react'
 
-import { pluginIdOf } from '@/app/shell/slot-registry'
+import { extractDisabledPluginIds, pluginIdOf } from '@/app/shell/slot-registry'
 import { getPlobiPluginHub } from '@/plobi'
 
 export type FileHandlerId = 'office' | 'pdf' | 'model-3d' | 'cad' | 'notebook-archive'
@@ -167,11 +167,5 @@ export function useDisabledPluginIds(): readonly string[] {
     retry: false
   })
 
-  return useMemo(
-    () =>
-      (pluginHub?.plugins ?? [])
-        .filter(row => row.runtime_status === 'disabled')
-        .map(row => row.key ?? row.name),
-    [pluginHub]
-  )
+  return useMemo(() => extractDisabledPluginIds(pluginHub?.plugins), [pluginHub])
 }

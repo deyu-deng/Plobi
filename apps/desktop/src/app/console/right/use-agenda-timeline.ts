@@ -18,6 +18,7 @@
 import { atom } from 'nanostores'
 import { useEffect, useState } from 'react'
 
+import { fetchAllAgendaEvents } from '@/app/agenda/api'
 import { getAgenda } from '@/plobi'
 import {
   $agendaEvents,
@@ -27,8 +28,6 @@ import {
 } from '@/store/agenda'
 import { $busy } from '@/store/session'
 import type { AgendaAvoidWindow, AgendaDay, AgendaEvent } from '@/types/plobi'
-
-import { fetchAllAgendaEvents } from '@/app/agenda/api'
 
 // ADR-0008 SLA: changes visible ≤10s.  Poll at 8s to stay inside the SLA
 // with margin for network latency.  Future: upgrade to push (SSE/WebSocket)

@@ -36,13 +36,10 @@ import {
   Command,
   Cpu,
   FileText,
-  Gauge,
   GitBranch,
   Hash,
   History,
   Info,
-  KeyRound,
-  LayoutGrid,
   ListCheck,
   Mic,
   Monitor,
@@ -50,12 +47,10 @@ import {
   Palette,
   PawPrint,
   Plug,
-  Radar,
   RefreshCw,
   Route,
   Rss,
   Send,
-  Server,
   Settings,
   Settings2,
   ShieldLock,
@@ -63,12 +58,9 @@ import {
   SlidersHorizontal,
   SteeringWheel,
   Sun,
-  Users,
   Versions,
   Volume2,
-  Wand,
-  Wifi,
-  Wrench
+  Wifi
 } from '@/lib/icons'
 import type { IconComponent } from '@/lib/icons'
 

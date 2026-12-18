@@ -81,6 +81,7 @@ function isGlobalCapabilityActive(role: VirtuosoRoleInfo, cap: VirtuosoGlobalCap
   if (!cap.global_enabled) {
     return false
   }
+
   const key = cap.key.toLowerCase()
   const disabled = new Set((role.disabled_capabilities ?? []).map(k => k.toLowerCase()))
   const enabled = new Set((role.enabled_capabilities ?? []).map(k => k.toLowerCase()))
@@ -182,6 +183,7 @@ export function VirtuososTab() {
       }
     } else {
       nextDisabled.delete(key)
+
       if (nextOn) {
         nextEnabled.add(key)
       } else {
@@ -299,10 +301,12 @@ export function VirtuososTab() {
   // MasterDetail + 紧凑版 ConfigCard 布局；旧后端无此字段时自动回退到精简行视图。
   if (globalPool.length > 0 && activeRole) {
     const q = capQuery.trim().toLowerCase()
+
     const filteredPool = globalPool.filter(item => {
       if (!q) {
         return true
       }
+
       return (
         item.label.toLowerCase().includes(q) ||
         item.id.toLowerCase().includes(q) ||
@@ -339,6 +343,7 @@ export function VirtuososTab() {
         >
           {roles.map(role => {
             const activeCount = globalPool.filter(cap => isGlobalCapabilityActive(role, cap)).length
+
             return (
               <ConfigCard
                 compact
@@ -398,6 +403,7 @@ export function VirtuososTab() {
                   const enabled = isGlobalCapabilityActive(activeRole, cap)
                   const isDefault = defaults.has(cap.key.toLowerCase())
                   const label = e.toggleCapability(activeRole.label, cap.label)
+
                   return (
                     <ConfigCard
                       busy={busy}

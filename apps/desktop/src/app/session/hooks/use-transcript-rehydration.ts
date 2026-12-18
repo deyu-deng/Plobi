@@ -80,11 +80,14 @@ export function useTranscriptRehydration({
       for (let index = 0; index < Math.max(1, attempts); index += 1) {
         try {
         const pageSize = getInitialTranscriptPageSize()
+
         const latest = await getSessionMessages(storedSessionId, storedProfile, {
           fromEnd: true,
           limit: pageSize
         })
+
         const messages = toChatMessages(latest.messages)
+
         if (latest.pagination) {
           const total = latest.pagination.total ?? null
           const returned = latest.pagination.returned ?? latest.messages.length
@@ -96,6 +99,7 @@ export function useTranscriptRehydration({
             total
           })
         }
+
         updateSessionState(
           runtimeSessionId,
           state => {

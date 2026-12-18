@@ -155,6 +155,7 @@ export function DevicesSettings({ view = 'all' }: { view?: 'all' | 'handsets' | 
   const addPeerDevice = useCallback(async () => {
     const trimmedName = newName.trim()
     const trimmedHost = newHost.trim()
+
     const derivedId =
       newDeviceId.trim() ||
       trimmedName
@@ -171,6 +172,7 @@ export function DevicesSettings({ view = 'all' }: { view?: 'all' | 'handsets' | 
 
     try {
       const parsedPort = Number.parseInt(newPort.trim(), 10)
+
       const result = await gatewayRequester<{ device: PeerDevice; pairing_token?: string }>('devices.pair', {
         device_id: derivedId,
         host: trimmedHost,

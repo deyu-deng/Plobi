@@ -141,6 +141,7 @@ export function RightRailWorkbench({
     ],
     [t]
   )
+
   const hasActions = availableTabs.length > 0
   // 空名单 ⇒ 空集合：下面那个判断恒假，一棵子树都不多卸。
   const deferredTabs = new Set(mountOnlyWhenActive ?? [])

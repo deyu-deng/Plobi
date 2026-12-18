@@ -284,7 +284,9 @@ export function KnowledgePanel() {
     if (!requestedNotePath || notes.length === 0) {
       return
     }
+
     const hit = notes.find(note => note.path === requestedNotePath)
+
     if (hit) {
       setSelected(hit.path)
       setEditing(false)
@@ -294,6 +296,7 @@ export function KnowledgePanel() {
       setActiveHeading(null)
       setOpenTabs(previous => (previous.includes(hit.path) ? previous : [...previous, hit.path]))
     }
+
     const next = new URLSearchParams(searchParams)
     next.delete('note')
     setSearchParams(next, { replace: true })
@@ -776,6 +779,7 @@ export function KnowledgePanel() {
           if ((event.target as HTMLElement).closest('a,button,input,textarea')) {
             return
           }
+
           startEdit()
         }}
       >

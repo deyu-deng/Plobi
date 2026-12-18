@@ -485,9 +485,11 @@ export function ModelSettings({ onMainModelChanged }: ModelSettingsProps) {
 
   const fallbackEntries = useMemo<Array<{ model: string; provider: string }>>(() => {
     const raw = (config as Record<string, unknown> | undefined)?.fallback_providers
+
     if (!Array.isArray(raw)) {
       return []
     }
+
     return raw
       .filter((item): item is Record<string, unknown> => !!item && typeof item === 'object')
       .map(item => ({
@@ -524,25 +526,32 @@ export function ModelSettings({ onMainModelChanged }: ModelSettingsProps) {
   const addFallbackEntry = useCallback(async () => {
     const providerId =
       (selectedFallbackProviderRow ? providerIdentity(selectedFallbackProviderRow) : '') || fbProvider
+
     const modelId = fbModel.trim()
+
     if (!providerId || !modelId) {
       return
     }
+
     const exists = fallbackEntries.some(
       e => e.provider.toLowerCase() === providerId.toLowerCase() && e.model.toLowerCase() === modelId.toLowerCase()
     )
+
     if (exists) {
       return
     }
+
     await saveFallbackEntries([...fallbackEntries, { provider: providerId, model: modelId }])
   }, [fallbackEntries, fbModel, fbProvider, saveFallbackEntries, selectedFallbackProviderRow])
 
   const moveFallbackEntry = useCallback(
     async (index: number, delta: -1 | 1) => {
       const target = index + delta
+
       if (target < 0 || target >= fallbackEntries.length) {
         return
       }
+
       const next = [...fallbackEntries]
       const [item] = next.splice(index, 1)
       next.splice(target, 0, item)
@@ -906,7 +915,9 @@ export function ModelSettings({ onMainModelChanged }: ModelSettingsProps) {
                       row.slug.toLowerCase() === entry.provider.toLowerCase() ||
                       (row.ui_key ?? '').toLowerCase() === entry.provider.toLowerCase()
                   )
+
                   const providerLabel = matchedRow?.name ?? entry.provider
+
                   return (
                     <ListRow
                       action={

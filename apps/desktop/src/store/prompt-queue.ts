@@ -101,6 +101,7 @@ export function setPromptQueue(
 
   const nextEntries = normaliseEntries(entries, safeDepth)
   const existing = queues[key]
+
   // A self position beyond the new depth means that message already ran (the
   // base drained it), so it must not keep claiming a slot it no longer holds.
   const selfPosition =

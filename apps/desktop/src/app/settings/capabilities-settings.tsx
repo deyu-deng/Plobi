@@ -4,15 +4,14 @@ import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } fro
 
 import { ArchiveSkillConfirmDialog } from '@/app/learning/archive-skill-confirm-dialog'
 import { OverlayTopBar } from '@/app/overlays/overlay-split-layout'
-import { McpTab } from '@/app/skills/mcp-tab'
+import type { SkillsCounts, SkillsMode } from '@/app/skills'
 import { SkillsHub } from '@/app/skills/hub'
+import { McpTab } from '@/app/skills/mcp-tab'
 import { $skillsSortDesc, $toolsetsSortDesc } from '@/app/skills/store'
 import { VirtuososTab } from '@/app/skills/virtuosos-tab'
-import type { SkillsCounts, SkillsMode } from '@/app/skills'
 import { CodeEditor } from '@/components/chat/code-editor'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Codicon } from '@/components/ui/codicon'
 import {
   Dialog,
   DialogContent,
@@ -48,8 +47,8 @@ import { ToolChip } from '../master-detail'
 
 import { ComputerUsePanel } from './computer-use-panel'
 import { ConfigCard } from './config-card'
-import { PluginBrandAvatar } from './plugin-brand-icon'
 import { asText, includesQuery, prettyName, toolNames, toolsetDisplayLabel } from './helpers'
+import { PluginBrandAvatar } from './plugin-brand-icon'
 import { EmptyState, LoadingState, SettingsContent, SettingsGroup, SettingsPageHeader } from './primitives'
 import { ToolsetConfigPanel } from './toolset-config-panel'
 
@@ -81,8 +80,10 @@ async function loadToolCalls(force = false): Promise<Record<string, number>> {
 
 const usageOf = (skill: SkillInfo): number => (typeof skill.usage === 'number' ? skill.usage : 0)
 const categoryFor = (skill: SkillInfo): string => asText(skill.category) || 'general'
+
 const toolsetCalls = (toolset: ToolsetInfo, toolCalls: Record<string, number>): number =>
   toolNames(toolset).reduce((sum, name) => sum + (toolCalls[name] ?? 0), 0)
+
 const visibleToolsetCount = (toolsets: ToolsetInfo[]) => toolsets.filter(ts => isDesktopToolsetVisible(ts.name)).length
 
 export interface CapabilitiesSettingsProps {

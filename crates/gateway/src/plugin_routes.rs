@@ -53,6 +53,7 @@ fn scan_plugins(state: &GatewayState, disabled: &BTreeSet<String>) -> (Vec<Value
             }
         }
         plugins.push(json!({
+            "key": entry.manifest.name,
             "name": entry.manifest.name,
             "dir": entry.dir_name,
             "path": entry.dir_path.display().to_string(),
@@ -65,6 +66,7 @@ fn scan_plugins(state: &GatewayState, disabled: &BTreeSet<String>) -> (Vec<Value
             "mcp": entry.manifest.mcp,
             "acp": entry.manifest.acp,
             "enabled": enabled,
+            "runtime_status": if enabled { "enabled" } else { "disabled" },
             "has_manifest": entry.has_manifest,
         }));
     }

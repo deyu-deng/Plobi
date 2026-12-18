@@ -5,7 +5,7 @@ import { usePlobiConfigRecord } from '@/app/hooks/use-config-record'
 import { tauriListen } from '@/lib/bridge/runtime'
 import { getPlobiPluginHub, getPlobiSlots } from '@/plobi'
 
-import { createSlotRegistry, readRemovedSlots, type SlotRegistry } from './slot-registry'
+import { createSlotRegistry, extractDisabledPluginIds, readRemovedSlots, type SlotRegistry } from './slot-registry'
 
 /**
  * **全应用一册 slot**（界面外壳的挂载点——裁定 239）。
@@ -63,10 +63,7 @@ export function SlotRegistryProvider({ children }: { children: ReactNode }) {
   })
 
   const disabledPlugins = useMemo(
-    () =>
-      (pluginHub?.plugins ?? [])
-        .filter(row => row.runtime_status === 'disabled')
-        .map(row => row.key ?? row.name),
+    () => extractDisabledPluginIds(pluginHub?.plugins),
     [pluginHub]
   )
 

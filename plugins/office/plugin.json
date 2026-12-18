@@ -1,0 +1,17 @@
+{
+  "name": "office",
+  "version": "0.1.0",
+  "developer": "Plobi",
+  "description": "Sandboxed Office document viewer & editor plugin (Word / Sheets / Slides).",
+  "ui_entry": "index.html",
+  "capabilities": ["fs:read", "fs:write"],
+  "slots": [
+    {
+      "slotId": "file-handlers/office",
+      "id": "office",
+      "label": "Office",
+      "icon": "file-text",
+      "extensions": ["docx", "xlsx", "pptx"]
+    }
+  ]
+}

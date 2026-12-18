@@ -332,6 +332,7 @@ export function PluginsHubListView({
           })
         ) : (() => {
           const groupRows = grouped[activeGroup]
+
           const filteredRows =
             activeCollection === 'all'
               ? groupRows

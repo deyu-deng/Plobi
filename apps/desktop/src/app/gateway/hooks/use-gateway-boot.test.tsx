@@ -42,6 +42,7 @@ function createControllableSseFetch() {
       }
 
       let controllerRef: ReadableStreamDefaultController<Uint8Array> | null = null
+
       const stream = new ReadableStream<Uint8Array>({
         start(controller) {
           controllerRef = controller

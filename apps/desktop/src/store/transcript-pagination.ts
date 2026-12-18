@@ -16,7 +16,7 @@ export function getSessionPagination(sessionId: string): SessionTranscriptPagina
 }
 
 export function setSessionPagination(sessionId: string, next: SessionTranscriptPagination): void {
-  if (!sessionId) return
+  if (!sessionId) {return}
   $transcriptPagination.set({
     ...$transcriptPagination.get(),
     [sessionId]: next,
@@ -24,9 +24,10 @@ export function setSessionPagination(sessionId: string, next: SessionTranscriptP
 }
 
 export function setSessionLoadingEarlier(sessionId: string, loading: boolean): void {
-  if (!sessionId) return
+  if (!sessionId) {return}
   const current = $transcriptPagination.get()[sessionId]
-  if (!current) return
+
+  if (!current) {return}
   $transcriptPagination.set({
     ...$transcriptPagination.get(),
     [sessionId]: { ...current, loadingEarlier: loading },
@@ -34,9 +35,10 @@ export function setSessionLoadingEarlier(sessionId: string, loading: boolean): v
 }
 
 export function clearSessionPagination(sessionId: string): void {
-  if (!sessionId) return
+  if (!sessionId) {return}
   const prev = $transcriptPagination.get()
-  if (!(sessionId in prev)) return
+
+  if (!(sessionId in prev)) {return}
   const next = { ...prev }
   delete next[sessionId]
   $transcriptPagination.set(next)

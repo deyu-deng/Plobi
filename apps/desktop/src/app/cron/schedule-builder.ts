@@ -51,61 +51,81 @@ export function defaultScheduleDraft(now = new Date()): ScheduleDraft {
 
 function parseTime(time: string): [number, number] {
   const match = /^(\d{1,2}):(\d{2})$/.exec(time.trim())
+
   if (!match) {
     return [9, 0]
   }
+
   const hour = Math.min(23, Math.max(0, Number(match[1])))
   const minute = Math.min(59, Math.max(0, Number(match[2])))
+
   return [hour, minute]
 }
 
 function normalizeWeekdays(days: readonly number[]): number[] {
   const unique = Array.from(new Set(days.filter(d => Number.isInteger(d) && d >= 1 && d <= 7)))
   unique.sort((a, b) => a - b)
+
   return unique.length > 0 ? unique : [1]
 }
 
 function encodeCronWeekdays(days: readonly number[]): string {
   const sorted = normalizeWeekdays(days)
+
   if (sorted.length === 5 && sorted[0] === 1 && sorted[4] === 5) {
     return '1-5'
   }
+
   if (sorted.length === 7) {
     return '*'
   }
+
   // Map Sunday (7) -> 0 for standard cron compatibility
   return sorted.map(d => (d === 7 ? 0 : d)).join(',')
 }
 
 function decodeCronWeekdays(token: string): number[] | null {
   const cleaned = token.trim()
+
   if (!cleaned || cleaned === '*') {
     return null
   }
+
   const out: number[] = []
+
   for (const part of cleaned.split(',')) {
     const range = /^(\d)-(\d)$/.exec(part.trim())
+
     if (range) {
       const start = Number(range[1])
       const end = Number(range[2])
+
       if (start < 0 || end > 7 || start > end) {
         return null
       }
+
       for (let d = start; d <= end; d += 1) {
         out.push(d === 0 ? 7 : d)
       }
+
       continue
     }
+
     if (/^\d$/.test(part.trim())) {
       const d = Number(part.trim())
+
       if (d < 0 || d > 7) {
         return null
       }
+
       out.push(d === 0 ? 7 : d)
+
       continue
     }
+
     return null
   }
+
   return out.length > 0 ? normalizeWeekdays(out) : null
 }
 
@@ -116,22 +136,30 @@ export function buildScheduleFromDraft(draft: ScheduleDraft): string {
   switch (draft.mode) {
     case 'once': {
       const date = /^\d{4}-\d{2}-\d{2}$/.test(draft.date.trim()) ? draft.date.trim() : todayIsoDate()
+
       return `${date}T${pad2(hour)}:${pad2(minute)}`
     }
+
     case 'daily':
       return `${minute} ${hour} * * *`
     case 'weekly': {
       const dow = encodeCronWeekdays(draft.weekdays)
+
       return `${minute} ${hour} * * ${dow}`
     }
+
     case 'monthly': {
       const dom = Math.min(31, Math.max(1, Math.floor(draft.monthDay || 1)))
+
       return `${minute} ${hour} ${dom} * *`
     }
+
     case 'interval': {
       const n = Math.max(1, Math.floor(draft.intervalValue || 15))
+
       return `every ${n}${draft.intervalUnit}`
     }
+
     case 'raw':
       return draft.raw.trim()
   }
@@ -141,12 +169,14 @@ export function buildScheduleFromDraft(draft: ScheduleDraft): string {
 export function parseScheduleToDraft(expr: string, now = new Date()): ScheduleDraft {
   const base = defaultScheduleDraft(now)
   const normalized = (expr || '').trim().replace(/\s+/g, ' ')
+
   if (!normalized) {
     return base
   }
 
   // ISO one-shot: YYYY-MM-DDTHH:MM(:SS)?
   const isoMatch = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}):(\d{2})(?::\d{2})?/.exec(normalized)
+
   if (isoMatch) {
     return {
       ...base,
@@ -159,9 +189,11 @@ export function parseScheduleToDraft(expr: string, now = new Date()): ScheduleDr
 
   // Interval: "every 30m" / "every 2h"
   const everyMatch = /^every\s+(\d+)\s*([mh]|min|mins|minutes?|hr|hrs|hours?)$/i.exec(normalized)
+
   if (everyMatch) {
     const val = Math.max(1, Number(everyMatch[1]))
     const unit: IntervalUnit = everyMatch[2].toLowerCase().startsWith('h') ? 'h' : 'm'
+
     return {
       ...base,
       mode: 'interval',
@@ -173,11 +205,13 @@ export function parseScheduleToDraft(expr: string, now = new Date()): ScheduleDr
 
   // 5-field cron
   const parts = normalized.split(' ')
+
   if (parts.length === 5) {
     const [min, hr, dom, mon, dow] = parts
 
     // */N * * * *  -> interval minutes
     const stepMin = /^\*\/(\d+)$/.exec(min)
+
     if (stepMin && hr === '*' && dom === '*' && mon === '*' && dow === '*') {
       return {
         ...base,
@@ -193,7 +227,9 @@ export function parseScheduleToDraft(expr: string, now = new Date()): ScheduleDr
       if (hr === '*') {
         return { ...base, mode: 'interval', intervalValue: 1, intervalUnit: 'h', raw: normalized }
       }
+
       const stepHr = /^\*\/(\d+)$/.exec(hr)
+
       if (stepHr) {
         return {
           ...base,
@@ -207,15 +243,19 @@ export function parseScheduleToDraft(expr: string, now = new Date()): ScheduleDr
 
     if (/^\d+$/.test(min) && /^\d+$/.test(hr) && mon === '*') {
       const time = `${pad2(Number(hr))}:${pad2(Number(min))}`
+
       if (dom === '*' && dow === '*') {
         return { ...base, mode: 'daily', time, raw: normalized }
       }
+
       if (dom === '*' && dow !== '*') {
         const weekdays = decodeCronWeekdays(dow)
+
         if (weekdays) {
           return { ...base, mode: 'weekly', time, weekdays, raw: normalized }
         }
       }
+
       if (/^\d+$/.test(dom) && dow === '*') {
         return {
           ...base,

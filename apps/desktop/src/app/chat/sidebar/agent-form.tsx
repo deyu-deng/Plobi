@@ -1,7 +1,5 @@
 import type { ReactNode } from 'react'
 
-import type { Locale } from '@/i18n/types'
-
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -11,6 +9,7 @@ import {
   DialogHeader,
   DialogTitle
 } from '@/components/ui/dialog'
+import type { Locale } from '@/i18n/types'
 
 import { AgentAppearanceFields, AgentFolderFields, AgentNameFields } from './agent-form-fields'
 

@@ -77,6 +77,7 @@ describe('HttpSseGatewayClient', () => {
     const events: GatewayEvent[] = []
 
     const enc = new TextEncoder()
+
     const sseChunks = [
       ': connected\n\n',
       'event: session_event\ndata: {"session_id":"s1","event":{"type":"turn_start","session_id":"s1"}}\n\n',
@@ -139,6 +140,7 @@ describe('HttpSseGatewayClient', () => {
       session_id: 's1',
       text: 'hi'
     })
+
     expect(submitAck.status).toBe('accepted')
 
     const setup = await client.request<{ provider_configured: boolean }>('setup.status')

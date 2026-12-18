@@ -1081,6 +1081,7 @@ export function toChatMessages(messages: SessionMessage[]): ChatMessage[] {
 
     if (hasCompactionSummary) {
       const prev = result[result.length - 1]
+
       const alreadyNoted =
         prev?.role === 'system' &&
         prev.parts.some(part => part.type === 'text' && part.text === COMPACTION_DONE_TOKEN)

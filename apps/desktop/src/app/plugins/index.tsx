@@ -65,11 +65,13 @@ export function PluginsView({ onClose, onConfigSaved, onMainModelChanged }: Plug
   const { search } = useLocation()
   const sections = useSettingsSections()
   const importInputRef = useRef<HTMLInputElement | null>(null)
+
   const [selectedPluginId, setSelectedPluginId] = useState(() => {
     const param = new URLSearchParams(search).get('plugin')
 
     return param ? param.trim() : ''
   })
+
   useEffect(() => {
     const param = new URLSearchParams(search).get('plugin')
 
@@ -115,6 +117,7 @@ export function PluginsView({ onClose, onConfigSaved, onMainModelChanged }: Plug
   )
 
   const skillsMeta = capabilityCounts.skills ?? skillsQuery.data?.length ?? null
+
   const toolsetsMeta =
     capabilityCounts.toolsets ??
     (toolsetsQuery.data ? toolsetsQuery.data.filter(ts => isDesktopToolsetVisible(ts.name)).length : null)
@@ -151,6 +154,7 @@ export function PluginsView({ onClose, onConfigSaved, onMainModelChanged }: Plug
   const isDiscoverTab = activeTab === 'discover' || activeTab === 'market'
   const isPluginsTab = activeTab === 'plugins' || activeTab === 'installed' || activeTab.startsWith('group:')
   const activeConfigSectionId = activeTab.startsWith('config:') ? activeTab.slice('config:'.length) : null
+
   const activeGroup: PluginGroupId = activeTab.startsWith('group:')
     ? (activeTab.slice('group:'.length) as PluginGroupId)
     : 'builtin'
@@ -241,10 +245,12 @@ export function PluginsView({ onClose, onConfigSaved, onMainModelChanged }: Plug
 
   const activeGroupRows = groupedPlugins[activeGroup] ?? []
   const activeCollectionBuckets = useMemo(() => collectionBucketsOf(activeGroupRows), [activeGroupRows])
+
   const namedCollections = useMemo(
     () => activeCollectionBuckets.filter(bucket => bucket.id !== null),
     [activeCollectionBuckets]
   )
+
   const effectiveCollection = useMemo(() => {
     if (namedCollections.length === 0 || activeCollection === 'all') {
       return 'all'

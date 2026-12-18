@@ -8,10 +8,9 @@
 import { renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { fetchAllAgendaEvents } from '@/app/agenda/api'
 import { $agendaEvents } from '@/store/agenda'
 import type { AgendaDay } from '@/types/plobi'
-
-import { fetchAllAgendaEvents } from '@/app/agenda/api'
 
 import {
   $agendaRhythmOff,

@@ -395,6 +395,7 @@ export function MemoryLedgers() {
           const open = openScope === scope.key
           const readonly = scope.key === 'status'
           const ratio = scope.limit > 0 ? Math.min(1, scope.chars / scope.limit) : 0
+
           const barTone =
             ratio >= 0.9 ? 'bg-destructive' : ratio >= 0.7 ? 'bg-amber-500' : 'bg-emerald-500/80'
 

@@ -34,6 +34,7 @@ import {
   type TimelineBlock,
   type TimelineDay
 } from '../../agenda/timeline/timeline-layout'
+
 import {
   type RailDay,
   shiftDateKey,

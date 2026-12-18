@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { requestComposerFocus, requestComposerInsertRefs } from '@/app/chat/composer/focus'
 import { documentLocationRef } from '@/app/chat/composer/inline-refs'
+import { PluginFrame } from '@/app/shell/plugin-frame'
 import { SelectionToolbar, type SelectionToolbarAction } from '@/components/selection-toolbar/selection-toolbar'
 import { Codicon } from '@/components/ui/codicon'
 import { writeClipboardText } from '@/components/ui/copy-button'
@@ -11,13 +12,15 @@ import { useI18n } from '@/i18n'
 import { convertDesktopLegacyOffice, writeDesktopFileBufferAtomic } from '@/lib/desktop-fs'
 import { Copy, Search } from '@/lib/icons'
 import { legacyOfficeFormat, type LegacyOfficeFormat } from '@/lib/legacy-office'
+import { mediaName } from '@/lib/media'
 import { cn } from '@/lib/utils'
 import type { PreviewTarget } from '@/store/preview'
 import { $currentCwd } from '@/store/session'
 
 import { useFileBytes } from './file-bytes'
+import { FileHandlerFallback } from './file-handler-fallback'
+import { resolveFileHandler, useDisabledPluginIds } from './file-handler-registry'
 import { fileKindForPath } from './file-kind'
-import { GenOfficeFileEditor } from './genoffice-editor'
 import { bakePdfMarks, markColor, markId, type PdfMark, type PdfMarkRect } from './pdf-marks'
 import { readSheetModel, SHEET_MAX_BYTES, SHEET_MAX_COLS, SHEET_MAX_ROWS } from './sheet-model'
 import { useFileRevision } from './use-file-revision'
@@ -1181,6 +1184,16 @@ function LegacyOfficePreview({
   )
 }
 
+function OfficePluginSurface({ kind, path }: { kind: 'sheets' | 'slides' | 'word'; path: string }) {
+  return (
+    <PluginFrame
+      dir="office"
+      entry={`index.html?kind=${kind}&path=${encodeURIComponent(path)}`}
+      title={mediaName(path) || path}
+    />
+  )
+}
+
 export function OfficeFilePreview({
   labels,
   onOpenFile,
@@ -1193,6 +1206,12 @@ export function OfficeFilePreview({
   const path = target.path ?? ''
   const kind = fileKindForPath(path)
   const legacy = legacyOfficeFormat(path)
+  const disabledPlugins = useDisabledPluginIds()
+  const resolved = resolveFileHandler(path, disabledPlugins)
+
+  if (resolved && !resolved.enabled) {
+    return <FileHandlerFallback path={path} resolved={resolved} />
+  }
 
   if (kind === 'legacy' && legacy) {
     return <LegacyOfficePreview format={legacy} labels={labels} onOpenFile={onOpenFile} path={path} />
@@ -1202,7 +1221,7 @@ export function OfficeFilePreview({
     const ext = path.split('.').pop()?.toLowerCase()
 
     return ext === 'xlsx' ? (
-      <GenOfficeFileEditor kind="sheets" labels={labels} path={path} />
+      <OfficePluginSurface kind="sheets" path={path} />
     ) : (
       <SheetPreview labels={labels} onOpenFile={onOpenFile} path={path} />
     )
@@ -1213,11 +1232,11 @@ export function OfficeFilePreview({
   }
 
   if (kind === 'docx') {
-    return <GenOfficeFileEditor kind="word" labels={labels} path={path} />
+    return <OfficePluginSurface kind="word" path={path} />
   }
 
   if (kind === 'pptx') {
-    return <GenOfficeFileEditor kind="slides" labels={labels} path={path} />
+    return <OfficePluginSurface kind="slides" path={path} />
   }
 
   return null

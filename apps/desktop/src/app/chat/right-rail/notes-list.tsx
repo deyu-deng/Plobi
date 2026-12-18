@@ -369,6 +369,7 @@ export function AgentNotesList({ agentId, variant = 'rail' }: AgentNotesListProp
                 if ((event.target as HTMLElement).closest('a,button')) {
                   return
                 }
+
                 setDraft(noteText)
                 setEditing(true)
               }}

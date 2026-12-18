@@ -7,51 +7,24 @@
   "author": "Vareo",
   "homepage": "https://github.com/deyu-deng/Plobi",
   "type": "module",
-  "main": "dist/electron-main.mjs",
   "engines": {
     "node": "^20.19.0 || >=22.12.0"
   },
   "scripts": {
-    "dev": "concurrently -k \"npm:dev:renderer\" \"npm:dev:genoffice\" \"npm:dev:electron\"",
+    "dev": "concurrently -k \"npm:dev:renderer\" \"wait-on http://127.0.0.1:5174 && cargo run --bin plobi-shell --manifest-path ../../Cargo.toml\"",
     "dev:fake-boot": "cross-env PLOBI_DESKTOP_BOOT_FAKE=1 PLOBI_DESKTOP_BOOT_FAKE_STEP_MS=650 npm run dev",
     "dev:fresh": "cross-env PLOBI_DESKTOP_USER_DATA_DIR=.dev-firstrun npm run dev",
     "dev:renderer": "node scripts/assert-root-install.mjs && vite --host 127.0.0.1 --port 5174",
-    "dev:genoffice": "vite --config genoffice.vite.config.ts",
-    "dev:electron": "wait-on http://127.0.0.1:5174 http://127.0.0.1:5175/sheets.html && node scripts/bundle-genoffice.mjs && node scripts/bundle-electron-main.mjs --dev && cross-env XCURSOR_SIZE=24 PLOBI_BEZEL_PORT=8010 PLOBI_BEZEL_URL=http://127.0.0.1:8010/v1 PLOBI_DESKTOP_DEV_SERVER=http://127.0.0.1:5174 electron .",
-    "dev:tauri": "concurrently -k \"npm:dev:renderer\" \"wait-on http://127.0.0.1:5174 && cargo run --bin plobi-shell --manifest-path ../../Cargo.toml\"",
-    "build:tauri": "npx vite build && cargo build --release --bin plobi-shell --manifest-path ../../Cargo.toml",
-    "profile:main": "wait-on http://127.0.0.1:5174 && node scripts/bundle-electron-main.mjs --dev && cross-env XCURSOR_SIZE=24 PLOBI_DESKTOP_DEV_SERVER=http://127.0.0.1:5174 electron --inspect=9229 .",
-    "profile:main:cpu": "wait-on http://127.0.0.1:5174 && node scripts/bundle-electron-main.mjs --dev && cross-env XCURSOR_SIZE=24 NODE_OPTIONS=--cpu-prof PLOBI_DESKTOP_DEV_SERVER=http://127.0.0.1:5174 electron .",
-    "start": "npm run build && electron .",
+    "dev:tauri": "npm run dev",
     "prebuild": "tsc -b . --clean",
-    "build": "node scripts/assert-root-install.mjs && node scripts/write-build-stamp.mjs && vite build && node scripts/bundle-electron-main.mjs && node scripts/stage-native-deps.mjs && npm run build:genoffice",
-    "build:genoffice": "vite build --config genoffice.vite.config.ts && node scripts/bundle-genoffice.mjs",
+    "build:renderer": "node scripts/assert-root-install.mjs && node scripts/write-build-stamp.mjs && vite build",
+    "build": "npm run build:renderer && cargo build --release --bin plobi --bin plobi-shell --manifest-path ../../Cargo.toml",
+    "build:tauri": "npm run build",
     "build:chatlog": "node scripts/build-chatlog.mjs",
-    "postbuild": "node scripts/collect-wheelhouse.mjs && node scripts/collect-backend-bundle.mjs && node scripts/fetch-magpie.mjs && node scripts/fetch-magpie-plugins.mjs && node scripts/collect-plugins.mjs && node scripts/assert-dist-built.mjs",
-    "collect:wheelhouse": "node scripts/collect-wheelhouse.mjs",
-    "fetch:magpie": "node scripts/fetch-magpie.mjs",
-    "prebuilder": "node scripts/patch-electron-builder-mac-binary.mjs && node scripts/stage-egress-helper.mjs",
-    "builder": "cross-env NODE_OPTIONS=--max-old-space-size=16384 node scripts/run-electron-builder.mjs",
-    "pack": "npm run build && npm run builder -- --dir",
-    "dist": "npm run build && npm run builder",
-    "dist:mac": "npm run build && npm run builder -- --mac",
-    "dist:mac:dmg": "npm run build && npm run builder -- --mac dmg",
-    "dist:mac:zip": "npm run build && npm run builder -- --mac zip",
-    "dist:win": "npm run build && npm run builder -- --win",
-    "dist:win:msi": "npm run build && npm run builder -- --win msi",
-    "dist:win:nsis": "npm run build && npm run builder -- --win nsis",
-    "dist:linux": "npm run build && npm run builder -- --linux AppImage deb rpm",
-    "test:desktop": "node scripts/test-desktop.mjs",
-    "test:desktop:all": "node scripts/test-desktop.mjs all",
-    "test:desktop:dmg": "node scripts/test-desktop.mjs dmg",
-    "test:desktop:nsis": "node scripts/test-desktop.mjs nsis",
-    "test:desktop:existing": "node scripts/test-desktop.mjs existing",
-    "test:desktop:fresh": "node scripts/test-desktop.mjs fresh",
-    "test:desktop:platforms": "node --import tsx --test electron/*.test.ts",
-    "typecheck": "tsc -p . --noEmit && tsc -p tsconfig.electron.json --noEmit",
-    "lint": "eslint src/ electron/",
-    "lint:fix": "eslint src/ electron/ --fix",
-    "fmt": "prettier --write 'src/**/*.{ts,tsx}' 'electron/**/*.ts' 'vite.config.ts'",
+    "typecheck": "tsc -p . --noEmit",
+    "lint": "eslint src/",
+    "lint:fix": "eslint src/ --fix",
+    "fmt": "prettier --write 'src/**/*.{ts,tsx}' 'vite.config.ts'",
     "fix": "npm run lint:fix && npm run fmt",
     "test:ui": "vitest run --environment jsdom --maxWorkers=4",
     "test:arch": "vitest run --environment node src/app/console/architecture.guard.test.ts src/app/card-surface.guard.test.ts",
@@ -66,7 +39,6 @@
     "@assistant-ui/react-streamdown": "^0.3.18",
     "@assistant-ui/store": "0.3.21",
     "@audiowave/react": "^0.6.2",
-    "@bitclub.ai/opendesk-office": "0.3.4",
     "@chenglou/pretext": "^0.0.9",
     "@codemirror/commands": "^6.11.1",
     "@codemirror/lang-markdown": "^6.5.2",
@@ -116,7 +88,6 @@
     "mermaid": "^12.3.0",
     "motion": "^12.38.0",
     "nanostores": "^1.5.4",
-    "node-pty": "1.1.0",
     "papaparse": "^5.7.0",
     "pdf-lib": "^1.17.1",
     "pdfjs-dist": "^4.10.38",
@@ -146,7 +117,6 @@
     "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
   },
   "devDependencies": {
-    "@electron/rebuild": "^4.2.0",
     "@eslint/js": "^9.39.4",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/react": "^16.3.3",
@@ -162,9 +132,8 @@
     "@vitejs/plugin-react": "^6.1.1",
     "colorjs.io": "^0.7.1",
     "concurrently": "^10.0.5",
-    "cross-env": "^10.1.0",
-    "electron": "43.8.13",
-    "electron-builder": "^26.8.1",
+    "d3-force": "^3.0.0",
+    "dompurify": "^3.5.0",
     "esbuild": "^0.28.2",
     "eslint": "^9.39.4",
     "eslint-plugin-perfectionist": "^5.12.1",
@@ -175,182 +144,11 @@
     "jsdom": "^29.1.1",
     "odiff-bin": "^4.5.0",
     "prettier": "^3.9.9",
-    "rcedit": "^5.0.2",
     "style-dictionary": "^5.7.1",
     "tsx": "^4.23.15",
     "typescript": "^6.0.3",
     "vite": "^8.3.2",
     "vitest": "^5.1.1",
     "wait-on": "^9.5.1"
-  },
-  "build": {
-    "electronVersion": "43.8.13",
-    "appId": "com.plobi.desktop",
-    "productName": "Plobi",
-    "executableName": "Plobi",
-    "protocols": [
-      {
-        "name": "Plobi Protocol",
-        "schemes": [
-          "plobi"
-        ]
-      }
-    ],
-    "artifactName": "Plobi-${version}-${os}-${arch}.${ext}",
-    "icon": "assets/icon",
-    "directories": {
-      "output": "release"
-    },
-    "files": [
-      "dist/**",
-      "assets/**",
-      "public/**",
-      "package.json"
-    ],
-    "beforeBuild": "scripts/before-build.mjs",
-    "beforePack": "scripts/before-pack.mjs",
-    "afterPack": "scripts/after-pack.mjs",
-    "extraResources": [
-      {
-        "from": "build/install-stamp.json",
-        "to": "install-stamp.json"
-      },
-      {
-        "from": "assets/icon.ico",
-        "to": "icon.ico"
-      },
-      {
-        "from": "assets/icon-linux.png",
-        "to": "icon-linux.png"
-      },
-      {
-        "from": "assets/icon-macos.png",
-        "to": "icon-macos.png"
-      },
-      {
-        "from": "assets/trayTemplate.png",
-        "to": "trayTemplate.png"
-      },
-      {
-        "from": "assets/trayTemplate@2x.png",
-        "to": "trayTemplate@2x.png"
-      },
-      {
-        "from": "assets/trayTemplateBadge.png",
-        "to": "trayTemplateBadge.png"
-      },
-      {
-        "from": "assets/trayTemplateBadge@2x.png",
-        "to": "trayTemplateBadge@2x.png"
-      },
-      {
-        "from": "build/egress",
-        "to": "egress"
-      },
-      {
-        "from": "build/backend",
-        "to": "backend"
-      },
-      {
-        "from": "build/plugins",
-        "to": "plugins"
-      },
-      {
-        "from": "build/magpie",
-        "to": "magpie"
-      },
-      {
-        "from": "build/magpie-plugins",
-        "to": "magpie-plugins"
-      },
-      {
-        "from": "electron/hub-config.default.yaml",
-        "to": "hub-config.default.yaml"
-      },
-      {
-        "from": "build/wheelhouse",
-        "to": "wheelhouse"
-      },
-      {
-        "from": "build/toolchain",
-        "to": "toolchain"
-      }
-    ],
-    "asar": true,
-    "afterSign": "scripts/notarize.mjs",
-    "asarUnpack": [
-      "**/*.node",
-      "**/prebuilds/**",
-      "dist/**"
-    ],
-    "mac": {
-      "category": "public.app-category.developer-tools",
-      "entitlements": "electron/entitlements.mac.plist",
-      "entitlementsInherit": "electron/entitlements.mac.inherit.plist",
-      "extendInfo": {
-        "CFBundleDisplayName": "Plobi",
-        "CFBundleExecutable": "Plobi",
-        "CFBundleName": "Plobi",
-        "NSAudioCaptureUsageDescription": "Plobi uses audio capture for voice conversations.",
-        "NSMicrophoneUsageDescription": "Plobi uses the microphone for voice input and voice conversations."
-      },
-      "gatekeeperAssess": false,
-      "hardenedRuntime": true,
-      "target": [
-        "dmg",
-        "zip"
-      ]
-    },
-    "dmg": {
-      "title": "Install Plobi",
-      "backgroundColor": "#f5f5f7",
-      "iconSize": 96,
-      "window": {
-        "width": 560,
-        "height": 360
-      },
-      "contents": [
-        {
-          "x": 160,
-          "y": 170,
-          "type": "file"
-        },
-        {
-          "x": 400,
-          "y": 170,
-          "type": "link",
-          "path": "/Applications"
-        }
-      ]
-    },
-    "win": {
-      "icon": "assets/icon.ico",
-      "legalTrademarks": "Plobi",
-      "target": [
-        "nsis",
-        "msi"
-      ],
-      "signAndEditExecutable": false
-    },
-    "linux": {
-      "category": "Development",
-      "icon": "assets/icon-linux.png",
-      "maintainer": "Turtlelet <3288979284@qq.com>",
-      "synopsis": "Native desktop shell for Plobi Agent.",
-      "target": [
-        "AppImage",
-        "deb",
-        "rpm"
-      ]
-    },
-    "nsis": {
-      "oneClick": false,
-      "allowToChangeInstallationDirectory": true,
-      "perMachine": false,
-      "shortcutName": "Plobi",
-      "uninstallDisplayName": "Plobi",
-      "warningsAsErrors": false,
-      "include": "installer.nsh"
-    }
   }
 }

@@ -14,9 +14,11 @@ const HISTORICAL_HEADING_RE =
  * compaction handoff/summary prose that must never be shown verbatim to users.
  */
 export function isCompactionSummaryText(text: string | null | undefined): boolean {
-  if (!text) return false
+  if (!text) {return false}
+
   for (const marker of COMPACTION_MARKERS) {
-    if (text.includes(marker)) return true
+    if (text.includes(marker)) {return true}
   }
+
   return HISTORICAL_HEADING_RE.test(text)
 }

@@ -19,6 +19,7 @@ import { Codicon } from '@/components/ui/codicon'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { useMediaQuery } from '@/hooks/use-media-query'
 import { useI18n } from '@/i18n'
+import { fileUrl } from '@/lib/file-url'
 import { isFocusWithin } from '@/lib/keybinds/combo'
 import { mediaKind } from '@/lib/media'
 import { readKey, storageKey, writeKey } from '@/lib/storage'
@@ -92,7 +93,6 @@ import { openUpdatesWindow, startUpdatePoller, stopUpdatePoller } from '../store
 import { isSecondaryWindow } from '../store/windows'
 import { $requestedWorkbenchTab, $workbenchFileOpenRequest } from '../store/workbench-tabs'
 
-import { fileUrl } from '@/lib/file-url'
 import { requestComposerFocus, requestComposerInsert } from './chat/composer/focus'
 import { useComposerActions } from './chat/hooks/use-composer-actions'
 import { ChatSidebar } from './chat/sidebar'
@@ -185,10 +185,8 @@ import { FileHandlerFallback } from './workbench/file-handler-fallback'
 import { resolveFileHandler, useDisabledPluginIds } from './workbench/file-handler-registry'
 import { fileKindForPath } from './workbench/file-kind'
 import { LocalFilePreview } from './workbench/file-preview'
-import { queryGenOfficeDirty } from './workbench/genoffice-dirty'
-import { requestGenOfficeClose } from './workbench/genoffice-sessions'
-import { isModelPath } from './workbench/model-paths'
 import { FileWorkbenchShell } from './workbench/file-workbench-shell'
+import { isModelPath } from './workbench/model-paths'
 import { type RightRailTabDef, type RightRailTabId, RightRailWorkbench } from './workbench/right-rail'
 import { fallbackWorkbenchTabId } from './workbench/tab-fallback'
 import { type WorkbenchTabHost, WorkbenchTabHostProvider } from './workbench/tab-host'
@@ -222,9 +220,11 @@ const ThreePreview = lazy(async () => ({
 const SkillsView = lazy(async () => ({ default: (await import('./skills')).SkillsView }))
 const KnowledgeView = lazy(async () => ({ default: (await import('./knowledge')).KnowledgeView }))
 const DiaryView = lazy(async () => ({ default: (await import('./diary')).DiaryView }))
+
 const DiaryCaptureOverlay = lazy(async () => ({
   default: (await import('./diary/capture-overlay')).DiaryCaptureOverlay
 }))
+
 const PetGenerateOverlay = lazy(async () => ({
   default: (await import('./pet-generate/pet-generate-overlay')).PetGenerateOverlay
 }))
@@ -488,7 +488,6 @@ export function DesktopController() {
   >({})
 
   const [dirtyCloseTab, setDirtyCloseTab] = useState<null | RightRailTabId>(null)
-  const closingFileTabs = useRef(new Set<RightRailTabId>())
 
   // 工作区页签：**从 slot 声明表派生**（裁定 239）——内置那几格是出厂预装的插件，
   // 插件带来的页签**自动出现**（用户 11-25 19:5x 拍定，与 DSH 的做法一致）。
@@ -775,18 +774,7 @@ export function DesktopController() {
         return
       }
 
-      if (closingFileTabs.current.has(tab)) {
-        return
-      }
-
-      closingFileTabs.current.add(tab)
-      void requestGenOfficeClose(filePath)
-        .then(canClose => {
-          if (canClose) {
-            commitWorkbenchTabClose(tab)
-          }
-        })
-        .finally(() => closingFileTabs.current.delete(tab))
+      commitWorkbenchTabClose(tab)
     },
     [commitWorkbenchTabClose, dirtyPreviewUrls, openFiles]
   )
@@ -813,16 +801,14 @@ export function DesktopController() {
         continue
       }
 
-      const officeEditable = /\.(xlsx|docx|pptx)$/iu.test(path)
+      const officePlugin = /\.(xlsx|docx|pptx)$/iu.test(path)
       const previewOnly = /\.(xls|pdf)$/iu.test(path)
-      const editor = officeEditable ? 'genoffice' : previewOnly ? 'preview' : 'text'
+      const editor = officePlugin ? 'plugin' : previewOnly ? 'preview' : 'text'
 
       const dirty =
         editor === 'text'
           ? Boolean(entry.target.url && dirtyPreviewUrls[entry.target.url])
-          : editor === 'genoffice'
-            ? await queryGenOfficeDirty(path)
-            : null
+          : null
 
       files.push({
         active: id === activeTab,
@@ -2143,6 +2129,7 @@ export function DesktopController() {
       const isMedia = media === 'audio' || media === 'video'
       const isArchive = /\.zip$/iu.test(filePath) && Boolean(resolved?.inlineAvailable)
       const is3d = isModelPath(filePath) && Boolean(resolved?.inlineAvailable)
+
       const office =
         !isMedia &&
         !isArchive &&

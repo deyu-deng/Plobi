@@ -6,7 +6,7 @@ import type {
   PlobiWorkspaceFileSearchResult
 } from '../../global'
 
-import { noopUnsubscribe, tauriInvoke, tauriListen, toByteArray } from './runtime'
+import { tauriInvoke, tauriListen, toByteArray } from './runtime'
 
 export function createFsBridge() {
   return {
@@ -115,8 +115,11 @@ export function createFsBridge() {
       tauriInvoke<boolean>('plobi_set_open_files_snapshot', { snapshot }),
     zoom: {
       get: () => tauriInvoke<{ level: number; percent: number }>('plobi_zoom_get'),
-      setPercent: () => {},
-      onChanged: noopUnsubscribe
+      setPercent: (percent: number) => void tauriInvoke('plobi_zoom_set_percent', { percent }),
+      onChanged: (callback: (payload: { level: number; percent: number }) => void) =>
+        tauriListen('plobi:zoom-changed', payload =>
+          callback(payload as { level: number; percent: number })
+        )
     }
   }
 }

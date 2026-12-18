@@ -83,6 +83,7 @@ export function AgentNameFields({
   const trimmedColor = (color || '').trim()
   const customIdInvalid = Boolean(customId && !isValidCustomAgentId(customId))
   const activeLocaleName = LOCALE_META[locale]?.name ?? locale
+
   const otherLocales = useMemo(
     () => LOCALE_OPTIONS.filter(option => option.id !== locale),
     [locale]
@@ -92,9 +93,11 @@ export function AgentNameFields({
     if (localizedNames && targetLocale in localizedNames) {
       return localizedNames[targetLocale] ?? ''
     }
+
     if (targetLocale === 'en') {
       return englishName
     }
+
     return localDrafts[targetLocale] ?? ''
   }
 
@@ -102,6 +105,7 @@ export function AgentNameFields({
     if (targetLocale === 'en') {
       onEnglishNameChange(value)
     }
+
     if (onLocalizedNameChange) {
       onLocalizedNameChange(targetLocale, value)
     } else if (targetLocale !== 'en') {
@@ -112,8 +116,10 @@ export function AgentNameFields({
   const handleAutoTranslate = (targetLocale: Locale) => {
     if (onAutoTranslateLocale) {
       onAutoTranslateLocale(targetLocale)
+
       return
     }
+
     if (targetLocale === 'en') {
       onRetranslate()
     }

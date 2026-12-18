@@ -338,10 +338,14 @@ export function getSessionMessages(
   options?: GetSessionMessagesOptions
 ): Promise<SessionMessagesResponse> {
   const params = new URLSearchParams()
-  if (profile) params.set('profile', profile)
-  if (options?.limit != null) params.set('limit', String(options.limit))
-  if (options?.offset != null && options.offset > 0) params.set('offset', String(options.offset))
-  if (options?.fromEnd) params.set('from_end', 'true')
+
+  if (profile) {params.set('profile', profile)}
+
+  if (options?.limit != null) {params.set('limit', String(options.limit))}
+
+  if (options?.offset != null && options.offset > 0) {params.set('offset', String(options.offset))}
+
+  if (options?.fromEnd) {params.set('from_end', 'true')}
   const qs = params.toString()
   const suffix = qs ? `?${qs}` : ''
 
@@ -1436,6 +1440,7 @@ export function getCronScripts(
   name?: string
 ): Promise<{ scripts: string[]; name?: string; content?: string }> {
   const qs = name ? `?name=${encodeURIComponent(name)}` : ''
+
   return window.plobiDesktop.api<{ scripts: string[]; name?: string; content?: string }>({
     path: `/api/cron/scripts${qs}`
   })

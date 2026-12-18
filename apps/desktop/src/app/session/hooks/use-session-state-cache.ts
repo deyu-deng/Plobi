@@ -142,6 +142,7 @@ export function useSessionStateCache({
       // 1) 上一个绑定就是当前屏上的 viewSessionIdRef；或
       // 2) 当前激活运行时与选中的 storedSessionId 都与本次一致（防止映射被提前 delete 后丢失继承）。
       const previousRuntimeId = runtimeIdByStoredSessionIdRef.current.get(effectiveStoredSessionId)
+
       const isSameVisibleThread =
         (previousRuntimeId && previousRuntimeId === viewSessionIdRef.current) ||
         (sessionId === activeSessionIdRef.current &&
