@@ -3,6 +3,9 @@ import { type ReactNode, useMemo, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Codicon } from '@/components/ui/codicon'
 import { Input } from '@/components/ui/input'
+import { useI18n } from '@/i18n'
+import { LOCALE_META, LOCALE_OPTIONS } from '@/i18n/languages'
+import type { Locale } from '@/i18n/types'
 import { devicePathPart, isDeviceFolderPath } from '@/lib/project-device-paths'
 import { cn } from '@/lib/utils'
 
@@ -10,9 +13,8 @@ import { AgentIcon, filterAgentIcons, QUICK_AGENT_ICONS } from './agent-icon'
 import { AGENT_COLOR_CHOICES, isValidCustomAgentId } from './create-agent'
 
 /**
- * 顶部预览头像 + 主「名称」输入框 + 可折叠「多语言名称（中文 / English）」与可选「高级自定义 ID」。
- *
- * 新建与编辑共用同一份组件，保证视觉与交互完全一致。
+ * 顶部预览头像 + 主「名称」输入框（默认当前界面语言）+ 可折叠「多语言名称」（其余全部支持语言，每行附自动翻译按钮）
+ * 与可选「高级自定义 ID」。
  */
 export function AgentNameFields({
   advancedCustomIdHelp,
@@ -30,15 +32,19 @@ export function AgentNameFields({
   i18nToggleLabel,
   icon,
   idPrefix,
+  localizedNames,
   nameLabel,
   namePlaceholder,
+  onAutoTranslateLocale,
   onCustomIdChange,
   onDisplayNameChange,
   onEnglishNameChange,
+  onLocalizedNameChange,
   onRetranslate,
   retranslateLabel,
   showCustomId = false,
-  translating
+  translating,
+  translatingLocale
 }: {
   advancedCustomIdHelp?: string
   advancedCustomIdLabel?: string
@@ -55,25 +61,69 @@ export function AgentNameFields({
   i18nToggleLabel?: string
   icon?: string
   idPrefix: string
+  localizedNames?: Partial<Record<Locale, string>>
   nameLabel: string
   namePlaceholder?: string
+  onAutoTranslateLocale?: (targetLocale: Locale) => void
   onCustomIdChange?: (value: string) => void
   onDisplayNameChange: (value: string) => void
   onEnglishNameChange: (value: string) => void
+  onLocalizedNameChange?: (targetLocale: Locale, value: string) => void
   onRetranslate: () => void
   retranslateLabel: string
   showCustomId?: boolean
   translating: boolean
+  translatingLocale?: Locale | null
 }) {
+  const { locale } = useI18n()
   const [i18nOpen, setI18nOpen] = useState(false)
   const [advancedOpen, setAdvancedOpen] = useState(false)
+  const [localDrafts, setLocalDrafts] = useState<Partial<Record<Locale, string>>>({})
 
   const trimmedColor = (color || '').trim()
   const customIdInvalid = Boolean(customId && !isValidCustomAgentId(customId))
+  const activeLocaleName = LOCALE_META[locale]?.name ?? locale
+  const otherLocales = useMemo(
+    () => LOCALE_OPTIONS.filter(option => option.id !== locale),
+    [locale]
+  )
+
+  const valueForLocale = (targetLocale: Locale): string => {
+    if (localizedNames && targetLocale in localizedNames) {
+      return localizedNames[targetLocale] ?? ''
+    }
+    if (targetLocale === 'en') {
+      return englishName
+    }
+    return localDrafts[targetLocale] ?? ''
+  }
+
+  const handleLocaleChange = (targetLocale: Locale, value: string) => {
+    if (targetLocale === 'en') {
+      onEnglishNameChange(value)
+    }
+    if (onLocalizedNameChange) {
+      onLocalizedNameChange(targetLocale, value)
+    } else if (targetLocale !== 'en') {
+      setLocalDrafts(prev => ({ ...prev, [targetLocale]: value }))
+    }
+  }
+
+  const handleAutoTranslate = (targetLocale: Locale) => {
+    if (onAutoTranslateLocale) {
+      onAutoTranslateLocale(targetLocale)
+      return
+    }
+    if (targetLocale === 'en') {
+      onRetranslate()
+    }
+  }
+
+  const filledCount = otherLocales.filter(option => valueForLocale(option.id).trim().length > 0).length
 
   return (
     <div className="grid gap-3">
-      {/* 顶部实时头像预览 + 主名称框 */}
+      {/* 顶部实时头像预览 + 当前界面语言主名称框 */}
       <div className="flex items-center gap-3">
         <div
           aria-hidden="true"
@@ -96,9 +146,14 @@ export function AgentNameFields({
         </div>
 
         <div className="grid min-w-0 flex-1 gap-1.5">
-          <label className="text-xs font-medium text-foreground" htmlFor={`${idPrefix}-name`}>
-            {nameLabel}
-          </label>
+          <div className="flex items-center gap-1.5">
+            <label className="text-xs font-medium text-foreground" htmlFor={`${idPrefix}-name`}>
+              {nameLabel}
+            </label>
+            <span className="rounded bg-(--ui-bg-secondary) px-1.5 py-0.5 text-[0.625rem] font-medium text-(--ui-text-tertiary)">
+              {activeLocaleName}
+            </span>
+          </div>
           <Input
             autoFocus={autoFocus}
             id={`${idPrefix}-name`}
@@ -109,7 +164,7 @@ export function AgentNameFields({
         </div>
       </div>
 
-      {/* 可折叠：多语言名称（中文 / English） */}
+      {/* 可折叠：多语言名称（展示其余全部支持语言 + 自动翻译按钮） */}
       <div className="rounded-lg border border-(--ui-stroke-tertiary) bg-(--ui-bg-secondary)/30">
         <button
           aria-expanded={i18nOpen}
@@ -123,39 +178,52 @@ export function AgentNameFields({
             size="0.75rem"
           />
           <span className="min-w-0 flex-1 truncate">{i18nToggleLabel ?? englishLabel}</span>
-          {englishName.trim() ? (
-            <span className="max-w-[11rem] truncate rounded bg-(--ui-bg-secondary) px-1.5 py-0.5 text-[0.6875rem] font-normal text-(--ui-text-tertiary)">
-              {englishName.trim()}
+          {filledCount > 0 ? (
+            <span className="rounded bg-(--ui-bg-secondary) px-1.5 py-0.5 text-[0.6875rem] font-normal text-(--ui-text-tertiary)">
+              {filledCount}/{otherLocales.length}
             </span>
           ) : null}
         </button>
 
         {i18nOpen && (
-          <div className="grid gap-1.5 border-t border-(--ui-stroke-tertiary) px-2.5 pb-2.5 pt-2">
-            <label className="text-[0.6875rem] font-medium text-(--ui-text-tertiary)" htmlFor={`${idPrefix}-english`}>
-              {englishLabel}
-            </label>
-            <div className="flex items-center gap-1.5">
-              <Input
-                className="h-8 text-xs"
-                id={`${idPrefix}-english`}
-                onChange={event => onEnglishNameChange(event.target.value)}
-                value={englishName}
-              />
-              <Button
-                aria-label={retranslateLabel}
-                className="size-8 shrink-0"
-                disabled={translating || !displayName.trim()}
-                onClick={onRetranslate}
-                size="icon"
-                title={retranslateLabel}
-                type="button"
-                variant="ghost"
-              >
-                <Codicon name="refresh" spinning={translating} />
-              </Button>
-            </div>
-            <p className="text-[0.6875rem] text-(--ui-text-tertiary)">{englishHelp}</p>
+          <div className="grid gap-2 border-t border-(--ui-stroke-tertiary) px-2.5 pb-2.5 pt-2">
+            {otherLocales.map(option => {
+              const inputId = `${idPrefix}-locale-${option.id}`
+              const val = valueForLocale(option.id)
+              const isTranslating = translatingLocale === option.id || (option.id === 'en' && translating)
+              const rowLabel = option.id === 'en' ? englishLabel : option.name
+
+              return (
+                <div className="grid gap-1" key={option.id}>
+                  <label className="text-[0.6875rem] font-medium text-(--ui-text-tertiary)" htmlFor={inputId}>
+                    {rowLabel}
+                  </label>
+                  <div className="flex items-center gap-1.5">
+                    <Input
+                      className="h-8 text-xs"
+                      id={inputId}
+                      onChange={event => handleLocaleChange(option.id, event.target.value)}
+                      placeholder={option.name}
+                      value={val}
+                    />
+                    <Button
+                      aria-label={`${retranslateLabel} (${option.name})`}
+                      className="h-8 shrink-0 gap-1 px-2 text-[0.6875rem]"
+                      disabled={isTranslating || !displayName.trim()}
+                      onClick={() => handleAutoTranslate(option.id)}
+                      size="sm"
+                      title={`${retranslateLabel} (${option.name})`}
+                      type="button"
+                      variant="ghost"
+                    >
+                      <Codicon name="sparkle" size="0.75rem" spinning={isTranslating} />
+                      <span>{retranslateLabel}</span>
+                    </Button>
+                  </div>
+                </div>
+              )
+            })}
+            {englishHelp ? <p className="text-[0.6875rem] text-(--ui-text-tertiary)">{englishHelp}</p> : null}
           </div>
         )}
       </div>
@@ -197,9 +265,11 @@ export function AgentNameFields({
                 placeholder={advancedCustomIdPlaceholder ?? 'ag_...'}
                 value={customId ?? ''}
               />
-              <p className={cn('text-[0.6875rem]', customIdInvalid ? 'text-destructive' : 'text-(--ui-text-tertiary)')}>
-                {advancedCustomIdHelp ?? '小写字母、数字、连字符或下划线；留空则自动生成按时间排序的短 ID。'}
-              </p>
+              {advancedCustomIdHelp ? (
+                <p className={cn('text-[0.6875rem]', customIdInvalid ? 'text-destructive' : 'text-(--ui-text-tertiary)')}>
+                  {advancedCustomIdHelp}
+                </p>
+              ) : null}
             </div>
           )}
         </div>
@@ -464,7 +534,7 @@ export function AgentAppearanceFields({
       </div>
 
       {preview}
-      {hint && <p className="text-[0.6875rem] text-(--ui-text-tertiary)">{hint}</p>}
+      {hint ? <p className="text-[0.6875rem] text-(--ui-text-tertiary)">{hint}</p> : null}
     </div>
   )
 }
@@ -541,7 +611,7 @@ export function AgentFolderFields({
         </Button>
         {deviceAdder}
       </div>
-      {hint && <p className="text-[0.6875rem] text-(--ui-text-tertiary)">{hint}</p>}
+      {hint ? <p className="text-[0.6875rem] text-(--ui-text-tertiary)">{hint}</p> : null}
     </div>
   )
 }

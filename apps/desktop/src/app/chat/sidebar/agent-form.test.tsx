@@ -75,10 +75,15 @@ describe('AgentFormDialog 这一份壳子', () => {
     expect(screen.getByText('新建一个 Agent')).toBeTruthy()
     expect(screen.getByText('给它一个名字、一个样子')).toBeTruthy()
     expect(screen.getByLabelText('左栏里叫它什么')).toBeTruthy()
-    // 多语言名称默认折叠，点击展开后可见英文名输入框与说明
-    expect(screen.queryByLabelText('英文名')).toBeNull()
+    // 多语言名称默认折叠，点击展开后可见其余全部语言输入框与自动翻译按钮
+    expect(screen.queryByLabelText('简体中文')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: /多语言名称/ }))
-    expect(screen.getByLabelText('英文名')).toBeTruthy()
+    expect(screen.getByLabelText('简体中文')).toBeTruthy()
+    expect(screen.getByLabelText('繁體中文')).toBeTruthy()
+    expect(screen.getByLabelText('日本語')).toBeTruthy()
+    expect(screen.getByRole('button', { name: '重新翻译 (简体中文)' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: '重新翻译 (繁體中文)' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: '重新翻译 (日本語)' })).toBeTruthy()
     expect(screen.getByText('仅用于英文界面显示')).toBeTruthy()
 
     expect(screen.getByText('重名了')).toBeTruthy()

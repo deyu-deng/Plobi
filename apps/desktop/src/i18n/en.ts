@@ -2670,10 +2670,10 @@ export const en: Translations = {
     agentMenuArchiveFailed: 'Failed to archive this agent: ',
     agentMenuEdit: 'Edit this agent…',
     agentEditTitle: 'Edit agent',
-    agentEditBody: 'These are the things that belong to you and {name}: its name in the rail, how it looks, and the folders it works in.',
-    agentEditNameLabel: 'Name in the rail',
+    agentEditBody: '{name}',
+    agentEditNameLabel: 'Name',
     agentEditAppearanceLabel: 'Icon and colour',
-    agentEditAppearanceClear: 'Clear icon and colour',
+    agentEditAppearanceClear: 'Reset',
     agentEditPreviewLabel: 'Rail preview',
     agentEditPathsLabel: 'Working folders',
     agentEditPathsEmpty: 'No folder bound. This agent has no workspace.',
@@ -2784,13 +2784,12 @@ export const en: Translations = {
     newAgentLabel: 'New agent',
     // WP-AGENT-CREATE-UPGRADE (user 10-16): one line at the top of the dialog
     // saying what an agent actually is — it used to be a bare title.
-    newAgentDesc:
-      'An agent is a member of your team: it owns one kind of work and remembers your preferences over time. Create it and you can call on it by name in the left rail.',
+    newAgentDesc: '',
     // 2026-11-16（i18n 定名刀）：中文名只当显示名，门牌从英文名来。
     newAgentEnglishLabel: 'English name',
-    retranslateLabel: 'Translate again',
-    newAgentEnglishHelp: 'Optional display name for English UI (does not affect the agent ID).',
-    newAgentI18nToggleLabel: 'Multilingual name (中文 / English)',
+    retranslateLabel: 'Auto-translate',
+    newAgentEnglishHelp: '',
+    newAgentI18nToggleLabel: 'Multilingual name',
     newAgentAdvancedLabel: 'Advanced',
     newAgentCustomIdLabel: 'Custom ID (optional)',
     newAgentCustomIdPlaceholder: 'Auto-generated if empty (e.g. ag_01k…)',
@@ -2819,7 +2818,7 @@ export const en: Translations = {
       'The first one is the main folder: the agent’s terminal starts there.',
     // WP-AGENT-CREATE-UPGRADE (user 10-16): icon & color, back from the old base.
     newAgentAppearanceLabel: 'Icon & color',
-    newAgentAppearanceHint: 'Optional — by default the color follows the name.',
+    newAgentAppearanceHint: '',
     newAgentIconLabel: 'Icon',
     newAgentColorLabel: 'Color',
     newAgentAppearanceClear: 'Back to default',

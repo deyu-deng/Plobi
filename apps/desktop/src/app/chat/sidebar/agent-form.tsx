@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react'
 
+import type { Locale } from '@/i18n/types'
+
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -39,9 +41,11 @@ export function AgentFormDialog({
   i18nToggleLabel,
   icon,
   idPrefix,
+  localizedNames,
   nameLabel,
   namePlaceholder,
   onAddFolder,
+  onAutoTranslateLocale,
   onCancel,
   onChangeColor,
   onChangeCustomId,
@@ -49,6 +53,7 @@ export function AgentFormDialog({
   onClearAppearance,
   onDisplayNameChange,
   onEnglishNameChange,
+  onLocalizedNameChange,
   onOpenChange,
   onRemoveFolder,
   onRetranslate,
@@ -61,7 +66,8 @@ export function AgentFormDialog({
   showFolders = true,
   submitLabel,
   title,
-  translating
+  translating,
+  translatingLocale
 }: {
   advancedLabels?: {
     customIdHelp?: string
@@ -96,9 +102,11 @@ export function AgentFormDialog({
   i18nToggleLabel?: string
   icon: string
   idPrefix: string
+  localizedNames?: Partial<Record<Locale, string>>
   nameLabel: string
   namePlaceholder?: string
   onAddFolder: () => void
+  onAutoTranslateLocale?: (targetLocale: Locale) => void
   onCancel: () => void
   onChangeColor: (value: string) => void
   onChangeCustomId?: (value: string) => void
@@ -106,6 +114,7 @@ export function AgentFormDialog({
   onClearAppearance: () => void
   onDisplayNameChange: (value: string) => void
   onEnglishNameChange: (value: string) => void
+  onLocalizedNameChange?: (targetLocale: Locale, value: string) => void
   onOpenChange: (open: boolean) => void
   onRemoveFolder: (path: string) => void
   onRetranslate: () => void
@@ -119,6 +128,7 @@ export function AgentFormDialog({
   submitLabel: string
   title: string
   translating: boolean
+  translatingLocale?: Locale | null
 }) {
   return (
     <Dialog
@@ -162,15 +172,19 @@ export function AgentFormDialog({
             i18nToggleLabel={i18nToggleLabel}
             icon={icon}
             idPrefix={idPrefix}
+            localizedNames={localizedNames}
             nameLabel={nameLabel}
             namePlaceholder={namePlaceholder}
+            onAutoTranslateLocale={onAutoTranslateLocale}
             onCustomIdChange={onChangeCustomId}
             onDisplayNameChange={onDisplayNameChange}
             onEnglishNameChange={onEnglishNameChange}
+            onLocalizedNameChange={onLocalizedNameChange}
             onRetranslate={onRetranslate}
             retranslateLabel={retranslateLabel}
             showCustomId={showCustomId}
             translating={translating}
+            translatingLocale={translatingLocale}
           />
 
           {extra}
