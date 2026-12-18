@@ -1,13 +1,5 @@
-# 分平台桌面端发布流水线
-# 触发：推送 v* 标签自动发版；也可手动 workflow_dispatch 跑一次（仅出包，不发 Release）
-# 产物：Windows -> NSIS(.exe) + MSI；macOS -> DMG + ZIP；Linux -> AppImage + deb + rpm
-# 输出目录：apps/desktop/release/
-#
-# 注意：
-#   - 构建期不打包 Python 后端（首次启动拉取），所以无需 Python/uv 环境。
-#   - 代码签名与公证均为「可选」：未配置 Secrets 时自动跳过（仅产物未签名）。
-#   - macOS 如需公证，需同时配置 APPLE_API_KEY / APPLE_API_KEY_ID / APPLE_API_ISSUER。
-#   - 多架构（mac 同时出 x64+arm64）可后续在 matrix 里扩展，本草稿先单架构。
+# Cross-platform Rust + Tauri v2 desktop release pipeline.
+# Triggers on pushed `v*` tags (via release-one-click.yml) or manual workflow_dispatch.
 
 name: Release Desktop (Windows / macOS / Linux)
 
@@ -21,344 +13,126 @@ permissions:
   contents: read
 
 jobs:
-  # The WeChat collector engine (vendored chatlog, a Go program) is NOT in the
-  # repo: vendor/chatlog/.gitignore ignores bin/, so a CI checkout has no binary
-  # at all. It used to be assumed present -- and it never was on a runner, so
-  # every released installer shipped without it and the collector was dead on
-  # arrival for the user. Compile it here, once per OS, and hand the binaries to
-  # the packaging job; the packaging job's hard gate then fails if this step was
-  # skipped or the artefact didn't land.
-  chatlog:
-    name: Build chatlog (${{ matrix.platform }})
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: windows-latest
-            platform: windows
-            artifact: chatlog-windows
-            binary: chatlog.exe
-          - os: macos-latest
-            platform: macos
-            artifact: chatlog-macos
-            binary: chatlog
-          - os: ubuntu-latest
-            platform: linux
-            artifact: chatlog-linux
-            binary: chatlog
-    runs-on: ${{ matrix.os }}
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.2
-
-      - name: Setup Go
-        uses: actions/setup-go@44694675825211faa026b3c33043df3e48a5fa00  # v6.0.0
-        with:
-          # vendor/chatlog/go.mod says `go 1.24.0`.
-          go-version: "1.24.x"
-
-      # CGO needs a C compiler.  The windows image does NOT ship mingw-w64
-      # (MSYS2's base packages have no gcc), so install it there; macOS/Linux
-      # runners already have one.  The build script finds the compiler on its
-      # own (its candidate table has C:\msys64\mingw64\bin\gcc.exe), so nothing
-      # here points at a path.
-      - name: Install the CGO compiler (mingw-w64 gcc)
-        if: matrix.platform == 'windows'
-        uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c  # v2
-        with:
-          msystem: MINGW64
-          install: mingw-w64-x86_64-gcc
-
-      # The binary is CGO (WCDB links a C library), so no CGO_ENABLED=0 shortcut.
-      # Build script: plobi/collectors/chatlog/vendor/chatlog -> plugins/sources/wechat/bin/chatlog[.exe]
-      - name: Build the WeChat plugin chatlog binary
-        shell: bash
-        run: |
-          set -euo pipefail
-          node apps/desktop/scripts/build-chatlog.mjs --force
-
-      - name: Smoke-test the binary
-        shell: bash
-        run: |
-          set -euo pipefail
-          bin="plugins/sources/wechat/bin/${{ matrix.binary }}"
-          ls -l "$bin"
-          "./$bin" version
-
-      - name: Upload the WeChat plugin binary artifact
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
-        with:
-          name: wechat-source-${{ matrix.artifact }}
-          path: plugins/sources/wechat/bin/${{ matrix.binary }}
-          if-no-files-found: error
-          retention-days: 7
-
-  # 路由引擎四件套（mihomo.exe / GeoSite.dat / geoip.metadb / wintun.dll）：和 chatlog 同一个病。
-  # 裁定 134 规定它们不进 git，于是 CI checkout 之后候选链全空，before-pack 只能往包里塞一张
-  # MISSING.txt —— 0.3.2 就是这么发出去的，用户点开关得到 `engine binary " " is not on disk`。
-  # 这里补上供给那一段：一个 job 下齐四件，打包 job 取走，再由 before-pack 的硬闸拦缺件。
-  # 只有 chatlog 有过这套闭环，egress 一直没有；这次照抄它的形状，不发明新机制。
-  egress:
-    name: Fetch the routing engine
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.2
-      - name: Setup Node.js
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020  # v4.4.0
-        with:
-          node-version: "20"
-      # 能钉的钉死：mihomo 与 wintun 按官方 zip 的 sha256 校验，解出来的 exe/dll 再钉一层
-      # （engine_files.py 钉的是解包后的文件）。钉不住的如实记录：GeoSite.dat / geoip.metadb
-      # 只有 meta-rules-dat 的滚动 latest，官方不保留历史 tag，钉某个 sha 只会让第二天的构建红，
-      # 所以脚本只做长度与 HTML 错误页检查，实际指纹写进 egress-manifest.json 随包带走。
-      - name: Fetch (pinned where pinnable, recorded always)
-        run: node apps/desktop/scripts/fetch-egress-assets.mjs --out .egress-src/ship
-      - name: Upload
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
-        with:
-          name: egress-assets
-          path: .egress-src/ship
-          if-no-files-found: error
-          retention-days: 7
-
-
   build:
     name: Build ${{ matrix.platform }}
-    needs: [egress]
     strategy:
       fail-fast: false
       matrix:
         include:
           - os: windows-latest
             platform: win
+            bundles: nsis,msi
           - os: macos-latest
             platform: mac
+            bundles: dmg,app
           - os: ubuntu-latest
             platform: linux
+            bundles: deb,rpm,appimage
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
     steps:
       - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.2
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
       - name: Setup Node.js
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020  # v4.4.0
         with:
-          node-version: "20"
+          node-version: "22"
           cache: "npm"
 
-      # 安装整个 workspace（含 apps/desktop 及其依赖 @plobi/shared）
-      #
-      # linux 单独一条路：node-pty 在 linux 上没有预编译包，装依赖时必然落到
-      # node-gyp 现场编译；编译要先拿到 node headers，而 node-gyp 是用 tar 下载
-      # 解包的。根 overrides 把 tar 钉在 8.x（npm audit 要求 >= 8.0.2），
-      # node-gyp 12 的 tar 用法在 8.x 上会抛 `TypeError: extract needs input or
-      # file`，npm ci 当场以 code 7 退出（run 47744609954 的 Build linux 就是这么
-      # 挂的，win/mac 因为有预编译包根本没走编译）。runner 自带的 node 安装里
-      # 本来就有 headers，把它交给 node-gyp，这一步就不下载、也就碰不到 tar。
-      - name: Install dependencies
+      - name: Install Linux Tauri system dependencies
         if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            build-essential \
+            curl \
+            wget \
+            file \
+            libxdo-dev \
+            libssl-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev \
+            patchelf
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1  # stable
+
+      - name: Rust cache
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0  # v2
+
+      - name: Install workspace deps
+        run: npm ci --ignore-scripts
+
+      - name: Build native Rust backend binary (plobi)
         shell: bash
         run: |
           set -euo pipefail
-          node_dir="$(dirname "$(dirname "$(readlink -f "$(command -v node)")")")"
-          if [ ! -f "$node_dir/include/node/node.h" ] || [ ! -f "$node_dir/include/node/common.gypi" ]; then
-            echo "::error::$node_dir 里没有完整的 node 头文件，node-gyp 会退回下载并撞上 tar 8"
-            exit 1
+          cargo build --release --bin plobi
+          triple="$(rustc -vV | awk '/^host:/ {print $2}')"
+          mkdir -p crates/shell/bin
+          if [ "${{ runner.os }}" = "Windows" ]; then
+            cp target/release/plobi.exe "crates/shell/bin/plobi-${triple}.exe"
+          else
+            cp target/release/plobi "crates/shell/bin/plobi-${triple}"
           fi
-          export npm_config_nodedir="$node_dir"
-          npm ci
+          ls -la crates/shell/bin
 
-      - name: Install dependencies
-        if: runner.os != 'Linux'
-        run: npm ci
-
-
-      # 与 chatlog 同一套路：先取件，再自己验一遍。下游 before-pack 也有硬闸，但那一层要等
-      # electron-builder 跑到 beforePack 才触发 —— 在第一步就红，日志才短得能读。
-      - name: Download the routing engine
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        with:
-          name: egress-assets
-          path: .egress-src/ship
-
-      - name: Verify the routing engine is whole
-        shell: bash
-        run: |
-          set -euo pipefail
-          missing=""
-          for want in bin/mihomo.exe bin/wintun.dll GeoSite.dat geoip.metadb egress-manifest.json; do
-            if [ ! -s ".egress-src/ship/$want" ]; then missing="$missing $want"; fi
-          done
-          if [ -n "$missing" ]; then
-            echo "::error::the routing engine is incomplete:$missing"
-            ls -la .egress-src/ship .egress-src/ship/bin || true
-            exit 1
-          fi
-          ls -l .egress-src/ship .egress-src/ship/bin
-
-
-
-
-      # The backend travels INSIDE the installer (WP-BACKEND-IN-BUNDLE): the
-      # runtime source tree plus a wheelhouse of the LOCKED dependency wheels.
-      # The install then needs neither a git clone nor a PyPI resolve, and the
-      # shell and the agent can no longer drift -- they come from one package.
-      #
-      # All three legs do it now: install.ps1 and install.sh both have the
-      # -BundleDir/-Wheelhouse mode (the POSIX stage names differ -- install.sh
-      # calls the dependency stage `python-deps`).
-      - name: Build the backend bundle (runtime source + locked wheels)
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          # 1) the dashboard the backend serves (plobi_cli/web_dist) -- a build
-          #    artefact, not tracked in git, so it has to exist before we copy
-          #    the runtime tree into the package.
-          npm run build --workspace web
-
-          # 2) the locked dependency wheels, downloaded ONCE here and installed
-          #    offline on the user's machine. `--require-hashes` keeps the
-          #    lockfile's SHA256 verification, and `--only-binary` forbids
-          #    sdists (a sdist would have to be compiled on the user's
-          #    machine -- exactly what this bundle removes).
-          #
-          #    `--python-version 3.11` is NOT optional: the installers pin 3.11
-          #    (scripts/install.ps1::$PythonVersion, install.sh::$PYTHON_VERSION)
-          #    and the venv they create is 3.11 -- downloading the wheels of
-          #    the runner's own Python ships cp312 wheels the user's install
-          #    cannot use (2026-11-07 measured: the shipped wheelhouse had 19
-          #    cp312 wheels and one cp311).
-          python -m pip install --quiet "uv==0.13.1"
-          uv export --format requirements-txt --extra all --no-emit-project \
-            -o apps/desktop/build/requirements.txt
-          # NOT fatal: a platform whose wheels are incomplete (e.g. an arm64
-          # mac with no wheel for one dependency) falls back to the PyPI
-          # resolve at install time -- today's behaviour -- instead of
-          # breaking the whole release build.
-          python -m pip download --require-hashes --only-binary=:all: \
-            --python-version 3.11 \
-            -r apps/desktop/build/requirements.txt -d apps/desktop/build/wheelhouse \
-            || echo "::warning::wheelhouse incomplete on this platform; the install will resolve from PyPI"
-
-          # 3) the runtime source tree (the wheel only carries part of what the
-          #    backend reads by repo-relative path -- skills/, locales/, ...).
-          #    The requirements file travels with it: the offline install reads
-          #    it (uv pip install -r), it is not a lockfile (uv sync would go
-          #    to the recorded URLs instead of the local wheelhouse).
-          node apps/desktop/scripts/collect-backend-bundle.mjs
-
-      # The install on the user's machine is OFFLINE (--no-index --find-links).
-      # Prove it here, on the same wheels, before shipping a package whose first
-      # launch quietly falls back to PyPI (2026-11-07: it did, twice, for two
-      # different reasons).
-      - name: Verify the offline install (the bundled wheelhouse must satisfy the lock)
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          uv python install 3.11
-          VENV="$RUNNER_TEMP/venv-offline-verify"
-          uv venv --python 3.11 "$VENV"
-          PY="$VENV/bin/python"
-          [ -x "$PY" ] || PY="$VENV/Scripts/python.exe"
-
-          uv pip install --no-index --find-links apps/desktop/build/wheelhouse \
-            --require-hashes --python "$PY" \
-            -r apps/desktop/build/requirements.txt
-
-          # 装机版跑的是 `python -m plobi_cli.main`，源码树在 PYTHONPATH 上（项目本体
-          # 不进 venv）⇒ 探针也得带上那一格，否则 import 必然失败。
-          PYTHONPATH="$PWD/apps/desktop/build/backend" \
-            "$PY" -c "import plobi_cli, dotenv, openai, rich, prompt_toolkit, sys; print('offline install OK:', sys.version.split()[0])"
-
-      # 装机版最致命的一类故障不是「少个依赖」，而是「装出来的那个进程看不见用户
-      # 已经配好的东西」。0.3.4 就是这样：主进程读了根 .env，侧车（计划任务拉起、
-      # 提权、没有登录 shell 的环境继承）没读，单测全绿，用户一点引擎就
-      # 「password_env names '...' but that variable is not set」。
-      #
-      # 这一步把侧车当黑盒，在它自己的进程里（干净到只剩系统变量的环境）走一遍
-      # 启动前置：读根 .env → 建表 → 解凭据 → 编译引擎配置。顺手反向再跑一次
-      # 「抽走凭据」（必须 FAIL），免得这道闸将来变成恒绿。
-      - name: Sidecar self-check (the shipped sidecar must be able to start)
-        shell: bash
-        run: |
-          set -euo pipefail
-          VENV="$RUNNER_TEMP/venv-offline-verify"
-          PY="$VENV/bin/python"
-          [ -x "$PY" ] || PY="$VENV/Scripts/python.exe"
-          PLOBI_SELFCHECK_BACKEND="$PWD/apps/desktop/build/backend" \
-            "$PY" scripts/plobi/selfcheck_sidecar.py
-
-      # The toolchain travels in the package too (Windows only): PortableGit
-      # (git + bash) and ripgrep.  Without it the FIRST LAUNCH had to download
-      # them -- which is why our install felt nothing like everyone else's.
-      # macOS and Linux ship git and bash in the base system; the script says so
-      # and writes nothing.
-      - name: Collect the toolchain (PortableGit + ripgrep)
-        shell: bash
-        run: |
-          set -euo pipefail
-          node apps/desktop/scripts/collect-toolchain-bundle.mjs
-
-      # The first launch must not download anything: the runtime, the package
-      # manager, the interpreter and the tools all travel inside the package.
-      # A missing piece is not "the installer will fetch it later" — it is the
-      # exact first-launch stall this bundle exists to remove, so the release
-      # fails here instead of on the user's machine.
-      - name: Verify the bundled toolchain (nothing may be missing)
-        shell: bash
-        run: |
-          set -euo pipefail
-          tc=apps/desktop/build/toolchain
-          missing=""
-          for want in node ffmpeg uv cpython; do
-            ls "$tc" | grep -q "^$want" || missing="$missing $want"
-          done
-          if [ "${{ matrix.platform }}" = "win" ]; then
-            ls "$tc" | grep -q "^PortableGit" || missing="$missing PortableGit"
-            ls "$tc" | grep -q "^ripgrep" || missing="$missing ripgrep"
-          fi
-          if [ -n "$missing" ]; then
-            echo "::error::the bundled toolchain is missing:$missing"
-            ls -la "$tc" || true
-            exit 1
-          fi
-          ls -la "$tc"
-
-      - name: Build & package (${{ matrix.platform }})
+      - name: Build desktop renderer
         working-directory: apps/desktop
+        run: npm run build:renderer
+
+      - name: Build Tauri v2 installers (${{ matrix.platform }})
+        working-directory: crates/shell
         shell: bash
         env:
-          # 签名证书经中转 env 传入，非空才 export 成 CSC_LINK / CSC_KEY_PASSWORD。
-          # 不能直接 `CSC_LINK: ${{ secrets.X || '' }}`：secret 缺位时 env 仍是空串，
-          # 而 app-builder-lib 的 mac 路径只判 cscLink == null（windowsSignToolManager
-          # 才显式判 === ""），空串会被当成证书路径 → importCertificate('') →
-          # resolveCscLinkPath('', projectDir) = projectDir → 存在但是目录 →
-          # "<projectDir> not a file"，mac 打包当场炸（run 39251532275 实测）。
-          # win 因显式判空串不受害，但两边同一套写法，不留雷。
+          APPIMAGE_EXTRACT_AND_RUN: "1"
+          NO_STRIP: "true"
           PLOBI_WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
           PLOBI_WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
           PLOBI_MAC_CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
           PLOBI_MAC_CSC_KEY_PASSWORD: ${{ secrets.MAC_CSC_KEY_PASSWORD }}
-          # macOS 公证（可选，缺任一则 notarize.mjs 自动跳过）
           APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
           APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
           APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
-          # 路由引擎的源：上面 egress job 下到 .egress-src/ship，before-pack 从这儿投放。
-          # PLOBI_RELEASE_BUILD=1 打开缺件硬闸——开发构建不设它，本地没投料只警告。
-          PLOBI_EGRESS_SRC: ${{ github.workspace }}/.egress-src/ship
-          PLOBI_RELEASE_BUILD: "1"
         run: |
-          if [ "${{ matrix.platform }}" = "win" ]; then
-            if [ -n "${PLOBI_WIN_CSC_LINK:-}" ]; then export CSC_LINK="$PLOBI_WIN_CSC_LINK"; fi
-            if [ -n "${PLOBI_WIN_CSC_KEY_PASSWORD:-}" ]; then export CSC_KEY_PASSWORD="$PLOBI_WIN_CSC_KEY_PASSWORD"; fi
-          elif [ "${{ matrix.platform }}" = "mac" ]; then
-            if [ -n "${PLOBI_MAC_CSC_LINK:-}" ]; then export CSC_LINK="$PLOBI_MAC_CSC_LINK"; fi
-            if [ -n "${PLOBI_MAC_CSC_KEY_PASSWORD:-}" ]; then export CSC_KEY_PASSWORD="$PLOBI_MAC_CSC_KEY_PASSWORD"; fi
+          set -euo pipefail
+          npx --yes @tauri-apps/cli@2 build \
+            --bundles "${{ matrix.bundles }}" \
+            --config '{"bundle":{"externalBin":["bin/plobi"],"resources":{"../../plugins":"plugins"}}}'
+
+      - name: Collect canonical release installers
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          if [ -z "$version" ] || [ "$GITHUB_REF_NAME" = "main" ]; then
+            version="$(node -e "console.log(require('./apps/desktop/package.json').version)")"
           fi
-          npm run dist:${{ matrix.platform }}
+          out="apps/desktop/release"
+          mkdir -p "$out"
+          bundle="target/release/bundle"
+
+          if [ "${{ matrix.platform }}" = "win" ]; then
+            exe="$(find "$bundle/nsis" -maxdepth 1 -name '*.exe' | head -n 1)"
+            msi="$(find "$bundle/msi" -maxdepth 1 -name '*.msi' | head -n 1)"
+            cp "$exe" "$out/Plobi-${version}-win-x64.exe"
+            cp "$msi" "$out/Plobi-${version}-win-x64.msi"
+          elif [ "${{ matrix.platform }}" = "mac" ]; then
+            dmg="$(find "$bundle/dmg" -maxdepth 1 -name '*.dmg' | head -n 1)"
+            app="$(find "$bundle/macos" -maxdepth 1 -name '*.app' | head -n 1)"
+            cp "$dmg" "$out/Plobi-${version}-mac-arm64.dmg"
+            ditto -c -k --sequesterRsrc --keepParent "$app" "$out/Plobi-${version}-mac-arm64.zip"
+          elif [ "${{ matrix.platform }}" = "linux" ]; then
+            deb="$(find "$bundle/deb" -maxdepth 1 -name '*.deb' | head -n 1)"
+            rpm="$(find "$bundle/rpm" -maxdepth 1 -name '*.rpm' | head -n 1)"
+            appimg="$(find "$bundle/appimage" -maxdepth 1 -name '*.AppImage' | head -n 1)"
+            cp "$deb" "$out/Plobi-${version}-linux-amd64.deb"
+            cp "$rpm" "$out/Plobi-${version}-linux-x86_64.rpm"
+            cp "$appimg" "$out/Plobi-${version}-linux-x86_64.AppImage"
+          fi
+          ls -lh "$out"
 
       - name: Upload build artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
@@ -375,13 +149,8 @@ jobs:
     permissions:
       contents: write
     steps:
-      # --generate-notes 要在本地跑 git 找上一个 tag；本 job 原先没有 checkout，
-      # gh 在 "failed to run git: not a git repository" 当场死（run 39254593039
-      # 三平台全绿后栽在这）。拉全量历史（含 tags）给它。
-      # 必须排在 download 之前：checkout 会 clean 工作区，后 download 会被它删掉
-      # （run 39256399339 实测 artifacts/ 被清空 → "拒绝创建空 release"）。
       - name: Checkout (release notes need git)
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.2
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           fetch-depth: 0
 
@@ -390,22 +159,14 @@ jobs:
         with:
           python-version: "3.11"
 
-      # **发版就绪闸**：这一版的版本号七处一致吗？两份说明在不在、对不对得上？
-      # 这一步跑在**发布之前**，所以「说明没写好」不会变成一个已经发出去的发布页。
       - name: Release readiness gate (before publishing)
         shell: bash
         env:
           TAG: ${{ github.ref_name }}
         run: |
           set -euo pipefail
-          python3 scripts/plobi/release_readiness.py --version "${TAG#v}"
+          python3 infra/scripts/plobi/release_readiness.py --version "${TAG#v}"
 
-      # 只取安装包 artifact（plobi-win / plobi-mac / plobi-linux）。
-      # 此前不带 pattern 地把全部 artifact 收进 artifacts/，于是 chatlog job 的
-      # 产物（chatlog-windows / chatlog-macos / chatlog-linux）也一并挂上了
-      # release，资产里因此多出一个裸 chatlog 和 chatlog.exe。它们只是 build
-      # 阶段的输入：已经由 collect-backend-bundle 打进 backend bundle，
-      # 随安装包分发，不该单独出现在 release 资产里。
       - name: Download installers
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
@@ -413,9 +174,6 @@ jobs:
           path: artifacts
           merge-multiple: true
 
-      # 原先用 softprops/action-gh-release（第三方个人仓库）完成这一步，而它恰好跑在
-      # 带 contents: write 的任务上。改用 runner 自带的 gh（官方镜像清单里的
-      # "GitHub CLI 2.101.0"），把「陌生人的代码 + 写权限」这个组合从发布路径上拿掉。
       - name: Create release
         shell: bash
         env:
@@ -423,8 +181,6 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           set -euo pipefail
-          # 只挂文件：release/* 里的 linux-unpacked / mac-arm64 / win-unpacked
-          # 是目录，GitHub release asset 不接受目录
           assets=()
           for f in artifacts/*; do
             [ -f "$f" ] && assets+=("$f")
@@ -441,26 +197,18 @@ jobs:
           notes_file="docs/plobi/releases/${TAG}.md"
           notes_en="docs/plobi/releases/Plobi-${TAG#v}-release-notes.en.md"
 
-          # Hand-written bilingual notes take precedence when checked in; otherwise
-          # auto-generate clean, grouped zh/en release notes from git commits.
           if [ ! -f "$notes_file" ] || [ ! -f "$notes_en" ]; then
             echo "未检测到完整的手写双语说明，正在根据提交历史自动生成..."
-            python3 scripts/plobi/generate_release_notes.py --version "${TAG#v}"
+            python3 infra/scripts/plobi/generate_release_notes.py --version "${TAG#v}"
           fi
 
-          printf '正文取自 %s\n' "$notes_file"
-          printf '英文附件: %s\n' "$notes_en"
           assets+=("$notes_en")
           prerelease_flag=()
           if [[ "$TAG" == *-* ]]; then
             prerelease_flag+=(--prerelease)
           fi
-          # 不加 --verify-tag：checkout 拉的就是这个 tag 本身，它必然已存在。
           gh release create "$TAG" --title "$TAG" --notes-file "$notes_file" "${prerelease_flag[@]}" "${assets[@]}"
 
-  # **发布之后**那一半的硬闸：三平台齐不齐、英文附件挂没挂、正文是不是中文那份、
-  # 每个资产是不是真能下。发布页发出去就撤不回来了，所以这一格红＝这一版有问题，
-  # 要人来看（而不是像以前那样靠人肉看）。
   verify:
     name: Verify the published release
     needs: release
@@ -470,7 +218,7 @@ jobs:
       contents: read
     steps:
       - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.2
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           fetch-depth: 0
 
@@ -486,4 +234,4 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           set -euo pipefail
-          python3 scripts/plobi/verify_release_assets.py --tag "$TAG"
+          python3 infra/scripts/plobi/verify_release_assets.py --tag "$TAG"

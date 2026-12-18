@@ -37,7 +37,7 @@ import sys
 from pathlib import Path
 from typing import NamedTuple
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 
 DEFAULT_REMOTE = "https://github.com/deyu-deng/Plobi.git"
 
@@ -73,35 +73,25 @@ def to_pep440(version: str) -> str:
 # 仓根 `package.json`（name `plobi-agent` / version `1.0.0`）**不在表里**：那是 npm
 # workspace 容器自己的号，从来不跟着发布走；发布号住在 `apps/desktop` 那一格。
 PLACES = (
-    Place("plobi_cli/__init__.py 的 __version__", "plobi_cli/__init__.py", r'^__version__ = "([^"]+)"'),
-    Place("pyproject.toml 的 version", "pyproject.toml", r'^version = "([^"]+)"', pep440=True),
+    Place("Cargo.toml 的 workspace version", "Cargo.toml", r'^version = "([^"]+)"'),
+    Place("crates/shell/tauri.conf.json 的 version", "crates/shell/tauri.conf.json", r'^\s*"version": "([^"]+)"'),
     Place("apps/desktop/package.json 的 version", "apps/desktop/package.json", r'^\s*"version": "([^"]+)"'),
     Place(
         "package-lock.json 里 apps/desktop 的 version",
         "package-lock.json",
         r'"apps/desktop": \{\s*\n\s*"name": "plobi",\s*\n\s*"version": "([^"]+)"',
     ),
+    Place("legacy/plobi_cli/__init__.py 的 __version__", "legacy/plobi_cli/__init__.py", r'^__version__ = "([^"]+)"'),
+    Place("legacy/pyproject.toml 的 version", "legacy/pyproject.toml", r'^version = "([^"]+)"', pep440=True),
     Place(
-        "acp_registry/agent.json 的 version",
-        "acp_registry/agent.json",
+        "legacy/acp_registry/agent.json 的 version",
+        "legacy/acp_registry/agent.json",
         r'^\s*"version": "([^"]+)"',
-        pep440=True,
-    ),
-    Place(
-        "acp_registry/agent.json 的 uvx 钉",
-        "acp_registry/agent.json",
-        r'"package": "plobi-agent\[acp\]==([^"]+)"',
-        pep440=True,
-    ),
-    Place(
-        "uv.lock 里 plobi-agent 的 version",
-        "uv.lock",
-        r'\[\[package\]\]\nname = "plobi-agent"\nversion = "([^"]+)"',
         pep440=True,
     ),
 )
 
-RELEASE_DATE_REL = "plobi_cli/__init__.py"
+RELEASE_DATE_REL = "legacy/plobi_cli/__init__.py"
 RELEASE_DATE_PATTERN = r'^__release_date__ = "([^"]+)"'
 
 NOTES_REL = "docs/plobi/releases"
@@ -156,12 +146,12 @@ def release_date_problems(root: Path = ROOT) -> list[str]:
 
 
 def _release_module() -> object:
-    """借 `scripts/release.py` 里那几把尺（措辞／双语／条目数）。
+    """借 `infra/scripts/release.py` 里那几把尺（措辞／双语／条目数）。
 
     **只借它的纯函数**：尺只有一份，闸里不许另长一套（两边各长一把尺，最后两边都
     漂）。`release.py` 的入口在 `__main__` 守卫下，import 不会跑它的 main。
     """
-    path = ROOT / "scripts" / "release.py"
+    path = ROOT / "infra" / "scripts" / "release.py"
     spec = importlib.util.spec_from_file_location("_plobi_release_for_gates", path)
     if not spec or not spec.loader:
         raise ImportError(f"读不到 {path}")

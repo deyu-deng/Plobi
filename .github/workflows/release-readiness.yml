@@ -39,4 +39,4 @@ jobs:
       - name: Gate
         run: |
           set -euo pipefail
-          python scripts/plobi/release_readiness.py
+          python3 infra/scripts/plobi/release_readiness.py

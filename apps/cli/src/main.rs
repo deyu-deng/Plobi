@@ -81,6 +81,34 @@ fn load_providers() -> ProviderRegistry {
     )
 }
 
+fn resolve_plugins_dir() -> Option<PathBuf> {
+    if let Ok(explicit) = std::env::var("PLOBI_PLUGINS_DIR") {
+        let p = PathBuf::from(explicit.trim());
+        if p.is_dir() {
+            return Some(p);
+        }
+    }
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(exe_dir) = exe.parent() {
+            let candidates = [
+                exe_dir.join("../Resources/plugins"),
+                exe_dir.join("plugins"),
+                exe_dir.join("resources/plugins"),
+                exe_dir.join("../lib/Plobi/plugins"),
+            ];
+            for cand in candidates {
+                if cand.is_dir() {
+                    return Some(cand);
+                }
+            }
+        }
+    }
+    std::env::current_dir()
+        .ok()
+        .map(|cwd| cwd.join("plugins"))
+        .filter(|p| p.is_dir())
+}
+
 #[tokio::main]
 async fn main() {
     let cli = Cli::parse();
@@ -193,11 +221,8 @@ async fn main() {
                     )),
             );
             state = state.with_runtime(runtime);
-            if let Ok(cwd) = std::env::current_dir() {
-                let candidate = cwd.join("plugins");
-                if candidate.is_dir() {
-                    state = state.with_repo_plugins_dir(candidate);
-                }
+            if let Some(plugins_dir) = resolve_plugins_dir() {
+                state = state.with_repo_plugins_dir(plugins_dir);
             }
             let _ = plobi_gateway::plugin_routes::sync_plugin_backends(&state);
             let shared_state = Arc::new(state);

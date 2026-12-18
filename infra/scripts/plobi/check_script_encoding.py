@@ -42,7 +42,7 @@ import os
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 
 SCRIPT_SUFFIXES = (".ps1", ".cmd", ".bat")
 # 这些目录不进包，也不归我们判。

@@ -90,7 +90,7 @@ jobs:
         run: npm run typecheck
 
       - name: Typecheck web
-        working-directory: web
+        working-directory: apps/web
         run: npm run typecheck
 
       - name: ESLint (errors only)

@@ -84,17 +84,21 @@ def bump(root: Path, version: str, date: str) -> list[str]:
 
 
 def verify_lock(root: Path) -> list[str]:
-    """`uv.lock` 与 `pyproject.toml` 对得上吗——对不上，锁文件就不是这个版本。"""
+    """Refresh Cargo.lock workspace versions from Cargo.toml if `cargo` is available."""
     from shutil import which
 
-    if which("uv") is None:
-        return ["这台机器上没有 uv，跳过 uv lock --check（锁文件那一格是手改的）"]
+    if which("cargo") is None:
+        return ["这台机器上没有 cargo，跳过 Cargo.lock 校验"]
     proc = subprocess.run(
-        ["uv", "lock", "--check"], cwd=str(root), capture_output=True, text=True, timeout=300
+        ["cargo", "metadata", "--format-version", "1", "--no-deps", "--offline"],
+        cwd=str(root),
+        capture_output=True,
+        text=True,
+        timeout=300,
     )
     if proc.returncode != 0:
         detail = (proc.stderr or proc.stdout).strip().splitlines()
-        return [f"uv lock --check 没过：{detail[-1] if detail else '（无输出）'}"]
+        return [f"cargo metadata 没过：{detail[-1] if detail else '（无输出）'}"]
     return []
 
 

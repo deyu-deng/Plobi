@@ -31,7 +31,7 @@ import re
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 NOTES_REL = "docs/plobi/releases"
 
 # 生成水印（AIGC 工具的 front matter）。它们会跟着发布页上屏。

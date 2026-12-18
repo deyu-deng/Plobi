@@ -40,8 +40,8 @@ from collections import defaultdict
 from datetime import datetime
 from pathlib import Path
 
-REPO_ROOT = Path(__file__).resolve().parent.parent
-VERSION_FILE = REPO_ROOT / "plobi_cli" / "__init__.py"
+REPO_ROOT = Path(__file__).resolve().parents[2]
+VERSION_FILE = REPO_ROOT / "legacy" / "plobi_cli" / "__init__.py"
 
 # A release tag is a SemVer version and nothing else. The CalVer tags this
 # repo inherited (v2026.10.20 and friends) were renamed to the product
@@ -50,12 +50,12 @@ VERSION_FILE = REPO_ROOT / "plobi_cli" / "__init__.py"
 # every 0.x tag numerically (2026 > 0), so one must never be mixed into
 # "the last release" lookups even if it shows up again.
 SEMVER_TAG_RE = re.compile(r"^v\d+\.\d+\.\d+$")
-PYPROJECT_FILE = REPO_ROOT / "pyproject.toml"
+PYPROJECT_FILE = REPO_ROOT / "legacy" / "pyproject.toml"
 
 # ACP Registry manifest must stay version-locked with pyproject.toml.
 # tests/acp/test_registry_manifest.py enforces this lockstep so the release
 # bump touches both files atomically.
-ACP_REGISTRY_MANIFEST = REPO_ROOT / "acp_registry" / "agent.json"
+ACP_REGISTRY_MANIFEST = REPO_ROOT / "legacy" / "acp_registry" / "agent.json"
 
 # The English half of a bilingual release notes pair rides along as an
 # ATTACHMENT on the same release: GitHub's release page has no language

@@ -36,7 +36,7 @@ from pathlib import Path
 from typing import Any, Callable, Mapping
 from urllib.parse import urlsplit
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 REPO = "deyu-deng/Plobi"
 API_RELEASE = "https://api.github.com/repos/{repo}/releases/tags/{tag}"
 USER_AGENT = "plobi-release-verify"

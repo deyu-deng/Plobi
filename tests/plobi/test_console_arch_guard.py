@@ -16,7 +16,7 @@ from pathlib import Path
 import pytest
 
 REPO = Path(__file__).resolve().parents[2]
-CONSOLE = REPO / "plobi" / "console"
+CONSOLE = REPO / "legacy" / "plobi" / "console" if (REPO / "legacy" / "plobi").is_dir() else REPO / "plobi" / "console"
 
 # Only these .py files may live under plobi/console/ (package + thin router).
 ALLOWED_CONSOLE_PY = frozenset(

@@ -14,7 +14,7 @@
   "dependencies": {
     "@nous-research/ui": "0.18.2",
     "@observablehq/plot": "^0.6.17",
-    "@plobi/shared": "file:../apps/shared",
+    "@plobi/shared": "file:../shared",
     "@react-three/fiber": "^9.8.1",
     "@tailwindcss/vite": "^4.3.3",
     "@xterm/addon-fit": "^0.11.0",

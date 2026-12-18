@@ -108,9 +108,9 @@ jobs:
 
       - name: Compare against known-failure baseline
         run: |
-          python3 ci/compare_ui_known_failures.py \
+          python3 infra/ci/compare_ui_known_failures.py \
             --report ui-tests.json \
-            --baseline ci/known-ui-test-failures.yml \
+            --baseline infra/ci/known-ui-test-failures.yml \
             --rc-file /tmp/vitest.rc
 
       - name: Upload vitest report
