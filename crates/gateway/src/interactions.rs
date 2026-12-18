@@ -1,5 +1,7 @@
+use crate::hub::EventHub;
 use crate::routes::GatewayState;
 use hyper::{Method, StatusCode};
+use plobi_runtime::{InteractionHandler, RuntimeEvent};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -117,6 +119,30 @@ impl InteractionBroker {
         guard.retain(|_, v| v.session_id != session_id);
         before.saturating_sub(guard.len())
     }
+}
+
+/// Bridges `AgentRuntime`'s interaction requests (`approval`, `clarify`, etc.) onto
+/// `EventHub` SSE streams and resolves them via `InteractionBroker`.
+pub fn make_runtime_interaction_handler(
+    interactions: std::sync::Arc<InteractionBroker>,
+    hub: EventHub,
+) -> InteractionHandler {
+    std::sync::Arc::new(move |session_id, kind, payload| {
+        let broker = interactions.clone();
+        let hub = hub.clone();
+        Box::pin(async move {
+            let (request_id, rx) = broker.register(session_id.clone(), kind.clone(), payload.clone());
+            hub.publish(
+                session_id,
+                RuntimeEvent::InteractionRequest {
+                    kind,
+                    request_id,
+                    payload,
+                },
+            );
+            rx.await.ok()
+        })
+    })
 }
 
 #[derive(Deserialize)]

@@ -1,7 +1,9 @@
 use clap::{Parser, Subcommand};
 use plobi_core::{get_env_path, read_env_value};
 use plobi_cron::CronScheduler;
-use plobi_gateway::{spawn_cron_runner, spawn_gateway, GatewayState};
+use plobi_gateway::{
+    make_runtime_interaction_handler, spawn_cron_runner, spawn_gateway, GatewayState,
+};
 use plobi_providers::{build_registry_from_env, ProviderRegistry};
 use plobi_runtime::AgentRuntime;
 use plobi_state::{ListSessionsQuery, SessionDb};
@@ -162,17 +164,23 @@ async fn main() {
             let providers_reg = load_providers();
             let has_providers = !providers_reg.list_ids().is_empty();
             let providers = Arc::new(RwLock::new(providers_reg));
-            let runtime =
-                Arc::new(AgentRuntime::with_shared_providers(db.clone(), providers.clone(), tools.clone()).with_mcp(mcp.clone()));
-            let mut state = GatewayState::new(db, tools, cron)
+            let mut state = GatewayState::new(db.clone(), tools.clone(), cron)
                 .with_cron_path(cron_path)
-                .with_mcp(mcp)
+                .with_mcp(mcp.clone())
                 .with_mcp_path(mcp_path)
                 .with_acp(acp)
                 .with_acp_path(acp_path)
                 .with_plobi_home(plobi_home)
-                .with_shared_providers(providers)
-                .with_runtime(runtime);
+                .with_shared_providers(providers.clone());
+            let runtime = Arc::new(
+                AgentRuntime::with_shared_providers(db, providers, tools)
+                    .with_mcp(mcp)
+                    .with_interaction_handler(make_runtime_interaction_handler(
+                        state.interactions.clone(),
+                        state.hub.clone(),
+                    )),
+            );
+            state = state.with_runtime(runtime);
             if let Ok(cwd) = std::env::current_dir() {
                 let candidate = cwd.join("plugins");
                 if candidate.is_dir() {

@@ -52,11 +52,26 @@ pub struct PluginAcpBackend {
     pub capabilities: Vec<String>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct PluginCollection {
+    pub id: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub order: i32,
+}
+
 /// Normalized, language-agnostic plugin manifest.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PluginManifest {
     #[serde(default)]
     pub name: String,
+    #[serde(default)]
+    pub display_name: String,
+    #[serde(default)]
+    pub kind: String,
+    #[serde(default)]
+    pub collection: Option<PluginCollection>,
     #[serde(default = "default_version")]
     pub version: String,
     #[serde(default)]
@@ -65,6 +80,8 @@ pub struct PluginManifest {
     pub description: String,
     #[serde(default = "default_ui_entry")]
     pub ui_entry: String,
+    #[serde(default)]
+    pub extensions: Vec<String>,
     #[serde(default)]
     pub slots: Vec<Value>,
     #[serde(default)]
@@ -88,10 +105,14 @@ impl PluginManifest {
     pub fn fallback(dir_name: &str) -> Self {
         Self {
             name: dir_name.to_string(),
+            display_name: String::new(),
+            kind: String::new(),
+            collection: None,
             version: default_version(),
             developer: String::new(),
             description: String::new(),
             ui_entry: default_ui_entry(),
+            extensions: Vec::new(),
             slots: Vec::new(),
             capabilities: Vec::new(),
             mcp: None,
@@ -146,9 +167,17 @@ mod tests {
     fn parses_cross_language_mcp_and_acp_manifest() {
         let raw = json!({
             "name": "office",
+            "display_name": "pluginNames.file-handlers-office",
+            "kind": "ui",
+            "collection": {
+                "id": "file-handlers",
+                "name": "pluginNames.collections.file-handlers",
+                "order": 25
+            },
             "version": "1.2.0",
             "developer": "Plobi",
             "description": "Office converter plugin",
+            "extensions": [".docx", ".xlsx"],
             "slots": [{ "id": "office-panel", "title": "Office" }],
             "capabilities": ["fs:read", "fs:write"],
             "mcp": {
@@ -166,6 +195,11 @@ mod tests {
 
         let m = PluginManifest::parse_json(&raw, "office-dir").unwrap();
         assert_eq!(m.name, "office");
+        assert_eq!(m.display_name, "pluginNames.file-handlers-office");
+        assert_eq!(m.kind, "ui");
+        assert_eq!(m.collection.as_ref().unwrap().id, "file-handlers");
+        assert_eq!(m.collection.as_ref().unwrap().order, 25);
+        assert_eq!(m.extensions, vec![".docx", ".xlsx"]);
         assert_eq!(m.developer, "Plobi");
         assert_eq!(m.ui_entry, "index.html");
         assert!(m.has_backend());

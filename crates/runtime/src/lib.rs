@@ -1,17 +1,33 @@
+pub mod approval;
 pub mod context;
+pub mod prompt;
 
-pub use context::{compact_if_needed, estimate_history_tokens, estimate_message_tokens, project_messages};
+pub use approval::{
+    evaluate_command_approval, heuristic_risk_reason, is_trivially_safe_command,
+    parse_approval_response, ApprovalMode, ApprovalVerdict,
+};
+pub use context::{
+    compact_if_needed, estimate_history_tokens, estimate_message_tokens, project_messages,
+};
 use plobi_mcp::{extract_tool_output_text, McpManager};
 use plobi_providers::{
-    ChatRequest, ProviderError, ProviderRegistry, StreamEvent, TokenUsage, ToolDefinition,
+    ChatRequest, LlmProvider, ProviderError, ProviderRegistry, StreamEvent, TokenUsage,
+    ToolDefinition,
 };
 use plobi_state::{AppendMessageParams, SessionDb, StateError};
 use plobi_tools::{ToolContext, ToolRegistry};
+pub use prompt::{assemble_system_prompt, PromptContext};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use std::collections::BTreeSet;
+use std::future::Future;
 use std::path::PathBuf;
+use std::pin::Pin;
 use std::sync::{Arc, RwLock};
 use thiserror::Error;
+
+pub type InteractionFuture = Pin<Box<dyn Future<Output = Option<Value>> + Send>>;
+pub type InteractionHandler = Arc<dyn Fn(String, String, Value) -> InteractionFuture + Send + Sync>;
 
 #[derive(Debug, Error)]
 pub enum RuntimeError {
@@ -35,6 +51,11 @@ pub struct TurnConfig {
     pub model: String,
     pub system_prompt: Option<String>,
     pub workspace_root: PathBuf,
+    pub plobi_home: Option<PathBuf>,
+    pub approval_mode: ApprovalMode,
+    pub auxiliary_provider_id: Option<String>,
+    pub auxiliary_model: Option<String>,
+    pub disabled_skills: BTreeSet<String>,
     pub max_iterations: usize,
     pub max_tokens: Option<u32>,
     /// Optional automatic context compaction budget (in estimated tokens).
@@ -51,6 +72,11 @@ impl Default for TurnConfig {
             model: String::new(),
             system_prompt: None,
             workspace_root: PathBuf::from("."),
+            plobi_home: None,
+            approval_mode: ApprovalMode::Smart,
+            auxiliary_provider_id: None,
+            auxiliary_model: None,
+            disabled_skills: BTreeSet::new(),
             max_iterations: 12,
             max_tokens: None,
             compact_budget_tokens: None,
@@ -117,6 +143,77 @@ pub struct AgentRuntime {
     providers: Arc<RwLock<ProviderRegistry>>,
     tools: Arc<ToolRegistry>,
     mcp: Option<Arc<McpManager>>,
+    interaction_handler: Option<InteractionHandler>,
+}
+
+fn is_cancelled(rx: &Option<tokio::sync::watch::Receiver<bool>>) -> bool {
+    rx.as_ref().is_some_and(|r| *r.borrow())
+}
+
+async fn wait_for_cancel(rx: &mut tokio::sync::watch::Receiver<bool>) {
+    while !*rx.borrow() {
+        if rx.changed().await.is_err() {
+            std::future::pending::<()>().await;
+        }
+    }
+}
+
+async fn race_cancel<T>(
+    fut: impl Future<Output = T>,
+    cancel_rx: Option<&mut tokio::sync::watch::Receiver<bool>>,
+) -> RuntimeResult<T> {
+    match cancel_rx {
+        Some(rx) => {
+            if *rx.borrow() {
+                return Err(RuntimeError::Cancelled);
+            }
+            tokio::select! {
+                val = fut => Ok(val),
+                _ = wait_for_cancel(rx) => Err(RuntimeError::Cancelled),
+            }
+        }
+        None => Ok(fut.await),
+    }
+}
+
+fn clarify_tool_definition() -> ToolDefinition {
+    ToolDefinition {
+        name: "clarify".to_string(),
+        description: "Ask the user a concise clarifying question (with optional multiple-choice options) when requirements are ambiguous.".to_string(),
+        parameters: json!({
+            "type": "object",
+            "properties": {
+                "question": {
+                    "type": "string",
+                    "description": "The question to display to the user."
+                },
+                "choices": {
+                    "type": "array",
+                    "items": { "type": "string" },
+                    "description": "Optional list of suggested choices."
+                }
+            },
+            "required": ["question"]
+        }),
+    }
+}
+
+fn extract_clarify_output(resp: Option<Value>) -> (bool, String) {
+    let Some(val) = resp else {
+        return (false, "User did not respond to clarification".to_string());
+    };
+    if let Some(s) = val.as_str() {
+        return (true, s.to_string());
+    }
+    for key in ["answer", "choice", "answers"] {
+        if let Some(v) = val.get(key) {
+            if let Some(s) = v.as_str() {
+                return (true, s.to_string());
+            }
+            return (true, v.to_string());
+        }
+    }
+    (true, val.to_string())
 }
 
 impl AgentRuntime {
@@ -139,11 +236,18 @@ impl AgentRuntime {
             providers,
             tools,
             mcp: None,
+            interaction_handler: None,
         }
     }
 
     pub fn with_mcp(mut self, mcp: Arc<McpManager>) -> Self {
         self.mcp = Some(mcp);
+        self
+    }
+
+    /// Attaches an async interactive prompt broker for `approval` and `clarify` requests.
+    pub fn with_interaction_handler(mut self, handler: InteractionHandler) -> Self {
+        self.interaction_handler = Some(handler);
         self
     }
 
@@ -174,7 +278,7 @@ impl AgentRuntime {
             .await
     }
 
-    fn resolve_provider(&self, provider_id: Option<&str>) -> RuntimeResult<Arc<dyn plobi_providers::LlmProvider>> {
+    fn resolve_provider(&self, provider_id: Option<&str>) -> RuntimeResult<Arc<dyn LlmProvider>> {
         let guard = self
             .providers
             .read()
@@ -186,6 +290,34 @@ impl AgentRuntime {
         Ok(provider)
     }
 
+    fn resolve_auxiliary_for_approval(
+        &self,
+        cfg: &TurnConfig,
+        primary_provider: &Arc<dyn LlmProvider>,
+    ) -> Option<(Arc<dyn LlmProvider>, String)> {
+        if cfg.approval_mode != ApprovalMode::Smart {
+            return None;
+        }
+        let aux_provider = match cfg.auxiliary_provider_id.as_deref() {
+            Some(id) if !id.trim().is_empty() => self
+                .resolve_provider(Some(id))
+                .unwrap_or_else(|_| primary_provider.clone()),
+            _ => primary_provider.clone(),
+        };
+        let model = cfg
+            .auxiliary_model
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToString::to_string)
+            .unwrap_or_else(|| cfg.model.clone());
+        if model.trim().is_empty() {
+            None
+        } else {
+            Some((aux_provider, model))
+        }
+    }
+
     async fn run_turn_inner(
         &self,
         cfg: &TurnConfig,
@@ -193,9 +325,6 @@ impl AgentRuntime {
         mut cancel_rx: Option<tokio::sync::watch::Receiver<bool>>,
         on_event: Option<&(dyn Fn(RuntimeEvent) + Send + Sync)>,
     ) -> RuntimeResult<TurnOutcome> {
-        let is_cancelled = |rx: &Option<tokio::sync::watch::Receiver<bool>>| -> bool {
-            rx.as_ref().is_some_and(|r| *r.borrow())
-        };
         if is_cancelled(&cancel_rx) {
             return Err(RuntimeError::Cancelled);
         }
@@ -205,6 +334,13 @@ impl AgentRuntime {
         if let Some(sink) = on_event {
             sink(RuntimeEvent::TurnStart {
                 session_id: cfg.session_id.clone(),
+            });
+            sink(RuntimeEvent::SessionInfo {
+                payload: json!({
+                    "session_id": cfg.session_id,
+                    "agent_id": cfg.agent_id,
+                    "approval_mode": cfg.approval_mode.as_str(),
+                }),
             });
         }
 
@@ -219,7 +355,25 @@ impl AgentRuntime {
             let _ = compact_if_needed(&self.db, &cfg.session_id, budget, cfg.compact_keep_recent);
         }
 
+        // Assemble system prompt ONCE before the loop to keep per-conversation prompt caching warm.
+        let effective_system_prompt: Option<String> = if let Some(ref explicit) = cfg.system_prompt {
+            Some(explicit.clone())
+        } else if cfg.plobi_home.is_some() {
+            Some(assemble_system_prompt(&PromptContext {
+                plobi_home: cfg.plobi_home.clone(),
+                workspace_root: cfg.workspace_root.clone(),
+                agent_id: cfg.agent_id.clone(),
+                disabled_skills: cfg.disabled_skills.clone(),
+                extra_system_prompt: None,
+            }))
+        } else {
+            None
+        };
+
         let mut tool_defs = self.tools.list_definitions(None);
+        if self.interaction_handler.is_some() {
+            tool_defs.push(clarify_tool_definition());
+        }
         if let Some(ref mcp) = self.mcp {
             for spec in mcp.list_tool_specs() {
                 tool_defs.push(ToolDefinition {
@@ -231,12 +385,14 @@ impl AgentRuntime {
         }
         let tool_ctx = ToolContext {
             workspace_root: cfg.workspace_root.clone(),
+            plobi_home: cfg.plobi_home.clone(),
             session_id: cfg.session_id.clone(),
             agent_id: cfg.agent_id.clone(),
         };
 
         let mut total_usage = TokenUsage::default();
         let mut tool_calls_executed = 0usize;
+        let mut session_approved_all = false;
         let max_iters = cfg.max_iterations.max(1);
 
         for iter in 1..=max_iters {
@@ -244,7 +400,7 @@ impl AgentRuntime {
                 return Err(RuntimeError::Cancelled);
             }
             let history = self.db.get_messages(&cfg.session_id, false, None, false)?;
-            let messages = project_messages(cfg.system_prompt.as_deref(), history);
+            let messages = project_messages(effective_system_prompt.as_deref(), history);
             let req = ChatRequest {
                 model: cfg.model.clone(),
                 messages,
@@ -253,46 +409,28 @@ impl AgentRuntime {
                 temperature: None,
             };
 
-            let resp = {
-                let llm_fut = async {
-                    match on_event {
-                        Some(sink) => {
-                            provider
-                                .complete_stream(&req, &|ev| match ev {
-                                    StreamEvent::TextDelta { text } => {
-                                        sink(RuntimeEvent::TextDelta { text });
-                                    }
-                                    StreamEvent::ReasoningDelta { text } => {
-                                        sink(RuntimeEvent::ReasoningDelta { text });
-                                    }
-                                    StreamEvent::Usage { usage } => {
-                                        sink(RuntimeEvent::Usage { usage });
-                                    }
-                                    StreamEvent::ToolCallDelta { .. } | StreamEvent::Done { .. } => {}
-                                })
-                                .await
-                        }
-                        None => provider.complete(&req).await,
-                    }
-                };
-                match cancel_rx.as_mut() {
-                    Some(rx) => {
-                        tokio::select! {
-                            res = llm_fut => res?,
-                            _ = async {
-                                while !*rx.borrow() {
-                                    if rx.changed().await.is_err() {
-                                        std::future::pending::<()>().await;
-                                    }
+            let llm_fut = async {
+                match on_event {
+                    Some(sink) => {
+                        provider
+                            .complete_stream(&req, &|ev| match ev {
+                                StreamEvent::TextDelta { text } => {
+                                    sink(RuntimeEvent::TextDelta { text });
                                 }
-                            } => {
-                                return Err(RuntimeError::Cancelled);
-                            }
-                        }
+                                StreamEvent::ReasoningDelta { text } => {
+                                    sink(RuntimeEvent::ReasoningDelta { text });
+                                }
+                                StreamEvent::Usage { usage } => {
+                                    sink(RuntimeEvent::Usage { usage });
+                                }
+                                StreamEvent::ToolCallDelta { .. } | StreamEvent::Done { .. } => {}
+                            })
+                            .await
                     }
-                    None => llm_fut.await?,
+                    None => provider.complete(&req).await,
                 }
             };
+            let resp = race_cancel(llm_fut, cancel_rx.as_mut()).await??;
             total_usage.add_assign(&resp.usage);
 
             let _ = self.db.update_token_counts(
@@ -350,7 +488,27 @@ impl AgentRuntime {
                         arguments: call.arguments.clone(),
                     });
                 }
-                let (ok, output) = if call.name.starts_with("mcp__") {
+
+                let (ok, output) = if call.name == "clarify" {
+                    match self.interaction_handler {
+                        Some(ref handler) => {
+                            let payload = json!({
+                                "question": call.arguments.get("question").cloned().unwrap_or(Value::Null),
+                                "choices": call.arguments.get("choices").cloned().unwrap_or_else(|| json!([])),
+                            });
+                            let reply = race_cancel(
+                                handler(cfg.session_id.clone(), "clarify".to_string(), payload),
+                                cancel_rx.as_mut(),
+                            )
+                            .await?;
+                            extract_clarify_output(reply)
+                        }
+                        None => (
+                            false,
+                            "clarify is unavailable without an active interaction handler".to_string(),
+                        ),
+                    }
+                } else if call.name.starts_with("mcp__") {
                     match self.mcp {
                         Some(ref mcp) => {
                             match mcp
@@ -370,11 +528,65 @@ impl AgentRuntime {
                         ),
                     }
                 } else {
-                    match self.tools.dispatch(&tool_ctx, &call.name, &call.arguments) {
-                        Ok(out) => (true, out.content),
-                        Err(err) => (false, format!("Tool error: {err}")),
+                    let mut denied_reason: Option<String> = None;
+                    if call.name == "run_command" && !session_approved_all {
+                        let cmd_text = call
+                            .arguments
+                            .get("command")
+                            .and_then(Value::as_str)
+                            .unwrap_or("");
+                        if !cmd_text.trim().is_empty() {
+                            let aux = self.resolve_auxiliary_for_approval(cfg, &provider);
+                            let verdict = evaluate_command_approval(
+                                cfg.approval_mode,
+                                cmd_text,
+                                &cfg.workspace_root,
+                                aux,
+                            )
+                            .await;
+                            if let ApprovalVerdict::RequireUser { reason } = verdict {
+                                if let Some(ref handler) = self.interaction_handler {
+                                    let payload = json!({
+                                        "tool": "run_command",
+                                        "command": cmd_text,
+                                        "reason": reason,
+                                        "approval_mode": cfg.approval_mode.as_str(),
+                                    });
+                                    let reply = race_cancel(
+                                        handler(
+                                            cfg.session_id.clone(),
+                                            "approval".to_string(),
+                                            payload,
+                                        ),
+                                        cancel_rx.as_mut(),
+                                    )
+                                    .await?;
+                                    let (approved, allow_session) = reply
+                                        .as_ref()
+                                        .map(parse_approval_response)
+                                        .unwrap_or((false, false));
+                                    if approved {
+                                        if allow_session {
+                                            session_approved_all = true;
+                                        }
+                                    } else {
+                                        denied_reason = Some(reason);
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if let Some(reason) = denied_reason {
+                        (false, format!("Command denied by user: {reason}"))
+                    } else {
+                        match self.tools.dispatch(&tool_ctx, &call.name, &call.arguments) {
+                            Ok(out) => (true, out.content),
+                            Err(err) => (false, format!("Tool error: {err}")),
+                        }
                     }
                 };
+
                 if let Some(sink) = on_event {
                     sink(RuntimeEvent::ToolResult {
                         id: call.id.clone(),

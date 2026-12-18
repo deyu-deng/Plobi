@@ -1,5 +1,5 @@
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use thiserror::Error;
 
@@ -120,4 +120,49 @@ pub fn parse_namespaced_tool(full_name: &str) -> McpResult<(String, String)> {
         return Err(McpError::InvalidToolName(full_name.to_string()));
     }
     Ok((server.to_string(), tool.to_string()))
+}
+
+/// Shared MCP `initialize` params payload.
+pub fn initialize_params(client_name: &str, client_version: &str) -> Value {
+    json!({
+        "protocolVersion": "2024-11-05",
+        "capabilities": {},
+        "clientInfo": {
+            "name": client_name,
+            "version": client_version
+        }
+    })
+}
+
+/// Shared parser normalizing `tools/list` JSON results into `Vec<McpToolSpec>`.
+pub fn parse_tools_list_result(server_name: &str, result: &Value) -> Vec<McpToolSpec> {
+    let mut specs = Vec::new();
+    if let Some(arr) = result.get("tools").and_then(Value::as_array) {
+        for item in arr {
+            let name = item
+                .get("name")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_string();
+            if name.is_empty() {
+                continue;
+            }
+            let description = item
+                .get("description")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_string();
+            let input_schema = item
+                .get("inputSchema")
+                .cloned()
+                .unwrap_or_else(|| json!({ "type": "object" }));
+            specs.push(McpToolSpec {
+                server: server_name.to_string(),
+                name,
+                description,
+                input_schema,
+            });
+        }
+    }
+    specs
 }

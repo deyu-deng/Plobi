@@ -1,4 +1,5 @@
-use crate::routes::{percent_decode_segment, GatewayState};
+use crate::http_util::{bad_request, extract_single_segment, internal_error, not_found, parse_json};
+use crate::routes::GatewayState;
 use crate::settings_routes::{load_structured_config, plobi_home_for_state, save_structured_config};
 use hyper::{Method, StatusCode};
 use plobi_acp::AcpAgentEntry;
@@ -55,6 +56,10 @@ fn scan_plugins(state: &GatewayState, disabled: &BTreeSet<String>) -> (Vec<Value
         plugins.push(json!({
             "key": entry.manifest.name,
             "name": entry.manifest.name,
+            "display_name": entry.manifest.display_name,
+            "kind": entry.manifest.kind,
+            "collection": entry.manifest.collection,
+            "extensions": entry.manifest.extensions,
             "dir": entry.dir_name,
             "path": entry.dir_path.display().to_string(),
             "version": entry.manifest.version,
@@ -154,26 +159,20 @@ pub fn sync_plugin_backends(state: &GatewayState) -> Value {
 }
 
 fn parse_agent_plugin_toggle(path: &str) -> Option<(String, bool)> {
-    let rest = path.strip_prefix("/api/dashboard/agent-plugins/")?;
-    if let Some(name) = rest.strip_suffix("/enable") {
-        let decoded = percent_decode_segment(name.trim_end_matches('/'));
+    if let Some(decoded) = extract_single_segment(path, "/api/dashboard/agent-plugins/", "/enable") {
         return is_safe_plugin_name(&decoded).then_some((decoded, true));
     }
-    if let Some(name) = rest.strip_suffix("/disable") {
-        let decoded = percent_decode_segment(name.trim_end_matches('/'));
+    if let Some(decoded) = extract_single_segment(path, "/api/dashboard/agent-plugins/", "/disable") {
         return is_safe_plugin_name(&decoded).then_some((decoded, false));
     }
     None
 }
 
 fn parse_agent_plugin_delete(path: &str) -> Option<String> {
-    let rest = path
-        .strip_prefix("/api/dashboard/agent-plugins/")?
-        .trim_end_matches('/');
-    if rest.contains('/') || rest == "install" {
+    let decoded = extract_single_segment(path, "/api/dashboard/agent-plugins/", "")?;
+    if decoded == "install" {
         return None;
     }
-    let decoded = percent_decode_segment(rest);
     is_safe_plugin_name(&decoded).then_some(decoded)
 }
 
@@ -253,26 +252,17 @@ pub fn dispatch_plugin_route(
                         json!({ "ok": true, "name": name, "enabled": enabled, "backend_sync": sync }),
                     ))
                 }
-                Err(err) => Some((
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    json!({ "error": err }),
-                )),
+                Err(err) => Some(internal_error(err)),
             }
         }
         (&Method::DELETE, p) if p.starts_with("/api/dashboard/agent-plugins/") => {
             let name = parse_agent_plugin_delete(p)?;
             let target = plobi_home_for_state(state).join("plugins").join(&name);
             if !target.is_dir() {
-                return Some((
-                    StatusCode::NOT_FOUND,
-                    json!({ "error": format!("plugin '{name}' not found") }),
-                ));
+                return Some(not_found(format!("plugin '{name}' not found")));
             }
             if let Err(err) = std::fs::remove_dir_all(&target) {
-                return Some((
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    json!({ "error": err.to_string() }),
-                ));
+                return Some(internal_error(err.to_string()));
             }
             let _ = set_plugin_enabled(state, &name, true);
             let _ = sync_plugin_backends(state);
@@ -288,19 +278,14 @@ pub fn dispatch_plugin_route(
             Some((StatusCode::OK, json!({ "capabilities": caps })))
         }
         (&Method::POST, "/api/plugin-capabilities/grant") => {
-            let Ok(payload) = serde_json::from_slice::<CapabilityGrantPayload>(body) else {
-                return Some((
-                    StatusCode::BAD_REQUEST,
-                    json!({ "error": "invalid capability grant json" }),
-                ));
+            let payload: CapabilityGrantPayload = match parse_json(body, "capability grant") {
+                Ok(p) => p,
+                Err(resp) => return Some(resp),
             };
             let plugin = payload.plugin.trim();
             let cap = payload.capability.trim();
             if !is_safe_plugin_name(plugin) || cap.is_empty() {
-                return Some((
-                    StatusCode::BAD_REQUEST,
-                    json!({ "error": "invalid plugin or capability name" }),
-                ));
+                return Some(bad_request("invalid plugin or capability name"));
             }
             let mut cfg = load_structured_config(state);
             if let Some(root) = cfg.as_object_mut() {
@@ -331,10 +316,7 @@ pub fn dispatch_plugin_route(
                         "granted": payload.granted,
                     }),
                 )),
-                Err(err) => Some((
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    json!({ "error": err }),
-                )),
+                Err(err) => Some(internal_error(err)),
             }
         }
         _ => None,
@@ -359,6 +341,10 @@ mod tests {
             pdir.join("plugin.json"),
             serde_json::to_string(&json!({
                 "name": "office",
+                "display_name": "pluginNames.file-handlers-office",
+                "kind": "ui",
+                "collection": { "id": "file-handlers", "name": "File Handlers", "order": 25 },
+                "extensions": [".docx", ".xlsx"],
                 "version": "1.0.0",
                 "developer": "Plobi",
                 "slots": [{ "id": "office-panel", "title": "Office" }]
@@ -378,6 +364,10 @@ mod tests {
             dispatch_plugin_route(&Method::GET, "/api/dashboard/plugins/hub", &[], &state).unwrap();
         assert_eq!(st, StatusCode::OK);
         assert_eq!(hub["plugins"][0]["name"], "office");
+        assert_eq!(hub["plugins"][0]["display_name"], "pluginNames.file-handlers-office");
+        assert_eq!(hub["plugins"][0]["kind"], "ui");
+        assert_eq!(hub["plugins"][0]["collection"]["id"], "file-handlers");
+        assert_eq!(hub["plugins"][0]["extensions"], json!([".docx", ".xlsx"]));
         assert_eq!(hub["plugins"][0]["enabled"], true);
         assert_eq!(hub["slots"].as_array().unwrap().len(), 1);
 

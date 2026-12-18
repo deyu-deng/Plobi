@@ -1,4 +1,5 @@
 use crate::fs_tools::{EditFileTool, ListDirTool, ReadFileTool, WriteFileTool};
+use crate::memory_tool::MemoryUpdateTool;
 use crate::search_tools::GrepSearchTool;
 use crate::shell_tool::RunCommandTool;
 use crate::types::{Tool, ToolContext, ToolError, ToolOutput, ToolResult};
@@ -26,6 +27,7 @@ impl ToolRegistry {
         reg.register(Arc::new(ListDirTool));
         reg.register(Arc::new(GrepSearchTool));
         reg.register(Arc::new(RunCommandTool));
+        reg.register(Arc::new(MemoryUpdateTool));
         reg
     }
 

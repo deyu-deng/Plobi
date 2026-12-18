@@ -1,3 +1,4 @@
+use crate::http_util::{bad_request, internal_error, not_found, parse_json};
 use crate::routes::GatewayState;
 use crate::settings_routes::plobi_home_for_state;
 use hyper::{Method, StatusCode};
@@ -137,18 +138,13 @@ pub fn dispatch_env_route(
             ))
         }
         (&Method::PUT, "/api/env") | (&Method::POST, "/api/env") => {
-            let Ok(payload) = serde_json::from_slice::<SetEnvPayload>(body) else {
-                return Some((
-                    StatusCode::BAD_REQUEST,
-                    json!({ "error": "invalid env payload json" }),
-                ));
+            let payload: SetEnvPayload = match parse_json(body, "env payload") {
+                Ok(p) => p,
+                Err(resp) => return Some(resp),
             };
             let key = payload.key.trim();
             if !is_valid_env_key(key) {
-                return Some((
-                    StatusCode::BAD_REQUEST,
-                    json!({ "error": "invalid environment variable name" }),
-                ));
+                return Some(bad_request("invalid environment variable name"));
             }
             let path = env_file_path(state);
             let mut lines = read_env_lines(&path);
@@ -176,10 +172,7 @@ pub fn dispatch_env_route(
                         json!({ "ok": true, "key": key, "providers": providers }),
                     ))
                 }
-                Err(err) => Some((
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    json!({ "error": err }),
-                )),
+                Err(err) => Some(internal_error(err)),
             }
         }
         (&Method::DELETE, "/api/env") => {
@@ -191,10 +184,7 @@ pub fn dispatch_env_route(
                 String::new()
             };
             if !is_valid_env_key(&key) {
-                return Some((
-                    StatusCode::BAD_REQUEST,
-                    json!({ "error": "invalid environment variable name" }),
-                ));
+                return Some(bad_request("invalid environment variable name"));
             }
             let path = env_file_path(state);
             let lines = read_env_lines(&path);
@@ -217,28 +207,20 @@ pub fn dispatch_env_route(
                         json!({ "ok": true, "deleted": key, "providers": providers }),
                     ))
                 }
-                Err(err) => Some((
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    json!({ "error": err }),
-                )),
+                Err(err) => Some(internal_error(err)),
             }
         }
         (&Method::POST, "/api/env/reveal") => {
-            let Ok(payload) = serde_json::from_slice::<KeyPayload>(body) else {
-                return Some((
-                    StatusCode::BAD_REQUEST,
-                    json!({ "error": "invalid env reveal json" }),
-                ));
+            let payload: KeyPayload = match parse_json(body, "env reveal") {
+                Ok(p) => p,
+                Err(resp) => return Some(resp),
             };
             let key = payload.key.trim();
             let path = env_file_path(state);
             let entries = parse_env_entries(&read_env_lines(&path));
             match entries.get(key) {
                 Some(val) => Some((StatusCode::OK, json!({ "key": key, "value": val }))),
-                None => Some((
-                    StatusCode::NOT_FOUND,
-                    json!({ "error": format!("env var '{key}' not found") }),
-                )),
+                None => Some(not_found(format!("env var '{key}' not found"))),
             }
         }
         (&Method::GET, "/api/logs") => {

@@ -5,6 +5,7 @@ pub mod compat_routes;
 pub mod cron_routes;
 pub mod env_routes;
 pub mod feature_routes;
+pub(crate) mod http_util;
 pub mod hub;
 pub mod hub_routes;
 pub mod interactions;
@@ -29,7 +30,8 @@ use hyper::{Method, Request, Response, StatusCode};
 use hyper_util::rt::TokioIo;
 pub use hub::{BroadcastEnvelope, EventHub};
 use plobi_providers::TokenUsage;
-use plobi_runtime::{RuntimeError, RuntimeEvent, TurnConfig, TurnOutcome};
+use plobi_runtime::{ApprovalMode, RuntimeError, RuntimeEvent, TurnConfig, TurnOutcome};
+pub use interactions::make_runtime_interaction_handler;
 pub use routes::{dispatch_route, percent_decode_segment, ActiveTurnHandle, GatewayState};
 pub use scheduler::spawn_cron_runner;
 use serde::Deserialize;
@@ -70,6 +72,7 @@ struct ChatPayload {
     system_prompt: Option<String>,
     #[serde(alias = "cwd")]
     workspace_root: Option<String>,
+    approval_mode: Option<String>,
     max_iterations: Option<usize>,
     compact_budget_tokens: Option<usize>,
 }
@@ -95,6 +98,40 @@ impl ChatPayload {
                 .map_err(|e| e.to_string())?
                 .id,
         };
+        let home = settings_routes::plobi_home_for_state(state);
+        let structured_cfg = settings_routes::load_structured_config(state);
+        let configured_approval = self
+            .approval_mode
+            .as_deref()
+            .or_else(|| {
+                structured_cfg
+                    .get("approvals")
+                    .and_then(|a| a.get("agents"))
+                    .and_then(|m| m.get(&self.agent_id))
+                    .and_then(Value::as_str)
+            })
+            .or_else(|| {
+                structured_cfg
+                    .get("approvals")
+                    .and_then(|a| a.get("mode"))
+                    .and_then(Value::as_str)
+            });
+        let approval_mode = configured_approval
+            .map(ApprovalMode::from_str_lossy)
+            .unwrap_or(ApprovalMode::Smart);
+        let disabled_skills = skills_routes::disabled_skills_from_config(&structured_cfg);
+        let aux_cfg = structured_cfg
+            .get("auxiliary")
+            .and_then(|a| a.get("smart_approve"));
+        let auxiliary_provider_id = aux_cfg
+            .and_then(|s| s.get("provider"))
+            .and_then(Value::as_str)
+            .map(ToString::to_string);
+        let auxiliary_model = aux_cfg
+            .and_then(|s| s.get("model"))
+            .and_then(Value::as_str)
+            .map(ToString::to_string);
+
         let cfg = TurnConfig {
             session_id,
             agent_id: self.agent_id,
@@ -105,6 +142,11 @@ impl ChatPayload {
                 .workspace_root
                 .map(PathBuf::from)
                 .unwrap_or_else(|| PathBuf::from(".")),
+            plobi_home: Some(home),
+            approval_mode,
+            auxiliary_provider_id,
+            auxiliary_model,
+            disabled_skills,
             max_iterations: self.max_iterations.unwrap_or(12),
             max_tokens: None,
             compact_budget_tokens: self.compact_budget_tokens,

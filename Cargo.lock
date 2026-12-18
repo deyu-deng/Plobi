@@ -3036,7 +3036,12 @@ dependencies = [
 name = "plobi-mcp"
 version = "0.4.0-beta.1"
 dependencies = [
+ "bytes",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
  "plobi-fs",
+ "reqwest 0.12.28",
  "serde",
  "serde_json",
  "thiserror 2.0.21",

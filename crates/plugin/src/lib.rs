@@ -10,8 +10,8 @@
 pub mod manifest;
 
 pub use manifest::{
-    is_safe_plugin_name, load_manifest, PluginAcpBackend, PluginManifest, PluginMcpBackend,
-    MANIFEST_FILENAMES,
+    is_safe_plugin_name, load_manifest, PluginAcpBackend, PluginCollection, PluginManifest,
+    PluginMcpBackend, MANIFEST_FILENAMES,
 };
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
@@ -44,10 +44,16 @@ pub fn discover_plugins(roots: &[PathBuf]) -> Vec<DiscoveredPlugin> {
                 continue;
             }
             let dir_name = entry.file_name().to_string_lossy().to_string();
-            if !is_safe_plugin_name(&dir_name) || !seen.insert(dir_name.clone()) {
+            if dir_name == "__pycache__" || !is_safe_plugin_name(&dir_name) {
                 continue;
             }
             let (manifest, has_manifest) = load_manifest(&path, &dir_name);
+            if !has_manifest && !path.join(PLUGIN_UI_SUBDIR).is_dir() {
+                continue;
+            }
+            if !seen.insert(dir_name.clone()) {
+                continue;
+            }
             out.push(DiscoveredPlugin {
                 dir_name,
                 dir_path: path,
@@ -396,5 +402,20 @@ mod tests {
         );
 
         let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn repo_plugins_discover_flat_file_handlers_without_duplicates_or_pycache() {
+        let repo_plugins = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins");
+        let found = discover_plugins(&[repo_plugins]);
+        let names: BTreeSet<&str> = found.iter().map(|p| p.manifest.name.as_str()).collect();
+        assert_eq!(found.iter().filter(|p| p.manifest.name == "office").count(), 1);
+        assert!(names.contains("office"));
+        assert!(names.contains("file-handler-pdf"));
+        assert!(names.contains("file-handler-model-3d"));
+        assert!(names.contains("file-handler-cad"));
+        assert!(names.contains("file-handler-notebook-archive"));
+        assert!(!names.contains("__pycache__"));
+        assert!(!names.contains("file-handlers"));
     }
 }

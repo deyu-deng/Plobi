@@ -1059,7 +1059,7 @@ export const DEFAULT_SLOT_DECLARATION: readonly SlotDeclaration[] = [
   // 插件关掉 ⇒ 两个入口一起消失；宿主只留渲染入口（`views.ts` 的 `VIEW_RENDERERS.notes`）。
   //
   // 基础文件浏览（目录树、文本/代码/Markdown/图片/音视频）已提升为宿主内置能力，
-  // 专有文件格式（Office / PDF / 3D / CAD / Notebook 与压缩包）拆分为 `plugins/file-handlers/*`
+  // 专有文件格式（Office / PDF / 3D / CAD / Notebook 与压缩包）拆分为 `plugins/<id>/plugin.json`
   // 官方插件集，按需启停。
   {
     id: 'files',

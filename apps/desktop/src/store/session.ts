@@ -273,7 +273,7 @@ const APPROVAL_MODE_AGENT_KEY = 'plobi.desktop.composer.approval-mode.agent'
 function storedApprovalMode(): ApprovalMode {
   const raw = storedString(APPROVAL_MODE_KEY)
 
-  return raw === 'smart' || raw === 'off' || raw === 'manual' ? raw : 'manual'
+  return raw === 'smart' || raw === 'off' || raw === 'manual' ? raw : 'smart'
 }
 
 function approvalModeAgentKey(agentKey: string): string {

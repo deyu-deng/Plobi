@@ -1,3 +1,4 @@
+use crate::http::McpHttpClient;
 use crate::registry::McpRegistry;
 use crate::stdio::McpStdioClient;
 use crate::types::{
@@ -166,11 +167,12 @@ impl McpManager {
                 client.shutdown().await;
                 res?
             }
-            McpTransport::StreamableHttp { .. } => {
-                return Err(McpError::Protocol(format!(
-                    "streamable_http probing for '{}' is not yet implemented",
-                    cfg.name
-                )));
+            McpTransport::StreamableHttp { url, headers } => {
+                let mut client = McpHttpClient::new(&cfg.name, url, headers.clone())?;
+                client
+                    .initialize("plobi-desktop", env!("CARGO_PKG_VERSION"))
+                    .await?;
+                client.list_tools().await?
             }
         };
 
@@ -208,10 +210,13 @@ impl McpManager {
                 client.shutdown().await;
                 res
             }
-            McpTransport::StreamableHttp { .. } => Err(McpError::Protocol(format!(
-                "streamable_http calls for '{}' are not yet implemented",
-                cfg.name
-            ))),
+            McpTransport::StreamableHttp { url, headers } => {
+                let mut client = McpHttpClient::new(&cfg.name, url, headers.clone())?;
+                client
+                    .initialize("plobi-desktop", env!("CARGO_PKG_VERSION"))
+                    .await?;
+                client.call_tool(&tool_name, arguments).await
+            }
         }
     }
 }

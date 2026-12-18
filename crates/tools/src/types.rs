@@ -21,6 +21,7 @@ pub type ToolResult<T> = Result<T, ToolError>;
 #[derive(Debug, Clone)]
 pub struct ToolContext {
     pub workspace_root: PathBuf,
+    pub plobi_home: Option<PathBuf>,
     pub session_id: String,
     pub agent_id: String,
 }

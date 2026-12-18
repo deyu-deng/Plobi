@@ -1,6 +1,5 @@
-use crate::routes::{
-    parse_bool_query, percent_decode_segment, state_error_to_http, GatewayState,
-};
+use crate::http_util::extract_single_segment;
+use crate::routes::{parse_bool_query, state_error_to_http, GatewayState};
 use crate::session_routes::{handle_compact, handle_restore, handle_rewind};
 use hyper::{Method, StatusCode};
 use plobi_state::{ListSessionsQuery, SessionDb};
@@ -10,20 +9,13 @@ use std::collections::{BTreeMap, BTreeSet};
 const RESERVED_AGENT_NAMES: &[&str] = &["roster", "sessions"];
 
 fn extract_agent_id_only(path: &str) -> Option<String> {
-    let rest = path.strip_prefix("/api/agents/")?.trim_end_matches('/');
-    if rest.is_empty() || rest.contains('/') || RESERVED_AGENT_NAMES.contains(&rest) {
-        return None;
-    }
-    Some(percent_decode_segment(rest))
+    let seg = extract_single_segment(path, "/api/agents/", "")?;
+    (!RESERVED_AGENT_NAMES.contains(&seg.as_str())).then_some(seg)
 }
 
 fn extract_agent_subpath(path: &str, suffix: &str) -> Option<String> {
-    let rest = path.strip_prefix("/api/agents/")?;
-    let id_raw = rest.strip_suffix(suffix)?.trim_end_matches('/');
-    if id_raw.is_empty() || id_raw.contains('/') || RESERVED_AGENT_NAMES.contains(&id_raw) {
-        return None;
-    }
-    Some(percent_decode_segment(id_raw))
+    let seg = extract_single_segment(path, "/api/agents/", suffix)?;
+    (!RESERVED_AGENT_NAMES.contains(&seg.as_str())).then_some(seg)
 }
 
 fn resolve_agent_thread_id(

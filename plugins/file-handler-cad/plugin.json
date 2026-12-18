@@ -1,0 +1,14 @@
+{
+  "name": "file-handler-cad",
+  "display_name": "pluginNames.file-handlers-cad",
+  "kind": "ui",
+  "collection": {
+    "id": "file-handlers",
+    "name": "pluginNames.collections.file-handlers",
+    "order": 25
+  },
+  "version": "0.1.0",
+  "developer": "Plobi",
+  "description": "CAD engineering drawing and solid model inspection & launcher (.step, .stp, .iges, .igs, .dxf, .dwg).",
+  "extensions": [".step", ".stp", ".iges", ".igs", ".dxf", ".dwg"]
+}

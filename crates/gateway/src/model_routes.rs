@@ -1,3 +1,4 @@
+use crate::http_util::{bad_request, internal_error, parse_json};
 use crate::routes::GatewayState;
 use crate::settings_routes::{deep_merge_json, load_structured_config, save_structured_config};
 use hyper::{Method, StatusCode};
@@ -104,18 +105,13 @@ pub fn dispatch_model_route(
             ))
         }
         (&Method::POST, "/api/model/set") => {
-            let Ok(payload) = serde_json::from_slice::<SetModelPayload>(body) else {
-                return Some((
-                    StatusCode::BAD_REQUEST,
-                    json!({ "error": "invalid model set json" }),
-                ));
+            let payload: SetModelPayload = match parse_json(body, "model set") {
+                Ok(p) => p,
+                Err(resp) => return Some(resp),
             };
             let model = payload.model.trim();
             if model.is_empty() {
-                return Some((
-                    StatusCode::BAD_REQUEST,
-                    json!({ "error": "model must not be empty" }),
-                ));
+                return Some(bad_request("model must not be empty"));
             }
             let mut patch = json!({ "model": model });
             if let Some(ref prov) = payload.provider {
@@ -131,10 +127,7 @@ pub fn dispatch_model_route(
             deep_merge_json(&mut cfg, &patch);
             match save_structured_config(state, &cfg) {
                 Ok(()) => Some((StatusCode::OK, json!({ "ok": true, "model": model }))),
-                Err(err) => Some((
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    json!({ "error": err }),
-                )),
+                Err(err) => Some(internal_error(err)),
             }
         }
         (&Method::GET, "/api/model/auxiliary") => {
@@ -143,17 +136,15 @@ pub fn dispatch_model_route(
             Some((StatusCode::OK, aux))
         }
         (&Method::POST, "/api/model/auxiliary") => {
-            let Ok(patch) = serde_json::from_slice::<Value>(body) else {
-                return Some((
-                    StatusCode::BAD_REQUEST,
-                    json!({ "error": "invalid auxiliary model json" }),
-                ));
+            let patch: Value = match parse_json(body, "auxiliary model") {
+                Ok(p) => p,
+                Err(resp) => return Some(resp),
             };
             let mut cfg = load_structured_config(state);
             deep_merge_json(&mut cfg, &json!({ "model_auxiliary": patch }));
             match save_structured_config(state, &cfg) {
                 Ok(()) => Some((StatusCode::OK, json!({ "ok": true }))),
-                Err(err) => Some((StatusCode::INTERNAL_SERVER_ERROR, json!({ "error": err }))),
+                Err(err) => Some(internal_error(err)),
             }
         }
         (&Method::GET, "/api/model/moa") => {
@@ -165,17 +156,15 @@ pub fn dispatch_model_route(
             Some((StatusCode::OK, moa))
         }
         (&Method::POST, "/api/model/moa") => {
-            let Ok(patch) = serde_json::from_slice::<Value>(body) else {
-                return Some((
-                    StatusCode::BAD_REQUEST,
-                    json!({ "error": "invalid moa config json" }),
-                ));
+            let patch: Value = match parse_json(body, "moa config") {
+                Ok(p) => p,
+                Err(resp) => return Some(resp),
             };
             let mut cfg = load_structured_config(state);
             deep_merge_json(&mut cfg, &json!({ "model_moa": patch }));
             match save_structured_config(state, &cfg) {
                 Ok(()) => Some((StatusCode::OK, json!({ "ok": true }))),
-                Err(err) => Some((StatusCode::INTERNAL_SERVER_ERROR, json!({ "error": err }))),
+                Err(err) => Some(internal_error(err)),
             }
         }
         (&Method::GET, "/api/config/schema") => Some((StatusCode::OK, config_schema_json())),

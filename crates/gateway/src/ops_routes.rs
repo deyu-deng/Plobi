@@ -235,7 +235,10 @@ mod tests {
         let (st, ts) = dispatch_ops_route(&Method::GET, "/api/tools/toolsets", &state).unwrap();
         assert_eq!(st, StatusCode::OK);
         assert_eq!(ts["toolsets"][0]["name"], "builtin");
-        assert_eq!(ts["toolsets"][0]["tools"].as_array().unwrap().len(), 6);
+        assert_eq!(
+            ts["toolsets"][0]["tools"].as_array().unwrap().len(),
+            state.tools.len()
+        );
 
         let _ = std::fs::remove_dir_all(&tmp);
     }

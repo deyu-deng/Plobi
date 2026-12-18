@@ -1,8 +1,10 @@
+pub mod http;
 pub mod manager;
 pub mod registry;
 pub mod stdio;
 pub mod types;
 
+pub use http::McpHttpClient;
 pub use manager::{extract_tool_output_text, McpManager};
 pub use registry::McpRegistry;
 pub use stdio::McpStdioClient;

@@ -317,3 +317,239 @@ async fn cancellable_turn_aborts_inflight_provider_promptly() {
         .iter()
         .any(|e| matches!(e, RuntimeEvent::TurnStart { session_id } if session_id == "sess-cancel")));
 }
+
+struct ScriptedProvider {
+    id: &'static str,
+    calls: AtomicUsize,
+    responses: Vec<ChatResponse>,
+}
+
+impl LlmProvider for ScriptedProvider {
+    fn id(&self) -> &str {
+        self.id
+    }
+
+    fn kind(&self) -> ProviderKind {
+        ProviderKind::OpenAiCompatible
+    }
+
+    fn complete<'a>(
+        &'a self,
+        request: &'a ChatRequest,
+    ) -> BoxFuture<'a, ProviderResult<ChatResponse>> {
+        let idx = self.calls.fetch_add(1, Ordering::SeqCst);
+        let resp = self
+            .responses
+            .get(idx)
+            .cloned()
+            .unwrap_or_else(|| {
+                let last_tool = request
+                    .messages
+                    .last()
+                    .and_then(|m| m.content.as_deref())
+                    .unwrap_or("")
+                    .to_string();
+                ChatResponse {
+                    model: "scripted".into(),
+                    content: Some(last_tool),
+                    tool_calls: Vec::new(),
+                    finish_reason: FinishReason::Stop,
+                    usage: TokenUsage::default(),
+                }
+            });
+        Box::pin(async move { Ok(resp) })
+    }
+}
+
+#[tokio::test]
+async fn runtime_smart_approval_auxiliary_and_interaction_handler_work() {
+    let tmp = std::env::temp_dir().join(format!("plobi-rt-smart-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&tmp);
+    std::fs::create_dir_all(&tmp).unwrap();
+
+    let db = Arc::new(SessionDb::open_in_memory().unwrap());
+    db.create_session(&CreateSessionParams {
+        id: "sess-smart".into(),
+        source: "desktop".into(),
+        agent_id: "default".into(),
+        ..Default::default()
+    })
+    .unwrap();
+
+    let primary = Arc::new(ScriptedProvider {
+        id: "primary",
+        calls: AtomicUsize::new(0),
+        responses: vec![
+            ChatResponse {
+                model: "m".into(),
+                content: None,
+                tool_calls: vec![
+                    ToolCall {
+                        id: "tc_safe".into(),
+                        name: "run_command".into(),
+                        arguments: json!({ "command": "touch ok.txt" }),
+                    },
+                    ToolCall {
+                        id: "tc_risky".into(),
+                        name: "run_command".into(),
+                        arguments: json!({ "command": "touch blocked.txt" }),
+                    },
+                ],
+                finish_reason: FinishReason::ToolCalls,
+                usage: TokenUsage::default(),
+            },
+        ],
+    });
+    let aux = Arc::new(ScriptedProvider {
+        id: "aux",
+        calls: AtomicUsize::new(0),
+        responses: vec![
+            ChatResponse {
+                model: "aux-m".into(),
+                content: Some("SAFE".into()),
+                tool_calls: Vec::new(),
+                finish_reason: FinishReason::Stop,
+                usage: TokenUsage::default(),
+            },
+            ChatResponse {
+                model: "aux-m".into(),
+                content: Some("APPROVE: modifies files".into()),
+                tool_calls: Vec::new(),
+                finish_reason: FinishReason::Stop,
+                usage: TokenUsage::default(),
+            },
+        ],
+    });
+
+    let mut providers = ProviderRegistry::new();
+    providers.register(primary);
+    providers.register(aux);
+
+    let prompted: Arc<Mutex<Vec<(String, Value)>>> = Arc::new(Mutex::new(Vec::new()));
+    let prompted_clone = prompted.clone();
+    let handler: InteractionHandler = Arc::new(move |_sid, kind, payload| {
+        let log = prompted_clone.clone();
+        Box::pin(async move {
+            log.lock().unwrap().push((kind, payload));
+            Some(json!({ "choice": "deny" }))
+        })
+    });
+
+    let rt = AgentRuntime::new(db, Arc::new(providers), Arc::new(ToolRegistry::with_builtins()))
+        .with_interaction_handler(handler);
+
+    let outcome = rt
+        .run_turn(
+            &TurnConfig {
+                session_id: "sess-smart".into(),
+                workspace_root: tmp.clone(),
+                provider_id: Some("primary".into()),
+                model: "m".into(),
+                approval_mode: ApprovalMode::Smart,
+                auxiliary_provider_id: Some("aux".into()),
+                auxiliary_model: Some("aux-m".into()),
+                ..Default::default()
+            },
+            "run both",
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(outcome.tool_calls_executed, 2);
+    assert!(tmp.join("ok.txt").is_file());
+    assert!(!tmp.join("blocked.txt").is_file());
+    assert!(outcome.final_text.contains("Command denied by user: modifies files"));
+    assert_eq!(prompted.lock().unwrap().len(), 1);
+
+    let _ = std::fs::remove_dir_all(&tmp);
+}
+
+#[tokio::test]
+async fn runtime_manual_approval_honors_allow_session_and_clarify_returns_answer() {
+    let tmp = std::env::temp_dir().join(format!("plobi-rt-man-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&tmp);
+    std::fs::create_dir_all(&tmp).unwrap();
+
+    let db = Arc::new(SessionDb::open_in_memory().unwrap());
+    db.create_session(&CreateSessionParams {
+        id: "sess-man".into(),
+        source: "desktop".into(),
+        agent_id: "default".into(),
+        ..Default::default()
+    })
+    .unwrap();
+
+    let primary = Arc::new(ScriptedProvider {
+        id: "primary",
+        calls: AtomicUsize::new(0),
+        responses: vec![ChatResponse {
+            model: "m".into(),
+            content: None,
+            tool_calls: vec![
+                ToolCall {
+                    id: "tc_clarify".into(),
+                    name: "clarify".into(),
+                    arguments: json!({ "question": "Color?", "choices": ["red", "blue"] }),
+                },
+                ToolCall {
+                    id: "tc_cmd1".into(),
+                    name: "run_command".into(),
+                    arguments: json!({ "command": "echo first" }),
+                },
+                ToolCall {
+                    id: "tc_cmd2".into(),
+                    name: "run_command".into(),
+                    arguments: json!({ "command": "echo second" }),
+                },
+            ],
+            finish_reason: FinishReason::ToolCalls,
+            usage: TokenUsage::default(),
+        }],
+    });
+    let mut providers = ProviderRegistry::new();
+    providers.register(primary);
+
+    let approval_prompts = Arc::new(AtomicUsize::new(0));
+    let clarify_prompts = Arc::new(AtomicUsize::new(0));
+    let ap_clone = approval_prompts.clone();
+    let cl_clone = clarify_prompts.clone();
+
+    let handler: InteractionHandler = Arc::new(move |_sid, kind, _payload| {
+        let ap = ap_clone.clone();
+        let cl = cl_clone.clone();
+        Box::pin(async move {
+            if kind == "clarify" {
+                cl.fetch_add(1, Ordering::SeqCst);
+                Some(json!({ "answer": "blue" }))
+            } else {
+                ap.fetch_add(1, Ordering::SeqCst);
+                Some(json!({ "decision": "allow_session" }))
+            }
+        })
+    });
+
+    let rt = AgentRuntime::new(db, Arc::new(providers), Arc::new(ToolRegistry::with_builtins()))
+        .with_interaction_handler(handler);
+
+    let outcome = rt
+        .run_turn(
+            &TurnConfig {
+                session_id: "sess-man".into(),
+                workspace_root: tmp.clone(),
+                model: "m".into(),
+                approval_mode: ApprovalMode::Manual,
+                ..Default::default()
+            },
+            "ask and run",
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(outcome.tool_calls_executed, 3);
+    assert_eq!(clarify_prompts.load(Ordering::SeqCst), 1);
+    // Second command reuses session approval without prompting again
+    assert_eq!(approval_prompts.load(Ordering::SeqCst), 1);
+    assert!(outcome.final_text.contains("second"));
+
+    let _ = std::fs::remove_dir_all(&tmp);
+}

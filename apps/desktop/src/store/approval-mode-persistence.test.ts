@@ -27,10 +27,10 @@ describe('approval mode 的记住与回落', () => {
     localStorage.clear()
   })
 
-  it('没存过时默认「每次询问」', async () => {
+  it('没存过时默认「智能审批」', async () => {
     const { $approvalMode } = await freshStore()
 
-    expect($approvalMode.get()).toBe('manual')
+    expect($approvalMode.get()).toBe('smart')
   })
 
   it('用户自己选的那一档落盘，重载后从那一档起步', async () => {
@@ -84,6 +84,6 @@ describe('approval mode 的记住与回落', () => {
     localStorage.setItem(KEY, 'yolo')
     const { $approvalMode } = await freshStore()
 
-    expect($approvalMode.get()).toBe('manual')
+    expect($approvalMode.get()).toBe('smart')
   })
 })

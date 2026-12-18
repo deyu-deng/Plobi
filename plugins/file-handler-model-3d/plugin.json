@@ -1,0 +1,14 @@
+{
+  "name": "file-handler-model-3d",
+  "display_name": "pluginNames.file-handlers-model-3d",
+  "kind": "ui",
+  "collection": {
+    "id": "file-handlers",
+    "name": "pluginNames.collections.file-handlers",
+    "order": 25
+  },
+  "version": "0.1.0",
+  "developer": "Plobi",
+  "description": "Interactive 3D model preview and Blender asset launcher (.glb, .gltf, .obj, .stl, .fbx, .blend).",
+  "extensions": [".glb", ".gltf", ".obj", ".stl", ".fbx", ".blend"]
+}

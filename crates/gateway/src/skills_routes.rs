@@ -1,3 +1,4 @@
+use crate::http_util::{bad_request, internal_error, parse_json};
 use crate::routes::GatewayState;
 use crate::settings_routes::{load_structured_config, plobi_home_for_state, save_structured_config};
 use hyper::{Method, StatusCode};
@@ -39,7 +40,7 @@ fn parse_frontmatter(raw: &str) -> (Option<String>, Option<String>) {
     (name, description)
 }
 
-fn disabled_skills_from_config(cfg: &Value) -> BTreeSet<String> {
+pub(crate) fn disabled_skills_from_config(cfg: &Value) -> BTreeSet<String> {
     cfg.get("skills")
         .and_then(|s| s.get("disabled"))
         .and_then(|d| d.as_array())
@@ -103,18 +104,13 @@ pub fn dispatch_skills_route(
             Some((StatusCode::OK, json!({ "skills": skills })))
         }
         (&Method::POST, "/api/skills/toggle") => {
-            let Ok(payload) = serde_json::from_slice::<ToggleSkillPayload>(body) else {
-                return Some((
-                    StatusCode::BAD_REQUEST,
-                    json!({ "error": "invalid skills toggle json" }),
-                ));
+            let payload: ToggleSkillPayload = match parse_json(body, "skills toggle") {
+                Ok(p) => p,
+                Err(resp) => return Some(resp),
             };
             let target = payload.name.trim();
             if target.is_empty() {
-                return Some((
-                    StatusCode::BAD_REQUEST,
-                    json!({ "error": "skill name must not be empty" }),
-                ));
+                return Some(bad_request("skill name must not be empty"));
             }
             let mut cfg = load_structured_config(state);
             let mut disabled = disabled_skills_from_config(&cfg);
@@ -137,10 +133,7 @@ pub fn dispatch_skills_route(
                     StatusCode::OK,
                     json!({ "ok": true, "name": target, "enabled": payload.enabled }),
                 )),
-                Err(err) => Some((
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    json!({ "error": err }),
-                )),
+                Err(err) => Some(internal_error(err)),
             }
         }
         _ => None,

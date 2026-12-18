@@ -1,4 +1,8 @@
-use crate::routes::{percent_decode_segment, GatewayState};
+use crate::http_util::{
+    bad_request, extract_single_segment, internal_error, not_found, parse_json,
+    read_json_or_default, save_json_atomic,
+};
+use crate::routes::GatewayState;
 use hyper::{Method, StatusCode};
 use plobi_core::config_path_for_home;
 use plobi_mcp::{McpManager, McpServerConfig, McpTransport};
@@ -43,25 +47,17 @@ pub(crate) fn structured_config_path(state: &GatewayState) -> PathBuf {
 
 /// Loads structured JSON config from `<plobi_home>/config.json`, returning `{}` if absent or invalid.
 pub(crate) fn load_structured_config(state: &GatewayState) -> Value {
-    let path = structured_config_path(state);
-    match std::fs::read_to_string(&path) {
-        Ok(raw) => serde_json::from_str::<Value>(&raw)
-            .ok()
-            .filter(|v| v.is_object())
-            .unwrap_or_else(|| json!({})),
-        Err(_) => json!({}),
+    let val: Value = read_json_or_default(&structured_config_path(state));
+    if val.is_object() {
+        val
+    } else {
+        json!({})
     }
 }
 
 /// Atomically writes structured JSON config to `<plobi_home>/config.json`.
 pub(crate) fn save_structured_config(state: &GatewayState, cfg: &Value) -> Result<(), String> {
-    let cfg_path = structured_config_path(state);
-    if let Some(parent) = cfg_path.parent() {
-        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-    }
-    let serialized = serde_json::to_string_pretty(cfg).map_err(|e| e.to_string())?;
-    plobi_fs::write_buffer_atomic(cfg_path.to_string_lossy().to_string(), serialized.as_bytes())
-        .map(|_| ())
+    save_json_atomic(&structured_config_path(state), cfg)
 }
 
 /// Recursively merges `patch` JSON object keys into `base`, preserving untouched sibling keys.
@@ -113,29 +109,7 @@ fn summarize_mcp_server(cfg: &McpServerConfig, mcp: &McpManager) -> Value {
 
 /// Extracts `<name>` from `POST /api/mcp/servers/<name>/test`.
 pub fn extract_mcp_test_server(path: &str) -> Option<String> {
-    let rest = path.strip_prefix("/api/mcp/servers/")?;
-    let name_raw = rest.strip_suffix("/test")?.trim_end_matches('/');
-    if name_raw.is_empty() || name_raw.contains('/') {
-        return None;
-    }
-    Some(percent_decode_segment(name_raw))
-}
-
-fn extract_mcp_enabled_server(path: &str) -> Option<String> {
-    let rest = path.strip_prefix("/api/mcp/servers/")?;
-    let name_raw = rest.strip_suffix("/enabled")?.trim_end_matches('/');
-    if name_raw.is_empty() || name_raw.contains('/') {
-        return None;
-    }
-    Some(percent_decode_segment(name_raw))
-}
-
-fn extract_mcp_server_name_only(path: &str) -> Option<String> {
-    let rest = path.strip_prefix("/api/mcp/servers/")?.trim_end_matches('/');
-    if rest.is_empty() || rest.contains('/') {
-        return None;
-    }
-    Some(percent_decode_segment(rest))
+    extract_single_segment(path, "/api/mcp/servers/", "/test")
 }
 
 /// Handles `/api/memory*`, `/api/mcp/servers*`, `/api/config`, `/api/config/defaults`,
@@ -169,22 +143,15 @@ pub fn dispatch_settings_route(
             ))
         }
         (&Method::POST, "/api/memory/reset") => {
-            let Ok(payload) = serde_json::from_slice::<MemoryResetPayload>(body) else {
-                return Some((
-                    StatusCode::BAD_REQUEST,
-                    json!({ "error": "invalid memory reset json" }),
-                ));
+            let payload: MemoryResetPayload = match parse_json(body, "memory reset") {
+                Ok(p) => p,
+                Err(resp) => return Some(resp),
             };
             let targets: &[&str] = match payload.target.as_str() {
                 "memory" => &["MEMORY.md"],
                 "user" => &["USER.md"],
                 "all" => &["MEMORY.md", "USER.md"],
-                _ => {
-                    return Some((
-                        StatusCode::BAD_REQUEST,
-                        json!({ "error": "target must be 'all', 'memory', or 'user'" }),
-                    ))
-                }
+                _ => return Some(bad_request("target must be 'all', 'memory', or 'user'")),
             };
             let home = plobi_home_for_state(state);
             let mem_dir = home.join("memories");
@@ -207,17 +174,12 @@ pub fn dispatch_settings_route(
             Some((StatusCode::OK, json!({ "servers": servers })))
         }
         (&Method::POST, "/api/mcp/servers") => {
-            let Ok(cfg) = serde_json::from_slice::<McpServerConfig>(body) else {
-                return Some((
-                    StatusCode::BAD_REQUEST,
-                    json!({ "error": "invalid mcp server config json" }),
-                ));
+            let cfg: McpServerConfig = match parse_json(body, "mcp server config") {
+                Ok(c) => c,
+                Err(resp) => return Some(resp),
             };
             if cfg.name.trim().is_empty() {
-                return Some((
-                    StatusCode::BAD_REQUEST,
-                    json!({ "error": "mcp server name must not be empty" }),
-                ));
+                return Some(bad_request("mcp server name must not be empty"));
             }
             let summary = summarize_mcp_server(&cfg, &state.mcp);
             state.mcp.upsert_server(cfg);
@@ -227,18 +189,13 @@ pub fn dispatch_settings_route(
             Some((StatusCode::CREATED, json!({ "server": summary })))
         }
         (&Method::PUT, p) if p.starts_with("/api/mcp/servers/") => {
-            let name = extract_mcp_enabled_server(p)?;
-            let Ok(payload) = serde_json::from_slice::<EnabledPayload>(body) else {
-                return Some((
-                    StatusCode::BAD_REQUEST,
-                    json!({ "error": "invalid enabled payload json" }),
-                ));
+            let name = extract_single_segment(p, "/api/mcp/servers/", "/enabled")?;
+            let payload: EnabledPayload = match parse_json(body, "enabled payload") {
+                Ok(p) => p,
+                Err(resp) => return Some(resp),
             };
             if !state.mcp.set_server_enabled(&name, payload.enabled) {
-                return Some((
-                    StatusCode::NOT_FOUND,
-                    json!({ "error": format!("mcp server '{name}' not found") }),
-                ));
+                return Some(not_found(format!("mcp server '{name}' not found")));
             }
             if let Some(ref path) = state.mcp_path {
                 let _ = state.mcp.save_user_servers_to(path);
@@ -246,7 +203,7 @@ pub fn dispatch_settings_route(
             Some((StatusCode::OK, json!({ "ok": true })))
         }
         (&Method::DELETE, p) if p.starts_with("/api/mcp/servers/") => {
-            let name = extract_mcp_server_name_only(p)?;
+            let name = extract_single_segment(p, "/api/mcp/servers/", "")?;
             match state.mcp.remove_server(&name) {
                 Some(_) => {
                     if let Some(ref path) = state.mcp_path {
@@ -254,35 +211,24 @@ pub fn dispatch_settings_route(
                     }
                     Some((StatusCode::OK, json!({ "deleted": name })))
                 }
-                None => Some((
-                    StatusCode::NOT_FOUND,
-                    json!({ "error": format!("mcp server '{name}' not found") }),
-                )),
+                None => Some(not_found(format!("mcp server '{name}' not found"))),
             }
         }
         (&Method::GET, "/api/config") => Some((StatusCode::OK, load_structured_config(state))),
         (&Method::GET, "/api/config/defaults") => Some((StatusCode::OK, json!({}))),
         (&Method::PUT, "/api/config") => {
-            let Ok(payload) = serde_json::from_slice::<StructuredConfigPayload>(body) else {
-                return Some((
-                    StatusCode::BAD_REQUEST,
-                    json!({ "error": "invalid config payload json" }),
-                ));
+            let payload: StructuredConfigPayload = match parse_json(body, "config payload") {
+                Ok(p) => p,
+                Err(resp) => return Some(resp),
             };
             if !payload.config.is_object() {
-                return Some((
-                    StatusCode::BAD_REQUEST,
-                    json!({ "error": "config must be a JSON object" }),
-                ));
+                return Some(bad_request("config must be a JSON object"));
             }
             let mut merged = load_structured_config(state);
             deep_merge_json(&mut merged, &payload.config);
             match save_structured_config(state, &merged) {
                 Ok(()) => Some((StatusCode::OK, json!({ "ok": true }))),
-                Err(err) => Some((
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    json!({ "error": err }),
-                )),
+                Err(err) => Some(internal_error(err)),
             }
         }
         (&Method::GET, "/api/config/raw") => {
@@ -291,12 +237,7 @@ pub fn dispatch_settings_route(
             let content = if cfg_path.exists() {
                 match std::fs::read_to_string(&cfg_path) {
                     Ok(s) => s,
-                    Err(err) => {
-                        return Some((
-                            StatusCode::INTERNAL_SERVER_ERROR,
-                            json!({ "error": err.to_string() }),
-                        ))
-                    }
+                    Err(err) => return Some(internal_error(err.to_string())),
                 }
             } else {
                 String::new()
@@ -311,20 +252,15 @@ pub fn dispatch_settings_route(
             ))
         }
         (&Method::PUT, "/api/config/raw") => {
-            let Ok(payload) = serde_json::from_slice::<RawConfigPayload>(body) else {
-                return Some((
-                    StatusCode::BAD_REQUEST,
-                    json!({ "error": "invalid config payload json" }),
-                ));
+            let payload: RawConfigPayload = match parse_json(body, "config payload") {
+                Ok(p) => p,
+                Err(resp) => return Some(resp),
             };
             let home = plobi_home_for_state(state);
             let cfg_path = config_path_for_home(&home);
             if let Some(parent) = cfg_path.parent() {
                 if let Err(err) = std::fs::create_dir_all(parent) {
-                    return Some((
-                        StatusCode::INTERNAL_SERVER_ERROR,
-                        json!({ "error": err.to_string() }),
-                    ));
+                    return Some(internal_error(err.to_string()));
                 }
             }
             match plobi_fs::write_buffer_atomic(
@@ -339,10 +275,7 @@ pub fn dispatch_settings_route(
                         "bytes": payload.content.len(),
                     }),
                 )),
-                Err(err) => Some((
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    json!({ "error": err }),
-                )),
+                Err(err) => Some(internal_error(err)),
             }
         }
         _ => None,

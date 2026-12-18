@@ -8,7 +8,7 @@ export type FileHandlerId = 'office' | 'pdf' | 'model-3d' | 'cad' | 'notebook-ar
 
 export interface FileHandlerSpec {
   id: FileHandlerId
-  /** Manifest `name` in `plugins/file-handlers/<dir>/plugin.yaml`. */
+  /** Manifest `name` in `plugins/<id>/plugin.json`. */
   pluginKey: string
   /** Key under `i18n.pluginNames` for localized display name. */
   pluginNameKey:
@@ -26,7 +26,7 @@ export interface FileHandlerSpec {
 }
 
 /**
- * Host-level registry of specialized file-type handler plugins (`plugins/file-handlers/*`).
+ * Host-level registry of specialized file-type handler plugins (`plugins/<id>/plugin.json`).
  *
  * Base file browsing (file tree, path refs, plain text/code/Markdown, HTML, images, audio/video)
  * lives in the host. Specialized formats are delegated to independent file-handler plugins so

@@ -1,10 +1,8 @@
-use crate::routes::{
-    parse_bool_query, percent_decode_segment, state_error_to_http, GatewayState,
-};
+use crate::http_util::{bad_request, extract_single_segment, not_found, parse_json};
+use crate::routes::{parse_bool_query, state_error_to_http, GatewayState};
 use hyper::{Method, StatusCode};
 use plobi_runtime::{compact_if_needed, RuntimeEvent};
 use plobi_state::{AppendMessageParams, CreateSessionParams, ListSessionsQuery};
-use serde::de::DeserializeOwned;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
@@ -81,29 +79,15 @@ fn default_keep_recent() -> usize {
 }
 
 fn extract_session_id_only(path: &str) -> Option<String> {
-    let rest = path.strip_prefix("/api/sessions/")?.trim_end_matches('/');
-    if rest.is_empty() || rest.contains('/') || rest == "search" || rest == "bulk-delete" {
+    let seg = extract_single_segment(path, "/api/sessions/", "")?;
+    if seg == "search" || seg == "bulk-delete" {
         return None;
     }
-    Some(percent_decode_segment(rest))
+    Some(seg)
 }
 
 fn extract_session_subpath(path: &str, suffix: &str) -> Option<String> {
-    let rest = path.strip_prefix("/api/sessions/")?;
-    let id_raw = rest.strip_suffix(suffix)?.trim_end_matches('/');
-    if id_raw.is_empty() || id_raw.contains('/') {
-        return None;
-    }
-    Some(percent_decode_segment(id_raw))
-}
-
-fn parse_json_body<T: DeserializeOwned>(body: &[u8], label: &str) -> Result<T, (StatusCode, Value)> {
-    serde_json::from_slice::<T>(body).map_err(|_| {
-        (
-            StatusCode::BAD_REQUEST,
-            json!({ "error": format!("invalid {label} json") }),
-        )
-    })
+    extract_single_segment(path, "/api/sessions/", suffix)
 }
 
 fn parse_compact_payload(body: &[u8]) -> Result<CompactPayload, (StatusCode, Value)> {
@@ -113,7 +97,7 @@ fn parse_compact_payload(body: &[u8]) -> Result<CompactPayload, (StatusCode, Val
             keep_recent: default_keep_recent(),
         });
     }
-    parse_json_body(body, "compact")
+    parse_json(body, "compact")
 }
 
 pub(crate) fn handle_rewind(
@@ -121,7 +105,7 @@ pub(crate) fn handle_rewind(
     session_id: &str,
     body: &[u8],
 ) -> (StatusCode, Value) {
-    let payload: RewindPayload = match parse_json_body(body, "rewind") {
+    let payload: RewindPayload = match parse_json(body, "rewind") {
         Ok(p) => p,
         Err(resp) => return resp,
     };
@@ -139,7 +123,7 @@ pub(crate) fn handle_restore(
     session_id: &str,
     body: &[u8],
 ) -> (StatusCode, Value) {
-    let payload: RestorePayload = match parse_json_body(body, "restore") {
+    let payload: RestorePayload = match parse_json(body, "restore") {
         Ok(p) => p,
         Err(resp) => return resp,
     };
@@ -206,7 +190,7 @@ pub fn dispatch_session_route(
             })
         }
         (&Method::POST, "/api/sessions") => {
-            let params: CreateSessionParams = match parse_json_body(body, "session") {
+            let params: CreateSessionParams = match parse_json(body, "session") {
                 Ok(p) => p,
                 Err(resp) => return Some(resp),
             };
@@ -216,7 +200,7 @@ pub fn dispatch_session_route(
             })
         }
         (&Method::POST, "/api/sessions/bulk-delete") => {
-            let payload: BulkDeletePayload = match parse_json_body(body, "bulk delete") {
+            let payload: BulkDeletePayload = match parse_json(body, "bulk delete") {
                 Ok(p) => p,
                 Err(resp) => return Some(resp),
             };
@@ -227,18 +211,13 @@ pub fn dispatch_session_route(
         }
         (&Method::PATCH, p) => {
             let session_id = extract_session_id_only(p)?;
-            let payload: PatchSessionPayload = match parse_json_body(body, "session patch") {
+            let payload: PatchSessionPayload = match parse_json(body, "session patch") {
                 Ok(p) => p,
                 Err(resp) => return Some(resp),
             };
             let existing = match state.db.get_session(&session_id) {
                 Ok(Some(rec)) => rec,
-                Ok(None) => {
-                    return Some((
-                        StatusCode::NOT_FOUND,
-                        json!({ "error": "session not found" }),
-                    ))
-                }
+                Ok(None) => return Some(not_found("session not found")),
                 Err(err) => return Some(state_error_to_http(err)),
             };
             let mut result_title = existing.title;
@@ -315,7 +294,7 @@ pub fn dispatch_session_route(
         }
         (&Method::POST, p) => {
             if let Some(session_id) = extract_session_subpath(p, "/messages") {
-                let mut params: AppendMessageParams = match parse_json_body(body, "message") {
+                let mut params: AppendMessageParams = match parse_json(body, "message") {
                     Ok(p) => p,
                     Err(resp) => return Some(resp),
                 };
@@ -326,7 +305,7 @@ pub fn dispatch_session_route(
                 });
             }
             if let Some(session_id) = extract_session_subpath(p, "/title") {
-                let payload: TitlePayload = match parse_json_body(body, "title") {
+                let payload: TitlePayload = match parse_json(body, "title") {
                     Ok(p) => p,
                     Err(resp) => return Some(resp),
                 };
@@ -341,7 +320,7 @@ pub fn dispatch_session_route(
                 );
             }
             if let Some(session_id) = extract_session_subpath(p, "/archive") {
-                let payload: ArchivePayload = match parse_json_body(body, "archive") {
+                let payload: ArchivePayload = match parse_json(body, "archive") {
                     Ok(p) => p,
                     Err(resp) => return Some(resp),
                 };
@@ -356,7 +335,7 @@ pub fn dispatch_session_route(
                 let reason = if body.is_empty() {
                     default_end_reason()
                 } else {
-                    match parse_json_body::<EndSessionPayload>(body, "end") {
+                    match parse_json::<EndSessionPayload>(body, "end") {
                         Ok(p) => p.reason,
                         Err(resp) => return Some(resp),
                     }
@@ -379,25 +358,17 @@ pub fn dispatch_session_route(
                 return Some(handle_restore(state, &session_id, body));
             }
             if let Some(session_id) = extract_session_subpath(p, "/cwd") {
-                let payload: CwdPayload = match parse_json_body(body, "cwd") {
+                let payload: CwdPayload = match parse_json(body, "cwd") {
                     Ok(p) => p,
                     Err(resp) => return Some(resp),
                 };
                 let cwd = payload.cwd.trim();
                 if cwd.is_empty() {
-                    return Some((
-                        StatusCode::BAD_REQUEST,
-                        json!({ "error": "cwd must not be empty" }),
-                    ));
+                    return Some(bad_request("cwd must not be empty"));
                 }
                 match state.db.get_session(&session_id) {
                     Ok(Some(_)) => {}
-                    Ok(None) => {
-                        return Some((
-                            StatusCode::NOT_FOUND,
-                            json!({ "error": "session not found" }),
-                        ))
-                    }
+                    Ok(None) => return Some(not_found("session not found")),
                     Err(err) => return Some(state_error_to_http(err)),
                 }
                 return Some(match state.db.update_session_cwd(&session_id, cwd) {
@@ -417,7 +388,7 @@ pub fn dispatch_session_route(
                 });
             }
             if let Some(session_id) = extract_session_subpath(p, "/lease") {
-                let payload: LeaseAcquirePayload = match parse_json_body(body, "lease") {
+                let payload: LeaseAcquirePayload = match parse_json(body, "lease") {
                     Ok(p) => p,
                     Err(resp) => return Some(resp),
                 };

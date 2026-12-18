@@ -1,10 +1,18 @@
 {
   "name": "office",
+  "display_name": "pluginNames.file-handlers-office",
+  "kind": "ui",
+  "collection": {
+    "id": "file-handlers",
+    "name": "pluginNames.collections.file-handlers",
+    "order": 25
+  },
   "version": "0.1.0",
   "developer": "Plobi",
-  "description": "Sandboxed Office document viewer & editor plugin (Word / Sheets / Slides).",
+  "description": "Preview and edit Office documents, spreadsheets, presentations, and delimited tables (.docx, .xlsx, .xls, .pptx, .doc, .ppt, .csv, .tsv).",
   "ui_entry": "index.html",
   "capabilities": ["fs:read", "fs:write"],
+  "extensions": [".docx", ".xlsx", ".xls", ".pptx", ".doc", ".ppt", ".rtf", ".odt", ".odp", ".xlsm", ".csv", ".tsv"],
   "slots": [
     {
       "slotId": "file-handlers/office",

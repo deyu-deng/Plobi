@@ -1,9 +1,10 @@
+use crate::http_util::{bad_request, internal_error, parse_json, read_json_or_default, save_json_atomic};
 use crate::routes::GatewayState;
 use crate::settings_routes::plobi_home_for_state;
 use hyper::{Method, StatusCode};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -52,21 +53,6 @@ fn onboarding_profile_path(state: &GatewayState) -> PathBuf {
         .join("profile.json")
 }
 
-fn load_devices(path: &Path) -> Vec<PairedDevice> {
-    std::fs::read_to_string(path)
-        .ok()
-        .and_then(|raw| serde_json::from_str::<Vec<PairedDevice>>(&raw).ok())
-        .unwrap_or_default()
-}
-
-fn save_json_atomic(path: &Path, value: &Value) -> Result<(), String> {
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-    }
-    let text = serde_json::to_string_pretty(value).map_err(|e| e.to_string())?;
-    plobi_fs::write_buffer_atomic(path.to_string_lossy().to_string(), text.as_bytes()).map(|_| ())
-}
-
 /// Handles `/api/pairing/*`, `/api/onboarding/profile`, and `/api/gateway/restart`.
 pub fn dispatch_system_route(
     method: &Method,
@@ -76,25 +62,20 @@ pub fn dispatch_system_route(
 ) -> Option<(StatusCode, Value)> {
     match (method, path) {
         (&Method::GET, "/api/pairing/devices") => {
-            let devices = load_devices(&pairing_path(state));
+            let devices: Vec<PairedDevice> = read_json_or_default(&pairing_path(state));
             Some((StatusCode::OK, json!({ "devices": devices })))
         }
         (&Method::POST, "/api/pairing/device/start") => {
-            let Ok(payload) = serde_json::from_slice::<StartPairingPayload>(body) else {
-                return Some((
-                    StatusCode::BAD_REQUEST,
-                    json!({ "error": "invalid pairing start json" }),
-                ));
+            let payload: StartPairingPayload = match parse_json(body, "pairing start") {
+                Ok(p) => p,
+                Err(resp) => return Some(resp),
             };
             let device_id = payload.device_id.trim();
             if device_id.is_empty() {
-                return Some((
-                    StatusCode::BAD_REQUEST,
-                    json!({ "error": "device_id must not be empty" }),
-                ));
+                return Some(bad_request("device_id must not be empty"));
             }
             let p_path = pairing_path(state);
-            let mut devices = load_devices(&p_path);
+            let mut devices: Vec<PairedDevice> = read_json_or_default(&p_path);
             let now = now_secs();
             let entry = PairedDevice {
                 device_id: device_id.to_string(),
@@ -109,72 +90,52 @@ pub fn dispatch_system_route(
             };
             devices.retain(|d| d.device_id != device_id);
             devices.push(entry.clone());
-            match save_json_atomic(&p_path, &json!(devices)) {
+            match save_json_atomic(&p_path, &devices) {
                 Ok(()) => Some((StatusCode::OK, json!({ "ok": true, "device": entry }))),
-                Err(err) => Some((
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    json!({ "error": err }),
-                )),
+                Err(err) => Some(internal_error(err)),
             }
         }
         (&Method::POST, "/api/pairing/device/revoke") => {
-            let Ok(payload) = serde_json::from_slice::<RevokePairingPayload>(body) else {
-                return Some((
-                    StatusCode::BAD_REQUEST,
-                    json!({ "error": "invalid pairing revoke json" }),
-                ));
+            let payload: RevokePairingPayload = match parse_json(body, "pairing revoke") {
+                Ok(p) => p,
+                Err(resp) => return Some(resp),
             };
             let target = payload.device_id.trim();
             if target.is_empty() {
-                return Some((
-                    StatusCode::BAD_REQUEST,
-                    json!({ "error": "device_id must not be empty" }),
-                ));
+                return Some(bad_request("device_id must not be empty"));
             }
             let p_path = pairing_path(state);
-            let mut devices = load_devices(&p_path);
+            let mut devices: Vec<PairedDevice> = read_json_or_default(&p_path);
             let before = devices.len();
             devices.retain(|d| d.device_id != target);
             let revoked = devices.len() < before;
-            match save_json_atomic(&p_path, &json!(devices)) {
+            match save_json_atomic(&p_path, &devices) {
                 Ok(()) => Some((
                     StatusCode::OK,
                     json!({ "ok": true, "revoked": revoked, "device_id": target }),
                 )),
-                Err(err) => Some((
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    json!({ "error": err }),
-                )),
+                Err(err) => Some(internal_error(err)),
             }
         }
         (&Method::GET, "/api/onboarding/profile") => {
-            let path = onboarding_profile_path(state);
-            let profile = std::fs::read_to_string(&path)
-                .ok()
-                .and_then(|raw| serde_json::from_str::<Value>(&raw).ok())
-                .unwrap_or_else(|| json!({}));
+            let mut profile: Value = read_json_or_default(&onboarding_profile_path(state));
+            if !profile.is_object() {
+                profile = json!({});
+            }
             Some((StatusCode::OK, json!({ "profile": profile })))
         }
         (&Method::PUT, "/api/onboarding/profile") | (&Method::POST, "/api/onboarding/profile") => {
-            let Ok(val) = serde_json::from_slice::<Value>(body) else {
-                return Some((
-                    StatusCode::BAD_REQUEST,
-                    json!({ "error": "invalid onboarding profile json" }),
-                ));
+            let val: Value = match parse_json(body, "onboarding profile") {
+                Ok(v) => v,
+                Err(resp) => return Some(resp),
             };
             if !val.is_object() {
-                return Some((
-                    StatusCode::BAD_REQUEST,
-                    json!({ "error": "profile must be a JSON object" }),
-                ));
+                return Some(bad_request("profile must be a JSON object"));
             }
             let path = onboarding_profile_path(state);
             match save_json_atomic(&path, &val) {
                 Ok(()) => Some((StatusCode::OK, json!({ "ok": true, "profile": val }))),
-                Err(err) => Some((
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    json!({ "error": err }),
-                )),
+                Err(err) => Some(internal_error(err)),
             }
         }
         (&Method::POST, "/api/gateway/restart") => Some((

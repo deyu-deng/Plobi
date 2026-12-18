@@ -1,4 +1,7 @@
-use crate::types::{JsonRpcRequest, JsonRpcResponse, McpError, McpResult, McpToolSpec};
+use crate::types::{
+    initialize_params, parse_tools_list_result, JsonRpcRequest, JsonRpcResponse, McpError,
+    McpResult, McpToolSpec,
+};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::process::Stdio;
@@ -92,49 +95,14 @@ impl McpStdioClient {
     pub async fn initialize(&mut self, client_name: &str, client_version: &str) -> McpResult<Value> {
         self.request(
             "initialize",
-            Some(json!({
-                "protocolVersion": "2024-11-05",
-                "capabilities": {},
-                "clientInfo": {
-                    "name": client_name,
-                    "version": client_version
-                }
-            })),
+            Some(initialize_params(client_name, client_version)),
         )
         .await
     }
 
     pub async fn list_tools(&mut self) -> McpResult<Vec<McpToolSpec>> {
         let result = self.request("tools/list", None).await?;
-        let mut specs = Vec::new();
-        if let Some(arr) = result.get("tools").and_then(Value::as_array) {
-            for item in arr {
-                let name = item
-                    .get("name")
-                    .and_then(Value::as_str)
-                    .unwrap_or_default()
-                    .to_string();
-                if name.is_empty() {
-                    continue;
-                }
-                let description = item
-                    .get("description")
-                    .and_then(Value::as_str)
-                    .unwrap_or_default()
-                    .to_string();
-                let input_schema = item
-                    .get("inputSchema")
-                    .cloned()
-                    .unwrap_or_else(|| json!({"type": "object"}));
-                specs.push(McpToolSpec {
-                    server: self.server_name.clone(),
-                    name,
-                    description,
-                    input_schema,
-                });
-            }
-        }
-        Ok(specs)
+        Ok(parse_tools_list_result(&self.server_name, &result))
     }
 
     pub async fn call_tool(&mut self, tool_name: &str, arguments: Value) -> McpResult<Value> {

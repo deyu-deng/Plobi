@@ -1,4 +1,5 @@
 pub mod fs_tools;
+pub mod memory_tool;
 pub mod registry;
 pub mod sandbox;
 pub mod search_tools;
@@ -6,6 +7,7 @@ pub mod shell_tool;
 pub mod types;
 
 pub use fs_tools::{EditFileTool, ListDirTool, ReadFileTool, WriteFileTool};
+pub use memory_tool::MemoryUpdateTool;
 pub use registry::ToolRegistry;
 pub use sandbox::resolve_workspace_path;
 pub use search_tools::GrepSearchTool;
@@ -24,10 +26,17 @@ mod tests {
         std::fs::create_dir_all(&tmp).unwrap();
 
         let reg = ToolRegistry::with_builtins();
-        assert_eq!(reg.len(), 6);
+        assert!(reg.get("read_file").is_some());
+        assert!(reg.get("write_file").is_some());
+        assert!(reg.get("edit_file").is_some());
+        assert!(reg.get("list_dir").is_some());
+        assert!(reg.get("grep_search").is_some());
+        assert!(reg.get("run_command").is_some());
+        assert!(reg.get("memory_update").is_some());
 
         let ctx = ToolContext {
             workspace_root: tmp.clone(),
+            plobi_home: None,
             session_id: "s1".into(),
             agent_id: "default".into(),
         };

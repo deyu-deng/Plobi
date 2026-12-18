@@ -72,7 +72,15 @@ fn gateway_routes_status_sessions_cron_and_lifecycle() {
 
     let (st, tools_resp) = dispatch_route(&Method::GET, "/api/tools", &empty, &[], &state);
     assert_eq!(st, StatusCode::OK);
-    assert_eq!(tools_resp["tools"].as_array().unwrap().len(), 6);
+    let tool_names: Vec<&str> = tools_resp["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|t| t["name"].as_str())
+        .collect();
+    assert!(tool_names.contains(&"read_file"));
+    assert!(tool_names.contains(&"run_command"));
+    assert!(tool_names.contains(&"memory_update"));
 
     // Cron create computes next_run_at and persists to disk
     let cron_body = serde_json::to_vec(&json!({
