@@ -265,16 +265,7 @@ export function sortPlugins(
   return copy.sort(byName)
 }
 
-/** 这一行是不是由 Magpie 管理的软件适配插件（应在 Magpie 详情页内管理，不在外层平铺）。 */
-export function isMagpieManagedAdapter(row: PluginHubRow): boolean {
-  if (row.managed_by === 'magpie') {
-    return true
-  }
-
-  return row.name !== 'magpie' && row.collection?.id === 'provider-subscriptions'
-}
-
-/** 先筛、再分组、组内排序（搜索词空、排序默认时结果与 hub 顺序无关，按名字走）；Magpie 托管的软件适配器不平铺在外层。 */
+/** 先筛、再分组、组内排序（默认按名字的本地化次序）。 */
 export function arrangePlugins(
   rows: readonly PluginHubRow[],
   query: string,
@@ -282,8 +273,7 @@ export function arrangePlugins(
   locale: string,
   names?: PluginNameLookup
 ): Record<PluginGroupId, PluginHubRow[]> {
-  const topLevel = rows.filter(row => !isMagpieManagedAdapter(row))
-  const buckets = groupPlugins(filterPlugins(topLevel, query, names))
+  const buckets = groupPlugins(filterPlugins(rows, query, names))
 
   for (const id of PLUGIN_GROUPS) {
     buckets[id] = sortPlugins(buckets[id], sort, locale, names)

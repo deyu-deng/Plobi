@@ -9,5 +9,5 @@
   },
   "version": "1.0.0",
   "developer": "Plobi",
-  "description": "Magpie subscription quota & multi-account gateway adapter with independent updates."
+  "description": "Live quota relay & multi-account gateway plugin backed by the magpie-community registry."
 }

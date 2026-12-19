@@ -1,6 +1,6 @@
 {
   "name": "agents",
-  "display_name": "pluginNames.agents",
+  "display_name": "pluginNames.plobi-agents",
   "kind": "orchestrator",
   "version": "0.1.0",
   "developer": "Plobi",
@@ -13,7 +13,10 @@
       "region": "bottom",
       "kind": "status-item",
       "order": 10,
-      "shape": { "icon": true, "label": false },
+      "shape": {
+        "icon": true,
+        "label": false
+      },
       "scope": "agent",
       "icon": "organization",
       "labelKey": "agents.title",
@@ -28,7 +31,10 @@
       "region": "sections",
       "kind": "section",
       "order": 55,
-      "shape": { "icon": true, "label": true },
+      "shape": {
+        "icon": true,
+        "label": true
+      },
       "label": "Delegation",
       "keys": [
         "delegation.model",

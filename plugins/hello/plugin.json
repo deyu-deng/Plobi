@@ -1,6 +1,6 @@
 {
   "name": "hello",
-  "display_name": "pluginNames.hello",
+  "display_name": "pluginNames.plobi-hello",
   "kind": "ui",
   "version": "0.1.0",
   "developer": "Plobi",

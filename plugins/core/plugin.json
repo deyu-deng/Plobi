@@ -1,6 +1,6 @@
 {
   "name": "core",
-  "display_name": "pluginNames.core",
+  "display_name": "pluginNames.plobi-core",
   "kind": "backend",
   "version": "0.1.0",
   "developer": "Plobi",

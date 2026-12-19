@@ -1,6 +1,6 @@
 {
   "name": "knowledge",
-  "display_name": "pluginNames.knowledge",
+  "display_name": "pluginNames.plobi-knowledge",
   "kind": "ui",
   "version": "0.3.0",
   "developer": "Plobi",
@@ -13,7 +13,10 @@
       "region": "top",
       "kind": "entry-row",
       "order": 40,
-      "shape": { "icon": true, "label": true },
+      "shape": {
+        "icon": true,
+        "label": true
+      },
       "icon": "book",
       "labelKey": "sidebar.nav.knowledge",
       "route": "/knowledge",
@@ -27,11 +30,16 @@
       "region": "tabs",
       "kind": "entry-row",
       "order": 60,
-      "shape": { "icon": true, "label": true },
+      "shape": {
+        "icon": true,
+        "label": true
+      },
       "icon": "notebook",
       "labelKey": "workbench.tabs.notes",
       "view": "notes",
-      "shells": ["l2"],
+      "shells": [
+        "l2"
+      ],
       "descriptionKey": "workbench.actions.notes"
     }
   ],

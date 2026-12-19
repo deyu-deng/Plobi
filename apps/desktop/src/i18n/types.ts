@@ -415,6 +415,12 @@ export interface Translations {
       experimentalSection: string
       /** 行末那枚蓝标。 */
       experimentalBadge: string
+      registryTitle: string
+      registryNote: string
+      registryLoading: string
+      registryEmpty: string
+      registryError: string
+      registrySearchPlaceholder: string
       /** 区标题上那句说明（这一行是给谁看的）。 */
       installedSectionNote: string
       integrationsSectionNote: string
@@ -1264,6 +1270,10 @@ export interface Translations {
       removedMessage: (provider: string) => string
       failedRemove: (provider: string) => string
       noProviderKeys: string
+      accountsNote: string
+      apiKeysNote: string
+      quotaRelaysNote: string
+      quotaRelaysEmpty: string
       searchKeys: string
       noKeysMatch: string
       loading: string

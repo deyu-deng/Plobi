@@ -19,9 +19,9 @@ import { normalize } from '@/lib/text'
 import {
   disconnectOAuthProvider,
   getGlobalModelOptions,
-  getPlobiPluginHub,
+  getMagpieAdapters,
   listOAuthProviders,
-  type PluginHubRow
+  type MagpieRegistryEntry
 } from '@/plobi'
 import {
   $connectedDesktopApps,
@@ -42,7 +42,6 @@ import { isKeyVar, ProviderKeyRows } from './credential-key-ui'
 import { useEnvCredentials } from './env-credentials'
 import { providerGroup, providerMeta, providerPriority } from './helpers'
 import { gatewayRequester, MagpieImportRow } from './magpie-import-row'
-import { displayNameOf, isMagpieManagedAdapter } from './plugins-list-model'
 import { ListRow, LoadingState, SettingsContent, SettingsGroup, SettingsPageHeader } from './primitives'
 import { QuotaAppIcon } from './quota-app-icon'
 import {
@@ -883,7 +882,7 @@ export function ProvidersSettings({
   // failure is a toast nobody can act on).
   const { clearConfirm, rowProps, vars } = useEnvCredentials({ enabled: view !== 'desktop' })
   const [oauthProviders, setOauthProviders] = useState<OAuthProvider[]>([])
-  const [reverseProxyAdapters, setReverseProxyAdapters] = useState<PluginHubRow[]>([])
+  const [quotaRelayAdapters, setQuotaRelayAdapters] = useState<MagpieRegistryEntry[]>([])
   const [openProvider, setOpenProvider] = useState<null | string>(null)
   const [disconnecting, setDisconnecting] = useState<null | string>(null)
   // 移除一个供应商两条路（跑官方命令 / 直接断 API），两条都先挂起再确认。
@@ -911,21 +910,15 @@ export function ProvidersSettings({
 
     let cancelled = false
 
-    void getPlobiPluginHub()
-      .then(hub => {
-        if (cancelled) {
-          return
+    void getMagpieAdapters()
+      .then(res => {
+        if (!cancelled) {
+          setQuotaRelayAdapters(res.adapters ?? [])
         }
-
-        const installed = (hub?.plugins ?? []).filter(
-          row => isMagpieManagedAdapter(row) && row.runtime_status === 'enabled'
-        )
-
-        setReverseProxyAdapters(installed)
       })
       .catch(() => {
         if (!cancelled) {
-          setReverseProxyAdapters([])
+          setQuotaRelayAdapters([])
         }
       })
 
@@ -1041,9 +1034,9 @@ export function ProvidersSettings({
   const keyGroups = buildProviderKeyGroups(vars)
 
   // Three-pillar unified 「提供商」 view:
-  // 1. 登录形式（OAuth / account login）
-  // 2. 填写密钥（API key）
-  // 3. 反向代理已有软件（installed Magpie-managed software adapters, NOT a Magpie card）
+  // 1. 账号（OAuth / account login）
+  // 2. API 密钥（API key）
+  // 3. 额度聚合（enabled adapters from quota-relay plugins such as Magpie）
   if (view === 'all') {
     const q = normalize(keyQuery)
     const selectOAuth = (provider: OAuthProvider) => startManualProviderOAuth(provider.id)
@@ -1074,20 +1067,36 @@ export function ProvidersSettings({
           a.name.localeCompare(b.name)
       )
 
-    const matchingReverseProxy = q
-      ? reverseProxyAdapters.filter(adapter => {
-          const label = displayNameOf(adapter, t.pluginNames)
+    const summaryOf = (adapter: MagpieRegistryEntry): string | undefined => {
+      const s = adapter.summary
+
+      if (!s) {
+        return undefined
+      }
+
+      if (typeof s === 'string') {
+        return s.trim() || undefined
+      }
+
+      return (isZh ? s.zh || s.en : s.en || s.zh)?.trim() || undefined
+    }
+
+    const matchingQuotaRelays = q
+      ? quotaRelayAdapters.filter(adapter => {
+          const desc = summaryOf(adapter) ?? ''
+          const ql = q.toLowerCase()
 
           return (
-            label.toLowerCase().includes(q.toLowerCase()) ||
-            adapter.name.toLowerCase().includes(q.toLowerCase()) ||
-            (adapter.description ?? '').toLowerCase().includes(q.toLowerCase())
+            adapter.name.toLowerCase().includes(ql) ||
+            adapter.id.toLowerCase().includes(ql) ||
+            (adapter.package ?? '').toLowerCase().includes(ql) ||
+            desc.toLowerCase().includes(ql)
           )
         })
-      : reverseProxyAdapters
+      : quotaRelayAdapters
 
     const hasAnyRow =
-      matchingOAuth.length > 0 || orderedGroups.length > 0 || matchingReverseProxy.length > 0
+      matchingOAuth.length > 0 || orderedGroups.length > 0 || matchingQuotaRelays.length > 0
 
     return (
       <SettingsContent>
@@ -1141,7 +1150,7 @@ export function ProvidersSettings({
             <>
               {matchingOAuth.length > 0 ? (
                 <SettingsGroup
-                  description={isZh ? '通过浏览器或账号授权登录的提供商。' : 'Providers authenticated via account sign-in.'}
+                  description={t.settings.providers.accountsNote}
                   title={t.settings.nav.providerAccounts}
                 >
                   {connectedOAuth.map(provider => (
@@ -1162,7 +1171,7 @@ export function ProvidersSettings({
 
               {orderedGroups.length > 0 ? (
                 <SettingsGroup
-                  description={isZh ? '填写 API 密钥即可接入的模型提供商。' : 'Providers configured with an API key.'}
+                  description={t.settings.providers.apiKeysNote}
                   title={t.settings.nav.providerApiKeys}
                 >
                   {orderedGroups.map(group => (
@@ -1178,40 +1187,34 @@ export function ProvidersSettings({
                 </SettingsGroup>
               ) : null}
 
-              {(!q || matchingReverseProxy.length > 0) ? (
+              {!q || matchingQuotaRelays.length > 0 ? (
                 <SettingsGroup
-                  description={
-                    isZh
-                      ? '由 Magpie 插件管理的已有软件适配器；在插件页进入 Magpie 详情开启或关闭对应软件。'
-                      : 'Local software adapters managed by the Magpie plugin. Manage them inside Plugins → Magpie.'
-                  }
-                  title={isZh ? '反向代理已有软件' : 'Reverse Proxy (Existing Apps)'}
+                  description={t.settings.providers.quotaRelaysNote}
+                  title={t.settings.nav.providerSubscriptions}
                 >
-                  {matchingReverseProxy.length > 0 ? (
-                    matchingReverseProxy.map(adapter => {
-                      const label = displayNameOf(adapter, t.pluginNames)
-                      const slug = adapter.name.replace(/-provider$/, '')
+                  {matchingQuotaRelays.length > 0 ? (
+                    matchingQuotaRelays.map(adapter => {
+                      const label = adapter.name || adapter.id
+                      const slug = adapter.providers?.[0] || adapter.id
 
                       return (
                         <ConfigCard
                           avatar={<QuotaAppIcon id={slug} name={label} />}
                           checked
                           configureLabel={t.settings.providers.subscriptions.configure.replace('{name}', label)}
-                          description={adapter.description || undefined}
-                          key={`proxy:${adapter.name}`}
+                          description={summaryOf(adapter)}
+                          key={`relay:${adapter.id}`}
                           mode="none"
                           monogram={label.trim().slice(0, 1).toUpperCase()}
                           name={label}
-                          testId={`reverse-proxy-card-${slug}`}
+                          testId={`quota-relay-card-${adapter.id}`}
                           toggleLabel={label}
                         />
                       )
                     })
                   ) : (
                     <div className="px-4 py-3 text-[length:var(--conversation-caption-font-size)] text-muted-foreground">
-                      {isZh
-                        ? '尚未在 Magpie 插件中启用任何软件适配器。'
-                        : 'No software adapters are enabled in the Magpie plugin yet.'}
+                      {t.settings.providers.quotaRelaysEmpty}
                     </div>
                   )}
                 </SettingsGroup>

@@ -1,7 +1,7 @@
 {
   "name": "glm-guest",
   "display_name": "pluginNames.guests-glm",
-  "kind": "permission",
+  "kind": "guest-surface",
   "version": "1.0.0",
   "developer": "NousResearch",
   "description": "智谱 GLM 编码套餐驱动的 ACP agent（GLM Agent）",

@@ -1,6 +1,6 @@
 {
   "name": "pending",
-  "display_name": "pluginNames.pending",
+  "display_name": "pluginNames.plobi-pending",
   "kind": "ui",
   "version": "0.1.0",
   "developer": "Plobi",
@@ -13,7 +13,10 @@
       "region": "top-right",
       "kind": "entry-row",
       "order": 20,
-      "shape": { "icon": true, "label": false },
+      "shape": {
+        "icon": true,
+        "label": false
+      },
       "icon": "inbox",
       "labelKey": "surface.pendingTickets",
       "view": "pending",

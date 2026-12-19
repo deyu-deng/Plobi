@@ -1,6 +1,6 @@
 {
   "name": "review",
-  "display_name": "pluginNames.review",
+  "display_name": "pluginNames.plobi-review",
   "kind": "ui",
   "version": "0.1.0",
   "developer": "Plobi",
@@ -13,12 +13,17 @@
       "region": "tabs",
       "kind": "entry-row",
       "order": 30,
-      "shape": { "icon": true, "label": true },
+      "shape": {
+        "icon": true,
+        "label": true
+      },
       "icon": "git-pull-request",
       "labelKey": "workbench.tabs.review",
       "view": "review",
       "descriptionKey": "workbench.actions.review",
-      "shells": ["l2"]
+      "shells": [
+        "l2"
+      ]
     }
   ]
 }

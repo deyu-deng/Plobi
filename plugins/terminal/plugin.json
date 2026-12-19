@@ -1,6 +1,6 @@
 {
   "name": "terminal",
-  "display_name": "pluginNames.terminal",
+  "display_name": "pluginNames.plobi-terminal",
   "kind": "ui",
   "version": "0.1.0",
   "developer": "Plobi",
@@ -13,12 +13,18 @@
       "region": "tabs",
       "kind": "entry-row",
       "order": 50,
-      "shape": { "icon": true, "label": true },
+      "shape": {
+        "icon": true,
+        "label": true
+      },
       "icon": "terminal",
       "labelKey": "workbench.tabs.terminal",
       "view": "terminal",
       "descriptionKey": "workbench.actions.terminal",
-      "shells": ["l1", "l2"]
+      "shells": [
+        "l1",
+        "l2"
+      ]
     }
   ],
   "toolsets": [

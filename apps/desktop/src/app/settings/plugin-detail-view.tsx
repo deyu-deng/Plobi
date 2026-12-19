@@ -28,11 +28,12 @@ import {
   Wrench
 } from '@/lib/icons'
 import {
-  getPlobiPluginHub,
+  getMagpieRegistry,
+  type MagpieRegistryEntry,
   type PluginCapabilityRow,
   type PluginHubRow,
   type PluginManifestListItem,
-  setPlobiPluginEnabled
+  toggleMagpieAdapter
 } from '@/plobi'
 
 import { EntityAvatar } from './entity-avatar'
@@ -42,7 +43,6 @@ import {
   capabilityAccessOf,
   declaredCapabilitiesOf,
   displayNameOf,
-  isMagpieManagedAdapter,
   localizedLabel,
   pluginGroupOf
 } from './plugins-list-model'
@@ -192,58 +192,93 @@ export function PluginDetailView({
   const grant = usePluginGrantContext()
   const [arming, setArming] = useState(false)
   const isMagpie = row.name === 'magpie'
-  const [magpieAdapters, setMagpieAdapters] = useState<PluginHubRow[]>([])
+  const [registryEntries, setRegistryEntries] = useState<MagpieRegistryEntry[]>([])
+  const [registryLoading, setRegistryLoading] = useState(false)
+  const [registryUnavailable, setRegistryUnavailable] = useState(false)
+  const [registryQuery, setRegistryQuery] = useState('')
   const [togglingAdapter, setTogglingAdapter] = useState('')
+
+  const loadMagpieRegistry = (refresh = false) => {
+    setRegistryLoading(true)
+    setRegistryUnavailable(false)
+
+    void getMagpieRegistry(refresh)
+      .then(res => {
+        setRegistryEntries(res.entries ?? [])
+        setRegistryUnavailable(!res.ok)
+      })
+      .catch(() => {
+        setRegistryEntries([])
+        setRegistryUnavailable(true)
+      })
+      .finally(() => setRegistryLoading(false))
+  }
 
   useEffect(() => {
     if (!isMagpie) {
       return
     }
 
-    let cancelled = false
+    loadMagpieRegistry(false)
+  }, [isMagpie])
 
-    void getPlobiPluginHub()
-      .then(hub => {
-        if (cancelled) {
-          return
-        }
-
-        const managed = (hub?.plugins ?? [])
-          .filter(isMagpieManagedAdapter)
-          .sort((a, b) => displayNameOf(a, t.pluginNames).localeCompare(displayNameOf(b, t.pluginNames)))
-
-        setMagpieAdapters(managed)
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setMagpieAdapters([])
-        }
-      })
-
-    return () => {
-      cancelled = true
+  const summaryOf = (entry: MagpieRegistryEntry): string | undefined => {
+    if (!entry.summary) {
+      return undefined
     }
-  }, [isMagpie, t.pluginNames])
 
-  const handleToggleAdapter = (adapter: PluginHubRow, next: boolean) => {
-    const adapterId = adapter.key ?? adapter.name
-    setTogglingAdapter(adapterId)
+    if (typeof entry.summary === 'string') {
+      return entry.summary.trim() || undefined
+    }
+
+    if (isZh && entry.summary.zh?.trim()) {
+      return entry.summary.zh.trim()
+    }
+
+    return entry.summary.en?.trim() || entry.summary.zh?.trim() || undefined
+  }
+
+  const handleToggleAdapter = (adapter: MagpieRegistryEntry, next: boolean) => {
+    setTogglingAdapter(adapter.id)
     onClearRowError()
 
-    void setPlobiPluginEnabled(adapterId, next)
+    void toggleMagpieAdapter(
+      {
+        id: adapter.id,
+        name: adapter.name,
+        package: adapter.package,
+        providers: adapter.providers,
+        summary: adapter.summary,
+        icon: adapter.icon,
+        version: adapter.version
+      },
+      next
+    )
       .then(() => {
-        setMagpieAdapters(prev =>
-          prev.map(item =>
-            (item.key ?? item.name) === adapterId
-              ? { ...item, runtime_status: next ? 'enabled' : 'disabled' }
-              : item
-          )
+        setRegistryEntries(prev =>
+          prev.map(item => (item.id === adapter.id ? { ...item, enabled: next } : item))
         )
         onRefresh()
       })
       .catch((cause: unknown) => onFail(cause))
       .finally(() => setTogglingAdapter(''))
   }
+
+  const filteredRegistry = registryEntries.filter(entry => {
+    const q = registryQuery.trim().toLowerCase()
+
+    if (!q) {
+      return true
+    }
+
+    return (
+      entry.name.toLowerCase().includes(q) ||
+      entry.id.toLowerCase().includes(q) ||
+      entry.package.toLowerCase().includes(q) ||
+      entry.providers.some(p => p.toLowerCase().includes(q)) ||
+      (summaryOf(entry) ?? '').toLowerCase().includes(q)
+    )
+  })
 
   const name = row.key ?? row.name
   const displayName = displayNameOf(row, t.pluginNames)
@@ -445,44 +480,70 @@ export function PluginDetailView({
           />
         </SettingsGroup>
 
-        {/* Magpie 适配插件管理 */}
-        {isMagpie && magpieAdapters.length > 0 ? (
+        {/* Magpie 官方适配器索引（实时拉取自插件注册表） */}
+        {isMagpie ? (
           <SettingsGroup
-            description={
-              isZh
-                ? '由 Magpie 插件管理的已有软件反向代理适配器；开启后会在「设置 → 模型提供商 → 反向代理已有软件」中显示对应软件的配置卡片。'
-                : 'Software reverse-proxy adapters managed by Magpie; enabled adapters appear under Settings → Providers → Reverse Proxy.'
+            action={
+              <Button
+                disabled={registryLoading}
+                onClick={() => loadMagpieRegistry(true)}
+                size="sm"
+                type="button"
+                variant="ghost"
+              >
+                <RefreshCw aria-hidden className={registryLoading ? 'animate-spin' : undefined} size={13} stroke={1.75} />
+                {t.settings.plugins.refresh}
+              </Button>
             }
-            title={`${isZh ? '适配插件' : 'Adapters'} · ${magpieAdapters.length}`}
+            description={t.settings.plugins.registryNote}
+            title={`${t.settings.plugins.registryTitle}${registryEntries.length > 0 ? ` · ${registryEntries.length}` : ''}`}
           >
-            {magpieAdapters.map(adapter => {
-              const adapterId = adapter.key ?? adapter.name
-              const adapterLabel = displayNameOf(adapter, t.pluginNames)
-              const adapterOn = adapter.runtime_status === 'enabled'
-              const toggling = togglingAdapter === adapterId
-
-              return (
-                <ListRow
-                  action={
-                    <Switch
-                      aria-label={`${adapterLabel} · ${isZh ? '启用适配' : 'Enable adapter'}`}
-                      checked={adapterOn}
-                      disabled={toggling}
-                      onCheckedChange={next => handleToggleAdapter(adapter, next)}
-                    />
-                  }
-                  description={adapter.description || undefined}
-                  icon={
-                    <EntityAvatar
-                      glyph={<Plug aria-hidden size={15} stroke={1.75} />}
-                      monogram={adapterLabel.slice(0, 2).toUpperCase()}
-                    />
-                  }
-                  key={adapterId}
-                  title={adapterLabel}
+            {registryEntries.length > 0 ? (
+              <div className="px-3 py-2">
+                <input
+                  aria-label={t.settings.plugins.registrySearchPlaceholder}
+                  className="w-full rounded-md border border-(--ui-stroke-secondary) bg-transparent px-2.5 py-1.5 text-[13px] outline-none placeholder:text-(--ui-text-tertiary) focus:border-primary"
+                  onChange={e => setRegistryQuery(e.target.value)}
+                  placeholder={t.settings.plugins.registrySearchPlaceholder}
+                  type="search"
+                  value={registryQuery}
                 />
-              )
-            })}
+              </div>
+            ) : null}
+            {registryLoading && registryEntries.length === 0 ? (
+              <p className="px-4 py-3 text-[13px] text-(--ui-text-tertiary)">{t.settings.plugins.registryLoading}</p>
+            ) : registryUnavailable && registryEntries.length === 0 ? (
+              <p className="px-4 py-3 text-[13px] text-(--ui-text-tertiary)">{t.settings.plugins.registryError}</p>
+            ) : filteredRegistry.length === 0 ? (
+              <p className="px-4 py-3 text-[13px] text-(--ui-text-tertiary)">{t.settings.plugins.registryEmpty}</p>
+            ) : (
+              filteredRegistry.map(adapter => {
+                const toggling = togglingAdapter === adapter.id
+                const desc = summaryOf(adapter)
+
+                return (
+                  <ListRow
+                    action={
+                      <Switch
+                        aria-label={adapter.name}
+                        checked={adapter.enabled}
+                        disabled={toggling}
+                        onCheckedChange={next => handleToggleAdapter(adapter, next)}
+                      />
+                    }
+                    description={desc}
+                    icon={
+                      <EntityAvatar
+                        glyph={<Plug aria-hidden size={15} stroke={1.75} />}
+                        monogram={adapter.name.slice(0, 2).toUpperCase()}
+                      />
+                    }
+                    key={adapter.id}
+                    title={adapter.name}
+                  />
+                )
+              })
+            )}
           </SettingsGroup>
         ) : null}
 

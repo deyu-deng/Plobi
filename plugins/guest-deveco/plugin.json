@@ -1,7 +1,7 @@
 {
   "name": "deveco-guest",
   "display_name": "pluginNames.guests-deveco",
-  "kind": "agent",
+  "kind": "guest-surface",
   "version": "1.0.0",
   "developer": "NousResearch",
   "description": "华为面向 HarmonyOS 开发场景的 AI Agent（DevEco Code）",
