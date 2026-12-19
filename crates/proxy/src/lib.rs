@@ -171,6 +171,87 @@ pub async fn proxy_api_request(
     Ok(serde_json::from_str(&text).unwrap_or(Value::String(text)))
 }
 
+/// Fetches model IDs from an OpenAI- or Anthropic-compatible `<base_url>/models` endpoint.
+pub async fn probe_models_endpoint(
+    client: &reqwest::Client,
+    base_url: &str,
+    api_key: Option<&str>,
+    protocol: Option<&str>,
+    timeout_ms: u64,
+) -> HostResult<Vec<String>> {
+    let base = normalize_base_url(base_url)?;
+    let url = if base.ends_with("/models") {
+        base
+    } else if base.ends_with("/v1") {
+        format!("{base}/models")
+    } else {
+        format!("{base}/v1/models")
+    };
+
+    let mut headers = HeaderMap::new();
+    let is_anthropic = matches!(protocol, Some(p) if p.eq_ignore_ascii_case("anthropic"));
+    if let Some(key) = api_key.map(str::trim).filter(|s| !s.is_empty()) {
+        if is_anthropic {
+            if let Ok(val) = HeaderValue::from_str(key) {
+                headers.insert(HeaderName::from_static("x-api-key"), val);
+            }
+        } else if let Ok(val) = HeaderValue::from_str(&format!("Bearer {key}")) {
+            headers.insert(reqwest::header::AUTHORIZATION, val);
+        }
+    }
+    if is_anthropic {
+        headers.insert(
+            HeaderName::from_static("anthropic-version"),
+            HeaderValue::from_static("2023-06-01"),
+        );
+    }
+
+    let resp = client
+        .get(&url)
+        .headers(headers)
+        .timeout(std::time::Duration::from_millis(timeout_ms.max(500)))
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
+    let status = resp.status();
+    let text = resp.text().await.map_err(|e| e.to_string())?;
+    if !status.is_success() {
+        return Err(format!("HTTP {} from {url}: {}", status.as_u16(), text.trim()));
+    }
+    let parsed: Value =
+        serde_json::from_str(&text).map_err(|e| format!("invalid JSON from {url}: {e}"))?;
+    Ok(extract_model_ids(&parsed))
+}
+
+/// Extracts model ID strings from an OpenAI/Anthropic `/models` JSON payload.
+pub fn extract_model_ids(payload: &Value) -> Vec<String> {
+    let arr = payload
+        .get("data")
+        .and_then(Value::as_array)
+        .or_else(|| payload.get("models").and_then(Value::as_array))
+        .or_else(|| payload.as_array());
+    let Some(items) = arr else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    let mut seen = std::collections::BTreeSet::new();
+    for item in items {
+        let id = item
+            .get("id")
+            .and_then(Value::as_str)
+            .or_else(|| item.get("name").and_then(Value::as_str))
+            .or_else(|| item.as_str())
+            .map(str::trim)
+            .filter(|s| !s.is_empty());
+        if let Some(id) = id {
+            if seen.insert(id.to_string()) {
+                out.push(id.to_string());
+            }
+        }
+    }
+    out
+}
+
 fn encode_query_value(raw: &str) -> String {
     url::form_urlencoded::byte_serialize(raw.as_bytes()).collect()
 }

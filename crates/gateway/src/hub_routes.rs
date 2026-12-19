@@ -237,23 +237,7 @@ pub fn dispatch_hub_route(
                     json!({ "error": "key must not be empty" }),
                 ));
             }
-            let candidate = if !payload.api_key.trim().is_empty() {
-                payload.api_key.trim()
-            } else {
-                payload.value.trim()
-            };
-            let configured = !candidate.is_empty()
-                || std::env::var(key)
-                    .map(|v| !v.trim().is_empty())
-                    .unwrap_or(false);
-            Some((
-                StatusCode::OK,
-                json!({
-                    "ok": configured,
-                    "key": key,
-                    "detail": if configured { "configured (offline probe)" } else { "missing value" },
-                }),
-            ))
+            Some(offline_env_probe(key, payload.value.trim(), payload.api_key.trim()))
         }
         (&Method::POST, "/api/ops/debug-share") => {
             let home = plobi_home_for_state(state);
@@ -298,6 +282,153 @@ pub fn dispatch_hub_route(
             Some((StatusCode::OK, json!({ "voices": [] })))
         }
         _ => None,
+    }
+}
+
+fn offline_env_probe(key: &str, value: &str, api_key: &str) -> (StatusCode, Value) {
+    let candidate = if !api_key.is_empty() { api_key } else { value };
+    let configured = !candidate.is_empty()
+        || std::env::var(key)
+            .map(|v| !v.trim().is_empty())
+            .unwrap_or(false);
+    (
+        StatusCode::OK,
+        json!({
+            "ok": configured,
+            "reachable": configured,
+            "supported": false,
+            "key": key,
+            "message": if configured { "configured (offline probe)" } else { "missing value" },
+            "detail": if configured { "configured (offline probe)" } else { "missing value" },
+        }),
+    )
+}
+
+/// Async unified handler for `POST /api/env/probe`.
+/// Live-probes `<base_url>/models` via `plobi-proxy` for `custom:<id>` endpoints
+/// or any `http(s)://` base URL value; falls back to offline presence check otherwise.
+pub async fn handle_env_probe(body: &[u8], state: &GatewayState) -> (StatusCode, Value) {
+    let Ok(payload) = serde_json::from_slice::<EnvProbePayload>(body) else {
+        return (
+            StatusCode::BAD_REQUEST,
+            json!({ "error": "invalid env probe json" }),
+        );
+    };
+    let key = payload.key.trim();
+    if key.is_empty() {
+        return (
+            StatusCode::BAD_REQUEST,
+            json!({ "error": "key must not be empty" }),
+        );
+    }
+
+    let mut target_url: Option<String> = None;
+    let mut target_api_key: Option<String> = None;
+    let mut target_protocol: Option<String> = None;
+
+    if let Some(custom_id) = key.strip_prefix("custom:") {
+        let cfg = crate::settings_routes::load_structured_config(state);
+        if let Some(list) = cfg.get("custom_providers").and_then(Value::as_array) {
+            if let Some(entry) = list
+                .iter()
+                .find(|item| item.get("id").and_then(Value::as_str) == Some(custom_id))
+            {
+                target_url = entry
+                    .get("base_url")
+                    .and_then(Value::as_str)
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(ToString::to_string);
+                target_api_key = entry
+                    .get("api_key")
+                    .and_then(Value::as_str)
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(ToString::to_string);
+                target_protocol = entry
+                    .get("protocol")
+                    .and_then(Value::as_str)
+                    .map(ToString::to_string);
+            }
+        }
+    }
+
+    if target_url.is_none() {
+        let val = payload.value.trim();
+        let env_val = if val.is_empty() && key.ends_with("_BASE_URL") {
+            std::env::var(key).ok().unwrap_or_default()
+        } else {
+            val.to_string()
+        };
+        let trimmed = env_val.trim();
+        if trimmed.starts_with("http://") || trimmed.starts_with("https://") {
+            target_url = Some(trimmed.to_string());
+        }
+    }
+
+    if target_api_key.is_none() {
+        let ak = payload.api_key.trim();
+        if !ak.is_empty() {
+            target_api_key = Some(ak.to_string());
+        }
+    }
+
+    let Some(base_url) = target_url else {
+        return offline_env_probe(key, payload.value.trim(), payload.api_key.trim());
+    };
+
+    let client = match plobi_proxy::build_shared_client() {
+        Ok(c) => c,
+        Err(err) => {
+            return (
+                StatusCode::OK,
+                json!({
+                    "ok": false,
+                    "reachable": false,
+                    "supported": true,
+                    "key": key,
+                    "message": format!("client error: {err}"),
+                    "models": Value::Null,
+                }),
+            )
+        }
+    };
+
+    match plobi_proxy::probe_models_endpoint(
+        &client,
+        &base_url,
+        target_api_key.as_deref(),
+        target_protocol.as_deref(),
+        8_000,
+    )
+    .await
+    {
+        Ok(models) => {
+            let count = models.len();
+            (
+                StatusCode::OK,
+                json!({
+                    "ok": true,
+                    "reachable": true,
+                    "supported": true,
+                    "key": key,
+                    "message": format!("connected ({count} models)"),
+                    "sample": models.first().cloned().unwrap_or_default(),
+                    "models": models,
+                }),
+            )
+        }
+        Err(err) => (
+            StatusCode::OK,
+            json!({
+                "ok": false,
+                "reachable": false,
+                "supported": true,
+                "key": key,
+                "message": err,
+                "models": Value::Null,
+            }),
+        ),
     }
 }
 

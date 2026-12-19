@@ -313,6 +313,10 @@ async fn handle_request(
         if let Some(agent_id) = acp_routes::extract_acp_test_id(&path) {
             return handle_acp_test(&agent_id, &state).await;
         }
+        if path == "/api/env/probe" {
+            let (status, payload) = hub_routes::handle_env_probe(&body, &state).await;
+            return json_response(status, payload);
+        }
     }
 
     let (status, payload) = dispatch_route(&method, &path, &query_map, &body, &state);

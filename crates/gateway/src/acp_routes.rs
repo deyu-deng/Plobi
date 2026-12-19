@@ -37,7 +37,47 @@ pub fn extract_acp_test_id(path: &str) -> Option<String> {
     extract_single_segment(path, "/api/acp/agents/", "/test")
 }
 
-/// Handles `/api/acp/agents` and `/api/acp/agents/{id}` routes.
+/// Builds an `OffloadAgent` JSON view from a registered `AcpAgentEntry`.
+fn acp_entry_to_offload_agent(entry: &AcpAgentEntry) -> Value {
+    let caps: serde_json::Map<String, Value> = entry
+        .capabilities
+        .iter()
+        .map(|c| (c.clone(), json!(true)))
+        .collect();
+    json!({
+        "name": entry.id,
+        "installed": true,
+        "binary": entry.command,
+        "version": "",
+        "logged_in": {
+            "value": Value::Null,
+            "source": "unknown",
+            "detail": ""
+        },
+        "login_hint": false,
+        "permission_flag": "",
+        "permission_modes": [],
+        "capabilities": caps,
+        "can_use": entry.enabled,
+        "why_not": if entry.enabled { "" } else { "disabled" },
+        "enabled": entry.enabled,
+        "resume_supported": false,
+        "dispatch_ready": true,
+        "install": Value::Null,
+        "accounts": [],
+        "selected_account": "",
+        "today": {
+            "rounds": 0,
+            "total_usd": Value::Null,
+            "cost_status": "unknown",
+            "last_ts": ""
+        },
+        "last_round": Value::Null
+    })
+}
+
+/// Handles `/api/acp/agents`, `/api/acp/agents/{id}`, `/api/offload/agents`,
+/// `/api/offload/agents/{name}/enabled`, and `/api/external-sessions/sources`.
 pub fn dispatch_acp_route(
     method: &Method,
     path: &str,
@@ -46,6 +86,74 @@ pub fn dispatch_acp_route(
     state: &GatewayState,
 ) -> Option<(StatusCode, Value)> {
     match (method, path) {
+        (&Method::GET, "/api/offload/agents") => {
+            let agents: Vec<Value> = state
+                .acp
+                .lock()
+                .map(|reg| {
+                    reg.list()
+                        .into_iter()
+                        .map(acp_entry_to_offload_agent)
+                        .collect()
+                })
+                .unwrap_or_default();
+            let probed_at = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_secs().to_string())
+                .unwrap_or_default();
+            Some((
+                StatusCode::OK,
+                json!({
+                    "ok": true,
+                    "data": {
+                        "agents": agents,
+                        "probed_at": probed_at,
+                        "probe_ttl_seconds": 60,
+                        "acp_probe_pending": 0,
+                        "note": ""
+                    }
+                }),
+            ))
+        }
+        (&Method::PUT, p) if p.starts_with("/api/offload/agents/") && p.ends_with("/enabled") => {
+            let name = extract_single_segment(p, "/api/offload/agents/", "/enabled")?;
+            let payload: Value = match parse_json(body, "offload agent enabled") {
+                Ok(v) => v,
+                Err(resp) => return Some(resp),
+            };
+            let Some(enabled) = payload.get("enabled").and_then(Value::as_bool) else {
+                return Some(bad_request("missing boolean field 'enabled'"));
+            };
+            let updated = {
+                let Ok(mut guard) = state.acp.lock() else {
+                    return Some(internal_error("acp lock poisoned"));
+                };
+                let Ok(existing) = guard.get(&name).cloned() else {
+                    return Some(not_found(format!("offload agent '{name}' not found")));
+                };
+                let mut next = existing;
+                next.enabled = enabled;
+                guard.register(next);
+                persist_acp(&guard, state);
+                true
+            };
+            if updated {
+                let _ = sync_guest_tool(state);
+            }
+            Some((
+                StatusCode::OK,
+                json!({ "ok": true, "name": name, "enabled": enabled }),
+            ))
+        }
+        (&Method::GET, "/api/external-sessions/sources") => Some((
+            StatusCode::OK,
+            json!({
+                "ok": true,
+                "data": {
+                    "sources": []
+                }
+            }),
+        )),
         (&Method::GET, "/api/acp/agents") => {
             let cap = query_map.get("capability").map(String::as_str);
             let agents = state
@@ -165,6 +273,40 @@ mod tests {
             dispatch_acp_route(&Method::GET, "/api/acp/agents", &cap_q, &[], &state).unwrap();
         assert_eq!(st, StatusCode::OK);
         assert_eq!(filtered["agents"].as_array().unwrap().len(), 1);
+
+        // Offload guest surface routes backed by state.acp
+        let (st, offload) =
+            dispatch_acp_route(&Method::GET, "/api/offload/agents", &empty, &[], &state).unwrap();
+        assert_eq!(st, StatusCode::OK);
+        assert_eq!(offload["ok"], true);
+        assert_eq!(offload["data"]["agents"].as_array().unwrap().len(), 1);
+        assert_eq!(offload["data"]["agents"][0]["name"], "codex");
+        assert_eq!(offload["data"]["agents"][0]["enabled"], true);
+
+        let toggle_body = serde_json::to_vec(&json!({ "enabled": false })).unwrap();
+        let (st, toggled) = dispatch_acp_route(
+            &Method::PUT,
+            "/api/offload/agents/codex/enabled",
+            &empty,
+            &toggle_body,
+            &state,
+        )
+        .unwrap();
+        assert_eq!(st, StatusCode::OK);
+        assert_eq!(toggled["enabled"], false);
+        assert!(state.tools.get("call_guest").is_none());
+
+        let (st, sources) = dispatch_acp_route(
+            &Method::GET,
+            "/api/external-sessions/sources",
+            &empty,
+            &[],
+            &state,
+        )
+        .unwrap();
+        assert_eq!(st, StatusCode::OK);
+        assert_eq!(sources["ok"], true);
+        assert!(sources["data"]["sources"].is_array());
 
         let (st, del) =
             dispatch_acp_route(&Method::DELETE, "/api/acp/agents/codex", &empty, &[], &state)
