@@ -37,68 +37,157 @@ pub(crate) fn read_disabled_toolsets(cfg: &Value) -> BTreeSet<String> {
         .unwrap_or_default()
 }
 
+fn builtin_toolset_description(name: &str) -> &'static str {
+    match name {
+        "filesystem" => "Read, write, edit, and list files inside the active workspace.",
+        "search" => "Search text and filenames across the active workspace.",
+        "terminal" => "Execute shell commands with approval guardrails.",
+        "memory" => "Persist durable facts into MEMORY.md and USER.md.",
+        "skills" => "Load full SKILL.md instructions for enabled skills.",
+        "interaction" => "Ask the user concise clarifying questions.",
+        "app_control" => "Inspect and update Plobi config, roster, plugins, and toolsets.",
+        "delegation" => "Delegate parallel tasks to subagents.",
+        "virtuosos" => "Dispatch specialist work to configured Virtuosos.",
+        "guests" => "Hand off work to external ACP guest agents.",
+        _ => "",
+    }
+}
+
 pub(crate) fn build_toolsets_list(state: &GatewayState) -> Vec<Value> {
     let cfg = load_structured_config(state);
     let disabled = read_disabled_toolsets(&cfg);
-    let mut builtin_tools: Vec<Value> = Vec::new();
-    let mut grouped: BTreeMap<String, (String, bool, Vec<Value>)> = BTreeMap::new();
+    let disabled_plugins: BTreeSet<String> = cfg
+        .get("plugins")
+        .and_then(|p| p.get("disabled"))
+        .and_then(Value::as_array)
+        .map(|arr| {
+            arr.iter()
+                .filter_map(Value::as_str)
+                .map(ToString::to_string)
+                .collect()
+        })
+        .unwrap_or_default();
+
+    struct ToolsetAcc {
+        source: String,
+        enabled: bool,
+        configured: bool,
+        description: String,
+        tools: Vec<Value>,
+    }
+
+    let mut grouped: BTreeMap<String, ToolsetAcc> = BTreeMap::new();
 
     // Seed configured MCP servers so servers with 0 cached tools still show up cleanly.
     for server in state.mcp.list_servers() {
         let key = format!("mcp:{}", server.name);
         grouped.insert(
             key.clone(),
-            (
-                "mcp".to_string(),
-                server.enabled && !disabled.contains(&key),
-                Vec::new(),
-            ),
+            ToolsetAcc {
+                source: "mcp".to_string(),
+                enabled: server.enabled && !disabled.contains(&key),
+                configured: true,
+                description: format!("MCP server '{}'", server.name),
+                tools: Vec::new(),
+            },
         );
     }
 
-    // Populate all active tools from the single unified `ToolRegistry`.
+    // Populate all active tools from the single unified `ToolRegistry`, grouped by real toolset.
     for desc in state.tools.list_descriptors(None) {
-        match desc.origin {
-            ToolOrigin::Builtin => builtin_tools.push(json!(desc.name)),
-            ToolOrigin::Runtime | ToolOrigin::Plugin => {
-                let key = desc.toolset.clone();
-                let entry = grouped.entry(key.clone()).or_insert_with(|| {
-                    (
-                        match desc.origin {
-                            ToolOrigin::Plugin => "plugin".to_string(),
-                            _ => "runtime".to_string(),
-                        },
-                        !disabled.contains(&key),
-                        Vec::new(),
-                    )
-                });
-                entry.2.push(json!(desc.name));
+        let (key, source) = match desc.origin {
+            ToolOrigin::Builtin => (desc.toolset.clone(), "builtin".to_string()),
+            ToolOrigin::Runtime => (desc.toolset.clone(), "runtime".to_string()),
+            ToolOrigin::Plugin => (desc.toolset.clone(), "plugin".to_string()),
+            ToolOrigin::Mcp => (desc.source_id.clone(), "mcp".to_string()),
+        };
+        let entry = grouped.entry(key.clone()).or_insert_with(|| ToolsetAcc {
+            source,
+            enabled: !disabled.contains(&key),
+            configured: true,
+            description: builtin_toolset_description(&key).to_string(),
+            tools: Vec::new(),
+        });
+        entry.tools.push(json!(desc.name));
+    }
+
+    // Merge toolsets declared by enabled plugins (`plugin.json` -> `toolsets[]`).
+    let home = plobi_home_for_state(state);
+    let repo_plugins = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../plugins");
+    let roots = plobi_plugin::plugin_roots(false, None, Some(&home), Some(&repo_plugins));
+    for plugin in plobi_plugin::discover_plugins(&roots) {
+        if disabled_plugins.contains(&plugin.manifest.name)
+            || disabled_plugins.contains(&plugin.dir_name)
+        {
+            continue;
+        }
+        for ts in plugin.manifest.toolsets {
+            let (raw_name, raw_desc, raw_tools) = if let Some(s) = ts.as_str() {
+                (s.trim().to_string(), plugin.manifest.description.clone(), Vec::new())
+            } else if let Some(obj) = ts.as_object() {
+                let name = obj
+                    .get("name")
+                    .or_else(|| obj.get("key"))
+                    .or_else(|| obj.get("id"))
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .trim()
+                    .to_string();
+                let desc = obj
+                    .get("description")
+                    .or_else(|| obj.get("label"))
+                    .and_then(Value::as_str)
+                    .unwrap_or(&plugin.manifest.description)
+                    .trim()
+                    .to_string();
+                let tools = obj
+                    .get("tools")
+                    .and_then(Value::as_array)
+                    .map(|arr| {
+                        arr.iter()
+                            .filter_map(Value::as_str)
+                            .map(|s| json!(s))
+                            .collect::<Vec<_>>()
+                    })
+                    .unwrap_or_default();
+                (name, desc, tools)
+            } else {
+                continue;
+            };
+            if raw_name.is_empty() {
+                continue;
             }
-            ToolOrigin::Mcp => {
-                let key = desc.source_id.clone();
-                let entry = grouped.entry(key.clone()).or_insert_with(|| {
-                    ("mcp".to_string(), !disabled.contains(&key), Vec::new())
-                });
-                entry.2.push(json!(desc.name));
+            let entry = grouped.entry(raw_name.clone()).or_insert_with(|| ToolsetAcc {
+                source: format!("plugin:{}", plugin.manifest.name),
+                enabled: !disabled.contains(&raw_name),
+                configured: true,
+                description: raw_desc.clone(),
+                tools: Vec::new(),
+            });
+            if entry.description.is_empty() && !raw_desc.is_empty() {
+                entry.description = raw_desc;
+            }
+            for tool_val in raw_tools {
+                if !entry.tools.contains(&tool_val) {
+                    entry.tools.push(tool_val);
+                }
             }
         }
     }
 
-    let mut toolsets = vec![json!({
-        "name": "builtin",
-        "enabled": !disabled.contains("builtin"),
-        "source": "builtin",
-        "tools": builtin_tools,
-    })];
-    for (name, (source, enabled, tools)) in grouped {
-        toolsets.push(json!({
-            "name": name,
-            "enabled": enabled,
-            "source": source,
-            "tools": tools,
-        }));
-    }
-    toolsets
+    grouped
+        .into_iter()
+        .map(|(name, acc)| {
+            json!({
+                "name": name,
+                "enabled": acc.enabled,
+                "configured": acc.configured,
+                "description": acc.description,
+                "source": acc.source,
+                "tools": acc.tools,
+            })
+        })
+        .collect()
 }
 
 fn extract_toolset_name(path: &str) -> Option<String> {
@@ -458,35 +547,35 @@ mod tests {
         )
         .with_plobi_home(tmp.clone());
 
-        // Toggle builtin toolset off & verify detail reflects it
+        // Toggle filesystem toolset off & verify detail reflects it
         let off = serde_json::to_vec(&json!({ "enabled": false })).unwrap();
         let (st, toggled) =
-            dispatch_feature_route(&Method::POST, "/api/tools/toolsets/builtin", &off, &state)
+            dispatch_feature_route(&Method::POST, "/api/tools/toolsets/filesystem", &off, &state)
                 .unwrap();
         assert_eq!(st, StatusCode::OK);
         assert_eq!(toggled["enabled"], false);
 
         let (st, detail) =
-            dispatch_feature_route(&Method::GET, "/api/tools/toolsets/builtin", &[], &state)
+            dispatch_feature_route(&Method::GET, "/api/tools/toolsets/filesystem", &[], &state)
                 .unwrap();
         assert_eq!(st, StatusCode::OK);
         assert_eq!(detail["toolset"]["enabled"], false);
 
         let (st, cfg) = dispatch_feature_route(
             &Method::GET,
-            "/api/tools/toolsets/builtin/config",
+            "/api/tools/toolsets/filesystem/config",
             &[],
             &state,
         )
         .unwrap();
         assert_eq!(st, StatusCode::OK);
-        assert_eq!(cfg["name"], "builtin");
+        assert_eq!(cfg["name"], "filesystem");
         assert_eq!(cfg["has_category"], false);
         assert_eq!(cfg["providers"], json!([]));
 
         let on = serde_json::to_vec(&json!({ "enabled": true })).unwrap();
         let (st, toggled_on) =
-            dispatch_feature_route(&Method::PUT, "/api/tools/toolsets/builtin", &on, &state)
+            dispatch_feature_route(&Method::PUT, "/api/tools/toolsets/filesystem", &on, &state)
                 .unwrap();
         assert_eq!(st, StatusCode::OK);
         assert_eq!(toggled_on["enabled"], true);

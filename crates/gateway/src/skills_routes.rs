@@ -53,31 +53,65 @@ pub(crate) fn disabled_skills_from_config(cfg: &Value) -> BTreeSet<String> {
         .unwrap_or_default()
 }
 
-fn scan_skills_dir(dir: &Path, source: &str, disabled: &BTreeSet<String>, out: &mut Vec<Value>) {
+fn is_ignored_skill_dir(name: &str) -> bool {
+    name.starts_with('.')
+        || matches!(
+            name,
+            "index-cache" | "optional-mcps" | "__pycache__" | "node_modules"
+        )
+}
+
+fn scan_skills_recursive(
+    dir: &Path,
+    category: Option<&str>,
+    depth: usize,
+    source: &str,
+    disabled: &BTreeSet<String>,
+    seen: &mut BTreeSet<String>,
+    out: &mut Vec<Value>,
+) {
+    if depth > 3 {
+        return;
+    }
     let Ok(entries) = std::fs::read_dir(dir) else {
         return;
     };
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if !path.is_dir() {
+    let mut subdirs: Vec<_> = entries
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.is_dir())
+        .collect();
+    subdirs.sort();
+
+    for path in subdirs {
+        let Some(dir_name_os) = path.file_name() else {
+            continue;
+        };
+        let dir_name = dir_name_os.to_string_lossy().to_string();
+        if is_ignored_skill_dir(&dir_name) {
             continue;
         }
         let skill_md = path.join("SKILL.md");
-        if !skill_md.is_file() {
-            continue;
+        if skill_md.is_file() {
+            let raw = std::fs::read_to_string(&skill_md).unwrap_or_default();
+            let (fm_name, fm_desc) = parse_frontmatter(&raw);
+            let name = fm_name.unwrap_or_else(|| dir_name.clone());
+            if seen.insert(name.clone()) {
+                let enabled = !disabled.contains(&name) && !disabled.contains(&dir_name);
+                out.push(json!({
+                    "name": name,
+                    "description": fm_desc.unwrap_or_default(),
+                    "category": category.unwrap_or("general"),
+                    "source": source,
+                    "provenance": source,
+                    "path": skill_md.display().to_string(),
+                    "enabled": enabled,
+                }));
+            }
+        } else {
+            let next_cat = category.unwrap_or(&dir_name);
+            scan_skills_recursive(&path, Some(next_cat), depth + 1, source, disabled, seen, out);
         }
-        let dir_name = entry.file_name().to_string_lossy().to_string();
-        let raw = std::fs::read_to_string(&skill_md).unwrap_or_default();
-        let (fm_name, fm_desc) = parse_frontmatter(&raw);
-        let name = fm_name.unwrap_or_else(|| dir_name.clone());
-        let enabled = !disabled.contains(&name) && !disabled.contains(&dir_name);
-        out.push(json!({
-            "name": name,
-            "description": fm_desc.unwrap_or_default(),
-            "source": source,
-            "path": skill_md.display().to_string(),
-            "enabled": enabled,
-        }));
     }
 }
 
@@ -85,8 +119,9 @@ pub(crate) fn list_skills_json(state: &GatewayState) -> Vec<Value> {
     let cfg = load_structured_config(state);
     let disabled = disabled_skills_from_config(&cfg);
     let home = plobi_home_for_state(state);
+    let mut seen = BTreeSet::new();
     let mut skills = Vec::new();
-    scan_skills_dir(&home.join("skills"), "user", &disabled, &mut skills);
+    scan_skills_recursive(&home.join("skills"), None, 0, "user", &disabled, &mut seen, &mut skills);
     skills.sort_by(|a, b| {
         a["name"]
             .as_str()
@@ -167,13 +202,23 @@ mod tests {
     fn lists_skills_from_disk_and_toggles_enabled_state() {
         let tmp = std::env::temp_dir().join(format!("plobi-skills-test-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&tmp);
-        let skill_dir = tmp.join("skills").join("demo-skill");
-        std::fs::create_dir_all(&skill_dir).unwrap();
+        let top_skill_dir = tmp.join("skills").join("demo-skill");
+        let nested_skill_dir = tmp.join("skills").join("creative").join("nested-skill");
+        let ignored_dir = tmp.join("skills").join(".hidden").join("skip-me");
+        std::fs::create_dir_all(&top_skill_dir).unwrap();
+        std::fs::create_dir_all(&nested_skill_dir).unwrap();
+        std::fs::create_dir_all(&ignored_dir).unwrap();
         std::fs::write(
-            skill_dir.join("SKILL.md"),
+            top_skill_dir.join("SKILL.md"),
             "---\nname: demo-skill\ndescription: A test skill\n---\n# Demo\n",
         )
         .unwrap();
+        std::fs::write(
+            nested_skill_dir.join("SKILL.md"),
+            "---\nname: nested-skill\ndescription: A nested skill\n---\n# Nested\n",
+        )
+        .unwrap();
+        std::fs::write(ignored_dir.join("SKILL.md"), "# skip").unwrap();
 
         let state = GatewayState::new(
             Arc::new(SessionDb::open_in_memory().unwrap()),
@@ -184,10 +229,15 @@ mod tests {
 
         let (st, listed) = dispatch_skills_route(&Method::GET, "/api/skills", &[], &state).unwrap();
         assert_eq!(st, StatusCode::OK);
-        assert_eq!(listed["skills"].as_array().unwrap().len(), 1);
-        assert_eq!(listed["skills"][0]["name"], "demo-skill");
-        assert_eq!(listed["skills"][0]["description"], "A test skill");
-        assert_eq!(listed["skills"][0]["enabled"], true);
+        let arr = listed.as_array().unwrap();
+        assert_eq!(arr.len(), 2);
+        assert_eq!(arr[0]["name"], "demo-skill");
+        assert_eq!(arr[0]["category"], "general");
+        assert_eq!(arr[0]["description"], "A test skill");
+        assert_eq!(arr[0]["enabled"], true);
+        assert_eq!(arr[1]["name"], "nested-skill");
+        assert_eq!(arr[1]["category"], "creative");
+        assert_eq!(arr[1]["description"], "A nested skill");
 
         let disable_body =
             serde_json::to_vec(&json!({ "name": "demo-skill", "enabled": false })).unwrap();
@@ -198,7 +248,7 @@ mod tests {
 
         let (st, after) = dispatch_skills_route(&Method::GET, "/api/skills", &[], &state).unwrap();
         assert_eq!(st, StatusCode::OK);
-        assert_eq!(after["skills"][0]["enabled"], false);
+        assert_eq!(after.as_array().unwrap()[0]["enabled"], false);
 
         let _ = std::fs::remove_dir_all(&tmp);
     }

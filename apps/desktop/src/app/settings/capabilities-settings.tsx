@@ -10,7 +10,6 @@ import { McpTab } from '@/app/skills/mcp-tab'
 import { $skillsSortDesc, $toolsetsSortDesc } from '@/app/skills/store'
 import { VirtuososTab } from '@/app/skills/virtuosos-tab'
 import { CodeEditor } from '@/components/chat/code-editor'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -43,14 +42,12 @@ import type { SkillInfo, ToolsetInfo } from '@/types/plobi'
 
 import { useOnProfileSwitch } from '../hooks/use-on-profile-switch'
 import { useRefreshHotkey } from '../hooks/use-refresh-hotkey'
-import { ToolChip } from '../master-detail'
 
-import { ComputerUsePanel } from './computer-use-panel'
+import { SkillDetailView, ToolsetDetailView } from './capability-detail-view'
 import { ConfigCard } from './config-card'
 import { asText, includesQuery, prettyName, toolNames, toolsetDisplayLabel } from './helpers'
 import { PluginBrandAvatar } from './plugin-brand-icon'
 import { EmptyState, LoadingState, SettingsContent, SettingsGroup, SettingsPageHeader } from './primitives'
-import { ToolsetConfigPanel } from './toolset-config-panel'
 
 const SKILLS_QUERY_KEY = ['skills-list'] as const
 const TOOLSETS_QUERY_KEY = ['toolsets-list'] as const
@@ -109,7 +106,7 @@ export function CapabilitiesSettings({
   const isZh = locale.startsWith('zh')
   const gateway = useStore($gateway) as PlobiGateway | null
   const [query, setQuery] = useState('')
-  const [expandedId, setExpandedId] = useState('')
+  const [selectedId, setSelectedId] = useState('')
   const [bulkBusy, setBulkBusy] = useState(false)
   const skillsSortDesc = useStore($skillsSortDesc)
   const toolsetsSortDesc = useStore($toolsetsSortDesc)
@@ -146,10 +143,10 @@ export function CapabilitiesSettings({
     onCountsChange?.({ skills: skillsCount, toolsets: toolsetCount })
   }, [onCountsChange, skillsCount, toolsetCount])
 
-  // 切换子视图时清空搜索词和展开行，避免串状态。
+  // 切换子视图时清空搜索词和详情选中项，避免串状态。
   useEffect(() => {
     setQuery('')
-    setExpandedId('')
+    setSelectedId('')
   }, [mode])
 
   const refreshCapabilities = useCallback(async () => {
@@ -527,6 +524,7 @@ export function CapabilitiesSettings({
 
   // ── 技能 ──
   if (mode === 'skills') {
+    const selectedSkill = selectedId ? skills.find(s => s.name === selectedId) : undefined
     const allEnabled = skills.length > 0 && skills.every(s => s.enabled)
     const unusedEnabledCount = skills.filter(s => s.enabled && usageOf(s) === 0).length
 
@@ -588,58 +586,22 @@ export function CapabilitiesSettings({
       ) : (
         <SettingsGroup>
           {visibleSkills.map(skill => {
-            const open = expandedId === skill.name
             const usage = usageOf(skill)
             const category = prettyName(categoryFor(skill))
-            const editable = skill.provenance === 'agent'
 
             return (
               <ConfigCard
                 avatar={<PluginBrandAvatar fallbackIcon={Sparkles} id={skill.name} kind="skill" name={skill.name} />}
-                below={
-                  open ? (
-                    <div className="flex flex-col gap-2.5 py-2.5">
-                      <p className="text-[length:var(--conversation-caption-font-size)] leading-relaxed text-(--ui-text-secondary)">
-                        {asText(skill.description) || t.skills.noDescription}
-                      </p>
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <Badge variant="muted">{category}</Badge>
-                        {skill.provenance && skill.provenance !== 'bundled' ? (
-                          <Badge variant={skill.provenance === 'agent' ? 'default' : 'muted'}>
-                            {t.skills.provenance[skill.provenance]}
-                          </Badge>
-                        ) : null}
-                      </div>
-                      {editable ? (
-                        <div className="flex items-center gap-2 pt-0.5">
-                          <Button onClick={() => void openSkillEditor(skill.name)} size="sm" type="button" variant="outline">
-                            {t.skills.edit}
-                          </Button>
-                          <Button
-                            className="text-destructive hover:text-destructive"
-                            onClick={() => setArchiveTarget(skill.name)}
-                            size="sm"
-                            type="button"
-                            variant="ghost"
-                          >
-                            {t.skills.archive}
-                          </Button>
-                        </div>
-                      ) : null}
-                    </div>
-                  ) : undefined
-                }
                 busy={bulkBusy}
                 checked={skill.enabled}
                 configureLabel={skill.name}
                 description={asText(skill.description) || category}
-                expanded={open}
                 hint={[category, usage > 0 ? `×${compactNumber(usage)}` : ''].filter(Boolean).join(' · ')}
                 key={skill.name}
                 mode="toggle"
                 monogram={skill.name.slice(0, 2).toUpperCase()}
                 name={skill.name}
-                onActivate={() => setExpandedId(current => (current === skill.name ? '' : skill.name))}
+                onActivate={() => setSelectedId(skill.name)}
                 onToggle={enabled => void handleToggleSkill(skill, enabled)}
                 toggleLabel={skill.name}
               />
@@ -692,6 +654,10 @@ export function CapabilitiesSettings({
                 setSkillEditor(null)
               }
 
+              if (selectedId === name) {
+                setSelectedId('')
+              }
+
               return () => setSkills(snapshot)
             }}
             onClose={() => setArchiveTarget(null)}
@@ -703,6 +669,25 @@ export function CapabilitiesSettings({
         ) : null}
       </>
     )
+
+    if (selectedSkill) {
+      const editable = selectedSkill.provenance === 'agent'
+
+      return (
+        <>
+          <SkillDetailView
+            busy={bulkBusy}
+            onArchive={editable ? () => setArchiveTarget(selectedSkill.name) : undefined}
+            onBack={() => setSelectedId('')}
+            onEdit={editable ? () => void openSkillEditor(selectedSkill.name) : undefined}
+            onRefresh={() => void refreshCapabilities()}
+            onToggle={enabled => void handleToggleSkill(selectedSkill, enabled)}
+            skill={selectedSkill}
+          />
+          {skillDialogs}
+        </>
+      )
+    }
 
     if (presentation === 'extensions') {
       return (
@@ -775,6 +760,22 @@ export function CapabilitiesSettings({
   }
 
   // ── 工具集 ──
+  const selectedToolset = selectedId ? toolsets.find(ts => ts.name === selectedId) : undefined
+
+  if (selectedToolset) {
+    return (
+      <ToolsetDetailView
+        busy={bulkBusy}
+        onBack={() => setSelectedId('')}
+        onConfiguredChange={refreshToolsets}
+        onRefresh={() => void refreshCapabilities()}
+        onToggle={enabled => void handleToggleToolset(selectedToolset, enabled)}
+        toolCalls={toolCalls}
+        toolset={selectedToolset}
+      />
+    )
+  }
+
   const bulkToolsets = toolsets.filter(ts => isDesktopToolsetVisible(ts.name))
   const allToolsetsEnabled = bulkToolsets.length > 0 && bulkToolsets.every(ts => ts.enabled)
 
@@ -821,49 +822,19 @@ export function CapabilitiesSettings({
       <SettingsGroup>
         {visibleToolsets.map(toolset => {
           const label = toolsetDisplayLabel(toolset)
-          const open = expandedId === toolset.name
           const tools = toolNames(toolset)
           const calls = toolCalls ? toolsetCalls(toolset, toolCalls) : null
 
           return (
             <ConfigCard
               avatar={<PluginBrandAvatar fallbackIcon={Wrench} id={toolset.name} kind="toolset" name={label} />}
-              below={
-                open ? (
-                  <div className="flex flex-col gap-3 py-2.5">
-                    {tools.length > 0 ? (
-                      <div className="flex flex-wrap gap-1">
-                        {tools.map(toolName => (
-                          <ToolChip key={toolName}>
-                            {toolName}
-                            {(toolCalls?.[toolName] ?? 0) > 0 ? (
-                              <span className="ml-1 text-(--ui-text-quaternary)">
-                                ×{compactNumber(toolCalls![toolName])}
-                              </span>
-                            ) : null}
-                          </ToolChip>
-                        ))}
-                      </div>
-                    ) : null}
-                    {toolset.name === 'computer_use' ? (
-                      <ComputerUsePanel onConfiguredChange={refreshToolsets} />
-                    ) : null}
-                    <ToolsetConfigPanel
-                      key={toolset.name}
-                      onConfiguredChange={refreshToolsets}
-                      toolset={toolset.name}
-                    />
-                  </div>
-                ) : undefined
-              }
               busy={bulkBusy}
               checked={toolset.enabled}
               configureLabel={t.skills.toggleToolset(label)}
               description={asText(toolset.description) || t.skills.noDescription}
-              expanded={open}
               hint={[
                 calls !== null && calls > 0 ? `×${compactNumber(calls)}` : `${tools.length} tools`,
-                !toolset.configured ? t.skills.needsKeys : ''
+                toolset.configured === false ? t.skills.needsKeys : ''
               ]
                 .filter(Boolean)
                 .join(' · ')}
@@ -871,7 +842,7 @@ export function CapabilitiesSettings({
               mode="toggle"
               monogram={label.slice(0, 2).toUpperCase()}
               name={label}
-              onActivate={() => setExpandedId(current => (current === toolset.name ? '' : toolset.name))}
+              onActivate={() => setSelectedId(toolset.name)}
               onToggle={enabled => void handleToggleToolset(toolset, enabled)}
               toggleLabel={t.skills.toggleToolset(label)}
             />

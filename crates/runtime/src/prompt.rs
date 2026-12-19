@@ -149,29 +149,63 @@ fn parse_skill_frontmatter(raw: &str) -> (Option<String>, Option<String>) {
     (name, desc)
 }
 
-fn collect_skills_index(skills_dir: &Path, disabled: &BTreeSet<String>) -> Vec<(String, String)> {
-    let Ok(entries) = std::fs::read_dir(skills_dir) else {
-        return Vec::new();
+fn is_ignored_skill_dir(name: &str) -> bool {
+    name.starts_with('.')
+        || matches!(
+            name,
+            "index-cache" | "optional-mcps" | "__pycache__" | "node_modules"
+        )
+}
+
+fn scan_skills_recursive(
+    dir: &Path,
+    depth: usize,
+    disabled: &BTreeSet<String>,
+    seen: &mut BTreeSet<String>,
+    out: &mut Vec<(String, String)>,
+) {
+    if depth > 3 {
+        return;
+    }
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
     };
-    let mut out = Vec::new();
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if !path.is_dir() {
+    let mut subdirs: Vec<_> = entries
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.is_dir())
+        .collect();
+    subdirs.sort();
+
+    for path in subdirs {
+        let Some(dir_name_os) = path.file_name() else {
+            continue;
+        };
+        let dir_name = dir_name_os.to_string_lossy().to_string();
+        if is_ignored_skill_dir(&dir_name) {
             continue;
         }
         let skill_md = path.join("SKILL.md");
-        if !skill_md.is_file() {
-            continue;
+        if skill_md.is_file() {
+            let raw = std::fs::read_to_string(&skill_md).unwrap_or_default();
+            let (fm_name, fm_desc) = parse_skill_frontmatter(&raw);
+            let name = fm_name.unwrap_or_else(|| dir_name.clone());
+            if disabled.contains(&name) || disabled.contains(&dir_name) {
+                continue;
+            }
+            if seen.insert(name.clone()) {
+                out.push((name, fm_desc.unwrap_or_default()));
+            }
+        } else {
+            scan_skills_recursive(&path, depth + 1, disabled, seen, out);
         }
-        let dir_name = entry.file_name().to_string_lossy().to_string();
-        let raw = std::fs::read_to_string(&skill_md).unwrap_or_default();
-        let (fm_name, fm_desc) = parse_skill_frontmatter(&raw);
-        let name = fm_name.unwrap_or_else(|| dir_name.clone());
-        if disabled.contains(&name) || disabled.contains(&dir_name) {
-            continue;
-        }
-        out.push((name, fm_desc.unwrap_or_default()));
     }
+}
+
+fn collect_skills_index(skills_dir: &Path, disabled: &BTreeSet<String>) -> Vec<(String, String)> {
+    let mut seen = BTreeSet::new();
+    let mut out = Vec::new();
+    scan_skills_recursive(skills_dir, 0, disabled, &mut seen, &mut out);
     out.sort_by(|a, b| a.0.cmp(&b.0));
     out
 }

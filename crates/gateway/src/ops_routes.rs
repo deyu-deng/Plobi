@@ -243,11 +243,14 @@ mod tests {
 
         let (st, ts) = dispatch_ops_route(&Method::GET, "/api/tools/toolsets", &state).unwrap();
         assert_eq!(st, StatusCode::OK);
-        assert_eq!(ts["toolsets"][0]["name"], "builtin");
-        assert_eq!(
-            ts["toolsets"][0]["tools"].as_array().unwrap().len(),
-            state.tools.len()
-        );
+        let ts_arr = ts.as_array().unwrap();
+        assert!(ts_arr.iter().any(|item| item["name"] == "filesystem"));
+        let builtin_tools_count: usize = ts_arr
+            .iter()
+            .filter(|item| item["source"] == "builtin")
+            .map(|item| item["tools"].as_array().unwrap().len())
+            .sum();
+        assert_eq!(builtin_tools_count, state.tools.len());
 
         let _ = std::fs::remove_dir_all(&tmp);
     }
