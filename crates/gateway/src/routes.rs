@@ -24,7 +24,10 @@ use plobi_acp::AcpRegistry;
 use plobi_core::read_env_value;
 use plobi_cron::CronScheduler;
 use plobi_mcp::McpManager;
-use plobi_providers::{build_registry_from_env_with_client, ProviderRegistry};
+use plobi_providers::{
+    build_registry_from_env_with_client, AnthropicProvider, OpenAiCompatibleProvider,
+    ProviderConfig, ProviderKind, ProviderRegistry,
+};
 use plobi_proxy::{build_http_client_for_proxy, HostProxyConfig};
 use plobi_runtime::{AgentRuntime, DelegationEngine};
 use plobi_state::{SessionDb, StateError};
@@ -180,7 +183,7 @@ impl GatewayState {
             .and_then(|v| serde_json::from_value(v.clone()).ok())
             .unwrap_or_default();
         let client = build_http_client_for_proxy(&proxy_cfg, None).ok();
-        let fresh = build_registry_from_env_with_client(
+        let mut fresh = build_registry_from_env_with_client(
             |key| {
                 read_env_value(Some(&env_file), key).or_else(|| {
                     std::env::var(key)
@@ -188,8 +191,73 @@ impl GatewayState {
                         .filter(|v| !v.trim().is_empty())
                 })
             },
-            client,
+            client.clone(),
         );
+        if let Some(custom_list) = cfg.get("custom_providers").and_then(Value::as_array) {
+            for entry in custom_list {
+                let enabled = entry.get("enabled").and_then(Value::as_bool).unwrap_or(true);
+                if !enabled {
+                    continue;
+                }
+                let id = entry.get("id").and_then(Value::as_str).unwrap_or("").trim();
+                let base_url = entry
+                    .get("base_url")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .trim()
+                    .trim_end_matches('/');
+                if id.is_empty() || base_url.is_empty() {
+                    continue;
+                }
+                let api_key = entry
+                    .get("api_key")
+                    .and_then(Value::as_str)
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(ToString::to_string);
+                let protocol = entry
+                    .get("protocol")
+                    .and_then(Value::as_str)
+                    .unwrap_or("openai")
+                    .trim();
+                let default_model = entry
+                    .get("models")
+                    .and_then(Value::as_array)
+                    .and_then(|arr| arr.first())
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .trim()
+                    .to_string();
+                let slug = format!("custom:{id}");
+                let is_anthropic = protocol.eq_ignore_ascii_case("anthropic");
+                let p_cfg = ProviderConfig {
+                    id: slug,
+                    kind: if is_anthropic {
+                        ProviderKind::Anthropic
+                    } else {
+                        ProviderKind::OpenAiCompatible
+                    },
+                    base_url: base_url.to_string(),
+                    api_key,
+                    default_model,
+                    extra_headers: BTreeMap::new(),
+                };
+                let built: Option<Arc<dyn plobi_providers::LlmProvider>> = if is_anthropic {
+                    match client.clone() {
+                        Some(c) => AnthropicProvider::with_client(p_cfg, c).ok().map(|p| Arc::new(p) as _),
+                        None => AnthropicProvider::new(p_cfg).ok().map(|p| Arc::new(p) as _),
+                    }
+                } else {
+                    match client.clone() {
+                        Some(c) => OpenAiCompatibleProvider::with_client(p_cfg, c).ok().map(|p| Arc::new(p) as _),
+                        None => OpenAiCompatibleProvider::new(p_cfg).ok().map(|p| Arc::new(p) as _),
+                    }
+                };
+                if let Some(provider) = built {
+                    fresh.register(provider);
+                }
+            }
+        }
         let ids = fresh.list_ids();
         if let Ok(mut guard) = self.providers.write() {
             guard.replace_from(fresh);

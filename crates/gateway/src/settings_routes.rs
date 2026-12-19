@@ -358,7 +358,10 @@ pub fn dispatch_settings_route(
                 cfg = json!({ "custom_providers": value });
             }
             match save_structured_config(state, &cfg) {
-                Ok(()) => Some((StatusCode::OK, json!({ "ok": true, "providers": value }))),
+                Ok(()) => {
+                    let _ = state.reload_providers();
+                    Some((StatusCode::OK, json!({ "ok": true, "providers": value })))
+                }
                 Err(err) => Some(internal_error(err)),
             }
         }

@@ -247,6 +247,7 @@ pub fn dispatch_model_route(
             let mut providers: Vec<Value> = state
                 .list_provider_ids()
                 .into_iter()
+                .filter(|id| !id.starts_with("custom:"))
                 .map(|id| {
                     json!({
                         "slug": id,

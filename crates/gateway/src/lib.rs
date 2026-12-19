@@ -149,18 +149,39 @@ impl ChatPayload {
             ..Default::default()
         });
 
-        let effective_provider = self.provider_id.or_else(|| {
-            roster_agent
-                .as_ref()
-                .and_then(|a| a.provider.clone())
-        });
-        let effective_model = if self.model.trim().is_empty() {
+        let effective_provider = self
+            .provider_id
+            .filter(|s| !s.trim().is_empty())
+            .or_else(|| {
+                roster_agent
+                    .as_ref()
+                    .and_then(|a| a.provider.clone())
+                    .filter(|s| !s.trim().is_empty())
+            })
+            .or_else(|| {
+                structured_cfg
+                    .get("provider")
+                    .and_then(Value::as_str)
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(ToString::to_string)
+            });
+        let effective_model = if !self.model.trim().is_empty() {
+            self.model
+        } else {
             roster_agent
                 .as_ref()
                 .and_then(|a| a.model.clone())
+                .filter(|s| !s.trim().is_empty())
+                .or_else(|| {
+                    structured_cfg
+                        .get("model")
+                        .and_then(Value::as_str)
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty())
+                        .map(ToString::to_string)
+                })
                 .unwrap_or(self.model)
-        } else {
-            self.model
         };
 
         let aux_cfg = structured_cfg
