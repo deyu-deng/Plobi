@@ -39,6 +39,8 @@ struct CustomProviderEntry {
     protocol: String,
     #[serde(default = "default_true")]
     enabled: bool,
+    #[serde(default)]
+    models: Vec<String>,
 }
 
 fn default_custom_protocol() -> String {
@@ -112,6 +114,13 @@ fn normalize_custom_providers(
             suffix += 1;
         }
         used.insert(id.clone());
+        let mut seen_models = std::collections::BTreeSet::new();
+        let models: Vec<String> = entry
+            .models
+            .into_iter()
+            .map(|m| m.trim().to_string())
+            .filter(|m| !m.is_empty() && seen_models.insert(m.clone()))
+            .collect();
         out.push(CustomProviderEntry {
             id,
             name,
@@ -119,6 +128,7 @@ fn normalize_custom_providers(
             api_key: entry.api_key.trim().to_string(),
             protocol,
             enabled: entry.enabled,
+            models,
         });
     }
     Ok(out)

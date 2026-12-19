@@ -347,6 +347,50 @@ pub fn dispatch_route(
                 },
             }),
         ),
+        (&Method::GET, "/api/collect/talkers") => (
+            StatusCode::OK,
+            json!({
+                "talkers": [],
+                "pending": 0,
+                "total": 0,
+            }),
+        ),
+        (&Method::GET, "/api/collect/timetable") => (StatusCode::OK, Value::Null),
+        (&Method::POST, "/api/collect/import") => {
+            let payload: Value = match serde_json::from_slice(body) {
+                Ok(v) => v,
+                Err(_) => {
+                    return (
+                        StatusCode::BAD_REQUEST,
+                        json!({ "error": "invalid collect import json" }),
+                    )
+                }
+            };
+            let path_str = payload
+                .get("path")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .unwrap_or("");
+            if path_str.is_empty() {
+                return (
+                    StatusCode::BAD_REQUEST,
+                    json!({ "error": "path must not be empty" }),
+                );
+            }
+            if !std::path::Path::new(path_str).is_file() {
+                return (
+                    StatusCode::BAD_REQUEST,
+                    json!({ "error": format!("file not found: {path_str}") }),
+                );
+            }
+            (
+                StatusCode::NOT_IMPLEMENTED,
+                json!({
+                    "ok": false,
+                    "error": "file import is not yet implemented in the Rust gateway",
+                }),
+            )
+        }
         (&Method::GET, "/api/providers") => (
             StatusCode::OK,
             json!({

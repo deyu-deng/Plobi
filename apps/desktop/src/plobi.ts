@@ -701,6 +701,7 @@ export interface CustomProviderEndpoint {
   api_key: string
   protocol: 'openai' | 'anthropic'
   enabled: boolean
+  models?: string[]
 }
 
 export function getCustomProviders(): Promise<{ providers: CustomProviderEndpoint[] }> {

@@ -4,9 +4,14 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import { useI18n } from '@/i18n'
-import { Plus, Trash2 } from '@/lib/icons'
-import { type CustomProviderEndpoint, getCustomProviders, saveCustomProviders } from '@/plobi'
-import { notifyError } from '@/store/notifications'
+import { Plus, RefreshCw, Trash2 } from '@/lib/icons'
+import {
+  type CustomProviderEndpoint,
+  getCustomProviders,
+  probeEnvVar,
+  saveCustomProviders
+} from '@/plobi'
+import { notify, notifyError } from '@/store/notifications'
 
 import { ListRow, SettingsGroup } from './primitives'
 
@@ -44,6 +49,7 @@ export function CustomProvidersSection({ query }: CustomProvidersSectionProps) {
   const [items, setItems] = useState<CustomProviderEndpoint[]>([])
   const [loaded, setLoaded] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [probingId, setProbingId] = useState<null | string>(null)
   const [adding, setAdding] = useState(false)
   const [editingId, setEditingId] = useState<null | string>(null)
   const [draft, setDraft] = useState<DraftEndpoint>(EMPTY_DRAFT)
@@ -98,6 +104,30 @@ export function CustomProvidersSection({ query }: CustomProvidersSectionProps) {
       notifyError(err, copy.customTitle)
     } finally {
       setSaving(false)
+    }
+  }
+
+  async function probeEndpoint(item: CustomProviderEndpoint) {
+    setProbingId(item.id)
+
+    try {
+      const res = await probeEnvVar(`custom:${item.id}`, item.base_url, item.api_key || undefined)
+
+      if (!res.ok) {
+        notifyError(new Error(res.message || 'Probe failed'), item.name)
+
+        return
+      }
+
+      const models = Array.isArray(res.models) ? res.models : []
+      const next = items.map(x => (x.id === item.id ? { ...x, models } : x))
+
+      await persist(next)
+      notify({ kind: 'success', title: item.name, message: res.message || `${models.length} models` })
+    } catch (err) {
+      notifyError(err, item.name)
+    } finally {
+      setProbingId(null)
     }
   }
 
@@ -156,7 +186,8 @@ export function CustomProvidersSection({ query }: CustomProvidersSectionProps) {
         base_url,
         api_key: draft.api_key.trim(),
         protocol: draft.protocol,
-        enabled: true
+        enabled: true,
+        models: []
       }
     ]
 
@@ -176,43 +207,60 @@ export function CustomProvidersSection({ query }: CustomProvidersSectionProps) {
       description={copy.customNote}
       title={copy.customTitle}
     >
-      {visible.map(item => (
-        <ListRow
-          action={
-            <div className="flex items-center gap-2">
-              <Button
-                aria-label={copy.customDelete}
-                disabled={saving}
-                onClick={() => void persist(items.filter(x => x.id !== item.id))}
-                size="icon-sm"
-                type="button"
-                variant="ghost"
-              >
-                <Trash2 className="size-3.5" />
-              </Button>
-              <Switch
-                aria-label={item.name}
-                checked={item.enabled}
-                disabled={saving}
-                onCheckedChange={checked =>
-                  void persist(items.map(x => (x.id === item.id ? { ...x, enabled: checked } : x)))
-                }
-              />
-            </div>
-          }
-          description={`${item.protocol === 'anthropic' ? 'Anthropic' : 'OpenAI'} · ${item.base_url}`}
-          key={item.id}
-          onActivate={() => startEdit(item)}
-          title={
-            <span className="flex min-w-0 items-center gap-2">
-              <span
-                className={`size-2 shrink-0 rounded-full ${item.enabled ? 'bg-primary' : 'bg-muted-foreground/30'}`}
-              />
-              <span className="truncate">{item.name}</span>
-            </span>
-          }
-        />
-      ))}
+      {visible.map(item => {
+        const modelCount = item.models?.length ?? 0
+        const protoLabel = item.protocol === 'anthropic' ? 'Anthropic' : 'OpenAI'
+        const desc =
+          modelCount > 0 ? `${protoLabel} · ${item.base_url} · ${modelCount}` : `${protoLabel} · ${item.base_url}`
+
+        return (
+          <ListRow
+            action={
+              <div className="flex items-center gap-2">
+                <Button
+                  aria-label={`${item.name} models`}
+                  disabled={saving || probingId === item.id}
+                  onClick={() => void probeEndpoint(item)}
+                  size="icon-sm"
+                  type="button"
+                  variant="ghost"
+                >
+                  <RefreshCw className={`size-3.5 ${probingId === item.id ? 'animate-spin' : ''}`} />
+                </Button>
+                <Button
+                  aria-label={copy.customDelete}
+                  disabled={saving}
+                  onClick={() => void persist(items.filter(x => x.id !== item.id))}
+                  size="icon-sm"
+                  type="button"
+                  variant="ghost"
+                >
+                  <Trash2 className="size-3.5" />
+                </Button>
+                <Switch
+                  aria-label={item.name}
+                  checked={item.enabled}
+                  disabled={saving}
+                  onCheckedChange={checked =>
+                    void persist(items.map(x => (x.id === item.id ? { ...x, enabled: checked } : x)))
+                  }
+                />
+              </div>
+            }
+            description={desc}
+            key={item.id}
+            onActivate={() => startEdit(item)}
+            title={
+              <span className="flex min-w-0 items-center gap-2">
+                <span
+                  className={`size-2 shrink-0 rounded-full ${item.enabled ? 'bg-primary' : 'bg-muted-foreground/30'}`}
+                />
+                <span className="truncate">{item.name}</span>
+              </span>
+            }
+          />
+        )
+      })}
 
       {loaded && visible.length === 0 && !formOpen ? (
         <div className="px-4 py-3 text-[length:var(--conversation-caption-font-size)] text-muted-foreground">
