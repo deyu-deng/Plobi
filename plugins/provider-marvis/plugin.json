@@ -2,6 +2,14 @@
   "name": "marvis-provider",
   "display_name": "pluginNames.model-providers-marvis",
   "kind": "model-provider",
+  "provider": {
+    "slug": "marvis",
+    "auth": "oauth_external",
+    "flow": "external",
+    "cli_command": "plobi auth add marvis",
+    "disconnect_command": "plobi auth remove marvis",
+    "docs_url": ""
+  },
   "version": "1.0.0",
   "developer": "Plobi",
   "description": "通过社区 Magpie 桥接（MYCF711/magpie-marvis）复用本机 Marvis 额度作为模型来源。注意：该桥接属社区逆向协议，可能触发上游 403 或风控限制，相关风险由用户自行承担。",

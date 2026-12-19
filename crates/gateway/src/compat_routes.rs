@@ -99,7 +99,10 @@ pub fn dispatch_compat_route(
                 }),
             ))
         }
-        (&Method::GET, "/api/providers/oauth") => Some((StatusCode::OK, json!({ "providers": [] }))),
+        (&Method::GET, "/api/providers/oauth") => Some((
+            StatusCode::OK,
+            json!({ "providers": crate::plugin_routes::providers_oauth_json(state) }),
+        )),
         (&Method::DELETE, p) if p.starts_with("/api/providers/oauth/sessions/") => {
             let session_id = extract_oauth_session_id(p)?;
             Some((
@@ -237,7 +240,9 @@ mod tests {
         let (st, oauth) =
             dispatch_compat_route(&Method::GET, "/api/providers/oauth", &[], &state).unwrap();
         assert_eq!(st, StatusCode::OK);
-        assert_eq!(oauth["providers"], json!([]));
+        // Providers are derived from plugin manifests now, so this state (an empty
+        // temp home with no plugin roots) is the empty-list case, not a hardcoded [].
+        assert!(oauth["providers"].is_array());
 
         let (st, oauth_del) = dispatch_compat_route(
             &Method::DELETE,

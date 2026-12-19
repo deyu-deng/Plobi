@@ -2,6 +2,14 @@
   "name": "nous-provider",
   "display_name": "pluginNames.model-providers-nous",
   "kind": "model-provider",
+  "provider": {
+    "slug": "nous",
+    "auth": "oauth_device_code",
+    "flow": "device_code",
+    "cli_command": "plobi auth add nous",
+    "disconnect_command": "plobi auth remove nous",
+    "docs_url": "https://portal.nousresearch.com"
+  },
   "version": "1.0.0",
   "developer": "Nous Research",
   "description": "Nous 门户上托管的模型接入。",

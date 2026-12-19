@@ -41,10 +41,81 @@ pub(crate) fn disabled_plugins_from_config(cfg: &Value) -> BTreeSet<String> {
         .unwrap_or_default()
 }
 
-fn discover_for_state(state: &GatewayState) -> Vec<DiscoveredPlugin> {
+pub(crate) fn discover_for_state(state: &GatewayState) -> Vec<DiscoveredPlugin> {
     let home = plobi_home_for_state(state);
     let roots = plugin_roots(false, None, Some(&home), state.repo_plugins_dir.as_deref());
     discover_plugins(&roots)
+}
+
+/// Derives the desktop "connect an account" catalog from plugin manifests.
+///
+/// Only `model-provider` plugins that declare a `provider` block and belong to the
+/// `provider-accounts` / `provider-subscriptions` collections surface here; API-key
+/// providers stay in `/api/env`, so each tab has exactly one plugin-driven source.
+pub(crate) fn providers_oauth_json(state: &GatewayState) -> Vec<Value> {
+    let cfg = load_structured_config(state);
+    let disabled = disabled_plugins_from_config(&cfg);
+    let env_entries = crate::env_routes::env_entries_for_state(state);
+    let mut rows: Vec<(i32, String, Value)> = Vec::new();
+
+    for entry in discover_for_state(state) {
+        if entry.manifest.kind != "model-provider" {
+            continue;
+        }
+        let Some(auth) = entry.manifest.provider.as_ref() else {
+            continue;
+        };
+        let collection = entry.manifest.collection.as_ref();
+        let group = collection.map(|c| c.id.as_str()).unwrap_or("");
+        if group != "provider-accounts" && group != "provider-subscriptions" {
+            continue;
+        }
+        if disabled.contains(&entry.manifest.name) || disabled.contains(&entry.dir_name) {
+            continue;
+        }
+
+        let slug = auth.resolved_slug(&entry.dir_name);
+        let label = if auth.label.trim().is_empty() {
+            entry.manifest.display_name.clone()
+        } else {
+            auth.label.clone()
+        };
+        // The Rust engine has no host-side token store yet, so a provider counts as
+        // connected once one of its declared credentials is already configured.
+        let logged_in = entry
+            .manifest
+            .env_vars
+            .iter()
+            .any(|spec| env_entries.contains_key(&spec.key));
+        let flow = auth.resolved_flow();
+        let order = collection.map(|c| c.order).unwrap_or(i32::MAX);
+
+        rows.push((
+            order,
+            entry.dir_name.clone(),
+            json!({
+                "id": slug,
+                "name": label,
+                "flow": flow,
+                "cli_command": auth.cli_command,
+                "disconnect_command": auth.disconnect_command,
+                "disconnect_hint": Value::Null,
+                "disconnectable": auth.disconnect_command.is_some() || flow != "external",
+                "docs_url": auth.docs_url,
+                "status": {
+                    "logged_in": logged_in,
+                    "source": if logged_in { json!(group) } else { Value::Null },
+                    "source_label": if logged_in { json!("~/.plobi/.env") } else { Value::Null },
+                    "token_preview": Value::Null,
+                    "expires_at": Value::Null,
+                    "has_refresh_token": false,
+                },
+            }),
+        ));
+    }
+
+    rows.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
+    rows.into_iter().map(|(_, _, value)| value).collect()
 }
 
 pub(crate) fn is_plugin_enabled(state: &GatewayState, plugin_name: &str) -> bool {
@@ -549,6 +620,76 @@ mod tests {
     use plobi_state::SessionDb;
     use plobi_tools::ToolRegistry;
     use std::sync::{Arc, Mutex};
+
+    #[test]
+    fn derives_oauth_providers_from_plugin_manifests() {
+        let tmp =
+            std::env::temp_dir().join(format!("plobi-provider-oauth-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        let repo = tmp.join("repo-plugins");
+
+        let accounts = repo.join("provider-nous");
+        std::fs::create_dir_all(&accounts).unwrap();
+        std::fs::write(
+            accounts.join("plugin.json"),
+            serde_json::to_string(&json!({
+                "name": "nous-provider",
+                "display_name": "pluginNames.model-providers-nous",
+                "kind": "model-provider",
+                "provider": {
+                    "slug": "nous",
+                    "auth": "oauth_device_code",
+                    "cli_command": "plobi auth add nous",
+                    "disconnect_command": "plobi auth remove nous",
+                    "docs_url": "https://portal.nousresearch.com"
+                },
+                "collection": { "id": "provider-accounts", "name": "Accounts", "order": 10 },
+                "env_vars": [{ "key": "NOUS_API_KEY", "provider": "nous", "provider_label": "Nous" }]
+            }))
+            .unwrap(),
+        )
+        .unwrap();
+
+        // API-key provider: belongs to /api/env, never to the accounts list.
+        let keys = repo.join("provider-deepseek");
+        std::fs::create_dir_all(&keys).unwrap();
+        std::fs::write(
+            keys.join("plugin.json"),
+            serde_json::to_string(&json!({
+                "name": "deepseek-provider",
+                "display_name": "pluginNames.model-providers-deepseek",
+                "kind": "model-provider",
+                "provider": { "slug": "deepseek", "auth": "api_key", "cli_command": "" },
+                "collection": { "id": "provider-api-keys", "name": "API keys", "order": 20 },
+                "env_vars": [
+                    { "key": "DEEPSEEK_API_KEY", "provider": "deepseek", "provider_label": "DeepSeek" }
+                ]
+            }))
+            .unwrap(),
+        )
+        .unwrap();
+
+        let state = GatewayState::new(
+            Arc::new(SessionDb::open_in_memory().unwrap()),
+            Arc::new(ToolRegistry::with_builtins()),
+            Arc::new(Mutex::new(CronScheduler::new())),
+        )
+        .with_plobi_home(tmp.clone())
+        .with_repo_plugins_dir(repo);
+
+        let rows = providers_oauth_json(&state);
+        assert_eq!(rows.len(), 1, "api-key providers stay out of the accounts list");
+        assert_eq!(rows[0]["id"], "nous");
+        assert_eq!(rows[0]["name"], "pluginNames.model-providers-nous");
+        assert_eq!(rows[0]["flow"], "device_code");
+        assert_eq!(rows[0]["disconnectable"], true);
+        assert_eq!(rows[0]["status"]["logged_in"], false);
+
+        // A declared credential already in ~/.plobi/.env flips the row to connected.
+        std::fs::write(tmp.join(".env"), "NOUS_API_KEY=sk-test\n").unwrap();
+        let rows = providers_oauth_json(&state);
+        assert_eq!(rows[0]["status"]["logged_in"], true);
+    }
 
     #[test]
     fn scans_plugins_slots_toggles_grants_and_deletes_safely() {

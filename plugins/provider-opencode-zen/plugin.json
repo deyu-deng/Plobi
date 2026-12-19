@@ -2,6 +2,14 @@
   "name": "opencode-zen-provider",
   "display_name": "pluginNames.model-providers-opencode-zen",
   "kind": "model-provider",
+  "provider": {
+    "slug": "opencode-zen",
+    "auth": "oauth_external",
+    "flow": "external",
+    "cli_command": "plobi auth add opencode-zen",
+    "disconnect_command": "plobi auth remove opencode-zen",
+    "docs_url": "https://opencode.ai/"
+  },
   "version": "1.0.0",
   "developer": "Nous Research",
   "description": "OpenCode Zen 与 Go 套餐的模型接入。",

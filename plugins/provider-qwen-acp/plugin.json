@@ -2,6 +2,14 @@
   "name": "qwen-acp-provider",
   "display_name": "pluginNames.model-providers-qwen-acp",
   "kind": "model-provider",
+  "provider": {
+    "slug": "qwen-acp",
+    "auth": "external_process",
+    "flow": "external",
+    "cli_command": "plobi auth add qwen-acp",
+    "disconnect_command": null,
+    "docs_url": "https://github.com/QwenLM/qwen-code"
+  },
   "version": "1.0.0",
   "developer": "Plobi",
   "description": "借本机 Qwen Code 用它的免费登录额度。",

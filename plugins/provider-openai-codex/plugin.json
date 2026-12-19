@@ -2,6 +2,14 @@
   "name": "openai-codex-provider",
   "display_name": "pluginNames.model-providers-openai-codex",
   "kind": "model-provider",
+  "provider": {
+    "slug": "openai-codex",
+    "auth": "oauth_device_code",
+    "flow": "device_code",
+    "cli_command": "plobi auth add openai-codex",
+    "disconnect_command": "plobi auth remove openai-codex",
+    "docs_url": "https://platform.openai.com/docs"
+  },
   "version": "1.0.0",
   "developer": "Nous Research",
   "description": "用 ChatGPT 账号登录后调用 OpenAI Codex 模型。",

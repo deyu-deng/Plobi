@@ -2,6 +2,14 @@
   "name": "clinepass-provider",
   "display_name": "pluginNames.model-providers-clinepass",
   "kind": "model-provider",
+  "provider": {
+    "slug": "clinepass",
+    "auth": "oauth_external",
+    "flow": "external",
+    "cli_command": "plobi auth add clinepass",
+    "disconnect_command": "plobi auth remove clinepass",
+    "docs_url": "https://cline.bot/"
+  },
   "version": "1.0.0",
   "developer": "Plobi",
   "description": "ClinePass 订阅套餐的模型接入。",

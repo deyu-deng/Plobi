@@ -2,6 +2,14 @@
   "name": "cursor-provider",
   "display_name": "pluginNames.model-providers-cursor",
   "kind": "model-provider",
+  "provider": {
+    "slug": "cursor",
+    "auth": "external_process",
+    "flow": "external",
+    "cli_command": "plobi auth add cursor",
+    "disconnect_command": null,
+    "docs_url": "https://cursor.com/"
+  },
   "version": "1.0.0",
   "developer": "Nous Research",
   "description": "用本机 Cursor 订阅额度里的模型，额度网关记账。",

@@ -2,6 +2,14 @@
   "name": "kimi-coding-provider",
   "display_name": "pluginNames.model-providers-kimi-coding",
   "kind": "model-provider",
+  "provider": {
+    "slug": "kimi-coding",
+    "auth": "oauth_external",
+    "flow": "external",
+    "cli_command": "plobi auth add kimi-coding",
+    "disconnect_command": "plobi auth remove kimi-coding",
+    "docs_url": "https://platform.moonshot.cn/"
+  },
   "version": "1.0.0",
   "developer": "Nous Research",
   "description": "Moonshot Kimi 编码套餐模型，国内国际均可。",

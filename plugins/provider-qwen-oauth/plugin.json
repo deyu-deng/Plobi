@@ -2,6 +2,14 @@
   "name": "qwen-oauth-provider",
   "display_name": "pluginNames.model-providers-qwen-oauth",
   "kind": "model-provider",
+  "provider": {
+    "slug": "qwen-oauth",
+    "auth": "oauth_external",
+    "flow": "external",
+    "cli_command": "plobi auth add qwen-oauth",
+    "disconnect_command": "plobi auth remove qwen-oauth",
+    "docs_url": "https://github.com/QwenLM/qwen-code"
+  },
   "version": "1.0.0",
   "developer": "Nous Research",
   "description": "通义千问门户账号登录后使用模型。",

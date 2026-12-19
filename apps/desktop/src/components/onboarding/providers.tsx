@@ -1,29 +1,25 @@
 import { ConnectionControl } from '@/app/settings/connection-control'
+import { localizedLabel } from '@/app/settings/plugins-list-model'
 import { ListRow, ProviderStatusBadge } from '@/app/settings/primitives'
 import { ProviderBrand } from '@/app/settings/provider-brand'
 import { useI18n } from '@/i18n'
 import { ChevronRight, Terminal } from '@/lib/icons'
 import type { OAuthProvider } from '@/types/plobi'
 
-const PROVIDER_DISPLAY: Record<string, { order: number; title: string }> = {
-  nous: { order: 0, title: 'Nous Portal' },
-  'openai-codex': { order: 1, title: 'OpenAI OAuth (ChatGPT)' },
-  'minimax-oauth': { order: 2, title: 'MiniMax' },
-  'qwen-oauth': { order: 3, title: 'Qwen Code' },
-  'xai-oauth': { order: 4, title: 'xAI Grok' },
-  // Both Anthropic entries sit at the bottom: the API-key path first, then
-  // the subscription OAuth path (only works with extra usage credits).
-  anthropic: { order: 5, title: 'Anthropic API Key' },
-  'claude-code': { order: 6, title: 'Anthropic OAuth: Required Extra Usage Credits to Use Subscription' }
-}
-
 const assetPath = (path: string) => `${import.meta.env.BASE_URL}${path.replace(/^\/+/, '')}`
 
-export const providerTitle = (p: OAuthProvider) => PROVIDER_DISPLAY[p.id]?.title ?? p.name
-const orderOf = (p: OAuthProvider) => PROVIDER_DISPLAY[p.id]?.order ?? 99
+type PluginNames = Parameters<typeof localizedLabel>[1]
 
-export const sortProviders = (providers: OAuthProvider[]) =>
-  [...providers].sort((a, b) => orderOf(a) - orderOf(b) || a.name.localeCompare(b.name))
+/**
+ * Titles and ordering both come from the provider plugins themselves: the backend hands
+ * rows over already sorted by plugin collection order, and each row's `name` is the
+ * manifest `display_name` (an i18n key such as `pluginNames.model-providers-nous`).
+ * No hand-maintained provider table lives in the UI any more.
+ */
+export const providerTitle = (p: OAuthProvider, names?: PluginNames) =>
+  localizedLabel(p.name, names, p.id)
+
+export const sortProviders = (providers: OAuthProvider[]) => [...providers]
 
 export function FeaturedProviderRow({
   onSelect,
@@ -46,7 +42,7 @@ export function FeaturedProviderRow({
         <div className="flex items-center gap-2">
           <img alt="" className="size-5 shrink-0 rounded" src={assetPath('apple-touch-icon.png')} />
           <span className="text-[length:var(--conversation-text-font-size)] font-semibold">
-            {providerTitle(provider)}
+            {providerTitle(provider, t.pluginNames)}
           </span>
           {loggedIn ? (
             <ConnectedTag />
@@ -108,12 +104,12 @@ export function ProviderRow({
       description={t.onboarding.flowSubtitles[provider.flow]}
       // The first cell is the provider's own mark (user 2026-11-08「图标记得找啊」):
       // same table the Settings tabs use, so a provider looks identical in both places.
-      icon={<ProviderBrand name={providerTitle(provider)} slug={provider.id} />}
+      icon={<ProviderBrand name={providerTitle(provider, t.pluginNames)} slug={provider.id} />}
       onActivate={() => onSelect(provider)}
       title={(
         <span className="flex items-center gap-2">
           {loggedIn ? <ConnectedTag /> : null}
-          {providerTitle(provider)}
+          {providerTitle(provider, t.pluginNames)}
         </span>
       )}
     />

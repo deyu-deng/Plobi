@@ -1064,10 +1064,10 @@ export function ProvidersSettings({
               ? ''
               : removal.mode === 'terminal'
                 ? t.settings.providers.removeTerminalConfirm(
-                    providerTitle(removal.provider),
+                    providerTitle(removal.provider, t.pluginNames),
                     removal.provider.disconnect_command ?? ''
                   )
-                : t.settings.providers.removeConfirm(providerTitle(removal.provider))
+                : t.settings.providers.removeConfirm(providerTitle(removal.provider, t.pluginNames))
           }
         />
         <SettingsPageHeader
@@ -1213,10 +1213,10 @@ export function ProvidersSettings({
             ? ''
             : removal.mode === 'terminal'
               ? t.settings.providers.removeTerminalConfirm(
-                  providerTitle(removal.provider),
+                  providerTitle(removal.provider, t.pluginNames),
                   removal.provider.disconnect_command ?? ''
                 )
-              : t.settings.providers.removeConfirm(providerTitle(removal.provider))
+              : t.settings.providers.removeConfirm(providerTitle(removal.provider, t.pluginNames))
         }
       />
       <SettingsPageHeader

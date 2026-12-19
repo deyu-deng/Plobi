@@ -102,6 +102,59 @@ fn default_env_category() -> String {
     "provider".to_string()
 }
 
+/// Declares that a `model-provider` plugin is account/session based (OAuth, CLI
+/// subscription, cloud credential chain) instead of a plain API-key entry.
+///
+/// The host derives the desktop Settings → Providers "accounts" rows from these
+/// declarations, so no provider list is hardcoded in the gateway.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub struct ProviderAuthManifest {
+    /// Provider slug surfaced to the dashboard. Defaults to the plugin directory
+    /// name with the `provider-` prefix stripped.
+    #[serde(default)]
+    pub slug: String,
+    /// Display name override. Empty falls back to the plugin `display_name`.
+    #[serde(default)]
+    pub label: String,
+    /// `oauth_device_code` | `oauth_external` | `oauth_minimax` |
+    /// `external_process` | `copilot` | `api_key`.
+    #[serde(default)]
+    pub auth: String,
+    /// `device_code` | `external` | `pkce` — how the desktop drives the login.
+    #[serde(default)]
+    pub flow: String,
+    /// Command surfaced to the user for CLI-driven flows.
+    #[serde(default)]
+    pub cli_command: String,
+    /// Command that clears external credentials; `None` when unknown.
+    #[serde(default)]
+    pub disconnect_command: Option<String>,
+    #[serde(default)]
+    pub docs_url: String,
+}
+
+impl ProviderAuthManifest {
+    /// Resolved provider slug: explicit `slug`, else `dir_name` minus its `provider-` prefix.
+    pub fn resolved_slug(&self, dir_name: &str) -> String {
+        if !self.slug.trim().is_empty() {
+            return self.slug.trim().to_string();
+        }
+        dir_name.strip_prefix("provider-").unwrap_or(dir_name).to_string()
+    }
+
+    /// Resolved flow: explicit `flow` wins, else inferred from `auth`.
+    pub fn resolved_flow(&self) -> &str {
+        if !self.flow.trim().is_empty() {
+            return self.flow.trim();
+        }
+        match self.auth.trim() {
+            "oauth_device_code" | "oauth_minimax" => "device_code",
+            "oauth_pkce" => "pkce",
+            _ => "external",
+        }
+    }
+}
+
 fn default_true() -> bool {
     true
 }
@@ -138,6 +191,8 @@ pub struct PluginManifest {
     #[serde(default)]
     pub capabilities: Vec<String>,
     #[serde(default)]
+    pub provider: Option<ProviderAuthManifest>,
+    #[serde(default)]
     pub mcp: Option<PluginMcpBackend>,
     #[serde(default)]
     pub acp: Option<PluginAcpBackend>,
@@ -169,6 +224,7 @@ impl PluginManifest {
             virtuosos: Vec::new(),
             env_vars: Vec::new(),
             capabilities: Vec::new(),
+            provider: None,
             mcp: None,
             acp: None,
         }

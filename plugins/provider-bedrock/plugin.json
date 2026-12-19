@@ -2,6 +2,14 @@
   "name": "bedrock-provider",
   "display_name": "pluginNames.model-providers-bedrock",
   "kind": "model-provider",
+  "provider": {
+    "slug": "bedrock",
+    "auth": "external_process",
+    "flow": "external",
+    "cli_command": "plobi auth add bedrock",
+    "disconnect_command": null,
+    "docs_url": "https://docs.aws.amazon.com/bedrock/"
+  },
   "version": "1.0.0",
   "developer": "Nous Research",
   "description": "AWS Bedrock 上的各家模型接入。",

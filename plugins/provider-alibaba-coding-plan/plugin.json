@@ -2,6 +2,14 @@
   "name": "alibaba-coding-plan-provider",
   "display_name": "pluginNames.model-providers-alibaba-coding-plan",
   "kind": "model-provider",
+  "provider": {
+    "slug": "alibaba-coding-plan",
+    "auth": "oauth_external",
+    "flow": "external",
+    "cli_command": "plobi auth add alibaba-coding-plan",
+    "disconnect_command": "plobi auth remove alibaba-coding-plan",
+    "docs_url": "https://www.alibabacloud.com/"
+  },
   "version": "1.0.0",
   "developer": "Nous Research",
   "description": "阿里云 Coding Plan 套餐的模型接入。",

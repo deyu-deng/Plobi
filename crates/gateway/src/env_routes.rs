@@ -22,6 +22,14 @@ fn env_file_path(state: &GatewayState) -> PathBuf {
     plobi_home_for_state(state).join(".env")
 }
 
+/// Current `~/.plobi/.env` contents as `key -> value` (empty when the file is absent).
+///
+/// Shared with the provider routes so account rows can report which declared
+/// credentials are already present without re-implementing the parser.
+pub(crate) fn env_entries_for_state(state: &GatewayState) -> BTreeMap<String, String> {
+    parse_env_entries(&read_env_lines(&env_file_path(state)))
+}
+
 fn mask_secret(raw: &str) -> String {
     let chars: Vec<char> = raw.chars().collect();
     if chars.len() <= 4 {

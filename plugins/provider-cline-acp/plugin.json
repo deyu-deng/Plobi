@@ -2,6 +2,14 @@
   "name": "cline-acp-provider",
   "display_name": "pluginNames.model-providers-cline-acp",
   "kind": "model-provider",
+  "provider": {
+    "slug": "cline-acp",
+    "auth": "external_process",
+    "flow": "external",
+    "cli_command": "plobi auth add cline-acp",
+    "disconnect_command": null,
+    "docs_url": "https://cline.bot/"
+  },
   "version": "1.0.0",
   "developer": "Plobi",
   "description": "借本机 Cline 进程用它的免费模型。",
