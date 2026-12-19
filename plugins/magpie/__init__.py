@@ -20,6 +20,11 @@ from typing import Any
 
 REGISTRY_REPO = "magpie-community/plugins"
 REGISTRY_PATH = "registry.json"
+# Default upstreams probed in order when PLOBI_MAGPIE_REGISTRY_URL is not set.
+DEFAULT_REGISTRY_URLS = (
+    "https://cdn.jsdelivr.net/gh/magpie-community/plugins@main/registry.json",
+    "https://raw.githubusercontent.com/magpie-community/plugins/main/registry.json",
+)
 CACHE_TTL_SECONDS = 3600
 
 
@@ -95,8 +100,13 @@ def _fetch_registry(force_refresh: bool = False) -> tuple[Any, str, bool]:
         except OSError:
             pass
 
-    registry_url = os.environ.get("PLOBI_MAGPIE_REGISTRY_URL", "").strip()
-    if registry_url:
+    candidates: list[str] = []
+    env_url = os.environ.get("PLOBI_MAGPIE_REGISTRY_URL", "").strip()
+    if env_url:
+        candidates.append(env_url)
+    candidates.extend(DEFAULT_REGISTRY_URLS)
+
+    for registry_url in candidates:
         try:
             req = urllib.request.Request(
                 registry_url,
@@ -112,7 +122,7 @@ def _fetch_registry(force_refresh: bool = False) -> tuple[Any, str, bool]:
                     pass
                 return parsed, "live", False
         except (urllib.error.URLError, TimeoutError, OSError, json.JSONDecodeError):
-            pass
+            continue
 
     for rel in (".config/magpie/registry.json", ".local/share/magpie/registry.json"):
         local_path = Path.home() / rel
