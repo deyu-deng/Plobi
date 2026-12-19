@@ -1,0 +1,13 @@
+{
+  "name": "ntfy-platform",
+  "display_name": "pluginNames.platforms-ntfy",
+  "kind": "platform",
+  "version": "1.0.0",
+  "developer": "sprmn24",
+  "description": "Human label for the home channel (defaults to the topic name)",
+  "collection": {
+    "id": "platforms",
+    "name": "pluginNames.collections.platforms",
+    "order": 20
+  }
+}

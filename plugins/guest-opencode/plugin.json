@@ -1,0 +1,13 @@
+{
+  "name": "opencode-guest",
+  "display_name": "pluginNames.guests-opencode",
+  "kind": "guest-surface",
+  "version": "1.0.0",
+  "developer": "NousResearch",
+  "description": "在客席设置里挂上 OpenCode，首席可以指挥它里面的会话。",
+  "collection": {
+    "id": "guest-surfaces",
+    "name": "pluginNames.collections.guest-surfaces",
+    "order": 40
+  }
+}

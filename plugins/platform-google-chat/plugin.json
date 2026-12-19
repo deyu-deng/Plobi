@@ -1,0 +1,13 @@
+{
+  "name": "google_chat-platform",
+  "display_name": "pluginNames.platforms-google_chat",
+  "kind": "platform",
+  "version": "1.0.0",
+  "developer": "Ramón Fernández",
+  "description": "Default space for cron / notification delivery (e.g. spaces/AAAA...).",
+  "collection": {
+    "id": "platforms",
+    "name": "pluginNames.collections.platforms",
+    "order": 20
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "name": "sms-platform",
+  "display_name": "pluginNames.platforms-sms",
+  "kind": "platform",
+  "version": "1.0.0",
+  "developer": "NousResearch",
+  "description": "Default phone number for cron / notification delivery",
+  "collection": {
+    "id": "platforms",
+    "name": "pluginNames.collections.platforms",
+    "order": 20
+  }
+}

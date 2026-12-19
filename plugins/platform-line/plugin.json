@@ -1,0 +1,13 @@
+{
+  "name": "line-platform",
+  "display_name": "pluginNames.platforms-line",
+  "kind": "platform",
+  "version": "1.0.0",
+  "developer": "Plobi Agent contributors",
+  "description": "Seconds before the slow-LLM postback button fires (default: 45; set 0 to disable and always Push-fallback)",
+  "collection": {
+    "id": "platforms",
+    "name": "pluginNames.collections.platforms",
+    "order": 20
+  }
+}

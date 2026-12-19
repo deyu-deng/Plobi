@@ -1,0 +1,13 @@
+{
+  "name": "retaindb",
+  "display_name": "pluginNames.memory-retaindb",
+  "kind": "backend",
+  "version": "1.0.0",
+  "developer": "Plobi",
+  "description": "云端记忆服务，分门别类存取并混合检索。",
+  "collection": {
+    "id": "memory",
+    "name": "pluginNames.collections.memory",
+    "order": 10
+  }
+}

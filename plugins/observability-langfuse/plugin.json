@@ -1,0 +1,13 @@
+{
+  "name": "langfuse",
+  "display_name": "pluginNames.observability-langfuse",
+  "kind": "backend",
+  "version": "1.0.0",
+  "developer": "NousResearch",
+  "description": "把对话与工具调用记到 Langfuse，便于回看排查。",
+  "collection": {
+    "id": "observability",
+    "name": "pluginNames.collections.observability",
+    "order": 20
+  }
+}

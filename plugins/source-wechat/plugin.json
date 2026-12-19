@@ -1,0 +1,13 @@
+{
+  "name": "wechat-source",
+  "display_name": "pluginNames.sources-wechat",
+  "kind": "backend",
+  "version": "0.1.0",
+  "developer": "Plobi",
+  "description": "On-demand WeChat message collector powered by plugin-distributed chatlog (triggered by top-level cadence scheduler, no host daemon).",
+  "collection": {
+    "id": "sources",
+    "name": "pluginNames.collections.sources",
+    "order": 10
+  }
+}

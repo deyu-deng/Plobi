@@ -1,0 +1,13 @@
+{
+  "name": "openrouter",
+  "display_name": "pluginNames.image_gen-openrouter",
+  "kind": "backend",
+  "version": "1.0.0",
+  "developer": "Plobi Agent",
+  "description": "通过 OpenRouter 生成图片，支持以图生图。",
+  "collection": {
+    "id": "media-gen",
+    "name": "pluginNames.collections.media-gen",
+    "order": 30
+  }
+}

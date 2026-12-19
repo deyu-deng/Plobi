@@ -1,0 +1,13 @@
+{
+  "name": "sigit-guest",
+  "display_name": "pluginNames.guests-sigit",
+  "kind": "guest-surface",
+  "version": "1.0.0",
+  "developer": "NousResearch",
+  "description": "本地优先的编码 agent（siGit Code）：全在本机跑，可选 on-device 推理",
+  "collection": {
+    "id": "guest-surfaces",
+    "name": "pluginNames.collections.guest-surfaces",
+    "order": 40
+  }
+}

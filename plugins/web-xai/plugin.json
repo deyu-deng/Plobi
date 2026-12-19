@@ -1,0 +1,13 @@
+{
+  "name": "web-xai",
+  "display_name": "pluginNames.web-xai",
+  "kind": "backend",
+  "version": "1.0.0",
+  "developer": "NousResearch",
+  "description": "xAI 联网搜索，用 Grok 替你查网页。",
+  "collection": {
+    "id": "web-search",
+    "name": "pluginNames.collections.web-search",
+    "order": 15
+  }
+}

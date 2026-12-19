@@ -1,0 +1,13 @@
+{
+  "name": "supermemory",
+  "display_name": "pluginNames.memory-supermemory",
+  "kind": "backend",
+  "version": "1.0.1",
+  "developer": "Plobi",
+  "description": "长期记住你的画像，需要时召回相关片段。",
+  "collection": {
+    "id": "memory",
+    "name": "pluginNames.collections.memory",
+    "order": 10
+  }
+}

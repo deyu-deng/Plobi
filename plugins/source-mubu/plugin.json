@@ -1,0 +1,13 @@
+{
+  "name": "mubu-source",
+  "display_name": "pluginNames.sources-mubu",
+  "kind": "backend",
+  "version": "0.1.0",
+  "developer": "Plobi",
+  "description": "Mubu outline collector.",
+  "collection": {
+    "id": "sources",
+    "name": "pluginNames.collections.sources",
+    "order": 10
+  }
+}

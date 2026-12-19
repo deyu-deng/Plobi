@@ -1,0 +1,13 @@
+{
+  "name": "crush-guest",
+  "display_name": "pluginNames.guests-crush",
+  "kind": "guest-surface",
+  "version": "1.0.0",
+  "developer": "NousResearch",
+  "description": "Charm 的终端编码 agent（Crush），agentic coding 主打好看好用",
+  "collection": {
+    "id": "guest-surfaces",
+    "name": "pluginNames.collections.guest-surfaces",
+    "order": 40
+  }
+}

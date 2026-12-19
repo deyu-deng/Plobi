@@ -1,0 +1,13 @@
+{
+  "name": "raft-platform",
+  "display_name": "pluginNames.platforms-raft",
+  "kind": "platform",
+  "version": "1.0.0",
+  "developer": "botiverse",
+  "description": "Raft agent profile slug — auto-enables the adapter when set",
+  "collection": {
+    "id": "platforms",
+    "name": "pluginNames.collections.platforms",
+    "order": 20
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "name": "kimchi-guest",
+  "display_name": "pluginNames.guests-kimchi",
+  "kind": "guest-surface",
+  "version": "1.0.0",
+  "developer": "NousResearch",
+  "description": "多模型编排的编码 agent（Kimchi）",
+  "collection": {
+    "id": "guest-surfaces",
+    "name": "pluginNames.collections.guest-surfaces",
+    "order": 40
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "name": "dingtalk-source",
+  "display_name": "pluginNames.sources-dingtalk",
+  "kind": "backend",
+  "version": "0.1.0",
+  "developer": "Plobi",
+  "description": "Local DingTalk messages and schedule collector.",
+  "collection": {
+    "id": "sources",
+    "name": "pluginNames.collections.sources",
+    "order": 10
+  }
+}

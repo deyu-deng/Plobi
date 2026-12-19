@@ -1,0 +1,13 @@
+{
+  "name": "web-ddgs",
+  "display_name": "pluginNames.web-ddgs",
+  "kind": "backend",
+  "version": "1.0.0",
+  "developer": "NousResearch",
+  "description": "DuckDuckGo 搜索，不需要任何密钥。",
+  "collection": {
+    "id": "web-search",
+    "name": "pluginNames.collections.web-search",
+    "order": 15
+  }
+}

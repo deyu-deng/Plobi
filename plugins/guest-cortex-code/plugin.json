@@ -1,0 +1,13 @@
+{
+  "name": "cortex-code-guest",
+  "display_name": "pluginNames.guests-cortex-code",
+  "kind": "guest-surface",
+  "version": "1.0.0",
+  "developer": "NousResearch",
+  "description": "Snowflake 的编码 agent（Cortex Code）",
+  "collection": {
+    "id": "guest-surfaces",
+    "name": "pluginNames.collections.guest-surfaces",
+    "order": 40
+  }
+}

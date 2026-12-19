@@ -1,0 +1,13 @@
+{
+  "name": "goose-guest",
+  "display_name": "pluginNames.guests-goose",
+  "kind": "guest-surface",
+  "version": "1.0.0",
+  "developer": "NousResearch",
+  "description": "本地可扩展的开源工程 agent（goose），在机器上自己跑活",
+  "collection": {
+    "id": "guest-surfaces",
+    "name": "pluginNames.collections.guest-surfaces",
+    "order": 40
+  }
+}

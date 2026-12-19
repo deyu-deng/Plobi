@@ -1,0 +1,13 @@
+{
+  "name": "teams-platform",
+  "display_name": "pluginNames.platforms-teams",
+  "kind": "platform",
+  "version": "1.0.0",
+  "developer": "Aamir Jawaid",
+  "description": "Display name for the Teams home channel",
+  "collection": {
+    "id": "platforms",
+    "name": "pluginNames.collections.platforms",
+    "order": 20
+  }
+}

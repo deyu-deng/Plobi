@@ -1,0 +1,13 @@
+{
+  "name": "muse-code-guest",
+  "display_name": "pluginNames.guests-muse-code",
+  "kind": "guest-surface",
+  "version": "1.0.0",
+  "developer": "NousResearch",
+  "description": "Meta 的编码 agent（Muse Code），为 Muse Spark 而做",
+  "collection": {
+    "id": "guest-surfaces",
+    "name": "pluginNames.collections.guest-surfaces",
+    "order": 40
+  }
+}

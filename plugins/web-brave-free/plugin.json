@@ -1,0 +1,13 @@
+{
+  "name": "web-brave-free",
+  "display_name": "pluginNames.web-brave_free",
+  "kind": "backend",
+  "version": "1.0.0",
+  "developer": "NousResearch",
+  "description": "Brave 免费搜索额度，适合日常检索。",
+  "collection": {
+    "id": "web-search",
+    "name": "pluginNames.collections.web-search",
+    "order": 15
+  }
+}

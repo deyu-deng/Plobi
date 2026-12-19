@@ -1,0 +1,13 @@
+{
+  "name": "openviking",
+  "display_name": "pluginNames.memory-openviking",
+  "kind": "backend",
+  "version": "2.0.0",
+  "developer": "Plobi",
+  "description": "按会话管理的记忆库，可像翻目录一样浏览。",
+  "collection": {
+    "id": "memory",
+    "name": "pluginNames.collections.memory",
+    "order": 10
+  }
+}

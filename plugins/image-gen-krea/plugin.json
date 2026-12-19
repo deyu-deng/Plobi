@@ -1,0 +1,13 @@
+{
+  "name": "krea",
+  "display_name": "pluginNames.image_gen-krea",
+  "kind": "backend",
+  "version": "1.1.0",
+  "developer": "NousResearch",
+  "description": "用 Krea 生成图片，含多档画质与速度的模型。",
+  "collection": {
+    "id": "media-gen",
+    "name": "pluginNames.collections.media-gen",
+    "order": 30
+  }
+}

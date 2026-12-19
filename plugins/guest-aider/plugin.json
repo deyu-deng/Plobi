@@ -1,0 +1,13 @@
+{
+  "name": "aider-guest",
+  "display_name": "pluginNames.guests-aider",
+  "kind": "guest-surface",
+  "version": "1.0.0",
+  "developer": "NousResearch",
+  "description": "Aider：终端里的 AI 结对编程，改动直接落进代码仓库",
+  "collection": {
+    "id": "guest-surfaces",
+    "name": "pluginNames.collections.guest-surfaces",
+    "order": 40
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "name": "qwen-guest",
+  "display_name": "pluginNames.guests-qwen",
+  "kind": "guest-surface",
+  "version": "1.0.0",
+  "developer": "NousResearch",
+  "description": "阿里 Qwen 的终端编码 agent（Qwen Code）",
+  "collection": {
+    "id": "guest-surfaces",
+    "name": "pluginNames.collections.guest-surfaces",
+    "order": 40
+  }
+}

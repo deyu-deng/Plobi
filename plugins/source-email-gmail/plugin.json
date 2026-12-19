@@ -1,0 +1,13 @@
+{
+  "name": "email_gmail-source",
+  "display_name": "pluginNames.sources-email_gmail",
+  "kind": "backend",
+  "version": "0.1.0",
+  "developer": "Plobi",
+  "description": "Gmail IMAP collector.",
+  "collection": {
+    "id": "sources",
+    "name": "pluginNames.collections.sources",
+    "order": 10
+  }
+}

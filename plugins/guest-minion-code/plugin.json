@@ -1,0 +1,13 @@
+{
+  "name": "minion-code-guest",
+  "display_name": "pluginNames.guests-minion-code",
+  "kind": "guest-surface",
+  "version": "1.0.0",
+  "developer": "NousResearch",
+  "description": "minion 那几个包里的 ACP 入口（PyPI 包 minion-code）；官方没给产品定位",
+  "collection": {
+    "id": "guest-surfaces",
+    "name": "pluginNames.collections.guest-surfaces",
+    "order": 40
+  }
+}

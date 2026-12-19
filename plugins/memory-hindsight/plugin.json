@@ -1,0 +1,13 @@
+{
+  "name": "hindsight",
+  "display_name": "pluginNames.memory-hindsight",
+  "kind": "backend",
+  "version": "1.0.0",
+  "developer": "Plobi",
+  "description": "长期记忆：按知识图谱组织，并做多路召回。",
+  "collection": {
+    "id": "memory",
+    "name": "pluginNames.collections.memory",
+    "order": 10
+  }
+}

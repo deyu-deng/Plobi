@@ -1,0 +1,13 @@
+{
+  "name": "zju-source",
+  "display_name": "pluginNames.sources-zju",
+  "kind": "backend",
+  "version": "0.1.0",
+  "developer": "Plobi",
+  "description": "Learning in ZJU (assignments and deadlines) collector.",
+  "collection": {
+    "id": "sources",
+    "name": "pluginNames.collections.sources",
+    "order": 10
+  }
+}

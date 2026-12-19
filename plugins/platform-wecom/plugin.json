@@ -1,0 +1,13 @@
+{
+  "name": "wecom-platform",
+  "display_name": "pluginNames.platforms-wecom",
+  "kind": "platform",
+  "version": "1.0.0",
+  "developer": "NousResearch",
+  "description": "WeCom callback EncodingAESKey for message crypto",
+  "collection": {
+    "id": "platforms",
+    "name": "pluginNames.collections.platforms",
+    "order": 20
+  }
+}

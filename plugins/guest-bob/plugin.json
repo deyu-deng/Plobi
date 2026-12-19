@@ -1,0 +1,13 @@
+{
+  "name": "bob-guest",
+  "display_name": "pluginNames.guests-bob",
+  "kind": "guest-surface",
+  "version": "1.0.0",
+  "developer": "NousResearch",
+  "description": "IBM 的 AI 开发助手（Bob）",
+  "collection": {
+    "id": "guest-surfaces",
+    "name": "pluginNames.collections.guest-surfaces",
+    "order": 40
+  }
+}

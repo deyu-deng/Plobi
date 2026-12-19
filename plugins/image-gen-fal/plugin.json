@@ -1,0 +1,13 @@
+{
+  "name": "fal",
+  "display_name": "pluginNames.image_gen-fal",
+  "kind": "backend",
+  "version": "1.0.0",
+  "developer": "NousResearch",
+  "description": "用 FAL.ai 生成图片，支持多种主流出图模型。",
+  "collection": {
+    "id": "media-gen",
+    "name": "pluginNames.collections.media-gen",
+    "order": 30
+  }
+}

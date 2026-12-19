@@ -1,0 +1,13 @@
+{
+  "name": "byterover",
+  "display_name": "pluginNames.memory-byterover",
+  "kind": "backend",
+  "version": "1.0.0",
+  "developer": "Plobi",
+  "description": "把长期知识整理成可分层检索的知识树。",
+  "collection": {
+    "id": "memory",
+    "name": "pluginNames.collections.memory",
+    "order": 10
+  }
+}

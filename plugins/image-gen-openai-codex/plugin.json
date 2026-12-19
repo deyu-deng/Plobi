@@ -1,0 +1,13 @@
+{
+  "name": "openai-codex",
+  "display_name": "pluginNames.image_gen-openai-codex",
+  "kind": "backend",
+  "version": "1.0.0",
+  "developer": "NousResearch",
+  "description": "用 ChatGPT 账号生成图片，登录一次即可。",
+  "collection": {
+    "id": "media-gen",
+    "name": "pluginNames.collections.media-gen",
+    "order": 30
+  }
+}

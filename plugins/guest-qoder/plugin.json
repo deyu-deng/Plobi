@@ -1,0 +1,13 @@
+{
+  "name": "qoder-guest",
+  "display_name": "pluginNames.guests-qoder",
+  "kind": "guest-surface",
+  "version": "1.0.0",
+  "developer": "NousResearch",
+  "description": "在客席设置里挂上 Qoder，首席可以指挥它里面的会话。",
+  "collection": {
+    "id": "guest-surfaces",
+    "name": "pluginNames.collections.guest-surfaces",
+    "order": 40
+  }
+}

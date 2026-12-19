@@ -1,0 +1,13 @@
+{
+  "name": "gemini-guest",
+  "display_name": "pluginNames.guests-gemini",
+  "kind": "guest-surface",
+  "version": "1.2.0",
+  "developer": "Plobi",
+  "description": "在客席设置里挂上 Gemini（统一插件，支持 ACP / CLI / GUI 三腿并存，首席可按需选腿并自动回退）。",
+  "collection": {
+    "id": "guest-surfaces",
+    "name": "pluginNames.collections.guest-surfaces",
+    "order": 40
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "name": "web-parallel",
+  "display_name": "pluginNames.web-parallel",
+  "kind": "backend",
+  "version": "1.0.0",
+  "developer": "NousResearch",
+  "description": "Parallel 搜索并抓取网页，结果更贴合问题。",
+  "collection": {
+    "id": "web-search",
+    "name": "pluginNames.collections.web-search",
+    "order": 15
+  }
+}

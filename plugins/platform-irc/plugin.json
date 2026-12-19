@@ -1,0 +1,13 @@
+{
+  "name": "irc-platform",
+  "display_name": "pluginNames.platforms-irc",
+  "kind": "platform",
+  "version": "1.0.0",
+  "developer": "Nous Research",
+  "description": "Channel for cron / notification delivery (defaults to IRC_CHANNEL)",
+  "collection": {
+    "id": "platforms",
+    "name": "pluginNames.collections.platforms",
+    "order": 20
+  }
+}

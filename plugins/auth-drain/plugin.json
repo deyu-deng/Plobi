@@ -1,0 +1,8 @@
+{
+  "name": "drain",
+  "display_name": "pluginNames.dashboard_auth-drain",
+  "kind": "backend",
+  "version": "1.0.0",
+  "developer": "NousResearch",
+  "description": "为云端网关的停机请求提供令牌校验。"
+}

@@ -128,11 +128,21 @@ pub(crate) fn is_plugin_enabled(state: &GatewayState, plugin_name: &str) -> bool
     })
 }
 
+fn is_bundled_plugin_path(state: &GatewayState, plugin_dir: &Path) -> bool {
+    let Some(ref repo_root) = state.repo_plugins_dir else {
+        return false;
+    };
+    let canon_repo = std::fs::canonicalize(repo_root).unwrap_or_else(|_| repo_root.clone());
+    let canon_dir = std::fs::canonicalize(plugin_dir).unwrap_or_else(|_| plugin_dir.to_path_buf());
+    canon_dir.starts_with(&canon_repo)
+}
+
 pub(crate) fn scan_plugins(state: &GatewayState, disabled: &BTreeSet<String>) -> (Vec<Value>, Vec<Value>) {
     let mut plugins = Vec::new();
     let mut slots = Vec::new();
     for entry in discover_for_state(state) {
         let enabled = !disabled.contains(&entry.manifest.name) && !disabled.contains(&entry.dir_name);
+        let bundled = is_bundled_plugin_path(state, &entry.dir_path);
         if enabled {
             for slot in &entry.manifest.slots {
                 slots.push(slot.clone());
@@ -157,6 +167,8 @@ pub(crate) fn scan_plugins(state: &GatewayState, disabled: &BTreeSet<String>) ->
             "has_backend": entry.manifest.has_backend(),
             "mcp": entry.manifest.mcp,
             "acp": entry.manifest.acp,
+            "source": if bundled { "bundled" } else { "user" },
+            "official": bundled,
             "enabled": enabled,
             "runtime_status": if enabled { "enabled" } else { "disabled" },
             "has_manifest": entry.has_manifest,

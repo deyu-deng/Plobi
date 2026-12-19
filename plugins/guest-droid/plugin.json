@@ -1,0 +1,13 @@
+{
+  "name": "droid-guest",
+  "display_name": "pluginNames.guests-droid",
+  "kind": "guest-surface",
+  "version": "1.0.0",
+  "developer": "NousResearch",
+  "description": "Factory 的 AI 编码 agent（Factory Droid）",
+  "collection": {
+    "id": "guest-surfaces",
+    "name": "pluginNames.collections.guest-surfaces",
+    "order": 40
+  }
+}

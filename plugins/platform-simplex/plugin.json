@@ -1,0 +1,13 @@
+{
+  "name": "simplex-platform",
+  "display_name": "pluginNames.platforms-simplex",
+  "kind": "platform",
+  "version": "1.1.0",
+  "developer": "Mibayy, jooray",
+  "description": ">-",
+  "collection": {
+    "id": "platforms",
+    "name": "pluginNames.collections.platforms",
+    "order": 20
+  }
+}

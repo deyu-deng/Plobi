@@ -1,0 +1,13 @@
+{
+  "name": "basic",
+  "display_name": "pluginNames.dashboard_auth-basic",
+  "kind": "backend",
+  "version": "1.0.0",
+  "developer": "NousResearch",
+  "description": "给面板加一道账号密码，只放自己人进来。",
+  "collection": {
+    "id": "dashboard-auth",
+    "name": "pluginNames.collections.dashboard-auth",
+    "order": 40
+  }
+}

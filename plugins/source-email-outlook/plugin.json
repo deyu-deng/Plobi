@@ -1,0 +1,13 @@
+{
+  "name": "email_outlook-source",
+  "display_name": "pluginNames.sources-email_outlook",
+  "kind": "backend",
+  "version": "0.1.0",
+  "developer": "Plobi",
+  "description": "Outlook / Microsoft 365 IMAP collector.",
+  "collection": {
+    "id": "sources",
+    "name": "pluginNames.collections.sources",
+    "order": 10
+  }
+}
