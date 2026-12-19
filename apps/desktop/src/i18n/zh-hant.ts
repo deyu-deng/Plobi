@@ -2369,7 +2369,6 @@ export const zhHant = defineLocale({
       allDay: '全天'
     },
     emptyTitle: '目前沒有行程',
-    emptyDesc: '從訊息中辨識到的行程會顯示在這裡，你也可以自己新增。',
     newEvent: '新增行程',
     edit: '編輯行程',
     editTitle: '編輯行程',
@@ -2727,7 +2726,7 @@ export const zhHant = defineLocale({
       viewSchedule: '日程',
       viewNotes: '筆記',
       loading: '讀腦中…',
-      brainUnreachable: '讀不到腦',
+      brainUnreachable: '筆記服務暫不可用',
       emptyTitle: '這個首席還沒有掛筆記',
       emptyHowToTitle: '給筆記打標籤',
       emptyHowToBody: (agent) => `在筆記的 frontmatter 裡寫 belongs: [${agent}]，它就會出現在這裡。`,

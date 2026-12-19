@@ -2428,7 +2428,6 @@ export const ja = defineLocale({
       allDay: '終日'
     },
     emptyTitle: '予定はありません',
-    emptyDesc: 'メッセージから検出された予定がここに表示されます。手動で追加もできます。',
     newEvent: '新しい予定',
     edit: '予定を編集',
     editTitle: '予定を編集',
@@ -2786,7 +2785,7 @@ export const ja = defineLocale({
       viewSchedule: 'スケジュール',
       viewNotes: 'ノート',
       loading: 'ブレインを読み込み中…',
-      brainUnreachable: 'ブレインに接続できません',
+      brainUnreachable: 'ノートストレージに接続できません',
       emptyTitle: 'このエージェントのノートはまだありません',
       emptyHowToTitle: 'ノートにタグを付ける',
       emptyHowToBody: (agent) => `ノートの frontmatter に belongs: [${agent}] を書くと、ここに表示されます。`,

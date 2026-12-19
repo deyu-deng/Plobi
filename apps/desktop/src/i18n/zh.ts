@@ -2707,7 +2707,6 @@ export const zh: Translations = {
       allDay: '全天'
     },
     emptyTitle: '暂无日程',
-    emptyDesc: '从消息里识别到的日程会出现在这里，你也可以自己添加。',
     newEvent: '新建日程',
     edit: '编辑日程',
     editTitle: '编辑日程',
@@ -3073,7 +3072,7 @@ export const zh: Translations = {
       viewSchedule: '日程',
       viewNotes: '笔记',
       loading: '读脑中…',
-      brainUnreachable: '脑读不到',
+      brainUnreachable: '笔记服务暂不可用',
       emptyTitle: '这个首席还没有挂笔记',
       emptyHowToTitle: '给笔记打标签',
       emptyHowToBody: (agent) => `在笔记的 frontmatter 里写 belongs: [${agent}]，它就会出现在这里。`,

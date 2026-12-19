@@ -2563,7 +2563,6 @@ export const en: Translations = {
       allDay: 'All day'
     },
     emptyTitle: 'Nothing scheduled',
-    emptyDesc: 'Entries picked up from messages appear here, and you can add your own.',
     newEvent: 'New entry',
     edit: 'Edit entry',
     editTitle: 'Edit entry',
@@ -2928,7 +2927,7 @@ export const en: Translations = {
       viewSchedule: 'Schedule',
       viewNotes: 'Notes',
       loading: 'Reading the brain…',
-      brainUnreachable: 'The brain is unreachable',
+      brainUnreachable: 'Notes storage is unreachable',
       emptyTitle: 'No notes here yet',
       emptyHowToTitle: 'Tag a note with this agent',
       emptyHowToBody: (agent) => `Add belongs: [${agent}] to the note's frontmatter and it shows up here.`,
