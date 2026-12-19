@@ -439,7 +439,7 @@ export function SettingsView({ onClose, onConfigSaved, onMainModelChanged }: Set
           ) : activeView === 'notifications' ? (
             <NotificationsSettings />
           ) : activeView === 'sources' ? (
-            <SourcesSettings />
+            <SourcesSettings onOpenPlugin={id => navigate(`${PLUGINS_ROUTE}?plugin=${encodeURIComponent(id)}`)} />
           ) : activeView === 'offload' ? (
             // 协作 › 客席：一屏一段（派活），见 `seat-settings.tsx`。
             // 委派底盘 12-09 起是隔壁那屏（`config:delegation`，协作 › 子代理）。

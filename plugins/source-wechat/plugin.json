@@ -27,6 +27,32 @@
     "cache",
     "sessions"
   ],
+  "settings_schema": [
+    {
+      "key": "data_dir",
+      "label": "微信数据目录",
+      "type": "directory",
+      "description": "可选：指定本机 chatlog 数据目录，留空则自动探测。"
+    },
+    {
+      "key": "key_mode",
+      "label": "密钥获取方式",
+      "type": "select",
+      "default": "auto",
+      "options": [
+        { "value": "auto", "label": "自动探测" },
+        { "value": "manual", "label": "手动配置" }
+      ],
+      "description": "控制 chatlog 解密密钥的获取方式。"
+    },
+    {
+      "key": "allowed_groups",
+      "label": "采集群聊白名单",
+      "type": "list",
+      "default": [],
+      "description": "仅采集这里列出的群聊或会话（留空表示按准入策略处理）。"
+    }
+  ],
   "mcp": {
     "transport": "stdio",
     "command": "python3",

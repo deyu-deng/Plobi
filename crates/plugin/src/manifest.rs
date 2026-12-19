@@ -204,6 +204,41 @@ pub struct ContextInjectionManifest {
     pub max_chars: Option<usize>,
 }
 
+/// Declarative private setting option for `select` fields in `settings_schema`.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub struct PluginSettingOption {
+    pub value: String,
+    #[serde(default)]
+    pub label: String,
+}
+
+/// Declarative private setting field inside `plugin.json`.
+///
+/// Plugins declare private configuration (e.g. collector groups, key modes, local
+/// paths) here instead of leaking plugin-specific controls into host Settings pages.
+/// The host renders these generically inside Plugin Detail View.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+pub struct PluginSettingFieldManifest {
+    pub key: String,
+    #[serde(default)]
+    pub label: String,
+    /// `string` | `password` | `boolean` | `number` | `select` | `list` | `directory`.
+    #[serde(rename = "type", default = "default_setting_type")]
+    pub field_type: String,
+    #[serde(default)]
+    pub default: Option<Value>,
+    #[serde(default)]
+    pub description: String,
+    #[serde(default)]
+    pub required: bool,
+    #[serde(default)]
+    pub options: Vec<PluginSettingOption>,
+}
+
+fn default_setting_type() -> String {
+    "string".to_string()
+}
+
 /// Orthogonal axis 1: where the plugin comes from / its trust tier.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "kebab-case")]
@@ -357,6 +392,8 @@ pub struct PluginManifest {
     pub acp: Option<PluginAcpBackend>,
     #[serde(default)]
     pub catalog: Option<PluginCatalogBackend>,
+    #[serde(default)]
+    pub settings_schema: Vec<PluginSettingFieldManifest>,
 }
 
 fn default_version() -> String {
@@ -399,6 +436,7 @@ impl PluginManifest {
             mcp: None,
             acp: None,
             catalog: None,
+            settings_schema: Vec::new(),
         }
     }
 

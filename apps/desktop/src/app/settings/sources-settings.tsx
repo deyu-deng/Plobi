@@ -34,10 +34,11 @@ import { Button } from '@/components/ui/button'
 import { DisclosureCaret } from '@/components/ui/disclosure-caret'
 import { useI18n } from '@/i18n'
 import { selectDesktopPaths } from '@/lib/desktop-fs'
-import { ExternalLink, iconSize } from '@/lib/icons'
+import { ExternalLink, iconSize, Settings } from '@/lib/icons'
 import { notify, notifyError } from '@/store/notifications'
 
 import { ConnectionControl } from './connection-control'
+import { localizedLabel } from './plugins-list-model'
 import { ListRow, LoadingState, Pill, SettingsContent, SettingsPageHeader } from './primitives'
 import { getSources, importSourceFile, prepareSource, setSourceEnabled, type SourceRow, type SourcesPayload, trySource } from './sources/api'
 import { categoryIcon } from './sources/category-icons'
@@ -54,7 +55,7 @@ import { groupByCategory, needsSetup, relativeTime, statusOf, statusReason, visi
 
 type Labels = ReturnType<typeof useI18n>['t']['settings']['sources']
 
-export function SourcesSettings() {
+export function SourcesSettings({ onOpenPlugin }: { onOpenPlugin?: (pluginId: string) => void } = {}) {
   const i18n = useI18n()
   const labels = i18n.t.settings.sources
   const fr = firstRunLabels(i18n.locale)
@@ -271,7 +272,7 @@ export function SourcesSettings() {
                   形状与设置侧栏那一列同一族（`@/lib/icons` ＋ `iconSize.sm`）。 */}
               {CategoryIcon ? <CategoryIcon className={`${iconSize.sm} shrink-0 text-(--ui-text-tertiary)`} /> : null}
               <span className="min-w-0 truncate text-[length:var(--conversation-caption-font-size)] font-normal leading-[var(--dl-leading-row-desc)] text-(--ui-text-tertiary)">
-                {labels.categories[group.category as keyof Labels['categories']] ?? group.category}
+                {sourceCategoryLabel(group.category, labels, i18n.locale)}
                 {meta ? ` · ${meta}` : ''}
               </span>
             </span>
@@ -309,6 +310,7 @@ export function SourcesSettings() {
                                 setOpen(row.source)
                                 setGuide(row.source)
                               }}
+                              onOpenPlugin={onOpenPlugin}
                               onReload={reload}
                               onToggle={onToggle}
                               onTry={onTry}
@@ -327,6 +329,29 @@ export function SourcesSettings() {
   )
 }
 
+function sourceCategoryLabel(category: string, labels: Labels, locale: string): string {
+  const fromCatalog = labels.categories[category as keyof Labels['categories']]
+
+  if (fromCatalog) {
+    return fromCatalog
+  }
+
+  const isZh = typeof locale === 'string' && locale.startsWith('zh')
+
+  switch (category) {
+    case 'comms':
+      return isZh ? '通讯' : 'Comms'
+    case 'sources':
+      return isZh ? '数据源' : 'Sources'
+    case 'email':
+      return isZh ? '邮箱' : 'Email'
+    case 'software':
+      return isZh ? '软件' : 'Software'
+    default:
+      return category
+  }
+}
+
 function SourceRowView({
   busy,
   fr,
@@ -334,6 +359,7 @@ function SourceRowView({
   labels,
   onActivate,
   onConfigure,
+  onOpenPlugin,
   onReload,
   onTry,
   onToggle,
@@ -346,21 +372,22 @@ function SourceRowView({
   labels: Labels
   onActivate: () => void
   onConfigure: () => void
+  onOpenPlugin?: (pluginId: string) => void
   onReload: () => Promise<void>
   onTry: (row: SourceRow) => Promise<void>
   onToggle: (row: SourceRow, enabled: boolean) => Promise<void>
   open: boolean
   row: SourceRow
 }) {
-  const { t } = useI18n()
+  const { locale, t } = useI18n()
+  const isZh = typeof locale === 'string' && locale.startsWith('zh')
   const status = statusOf(row)
 
   // 名字两级：**语言目录**（我们自己那几条，四语各有写法）→ **后端那一格读数**
-  // （声明名或站点自报的名，第三方包靠这一格零改动就有名字）。
-  // 目录里那两条「教务（…）」已经删掉了——用户 10-24 的原话是「网站就显示网站名就行了，
-  // 不要叫什么"教务"」：那种类目词是界面替一个网站起的名字，而它不该由界面来起。
+  // （支持 `pluginNames.*` 翻译键或声明名）。
+  const rawDisplayName = row.display_name ? localizedLabel(row.display_name, t.pluginNames, row.source) : ''
   const displayName = t.agenda.sources[row.source as keyof typeof t.agenda.sources]
-    ?? row.display_name ?? labels.unknownSource
+    ?? (rawDisplayName || labels.unknownSource)
 
   const checked = row.enabled ?? false
   const unconfigured = needsSetup(row)
@@ -368,20 +395,37 @@ function SourceRowView({
   return (
     <ListRow
       action={
-        // 行上**只有这一颗**，语法由 `ConnectionControl` 一处管（11-07 统一令）：
-        // 没配过 = 加号（点它进引导）；配过 = 开关；坏了不换控件，旁边一颗红点、原因进 tooltip。
-        <ConnectionControl
-          busy={busy || row.enabled === null}
-          checked={checked}
-          configureLabel={fr.configure.replace('{name}', displayName)}
-          configureTestId={`source-configure-${row.source}`}
-          error={status === 'error'}
-          errorTitle={status === 'error' ? statusReason(row, labels) : undefined}
-          mode={unconfigured ? 'configure' : 'toggle'}
-          onConfigure={onConfigure}
-          onToggle={next => { void onToggle(row, next) }}
-          toggleLabel={`${displayName} — ${labels[STATUS_KEY[status]]}`}
-        />
+        <div className="flex items-center gap-1.5">
+          {onOpenPlugin
+            ? (
+                <button
+                  aria-label={isZh ? `在插件详情页配置 ${displayName}` : `Configure ${displayName} in plugin details`}
+                  className="inline-flex size-7 items-center justify-center rounded-md text-(--ui-text-tertiary) transition-colors hover:bg-(--ui-control-hover-background) hover:text-(--ui-text-primary)"
+                  data-testid={`source-open-plugin-${row.source}`}
+                  onClick={event => {
+                    event.stopPropagation()
+                    onOpenPlugin(row.source)
+                  }}
+                  title={isZh ? '打开插件详情配置私有项' : 'Open plugin details to configure private settings'}
+                  type="button"
+                >
+                  <Settings aria-hidden size={14} stroke={1.75} />
+                </button>
+              )
+            : null}
+          <ConnectionControl
+            busy={busy || row.enabled === null}
+            checked={checked}
+            configureLabel={fr.configure.replace('{name}', displayName)}
+            configureTestId={`source-configure-${row.source}`}
+            error={status === 'error'}
+            errorTitle={status === 'error' ? statusReason(row, labels) : undefined}
+            mode={unconfigured ? 'configure' : 'toggle'}
+            onConfigure={onConfigure}
+            onToggle={next => { void onToggle(row, next) }}
+            toggleLabel={`${displayName} — ${labels[STATUS_KEY[status]]}`}
+          />
+        </div>
       }
       below={open
         ? (

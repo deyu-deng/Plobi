@@ -666,6 +666,30 @@ export interface PluginHubRow {
   mcp?: Record<string, unknown> | null
   /** 插件声明的 ACP 客席后端配置。 */
   acp?: Record<string, unknown> | null
+  /** 插件声明的私有设置项（在插件详情页通用渲染，不污染宿主设置页）。 */
+  settings_schema?: PluginSettingField[]
+}
+
+export interface PluginSettingOption {
+  value: string
+  label?: string
+}
+
+export interface PluginSettingField {
+  key: string
+  label?: string
+  type: 'string' | 'password' | 'boolean' | 'number' | 'select' | 'list' | 'directory' | string
+  default?: unknown
+  description?: string
+  required?: boolean
+  options?: PluginSettingOption[]
+}
+
+export interface PluginSettingsResponse {
+  ok: boolean
+  plugin: string
+  schema: PluginSettingField[]
+  values: Record<string, unknown>
 }
 
 export interface PluginContextInjection {
@@ -781,6 +805,25 @@ export function togglePluginCatalogEntry(
     path: `/api/plugins/${encodeURIComponent(pluginName)}/catalog/toggle`,
     method: 'POST',
     body: { ...entry, enabled }
+  })
+}
+
+export function getPluginSettings(pluginName: string): Promise<PluginSettingsResponse> {
+  return window.plobiDesktop.api<PluginSettingsResponse>({
+    ...profileScoped(),
+    path: `/api/plugins/${encodeURIComponent(pluginName)}/settings`
+  })
+}
+
+export function savePluginSettings(
+  pluginName: string,
+  values: Record<string, unknown>
+): Promise<{ ok: boolean; plugin: string; values: Record<string, unknown> }> {
+  return window.plobiDesktop.api<{ ok: boolean; plugin: string; values: Record<string, unknown> }>({
+    ...profileScoped(),
+    path: `/api/plugins/${encodeURIComponent(pluginName)}/settings`,
+    method: 'PUT',
+    body: { values }
   })
 }
 

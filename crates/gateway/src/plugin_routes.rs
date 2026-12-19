@@ -365,6 +365,7 @@ pub(crate) fn scan_plugins(state: &GatewayState, disabled: &BTreeSet<String>) ->
             "skills": entry.manifest.skills,
             "context": entry.manifest.context,
             "data_dirs": entry.manifest.data_dirs,
+            "settings_schema": entry.manifest.settings_schema,
             "virtuosos": entry.manifest.virtuosos,
             "workspace_tabs": workspace_tabs,
             "dir": entry.dir_name,
@@ -809,8 +810,23 @@ struct ToggleCatalogCardPayload {
     enabled: bool,
 }
 
+fn parse_plugin_settings_route(path: &str) -> Option<String> {
+    let name = extract_single_segment(path, "/api/plugins/", "/settings")?;
+    is_safe_plugin_name(&name).then_some(name)
+}
+
+fn plugin_settings_map(cfg: &Value, plugin_name: &str) -> serde_json::Map<String, Value> {
+    cfg.get("plugins")
+        .and_then(|p| p.get("settings"))
+        .and_then(|s| s.get(plugin_name))
+        .and_then(Value::as_object)
+        .cloned()
+        .unwrap_or_default()
+}
+
 /// Handles `/api/slots`, `/api/quota-relays`, `/api/plugins/:name/catalog*`,
-/// `/api/dashboard/plugins*`, `/api/dashboard/agent-plugins/*`, and `/api/plugin-capabilities*`.
+/// `/api/plugins/:name/settings`, `/api/dashboard/plugins*`,
+/// `/api/dashboard/agent-plugins/*`, and `/api/plugin-capabilities*`.
 pub fn dispatch_plugin_route(
     method: &Method,
     path: &str,
@@ -818,6 +834,86 @@ pub fn dispatch_plugin_route(
     state: &GatewayState,
 ) -> Option<(StatusCode, Value)> {
     match (method, path) {
+        (&Method::GET, p) if p.starts_with("/api/plugins/") && p.ends_with("/settings") => {
+            let plugin_name = parse_plugin_settings_route(p)?;
+            let Some(entry) = find_plugin_by_name(state, &plugin_name) else {
+                return Some(not_found(format!("plugin '{plugin_name}' not found")));
+            };
+            let cfg = load_structured_config(state);
+            let saved = plugin_settings_map(&cfg, &entry.manifest.name);
+            let mut effective = serde_json::Map::new();
+            for field in &entry.manifest.settings_schema {
+                if let Some(v) = saved.get(&field.key) {
+                    effective.insert(field.key.clone(), v.clone());
+                } else if let Some(def) = &field.default {
+                    effective.insert(field.key.clone(), def.clone());
+                }
+            }
+            for (k, v) in saved {
+                effective.entry(k).or_insert(v);
+            }
+            Some((
+                StatusCode::OK,
+                json!({
+                    "ok": true,
+                    "plugin": entry.manifest.name,
+                    "schema": entry.manifest.settings_schema,
+                    "values": Value::Object(effective),
+                }),
+            ))
+        }
+        (&Method::PUT, p) if p.starts_with("/api/plugins/") && p.ends_with("/settings") => {
+            let plugin_name = parse_plugin_settings_route(p)?;
+            let Some(entry) = find_plugin_by_name(state, &plugin_name) else {
+                return Some(not_found(format!("plugin '{plugin_name}' not found")));
+            };
+            let payload: Value = match parse_json(body, "plugin settings") {
+                Ok(v) => v,
+                Err(resp) => return Some(resp),
+            };
+            let Some(incoming) = payload
+                .get("values")
+                .and_then(Value::as_object)
+                .or_else(|| payload.as_object())
+            else {
+                return Some(bad_request("expected JSON object of plugin settings values"));
+            };
+            let mut cfg = load_structured_config(state);
+            if let Some(root) = cfg.as_object_mut() {
+                let plugins_obj = root
+                    .entry("plugins".to_string())
+                    .or_insert_with(|| json!({}));
+                if let Some(pm) = plugins_obj.as_object_mut() {
+                    let settings_root = pm
+                        .entry("settings".to_string())
+                        .or_insert_with(|| json!({}));
+                    if let Some(srm) = settings_root.as_object_mut() {
+                        let plugin_map = srm
+                            .entry(entry.manifest.name.clone())
+                            .or_insert_with(|| json!({}));
+                        if let Some(pmap) = plugin_map.as_object_mut() {
+                            for (k, v) in incoming {
+                                pmap.insert(k.clone(), v.clone());
+                            }
+                        }
+                    }
+                }
+            }
+            match save_structured_config(state, &cfg) {
+                Ok(()) => {
+                    let updated = plugin_settings_map(&cfg, &entry.manifest.name);
+                    Some((
+                        StatusCode::OK,
+                        json!({
+                            "ok": true,
+                            "plugin": entry.manifest.name,
+                            "values": Value::Object(updated),
+                        }),
+                    ))
+                }
+                Err(err) => Some(internal_error(err)),
+            }
+        }
         (&Method::GET, "/api/quota-relays") => {
             let cfg = load_structured_config(state);
             let disabled = disabled_plugins_from_config(&cfg);

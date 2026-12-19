@@ -15,191 +15,558 @@ struct SetModelPayload {
 /// Returns the structured `ConfigSchemaResponse` (`{ category_order, fields }`)
 /// expected by the desktop settings form renderer.
 pub fn config_schema_json() -> Value {
+    let mut fields = serde_json::Map::new();
+    let mut extend = |chunk: Value| {
+        if let Value::Object(map) = chunk {
+            fields.extend(map);
+        }
+    };
+
+    extend(json!({
+        "model_context_length": {
+            "category": "model",
+            "type": "number",
+            "label": "Context Length",
+            "description": "Maximum context window length in tokens."
+        },
+        "display.personality": {
+            "category": "chat",
+            "type": "select",
+            "options": ["", "concise", "warm", "direct", "technical"],
+            "label": "Personality"
+        },
+        "timezone": {
+            "category": "chat",
+            "type": "string",
+            "label": "Timezone"
+        },
+        "display.show_reasoning": {
+            "category": "chat",
+            "type": "boolean",
+            "label": "Show Reasoning"
+        },
+        "agent.image_input_mode": {
+            "category": "chat",
+            "type": "select",
+            "options": ["auto", "native", "caption", "off"],
+            "label": "Image Input Mode"
+        },
+        "stt.enabled": {
+            "category": "voice",
+            "type": "boolean",
+            "label": "Enable Dictation"
+        },
+        "stt.echo_transcripts": {
+            "category": "voice",
+            "type": "boolean",
+            "label": "Echo Transcripts"
+        },
+        "stt.provider": {
+            "category": "voice",
+            "type": "select",
+            "options": ["local", "openai", "groq", "mistral", "elevenlabs"],
+            "label": "STT Provider"
+        },
+        "stt.local.model": {
+            "category": "voice",
+            "type": "select",
+            "options": ["tiny", "base", "small", "medium", "large-v3"],
+            "label": "Local Whisper Model"
+        },
+        "stt.local.language": {
+            "category": "voice",
+            "type": "string",
+            "label": "Local Language"
+        },
+        "stt.openai.model": {
+            "category": "voice",
+            "type": "string",
+            "label": "OpenAI STT Model"
+        },
+        "stt.groq.model": {
+            "category": "voice",
+            "type": "string",
+            "label": "Groq STT Model"
+        },
+        "stt.mistral.model": {
+            "category": "voice",
+            "type": "string",
+            "label": "Mistral STT Model"
+        },
+        "stt.elevenlabs.model_id": {
+            "category": "voice",
+            "type": "string",
+            "label": "ElevenLabs STT Model"
+        },
+        "stt.elevenlabs.language_code": {
+            "category": "voice",
+            "type": "string",
+            "label": "ElevenLabs Language"
+        }
+    }));
+
+    extend(json!({
+        "stt.elevenlabs.tag_audio_events": {
+            "category": "voice",
+            "type": "boolean",
+            "label": "Tag Audio Events"
+        },
+        "stt.elevenlabs.diarize": {
+            "category": "voice",
+            "type": "boolean",
+            "label": "Speaker Diarization"
+        },
+        "voice.record_key": {
+            "category": "voice",
+            "type": "string",
+            "label": "Record Key"
+        },
+        "voice.max_recording_seconds": {
+            "category": "voice",
+            "type": "number",
+            "label": "Max Recording Seconds"
+        },
+        "tts.provider": {
+            "category": "voice",
+            "type": "select",
+            "options": ["edge", "openai", "elevenlabs", "minimax", "mistral", "gemini", "xai", "piper"],
+            "label": "TTS Provider"
+        },
+        "voice.auto_tts": {
+            "category": "voice",
+            "type": "boolean",
+            "label": "Auto Read Aloud"
+        },
+        "tts.edge.voice": {
+            "category": "voice",
+            "type": "string",
+            "label": "Edge Voice"
+        },
+        "tts.openai.model": {
+            "category": "voice",
+            "type": "string",
+            "label": "OpenAI TTS Model"
+        },
+        "tts.openai.voice": {
+            "category": "voice",
+            "type": "string",
+            "label": "OpenAI TTS Voice"
+        },
+        "tts.elevenlabs.voice_id": {
+            "category": "voice",
+            "type": "string",
+            "label": "ElevenLabs Voice"
+        },
+        "tts.elevenlabs.model_id": {
+            "category": "voice",
+            "type": "string",
+            "label": "ElevenLabs TTS Model"
+        },
+        "tts.minimax.model": {
+            "category": "voice",
+            "type": "string",
+            "label": "MiniMax TTS Model"
+        },
+        "tts.minimax.voice_id": {
+            "category": "voice",
+            "type": "string",
+            "label": "MiniMax Voice ID"
+        },
+        "tts.gemini.model": {
+            "category": "voice",
+            "type": "string",
+            "label": "Gemini TTS Model"
+        },
+        "tts.gemini.voice": {
+            "category": "voice",
+            "type": "string",
+            "label": "Gemini Voice"
+        }
+    }));
+
+    extend(json!({
+        "tts.xai.voice_id": {
+            "category": "voice",
+            "type": "string",
+            "label": "xAI Voice ID"
+        },
+        "tts.xai.language": {
+            "category": "voice",
+            "type": "string",
+            "label": "xAI Language"
+        },
+        "tts.mistral.model": {
+            "category": "voice",
+            "type": "string",
+            "label": "Mistral TTS Model"
+        },
+        "tts.mistral.voice_id": {
+            "category": "voice",
+            "type": "string",
+            "label": "Mistral Voice ID"
+        },
+        "tts.piper.voice": {
+            "category": "voice",
+            "type": "string",
+            "label": "Piper Voice"
+        },
+        "tts.neutts.ref_audio": {
+            "category": "voice",
+            "type": "string",
+            "label": "NeuTTS Reference Audio"
+        },
+        "tts.neutts.ref_text": {
+            "category": "voice",
+            "type": "string",
+            "label": "NeuTTS Reference Text"
+        },
+        "tts.neutts.model": {
+            "category": "voice",
+            "type": "string",
+            "label": "NeuTTS Model"
+        },
+        "tts.neutts.device": {
+            "category": "voice",
+            "type": "select",
+            "options": ["auto", "cpu", "cuda", "mps"],
+            "label": "NeuTTS Device"
+        },
+        "tts.kittentts.voice": {
+            "category": "voice",
+            "type": "string",
+            "label": "KittenTTS Voice"
+        },
+        "tts.kittentts.model": {
+            "category": "voice",
+            "type": "string",
+            "label": "KittenTTS Model"
+        }
+    }));
+
+    extend(json!({
+        "terminal.cwd": {
+            "category": "workspace",
+            "type": "string",
+            "label": "Working Directory"
+        },
+        "code_execution.mode": {
+            "category": "workspace",
+            "type": "select",
+            "options": ["auto", "local", "sandbox", "disabled"],
+            "label": "Code Execution Mode"
+        },
+        "terminal.persistent_shell": {
+            "category": "workspace",
+            "type": "boolean",
+            "label": "Persistent Shell"
+        },
+        "terminal.env_passthrough": {
+            "category": "workspace",
+            "type": "boolean",
+            "label": "Env Passthrough"
+        },
+        "approvals.mode": {
+            "category": "safety",
+            "type": "select",
+            "options": ["smart", "always", "never"],
+            "label": "Approval Mode"
+        },
+        "approvals.timeout": {
+            "category": "safety",
+            "type": "number",
+            "label": "Approval Timeout (s)"
+        },
+        "approvals.mcp_reload_confirm": {
+            "category": "safety",
+            "type": "boolean",
+            "label": "Confirm MCP Reload"
+        },
+        "command_allowlist": {
+            "category": "safety",
+            "type": "string",
+            "label": "Command Allowlist"
+        },
+        "security.redact_secrets": {
+            "category": "safety",
+            "type": "boolean",
+            "label": "Redact Secrets"
+        },
+        "security.allow_private_urls": {
+            "category": "safety",
+            "type": "boolean",
+            "label": "Allow Private URLs"
+        },
+        "browser.allow_private_urls": {
+            "category": "safety",
+            "type": "boolean",
+            "label": "Browser Allow Private URLs"
+        },
+        "browser.auto_local_for_private_urls": {
+            "category": "safety",
+            "type": "boolean",
+            "label": "Browser Auto-Local for Private URLs"
+        },
+        "checkpoints.enabled": {
+            "category": "safety",
+            "type": "boolean",
+            "label": "Enable Checkpoints"
+        },
+        "checkpoints.max_snapshots": {
+            "category": "safety",
+            "type": "number",
+            "label": "Max Snapshots"
+        },
+        "updates.non_interactive_local_changes": {
+            "category": "safety",
+            "type": "select",
+            "options": ["stash", "abort", "overwrite"],
+            "label": "Update Local Changes Policy"
+        }
+    }));
+
+    extend(json!({
+        "delegation.model": {
+            "category": "delegation",
+            "type": "string",
+            "label": "Delegation Model"
+        },
+        "delegation.provider": {
+            "category": "delegation",
+            "type": "string",
+            "label": "Delegation Provider"
+        },
+        "delegation.base_url": {
+            "category": "delegation",
+            "type": "string",
+            "label": "Delegation Base URL"
+        },
+        "delegation.api_key": {
+            "category": "delegation",
+            "type": "password",
+            "label": "Delegation API Key"
+        },
+        "delegation.api_mode": {
+            "category": "delegation",
+            "type": "select",
+            "options": ["", "chat_completions", "responses", "anthropic_messages"],
+            "label": "Delegation API Mode"
+        },
+        "delegation.inherit_mcp_toolsets": {
+            "category": "delegation",
+            "type": "boolean",
+            "label": "Inherit MCP Toolsets"
+        },
+        "delegation.max_iterations": {
+            "category": "delegation",
+            "type": "number",
+            "label": "Max Iterations"
+        },
+        "delegation.max_summary_chars": {
+            "category": "delegation",
+            "type": "number",
+            "label": "Max Summary Characters"
+        },
+        "delegation.child_timeout_seconds": {
+            "category": "delegation",
+            "type": "number",
+            "label": "Child Timeout (s)"
+        },
+        "delegation.reasoning_effort": {
+            "category": "delegation",
+            "type": "select",
+            "options": ["", "low", "medium", "high"],
+            "label": "Reasoning Effort"
+        },
+        "delegation.max_concurrent_children": {
+            "category": "delegation",
+            "type": "number",
+            "label": "Max Concurrent Subagents"
+        },
+        "delegation.max_spawn_depth": {
+            "category": "delegation",
+            "type": "number",
+            "label": "Max Spawn Depth"
+        },
+        "delegation.orchestrator_enabled": {
+            "category": "delegation",
+            "type": "boolean",
+            "label": "Orchestrator Enabled"
+        },
+        "delegation.subagent_auto_approve": {
+            "category": "delegation",
+            "type": "boolean",
+            "label": "Subagent Auto-Approve"
+        }
+    }));
+
+    extend(json!({
+        "context.engine": {
+            "category": "memory",
+            "type": "select",
+            "options": ["default", "compact", "rolling"],
+            "label": "Context Engine"
+        },
+        "compression.enabled": {
+            "category": "memory",
+            "type": "boolean",
+            "label": "Enable Compression"
+        },
+        "compression.threshold": {
+            "category": "memory",
+            "type": "number",
+            "label": "Compression Threshold"
+        },
+        "compression.target_ratio": {
+            "category": "memory",
+            "type": "number",
+            "label": "Compression Target Ratio"
+        },
+        "compression.protect_last_n": {
+            "category": "memory",
+            "type": "number",
+            "label": "Protect Last N Messages"
+        },
+        "memory.memory_enabled": {
+            "category": "memory",
+            "type": "boolean",
+            "label": "Enable Memory"
+        },
+        "memory.user_profile_enabled": {
+            "category": "memory",
+            "type": "boolean",
+            "label": "Enable User Profile"
+        },
+        "memory.write_approval": {
+            "category": "memory",
+            "type": "boolean",
+            "label": "Require Write Approval"
+        },
+        "memory.global_char_limit": {
+            "category": "memory",
+            "type": "number",
+            "label": "Global Memory Char Limit"
+        },
+        "memory.agent_char_limit": {
+            "category": "memory",
+            "type": "number",
+            "label": "Agent Memory Char Limit"
+        },
+        "memory.user_char_limit": {
+            "category": "memory",
+            "type": "number",
+            "label": "User Profile Char Limit"
+        },
+        "memory.status_char_limit": {
+            "category": "memory",
+            "type": "number",
+            "label": "Status Char Limit"
+        },
+        "memory.conductor_status_char_limit": {
+            "category": "memory",
+            "type": "number",
+            "label": "Conductor Status Char Limit"
+        },
+        "memory.squeeze_pressure": {
+            "category": "memory",
+            "type": "number",
+            "label": "Memory Squeeze Pressure"
+        },
+        "memory.nudge_interval": {
+            "category": "memory",
+            "type": "number",
+            "label": "Memory Nudge Interval"
+        },
+        "memory.provider": {
+            "category": "memory",
+            "type": "string",
+            "label": "Memory Provider"
+        }
+    }));
+
+    extend(json!({
+        "terminal.backend": {
+            "category": "advanced",
+            "type": "select",
+            "options": ["local", "docker", "singularity", "modal", "daytona"],
+            "label": "Terminal Backend"
+        },
+        "terminal.timeout": {
+            "category": "advanced",
+            "type": "number",
+            "label": "Terminal Timeout (s)"
+        },
+        "terminal.docker_image": {
+            "category": "advanced",
+            "type": "string",
+            "label": "Docker Image"
+        },
+        "terminal.singularity_image": {
+            "category": "advanced",
+            "type": "string",
+            "label": "Singularity Image"
+        },
+        "terminal.modal_image": {
+            "category": "advanced",
+            "type": "string",
+            "label": "Modal Image"
+        },
+        "terminal.daytona_image": {
+            "category": "advanced",
+            "type": "string",
+            "label": "Daytona Image"
+        },
+        "toolsets": {
+            "category": "advanced",
+            "type": "string",
+            "label": "Active Toolsets"
+        },
+        "agent.max_turns": {
+            "category": "advanced",
+            "type": "number",
+            "label": "Max Agent Turns"
+        },
+        "agent.api_max_retries": {
+            "category": "advanced",
+            "type": "number",
+            "label": "API Max Retries"
+        },
+        "agent.service_tier": {
+            "category": "advanced",
+            "type": "select",
+            "options": ["", "auto", "default", "flex", "priority"],
+            "label": "Service Tier"
+        },
+        "agent.tool_use_enforcement": {
+            "category": "advanced",
+            "type": "select",
+            "options": ["auto", "strict", "off"],
+            "label": "Tool Use Enforcement"
+        },
+        "file_read_max_chars": {
+            "category": "advanced",
+            "type": "number",
+            "label": "File Read Max Chars"
+        },
+        "tool_output.max_bytes": {
+            "category": "advanced",
+            "type": "number",
+            "label": "Tool Output Max Bytes"
+        },
+        "tool_output.max_lines": {
+            "category": "advanced",
+            "type": "number",
+            "label": "Tool Output Max Lines"
+        },
+        "tool_output.max_line_length": {
+            "category": "advanced",
+            "type": "number",
+            "label": "Tool Output Max Line Length"
+        }
+    }));
+
     json!({
         "category_order": ["model", "chat", "voice", "memory", "safety", "workspace", "advanced"],
-        "fields": {
-            "model_context_length": {
-                "category": "model",
-                "type": "number",
-                "label": "Context Length",
-                "description": "Maximum context window length in tokens."
-            },
-            "display.personality": {
-                "category": "chat",
-                "type": "select",
-                "options": ["", "concise", "warm", "direct", "technical"],
-                "label": "Personality"
-            },
-            "timezone": {
-                "category": "chat",
-                "type": "string",
-                "label": "Timezone"
-            },
-            "display.show_reasoning": {
-                "category": "chat",
-                "type": "boolean",
-                "label": "Show Reasoning"
-            },
-            "agent.image_input_mode": {
-                "category": "chat",
-                "type": "select",
-                "options": ["auto", "native", "caption", "off"],
-                "label": "Image Input Mode"
-            },
-            "stt.enabled": {
-                "category": "voice",
-                "type": "boolean",
-                "label": "Enable Dictation"
-            },
-            "stt.echo_transcripts": {
-                "category": "voice",
-                "type": "boolean",
-                "label": "Echo Transcripts"
-            },
-            "stt.provider": {
-                "category": "voice",
-                "type": "select",
-                "options": ["local", "openai", "groq", "mistral", "elevenlabs"],
-                "label": "STT Provider"
-            },
-            "stt.local.model": {
-                "category": "voice",
-                "type": "select",
-                "options": ["tiny", "base", "small", "medium", "large-v3"],
-                "label": "Local Whisper Model"
-            },
-            "stt.local.language": {
-                "category": "voice",
-                "type": "string",
-                "label": "Local Language"
-            },
-            "stt.openai.model": {
-                "category": "voice",
-                "type": "string",
-                "label": "OpenAI STT Model"
-            },
-            "stt.groq.model": {
-                "category": "voice",
-                "type": "string",
-                "label": "Groq STT Model"
-            },
-            "stt.mistral.model": {
-                "category": "voice",
-                "type": "string",
-                "label": "Mistral STT Model"
-            },
-            "stt.elevenlabs.model_id": {
-                "category": "voice",
-                "type": "string",
-                "label": "ElevenLabs STT Model"
-            },
-            "stt.elevenlabs.language_code": {
-                "category": "voice",
-                "type": "string",
-                "label": "ElevenLabs Language"
-            },
-            "stt.elevenlabs.tag_audio_events": {
-                "category": "voice",
-                "type": "boolean",
-                "label": "Tag Audio Events"
-            },
-            "stt.elevenlabs.diarize": {
-                "category": "voice",
-                "type": "boolean",
-                "label": "Speaker Diarization"
-            },
-            "voice.record_key": {
-                "category": "voice",
-                "type": "string",
-                "label": "Record Key"
-            },
-            "voice.max_recording_seconds": {
-                "category": "voice",
-                "type": "number",
-                "label": "Max Recording Seconds"
-            },
-            "tts.provider": {
-                "category": "voice",
-                "type": "select",
-                "options": ["edge", "openai", "elevenlabs", "minimax", "mistral", "gemini", "xai", "piper"],
-                "label": "TTS Provider"
-            },
-            "voice.auto_tts": {
-                "category": "voice",
-                "type": "boolean",
-                "label": "Auto Read Aloud"
-            },
-            "tts.edge.voice": {
-                "category": "voice",
-                "type": "string",
-                "label": "Edge Voice"
-            },
-            "tts.openai.model": {
-                "category": "voice",
-                "type": "string",
-                "label": "OpenAI TTS Model"
-            },
-            "tts.openai.voice": {
-                "category": "voice",
-                "type": "string",
-                "label": "OpenAI TTS Voice"
-            },
-            "tts.elevenlabs.voice_id": {
-                "category": "voice",
-                "type": "string",
-                "label": "ElevenLabs Voice"
-            },
-            "tts.elevenlabs.model_id": {
-                "category": "voice",
-                "type": "string",
-                "label": "ElevenLabs TTS Model"
-            },
-            "tts.minimax.model": {
-                "category": "voice",
-                "type": "string",
-                "label": "MiniMax TTS Model"
-            },
-            "tts.minimax.voice_id": {
-                "category": "voice",
-                "type": "string",
-                "label": "MiniMax Voice ID"
-            },
-            "tts.gemini.model": {
-                "category": "voice",
-                "type": "string",
-                "label": "Gemini TTS Model"
-            },
-            "tts.gemini.voice": {
-                "category": "voice",
-                "type": "string",
-                "label": "Gemini Voice"
-            },
-            "tts.xai.voice_id": {
-                "category": "voice",
-                "type": "string",
-                "label": "xAI Voice ID"
-            },
-            "tts.xai.language": {
-                "category": "voice",
-                "type": "string",
-                "label": "xAI Language"
-            },
-            "tts.mistral.model": {
-                "category": "voice",
-                "type": "string",
-                "label": "Mistral TTS Model"
-            },
-            "tts.mistral.voice_id": {
-                "category": "voice",
-                "type": "string",
-                "label": "Mistral Voice ID"
-            },
-            "tts.piper.voice": {
-                "category": "voice",
-                "type": "string",
-                "label": "Piper Voice"
-            }
-        }
+        "fields": fields
     })
 }
 

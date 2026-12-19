@@ -67,7 +67,8 @@ export function SourceAvatar({
   sourceId: string
 }) {
   // 壳归 `EntityAvatar`（11-07 统一令：信源与订阅共用同一颗图标语法）；这张品牌表仍归信源自己。
-  const spec = SOURCE_ICONS[sourceId]
+  const canonicalId = sourceId.replace(/-source$/, '')
+  const spec = SOURCE_ICONS[sourceId] ?? SOURCE_ICONS[canonicalId]
   const Icon = spec?.Icon
 
   // 11-07 修一处旧字符：类目轴改名之后这里仍是 `website`，而现役值是 `site`——于是本科教务
@@ -75,7 +76,7 @@ export function SourceAvatar({
   const Generic = !spec
     ? (category === 'site' || category === 'website'
         ? Globe
-        : category === 'email' ? Mail : null)
+        : category === 'email' || canonicalId.startsWith('email') || category === 'comms' ? Mail : null)
     : null
 
   return (

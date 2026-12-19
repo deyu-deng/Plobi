@@ -10,6 +10,7 @@ import { Codicon } from '@/components/ui/codicon'
 import { Switch } from '@/components/ui/switch'
 import { useI18n } from '@/i18n'
 import {
+  Check,
   ChevronLeft,
   ChevronRight,
   Cpu,
@@ -29,10 +30,13 @@ import {
 } from '@/lib/icons'
 import {
   getPluginCatalog,
+  getPluginSettings,
   type PluginCapabilityRow,
   type PluginCatalogEntry,
   type PluginHubRow,
   type PluginManifestListItem,
+  type PluginSettingField,
+  savePluginSettings,
   togglePluginCatalogEntry
 } from '@/plobi'
 
@@ -380,6 +384,7 @@ export function PluginDetailView({
   const manifestWarnings = Array.isArray(row.manifest_warnings) ? row.manifest_warnings : []
   const contextInjections = Array.isArray(row.context) ? row.context : []
   const dataDirs = Array.isArray(row.data_dirs) ? row.data_dirs : []
+  const settingsSchema: PluginSettingField[] = Array.isArray(row.settings_schema) ? row.settings_schema : []
   const mcpBackend = row.mcp && typeof row.mcp === 'object' ? row.mcp : null
   const acpBackend = row.acp && typeof row.acp === 'object' ? row.acp : null
   const hasContractSection =
@@ -394,6 +399,57 @@ export function PluginDetailView({
     (acpBackend ? 1 : 0) +
     contextInjections.length +
     dataDirs.length
+
+  const [pluginSettingValues, setPluginSettingValues] = useState<Record<string, unknown>>({})
+  const [savingSettingKey, setSavingSettingKey] = useState('')
+  const [savedSettingKey, setSavedSettingKey] = useState('')
+
+  useEffect(() => {
+    if (settingsSchema.length === 0) {
+      setPluginSettingValues({})
+
+      return
+    }
+
+    let cancelled = false
+
+    void getPluginSettings(row.name)
+      .then(res => {
+        if (!cancelled && res.values && typeof res.values === 'object') {
+          setPluginSettingValues(res.values)
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setPluginSettingValues({})
+        }
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [row.name, settingsSchema.length])
+
+  const commitPluginSetting = (key: string, nextValue: unknown) => {
+    setSavingSettingKey(key)
+    onClearRowError()
+
+    void savePluginSettings(row.name, { [key]: nextValue })
+      .then(res => {
+        if (res.values && typeof res.values === 'object') {
+          setPluginSettingValues(res.values)
+        } else {
+          setPluginSettingValues(prev => ({ ...prev, [key]: nextValue }))
+        }
+
+        setSavedSettingKey(key)
+        window.setTimeout(() => {
+          setSavedSettingKey(current => (current === key ? '' : current))
+        }, 1400)
+      })
+      .catch((cause: unknown) => onFail(cause))
+      .finally(() => setSavingSettingKey(current => (current === key ? '' : current)))
+  }
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-transparent">
@@ -575,6 +631,151 @@ export function PluginDetailView({
             title={isZh ? '标识' : 'ID'}
           />
         </SettingsGroup>
+
+        {/* 插件私有设置（由 plugin.json settings_schema 驱动，混合保存：开关/下拉即时保存，文本/密钥失焦或点图标保存） */}
+        {settingsSchema.length > 0 ? (
+          <SettingsGroup
+            title={`${isZh ? '插件设置' : 'Plugin Settings'} · ${settingsSchema.length}`}
+          >
+            {settingsSchema.map(field => {
+              const rawVal = pluginSettingValues[field.key] ?? field.default
+              const fieldLabel = field.label?.trim() || field.key
+              const isSaving = savingSettingKey === field.key
+              const isSaved = savedSettingKey === field.key
+
+              if (field.type === 'boolean') {
+                return (
+                  <ListRow
+                    action={
+                      <Switch
+                        aria-label={fieldLabel}
+                        checked={Boolean(rawVal)}
+                        disabled={isSaving}
+                        onCheckedChange={next => commitPluginSetting(field.key, next)}
+                      />
+                    }
+                    description={field.description || undefined}
+                    key={field.key}
+                    title={fieldLabel}
+                  />
+                )
+              }
+
+              if (field.type === 'select') {
+                const options = Array.isArray(field.options) ? field.options : []
+
+                return (
+                  <ListRow
+                    action={
+                      <div className="flex items-center gap-1.5">
+                        {isSaved ? (
+                          <Check
+                            aria-label={isZh ? '已保存' : 'Saved'}
+                            className="text-emerald-600 dark:text-emerald-400"
+                            size={14}
+                            stroke={2}
+                          />
+                        ) : null}
+                        <select
+                          aria-label={fieldLabel}
+                          className="h-8 rounded-md border border-(--ui-stroke-secondary) bg-(--ui-control-background) px-2 text-[13px] text-(--ui-text-primary) outline-none focus:border-primary"
+                          disabled={isSaving}
+                          onChange={event => commitPluginSetting(field.key, event.target.value)}
+                          value={typeof rawVal === 'string' ? rawVal : String(rawVal ?? '')}
+                        >
+                          {options.map(opt => (
+                            <option key={opt.value} value={opt.value}>
+                              {opt.label?.trim() || opt.value}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    }
+                    description={field.description || undefined}
+                    key={field.key}
+                    title={fieldLabel}
+                  />
+                )
+              }
+
+              const inputValue =
+                field.type === 'list'
+                  ? Array.isArray(rawVal)
+                    ? rawVal.join(', ')
+                    : String(rawVal ?? '')
+                  : String(rawVal ?? '')
+
+              const parseDraft = (draft: string): unknown => {
+                if (field.type === 'number') {
+                  const trimmed = draft.trim()
+
+                  return trimmed === '' ? null : Number(trimmed)
+                }
+
+                if (field.type === 'list') {
+                  return draft
+                    .split(',')
+                    .map(s => s.trim())
+                    .filter(Boolean)
+                }
+
+                return draft
+              }
+
+              return (
+                <ListRow
+                  action={
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        aria-label={fieldLabel}
+                        className="h-8 w-44 rounded-md border border-(--ui-stroke-secondary) bg-transparent px-2.5 text-[13px] text-(--ui-text-primary) outline-none placeholder:text-(--ui-text-tertiary) focus:border-primary sm:w-56"
+                        disabled={isSaving}
+                        onBlur={() => commitPluginSetting(field.key, parseDraft(inputValue))}
+                        onChange={event =>
+                          setPluginSettingValues(prev => ({
+                            ...prev,
+                            [field.key]: parseDraft(event.target.value)
+                          }))
+                        }
+                        placeholder={field.type === 'list' ? (isZh ? '逗号分隔' : 'Comma-separated') : undefined}
+                        type={
+                          field.type === 'password'
+                            ? 'password'
+                            : field.type === 'number'
+                              ? 'number'
+                              : 'text'
+                        }
+                        value={inputValue}
+                      />
+                      <button
+                        aria-label={isZh ? `保存 ${fieldLabel}` : `Save ${fieldLabel}`}
+                        className="inline-flex size-7 items-center justify-center rounded-md text-(--ui-text-secondary) transition-colors hover:bg-(--ui-control-hover-background) hover:text-(--ui-text-primary)"
+                        disabled={isSaving}
+                        onClick={() => commitPluginSetting(field.key, parseDraft(inputValue))}
+                        title={isZh ? '保存' : 'Save'}
+                        type="button"
+                      >
+                        {isSaving ? (
+                          <Loader2 aria-hidden className="animate-spin" size={14} stroke={1.75} />
+                        ) : (
+                          <Check
+                            aria-hidden
+                            className={isSaved ? 'text-emerald-600 dark:text-emerald-400' : undefined}
+                            size={14}
+                            stroke={1.75}
+                          />
+                        )}
+                      </button>
+                    </div>
+                  }
+                  description={field.description || undefined}
+                  key={field.key}
+                  title={fieldLabel}
+                />
+              )
+            })}
+          </SettingsGroup>
+        ) : null}
 
         {/* 契约与宣言（仅图标优先 + 悬浮提示） */}
         {hasContractSection ? (
