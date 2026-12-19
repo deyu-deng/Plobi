@@ -26,6 +26,10 @@
       "description": "Check status and collect Learning in ZJU assignments/deadlines into the unified Plobi source pool.（`zju_status` / `zju_collect`）"
     }
   ],
+  "settings_schema": [
+    { "key": "username", "label": "学号", "type": "string", "required": true },
+    { "key": "cookie", "label": "登录凭证 / Cookie", "type": "password", "description": "用于按需同步作业与截止日期。" }
+  ],
   "mcp": {
     "transport": "stdio",
     "command": "python3",

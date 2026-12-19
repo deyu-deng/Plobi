@@ -27,6 +27,21 @@
       "description": "Manage DingTalk group allowlist and trigger collection into the unified Plobi source pool.（`dingtalk_status` / `dingtalk_conversations` / `dingtalk_collect`）"
     }
   ],
+  "settings_schema": [
+    {
+      "key": "endpoint",
+      "label": "本机采集服务地址",
+      "type": "string",
+      "description": "可选：指定本机钉钉采集服务地址，留空则读取环境变量 SOURCE_ENDPOINT。"
+    },
+    {
+      "key": "allowed_groups",
+      "label": "采集会话名单",
+      "type": "conversations",
+      "default": [],
+      "description": "展开真实群聊与私聊列表，点击开关决定是否采集。"
+    }
+  ],
   "mcp": {
     "transport": "stdio",
     "command": "python3",

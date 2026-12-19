@@ -26,6 +26,10 @@
       "description": "Check status and collect Mubu outline notes into the unified Plobi source pool.（`mubu_status` / `mubu_collect`）"
     }
   ],
+  "settings_schema": [
+    { "key": "data_dir", "label": "幕布导出目录", "type": "directory", "description": "本地幕布导出文件所在目录（可选）。" },
+    { "key": "token", "label": "访问凭证 / Cookie", "type": "password", "description": "仅用于按需拉取个人大纲数据。" }
+  ],
   "mcp": {
     "transport": "stdio",
     "command": "python3",

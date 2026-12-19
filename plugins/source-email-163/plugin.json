@@ -26,6 +26,11 @@
       "description": "Check status and collect NetEase 163 Mail messages via IMAP into the unified Plobi source pool.（`email_163_status` / `email_163_collect`）"
     }
   ],
+  "settings_schema": [
+    { "key": "username", "label": "163 邮箱账号", "type": "string", "required": true },
+    { "key": "password", "label": "IMAP 授权码", "type": "password", "required": true, "description": "网易邮箱设置中生成的客户端授权码。" },
+    { "key": "folder", "label": "监听文件夹", "type": "string", "default": "INBOX" }
+  ],
   "mcp": {
     "transport": "stdio",
     "command": "python3",

@@ -222,7 +222,7 @@ pub struct PluginSettingFieldManifest {
     pub key: String,
     #[serde(default)]
     pub label: String,
-    /// `string` | `password` | `boolean` | `number` | `select` | `list` | `directory`.
+    /// `string` | `password` | `boolean` | `number` | `select` | `list` | `directory` | `conversations`.
     #[serde(rename = "type", default = "default_setting_type")]
     pub field_type: String,
     #[serde(default)]

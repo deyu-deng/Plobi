@@ -26,6 +26,40 @@
       "description": "Check status and collect custom IMAP mailbox messages into the unified Plobi source pool.（`email_imap_status` / `email_imap_collect`）"
     }
   ],
+  "settings_schema": [
+    {
+      "key": "host",
+      "label": "IMAP 服务器",
+      "type": "string",
+      "required": true,
+      "description": "IMAP 服务器地址，例如 imap.example.com。"
+    },
+    {
+      "key": "port",
+      "label": "端口",
+      "type": "number",
+      "default": 993,
+      "description": "SSL/TLS IMAP 端口，默认 993。"
+    },
+    {
+      "key": "username",
+      "label": "邮箱账号",
+      "type": "string",
+      "required": true
+    },
+    {
+      "key": "password",
+      "label": "授权码 / 密码",
+      "type": "password",
+      "required": true
+    },
+    {
+      "key": "folder",
+      "label": "监听文件夹",
+      "type": "string",
+      "default": "INBOX"
+    }
+  ],
   "mcp": {
     "transport": "stdio",
     "command": "python3",

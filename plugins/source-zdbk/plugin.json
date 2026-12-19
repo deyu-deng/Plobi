@@ -26,6 +26,10 @@
       "description": "Check status and collect ZJU academic portal courses/exams into the unified Plobi source pool.（`zdbk_status` / `zdbk_collect`）"
     }
   ],
+  "settings_schema": [
+    { "key": "username", "label": "学号", "type": "string", "required": true },
+    { "key": "cookie", "label": "登录凭证 / Cookie", "type": "password", "description": "用于按需同步课表与考试安排。" }
+  ],
   "mcp": {
     "transport": "stdio",
     "command": "python3",

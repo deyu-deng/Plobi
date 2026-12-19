@@ -26,6 +26,11 @@
       "description": "Check status and collect Outlook / Microsoft 365 messages via IMAP into the unified Plobi source pool.（`email_outlook_status` / `email_outlook_collect`）"
     }
   ],
+  "settings_schema": [
+    { "key": "username", "label": "Outlook 账号", "type": "string", "required": true },
+    { "key": "password", "label": "应用密码 / 令牌", "type": "password", "required": true },
+    { "key": "folder", "label": "监听文件夹", "type": "string", "default": "INBOX" }
+  ],
   "mcp": {
     "transport": "stdio",
     "command": "python3",

@@ -121,6 +121,199 @@ fn discover_source_plugins(
     out
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct RosterEntry {
+    id: String,
+    #[serde(default)]
+    name: String,
+    #[serde(default = "default_roster_kind")]
+    kind: String,
+    #[serde(default)]
+    last_at: String,
+    #[serde(default = "default_true_bool")]
+    resolved: bool,
+}
+
+fn default_roster_kind() -> String {
+    "private".to_string()
+}
+
+fn default_true_bool() -> bool {
+    true
+}
+
+fn is_plugin_conversation_scoped(plugin: &plobi_plugin::DiscoveredPlugin) -> bool {
+    plugin
+        .manifest
+        .settings_schema
+        .iter()
+        .any(|f| f.field_type == "conversations")
+}
+
+fn sessions_dir(home: &Path, plugin_id: &str) -> PathBuf {
+    home.join("data").join(plugin_id).join("sessions")
+}
+
+fn conversations_roster_path(home: &Path, plugin_id: &str) -> PathBuf {
+    sessions_dir(home, plugin_id).join("conversations.json")
+}
+
+fn conversations_decisions_path(home: &Path, plugin_id: &str) -> PathBuf {
+    sessions_dir(home, plugin_id).join("decisions.json")
+}
+
+fn conversations_allowlist_path(home: &Path, plugin_id: &str) -> PathBuf {
+    sessions_dir(home, plugin_id).join("allowlist.json")
+}
+
+fn build_conversations_payload(
+    home: &Path,
+    repo_plugins_dir: Option<&Path>,
+    source_id: &str,
+) -> Value {
+    let plugins = discover_source_plugins(home, repo_plugins_dir);
+    let Some(plugin) = plugins
+        .iter()
+        .find(|p| p.manifest.name == source_id || p.dir_name == source_id)
+    else {
+        return json!({
+            "ok": true,
+            "data": {
+                "state": "not_supported",
+                "reason": "",
+                "conversations": []
+            }
+        });
+    };
+
+    if !is_plugin_conversation_scoped(plugin) {
+        return json!({
+            "ok": true,
+            "data": {
+                "state": "not_supported",
+                "reason": "",
+                "conversations": []
+            }
+        });
+    }
+
+    let plugin_id = &plugin.manifest.name;
+    let decisions: BTreeMap<String, String> =
+        read_json_or_default(&conversations_decisions_path(home, plugin_id));
+    let mut roster: Vec<RosterEntry> =
+        read_json_or_default(&conversations_roster_path(home, plugin_id));
+
+    // Fallback: if no full roster file exists yet, surface any IDs already present in allowlist.json.
+    if roster.is_empty() {
+        let allowlist: Vec<String> =
+            read_json_or_default(&conversations_allowlist_path(home, plugin_id));
+        for entry_id in allowlist {
+            let trimmed = entry_id.trim();
+            if trimmed.is_empty() {
+                continue;
+            }
+            roster.push(RosterEntry {
+                id: trimmed.to_string(),
+                name: trimmed.to_string(),
+                kind: if trimmed.ends_with("@chatroom") {
+                    "group".to_string()
+                } else if trimmed.starts_with("gh_") {
+                    "official".to_string()
+                } else {
+                    "private".to_string()
+                },
+                last_at: String::new(),
+                resolved: false,
+            });
+        }
+    }
+
+    if roster.is_empty() {
+        return json!({
+            "ok": true,
+            "data": {
+                "state": "unavailable",
+                "reason": "未读取到本机会话名单，请先启动或配置该采集服务后刷新。",
+                "conversations": []
+            }
+        });
+    }
+
+    let conversations: Vec<Value> = roster
+        .into_iter()
+        .map(|entry| {
+            let status = decisions
+                .get(&entry.id)
+                .map(String::as_str)
+                .unwrap_or("pending");
+            let display_name = if entry.name.trim().is_empty() {
+                entry.id.clone()
+            } else {
+                entry.name
+            };
+            json!({
+                "id": entry.id,
+                "name": display_name,
+                "kind": entry.kind,
+                "status": status,
+                "last_at": entry.last_at,
+                "resolved": entry.resolved
+            })
+        })
+        .collect();
+
+    json!({
+        "ok": true,
+        "data": {
+            "state": "ok",
+            "reason": "",
+            "conversations": conversations
+        }
+    })
+}
+
+fn update_conversation_decision(
+    home: &Path,
+    repo_plugins_dir: Option<&Path>,
+    source_id: &str,
+    conv_id: &str,
+    status: &str,
+) -> Result<Value, String> {
+    let plugins = discover_source_plugins(home, repo_plugins_dir);
+    let plugin = plugins
+        .iter()
+        .find(|p| p.manifest.name == source_id || p.dir_name == source_id)
+        .ok_or_else(|| format!("unknown source plugin '{source_id}'"))?;
+    let plugin_id = &plugin.manifest.name;
+
+    let normalized_status = if status == "excluded" {
+        "excluded"
+    } else if status == "known" {
+        "known"
+    } else {
+        "pending"
+    };
+
+    let mut decisions: BTreeMap<String, String> =
+        read_json_or_default(&conversations_decisions_path(home, plugin_id));
+    decisions.insert(conv_id.to_string(), normalized_status.to_string());
+    save_json_atomic(&conversations_decisions_path(home, plugin_id), &decisions)?;
+
+    // Keep allowlist.json aligned with the current roster minus explicitly excluded entries.
+    let roster: Vec<RosterEntry> =
+        read_json_or_default(&conversations_roster_path(home, plugin_id));
+    if !roster.is_empty() {
+        let allowed: Vec<String> = roster
+            .iter()
+            .filter(|r| decisions.get(&r.id).map(String::as_str) != Some("excluded"))
+            .map(|r| r.id.clone())
+            .collect();
+        save_json_atomic(&conversations_allowlist_path(home, plugin_id), &allowed)?;
+    }
+
+    Ok(build_conversations_payload(home, repo_plugins_dir, source_id))
+}
+
 fn disabled_plugins_set(state: &GatewayState) -> BTreeSet<String> {
     let cfg = load_structured_config(state);
     cfg.get("plugins")
@@ -203,6 +396,12 @@ fn build_sources_payload(state: &GatewayState) -> Value {
         let count = pool_counts.get(&id).copied().unwrap_or(0);
         let kinds = pool_kinds.get(&id).cloned().unwrap_or_default();
 
+        let conversation_scoped = plugin
+            .manifest
+            .settings_schema
+            .iter()
+            .any(|f| f.field_type == "conversations");
+
         rows.push(json!({
             "source": id,
             "display_name": if plugin.manifest.display_name.is_empty() { &id } else { &plugin.manifest.display_name },
@@ -238,7 +437,7 @@ fn build_sources_payload(state: &GatewayState) -> Value {
             }],
             "secrets": {},
             "needs_setup": false,
-            "conversation_scoped": false,
+            "conversation_scoped": conversation_scoped,
             "touched_after_last_write": false
         }));
     }
@@ -489,33 +688,44 @@ pub fn dispatch_sources_route(
                     }),
                 ));
             }
-            if let Some(_id) = extract_source_subpath(p, "/conversations") {
-                return Some((
-                    StatusCode::OK,
-                    json!({
-                        "ok": true,
-                        "data": {
-                            "state": "not_supported",
-                            "reason": "",
-                            "conversations": []
-                        }
-                    }),
-                ));
+            if let Some(id) = extract_source_subpath(p, "/conversations") {
+                let payload: Value = match parse_json(body, "conversation decision") {
+                    Ok(v) => v,
+                    Err(resp) => return Some(resp),
+                };
+                let conv_id = payload
+                    .get("id")
+                    .and_then(Value::as_str)
+                    .map(str::trim)
+                    .unwrap_or("");
+                if conv_id.is_empty() {
+                    return Some(bad_request("conversation id must not be empty"));
+                }
+                let status = payload
+                    .get("status")
+                    .and_then(Value::as_str)
+                    .map(str::trim)
+                    .unwrap_or("pending");
+                return Some(
+                    match update_conversation_decision(
+                        &home,
+                        state.repo_plugins_dir.as_deref(),
+                        &id,
+                        conv_id,
+                        status,
+                    ) {
+                        Ok(val) => (StatusCode::OK, val),
+                        Err(err) => bad_request(err),
+                    },
+                );
             }
             None
         }
         (&Method::GET, p) if p.starts_with("/api/collect/sources/") => {
-            if let Some(_id) = extract_source_subpath(p, "/conversations") {
+            if let Some(id) = extract_source_subpath(p, "/conversations") {
                 return Some((
                     StatusCode::OK,
-                    json!({
-                        "ok": true,
-                        "data": {
-                            "state": "not_supported",
-                            "reason": "",
-                            "conversations": []
-                        }
-                    }),
+                    build_conversations_payload(&home, state.repo_plugins_dir.as_deref(), &id),
                 ));
             }
             None
@@ -683,6 +893,79 @@ mod tests {
         assert_eq!(st, StatusCode::OK);
         assert_eq!(found["data"]["count"], 1);
         assert_eq!(found["data"]["items"][0]["source"], "file");
+
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn conversation_scoped_sources_load_roster_and_persist_decisions() {
+        let tmp = std::env::temp_dir().join(format!("plobi-conv-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        std::fs::create_dir_all(&tmp).unwrap();
+
+        let state = GatewayState::new(
+            Arc::new(SessionDb::open_in_memory().unwrap()),
+            Arc::new(ToolRegistry::with_builtins()),
+            Arc::new(Mutex::new(CronScheduler::new())),
+        )
+        .with_plobi_home(tmp.clone());
+
+        // wechat-source declares a `conversations` field in settings_schema.
+        let roster_path = conversations_roster_path(&tmp, "wechat-source");
+        save_json_atomic(
+            &roster_path,
+            &json!([
+                { "id": "123@chatroom", "name": "研发群", "kind": "group", "last_at": "2026-12-19T10:00:00Z", "resolved": true },
+                { "id": "wxid_alice", "name": "Alice", "kind": "private", "last_at": "2026-12-19T09:00:00Z", "resolved": true }
+            ]),
+        )
+        .unwrap();
+
+        let (st, listed) =
+            dispatch_sources_route(&Method::GET, "/api/collect/sources", &BTreeMap::new(), &[], &state)
+                .unwrap();
+        assert_eq!(st, StatusCode::OK);
+        let wechat = listed["data"]["sources"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["source"] == "wechat-source")
+            .unwrap();
+        assert_eq!(wechat["conversation_scoped"], true);
+
+        let (st, convs) = dispatch_sources_route(
+            &Method::GET,
+            "/api/collect/sources/wechat-source/conversations",
+            &BTreeMap::new(),
+            &[],
+            &state,
+        )
+        .unwrap();
+        assert_eq!(st, StatusCode::OK);
+        assert_eq!(convs["data"]["state"], "ok");
+        assert_eq!(convs["data"]["conversations"].as_array().unwrap().len(), 2);
+
+        let toggle_body = serde_json::to_vec(&json!({ "id": "123@chatroom", "status": "excluded" })).unwrap();
+        let (st, updated) = dispatch_sources_route(
+            &Method::POST,
+            "/api/collect/sources/wechat-source/conversations",
+            &BTreeMap::new(),
+            &toggle_body,
+            &state,
+        )
+        .unwrap();
+        assert_eq!(st, StatusCode::OK);
+        let group_row = updated["data"]["conversations"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["id"] == "123@chatroom")
+            .unwrap();
+        assert_eq!(group_row["status"], "excluded");
+
+        let allowlist: Vec<String> =
+            read_json_or_default(&conversations_allowlist_path(&tmp, "wechat-source"));
+        assert_eq!(allowlist, vec!["wxid_alice".to_string()]);
 
         let _ = std::fs::remove_dir_all(&tmp);
     }

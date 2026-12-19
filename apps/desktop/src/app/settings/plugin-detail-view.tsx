@@ -51,6 +51,7 @@ import {
   pluginGroupOf
 } from './plugins-list-model'
 import { ListRow, SettingsContent, SettingsGroup, SettingsPageHeader } from './primitives'
+import { ConversationList } from './sources/conversation-list'
 import type { SettingsView } from './types'
 
 const CAPABILITY_ICONS: Record<string, string> = {
@@ -695,6 +696,22 @@ export function PluginDetailView({
                     key={field.key}
                     title={fieldLabel}
                   />
+                )
+              }
+
+              if (field.type === 'conversations') {
+                return (
+                  <div className="py-2.5" key={field.key}>
+                    <div className="mb-2 min-w-0">
+                      <p className="text-[13px] font-medium text-(--ui-text-primary)">{fieldLabel}</p>
+                      {field.description ? (
+                        <p className="mt-0.5 text-[12px] text-(--ui-text-tertiary)">{field.description}</p>
+                      ) : null}
+                    </div>
+                    <div className="rounded-lg bg-(--ui-bg-secondary) p-3" data-testid={`plugin-conversations-${row.name}`}>
+                      <ConversationList labels={t.settings.sources} source={row.name} />
+                    </div>
+                  </div>
                 )
               }
 

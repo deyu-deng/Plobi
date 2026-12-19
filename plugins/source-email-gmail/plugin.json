@@ -26,6 +26,11 @@
       "description": "Check status and collect Gmail messages via IMAP into the unified Plobi source pool.（`email_gmail_status` / `email_gmail_collect`）"
     }
   ],
+  "settings_schema": [
+    { "key": "username", "label": "Gmail 账号", "type": "string", "required": true },
+    { "key": "password", "label": "应用专用密码", "type": "password", "required": true, "description": "Google 账号两步验证下的应用专用密码。" },
+    { "key": "folder", "label": "监听标签", "type": "string", "default": "INBOX" }
+  ],
   "mcp": {
     "transport": "stdio",
     "command": "python3",

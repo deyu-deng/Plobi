@@ -26,6 +26,9 @@
       "description": "Import course timetable files (.ics/.csv/.txt/.md) losslessly into the unified Plobi source pool.（`timetable_status` / `timetable_import` / `timetable_collect`）"
     }
   ],
+  "settings_schema": [
+    { "key": "default_dir", "label": "默认课表导入目录", "type": "directory", "description": "导入 .ics / .csv 课表文件时的默认目录。" }
+  ],
   "mcp": {
     "transport": "stdio",
     "command": "python3",

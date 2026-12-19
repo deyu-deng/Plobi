@@ -47,10 +47,10 @@
     },
     {
       "key": "allowed_groups",
-      "label": "采集群聊白名单",
-      "type": "list",
+      "label": "采集会话名单",
+      "type": "conversations",
       "default": [],
-      "description": "仅采集这里列出的群聊或会话（留空表示按准入策略处理）。"
+      "description": "展开真实群聊、私聊与公众号列表，点击开关决定是否采集。"
     }
   ],
   "mcp": {
