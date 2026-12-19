@@ -1,3 +1,4 @@
+mod cdp_cmds;
 mod compat_cmds;
 mod connection_cmds;
 mod fs_cmds;
@@ -441,6 +442,11 @@ pub fn run() {
             window_cmds::plobi_pet_overlay_push_state,
             window_cmds::plobi_pet_overlay_control,
             window_cmds::plobi_browser_open_window,
+            cdp_cmds::plobi_browser_cdp_status,
+            cdp_cmds::plobi_browser_cdp_launch,
+            cdp_cmds::plobi_browser_cdp_open_tab,
+            cdp_cmds::plobi_browser_cdp_activate_tab,
+            cdp_cmds::plobi_browser_cdp_close_tab,
             plobi_terminal_start,
             plobi_terminal_write,
             plobi_terminal_resize,
