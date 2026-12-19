@@ -109,6 +109,16 @@ fn extract_toolset_name(path: &str) -> Option<String> {
     Some(percent_decode_segment(rest))
 }
 
+fn extract_toolset_subpath(path: &str, suffix: &str) -> Option<String> {
+    let rest = path
+        .strip_prefix("/api/tools/toolsets/")?
+        .strip_suffix(suffix)?;
+    if rest.is_empty() || rest.contains('/') {
+        return None;
+    }
+    Some(percent_decode_segment(rest))
+}
+
 fn scan_learning_graph(state: &GatewayState) -> Value {
     let home = plobi_home_for_state(state);
     let mut nodes = Vec::new();
@@ -229,6 +239,27 @@ pub fn dispatch_feature_route(
 ) -> Option<(StatusCode, Value)> {
     match (method, path) {
         (&Method::GET, p) if p.starts_with("/api/tools/toolsets/") => {
+            if let Some(name) = extract_toolset_subpath(p, "/config") {
+                let exists = build_toolsets_list(state)
+                    .iter()
+                    .any(|ts| ts["name"].as_str() == Some(name.as_str()));
+                return Some(if exists {
+                    (
+                        StatusCode::OK,
+                        json!({
+                            "name": name,
+                            "has_category": false,
+                            "providers": [],
+                            "active_provider": Value::Null,
+                        }),
+                    )
+                } else {
+                    (
+                        StatusCode::NOT_FOUND,
+                        json!({ "error": format!("toolset '{name}' not found") }),
+                    )
+                });
+            }
             let name = extract_toolset_name(p)?;
             let found = build_toolsets_list(state)
                 .into_iter()
@@ -241,7 +272,7 @@ pub fn dispatch_feature_route(
                 ),
             })
         }
-        (&Method::POST, p) if p.starts_with("/api/tools/toolsets/") => {
+        (m, p) if (m == &Method::POST || m == &Method::PUT) && p.starts_with("/api/tools/toolsets/") => {
             let name = extract_toolset_name(p)?;
             let Ok(payload) = serde_json::from_slice::<ToolsetTogglePayload>(body) else {
                 return Some((
@@ -440,6 +471,25 @@ mod tests {
                 .unwrap();
         assert_eq!(st, StatusCode::OK);
         assert_eq!(detail["toolset"]["enabled"], false);
+
+        let (st, cfg) = dispatch_feature_route(
+            &Method::GET,
+            "/api/tools/toolsets/builtin/config",
+            &[],
+            &state,
+        )
+        .unwrap();
+        assert_eq!(st, StatusCode::OK);
+        assert_eq!(cfg["name"], "builtin");
+        assert_eq!(cfg["has_category"], false);
+        assert_eq!(cfg["providers"], json!([]));
+
+        let on = serde_json::to_vec(&json!({ "enabled": true })).unwrap();
+        let (st, toggled_on) =
+            dispatch_feature_route(&Method::PUT, "/api/tools/toolsets/builtin", &on, &state)
+                .unwrap();
+        assert_eq!(st, StatusCode::OK);
+        assert_eq!(toggled_on["enabled"], true);
 
         // Curator pause round-trip
         let (st, _) = dispatch_feature_route(

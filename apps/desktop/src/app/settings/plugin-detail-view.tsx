@@ -234,8 +234,8 @@ export function PluginDetailView({
             ? '通过社区 Magpie 桥接（MYCF711/magpie-marvis）复用本机 Marvis 额度作为模型来源。'
             : 'Reuse local Marvis quota via community Magpie bridge (MYCF711/magpie-marvis).',
           displayName: 'Marvis (Magpie Bridge)',
-          installRef: 'official:model-providers/marvis',
-          pluginKey: 'model-providers/marvis'
+          installRef: 'official:provider-marvis',
+          pluginKey: 'marvis-provider'
         }
       ]
     : []
