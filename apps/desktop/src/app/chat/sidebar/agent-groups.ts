@@ -53,16 +53,6 @@ export interface AgentCategoryGroup<T> {
   category: AgentCategory
 }
 
-/** Pseudo/reserved IDs that must never appear as user-created agents in the sidebar. */
-const HIDDEN_SIDEBAR_AGENT_IDS = new Set(['default', 'active'])
-
-/** True only for real user-created roster agents (excludes conductor `default` and pseudo IDs). */
-export function isUserRosterAgent(agent: Pick<Agent, 'id'> & { is_default?: boolean }): boolean {
-  const id = (agent.id ?? '').trim().toLowerCase()
-
-  return Boolean(id) && agent.is_default !== true && !HIDDEN_SIDEBAR_AGENT_IDS.has(id)
-}
-
 /**
  * Bucket agents by category. Preferred categories come first (see
  * {@link orderedCategories}), the rest follow alphabetically, and only

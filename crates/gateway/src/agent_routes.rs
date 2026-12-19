@@ -100,61 +100,81 @@ fn resolve_agent_thread_id(
         .map_err(state_error_to_http)
 }
 
-pub(crate) fn merged_roster_json(state: &GatewayState) -> Vec<Value> {
-    let home = plobi_home_for_state(state);
-    let stored = load_roster(&home);
-    let mut by_id: BTreeMap<String, RosterAgent> = BTreeMap::new();
-    by_id.insert("default".to_string(), RosterAgent::default_entry("default"));
-    for row in stored {
-        by_id.insert(row.id.clone(), row);
-    }
+fn is_default_roster_entry(a: &RosterAgent) -> bool {
+    a.id == "default" || a.name.eq_ignore_ascii_case("secretary")
+}
 
+fn serialize_roster_entry(home: &std::path::Path, a: RosterAgent) -> Value {
+    let mut val = serde_json::to_value(&a).unwrap_or_else(|_| json!({}));
+
+    // 桌面 /api/agents/roster 的 `profiles` 同时充当 ProfileInfo[] 的来源
+    // （plobi.ts::getProfiles -> store/scope.ts::refreshProfiles）。
+    // 前端硬性要求：
+    //   - is_default === true 的行才是"指挥"，才被允许占用保留名 default；
+    //   - 缺这个标记时，name='default' 的行会被判定为冒名行并被**拒绝加载**。
+    let is_default = is_default_roster_entry(&a);
+    let profile_dir = if is_default {
+        home.to_path_buf()
+    } else {
+        home.join("profiles").join(&a.name)
+    };
+
+    if let Some(map) = val.as_object_mut() {
+        map.insert(
+            "thread_id".to_string(),
+            json!(SessionDb::canonical_agent_thread_id(&a.id)),
+        );
+        map.insert(
+            "threadId".to_string(),
+            json!(SessionDb::canonical_agent_thread_id(&a.id)),
+        );
+        map.insert(
+            "projectPath".to_string(),
+            json!(a.project_paths.first().cloned().unwrap_or_default()),
+        );
+        map.insert("status".to_string(), json!("idle"));
+        map.insert("askable".to_string(), json!(true));
+
+        // ProfileInfo 契约字段
+        map.insert("is_default".to_string(), json!(is_default));
+        map.insert("path".to_string(), json!(profile_dir.to_string_lossy()));
+        map.insert("has_env".to_string(), json!(profile_dir.join(".env").is_file()));
+        map.insert(
+            "skill_count".to_string(),
+            json!(count_skill_dirs(&profile_dir)),
+        );
+    }
+    val
+}
+
+/// 用户自建首席名册：不含指挥（`default` / `secretary`），
+/// 供 `GET /api/agents`、`GET /api/agents/roster` 的 `agents` 字段与 `app_control` 使用。
+pub(crate) fn user_roster_json(state: &GatewayState) -> Vec<Value> {
+    let home = plobi_home_for_state(state);
+    let mut by_id: BTreeMap<String, RosterAgent> = BTreeMap::new();
+    for row in load_roster(&home) {
+        if !is_default_roster_entry(&row) {
+            by_id.insert(row.id.clone(), row);
+        }
+    }
     by_id
         .into_values()
-        .map(|a| {
-            let mut val = serde_json::to_value(&a).unwrap_or_else(|_| json!({}));
+        .map(|a| serialize_roster_entry(&home, a))
+        .collect()
+}
 
-            // 桌面 /api/agents/roster 同时充当 ProfileInfo[] 的来源
-            // （plobi.ts::getProfiles -> store/scope.ts::refreshProfiles）。
-            // 前端硬性要求：
-            //   - is_default === true 的行才是"指挥"，才被允许占用保留名 default；
-            //   - 缺这个标记时，name='default' 的行会被判定为冒名行并被**拒绝加载**，
-            //     表现就是首席/指挥从名册里整条消失（还会弹"名册中存在名为 default 的行"）。
-            // 所以这里必须显式下发 is_default 及其余 ProfileInfo 字段，不能只丢 RosterAgent。
-            let is_default = a.id == "default" || a.name.eq_ignore_ascii_case("secretary");
-            let profile_dir = if is_default {
-                home.clone()
-            } else {
-                home.join("profiles").join(&a.name)
-            };
-
-            if let Some(map) = val.as_object_mut() {
-                map.insert(
-                    "thread_id".to_string(),
-                    json!(SessionDb::canonical_agent_thread_id(&a.id)),
-                );
-                map.insert(
-                    "threadId".to_string(),
-                    json!(SessionDb::canonical_agent_thread_id(&a.id)),
-                );
-                map.insert(
-                    "projectPath".to_string(),
-                    json!(a.project_paths.first().cloned().unwrap_or_default()),
-                );
-                map.insert("status".to_string(), json!("idle"));
-                map.insert("askable".to_string(), json!(true));
-
-                // ProfileInfo 契约字段
-                map.insert("is_default".to_string(), json!(is_default));
-                map.insert("path".to_string(), json!(profile_dir.to_string_lossy()));
-                map.insert("has_env".to_string(), json!(profile_dir.join(".env").is_file()));
-                map.insert(
-                    "skill_count".to_string(),
-                    json!(count_skill_dirs(&profile_dir)),
-                );
-            }
-            val
-        })
+/// 完整 Profiles 视图：包含指挥（`default`，`is_default: true`）与所有用户自建首席，
+/// 供 `ProfileInfo[]` 契约消费方使用。
+pub(crate) fn merged_roster_json(state: &GatewayState) -> Vec<Value> {
+    let home = plobi_home_for_state(state);
+    let mut by_id: BTreeMap<String, RosterAgent> = BTreeMap::new();
+    by_id.insert("default".to_string(), RosterAgent::default_entry("default"));
+    for row in load_roster(&home) {
+        by_id.insert(row.id.clone(), row);
+    }
+    by_id
+        .into_values()
+        .map(|a| serialize_roster_entry(&home, a))
         .collect()
 }
 
@@ -194,14 +214,15 @@ pub fn dispatch_agent_route(
 ) -> Option<(StatusCode, Value)> {
     match (method, path) {
         (&Method::GET, "/api/agents") => {
-            let agents = merged_roster_json(state);
+            let agents = user_roster_json(state);
             Some((StatusCode::OK, json!({ "ok": true, "data": agents })))
         }
         (&Method::GET, "/api/agents/roster") | (&Method::GET, "/api/profiles") => {
-            let agents = merged_roster_json(state);
+            let agents = user_roster_json(state);
+            let profiles = merged_roster_json(state);
             Some((
                 StatusCode::OK,
-                json!({ "agents": agents, "profiles": agents }),
+                json!({ "agents": agents, "profiles": profiles }),
             ))
         }
         (&Method::POST, "/api/agents") => {
@@ -647,8 +668,27 @@ mod tests {
             .iter()
             .filter_map(|a| a["id"].as_str())
             .collect();
-        assert!(ids.contains(&"default"));
+        assert!(!ids.contains(&"default"));
         assert!(ids.contains(&"nova"));
+
+        let (st, roster_env) =
+            dispatch_agent_route(&Method::GET, "/api/agents/roster", &empty, &[], &state).unwrap();
+        assert_eq!(st, StatusCode::OK);
+        let roster_agent_ids: Vec<&str> = roster_env["agents"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|a| a["id"].as_str())
+            .collect();
+        assert!(!roster_agent_ids.contains(&"default"));
+        assert!(roster_agent_ids.contains(&"nova"));
+        let default_profile = roster_env["profiles"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|p| p["id"] == "default")
+            .unwrap();
+        assert_eq!(default_profile["is_default"], true);
 
         let _ = std::fs::remove_dir_all(&tmp);
     }

@@ -45,8 +45,7 @@ import {
   type AgentCategoryGroup as AgentCategoryGroupData,
   agentNameSet,
   bucketSessionsByAgent,
-  groupAgentsByCategory,
-  isUserRosterAgent
+  groupAgentsByCategory
 } from './agent-groups'
 import { AgentOffloadPanel } from './agent-offload-panel'
 import { categoryIcon } from './category-icons'
@@ -274,7 +273,7 @@ export function ChatSidebar({
   // category folds into butler) and index agent-owned sessions by profile so
   // each agent row can reveal its own thread list inline.
   const agentCategoryGroups = useMemo(
-    () => groupAgentsByCategory(secretaryAgents.filter(isUserRosterAgent)),
+    () => groupAgentsByCategory(secretaryAgents),
     [secretaryAgents]
   )
 

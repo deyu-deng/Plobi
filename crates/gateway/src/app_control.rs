@@ -1,5 +1,5 @@
 use crate::acp_routes::{persist_acp, sync_guest_tool};
-use crate::agent_routes::merged_roster_json;
+use crate::agent_routes::user_roster_json;
 use crate::feature_routes::{
     build_host_proxy_json, load_host_proxy_config, save_host_proxy_config, set_toolset_enabled,
 };
@@ -141,7 +141,7 @@ impl AppControlHandler for GatewayAppControl {
                     Ok(json!({ "ok": true, "proxy": payload }))
                 }
 
-                "agents.list" => Ok(json!({ "agents": merged_roster_json(&state) })),
+                "agents.list" => Ok(json!({ "agents": user_roster_json(&state) })),
                 "agents.create" => {
                     let display_name = params
                         .get("displayName")
