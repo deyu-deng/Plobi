@@ -1,5 +1,5 @@
 import { useStore } from '@nanostores/react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 
 import { ModelMenuCloseContext } from '@/app/shell/model-menu-panel'
 import { humanizeProviderName } from '@/app/shell/model-provider-label'
@@ -47,18 +47,34 @@ export function ModelPill({
   const fastMode = useStore($currentFastMode)
   const reasoningEffort = useStore($currentReasoningEffort)
   const [open, setOpen] = useState(false)
+  const [settling, setSettling] = useState(true)
 
-  // The model resolves a beat after the gateway/session comes up. Rather than
-  // flash a literal "No model", show a quiet loader (inherits the pill text
-  // color at half opacity) until a model lands.
+  useEffect(() => {
+    if (currentModel.trim()) {
+      setSettling(false)
+
+      return
+    }
+
+    setSettling(true)
+    const timer = window.setTimeout(() => setSettling(false), 1500)
+
+    return () => window.clearTimeout(timer)
+  }, [currentModel])
+
+  // The model resolves a beat after the gateway/session comes up. Show a quiet
+  // loader briefly, then fall back to a clickable label so an unconfigured
+  // profile never spins forever.
   const label = compact ? (
     <ChevronDown className="size-3.5 shrink-0 opacity-70" />
   ) : (
     <>
       {currentModel.trim() ? (
         <span className="truncate">{formatModelStatusLabel(currentModel, { fastMode, reasoningEffort })}</span>
-      ) : (
+      ) : settling ? (
         <GlyphSpinner className="opacity-50" spinner="braille" />
+      ) : (
+        <span className="truncate">{copy.switchModel}</span>
       )}
       <ChevronDown className="size-2.5 shrink-0 opacity-50" />
     </>

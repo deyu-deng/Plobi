@@ -6,6 +6,7 @@ import { requestDesktopOnboarding } from '@/store/onboarding'
 import { $profiles, $scopeAgent, normalizeProfileKey } from '@/store/scope'
 import {
   $currentCwd,
+  $currentModel,
   $sessions,
   setApprovalMode,
   setCurrentBranch,
@@ -336,8 +337,16 @@ export function applyRuntimeInfo(info: SessionRuntimeInfo | undefined): SessionR
 }
 
 export function applyStoredSessionPreviewRuntimeInfo(stored: { model?: null | string } | undefined) {
-  setCurrentModel(stored?.model || '')
-  setCurrentProvider('')
+  const storedModel = stored?.model?.trim() || ''
+
+  if (storedModel) {
+    if (storedModel !== $currentModel.get().trim()) {
+      setCurrentProvider('')
+    }
+
+    setCurrentModel(storedModel)
+  }
+
   setCurrentReasoningEffort('')
   setCurrentServiceTier('')
   setCurrentFastMode(false)

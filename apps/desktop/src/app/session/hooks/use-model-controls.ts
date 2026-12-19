@@ -85,7 +85,7 @@ export function useModelControls({
       // (and in the early returns) has to land in the same person's cell.
       setComposerModelScope(scope)
 
-      if ($activeSessionId.get()) {
+      if ($activeSessionId.get() && $currentModel.get().trim()) {
         return
       }
 
@@ -103,21 +103,21 @@ export function useModelControls({
         }
       }
 
-      if (!force && $currentModel.get()) {
+      if (!force && $currentModel.get().trim()) {
         return
       }
 
       const result = await getGlobalModelInfo()
 
-      if ($activeSessionId.get() || (!force && $currentModel.get())) {
+      if (($activeSessionId.get() && $currentModel.get().trim()) || (!force && $currentModel.get().trim())) {
         return
       }
 
-      if (typeof result.model === 'string') {
+      if (typeof result.model === 'string' && result.model.trim()) {
         setCurrentModel(result.model)
       }
 
-      if (typeof result.provider === 'string') {
+      if (typeof result.provider === 'string' && result.provider.trim()) {
         setCurrentProvider(result.provider)
       }
     } catch {
