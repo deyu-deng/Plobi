@@ -21,10 +21,10 @@ pub use control_tool::{
     AppControlHandler, AppControlRisk, AppControlTool,
 };
 pub use delegation::{
-    capability_key_to_toolsets, effective_virtuoso_toolsets, load_virtuoso_overrides,
-    save_virtuoso_overrides, ActiveChildRun, CallVirtuosoTool, DelegateTaskTool,
-    DelegationEngine, DelegationLimits, DelegationOutcome, DelegationRequest,
-    VirtuosoRoleConfig, VirtuosoRoleOverride, VIRTUOSO_CAPABILITY_POOL,
+    capability_key_to_toolsets, effective_virtuoso_toolsets, load_custom_virtuosos,
+    load_virtuoso_overrides, save_custom_virtuosos, save_virtuoso_overrides, ActiveChildRun,
+    CallVirtuosoTool, DelegateTaskTool, DelegationEngine, DelegationLimits, DelegationOutcome,
+    DelegationRequest, VirtuosoRoleConfig, VirtuosoRoleOverride, VIRTUOSO_CAPABILITY_POOL,
 };
 pub use guest_tool::CallGuestTool;
 pub use mcp_source::McpToolSource;

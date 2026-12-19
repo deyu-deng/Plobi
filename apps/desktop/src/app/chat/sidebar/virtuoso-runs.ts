@@ -73,6 +73,8 @@ export type VirtuosoRoleInfo = {
   key: string
   label: string
   mark: string
+  /** 是否为用户自定义名手（可编辑名称/职责与删除）。 */
+  custom?: boolean
   /** 默认有、现在没有的（人话标签）。 */
   missing_capabilities: string[]
   model: null | string
@@ -93,6 +95,36 @@ export type VirtuosoRolesResponse = {
 
 export function getVirtuosoRoles(): Promise<VirtuosoRolesResponse> {
   return api('/api/virtuosos/roles')
+}
+
+export function createVirtuosoRole(payload: {
+  default_toolsets?: string[]
+  duty?: string
+  key?: string
+  label: string
+  mark?: string
+  model?: string
+}): Promise<{ data: { role: VirtuosoRoleInfo }, ok: boolean }> {
+  return api('/api/virtuosos/roles', {
+    body: payload,
+    method: 'POST'
+  })
+}
+
+export function updateVirtuosoRoleProfile(
+  role: string,
+  payload: { duty?: string, label?: string, mark?: string }
+): Promise<{ data: { role: string }, ok: boolean }> {
+  return api(`/api/virtuosos/roles/${encodeURIComponent(role)}`, {
+    body: payload,
+    method: 'PUT'
+  })
+}
+
+export function deleteVirtuosoRole(role: string): Promise<{ deleted: string, ok: boolean }> {
+  return api(`/api/virtuosos/roles/${encodeURIComponent(role)}`, {
+    method: 'DELETE'
+  })
 }
 
 export function setVirtuosoRoleDisabledCapabilities(

@@ -1,10 +1,12 @@
 use crate::http_util::{bad_request, extract_single_segment, internal_error, not_found, parse_json};
+use crate::plugin_routes::sync_plugin_backends;
 use crate::routes::GatewayState;
 use crate::settings_routes::{load_structured_config, plobi_home_for_state};
 use hyper::{Method, StatusCode};
 use plobi_runtime::{
-    capability_key_to_toolsets, effective_virtuoso_toolsets, load_virtuoso_overrides,
-    save_virtuoso_overrides, VirtuosoRoleConfig, VirtuosoRoleOverride, VIRTUOSO_CAPABILITY_POOL,
+    capability_key_to_toolsets, effective_virtuoso_toolsets, load_custom_virtuosos,
+    load_virtuoso_overrides, save_custom_virtuosos, save_virtuoso_overrides, VirtuosoRoleConfig,
+    VirtuosoRoleOverride, VIRTUOSO_CAPABILITY_POOL,
 };
 use plobi_state::ListSessionsQuery;
 use plobi_tools::ToolOrigin;
@@ -17,6 +19,39 @@ struct UpdateVirtuosoRolePayload {
     model: Option<String>,
     disabled_capabilities: Option<Vec<String>>,
     enabled_capabilities: Option<Vec<String>>,
+    label: Option<String>,
+    mark: Option<String>,
+    duty: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct CreateVirtuosoRolePayload {
+    key: Option<String>,
+    label: String,
+    #[serde(default)]
+    mark: String,
+    #[serde(default)]
+    duty: String,
+    #[serde(default)]
+    default_toolsets: Vec<String>,
+    #[serde(default)]
+    model: Option<String>,
+}
+
+fn sanitize_virtuoso_key(raw: &str) -> String {
+    let mut out = String::new();
+    let mut prev_dash = false;
+    for ch in raw.trim().chars() {
+        let lower = ch.to_ascii_lowercase();
+        if lower.is_ascii_alphanumeric() || lower == '_' {
+            out.push(lower);
+            prev_dash = false;
+        } else if (lower == '-' || lower.is_whitespace()) && !out.is_empty() && !prev_dash {
+            out.push('-');
+            prev_dash = true;
+        }
+    }
+    out.trim_matches('-').to_string()
 }
 
 fn legacy_capabilities_json() -> Vec<Value> {
@@ -158,6 +193,7 @@ fn build_role_view(
         "label": role.label,
         "mark": role.mark,
         "duty": role.duty,
+        "custom": role.custom,
         "toolsets": role.default_toolsets,
         "capabilities": cap_labels,
         "default_capability_keys": role.default_capability_keys(),
@@ -228,6 +264,129 @@ pub(crate) fn update_virtuoso_role(
     }))
 }
 
+fn create_custom_virtuoso(
+    state: &GatewayState,
+    payload: CreateVirtuosoRolePayload,
+) -> Result<Value, (StatusCode, Value)> {
+    let label = payload.label.trim().to_string();
+    if label.is_empty() {
+        return Err(bad_request("virtuoso 'label' must not be empty"));
+    }
+    let raw_key = payload
+        .key
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or(&label);
+    let mut key = sanitize_virtuoso_key(raw_key);
+    if key.is_empty() {
+        let ts = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        key = format!("custom-{ts}");
+    }
+    if state.delegation.get_role(&key).is_some() {
+        return Err((
+            StatusCode::CONFLICT,
+            json!({ "ok": false, "error": format!("virtuoso role '{key}' already exists") }),
+        ));
+    }
+    let mark = {
+        let m = payload.mark.trim();
+        if m.is_empty() {
+            label.chars().next().map(|c| c.to_string()).unwrap_or_else(|| "V".to_string())
+        } else {
+            m.chars().take(2).collect()
+        }
+    };
+    let toolsets: Vec<String> = payload
+        .default_toolsets
+        .into_iter()
+        .map(|s| s.trim().to_ascii_lowercase())
+        .filter(|s| !s.is_empty())
+        .collect();
+    let new_role = VirtuosoRoleConfig {
+        key: key.clone(),
+        label,
+        mark,
+        duty: payload.duty.trim().to_string(),
+        default_capabilities: Vec::new(),
+        default_toolsets: toolsets,
+        custom: true,
+    };
+
+    let home = plobi_home_for_state(state);
+    let mut custom = load_custom_virtuosos(&home);
+    custom.push(new_role.clone());
+    save_custom_virtuosos(&home, &custom).map_err(internal_error)?;
+
+    if let Some(model_raw) = payload.model.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        let mut overrides = load_virtuoso_overrides(&home);
+        overrides.entry(key.clone()).or_default().model = Some(model_raw.to_string());
+        save_virtuoso_overrides(&home, &overrides).map_err(internal_error)?;
+    }
+
+    let _ = sync_plugin_backends(state);
+    let overrides = load_virtuoso_overrides(&home);
+    Ok(build_role_view(&new_role, &overrides))
+}
+
+fn update_custom_virtuoso_profile(
+    state: &GatewayState,
+    role_key: &str,
+    label: Option<&str>,
+    mark: Option<&str>,
+    duty: Option<&str>,
+) -> Result<(), (StatusCode, Value)> {
+    if label.is_none() && mark.is_none() && duty.is_none() {
+        return Ok(());
+    }
+    let home = plobi_home_for_state(state);
+    let mut custom = load_custom_virtuosos(&home);
+    let Some(target) = custom.iter_mut().find(|r| r.key.eq_ignore_ascii_case(role_key)) else {
+        return Err(bad_request("only custom virtuoso roles can edit label/mark/duty"));
+    };
+    if let Some(l) = label.map(str::trim).filter(|s| !s.is_empty()) {
+        target.label = l.to_string();
+    }
+    if let Some(m) = mark.map(str::trim).filter(|s| !s.is_empty()) {
+        target.mark = m.chars().take(2).collect();
+    }
+    if let Some(d) = duty {
+        target.duty = d.trim().to_string();
+    }
+    save_custom_virtuosos(&home, &custom).map_err(internal_error)?;
+    let _ = sync_plugin_backends(state);
+    Ok(())
+}
+
+fn delete_custom_virtuoso(
+    state: &GatewayState,
+    role_key: &str,
+) -> Result<(), (StatusCode, Value)> {
+    let Some(role) = state.delegation.get_role(role_key) else {
+        return Err(not_found(format!("virtuoso role '{role_key}' not found")));
+    };
+    if !role.custom {
+        return Err(bad_request("cannot delete built-in plugin virtuoso role"));
+    }
+    let home = plobi_home_for_state(state);
+    let mut custom = load_custom_virtuosos(&home);
+    let before = custom.len();
+    custom.retain(|r| !r.key.eq_ignore_ascii_case(&role.key));
+    if custom.len() == before {
+        return Err(not_found(format!("custom virtuoso role '{role_key}' not found")));
+    }
+    save_custom_virtuosos(&home, &custom).map_err(internal_error)?;
+    let mut overrides = load_virtuoso_overrides(&home);
+    if overrides.remove(&role.key).is_some() {
+        let _ = save_virtuoso_overrides(&home, &overrides);
+    }
+    let _ = sync_plugin_backends(state);
+    Ok(())
+}
+
 /// Handles `/api/virtuosos/roles`, `/api/virtuosos/roles/:role`,
 /// `/api/agents/:id/virtuosos`, and `/api/delegation/status`.
 pub fn dispatch_virtuoso_route(
@@ -244,12 +403,31 @@ pub fn dispatch_virtuoso_route(
                 "data": list_virtuosos_json(state),
             }),
         )),
+        (&Method::POST, "/api/virtuosos/roles") => {
+            let payload: CreateVirtuosoRolePayload = match parse_json(body, "create virtuoso role") {
+                Ok(p) => p,
+                Err(resp) => return Some(resp),
+            };
+            match create_custom_virtuoso(state, payload) {
+                Ok(role) => Some((StatusCode::CREATED, json!({ "ok": true, "data": { "role": role } }))),
+                Err(resp) => Some(resp),
+            }
+        }
         (&Method::PUT, p) if p.starts_with("/api/virtuosos/roles/") => {
             let role_key = extract_single_segment(p, "/api/virtuosos/roles/", "")?;
             let payload: UpdateVirtuosoRolePayload = match parse_json(body, "virtuoso role") {
                 Ok(p) => p,
                 Err(resp) => return Some(resp),
             };
+            if let Err(resp) = update_custom_virtuoso_profile(
+                state,
+                &role_key,
+                payload.label.as_deref(),
+                payload.mark.as_deref(),
+                payload.duty.as_deref(),
+            ) {
+                return Some(resp);
+            }
             match update_virtuoso_role(
                 state,
                 &role_key,
@@ -258,6 +436,13 @@ pub fn dispatch_virtuoso_route(
                 payload.enabled_capabilities,
             ) {
                 Ok(data) => Some((StatusCode::OK, json!({ "ok": true, "data": data }))),
+                Err(resp) => Some(resp),
+            }
+        }
+        (&Method::DELETE, p) if p.starts_with("/api/virtuosos/roles/") => {
+            let role_key = extract_single_segment(p, "/api/virtuosos/roles/", "")?;
+            match delete_custom_virtuoso(state, &role_key) {
+                Ok(()) => Some((StatusCode::OK, json!({ "ok": true, "deleted": role_key }))),
                 Err(resp) => Some(resp),
             }
         }
@@ -366,7 +551,7 @@ mod tests {
 
         std::fs::write(
             plugins_dir.join("agents/plugin.json"),
-            r#"{"name":"agents","version":"0.1.0"}"#,
+            r#"{"name":"agents","version":"0.1.0","host_tools":["delegate_task"]}"#,
         )
         .unwrap();
         std::fs::write(
@@ -374,6 +559,7 @@ mod tests {
             serde_json::to_string(&json!({
                 "name": "virtuosos",
                 "version": "0.1.0",
+                "host_tools": ["call_virtuoso"],
                 "virtuosos": [
                     {
                         "key": "file",

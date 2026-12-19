@@ -464,14 +464,7 @@ export function CapabilitiesSettings({
 
   // ── 名手 ──
   if (mode === 'virtuosos') {
-    return (
-      <SettingsContent>
-        <SettingsPageHeader title={t.skills.tabVirtuosos} />
-        <div className="pt-2">
-          <VirtuososTab />
-        </div>
-      </SettingsContent>
-    )
+    return <VirtuososTab />
   }
 
   // ── 技能 / 工具集加载与错误态 ──

@@ -53,6 +53,8 @@ pub struct VirtuosoRoleConfig {
     pub default_capabilities: Vec<String>,
     #[serde(default)]
     pub default_toolsets: Vec<String>,
+    #[serde(default)]
+    pub custom: bool,
 }
 
 impl VirtuosoRoleConfig {
@@ -80,6 +82,34 @@ pub struct VirtuosoRoleOverride {
 
 fn overrides_path(plobi_home: &Path) -> PathBuf {
     plobi_home.join("virtuosos").join("roles.json")
+}
+
+fn custom_roles_path(plobi_home: &Path) -> PathBuf {
+    plobi_home.join("virtuosos").join("custom_roles.json")
+}
+
+pub fn load_custom_virtuosos(plobi_home: &Path) -> Vec<VirtuosoRoleConfig> {
+    let path = custom_roles_path(plobi_home);
+    let mut roles: Vec<VirtuosoRoleConfig> = std::fs::read_to_string(&path)
+        .ok()
+        .and_then(|raw| serde_json::from_str(&raw).ok())
+        .unwrap_or_default();
+    for role in &mut roles {
+        role.custom = true;
+    }
+    roles
+}
+
+pub fn save_custom_virtuosos(
+    plobi_home: &Path,
+    roles: &[VirtuosoRoleConfig],
+) -> Result<(), String> {
+    let path = custom_roles_path(plobi_home);
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    let text = serde_json::to_string_pretty(roles).map_err(|e| e.to_string())?;
+    plobi_fs::write_buffer_atomic(path.to_string_lossy().to_string(), text.as_bytes()).map(|_| ())
 }
 
 pub fn load_virtuoso_overrides(plobi_home: &Path) -> BTreeMap<String, VirtuosoRoleOverride> {
@@ -853,6 +883,7 @@ mod tests {
             duty: "Handle files".into(),
             default_capabilities: vec!["read_files".into(), "write_files".into()],
             default_toolsets: vec!["filesystem".into(), "search".into()],
+            custom: false,
         }]);
         tools.register(Arc::new(DelegateTaskTool::new(engine.clone())));
         tools.register(Arc::new(CallVirtuosoTool::new(engine.clone())));

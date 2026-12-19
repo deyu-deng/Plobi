@@ -37,6 +37,9 @@
       "description": "召唤领域专职名手（`call_virtuoso`）。"
     }
   ],
+  "host_tools": [
+    "call_virtuoso"
+  ],
   "virtuosos": [
     {
       "key": "file",

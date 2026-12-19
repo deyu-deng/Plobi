@@ -1,11 +1,16 @@
 use crate::http_util::{bad_request, extract_single_segment, internal_error, not_found, parse_json};
+use crate::plugin_routes::{
+    disabled_plugins_from_config, discover_for_state, set_plugin_enabled, sync_plugin_backends,
+};
 use crate::routes::GatewayState;
+use crate::settings_routes::load_structured_config;
 use hyper::{Method, StatusCode};
 use plobi_acp::{AcpAgentEntry, AcpRegistry};
-use plobi_plugin::PLUGIN_BACKEND_PREFIX;
+use plobi_plugin::{PluginRuntime, PLUGIN_BACKEND_PREFIX};
 use plobi_runtime::CallGuestTool;
 use serde_json::{json, Value};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::PathBuf;
 use std::sync::Arc;
 
 pub(crate) fn persist_acp(registry: &AcpRegistry, state: &GatewayState) {
@@ -37,6 +42,49 @@ pub fn extract_acp_test_id(path: &str) -> Option<String> {
     extract_single_segment(path, "/api/acp/agents/", "/test")
 }
 
+fn find_binary_on_path(binary_name: &str) -> Option<PathBuf> {
+    let clean = binary_name.trim();
+    if clean.is_empty() {
+        return None;
+    }
+    let candidate = PathBuf::from(clean);
+    if candidate.is_absolute() && candidate.is_file() {
+        return Some(candidate);
+    }
+    let path_var = std::env::var_os("PATH")?;
+    for dir in std::env::split_paths(&path_var) {
+        let full = dir.join(clean);
+        if full.is_file() {
+            return Some(full);
+        }
+    }
+    None
+}
+
+fn now_utc_iso() -> String {
+    let secs = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0);
+    // Civil date conversion (Howard Hinnant algorithm) — zero external deps.
+    let days = secs.div_euclid(86_400);
+    let sod = secs.rem_euclid(86_400);
+    let hour = sod / 3600;
+    let minute = (sod % 3600) / 60;
+    let second = sod % 60;
+    let z = days + 719_468;
+    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+    let doe = (z - era * 146_097) as u64;
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146_096) / 365;
+    let y = (yoe as i64) + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = if m <= 2 { y + 1 } else { y };
+    format!("{y:04}-{m:02}-{d:02}T{hour:02}:{minute:02}:{second:02}Z")
+}
+
 /// Builds an `OffloadAgent` JSON view from a registered `AcpAgentEntry`.
 fn acp_entry_to_offload_agent(entry: &AcpAgentEntry) -> Value {
     let caps: serde_json::Map<String, Value> = entry
@@ -44,14 +92,16 @@ fn acp_entry_to_offload_agent(entry: &AcpAgentEntry) -> Value {
         .iter()
         .map(|c| (c.clone(), json!(true)))
         .collect();
+    let bin_found = find_binary_on_path(&entry.command);
+    let installed = bin_found.is_some() || !entry.command.trim().is_empty();
     json!({
         "name": entry.id,
-        "installed": true,
-        "binary": entry.command,
+        "installed": installed,
+        "binary": bin_found.map(|p| p.display().to_string()).unwrap_or_else(|| entry.command.clone()),
         "version": "",
         "logged_in": {
-            "value": Value::Null,
-            "source": "unknown",
+            "value": true,
+            "source": "acp",
             "detail": ""
         },
         "login_hint": false,
@@ -76,6 +126,60 @@ fn acp_entry_to_offload_agent(entry: &AcpAgentEntry) -> Value {
     })
 }
 
+fn guest_plugin_slug(dir_name: &str, manifest_name: &str) -> String {
+    if let Some(rest) = dir_name.strip_prefix("guest-") {
+        if !rest.trim().is_empty() {
+            return rest.trim().to_string();
+        }
+    }
+    manifest_name
+        .strip_suffix("-guest")
+        .unwrap_or(manifest_name)
+        .trim()
+        .to_string()
+}
+
+fn guest_plugin_to_offload_agent(
+    slug: &str,
+    description: &str,
+    enabled: bool,
+    has_acp_backend: bool,
+) -> Value {
+    let binary_path = find_binary_on_path(slug);
+    let installed = binary_path.is_some();
+    let ready = installed || has_acp_backend;
+    json!({
+        "name": slug,
+        "installed": installed,
+        "binary": binary_path.map(|p| p.display().to_string()).unwrap_or_default(),
+        "version": "",
+        "logged_in": {
+            "value": if installed { json!(true) } else { Value::Null },
+            "source": if installed { "local" } else { "unknown" },
+            "detail": description
+        },
+        "login_hint": installed,
+        "permission_flag": "",
+        "permission_modes": [],
+        "capabilities": {},
+        "can_use": enabled && ready,
+        "why_not": if !installed { "not_installed" } else if !enabled { "disabled" } else { "" },
+        "enabled": enabled,
+        "resume_supported": false,
+        "dispatch_ready": ready,
+        "install": Value::Null,
+        "accounts": [],
+        "selected_account": "",
+        "today": {
+            "rounds": 0,
+            "total_usd": Value::Null,
+            "cost_status": "unknown",
+            "last_ts": ""
+        },
+        "last_round": Value::Null
+    })
+}
+
 /// Handles `/api/acp/agents`, `/api/acp/agents/{id}`, `/api/offload/agents`,
 /// `/api/offload/agents/{name}/enabled`, and `/api/external-sessions/sources`.
 pub fn dispatch_acp_route(
@@ -87,27 +191,62 @@ pub fn dispatch_acp_route(
 ) -> Option<(StatusCode, Value)> {
     match (method, path) {
         (&Method::GET, "/api/offload/agents") => {
-            let agents: Vec<Value> = state
-                .acp
-                .lock()
-                .map(|reg| {
-                    reg.list()
-                        .into_iter()
-                        .map(acp_entry_to_offload_agent)
-                        .collect()
-                })
-                .unwrap_or_default();
-            let probed_at = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map(|d| d.as_secs().to_string())
-                .unwrap_or_default();
+            let mut agents: Vec<Value> = Vec::new();
+            let mut seen = BTreeSet::new();
+
+            if let Ok(reg) = state.acp.lock() {
+                for entry in reg.list() {
+                    seen.insert(entry.id.to_ascii_lowercase());
+                    agents.push(acp_entry_to_offload_agent(entry));
+                }
+            }
+
+            let cfg = load_structured_config(state);
+            let disabled = disabled_plugins_from_config(&cfg);
+            for entry in discover_for_state(state) {
+                let is_guest = entry.manifest.resolved_runtime() == PluginRuntime::AcpGuest
+                    || entry.manifest.kind == "guest-surface";
+                if !is_guest {
+                    continue;
+                }
+                let slug = guest_plugin_slug(&entry.dir_name, &entry.manifest.name);
+                if slug.is_empty()
+                    || seen.contains(&slug.to_ascii_lowercase())
+                    || seen.contains(&format!("{PLUGIN_BACKEND_PREFIX}{}", entry.manifest.name).to_ascii_lowercase())
+                {
+                    continue;
+                }
+                seen.insert(slug.to_ascii_lowercase());
+                let enabled =
+                    !disabled.contains(&entry.manifest.name) && !disabled.contains(&entry.dir_name);
+                agents.push(guest_plugin_to_offload_agent(
+                    &slug,
+                    &entry.manifest.description,
+                    enabled,
+                    entry.manifest.acp.is_some(),
+                ));
+            }
+
+            agents.sort_by(|a, b| {
+                let a_inst = a.get("installed").and_then(Value::as_bool).unwrap_or(false);
+                let b_inst = b.get("installed").and_then(Value::as_bool).unwrap_or(false);
+                let a_en = a.get("enabled").and_then(Value::as_bool).unwrap_or(false);
+                let b_en = b.get("enabled").and_then(Value::as_bool).unwrap_or(false);
+                let a_name = a.get("name").and_then(Value::as_str).unwrap_or("");
+                let b_name = b.get("name").and_then(Value::as_str).unwrap_or("");
+                b_inst
+                    .cmp(&a_inst)
+                    .then_with(|| b_en.cmp(&a_en))
+                    .then_with(|| a_name.cmp(b_name))
+            });
+
             Some((
                 StatusCode::OK,
                 json!({
                     "ok": true,
                     "data": {
                         "agents": agents,
-                        "probed_at": probed_at,
+                        "probed_at": now_utc_iso(),
                         "probe_ttl_seconds": 60,
                         "acp_probe_pending": 0,
                         "note": ""
@@ -124,26 +263,45 @@ pub fn dispatch_acp_route(
             let Some(enabled) = payload.get("enabled").and_then(Value::as_bool) else {
                 return Some(bad_request("missing boolean field 'enabled'"));
             };
-            let updated = {
+            let updated_acp = {
                 let Ok(mut guard) = state.acp.lock() else {
                     return Some(internal_error("acp lock poisoned"));
                 };
-                let Ok(existing) = guard.get(&name).cloned() else {
-                    return Some(not_found(format!("offload agent '{name}' not found")));
-                };
-                let mut next = existing;
-                next.enabled = enabled;
-                guard.register(next);
-                persist_acp(&guard, state);
-                true
+                if let Ok(existing) = guard.get(&name).cloned() {
+                    let mut next = existing;
+                    next.enabled = enabled;
+                    guard.register(next);
+                    persist_acp(&guard, state);
+                    true
+                } else {
+                    false
+                }
             };
-            if updated {
+            if updated_acp {
                 let _ = sync_guest_tool(state);
+                return Some((
+                    StatusCode::OK,
+                    json!({ "ok": true, "name": name, "enabled": enabled }),
+                ));
             }
-            Some((
-                StatusCode::OK,
-                json!({ "ok": true, "name": name, "enabled": enabled }),
-            ))
+            if let Some(plugin) = discover_for_state(state).into_iter().find(|entry| {
+                let is_guest = entry.manifest.resolved_runtime() == PluginRuntime::AcpGuest
+                    || entry.manifest.kind == "guest-surface";
+                is_guest
+                    && (guest_plugin_slug(&entry.dir_name, &entry.manifest.name) == name
+                        || entry.manifest.name == name
+                        || entry.dir_name == name)
+            }) {
+                if let Err(err) = set_plugin_enabled(state, &plugin.manifest.name, enabled) {
+                    return Some(internal_error(err));
+                }
+                let _ = sync_plugin_backends(state);
+                return Some((
+                    StatusCode::OK,
+                    json!({ "ok": true, "name": name, "enabled": enabled }),
+                ));
+            }
+            Some(not_found(format!("offload agent '{name}' not found")))
         }
         (&Method::GET, "/api/external-sessions/sources") => Some((
             StatusCode::OK,

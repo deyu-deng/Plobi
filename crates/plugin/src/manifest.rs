@@ -330,6 +330,8 @@ pub struct PluginManifest {
     #[serde(default)]
     pub toolsets: Vec<Value>,
     #[serde(default)]
+    pub host_tools: Vec<String>,
+    #[serde(default)]
     pub skills: Vec<String>,
     #[serde(default)]
     pub data_dirs: Vec<String>,
@@ -383,6 +385,7 @@ impl PluginManifest {
             extensions: Vec::new(),
             slots: Vec::new(),
             toolsets: Vec::new(),
+            host_tools: Vec::new(),
             skills: Vec::new(),
             data_dirs: Vec::new(),
             virtuosos: Vec::new(),

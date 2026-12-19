@@ -63,5 +63,8 @@
       "label": "子代理委派",
       "description": "派发与管理子代理任务（`delegate_task`）。"
     }
+  ],
+  "host_tools": [
+    "delegate_task"
   ]
 }

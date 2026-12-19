@@ -23,7 +23,7 @@ import { vendorLabelFor } from '@/app/chat/sidebar/offload-vendor-icon'
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useI18n } from '@/i18n'
-import { Plus, RefreshCw } from '@/lib/icons'
+import { ChevronDown, ChevronRight, Plus, RefreshCw } from '@/lib/icons'
 
 import { ConnectionControl } from './connection-control'
 import { OffloadVendorAvatar } from './offload-vendor-avatar'
@@ -51,7 +51,8 @@ function money(value: number | null): string {
 }
 
 export function OffloadSettings({ embedded = false }: { embedded?: boolean } = {}) {
-  const { t } = useI18n()
+  const { locale, t } = useI18n()
+  const isZh = locale.startsWith('zh')
   const s = t.settings.offload
 
   const [payload, setPayload] = useState<OffloadPayload | null>(null)
@@ -60,6 +61,7 @@ export function OffloadSettings({ embedded = false }: { embedded?: boolean } = {
   const [pending, setPending] = useState('')
   const [pendingAccount, setPendingAccount] = useState('')
   const [guide, setGuide] = useState('')
+  const [showUninstalled, setShowUninstalled] = useState(false)
 
   /**
    * 取数。`silent` 那一档是给**后台轮询**用的：它不该让「再读一次」那颗按钮一直转，
@@ -292,27 +294,7 @@ export function OffloadSettings({ embedded = false }: { embedded?: boolean } = {
       .filter(Boolean)
       .join('\n')
 
-  const body = (
-    <>
-      {/* 去掉过时的「外包」分组头，卡片直接归于「客席」之下 */}
-      <SettingsGroup
-        action={
-          <div className="flex items-center gap-2">
-            {payload ? (
-              <span className="text-[length:var(--conversation-caption-font-size)] text-(--ui-text-tertiary)">
-                {s.probedAt} {shortTime(payload.probed_at)}
-              </span>
-            ) : null}
-            <Button disabled={busy} onClick={() => void load(true)} size="sm" variant="ghost">
-              <RefreshCw className={busy ? 'animate-spin' : ''} />
-              {s.refresh}
-            </Button>
-          </div>
-        }
-      >
-        {error ? <p className="py-2 text-sm text-destructive">{error}</p> : null}
-        {!payload && !error ? <LoadingState label={s.loading} /> : null}
-        {payload?.agents.map(agent => {
+  const renderAgentRow = (agent: OffloadAgent) => {
           // 「配好了」= 装上了、且**探到登录了**（探不到不算，见上面 `configured`）。
           // 能不能用另算（那是后端一处判据）。
           const isConfigured = configured(agent)
@@ -454,8 +436,53 @@ export function OffloadSettings({ embedded = false }: { embedded?: boolean } = {
               }
             />
           )
-        })}
+  }
+
+  const allAgents = payload?.agents ?? []
+  const installedAgents = allAgents.filter(a => a.installed || a.gui_installed)
+  const uninstalledAgents = allAgents.filter(a => !a.installed && !a.gui_installed)
+  const shouldCollapseUninstalled = installedAgents.length > 0 && uninstalledAgents.length > 8
+  const primaryAgents = shouldCollapseUninstalled ? installedAgents : allAgents
+
+  const body = (
+    <>
+      <SettingsGroup
+        action={
+          <div className="flex items-center gap-2">
+            {payload ? (
+              <span className="text-[length:var(--conversation-caption-font-size)] text-(--ui-text-tertiary)">
+                {s.probedAt} {shortTime(payload.probed_at)}
+              </span>
+            ) : null}
+            <Button disabled={busy} onClick={() => void load(true)} size="sm" variant="ghost">
+              <RefreshCw className={busy ? 'animate-spin' : ''} />
+              {s.refresh}
+            </Button>
+          </div>
+        }
+      >
+        {error ? <p className="py-2 text-sm text-destructive">{error}</p> : null}
+        {!payload && !error ? <LoadingState label={s.loading} /> : null}
+        {primaryAgents.map(renderAgentRow)}
       </SettingsGroup>
+      {shouldCollapseUninstalled ? (
+        <SettingsGroup
+          action={
+            <Button
+              onClick={() => setShowUninstalled(open => !open)}
+              size="sm"
+              type="button"
+              variant="ghost"
+            >
+              {showUninstalled ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}
+              {isZh ? `未安装 · ${uninstalledAgents.length}` : `Not installed · ${uninstalledAgents.length}`}
+            </Button>
+          }
+          title={isZh ? '更多客席' : 'More guests'}
+        >
+          {showUninstalled ? uninstalledAgents.map(renderAgentRow) : null}
+        </SettingsGroup>
+      ) : null}
     </>
   )
 

@@ -2,20 +2,38 @@ import { useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useState } from 'react'
 
 import {
+  createVirtuosoRole,
+  deleteVirtuosoRole,
   getVirtuosoRoles,
   setVirtuosoRoleCapabilities,
   setVirtuosoRoleDisabledCapabilities,
   setVirtuosoRoleModel,
+  updateVirtuosoRoleProfile,
   type VirtuosoCapability,
   type VirtuosoGlobalCapability,
   type VirtuosoRoleInfo,
   type VirtuosoRolesResponse
 } from '@/app/chat/sidebar/virtuoso-runs'
-import { ConfigCard } from '@/app/settings/config-card'
-import { PageLoader } from '@/components/page-loader'
+import { OverlayTopBar } from '@/app/overlays/overlay-split-layout'
+import { EntityAvatar } from '@/app/settings/entity-avatar'
+import {
+  EmptyState,
+  ListRow,
+  LoadingState,
+  SettingsContent,
+  SettingsGroup,
+  SettingsPageHeader
+} from '@/app/settings/primitives'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Codicon } from '@/components/ui/codicon'
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle
+} from '@/components/ui/dialog'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -27,7 +45,17 @@ import {
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import { useI18n } from '@/i18n'
-import { Search } from '@/lib/icons'
+import {
+  ChevronLeft,
+  ChevronRight,
+  Layers3,
+  Plus,
+  RefreshCw,
+  Search,
+  Server,
+  Sparkles,
+  Trash2
+} from '@/lib/icons'
 import { displayModelName, modelDisplayParts, qualifyModelId } from '@/lib/model-status-label'
 import { writeCache } from '@/lib/query-client'
 import { cn } from '@/lib/utils'
@@ -35,15 +63,13 @@ import { getGlobalModelOptions } from '@/plobi'
 import { notify, notifyError } from '@/store/notifications'
 import type { ModelOptionProvider } from '@/types/plobi'
 
-import { DetailColumn, ListColumn, ListStrip, ListStripMenu, MasterDetail } from '../master-detail'
-import { PanelEmpty } from '../overlays/panel'
-
 /**
- * 「名手」那一格（Capabilities 屏的第五个子 tab）。
+ * 「名手」设置页（统一 SettingsContent + SettingsGroup + ListRow + 点击进详情页模式）。
  *
- * 名手是**一类角色**（文件／浏览器／软件／电脑），能力池直接来自全局 Capability 真源
- * （全局 Toolsets + MCP + Skills）：保留每个角色的默认能力，同时支持关闭默认项或从全局
- * 能力池自由增配。左栏复用紧凑版 `ConfigCard`，右栏展示当前名手的能力配置与模型选择。
+ * - 列表页：每个名手一张标准卡片行（品牌字标 + 名字 + 职责摘要 + 模型与能力数 + 右箭头）；
+ *   顶栏提供「+」创建自定义名手与批量恢复默认开关。
+ * - 详情页：点击卡片进入，顶部面包屑返回，支持模型路由、全局能力池（Toolsets / MCP / Skills）
+ *   开关，以及自定义名手的资料编辑与删除。
  */
 
 const VIRTUOSOS_ROLES_KEY = ['virtuosos-roles'] as const
@@ -95,7 +121,8 @@ function isGlobalCapabilityActive(role: VirtuosoRoleInfo, cap: VirtuosoGlobalCap
 }
 
 export function VirtuososTab() {
-  const { t } = useI18n()
+  const { locale, t } = useI18n()
+  const isZh = locale.startsWith('zh')
   const e = t.skills.virtuosos
 
   const { data, error, isError, isLoading, refetch } = useQuery({
@@ -111,10 +138,24 @@ export function VirtuososTab() {
   const [selectedRoleKey, setSelectedRoleKey] = useState('')
   const [capQuery, setCapQuery] = useState('')
 
+  // 新建 / 编辑自定义名手弹窗状态
+  const [createOpen, setCreateOpen] = useState(false)
+  const [editingCustom, setEditingCustom] = useState<VirtuosoRoleInfo | null>(null)
+  const [draftLabel, setDraftLabel] = useState('')
+  const [draftMark, setDraftMark] = useState('')
+  const [draftDuty, setDraftDuty] = useState('')
+  const [draftSaving, setDraftSaving] = useState(false)
+  const [armingDelete, setArmingDelete] = useState(false)
+
   const activeRole = useMemo(
-    () => roles.find(r => r.key === selectedRoleKey) ?? roles[0] ?? null,
+    () => (selectedRoleKey ? roles.find(r => r.key === selectedRoleKey) ?? null : null),
     [roles, selectedRoleKey]
   )
+
+  useEffect(() => {
+    setCapQuery('')
+    setArmingDelete(false)
+  }, [selectedRoleKey])
 
   const patchRole = (roleKey: string, patch: Partial<VirtuosoRoleInfo>) => {
     setRoles(current => {
@@ -130,6 +171,83 @@ export function VirtuososTab() {
         }
       }
     })
+  }
+
+  const openCreateDialog = () => {
+    setEditingCustom(null)
+    setDraftLabel('')
+    setDraftMark('')
+    setDraftDuty('')
+    setCreateOpen(true)
+  }
+
+  const openEditDialog = (role: VirtuosoRoleInfo) => {
+    setEditingCustom(role)
+    setDraftLabel(role.label)
+    setDraftMark(role.mark)
+    setDraftDuty(role.duty)
+    setCreateOpen(true)
+  }
+
+  const handleSaveCustom = async () => {
+    const label = draftLabel.trim()
+
+    if (!label || draftSaving) {
+      return
+    }
+
+    setDraftSaving(true)
+
+    try {
+      if (editingCustom) {
+        await updateVirtuosoRoleProfile(editingCustom.key, {
+          duty: draftDuty.trim(),
+          label,
+          mark: draftMark.trim() || label.slice(0, 1)
+        })
+        await refetch()
+        notify({ kind: 'success', message: '', title: isZh ? '名手已更新' : 'Virtuoso updated' })
+      } else {
+        const res = await createVirtuosoRole({
+          duty: draftDuty.trim(),
+          label,
+          mark: draftMark.trim() || label.slice(0, 1)
+        })
+        await refetch()
+
+        if (res?.data?.role?.key) {
+          setSelectedRoleKey(res.data.role.key)
+        }
+
+        notify({ kind: 'success', message: '', title: isZh ? '已创建自定义名手' : 'Custom virtuoso created' })
+      }
+
+      setCreateOpen(false)
+    } catch (err) {
+      notifyError(new Error(backendErrorText(err)), label)
+    } finally {
+      setDraftSaving(false)
+    }
+  }
+
+  const handleDeleteCustom = async (role: VirtuosoRoleInfo) => {
+    if (busy || !role.custom) {
+      return
+    }
+
+    setBusy(true)
+
+    try {
+      await deleteVirtuosoRole(role.key)
+      setSelectedRoleKey('')
+      await refetch()
+      notify({ kind: 'success', message: '', title: isZh ? `已删除「${role.label}」` : `Deleted ${role.label}` })
+    } catch (err) {
+      notifyError(new Error(backendErrorText(err)), role.label)
+    } finally {
+      setBusy(false)
+      setArmingDelete(false)
+    }
   }
 
   const toggleLegacyCapability = async (role: VirtuosoRoleInfo, capability: VirtuosoCapability, enabled: boolean) => {
@@ -264,7 +382,7 @@ export function VirtuososTab() {
         done += 1
       }
 
-      notify({ kind: 'success', title: e.bulkUpdated(done), message: '' })
+      notify({ kind: 'success', message: '', title: e.bulkUpdated(done) })
     } catch (err) {
       notifyError(new Error(backendErrorText(err)), t.skills.failedToUpdate(t.skills.tabVirtuosos))
     } finally {
@@ -272,36 +390,103 @@ export function VirtuososTab() {
     }
   }
 
-  const allOn = roles.length > 0 && roles.every(role => role.disabled_capabilities.length === 0)
+  const customDialog = (
+    <Dialog onOpenChange={open => !draftSaving && setCreateOpen(open)} open={createOpen}>
+      <DialogContent className="max-w-md">
+        <DialogHeader>
+          <DialogTitle>
+            {editingCustom
+              ? isZh
+                ? '编辑自定义名手'
+                : 'Edit Custom Virtuoso'
+              : isZh
+                ? '新建自定义名手'
+                : 'New Custom Virtuoso'}
+          </DialogTitle>
+        </DialogHeader>
+        <div className="space-y-3 py-1">
+          <div className="grid grid-cols-[1fr_5.5rem] gap-2.5">
+            <div className="space-y-1">
+              <label className="text-xs text-(--ui-text-secondary)">
+                {isZh ? '名称' : 'Name'}
+              </label>
+              <Input
+                onChange={ev => setDraftLabel(ev.target.value)}
+                placeholder={isZh ? '例如：论文审稿' : 'e.g. Code Reviewer'}
+                value={draftLabel}
+              />
+            </div>
+            <div className="space-y-1">
+              <label className="text-xs text-(--ui-text-secondary)">
+                {isZh ? '字标' : 'Mark'}
+              </label>
+              <Input
+                maxLength={2}
+                onChange={ev => setDraftMark(ev.target.value)}
+                placeholder={draftLabel.slice(0, 1) || (isZh ? '审' : 'CR')}
+                value={draftMark}
+              />
+            </div>
+          </div>
+          <div className="space-y-1">
+            <label className="text-xs text-(--ui-text-secondary)">
+              {isZh ? '职责提示词' : 'Duty & Boundaries'}
+            </label>
+            <textarea
+              className="min-h-24 w-full rounded-md border border-(--ui-stroke-secondary) bg-transparent px-3 py-2 text-[13px] leading-relaxed text-foreground outline-none placeholder:text-(--ui-text-tertiary) focus:border-primary"
+              onChange={ev => setDraftDuty(ev.target.value)}
+              placeholder={
+                isZh
+                  ? '描述这位名手的专长、输出要求和边界约束；创建后可在详情页为它配置模型与工具集。'
+                  : 'Describe this specialist role, expected output, and boundaries. Configure model & tools after creating.'
+              }
+              value={draftDuty}
+            />
+          </div>
+        </div>
+        <DialogFooter>
+          <Button disabled={draftSaving} onClick={() => setCreateOpen(false)} size="sm" type="button" variant="ghost">
+            {t.common.cancel}
+          </Button>
+          <Button
+            disabled={draftSaving || !draftLabel.trim()}
+            onClick={() => void handleSaveCustom()}
+            size="sm"
+            type="button"
+          >
+            {draftSaving ? t.common.saving : t.common.save}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
 
   if (isError) {
     return (
-      <PanelEmpty
-        action={
-          <Button onClick={() => void refetch()} size="sm">
+      <SettingsContent>
+        <SettingsPageHeader title={t.skills.tabVirtuosos} />
+        <EmptyState description={error instanceof Error ? error.message : undefined} title={e.loadFailed} />
+        <div className="mt-3 flex justify-center">
+          <Button onClick={() => void refetch()} size="sm" variant="outline">
             {t.common.refresh}
           </Button>
-        }
-        description={error instanceof Error ? error.message : undefined}
-        icon="error"
-        title={e.loadFailed}
-      />
+        </div>
+      </SettingsContent>
     )
   }
 
   if (isLoading) {
-    return <PageLoader label={t.skills.loading} />
+    return (
+      <SettingsContent>
+        <SettingsPageHeader title={t.skills.tabVirtuosos} />
+        <LoadingState label={t.skills.loading} />
+      </SettingsContent>
+    )
   }
 
-  if (roles.length === 0) {
-    return <PanelEmpty icon="info" title={e.emptyTitle} />
-  }
-
-  // 当后端返回全局能力池（Toolset + MCP + Skill）时，采用与 Skills/Toolsets/MCP 一致的
-  // MasterDetail + 紧凑版 ConfigCard 布局；旧后端无此字段时自动回退到精简行视图。
-  if (globalPool.length > 0 && activeRole) {
+  // ── 详情页（点击名手卡片进入，与 PluginDetailView 同构） ──
+  if (activeRole) {
     const q = capQuery.trim().toLowerCase()
-
     const filteredPool = globalPool.filter(item => {
       if (!q) {
         return true
@@ -314,210 +499,286 @@ export function VirtuososTab() {
       )
     })
 
-    const groups: Array<{ items: VirtuosoGlobalCapability[]; kind: 'mcp' | 'skill' | 'toolset'; title: string }> = ([
+    const groups: Array<{ items: VirtuosoGlobalCapability[]; kind: 'mcp' | 'skill' | 'toolset'; title: string }> = [
       { kind: 'toolset' as const, title: t.skills.tabToolsets, items: filteredPool.filter(i => i.kind === 'toolset') },
       { kind: 'mcp' as const, title: t.skills.tabMcp, items: filteredPool.filter(i => i.kind === 'mcp') },
       { kind: 'skill' as const, title: t.skills.tabSkills, items: filteredPool.filter(i => i.kind === 'skill') }
-    ]).filter(g => g.items.length > 0)
+    ].filter(g => g.items.length > 0)
 
     const defaults = roleDefaultKeys(activeRole)
+    const legacyCaps = defaultCapabilities(activeRole, pool)
+    const legacyDisabled = new Set(activeRole.disabled_capabilities)
 
     return (
-      <MasterDetail split="wide">
-        <ListColumn
-          header={
-            <ListStrip
-              right={
-                <ListStripMenu
-                  label={t.skills.tabVirtuosos}
-                  toggle={{
-                    checked: allOn,
-                    disabled: busy,
-                    label: t.skills.all,
-                    onToggle: checked => void bulkToggle(checked)
-                  }}
-                />
-              }
-            />
+      <div className="flex h-full min-h-0 flex-col bg-transparent">
+        <OverlayTopBar
+          left={
+            <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1.5 text-[13px]">
+              <button
+                className="inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-(--ui-text-secondary) transition-colors hover:bg-(--ui-control-hover-background) hover:text-(--ui-text-primary)"
+                onClick={() => setSelectedRoleKey('')}
+                type="button"
+              >
+                <ChevronLeft aria-hidden size={15} stroke={1.75} />
+                <span>{t.skills.tabVirtuosos}</span>
+              </button>
+              <ChevronRight aria-hidden className="text-(--ui-text-tertiary)" size={13} stroke={1.75} />
+              <span className="truncate font-medium text-(--ui-text-primary)">{activeRole.label}</span>
+            </nav>
           }
-        >
-          {roles.map(role => {
-            const activeCount = globalPool.filter(cap => isGlobalCapabilityActive(role, cap)).length
-
-            return (
-              <ConfigCard
-                compact
-                description={role.model ? displayModelName(role.model) : t.console.virtuosoModelFollow}
-                key={role.key}
-                meta={`${activeCount}/${globalPool.length}`}
-                mode="none"
-                name={`${role.mark} · ${role.label}`}
-                onSelect={() => setSelectedRoleKey(role.key)}
-                selected={activeRole.key === role.key}
-              />
-            )
-          })}
-        </ListColumn>
-        <DetailColumn>
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-2">
-                <Badge className="size-6 justify-center p-0" variant="muted">
-                  {activeRole.mark}
-                </Badge>
-                <h2 className="text-sm font-medium text-foreground">{activeRole.label}</h2>
-              </div>
-              {activeRole.duty ? (
-                <p className="mt-1.5 text-xs leading-relaxed text-(--ui-text-tertiary)">{activeRole.duty}</p>
+          right={
+            <div className="flex items-center gap-1.5">
+              <RoleModelPicker model={activeRole.model} onPick={value => pickModel(activeRole, value)} />
+              {activeRole.custom ? (
+                <>
+                  <button
+                    aria-label={isZh ? '编辑名手' : 'Edit virtuoso'}
+                    className="inline-flex size-7 items-center justify-center rounded-md text-(--ui-text-secondary) transition-colors hover:bg-(--ui-control-hover-background) hover:text-(--ui-text-primary)"
+                    onClick={() => openEditDialog(activeRole)}
+                    title={isZh ? '编辑名称与职责' : 'Edit name & duty'}
+                    type="button"
+                  >
+                    <Codicon name="edit" size="0.85rem" />
+                  </button>
+                  {armingDelete ? (
+                    <div className="flex items-center gap-1">
+                      <Button
+                        disabled={busy}
+                        onClick={() => void handleDeleteCustom(activeRole)}
+                        size="sm"
+                        type="button"
+                        variant="secondary"
+                      >
+                        <Trash2 aria-hidden size={13} stroke={1.75} />
+                        {t.settings.plugins.removeConfirm}
+                      </Button>
+                      <Button onClick={() => setArmingDelete(false)} size="sm" type="button" variant="ghost">
+                        {t.settings.plugins.removeCancel}
+                      </Button>
+                    </div>
+                  ) : (
+                    <button
+                      aria-label={isZh ? '删除名手' : 'Delete virtuoso'}
+                      className="inline-flex size-7 items-center justify-center rounded-md text-(--ui-text-secondary) transition-colors hover:bg-(--ui-control-hover-background) hover:text-destructive"
+                      onClick={() => setArmingDelete(true)}
+                      title={isZh ? '删除自定义名手' : 'Delete custom virtuoso'}
+                      type="button"
+                    >
+                      <Trash2 aria-hidden size={14} stroke={1.75} />
+                    </button>
+                  )}
+                </>
               ) : null}
             </div>
-            <RoleModelPicker model={activeRole.model} onPick={value => pickModel(activeRole, value)} />
-          </div>
+          }
+        />
 
-          <div className="relative">
-            <Search
-              aria-hidden
-              className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-(--ui-text-tertiary)"
-              size={14}
-              stroke={1.75}
-            />
-            <Input
-              aria-label={t.settings.plugins.searchPlaceholder}
-              className="pl-8"
-              onChange={event => setCapQuery(event.target.value)}
-              placeholder={t.settings.plugins.searchPlaceholder}
-              value={capQuery}
-            />
-          </div>
+        <SettingsContent>
+          <SettingsPageHeader
+            description={activeRole.duty || undefined}
+            title={
+              <span className="flex items-center gap-2.5">
+                <EntityAvatar monogram={activeRole.mark || activeRole.label.slice(0, 1)} />
+                <span className="truncate">{activeRole.label}</span>
+                {activeRole.custom ? (
+                  <span
+                    className="inline-flex size-6 items-center justify-center rounded-full border border-(--ui-stroke-secondary) bg-(--ui-control-background) text-(--ui-text-secondary)"
+                    title={isZh ? '自定义名手' : 'Custom Virtuoso'}
+                  >
+                    <Codicon name="sparkle" size="0.8rem" />
+                  </span>
+                ) : null}
+              </span>
+            }
+          />
 
-          {groups.map(group => (
-            <section className="space-y-1.5" key={group.kind}>
-              <header className="flex items-center justify-between px-1">
-                <h3 className="text-[length:var(--conversation-caption-font-size)] font-medium text-(--ui-text-tertiary)">
-                  {group.title}
-                </h3>
-                <span className="text-[0.65rem] tabular-nums text-(--ui-text-tertiary)">{group.items.length}</span>
-              </header>
-              <div className="space-y-1.5">
-                {group.items.map(cap => {
-                  const enabled = isGlobalCapabilityActive(activeRole, cap)
-                  const isDefault = defaults.has(cap.key.toLowerCase())
-                  const label = e.toggleCapability(activeRole.label, cap.label)
-
-                  return (
-                    <ConfigCard
-                      busy={busy}
-                      checked={enabled}
-                      compact
-                      description={cap.description || undefined}
-                      disabled={!cap.global_enabled}
-                      key={cap.key}
-                      meta={isDefault ? 'default' : undefined}
-                      mode="toggle"
-                      name={cap.label}
-                      onToggle={next => void toggleGlobalCapability(activeRole, cap, next)}
-                      toggleLabel={label}
-                    />
-                  )
-                })}
+          {globalPool.length > 0 ? (
+            <>
+              <div className="py-2">
+                <div className="relative">
+                  <Search
+                    aria-hidden
+                    className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-(--ui-text-tertiary)"
+                    size={14}
+                    stroke={1.75}
+                  />
+                  <Input
+                    aria-label={t.settings.plugins.searchPlaceholder}
+                    className="pl-8"
+                    onChange={event => setCapQuery(event.target.value)}
+                    placeholder={t.settings.plugins.searchPlaceholder}
+                    value={capQuery}
+                  />
+                </div>
               </div>
-            </section>
-          ))}
-        </DetailColumn>
-      </MasterDetail>
+
+              {groups.map(group => (
+                <SettingsGroup key={group.kind} title={`${group.title} · ${group.items.length}`}>
+                  {group.items.map(cap => {
+                    const enabled = isGlobalCapabilityActive(activeRole, cap)
+                    const isDefault = defaults.has(cap.key.toLowerCase())
+                    const label = e.toggleCapability(activeRole.label, cap.label)
+
+                    return (
+                      <ListRow
+                        action={
+                          <div className="flex items-center gap-2">
+                            {isDefault ? (
+                              <span
+                                className="inline-flex size-5 items-center justify-center rounded-full text-(--ui-text-tertiary)"
+                                title={isZh ? '该名手默认携带' : 'Default capability'}
+                              >
+                                <Codicon name="pin" size="0.75rem" />
+                              </span>
+                            ) : null}
+                            <Switch
+                              aria-label={label}
+                              checked={enabled}
+                              disabled={busy || !cap.global_enabled}
+                              onCheckedChange={next => void toggleGlobalCapability(activeRole, cap, next)}
+                            />
+                          </div>
+                        }
+                        description={cap.description || undefined}
+                        icon={
+                          <EntityAvatar
+                            glyph={
+                              group.kind === 'mcp' ? (
+                                <Server aria-hidden size={15} stroke={1.75} />
+                              ) : group.kind === 'skill' ? (
+                                <Sparkles aria-hidden size={15} stroke={1.75} />
+                              ) : (
+                                <Layers3 aria-hidden size={15} stroke={1.75} />
+                              )
+                            }
+                            monogram={cap.label.slice(0, 2).toUpperCase()}
+                          />
+                        }
+                        key={cap.key}
+                        title={cap.label}
+                      />
+                    )
+                  })}
+                </SettingsGroup>
+              ))}
+            </>
+          ) : (
+            <SettingsGroup title={isZh ? '能力范围' : 'Capabilities'}>
+              {legacyCaps.map(cap => {
+                const enabled = !legacyDisabled.has(cap.key)
+                const label = e.toggleCapability(activeRole.label, cap.label)
+
+                return (
+                  <ListRow
+                    action={
+                      <Switch
+                        aria-label={label}
+                        checked={enabled}
+                        disabled={busy}
+                        onCheckedChange={next => void toggleLegacyCapability(activeRole, cap, next)}
+                      />
+                    }
+                    key={cap.key}
+                    title={cap.label}
+                  />
+                )
+              })}
+            </SettingsGroup>
+          )}
+        </SettingsContent>
+        {customDialog}
+      </div>
     )
   }
 
-  return (
-    <div className="h-full min-h-0 overflow-y-auto overscroll-contain px-2 py-2">
-      <div className="mx-auto flex max-w-3xl flex-col">
-        <ListStrip
-          right={
-            <ListStripMenu
-              label={t.skills.tabVirtuosos}
-              toggle={{
-                checked: allOn,
-                disabled: busy,
-                label: t.skills.all,
-                onToggle: checked => void bulkToggle(checked)
-              }}
-            />
-          }
-        />
-        {roles.map(role => (
-          <VirtuosoRow
-            busy={busy}
-            key={role.key}
-            onModel={value => pickModel(role, value)}
-            onToggle={(capability, enabled) => void toggleLegacyCapability(role, capability, enabled)}
-            pool={pool}
-            role={role}
-          />
-        ))}
-      </div>
-    </div>
-  )
-}
-
-function VirtuosoRow({
-  busy,
-  onModel,
-  onToggle,
-  pool,
-  role
-}: {
-  busy: boolean
-  onModel: (value: string) => Promise<boolean>
-  onToggle: (capability: VirtuosoCapability, enabled: boolean) => void
-  pool: VirtuosoCapability[]
-  role: VirtuosoRoleInfo
-}) {
-  const { t } = useI18n()
-  const e = t.skills.virtuosos
-  const capabilities = useMemo(() => defaultCapabilities(role, pool), [pool, role])
-  const disabled = useMemo(() => new Set(role.disabled_capabilities), [role.disabled_capabilities])
-  const on = capabilities.filter(capability => !disabled.has(capability.key)).length
+  // ── 列表页（统一 SettingsGroup + ListRow 卡片） ──
+  const allOn = roles.length > 0 && roles.every(role => role.disabled_capabilities.length === 0)
 
   return (
-    <div className="group/row row-hover flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md px-2 py-1.5 hover:text-foreground">
-      <div className="flex min-w-0 shrink-0 items-center gap-2">
-        <Badge className="size-5 justify-center p-0" variant="muted">
-          {role.mark}
-        </Badge>
-        <span className="truncate text-[0.78rem] font-medium text-foreground/85">{role.label}</span>
-        <span className="shrink-0 rounded bg-(--ui-bg-quinary) px-1 py-px text-[0.6rem] tabular-nums leading-3.5 text-(--ui-text-tertiary)">
-          {on}/{capabilities.length}
-        </span>
-      </div>
-      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
-        {capabilities.map(capability => {
-          const enabled = !disabled.has(capability.key)
-          const label = e.toggleCapability(role.label, capability.label)
-
-          return (
-            <span className="flex items-center gap-1.5" key={capability.key}>
-              <span
-                className={cn(
-                  'text-[0.68rem]',
-                  enabled ? 'text-(--ui-text-secondary)' : 'text-muted-foreground/50 line-through'
-                )}
-              >
-                {capability.label}
-              </span>
-              <Switch
-                aria-label={label}
-                checked={enabled}
+    <SettingsContent>
+      <SettingsPageHeader
+        action={
+          <div className="flex items-center gap-1.5">
+            <Button
+              aria-label={isZh ? '新建名手' : 'New Virtuoso'}
+              onClick={openCreateDialog}
+              size="icon-sm"
+              title={isZh ? '新建自定义名手' : 'New Custom Virtuoso'}
+              type="button"
+              variant="outline"
+            >
+              <Plus aria-hidden size={15} stroke={1.75} />
+            </Button>
+            {roles.length > 0 ? (
+              <Button
+                aria-label={allOn ? (isZh ? '全部重置为关闭' : 'Disable all defaults') : (isZh ? '恢复全部默认能力' : 'Enable all defaults')}
                 disabled={busy}
-                onCheckedChange={next => onToggle(capability, next)}
-                size="xs"
-                title={label}
+                onClick={() => void bulkToggle(!allOn)}
+                size="icon-sm"
+                title={allOn ? (isZh ? '关闭全部默认能力' : 'Disable all defaults') : (isZh ? '恢复全部默认能力' : 'Restore all defaults')}
+                type="button"
+                variant="ghost"
+              >
+                <RefreshCw aria-hidden className={busy ? 'animate-spin' : undefined} size={14} stroke={1.75} />
+              </Button>
+            ) : null}
+          </div>
+        }
+        title={t.skills.tabVirtuosos}
+      />
+
+      {roles.length === 0 ? (
+        <EmptyState title={e.emptyTitle} />
+      ) : (
+        <SettingsGroup title={`${t.skills.tabVirtuosos} · ${roles.length}`}>
+          {roles.map(role => {
+            const activeCount =
+              globalPool.length > 0
+                ? globalPool.filter(cap => isGlobalCapabilityActive(role, cap)).length
+                : defaultCapabilities(role, pool).filter(cap => !role.disabled_capabilities.includes(cap.key)).length
+            const totalCount = globalPool.length > 0 ? globalPool.length : defaultCapabilities(role, pool).length
+            const modelText = role.model ? displayModelName(role.model) : t.console.virtuosoModelFollow
+
+            return (
+              <ListRow
+                action={
+                  <div className="flex items-center gap-2">
+                    <span
+                      className="hidden max-w-36 truncate text-[12px] text-(--ui-text-tertiary) sm:inline"
+                      title={modelText}
+                    >
+                      {modelText}
+                    </span>
+                    <Badge variant="muted">
+                      {activeCount}/{totalCount}
+                    </Badge>
+                    <ChevronRight aria-hidden className="text-(--ui-text-tertiary)" size={15} stroke={1.75} />
+                  </div>
+                }
+                description={role.duty ? <span className="line-clamp-1">{role.duty}</span> : undefined}
+                icon={<EntityAvatar monogram={role.mark || role.label.slice(0, 1)} />}
+                key={role.key}
+                onActivate={() => setSelectedRoleKey(role.key)}
+                title={
+                  <span className="flex items-center gap-1.5">
+                    <span className="truncate">{role.label}</span>
+                    {role.custom ? (
+                      <span
+                        className="inline-flex size-4 items-center justify-center text-(--ui-text-tertiary)"
+                        title={isZh ? '自定义名手' : 'Custom Virtuoso'}
+                      >
+                        <Codicon name="sparkle" size="0.72rem" />
+                      </span>
+                    ) : null}
+                  </span>
+                }
               />
-            </span>
-          )
-        })}
-      </div>
-      <RoleModelPicker model={role.model} onPick={onModel} />
-    </div>
+            )
+          })}
+        </SettingsGroup>
+      )}
+      {customDialog}
+    </SettingsContent>
   )
 }
 
