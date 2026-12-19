@@ -245,12 +245,13 @@ mod tests {
         assert_eq!(st, StatusCode::OK);
         let ts_arr = ts.as_array().unwrap();
         assert!(ts_arr.iter().any(|item| item["name"] == "filesystem"));
-        let builtin_tools_count: usize = ts_arr
+        assert!(ts_arr.iter().any(|item| item["name"] == "sources"));
+        let registered_tools_count: usize = ts_arr
             .iter()
-            .filter(|item| item["source"] == "builtin")
+            .filter(|item| item["source"] == "builtin" || item["source"] == "runtime")
             .map(|item| item["tools"].as_array().unwrap().len())
             .sum();
-        assert_eq!(builtin_tools_count, state.tools.len());
+        assert_eq!(registered_tools_count, state.tools.len());
 
         let _ = std::fs::remove_dir_all(&tmp);
     }

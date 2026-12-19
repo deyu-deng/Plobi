@@ -63,11 +63,31 @@ fn extract_agenda_id(path: &str) -> Option<String> {
     (seg != "pending").then_some(seg)
 }
 
-fn is_valid_status(status: &str) -> bool {
-    matches!(status, "pending" | "in_progress" | "done" | "cancelled")
+fn extract_agenda_action(path: &str) -> Option<(String, &str)> {
+    let rest = path.strip_prefix("/api/agenda/")?;
+    let (id, action) = rest.split_once('/')?;
+    if id.is_empty() || action.contains('/') {
+        return None;
+    }
+    match action {
+        "confirm" | "dismiss" | "complete" => Some((id.to_string(), action)),
+        _ => None,
+    }
 }
 
-/// Handles `/api/agenda`, `/api/agenda/pending`, and `/api/agenda/{id}`.
+fn is_valid_status(status: &str) -> bool {
+    matches!(
+        status,
+        "pending" | "confirmed" | "in_progress" | "done" | "dismissed" | "cancelled"
+    )
+}
+
+/// Handles `/api/agenda`, `/api/agenda/pending`, `/api/agenda/{id}`, and
+/// `/api/agenda/{id}/{confirm,dismiss,complete}`.
+///
+/// Desktop contract (`apps/desktop/src/plobi.ts::getAgenda` / `getPendingAgenda`)
+/// expects bare JSON arrays `AgendaEvent[]` on list endpoints and direct event objects
+/// on create/update/action endpoints.
 pub fn dispatch_agenda_route(
     method: &Method,
     path: &str,
@@ -77,17 +97,15 @@ pub fn dispatch_agenda_route(
     match (method, path) {
         (&Method::GET, "/api/agenda") => {
             let items: Vec<AgendaItem> = read_json_or_default(&agenda_path(state));
-            Some((StatusCode::OK, json!({ "items": items })))
+            Some((StatusCode::OK, json!(items)))
         }
         (&Method::GET, "/api/agenda/pending") => {
-            let items: Vec<AgendaItem> = read_json_or_default::<Vec<AgendaItem>>(&agenda_path(state))
-                .into_iter()
-                .filter(|it| it.status == "pending" || it.status == "in_progress")
-                .collect();
-            Some((
-                StatusCode::OK,
-                json!({ "count": items.len(), "items": items }),
-            ))
+            let items: Vec<AgendaItem> =
+                read_json_or_default::<Vec<AgendaItem>>(&agenda_path(state))
+                    .into_iter()
+                    .filter(|it| it.status == "pending" || it.status == "in_progress")
+                    .collect();
+            Some((StatusCode::OK, json!(items)))
         }
         (&Method::POST, "/api/agenda") => {
             let payload: CreateAgendaPayload = match parse_json(body, "agenda") {
@@ -118,7 +136,28 @@ pub fn dispatch_agenda_route(
             items.retain(|it| it.id != item.id);
             items.push(item.clone());
             match save_json_atomic(&path, &items) {
-                Ok(()) => Some((StatusCode::CREATED, json!({ "ok": true, "item": item }))),
+                Ok(()) => Some((StatusCode::CREATED, json!(item))),
+                Err(err) => Some(internal_error(err)),
+            }
+        }
+        (&Method::POST, p) if extract_agenda_action(p).is_some() => {
+            let (id, action) = extract_agenda_action(p)?;
+            let next_status = match action {
+                "confirm" => "confirmed",
+                "dismiss" => "dismissed",
+                "complete" => "done",
+                _ => return None,
+            };
+            let path = agenda_path(state);
+            let mut items: Vec<AgendaItem> = read_json_or_default(&path);
+            let Some(item) = items.iter_mut().find(|it| it.id == id) else {
+                return Some(not_found(format!("agenda item '{id}' not found")));
+            };
+            item.status = next_status.to_string();
+            item.updated_at = now_secs();
+            let updated = item.clone();
+            match save_json_atomic(&path, &items) {
+                Ok(()) => Some((StatusCode::OK, json!(updated))),
                 Err(err) => Some(internal_error(err)),
             }
         }
@@ -156,7 +195,7 @@ pub fn dispatch_agenda_route(
             item.updated_at = now_secs();
             let updated = item.clone();
             match save_json_atomic(&path, &items) {
-                Ok(()) => Some((StatusCode::OK, json!({ "ok": true, "item": updated }))),
+                Ok(()) => Some((StatusCode::OK, json!(updated))),
                 Err(err) => Some(internal_error(err)),
             }
         }
@@ -206,12 +245,17 @@ mod tests {
         let (st, created) =
             dispatch_agenda_route(&Method::POST, "/api/agenda", &create, &state).unwrap();
         assert_eq!(st, StatusCode::CREATED);
-        assert_eq!(created["item"]["id"], "a1");
+        assert_eq!(created["id"], "a1");
+
+        let (st, all) =
+            dispatch_agenda_route(&Method::GET, "/api/agenda", &[], &state).unwrap();
+        assert_eq!(st, StatusCode::OK);
+        assert_eq!(all.as_array().unwrap().len(), 1);
 
         let (st, pending) =
             dispatch_agenda_route(&Method::GET, "/api/agenda/pending", &[], &state).unwrap();
         assert_eq!(st, StatusCode::OK);
-        assert_eq!(pending["count"], 1);
+        assert_eq!(pending.as_array().unwrap().len(), 1);
 
         // Rejects invalid status
         let bad = serde_json::to_vec(&json!({ "status": "bogus" })).unwrap();
@@ -219,15 +263,15 @@ mod tests {
             dispatch_agenda_route(&Method::PATCH, "/api/agenda/a1", &bad, &state).unwrap();
         assert_eq!(st, StatusCode::BAD_REQUEST);
 
-        // Mark done -> pending drops to 0
-        let done = serde_json::to_vec(&json!({ "status": "done" })).unwrap();
-        let (st, _) =
-            dispatch_agenda_route(&Method::PATCH, "/api/agenda/a1", &done, &state).unwrap();
+        // Complete action -> pending drops to 0
+        let (st, completed) =
+            dispatch_agenda_route(&Method::POST, "/api/agenda/a1/complete", &[], &state).unwrap();
         assert_eq!(st, StatusCode::OK);
+        assert_eq!(completed["status"], "done");
         let (st, pending_after) =
             dispatch_agenda_route(&Method::GET, "/api/agenda/pending", &[], &state).unwrap();
         assert_eq!(st, StatusCode::OK);
-        assert_eq!(pending_after["count"], 0);
+        assert_eq!(pending_after.as_array().unwrap().len(), 0);
 
         // Delete removes item
         let (st, _) =

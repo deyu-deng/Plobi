@@ -19,6 +19,7 @@ pub mod scheduler;
 pub mod session_routes;
 pub mod settings_routes;
 pub mod skills_routes;
+pub mod sources_routes;
 pub mod stream;
 pub mod system_routes;
 pub mod virtuoso_routes;

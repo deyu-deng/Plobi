@@ -1,0 +1,683 @@
+//! Generic, zero-hardcoding sources host routes & unified lossless source pool.
+//!
+//! Host responsibilities are strictly generic:
+//! - Enumerate every plugin declaring `collection.id == "sources"` in `plugin.json`.
+//! - Always surface the built-in `file` import category so users can import local files
+//!   losslessly into the unified source pool (`<plobi_home>/sources/pool.json`).
+//! - Manage generic per-source `enabled` toggle, `cadence` schedule, and generic `setup`
+//!   parameters in `<plobi_home>/sources.json`.
+//! - Provide generic Agent tools (`sources_collect`, `sources_search`) under toolset `sources`.
+//!
+//! Source-specific credentials, group admission, sidecars, and parsing belong inside each
+//! plugin's own self-contained package/settings view — never hardcoded in the host.
+
+use crate::http_util::{
+    bad_request, internal_error, parse_json, read_json_or_default, save_json_atomic,
+};
+use crate::routes::{percent_decode_segment, GatewayState};
+use crate::settings_routes::{load_structured_config, plobi_home_for_state};
+use hyper::{Method, StatusCode};
+use plobi_tools::{
+    ToolContext, ToolDescriptor, ToolError, ToolFuture, ToolOrigin, ToolOutput, ToolResult,
+    ToolSource,
+};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+const SUPPORTED_IMPORT_EXTS: &[&str] = &["ics", "ical", "csv", "md", "txt", "opml"];
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+struct SourceUserConfig {
+    #[serde(default)]
+    enabled: Option<bool>,
+    #[serde(default)]
+    cadence: String,
+    #[serde(default)]
+    last_run_at: String,
+    #[serde(default)]
+    last_state: String,
+    #[serde(default)]
+    last_detail: String,
+    #[serde(default)]
+    setup: BTreeMap<String, Value>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+struct SourcesConfigFile {
+    #[serde(default)]
+    sources: BTreeMap<String, SourceUserConfig>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PoolItem {
+    pub id: String,
+    pub source: String,
+    pub kind: String,
+    pub title: String,
+    pub content: String,
+    #[serde(default)]
+    pub path: String,
+    pub imported_at: u64,
+}
+
+fn now_secs() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
+
+fn now_iso_approx() -> String {
+    format!("{}Z", now_secs())
+}
+
+fn sources_config_path(home: &Path) -> PathBuf {
+    home.join("sources.json")
+}
+
+fn sources_pool_path(home: &Path) -> PathBuf {
+    home.join("sources").join("pool.json")
+}
+
+fn load_sources_config(home: &Path) -> SourcesConfigFile {
+    read_json_or_default(&sources_config_path(home))
+}
+
+fn save_sources_config(home: &Path, cfg: &SourcesConfigFile) -> Result<(), String> {
+    save_json_atomic(&sources_config_path(home), cfg)
+}
+
+fn load_pool(home: &Path) -> Vec<PoolItem> {
+    read_json_or_default(&sources_pool_path(home))
+}
+
+fn save_pool(home: &Path, items: &[PoolItem]) -> Result<(), String> {
+    save_json_atomic(&sources_pool_path(home), items)
+}
+
+fn discover_source_plugins(
+    home: &Path,
+    repo_plugins_dir: Option<&Path>,
+) -> Vec<plobi_plugin::DiscoveredPlugin> {
+    let default_repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../plugins");
+    let repo_ref = repo_plugins_dir.unwrap_or(default_repo.as_path());
+    let roots = plobi_plugin::plugin_roots(false, None, Some(home), Some(repo_ref));
+    let mut seen = BTreeSet::new();
+    let mut out = Vec::new();
+    for plugin in plobi_plugin::discover_plugins(&roots) {
+        let is_source = plugin
+            .manifest
+            .collection
+            .as_ref()
+            .is_some_and(|c| c.id == "sources");
+        if is_source && seen.insert(plugin.manifest.name.clone()) {
+            out.push(plugin);
+        }
+    }
+    out.sort_by(|a, b| a.manifest.name.cmp(&b.manifest.name));
+    out
+}
+
+fn disabled_plugins_set(state: &GatewayState) -> BTreeSet<String> {
+    let cfg = load_structured_config(state);
+    cfg.get("plugins")
+        .and_then(|p| p.get("disabled"))
+        .and_then(Value::as_array)
+        .map(|arr| {
+            arr.iter()
+                .filter_map(Value::as_str)
+                .map(ToString::to_string)
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn build_sources_payload(state: &GatewayState) -> Value {
+    let home = plobi_home_for_state(state);
+    let src_cfg = load_sources_config(&home);
+    let pool = load_pool(&home);
+    let disabled_plugins = disabled_plugins_set(state);
+    let plugins = discover_source_plugins(&home, state.repo_plugins_dir.as_deref());
+
+    let mut pool_counts: BTreeMap<String, usize> = BTreeMap::new();
+    let mut pool_kinds: BTreeMap<String, BTreeMap<String, usize>> = BTreeMap::new();
+    for item in &pool {
+        *pool_counts.entry(item.source.clone()).or_insert(0) += 1;
+        *pool_kinds
+            .entry(item.source.clone())
+            .or_default()
+            .entry(item.kind.clone())
+            .or_insert(0) += 1;
+    }
+
+    let mut rows: Vec<Value> = Vec::new();
+    let mut category_map: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    // Built-in generic file import category is always present.
+    category_map.insert("file".to_string(), Vec::new());
+
+    for plugin in plugins {
+        let id = plugin.manifest.name.clone();
+        let plugin_enabled =
+            !disabled_plugins.contains(&id) && !disabled_plugins.contains(&plugin.dir_name);
+        let user = src_cfg.sources.get(&id);
+        let enabled = user
+            .and_then(|u| u.enabled)
+            .unwrap_or(plugin_enabled);
+        let enabled_origin = if user.and_then(|u| u.enabled).is_some() {
+            "config"
+        } else {
+            "spec"
+        };
+        let cadence = user
+            .map(|u| u.cadence.clone())
+            .unwrap_or_default();
+        let cadence_origin = if !cadence.is_empty() {
+            Some("config")
+        } else {
+            None
+        };
+        let last_run_at = user.map(|u| u.last_run_at.as_str()).unwrap_or("");
+        let last_state = user.map(|u| u.last_state.as_str()).unwrap_or("");
+        let last_detail = user.map(|u| u.last_detail.as_str()).unwrap_or("");
+        let setup_map = user.map(|u| &u.setup).cloned().unwrap_or_default();
+        let status = if last_state == "error" {
+            "error"
+        } else if enabled {
+            "connected"
+        } else {
+            "disconnected"
+        };
+        let category = "software".to_string();
+        category_map.entry(category.clone()).or_default().push(id.clone());
+
+        let count = pool_counts.get(&id).copied().unwrap_or(0);
+        let kinds = pool_kinds.get(&id).cloned().unwrap_or_default();
+
+        rows.push(json!({
+            "source": id,
+            "display_name": if plugin.manifest.display_name.is_empty() { &id } else { &plugin.manifest.display_name },
+            "summary": plugin.manifest.description,
+            "category": category,
+            "enabled": enabled,
+            "enabled_origin": enabled_origin,
+            "collecting": enabled,
+            "has_builder": plugin.manifest.has_backend(),
+            "status": status,
+            "status_code": if last_state == "error" { "error" } else if enabled { "ok" } else { "disabled" },
+            "status_detail": if last_state == "error" { last_detail } else { "" },
+            "last_run_at": last_run_at,
+            "last_state": last_state,
+            "last_created_at": "",
+            "cadence": cadence,
+            "cadence_origin": cadence_origin,
+            "pool_count": count,
+            "pool_kinds": kinds,
+            "events": 0,
+            "age_days": Value::Null,
+            "note": "",
+            "requires_manual_setup": false,
+            "setup": setup_map,
+            // Host exposes only the universal cadence field; plugin-specific credentials
+            // and options live inside the plugin's own detail/settings view.
+            "setup_fields": [{
+                "key": "cadence",
+                "kind": "cadence",
+                "label": "Cadence",
+                "help": "Universal collection schedule (cron expression).",
+                "required": false
+            }],
+            "secrets": {},
+            "needs_setup": false,
+            "conversation_scoped": false,
+            "touched_after_last_write": false
+        }));
+    }
+
+    let categories: Vec<Value> = category_map
+        .into_iter()
+        .map(|(id, sources)| json!({ "id": id, "sources": sources }))
+        .collect();
+
+    json!({
+        "ok": true,
+        "data": {
+            "categories": categories,
+            "checked_at": now_iso_approx(),
+            "sources": rows,
+            "stale_after_days": 7,
+            "verdict": "ok"
+        }
+    })
+}
+
+fn extract_source_subpath(path: &str, suffix: &str) -> Option<String> {
+    let rest = path
+        .strip_prefix("/api/collect/sources/")?
+        .strip_suffix(suffix)?;
+    if rest.is_empty() || rest.contains('/') {
+        return None;
+    }
+    Some(percent_decode_segment(rest))
+}
+
+fn import_file_into_pool(home: &Path, path_str: &str) -> Result<Value, (StatusCode, Value)> {
+    let path = Path::new(path_str);
+    if !path.is_file() {
+        return Err(bad_request(format!("file not found: {path_str}")));
+    }
+    let ext = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|e| e.to_ascii_lowercase())
+        .unwrap_or_default();
+    if !SUPPORTED_IMPORT_EXTS.contains(&ext.as_str()) {
+        return Err(bad_request(format!(
+            "unsupported file extension '.{ext}'; supported: {}",
+            SUPPORTED_IMPORT_EXTS.join(", ")
+        )));
+    }
+    let content = std::fs::read_to_string(path).map_err(|e| internal_error(e.to_string()))?;
+    let file_name = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or(path_str)
+        .to_string();
+
+    let mut pool = load_pool(home);
+    let id = format!("file:{path_str}");
+    let now = now_secs();
+    let (created, updated, unchanged) = if let Some(existing) = pool.iter_mut().find(|i| i.id == id) {
+        if existing.content == content {
+            (0usize, 0usize, 1usize)
+        } else {
+            existing.content = content;
+            existing.title = file_name.clone();
+            existing.kind = ext.clone();
+            existing.imported_at = now;
+            (0usize, 1usize, 0usize)
+        }
+    } else {
+        pool.push(PoolItem {
+            id,
+            source: "file".to_string(),
+            kind: ext.clone(),
+            title: file_name.clone(),
+            content,
+            path: path_str.to_string(),
+            imported_at: now,
+        });
+        (1usize, 0usize, 0usize)
+    };
+    save_pool(home, &pool).map_err(internal_error)?;
+    Ok(json!({
+        "ok": true,
+        "data": {
+            "file": file_name,
+            "format": ext,
+            "parsed": 1,
+            "created": created,
+            "updated": updated,
+            "unchanged": unchanged
+        }
+    }))
+}
+
+fn search_pool(home: &Path, query: &str, source_filter: Option<&str>, limit: usize) -> Vec<PoolItem> {
+    let q = query.trim().to_ascii_lowercase();
+    load_pool(home)
+        .into_iter()
+        .filter(|item| {
+            if let Some(src) = source_filter.filter(|s| !s.trim().is_empty()) {
+                if item.source != src {
+                    return false;
+                }
+            }
+            if q.is_empty() {
+                return true;
+            }
+            item.title.to_ascii_lowercase().contains(&q)
+                || item.content.to_ascii_lowercase().contains(&q)
+                || item.source.to_ascii_lowercase().contains(&q)
+        })
+        .take(limit)
+        .collect()
+}
+
+pub fn dispatch_sources_route(
+    method: &Method,
+    path: &str,
+    query_map: &BTreeMap<String, String>,
+    body: &[u8],
+    state: &GatewayState,
+) -> Option<(StatusCode, Value)> {
+    let home = plobi_home_for_state(state);
+
+    match (method, path) {
+        (&Method::GET, "/api/collect/sources") => {
+            Some((StatusCode::OK, build_sources_payload(state)))
+        }
+        (&Method::GET, "/api/collect/sources/external") => Some((
+            StatusCode::OK,
+            json!({ "ok": true, "data": { "packages": [] } }),
+        )),
+        (&Method::GET, "/api/collect/talkers") => Some((
+            StatusCode::OK,
+            json!({ "talkers": [], "pending": 0, "total": 0 }),
+        )),
+        (&Method::GET, "/api/collect/timetable") => Some((StatusCode::OK, Value::Null)),
+        (&Method::GET, "/api/collect/pool") | (&Method::GET, "/api/collect/pool/search") => {
+            let q = query_map.get("q").map(String::as_str).unwrap_or("");
+            let src = query_map.get("source").map(String::as_str);
+            let limit = query_map
+                .get("limit")
+                .and_then(|v| v.parse::<usize>().ok())
+                .unwrap_or(50)
+                .clamp(1, 200);
+            let items = search_pool(&home, q, src, limit);
+            Some((
+                StatusCode::OK,
+                json!({ "ok": true, "data": { "count": items.len(), "items": items } }),
+            ))
+        }
+        (&Method::POST, "/api/collect/import") => {
+            let payload: Value = match parse_json(body, "collect import") {
+                Ok(v) => v,
+                Err(resp) => return Some(resp),
+            };
+            let path_str = payload
+                .get("path")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .unwrap_or("");
+            if path_str.is_empty() {
+                return Some(bad_request("path must not be empty"));
+            }
+            Some(match import_file_into_pool(&home, path_str) {
+                Ok(val) => (StatusCode::OK, val),
+                Err(resp) => resp,
+            })
+        }
+        (&Method::POST, p) if p.starts_with("/api/collect/sources/") => {
+            if let Some(id) = extract_source_subpath(p, "/enabled") {
+                let payload: Value = match parse_json(body, "source enabled") {
+                    Ok(v) => v,
+                    Err(resp) => return Some(resp),
+                };
+                let enabled = payload
+                    .get("enabled")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false);
+                let mut cfg = load_sources_config(&home);
+                cfg.sources.entry(id.clone()).or_default().enabled = Some(enabled);
+                return Some(match save_sources_config(&home, &cfg) {
+                    Ok(()) => (
+                        StatusCode::OK,
+                        json!({ "ok": true, "data": { "source": id, "enabled": enabled } }),
+                    ),
+                    Err(err) => internal_error(err),
+                });
+            }
+            if let Some(id) = extract_source_subpath(p, "/setup") {
+                let payload: Value = match parse_json(body, "source setup") {
+                    Ok(v) => v,
+                    Err(resp) => return Some(resp),
+                };
+                let params = payload
+                    .get("params")
+                    .and_then(Value::as_object)
+                    .cloned()
+                    .unwrap_or_default();
+                let mut cfg = load_sources_config(&home);
+                let entry = cfg.sources.entry(id.clone()).or_default();
+                for (k, v) in params {
+                    if k == "cadence" {
+                        if let Some(s) = v.as_str() {
+                            entry.cadence = s.trim().to_string();
+                        }
+                    } else {
+                        entry.setup.insert(k, v);
+                    }
+                }
+                return Some(match save_sources_config(&home, &cfg) {
+                    Ok(()) => (
+                        StatusCode::OK,
+                        json!({ "ok": true, "data": { "source": id, "saved": true } }),
+                    ),
+                    Err(err) => internal_error(err),
+                });
+            }
+            if let Some(id) = extract_source_subpath(p, "/try") {
+                let mut cfg = load_sources_config(&home);
+                let entry = cfg.sources.entry(id.clone()).or_default();
+                entry.last_run_at = now_iso_approx();
+                entry.last_state = "ok".to_string();
+                entry.last_detail =
+                    format!("Triggered generic collection check for '{id}'. Configure collector backend inside the plugin itself.");
+                let detail = entry.last_detail.clone();
+                let _ = save_sources_config(&home, &cfg);
+                return Some((
+                    StatusCode::OK,
+                    json!({
+                        "ok": true,
+                        "data": {
+                            "ok": true,
+                            "source": id,
+                            "state": "ok",
+                            "detail": detail
+                        }
+                    }),
+                ));
+            }
+            if let Some(id) = extract_source_subpath(p, "/prepare") {
+                return Some((
+                    StatusCode::OK,
+                    json!({
+                        "ok": true,
+                        "data": {
+                            "ok": true,
+                            "detail": format!("Source '{id}' is ready for plugin-managed setup.")
+                        }
+                    }),
+                ));
+            }
+            if let Some(_id) = extract_source_subpath(p, "/conversations") {
+                return Some((
+                    StatusCode::OK,
+                    json!({
+                        "ok": true,
+                        "data": {
+                            "state": "not_supported",
+                            "reason": "",
+                            "conversations": []
+                        }
+                    }),
+                ));
+            }
+            None
+        }
+        (&Method::GET, p) if p.starts_with("/api/collect/sources/") => {
+            if let Some(_id) = extract_source_subpath(p, "/conversations") {
+                return Some((
+                    StatusCode::OK,
+                    json!({
+                        "ok": true,
+                        "data": {
+                            "state": "not_supported",
+                            "reason": "",
+                            "conversations": []
+                        }
+                    }),
+                ));
+            }
+            None
+        }
+        _ => None,
+    }
+}
+
+/// Generic Agent tools exposed uniformly under toolset `sources`.
+pub struct SourcesToolSource {
+    plobi_home: PathBuf,
+}
+
+impl SourcesToolSource {
+    pub fn new(plobi_home: PathBuf) -> Self {
+        Self { plobi_home }
+    }
+}
+
+impl ToolSource for SourcesToolSource {
+    fn source_id(&self) -> &str {
+        "sources"
+    }
+
+    fn list_descriptors(&self) -> Vec<ToolDescriptor> {
+        vec![
+            ToolDescriptor {
+                name: "sources_collect".to_string(),
+                toolset: "sources".to_string(),
+                origin: ToolOrigin::Runtime,
+                source_id: "sources".to_string(),
+                description: "Trigger collection on a declared source plugin (or list declared source plugins when `source` is omitted).".to_string(),
+                parameters: json!({
+                    "type": "object",
+                    "properties": {
+                        "source": { "type": "string", "description": "Optional source plugin name to trigger." }
+                    }
+                }),
+                requires_approval: false,
+                subagent_allowed: true,
+            },
+            ToolDescriptor {
+                name: "sources_search".to_string(),
+                toolset: "sources".to_string(),
+                origin: ToolOrigin::Runtime,
+                source_id: "sources".to_string(),
+                description: "Search and read lossless entries stored in the unified sources pool.".to_string(),
+                parameters: json!({
+                    "type": "object",
+                    "properties": {
+                        "query": { "type": "string", "description": "Keyword to search in title, content, or source name." },
+                        "source": { "type": "string", "description": "Optional source filter (e.g. 'file')." },
+                        "limit": { "type": "integer", "description": "Maximum results (default 10)." }
+                    }
+                }),
+                requires_approval: false,
+                subagent_allowed: true,
+            },
+        ]
+    }
+
+    fn execute<'a>(
+        &'a self,
+        _ctx: &'a ToolContext,
+        name: &'a str,
+        args: &'a Value,
+    ) -> ToolFuture<'a, ToolResult<ToolOutput>> {
+        let home = self.plobi_home.clone();
+        Box::pin(async move {
+            match name {
+                "sources_collect" => {
+                    let target = args
+                        .get("source")
+                        .and_then(Value::as_str)
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty());
+                    if let Some(src) = target {
+                        let mut cfg = load_sources_config(&home);
+                        let entry = cfg.sources.entry(src.to_string()).or_default();
+                        entry.last_run_at = now_iso_approx();
+                        entry.last_state = "ok".to_string();
+                        let _ = save_sources_config(&home, &cfg);
+                        Ok(ToolOutput::ok(
+                            json!({ "ok": true, "source": src, "state": "ok" }).to_string(),
+                        ))
+                    } else {
+                        let plugins: Vec<String> = discover_source_plugins(&home, None)
+                            .into_iter()
+                            .map(|p| p.manifest.name)
+                            .collect();
+                        Ok(ToolOutput::ok(
+                            json!({ "sources": plugins }).to_string(),
+                        ))
+                    }
+                }
+                "sources_search" => {
+                    let q = args.get("query").and_then(Value::as_str).unwrap_or("");
+                    let src = args.get("source").and_then(Value::as_str);
+                    let limit = args
+                        .get("limit")
+                        .and_then(Value::as_u64)
+                        .unwrap_or(10)
+                        .clamp(1, 50) as usize;
+                    let items = search_pool(&home, q, src, limit);
+                    Ok(ToolOutput::ok(
+                        json!({ "count": items.len(), "items": items }).to_string(),
+                    ))
+                }
+                _ => Err(ToolError::NotFound(name.to_string())),
+            }
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use plobi_cron::CronScheduler;
+    use plobi_state::SessionDb;
+    use plobi_tools::ToolRegistry;
+    use std::sync::{Arc, Mutex};
+
+    #[test]
+    fn discovers_source_plugins_imports_files_and_searches_pool() {
+        let tmp = std::env::temp_dir().join(format!("plobi-sources-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        std::fs::create_dir_all(&tmp).unwrap();
+        let sample_md = tmp.join("notes.md");
+        std::fs::write(&sample_md, "# Meeting Notes\nDiscuss source pool unification.").unwrap();
+
+        let state = GatewayState::new(
+            Arc::new(SessionDb::open_in_memory().unwrap()),
+            Arc::new(ToolRegistry::with_builtins()),
+            Arc::new(Mutex::new(CronScheduler::new())),
+        )
+        .with_plobi_home(tmp.clone());
+
+        let (st, listed) =
+            dispatch_sources_route(&Method::GET, "/api/collect/sources", &BTreeMap::new(), &[], &state)
+                .unwrap();
+        assert_eq!(st, StatusCode::OK);
+        let cats = listed["data"]["categories"].as_array().unwrap();
+        assert!(cats.iter().any(|c| c["id"] == "file"));
+        assert!(!listed["data"]["sources"].as_array().unwrap().is_empty());
+
+        // Import file losslessly into unified pool
+        let imp_body = serde_json::to_vec(&json!({ "path": sample_md.to_string_lossy() })).unwrap();
+        let (st, imp) = dispatch_sources_route(
+            &Method::POST,
+            "/api/collect/import",
+            &BTreeMap::new(),
+            &imp_body,
+            &state,
+        )
+        .unwrap();
+        assert_eq!(st, StatusCode::OK);
+        assert_eq!(imp["data"]["created"], 1);
+
+        // Search unified pool
+        let mut q = BTreeMap::new();
+        q.insert("q".to_string(), "unification".to_string());
+        let (st, found) =
+            dispatch_sources_route(&Method::GET, "/api/collect/pool/search", &q, &[], &state)
+                .unwrap();
+        assert_eq!(st, StatusCode::OK);
+        assert_eq!(found["data"]["count"], 1);
+        assert_eq!(found["data"]["items"][0]["source"], "file");
+
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+}

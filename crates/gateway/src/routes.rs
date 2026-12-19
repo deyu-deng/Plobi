@@ -15,6 +15,7 @@ use crate::plugin_routes::{dispatch_plugin_route, sync_plugin_backends};
 use crate::session_routes::dispatch_session_route;
 use crate::settings_routes::{dispatch_settings_route, plobi_home_for_state};
 use crate::skills_routes::dispatch_skills_route;
+use crate::sources_routes::dispatch_sources_route;
 use crate::system_routes::dispatch_system_route;
 use crate::virtuoso_routes::dispatch_virtuoso_route;
 use hyper::{Method, StatusCode};
@@ -101,6 +102,9 @@ impl GatewayState {
     }
 
     pub fn with_plobi_home(mut self, home: PathBuf) -> Self {
+        self.tools.register_source(Arc::new(
+            crate::sources_routes::SourcesToolSource::new(home.clone()),
+        ));
         self.plobi_home = Some(home);
         self
     }
@@ -374,6 +378,9 @@ pub fn dispatch_route(
     if let Some(resp) = dispatch_skills_route(method, path, body, state) {
         return resp;
     }
+    if let Some(resp) = dispatch_sources_route(method, path, query_map, body, state) {
+        return resp;
+    }
     if let Some(resp) = dispatch_env_route(method, path, query_map, body, state) {
         return resp;
     }
@@ -402,72 +409,7 @@ pub fn dispatch_route(
                 }),
             )
         }
-        (&Method::GET, "/api/collect/sources") => (
-            StatusCode::OK,
-            json!({
-                "ok": true,
-                "data": {
-                    "categories": [],
-                    "checked_at": "",
-                    "sources": [],
-                    "stale_after_days": 7,
-                    "verdict": "ok",
-                },
-            }),
-        ),
-        (&Method::GET, "/api/collect/sources/external") => (
-            StatusCode::OK,
-            json!({
-                "ok": true,
-                "data": {
-                    "packages": [],
-                },
-            }),
-        ),
-        (&Method::GET, "/api/collect/talkers") => (
-            StatusCode::OK,
-            json!({
-                "talkers": [],
-                "pending": 0,
-                "total": 0,
-            }),
-        ),
-        (&Method::GET, "/api/collect/timetable") => (StatusCode::OK, Value::Null),
-        (&Method::POST, "/api/collect/import") => {
-            let payload: Value = match serde_json::from_slice(body) {
-                Ok(v) => v,
-                Err(_) => {
-                    return (
-                        StatusCode::BAD_REQUEST,
-                        json!({ "error": "invalid collect import json" }),
-                    )
-                }
-            };
-            let path_str = payload
-                .get("path")
-                .and_then(Value::as_str)
-                .map(str::trim)
-                .unwrap_or("");
-            if path_str.is_empty() {
-                return (
-                    StatusCode::BAD_REQUEST,
-                    json!({ "error": "path must not be empty" }),
-                );
-            }
-            if !std::path::Path::new(path_str).is_file() {
-                return (
-                    StatusCode::BAD_REQUEST,
-                    json!({ "error": format!("file not found: {path_str}") }),
-                );
-            }
-            (
-                StatusCode::NOT_IMPLEMENTED,
-                json!({
-                    "ok": false,
-                    "error": "file import is not yet implemented in the Rust gateway",
-                }),
-            )
-        }
+
         (&Method::GET, "/api/providers") => (
             StatusCode::OK,
             json!({
