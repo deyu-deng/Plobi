@@ -2153,10 +2153,17 @@ code {
   box-shadow: var(--dl-card-shadow);
 }
 
-/* 对话卡没有拖动条；为了把抬头抬进上方统一磨砂顶栏，外层保持 overflow: visible，
-   内层圆角仍由各滚动视图自己贴合。 */
-.shell-cards [data-pane-main='true'] {
+/* 对话卡与打开的工作区/互换侧卡需要把抬头抬进上方统一磨砂顶栏，外层保持 overflow: visible；
+   收起（data-pane-open='false'）时保持 overflow: hidden，避免 0 宽侧卡的抬头泄漏到主卡。 */
+.shell-cards [data-pane-main='true'],
+.shell-cards [data-pane-shell] > [data-pane-id='file-browser'][data-pane-open='true'],
+.shell-cards [data-pane-shell] > [data-pane-id='chat-pane'][data-pane-open='true'] {
   overflow: visible;
+}
+
+.shell-cards [data-pane-shell] > [data-pane-id='file-browser'][data-pane-open='false'],
+.shell-cards [data-pane-shell] > [data-pane-id='chat-pane'][data-pane-open='false'] {
+  overflow: hidden;
 }
 
 /* Antigravity 一体顶栏：对话卡抬头与工作区页签栏上移到窗口顶部的磨砂带中，
