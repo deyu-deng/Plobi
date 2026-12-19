@@ -1930,7 +1930,7 @@ code {
   --dl-shell-margin: 8px;
   --dl-shell-gap: 1px;
   /* 逆 Qoder 包里读到的：内容卡圆角 8px，且用 `corner-shape: squircle`（不是普通圆角） */
-  --dl-shell-radius: 8px;
+  --dl-shell-radius: 12px;
   /* 半径阶（用户 11-02：浮层与主窗口要说同一套几何）。尺度照 Qoder 实测抄：
      xs 2 / sm 4 / md 6 / lg 8 / xl 12 / 2xl 16，`corner-shape: squircle` 一律带上。 */
   --dl-radius-xs: 2px;
@@ -2040,7 +2040,7 @@ code {
   /* 顶栏是浮层（absolute），主区从 y=0 开始 ⇒ 卡片必须自己把顶栏那一条让出来。
      用户 10-30 截图里卡片压住了标题栏，就是漏了这一句。 */
   padding: var(--dl-shell-margin);
-  padding-top: 0;
+  padding-top: var(--titlebar-height);
   background-color: var(--theme-background-seed, var(--dl-surface-canvas));
   box-sizing: border-box;
 }
@@ -2124,22 +2124,14 @@ code {
    底部再空出一条给左下图标条（那条是 fixed 的，不占栏内文档流）。 */
 .shell-cards [data-pane-id='chat-sidebar']:not([data-pane-hover-reveal]) [data-sidebar='content'] {
   /* 用户 10-31：左栏文字离最左边有点远 → 内容左内缩 10 → 4（行自己还有 8） */
-  padding-top: calc(var(--titlebar-height) + 4px);
+  padding-top: 4px;
   padding-left: 4px;
   padding-right: 6px;
 }
 
-/* 折叠态图标条同样坐在画布左上角，必须让出 macOS 红绿灯与顶栏高度，否则 "+" 图标会被红点压住。 */
+/* 折叠态图标条坐在统一的磨砂顶栏下方，只需保留 4px 顶部呼吸。 */
 .shell-cards [data-pane-id='chat-sidebar']:not([data-pane-hover-reveal]) [data-slot='sidebar-strip'] {
-  padding-top: calc(var(--titlebar-height) + 4px);
-}
-
-/* 左栏收起成 40px 图标条时，红绿灯和顶栏控制按钮会越过左栏压到对话卡抬头左侧；
-   按 --titlebar-content-inset 把抬头文字往右让开，展开态不受影响。 */
-.shell-cards
-  [data-pane-shell]:has(> [data-pane-id='chat-sidebar'][data-pane-side='left']:not([data-pane-hover-reveal]) [data-slot='sidebar-strip'])
-  [data-chat-topbar-row] {
-  padding-left: max(0.625rem, calc(var(--titlebar-content-inset, 0px) - var(--dl-shell-margin, 8px) - 40px - var(--dl-shell-gap, 1px)));
+  padding-top: 4px;
 }
 
 /* 对话与右栏是**同一张白卡**（用户 10-31：「右栏应该是和对话窗口一样的白色卡片，一模一样」）。

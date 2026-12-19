@@ -201,6 +201,17 @@ export function AppShell({
           sidebarAnimating && 'shell-sidebar-animating'
         )}
       >
+        <div
+          aria-hidden="true"
+          className="pointer-events-auto absolute left-0 top-0 z-10 h-(--titlebar-height) w-(--titlebar-controls-left) [-webkit-app-region:drag]"
+          data-tauri-drag-region=""
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-auto absolute top-0 z-10 h-(--titlebar-height) left-[calc(var(--titlebar-controls-left)+(var(--titlebar-control-size)*2)+0.75rem)] right-[calc(var(--titlebar-tools-right)+var(--titlebar-tools-width)+0.75rem)] [-webkit-app-region:drag]"
+          data-tauri-drag-region=""
+        />
+
         <PaneShell
           className="min-h-0 flex-1"
           mainMinWidth={320}
@@ -210,17 +221,6 @@ export function AppShell({
               : undefined
           }
         >
-          <div
-            aria-hidden="true"
-            className="pointer-events-auto absolute left-0 top-0 z-1 h-(--titlebar-height) w-(--titlebar-controls-left) [-webkit-app-region:drag]"
-            data-tauri-drag-region=""
-          />
-          <div
-            aria-hidden="true"
-            className="pointer-events-auto absolute top-0 z-1 h-(--titlebar-height) left-[calc(var(--titlebar-controls-left)+(var(--titlebar-control-size)*2)+0.75rem)] right-[calc(var(--titlebar-tools-right)+var(--titlebar-tools-width)+0.75rem)] [-webkit-app-region:drag]"
-            data-tauri-drag-region=""
-          />
-
           {children}
         </PaneShell>
 
