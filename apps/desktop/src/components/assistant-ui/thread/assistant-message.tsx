@@ -21,6 +21,7 @@ import { StreamStallIndicator } from '@/components/assistant-ui/thread/status'
 import { formatMessageTimestamp } from '@/components/assistant-ui/thread/timestamp'
 import type { ThreadSpeaker } from '@/components/assistant-ui/thread/types'
 import { TooltipIconButton } from '@/components/assistant-ui/tooltip-icon-button'
+import { AgentIcon } from '@/app/chat/sidebar/agent-icon'
 import { PreviewAttachment } from '@/components/chat/preview-attachment'
 import { Codicon } from '@/components/ui/codicon'
 import { CopyButton } from '@/components/ui/copy-button'
@@ -134,7 +135,7 @@ export const AssistantMessage: FC<{
               data-slot="aui_assistant-avatar"
               style={speaker.color ? { borderColor: speaker.color, color: speaker.color } : undefined}
             >
-              <Codicon name={speaker.icon || 'hubot'} size="0.75rem" />
+              <AgentIcon icon={speaker.icon || 'hubot'} size={12} />
             </span>
           ) : null
         }

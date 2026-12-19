@@ -5,7 +5,6 @@ import { useSearchParams } from 'react-router-dom'
 import { PageSearchShell } from '@/app/page-search-shell'
 import { PageLoader } from '@/components/page-loader'
 import { Pane, PaneMain, PaneShell } from '@/components/pane-shell'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Codicon } from '@/components/ui/codicon'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
@@ -172,9 +171,9 @@ function NoteRow({
       <ContextMenuTrigger asChild>
         <button
           className={cn(
-            'flex w-full items-center rounded-md px-2 py-1 text-left transition-colors',
-            'hover:bg-(--ui-control-hover-background)/60',
-            active && 'bg-(--ui-control-hover-background)'
+            'flex w-full items-center rounded-lg px-2.5 py-1.5 text-left transition-colors',
+            'text-foreground/80 hover:bg-foreground/[0.045] hover:text-foreground',
+            active && 'bg-foreground/[0.06] font-medium text-foreground'
           )}
           onClick={onSelect}
           onMouseEnter={event => {
@@ -184,7 +183,7 @@ function NoteRow({
           onMouseLeave={onPreviewEnd}
           type="button"
         >
-          <span className={cn('min-w-0 truncate text-[0.72rem]', active && 'font-medium')}>{note.title}</span>
+          <span className="min-w-0 truncate text-[0.78rem]">{note.title}</span>
         </button>
       </ContextMenuTrigger>
       {/* 不把焦点还给那一行：行内输入框刚挂上就被"焦点还回来"blur 掉。 */}
@@ -774,7 +773,7 @@ export function KnowledgePanel() {
 
     return (
       <article
-        className="space-y-4"
+        className="space-y-6 text-[0.875rem] leading-[1.7]"
         onDoubleClick={event => {
           if ((event.target as HTMLElement).closest('a,button,input,textarea')) {
             return
@@ -783,9 +782,9 @@ export function KnowledgePanel() {
           startEdit()
         }}
       >
-        <header className="space-y-2">
-          <div className="flex items-start gap-2">
-            <h1 className="flex-1 text-lg font-semibold leading-tight">{activeNote?.title ?? ''}</h1>
+        <header className="space-y-2.5 border-b border-border/35 pb-4">
+          <div className="flex items-start gap-3">
+            <h1 className="flex-1 text-[1.375rem] font-semibold leading-[1.3] tracking-[-0.02em] text-foreground">{activeNote?.title ?? ''}</h1>
             {selected && (
               <div className="flex shrink-0 items-center gap-1">
                 <button
@@ -815,10 +814,12 @@ export function KnowledgePanel() {
               </div>
             )}
           </div>
-          <div className="flex flex-wrap items-center gap-1.5 text-[0.66rem] text-muted-foreground/70">
-            {activeNote && <Badge variant="outline">{activeNote.topic}</Badge>}
-            {activeNote?.tags.slice(0, 4).map(tag => <span key={tag}>#{tag}</span>)}
-            <span className="ml-auto tabular-nums">
+          <div className="flex flex-wrap items-center gap-2 text-[0.7rem] text-muted-foreground/70">
+            {activeNote?.topic && (
+              <span className="rounded-md bg-foreground/[0.045] px-1.5 py-0.5 text-foreground/70">{activeNote.topic}</span>
+            )}
+            {activeNote?.tags.slice(0, 4).map(tag => <span className="text-muted-foreground/65" key={tag}>#{tag}</span>)}
+            <span className="ml-auto tabular-nums text-muted-foreground/55">
               {v.updated} {activeNote?.updated || '—'}
             </span>
           </div>
@@ -921,11 +922,11 @@ export function KnowledgePanel() {
           <NoteTabs active={selected} onClose={closeTab} onSelect={selectNote} tabs={tabs} />
 
           <div
-            className={cn('min-h-0 flex-1 px-5 py-4 [scrollbar-gutter:stable]', editing && view === 'source' ? 'flex overflow-hidden' : 'overflow-y-auto overscroll-contain')}
+            className={cn('min-h-0 flex-1 px-8 py-6 [scrollbar-gutter:stable]', editing && view === 'source' ? 'flex overflow-hidden' : 'overflow-y-auto overscroll-contain')}
             onScroll={editing && view === 'source' ? undefined : onScroll}
             ref={scrollRef}
           >
-            <div className={cn('mx-auto w-full max-w-2xl', editing && view === 'source' && 'flex h-full flex-col')}>
+            <div className={cn('mx-auto w-full max-w-[66ch]', editing && view === 'source' && 'flex h-full flex-col')}>
               {!editing && activeNote && (
                 <div className="mb-3 truncate text-[0.62rem] text-muted-foreground/50" title={activeNote.path}>
                   {breadcrumb(activeNote.path)}
@@ -935,7 +936,7 @@ export function KnowledgePanel() {
             </div>
           </div>
 
-          <footer className="shrink-0 border-t border-(--ui-stroke-tertiary) bg-(--ui-chat-surface-background) px-5 py-2">
+          <footer className="shrink-0 border-t border-border/35 bg-transparent px-8 py-2">
             <div className="mx-auto flex max-w-2xl items-center gap-2">
               {editing ? (
                 <>

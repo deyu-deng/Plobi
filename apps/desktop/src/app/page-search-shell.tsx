@@ -113,7 +113,7 @@ export function PageSearchShell({
         {/* 这一行一直在：即便这一页既没搜索也没分页，也要有一条回对话的路（用户 11-03：
             「打开左侧边栏上部分的组件，有些没有返回操作，退回原聊天界面太麻烦了」）。
             返回键在最左、与搜索同一行——Qoder 那几个页面也是这个位置。 */}
-        <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 px-3 pb-2 pt-[calc(var(--titlebar-height)+0.5rem)]">
+        <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 px-3 pb-2 pt-2">
           <div className="flex min-w-0 items-center justify-start gap-1">
             {showBack ? (
               <Button

@@ -59,7 +59,7 @@ export function DiaryView() {
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-(--ui-editor-surface-background)">
-      <header className="flex shrink-0 items-center gap-2 border-b border-(--ui-stroke-tertiary) px-3 py-2 pt-[calc(var(--titlebar-height)+0.5rem)]">
+      <header className="flex shrink-0 items-center gap-2 border-b border-(--ui-stroke-tertiary) px-3 py-2 pt-2">
         {/* 回对话那条路（用户 11-03）：日记这一页没有分页壳，返回键自备一枚。
             去**刚刚打开的那个聊天界面**，不是一律回指挥（用户 11-28 23:0x）。 */}
         <Button

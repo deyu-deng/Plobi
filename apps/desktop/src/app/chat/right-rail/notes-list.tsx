@@ -42,17 +42,17 @@ interface ActiveNoteRef {
 }
 
 const NOTE_ROW =
-  'flex w-full min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-left text-[0.75rem] text-(--ui-text-secondary) transition-colors hover:bg-(--ui-control-hover-background) hover:text-foreground'
+  'group flex w-full min-w-0 items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[0.8125rem] text-(--ui-text-secondary) transition-colors hover:bg-foreground/[0.045] hover:text-foreground'
 
 const NOTE_ROW_ITEM =
-  'flex w-full min-w-0 items-center gap-2 rounded px-1.5 py-1 text-left text-[0.72rem] text-(--ui-text-secondary) hover:bg-(--ui-control-hover-background)/60 hover:text-foreground'
+  'flex w-full min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-left text-[0.75rem] text-(--ui-text-secondary) transition-colors hover:bg-foreground/[0.045] hover:text-foreground'
 
 export const RAIL_CARD =
-  'flex items-start gap-2 rounded-lg border border-(--ui-stroke-tertiary) bg-(--ui-control-hover-background)/40 px-2.5 py-2'
+  'flex items-start gap-2.5 rounded-xl bg-foreground/[0.03] px-3 py-2.5'
 
-export const RAIL_CARD_TITLE = 'text-[0.75rem] font-medium text-foreground'
+export const RAIL_CARD_TITLE = 'text-[0.78rem] font-medium tracking-[-0.01em] text-foreground'
 
-export const RAIL_CARD_BODY = 'pt-0.5 text-[0.6875rem] leading-relaxed text-(--ui-text-tertiary)'
+export const RAIL_CARD_BODY = 'pt-0.5 text-[0.72rem] leading-[1.55] text-(--ui-text-tertiary)'
 
 export interface AgentNotesListProps {
   agentId: string
@@ -612,7 +612,7 @@ export function AgentNotesList({ agentId, variant = 'rail' }: AgentNotesListProp
 
     return (
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden" data-testid="agent-note-reader">
-        <div className="flex h-8 shrink-0 items-center gap-0.5 border-b border-border/60 px-1.5">
+        <div className="flex h-9 shrink-0 items-center gap-0.5 border-b border-border/35 px-2">
           <Button
             aria-label="返回笔记列表"
             className="size-6 p-0 text-muted-foreground hover:text-foreground"
@@ -740,7 +740,7 @@ export function AgentNotesList({ agentId, variant = 'rail' }: AgentNotesListProp
               <textarea
                 aria-label="编辑笔记内容"
                 autoFocus
-                className="min-h-0 flex-1 resize-none bg-transparent p-3 font-mono text-xs leading-relaxed text-foreground outline-none"
+                className="min-h-0 flex-1 resize-none bg-transparent px-4 py-3.5 font-mono text-[0.78rem] leading-[1.7] text-foreground outline-none"
                 onChange={event => {
                   const val = event.target.value
                   const cursor = event.target.selectionStart ?? val.length
@@ -779,7 +779,7 @@ export function AgentNotesList({ agentId, variant = 'rail' }: AgentNotesListProp
               />
               {wikiTrigger && wikiSuggestions.length > 0 ? (
                 <div
-                  className="absolute inset-x-2 bottom-2 z-20 rounded-lg border border-border bg-popover p-1 shadow-lg"
+                  className="absolute inset-x-3 bottom-3 z-20 rounded-xl border border-border/60 bg-popover p-1.5 shadow-lg"
                   data-testid="note-wikilink-menu"
                   role="listbox"
                 >
@@ -788,8 +788,8 @@ export function AgentNotesList({ agentId, variant = 'rail' }: AgentNotesListProp
                     <button
                       aria-selected={idx === wikiIndex}
                       className={cn(
-                        'flex w-full items-center gap-2 rounded-md px-2 py-1 text-left text-xs transition-colors',
-                        idx === wikiIndex ? 'bg-accent text-foreground' : 'text-foreground/80 hover:bg-accent/60'
+                        'flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs transition-colors',
+                        idx === wikiIndex ? 'bg-foreground/[0.06] text-foreground' : 'text-foreground/80 hover:bg-foreground/[0.04]'
                       )}
                       key={item.path}
                       onMouseDown={event => {
@@ -808,7 +808,7 @@ export function AgentNotesList({ agentId, variant = 'rail' }: AgentNotesListProp
             </>
           ) : (
             <div
-              className="min-h-0 flex-1 overflow-y-auto px-3 py-2.5 text-xs"
+              className="min-h-0 flex-1 overflow-y-auto px-4 py-3.5 text-[0.8125rem] leading-[1.7]"
               data-selectable-text="true"
               onDoubleClick={event => {
                 if ((event.target as HTMLElement).closest('a,button')) {
@@ -825,16 +825,16 @@ export function AgentNotesList({ agentId, variant = 'rail' }: AgentNotesListProp
 
               {hasLinks ? (
                 <div
-                  className="mt-4 space-y-2 border-t border-border/50 pt-2.5 text-[0.6875rem]"
+                  className="mt-6 space-y-3 border-t border-border/35 pt-3.5 text-[0.72rem]"
                   data-testid="note-links-panel"
                 >
                   {activeBacklinks.length > 0 ? (
                     <div>
-                      <div className="mb-1 font-medium text-muted-foreground">反向链接 ({activeBacklinks.length})</div>
-                      <div className="flex flex-wrap gap-1">
+                      <div className="mb-1.5 text-[0.66rem] font-medium tracking-wide text-muted-foreground/75">反向链接 · {activeBacklinks.length}</div>
+                      <div className="flex flex-wrap gap-1.5">
                         {activeBacklinks.map(target => (
                           <button
-                            className="rounded-md border border-border/70 bg-muted/40 px-1.5 py-0.5 text-foreground/85 transition-colors hover:bg-accent hover:text-foreground"
+                            className="rounded-md bg-foreground/[0.045] px-2 py-0.5 text-foreground/80 transition-colors hover:bg-foreground/[0.08] hover:text-foreground"
                             key={`in-${target}`}
                             onClick={() =>
                               openInlineNote({
@@ -854,18 +854,18 @@ export function AgentNotesList({ agentId, variant = 'rail' }: AgentNotesListProp
 
                   {activeOutlinks.length > 0 ? (
                     <div>
-                      <div className="mb-1 font-medium text-muted-foreground">出链 ({activeOutlinks.length})</div>
-                      <div className="flex flex-wrap gap-1">
+                      <div className="mb-1.5 text-[0.66rem] font-medium tracking-wide text-muted-foreground/75">出链 · {activeOutlinks.length}</div>
+                      <div className="flex flex-wrap gap-1.5">
                         {activeOutlinks.map(target => {
                           const exists = Boolean(linkGraph?.titles[target])
 
                           return (
                             <button
                               className={cn(
-                                'rounded-md border px-1.5 py-0.5 transition-colors',
+                                'rounded-md px-2 py-0.5 transition-colors',
                                 exists
-                                  ? 'border-border/70 bg-muted/40 text-foreground/85 hover:bg-accent hover:text-foreground'
-                                  : 'border-dashed border-border/60 text-muted-foreground hover:text-foreground'
+                                  ? 'bg-foreground/[0.045] text-foreground/80 hover:bg-foreground/[0.08] hover:text-foreground'
+                                  : 'bg-foreground/[0.02] text-muted-foreground/70 underline decoration-dotted underline-offset-2 hover:text-foreground'
                               )}
                               key={`out-${target}`}
                               onClick={() => {
@@ -904,7 +904,7 @@ export function AgentNotesList({ agentId, variant = 'rail' }: AgentNotesListProp
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-      <div className="flex h-8 shrink-0 items-center gap-0.5 border-b border-border/60 px-1.5">
+      <div className="flex h-9 shrink-0 items-center gap-0.5 border-b border-border/35 px-2">
         {viewMode === 'trash' ? (
           <>
             <Button
@@ -1012,7 +1012,7 @@ export function AgentNotesList({ agentId, variant = 'rail' }: AgentNotesListProp
         </div>
       ) : null}
 
-      <div className="min-h-0 flex-1 overflow-y-auto p-1.5">
+      <div className="min-h-0 flex-1 overflow-y-auto px-2 py-2">
         {viewMode === 'trash' ? (
           trashLoading ? (
             <p className={cn(RAIL_CARD_BODY, 'px-2 py-3 text-center')}>正在读取回收站…</p>
@@ -1027,7 +1027,7 @@ export function AgentNotesList({ agentId, variant = 'rail' }: AgentNotesListProp
             <ul className="flex flex-col gap-1" data-testid="agent-notes-trash-list">
               {trashItems.map(item => (
                 <li
-                  className="flex items-center gap-1.5 rounded-md border border-border/60 bg-muted/25 px-2 py-1.5 text-xs"
+                  className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs transition-colors hover:bg-foreground/[0.045]"
                   key={item.id}
                 >
                   <div className="min-w-0 flex-1">
@@ -1063,54 +1063,43 @@ export function AgentNotesList({ agentId, variant = 'rail' }: AgentNotesListProp
             </ul>
           )
         ) : view.notes.length === 0 && !filter.trim() ? (
-          <div className="flex flex-col gap-1.5 p-1" data-testid="agent-notes-empty">
-            <div className={RAIL_CARD}>
-              <Codicon className="mt-0.5 shrink-0 text-(--ui-text-tertiary)" name="tag" size="0.8125rem" />
-              <div className="min-w-0 flex-1">
-                <p className={RAIL_CARD_TITLE}>{t.console.notes.emptyTitle}</p>
-                <p className={RAIL_CARD_BODY}>{t.console.notes.emptyHowToBody(view.agent)}</p>
-                <div className="mt-2 flex flex-wrap gap-1.5">
-                  <Button
-                    className="h-6 gap-1 px-2 text-[0.7rem]"
-                    onClick={() => void handleCreateNote()}
-                    size="xs"
-                    type="button"
-                    variant="default"
-                  >
-                    <Codicon name="add" size="0.72rem" />
-                    新建笔记
-                  </Button>
-                  <Button
-                    className="h-6 gap-1 px-2 text-[0.7rem]"
-                    onClick={() => void handleOpenDailyNote()}
-                    size="xs"
-                    type="button"
-                    variant="outline"
-                  >
-                    <Codicon name="calendar" size="0.72rem" />
-                    今日随记
-                  </Button>
-                </div>
-              </div>
+          <div className="flex flex-col items-center px-3 py-10 text-center" data-testid="agent-notes-empty">
+            <div className="mb-3 flex size-9 items-center justify-center rounded-xl bg-foreground/[0.04] text-muted-foreground/80">
+              <Codicon name="note" size="1rem" />
             </div>
-            <div className={RAIL_CARD}>
-              <Codicon className="mt-0.5 shrink-0 text-(--ui-text-tertiary)" name="note" size="0.8125rem" />
-              <div className="min-w-0">
-                <p className={RAIL_CARD_TITLE}>{t.console.notes.scanned(view.totals.scanned)}</p>
-                <p className={RAIL_CARD_BODY}>
-                  {view.totals.with_frontmatter} · {view.note_roots.join(', ')}
-                </p>
-              </div>
+            <p className="text-[0.8125rem] font-medium tracking-[-0.01em] text-foreground">{t.console.notes.emptyTitle}</p>
+            <p className="mt-1 max-w-[18rem] text-[0.72rem] leading-[1.6] text-muted-foreground/80">
+              {t.console.notes.emptyHowToBody(view.agent)}
+            </p>
+            <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+              <Button
+                className="h-7 gap-1.5 rounded-lg px-3 text-[0.72rem]"
+                onClick={() => void handleCreateNote()}
+                size="xs"
+                type="button"
+                variant="default"
+              >
+                <Codicon name="add" size="0.72rem" />
+                新建笔记
+              </Button>
+              <Button
+                className="h-7 gap-1.5 rounded-lg border-transparent bg-foreground/[0.05] px-3 text-[0.72rem] text-foreground/85 hover:bg-foreground/[0.09]"
+                onClick={() => void handleOpenDailyNote()}
+                size="xs"
+                type="button"
+                variant="ghost"
+              >
+                <Codicon name="calendar" size="0.72rem" />
+                今日随记
+              </Button>
             </div>
+            <p className="mt-6 text-[0.66rem] text-muted-foreground/55">
+              {t.console.notes.scanned(view.totals.scanned)} · {view.note_roots.join(', ')}
+            </p>
             {view.unknown_belongs.length > 0 && (
-              <div className={RAIL_CARD} data-testid="agent-notes-unknown">
-                <Codicon className="mt-0.5 shrink-0 text-(--ui-text-tertiary)" name="warning" size="0.8125rem" />
-                <div className="min-w-0">
-                  <p className={RAIL_CARD_BODY}>
-                    {t.console.notes.unknownBelongs(view.unknown_belongs.join('、'))}
-                  </p>
-                </div>
-              </div>
+              <p className="mt-2 max-w-[18rem] text-[0.66rem] leading-relaxed text-amber-600/80 dark:text-amber-400/80" data-testid="agent-notes-unknown">
+                {t.console.notes.unknownBelongs(view.unknown_belongs.join('、'))}
+              </p>
             )}
           </div>
         ) : filteredNotes.length === 0 && extraSearchHits.length === 0 ? (
@@ -1130,9 +1119,8 @@ export function AgentNotesList({ agentId, variant = 'rail' }: AgentNotesListProp
                       title={note.path}
                       type="button"
                     >
-                      <Codicon className="shrink-0 text-(--ui-text-tertiary)" name="note" size="0.8125rem" />
                       <span className="min-w-0 flex-1 truncate font-medium text-foreground/90">{note.title}</span>
-                      <span className="shrink-0 tabular-nums text-[0.68rem] text-(--ui-text-tertiary)">
+                      <span className="shrink-0 tabular-nums text-[0.66rem] text-muted-foreground/55 transition-colors group-hover:text-muted-foreground/85">
                         {note.chars}
                       </span>
                     </button>
