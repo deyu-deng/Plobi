@@ -13,5 +13,22 @@
   "category": "file",
   "data_dirs": [
     "imports"
-  ]
+  ],
+  "skills": [
+    "skills"
+  ],
+  "toolsets": [
+    {
+      "key": "timetable-source",
+      "label": "课表信源",
+      "description": "Import course timetable files (.ics/.csv/.txt/.md) losslessly into the unified Plobi source pool.（`timetable_status` / `timetable_import` / `timetable_collect`）"
+    }
+  ],
+  "mcp": {
+    "transport": "stdio",
+    "command": "python3",
+    "args": [
+      "mcp_server.py"
+    ]
+  }
 }

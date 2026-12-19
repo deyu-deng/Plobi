@@ -395,8 +395,36 @@ pub fn dispatch_model_route(
         }
         (&Method::GET, "/api/model/auxiliary") => {
             let cfg = load_structured_config(state);
-            let aux = cfg.get("model_auxiliary").cloned().unwrap_or_else(|| json!({}));
-            Some((StatusCode::OK, aux))
+            let saved = cfg.get("model_auxiliary").cloned().unwrap_or_else(|| json!({}));
+            let task_keys = [
+                "vision",
+                "web_extract",
+                "compression",
+                "skills_hub",
+                "approval",
+                "mcp",
+                "title_generation",
+                "curator",
+            ];
+            let saved_tasks = saved.get("tasks").and_then(|v| v.as_array());
+            let tasks: Vec<Value> = task_keys
+                .iter()
+                .map(|key| {
+                    if let Some(existing) = saved_tasks.and_then(|arr| {
+                        arr.iter()
+                            .find(|item| item.get("task").and_then(|v| v.as_str()) == Some(*key))
+                    }) {
+                        return existing.clone();
+                    }
+                    if let Some(obj) = saved.get(*key).and_then(|v| v.as_object()) {
+                        let provider = obj.get("provider").and_then(|v| v.as_str()).unwrap_or("auto");
+                        let model = obj.get("model").and_then(|v| v.as_str()).unwrap_or("");
+                        return json!({ "task": key, "provider": provider, "model": model });
+                    }
+                    json!({ "task": key, "provider": "auto", "model": "" })
+                })
+                .collect();
+            Some((StatusCode::OK, json!({ "tasks": tasks })))
         }
         (&Method::POST, "/api/model/auxiliary") | (&Method::PUT, "/api/model/auxiliary") => {
             let patch: Value = match parse_json(body, "auxiliary model") {

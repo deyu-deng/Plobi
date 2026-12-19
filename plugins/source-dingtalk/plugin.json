@@ -14,5 +14,22 @@
   "data_dirs": [
     "cache",
     "sessions"
-  ]
+  ],
+  "skills": [
+    "skills"
+  ],
+  "toolsets": [
+    {
+      "key": "dingtalk-source",
+      "label": "钉钉信源",
+      "description": "Manage DingTalk group allowlist and trigger collection into the unified Plobi source pool.（`dingtalk_status` / `dingtalk_conversations` / `dingtalk_collect`）"
+    }
+  ],
+  "mcp": {
+    "transport": "stdio",
+    "command": "python3",
+    "args": [
+      "mcp_server.py"
+    ]
+  }
 }

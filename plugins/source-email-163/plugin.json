@@ -13,5 +13,22 @@
   "category": "email",
   "data_dirs": [
     "cache"
-  ]
+  ],
+  "skills": [
+    "skills"
+  ],
+  "toolsets": [
+    {
+      "key": "email_163-source",
+      "label": "163 邮箱",
+      "description": "Check status and collect NetEase 163 Mail messages via IMAP into the unified Plobi source pool.（`email_163_status` / `email_163_collect`）"
+    }
+  ],
+  "mcp": {
+    "transport": "stdio",
+    "command": "python3",
+    "args": [
+      "mcp_server.py"
+    ]
+  }
 }

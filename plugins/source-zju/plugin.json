@@ -13,5 +13,22 @@
   "category": "site",
   "data_dirs": [
     "cache"
-  ]
+  ],
+  "skills": [
+    "skills"
+  ],
+  "toolsets": [
+    {
+      "key": "zju-source",
+      "label": "学在浙大",
+      "description": "Check status and collect Learning in ZJU assignments/deadlines into the unified Plobi source pool.（`zju_status` / `zju_collect`）"
+    }
+  ],
+  "mcp": {
+    "transport": "stdio",
+    "command": "python3",
+    "args": [
+      "mcp_server.py"
+    ]
+  }
 }

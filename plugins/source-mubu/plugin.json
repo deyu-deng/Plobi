@@ -13,5 +13,22 @@
   "category": "site",
   "data_dirs": [
     "cache"
-  ]
+  ],
+  "skills": [
+    "skills"
+  ],
+  "toolsets": [
+    {
+      "key": "mubu-source",
+      "label": "幕布信源",
+      "description": "Check status and collect Mubu outline notes into the unified Plobi source pool.（`mubu_status` / `mubu_collect`）"
+    }
+  ],
+  "mcp": {
+    "transport": "stdio",
+    "command": "python3",
+    "args": [
+      "mcp_server.py"
+    ]
+  }
 }

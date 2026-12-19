@@ -188,6 +188,7 @@ export const zh: Translations = {
     'platforms-whatsapp': 'WhatsApp',
     'plobi-agenda': '日程',
     'plobi-agents': '子代理',
+    'plobi-virtuosos': '名手',
     'biweft': 'Biweft 协同编辑',
     'cua-driver': 'Cua-Driver 桌面驱动',
     'model-providers-marvis': 'Marvis 额度桥接',

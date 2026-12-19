@@ -13,5 +13,22 @@
   "category": "email",
   "data_dirs": [
     "cache"
-  ]
+  ],
+  "skills": [
+    "skills"
+  ],
+  "toolsets": [
+    {
+      "key": "email_gmail-source",
+      "label": "Gmail 邮箱",
+      "description": "Check status and collect Gmail messages via IMAP into the unified Plobi source pool.（`email_gmail_status` / `email_gmail_collect`）"
+    }
+  ],
+  "mcp": {
+    "transport": "stdio",
+    "command": "python3",
+    "args": [
+      "mcp_server.py"
+    ]
+  }
 }

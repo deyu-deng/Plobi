@@ -434,7 +434,7 @@ export function ModelSettings({ onMainModelChanged }: ModelSettingsProps) {
       return []
     }
 
-    return auxiliary.tasks
+    return (auxiliary.tasks ?? [])
       .filter(entry => {
         const p = (entry.provider ?? '').toLowerCase()
 
@@ -723,7 +723,7 @@ export function ModelSettings({ onMainModelChanged }: ModelSettingsProps) {
 
   const beginAuxiliaryEdit = useCallback(
     (task: string) => {
-      const current = auxiliary?.tasks.find(entry => entry.task === task)
+      const current = (auxiliary?.tasks ?? []).find(entry => entry.task === task)
 
       const initialProvider =
         current?.provider && current.provider !== 'auto' ? current.provider : (mainModel?.provider ?? '')
@@ -1052,7 +1052,7 @@ export function ModelSettings({ onMainModelChanged }: ModelSettingsProps) {
         <div className="grid gap-1">
           {AUX_TASKS.map(meta => {
             const copy = m.tasks[meta.key] ?? { label: meta.key, hint: meta.key }
-            const current = auxiliary?.tasks.find(entry => entry.task === meta.key)
+            const current = (auxiliary?.tasks ?? []).find(entry => entry.task === meta.key)
             const isAuto = !current || !current.provider || current.provider === 'auto'
             const isEditing = editingAuxTask === meta.key
 

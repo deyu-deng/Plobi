@@ -1,6 +1,6 @@
 {
   "name": "virtuosos",
-  "display_name": "skills.tabVirtuosos",
+  "display_name": "pluginNames.plobi-virtuosos",
   "kind": "orchestrator",
   "version": "0.1.0",
   "developer": "Plobi",

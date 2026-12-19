@@ -188,6 +188,7 @@ export const zhHant = defineLocale({
     'platforms-whatsapp': 'WhatsApp',
     'plobi-agenda': '行程',
     'plobi-agents': '子代理',
+    'plobi-virtuosos': '名手',
     'biweft': 'Biweft 協同編輯',
     'cua-driver': 'Cua-Driver 桌面驅動',
     'model-providers-marvis': 'Marvis 額度橋接',

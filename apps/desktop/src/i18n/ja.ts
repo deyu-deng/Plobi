@@ -188,6 +188,7 @@ export const ja = defineLocale({
     'platforms-whatsapp': 'WhatsApp',
     'plobi-agenda': '予定',
     'plobi-agents': 'サブエージェント',
+    'plobi-virtuosos': '名手',
     'biweft': 'Biweft 共同編集',
     'cua-driver': 'Cua-Driver デスクトップドライバー',
     'model-providers-marvis': 'Marvis クォータブリッジ',

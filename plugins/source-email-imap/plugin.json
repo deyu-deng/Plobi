@@ -13,5 +13,22 @@
   "category": "email",
   "data_dirs": [
     "cache"
-  ]
+  ],
+  "skills": [
+    "skills"
+  ],
+  "toolsets": [
+    {
+      "key": "email_imap-source",
+      "label": "IMAP 邮箱",
+      "description": "Check status and collect custom IMAP mailbox messages into the unified Plobi source pool.（`email_imap_status` / `email_imap_collect`）"
+    }
+  ],
+  "mcp": {
+    "transport": "stdio",
+    "command": "python3",
+    "args": [
+      "mcp_server.py"
+    ]
+  }
 }

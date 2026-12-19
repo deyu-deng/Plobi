@@ -13,5 +13,22 @@
   "category": "email",
   "data_dirs": [
     "cache"
-  ]
+  ],
+  "skills": [
+    "skills"
+  ],
+  "toolsets": [
+    {
+      "key": "email_outlook-source",
+      "label": "Outlook 邮箱",
+      "description": "Check status and collect Outlook / Microsoft 365 messages via IMAP into the unified Plobi source pool.（`email_outlook_status` / `email_outlook_collect`）"
+    }
+  ],
+  "mcp": {
+    "transport": "stdio",
+    "command": "python3",
+    "args": [
+      "mcp_server.py"
+    ]
+  }
 }

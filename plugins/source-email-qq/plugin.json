@@ -13,5 +13,22 @@
   "category": "email",
   "data_dirs": [
     "cache"
-  ]
+  ],
+  "skills": [
+    "skills"
+  ],
+  "toolsets": [
+    {
+      "key": "email_qq-source",
+      "label": "QQ 邮箱",
+      "description": "Check status and collect QQ Mail messages via IMAP into the unified Plobi source pool.（`email_qq_status` / `email_qq_collect`）"
+    }
+  ],
+  "mcp": {
+    "transport": "stdio",
+    "command": "python3",
+    "args": [
+      "mcp_server.py"
+    ]
+  }
 }

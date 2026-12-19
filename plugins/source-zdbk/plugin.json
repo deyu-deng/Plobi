@@ -13,5 +13,22 @@
   "category": "site",
   "data_dirs": [
     "cache"
-  ]
+  ],
+  "skills": [
+    "skills"
+  ],
+  "toolsets": [
+    {
+      "key": "zdbk-source",
+      "label": "浙大教务",
+      "description": "Check status and collect ZJU academic portal courses/exams into the unified Plobi source pool.（`zdbk_status` / `zdbk_collect`）"
+    }
+  ],
+  "mcp": {
+    "transport": "stdio",
+    "command": "python3",
+    "args": [
+      "mcp_server.py"
+    ]
+  }
 }

@@ -188,6 +188,7 @@ export const en: Translations = {
     'platforms-whatsapp': 'WhatsApp',
     'plobi-agenda': 'Agenda',
     'plobi-agents': 'Sub-agents',
+    'plobi-virtuosos': 'Virtuosos',
     'biweft': 'Biweft Co-Edit',
     'cua-driver': 'Cua-Driver Desktop Driver',
     'model-providers-marvis': 'Marvis Quota Bridge',
