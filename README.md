@@ -2,11 +2,11 @@
 
 # Plobi
 
-**AI Secretary for the Multi-App Era**
+**Tell it once. Live your life.**
 
 [English](./README.md) | [简体中文](./README.zh-CN.md)
 
-Plobi is a desktop AI agent that orchestrates your free-tier AI tools — Cursor, Antigravity, WorkBuddy, Marvis, DevEco, and API providers — into one unified secretary. It tracks quotas, dispatches tasks, manages your agenda, and runs unattended automations, so you don't have to jump between apps.
+Plobi is your personal AI chief of staff. You talk to one conductor that remembers the details of your life, manages your schedule and projects, and quietly coordinates specialized agents, local AI apps, and plugins behind the scenes — so you don't have to juggle tools or repeat yourself.
 
 [![Python](https://img.shields.io/badge/Python-3.11+-blue)](https://www.python.org/)
 [![Electron](https://img.shields.io/badge/Electron-40-9feaf4)](https://www.electronjs.org/)
@@ -34,170 +34,123 @@ Plobi is a desktop AI agent that orchestrates your free-tier AI tools — Cursor
 
 ## Why Plobi?
 
-Every AI tool gives away free quota, but using them all means constant context-switching. Plobi sits above them all:
+Most AI tools make you manage them: switch windows, re-explain context, track quotas, and stitch outputs back together. Plobi flips that around — one life secretary sits in front, learns what matters to you, and runs the rest:
 
-- **Unified quota awareness** — knows which tools have remaining quota and routes work accordingly
-- **Four-role delegation** — a conductor (指挥) takes your one sentence and splits it; resident principals (首席) hold one domain each and can delegate further; hired hands (名手) bring their own model and tools to a single job; guest seats (客席) are the other AI apps already on your machine
-- **Local AI gateway** — aggregates desktop AI app quotas behind a single OpenAI-compatible endpoint
-- **Agenda & automation** — chatlog-driven schedule extraction, confirmation flow, cron-based digests and alerts
-- **Desktop-native** — Electron app with a three-pane console, not a terminal or a web tab
+- **One conductor, one continuous thread** — you speak to a single front door; each agent keeps one ongoing conversation so context never fragments
+- **Four-role delegation** — the **Conductor** (指挥) splits your request; resident **Principals** (首席) own life and work domains with their own memory; **Hired hands** (名手) handle focused tasks; **Guest seats** (客席) bring in external AI tools already on your machine
+- **Long-term memory & agenda** — SQLite + FTS5 session recall, chatlog-driven schedule extraction, confirmation queues, and persistent cron jobs for morning digests and follow-ups
+- **Native Rust host, language-agnostic plugins** — 197 flat plugins under `plugins/` declare their own `kind`, `collection`, and `env_vars` via `plugin.json`; backends attach over MCP or ACP in any language (Python, Node, Go, Rust, or shell)
+- **Strict host/plugin boundary** — model providers, guest software adapters, messaging platforms, and UI panels all live in plugins rather than hardcoded host tables
 
 ## Features
 
 ### Agent Orchestration
-- **Conductor** — the conversational front door: takes one sentence, splits it, and collects the results as one plain answer
-- **Principals** — resident owners of one domain each, carrying their own context and sub-agent roster; can delegate further down
-- **Hired hands** — temporary specialists bringing their own model and tools, hired for one job and released
-- **Guest seats** — the other AI apps on your machine (Cursor, Antigravity, WorkBuddy, Marvis, DevEco), lending their own skills from the side
+- **Conductor** — takes one sentence, plans the work, dispatches specialists, and reports back cleanly
+- **Principals** — persistent owners of your ongoing domains (study, engineering, finances, travel, daily life)
+- **Hired hands** — on-demand specialists brought in for a specific task and released afterward
+- **Guest seats** — external AI apps and CLIs coordinated through ACP and plugin declarations
 
-### Quota Management
-- **Quota pool** — tracks health and remaining quota across API providers and desktop apps
-- **Health probing** — periodic probes with per-source status (healthy / cooldown / reauth / disabled)
-- **Failover routing** — automatic source switching when a provider goes unhealthy or hits quota
-- **Butler alerts** — scheduled morning reports, todo digests, and quota-warning notifications
+### Native Rust Core
+- Local HTTP/SSE gateway (`plobi-gateway`), SQLite session & state store (`plobi-state`), atomic file I/O (`plobi-fs`), embedded terminal PTY (`plobi-pty`), and cron scheduler (`plobi-cron`)
+- Language-agnostic plugin discovery (`plobi-plugin`) with sandboxed `plobi-plugin://` UI serving and strict CSP
+- Dynamic provider catalog driven entirely by plugin manifests (`env_vars` merged with `~/.plobi/.env`)
 
-### Quota Hub (bezel)
-- OpenAI-compatible `/v1/chat/completions` endpoint on `localhost`
-- Three integration modes: spawn-CLI (compliant), GUI automation, reverse-engineered API
-- Sticky sessions, circuit breaking, rate limiting, encrypted credential vault
-- Supported: Antigravity, WorkBuddy, Marvis, Cursor (partial)
-
-### Agenda & Memory
-- **Chatlog collection** — extracts schedule changes from chat platforms with a privacy-first blacklist
-- **Pending confirmation** — proposed events wait for your approval before landing on the calendar
-- **Mind memory** — FTS5 session search, skill creation from experience, cross-session recall
-
-### Desktop Console
-- Three-pane layout: agent roster · conversation · agenda timeline
-- Principal workbench per agent: sub-agent status, outsourced app sessions, files, board, artifacts
-- Theme system with seed-color derivation and global density / radius tokens
+### Flat Plugin Ecosystem (`plugins/`)
+197 self-contained top-level plugins with zero nested category folders:
+- **54 model providers** (`provider-*`, `magpie`) — OpenAI, Anthropic, Google Gemini, DeepSeek, OpenRouter, xAI, Mistral, Groq, Moonshot, Zhipu GLM, MiniMax, Qwen/DashScope, SiliconFlow, Volcano Ark, and more
+- **48 guest surfaces** (`guest-*`) — external AI coding and desktop agents
+- **20 messaging platforms** (`platform-*`) — Telegram, Discord, Slack, Feishu, DingTalk, WeCom, Email, WhatsApp, etc.
+- **52 backend capabilities** — browser, cron, auth, image/video gen, memory, observability, data sources, and web search
+- **UI & orchestration plugins** — agenda, diary, kanban, dossier, knowledge, terminal, browser, review, office, file handlers, agents, virtuosos, and delegation guards
 
 ## Tech Stack
 
 | Layer | Technology |
-|-------|-----------|
-| Backend | Python 3.11, LangGraph agent runtime |
-| Desktop | Electron 40, React 19, TypeScript, Vite |
-| UI | Tailwind CSS, assistant-ui, custom design-token system |
-| Gateway | Python, FastAPI, subprocess + Windows UI Automation |
-| Storage | SQLite (agenda, sessions, quota), JSON config |
-| Scheduling | Built-in cron with persistent job registry |
+|-------|------------|
+| Host & Gateway | Rust workspace (16 crates), Hyper HTTP/SSE, Tokio |
+| Desktop Shell | Tauri bridge (`crates/shell`) |
+| Desktop UI | React 19, TypeScript 5, Vite, Tailwind CSS, Nanostores |
+| Storage | SQLite (sessions, agenda, state), atomic JSON/env config |
+| Extensions | Flat `plugin.json` / `manifest.json`, MCP (`stdio` / `streamable_http`), ACP (`stdio`) |
 
 ## Quick Start
 
 ### Prerequisites
-- Python 3.11+
+- Rust toolchain (`cargo`)
 - Node.js 20+ and npm
 - Git
 
-### Install
+### Install & Run
 
 ```bash
 git clone https://github.com/deyu-deng/Plobi.git
 cd Plobi
 
-# Python backend (uv recommended)
-uv venv --python 3.13 && uv sync --extra dev --extra acp --extra messaging --extra web --extra anthropic
-source .venv/bin/activate                # macOS/Linux
-# .venv\Scripts\activate                # Windows
-# One-shot environment setup on Windows:
-#   powershell -ExecutionPolicy Bypass -File scripts/install.ps1
-
-# Required for the SOCKS-proxy test suite (uv sync with these extras drops it)
-uv pip install aiohttp-socks==0.11.0 python-socks
-
-# Desktop app
+# Install desktop frontend dependencies
 cd apps/desktop
 npm install
+
+# Run desktop dev server
+npm run dev
 ```
 
-### Run
+### Run Tests
 
 ```bash
-# Terminal agent (CLI)
-plobi
+# Rust workspace tests
+cargo test -p plobi-plugin -p plobi-gateway --lib
 
-# Desktop app (dev mode with hot reload)
+# Desktop frontend typecheck & tests
 cd apps/desktop
-npm run dev
+npm run typecheck
+npm run test
 ```
 
 ### Configure Providers
 
-Add API keys through the desktop app's Settings → Providers, or via environment variables:
-
-```bash
-# OpenAI-compatible providers
-export OPENAI_API_KEY=sk-...
-# Zhipu / Z.ai
-export GLM_API_KEY=...
-# Custom OpenAI-compatible endpoint
-export OPENAI_BASE_URL=https://api.example.com/v1
-```
-
-## Architecture
-
-```
-┌─────────────────────────────────────────────────┐
-│  Desktop Console (Electron / React)             │
-│  ┌──────────┬──────────────┬────────────────┐  │
-│  │ Agents   │ Conversation │ Agenda / Files │  │
-│  │ Roster   │ (ChatSurface)│ Timeline       │  │
-│  └──────────┴──────────────┴────────────────┘  │
-└──────────────────────┬──────────────────────────┘
-                       │ HTTP / IPC
-┌──────────────────────▼──────────────────────────┐
-│  Python Backend                                 │
-│  ┌─────────┐  ┌──────────┐  ┌───────────────┐  │
-│  │Conductor│→ │Principal │→ │ Hand & Guest  │  │
-│  └─────────┘  └──────────┘  └───────┬───────┘  │
-│                                     │           │
-│  ┌─────────────┐  ┌────────────┐   │           │
-│  │ Quota Pool  │  │ bezel  │←──┘           │
-│  │ (health)    │  │ (routing)  │               │
-│  └─────────────┘  └─────┬──────┘               │
-└──────────────────────────┼──────────────────────┘
-                           │
-            ┌──────────────┼──────────────┐
-            ▼              ▼              ▼
-       API Providers   Desktop Apps   Hardware HID
-       (zhipu, etc.)   (Cursor, ...)   (Pico 2W)
-```
+Open **Settings → Providers** in the desktop app, or configure keys in `~/.plobi/.env`. Each provider plugin declares its own environment variables (for example `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `DEEPSEEK_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_API_KEY`) — no host code edits required.
 
 ## Project Structure
 
-```
-├── agent/              # Core agent runtime (LangGraph)
-├── bezel/          # Local quota gateway (OpenAI-compatible)
-├── apps/desktop/       # Electron desktop app
-├── plobi/             # Plobi-specific modules
-│   ├── agenda/         # Agenda service & collectors
-│   ├── quota/          # Quota pool & source probes
-│   ├── delegation/     # hand / guest delegation guard
-│   ├── butler/         # Scheduled reports & alerts
-│   └── collectors/     # Chatlog collection
-├── plugins/            # Agent plugins (memory, platforms, etc.)
-├── skills/             # Reusable agent skills
-├── tools/              # Tool implementations
-├── gateway/            # Multi-platform messaging gateway
-├── plobi_cli/         # CLI interface
-└── tests/              # Test suite
+```text
+Plobi-Agent/
+├── crates/                 # Native Rust workspace (16 crates)
+│   ├── core/               # Core types and domain contracts
+│   ├── runtime/            # Agent runtime and delegation orchestration
+│   ├── gateway/            # Local HTTP/SSE gateway and API routes
+│   ├── state/              # SQLite session and state storage
+│   ├── plugin/             # Flat plugin discovery, manifests, and sandbox protocol
+│   ├── providers/          # Model provider transports and SSE streaming
+│   ├── mcp/                # MCP tool/data backend host
+│   ├── acp/                # ACP external agent protocol
+│   ├── tools/              # Tool registry and built-in tools
+│   ├── cron/               # Persistent cron scheduler
+│   ├── pty/                # Embedded terminal PTY
+│   ├── fs/                 # Atomic filesystem helpers
+│   ├── git/                # Git operations wrapper
+│   ├── proxy/              # Proxy management
+│   ├── sidecar/            # Subprocess / sidecar lifecycle
+│   └── shell/              # Desktop shell bridge
+├── apps/
+│   ├── desktop/            # Desktop console UI (React 19 + TypeScript + Vite)
+│   ├── cli/                # CLI entrypoint
+│   ├── tui/                # Terminal UI
+│   ├── web/                # Web frontend
+│   ├── website/            # Project website
+│   └── shared/             # Shared frontend utilities
+├── plugins/                # 197 flat, language-agnostic plugins (plugin.json)
+├── skills/                 # Reusable agent skills
+├── docs/                   # Documentation and screenshots
+├── infra/                  # Build and deployment infrastructure
+├── tests/                  # Integration and verification suites
+└── legacy/                 # Archived legacy Python / Electron code
 ```
 
 ## Contributing
 
-Contributions are welcome. Please:
-
-1. Fork the repository and create a feature branch
-2. Write tests for new functionality
-3. Ensure `pytest` and `npm run test` pass
-4. Submit a pull request with a clear description
-
-### Development Notes
-
-- Backend tests: `pytest tests/`
-- Frontend type check: `cd apps/desktop && npx tsc --noEmit`
-- Frontend tests: `cd apps/desktop && npm run test`
+1. Fork the repository and create a feature branch.
+2. Keep plugins flat under `plugins/` and declare metadata in `plugin.json` rather than hardcoding catalogs in `crates/`.
+3. Verify frontend typecheck/tests and Rust unit tests before opening a pull request.
 
 ## License
 

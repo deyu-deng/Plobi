@@ -2,11 +2,11 @@
 
 # Plobi
 
-**面向多应用时代的 AI 秘书（AI Secretary）**
+**交代一句，安心生活。**
 
 [English](./README.md) | [简体中文](./README.zh-CN.md)
 
-Plobi 是一款桌面 AI 智能体，将您免费额度内的 AI 工具 —— Cursor、Antigravity、WorkBuddy、Marvis、DevEco 以及 API 服务商 —— 统一编排为一位专属秘书。它跟踪额度、调度任务、管理日程，并运行无人值守的自动化流程，让您无需在多个应用之间来回切换。
+Plobi 是你的人生总管与个人 AI 秘书。你只需要面对一个「指挥」，它会记住你生活里的每一个细节，统筹日程与事项，在后台调度常驻首席、名手、本机 AI 软件与各类插件——你不必再在十几个工具之间来回切换，也不用反复解释上下文。
 
 [![Python](https://img.shields.io/badge/Python-3.11+-blue)](https://www.python.org/)
 [![Electron](https://img.shields.io/badge/Electron-40-9feaf4)](https://www.electronjs.org/)
@@ -32,172 +32,125 @@ Plobi 是一款桌面 AI 智能体，将您免费额度内的 AI 工具 —— C
 
 ---
 
-## 为什么选择 Plobi？
+## 为什么做 Plobi？
 
-每个 AI 工具都会赠送免费额度，但全部用起来意味着不断切换上下文。Plobi 位于它们之上：
+大多数 AI 工具都在要求你伺候它：开十几个窗口、重复交代背景、盯着各家额度、自己把结果拼回来。Plobi 反过来——前台只有一位真正懂你的总管，后台替你把一切安排妥当：
 
-- **统一额度感知** —— 了解哪些工具还有剩余额度，并据此分派工作
-- **四类角色分工** —— 指挥接住您一句话并拆开；首席各管一摊，手上的活能继续往下派；名手临时请来、自带模型与工具、做完就散；客席是本机上别的 AI 应用
-- **本地 AI 网关** —— 在统一的 OpenAI 兼容端点后聚合各桌面 AI 应用的额度
-- **日程与自动化** —— 基于聊天记录提取日程、确认流程、定时摘要与提醒
-- **桌面原生** —— Electron 应用，三栏控制台，而非终端或网页标签页
+- **一个指挥，一条连续对话**：每个智能体只有一条持续演进的对话，没有「新建会话」导致的上下文碎片
+- **四级角色协作**：**指挥**接住你的一句话并拆解派工；**首席**常驻各个生活与工作领域、保留长期上下文；**名手**按任务临时上岗；**客席**把你电脑上已有的外部 AI 软件编排进来
+- **长期记忆与日程统筹**：基于 SQLite 的会话检索、聊天记录日程提取、待确认队列，以及持久化的定时晨报与提醒
+- **原生 Rust 宿主，语言无关插件**：`plugins/` 下全部 **197 个顶级插件扁平存放**，通过 `plugin.json` 自主声明 `kind`、`collection` 与 `env_vars`；后端可通过 MCP 或 ACP 用任意语言（Python / Node / Go / Rust / Shell）实现
+- **严格的宿主 / 插件边界**：模型供应商、客席软件适配、消息平台、界面面板全部由插件声明，不在 Rust 宿主代码里硬编码目录
 
-## 功能特性
+## 核心能力
 
-### Agent 编排
-- **指挥** —— 对话式入口：接住一句话，拆开派工，把结果收成一句人话
-- **首席** —— 常驻一摊的负责人，管一个域，拥有自己的上下文与子 Agent 阵容，能继续往下派
-- **名手** —— 临时请来的专家，自带模型与工具，做完这一件就散
-- **客席** —— 本机上别的 AI 应用（Cursor、Antigravity、WorkBuddy、Marvis、DevEco），从旁提供它自己那一手本事
+### 角色编排
+- **指挥**：唯一对话入口，听懂意图、拆分任务、回收结果并给出清晰答复
+- **首席**：长期负责学习、工程、财务、出行、日常等各个领域的常驻助手
+- **名手**：带着专属工具与模型完成单次任务后即释放
+- **客席**：通过 ACP 与插件清单接入你本机已有的外部 AI 工具
 
-### 额度管理
-- **额度池** —— 跟踪各 API 服务商与桌面应用的健康状态与剩余额度
-- **健康探测** —— 周期性探测，按来源标注状态（健康 / 冷却 / 需重新认证 / 停用）
-- **故障转移路由** —— 当服务商异常或额度用尽时自动切换来源
-- **管家提醒** —— 定时晨报、待办摘要与额度预警通知
+### 原生 Rust 底座
+- 本地 HTTP/SSE 网关（`plobi-gateway`）、SQLite 会话与状态存储（`plobi-state`）、原子文件写入（`plobi-fs`）、嵌入式终端（`plobi-pty`）与定时调度（`plobi-cron`）
+- 扁平插件发现（`plobi-plugin`）与严格 CSP 的 `plobi-plugin://` 沙箱 UI 加载
+- 模型供应商目录与密钥模板完全从已启用插件的 `plugin.json` 动态收集，并与 `~/.plobi/.env` 合并
 
-### 本地 AI 网关（bezel）
-- 运行于 `localhost` 的 OpenAI 兼容 `/v1/chat/completions` 端点
-- 三种集成模式：spawn-CLI（合规）、GUI 自动化、逆向 API
-- 粘性会话、熔断、限流、加密凭据保险库
-- 已支持：Antigravity、WorkBuddy、Marvis、Cursor（部分）
-
-### 日程与记忆
-- **聊天记录采集** —— 以隐私优先黑名单从聊天平台提取日程变更
-- **待确认机制** —— 提议事件须经您批准后才写入日历
-- **心智记忆** —— FTS5 会话搜索、从经验创建技能、跨会话回忆
-
-### 桌面控制台
-- 三栏布局：Agent 名单 · 对话 · 日程时间线
-- 每个首席的工作台：子 Agent 状态、外派应用会话、文件、看板、产物
-- 主题系统：种子色派生、全局密度 / 圆角令牌
+### 扁平插件生态（`plugins/`）
+197 个自包含顶级插件，零嵌套分类目录：
+- **54 个模型供应商**（`provider-*`、`magpie`）：OpenAI、Anthropic、Google Gemini、DeepSeek、OpenRouter、xAI、Mistral、Groq、Moonshot、Zhipu GLM、MiniMax、Qwen/DashScope、SiliconFlow、Volcano Ark 等
+- **48 个客席软件适配**（`guest-*`）：各类外部 AI 编程与桌面工具
+- **20 个消息平台**（`platform-*`）：Telegram、Discord、Slack、飞书、钉钉、企业微信、邮件、WhatsApp 等
+- **52 个后端能力**：浏览器、定时、认证、生图/生视频、记忆、可观测性、数据源、网页搜索
+- **界面与编排插件**：日程、日记、看板、档案、知识库、终端、审查、办公与文件处理器、委派守卫等
 
 ## 技术栈
 
 | 层级 | 技术 |
-|-------|-----------|
-| 后端 | Python 3.11、LangGraph Agent 运行时 |
-| 桌面端 | Electron 40、React 19、TypeScript、Vite |
-| UI | Tailwind CSS、assistant-ui、自定义设计令牌系统 |
-| 网关 | Python、FastAPI、子进程 + Windows UI 自动化 |
-| 存储 | SQLite（日程、会话、额度）、JSON 配置 |
-| 调度 | 内置 cron + 持久化任务注册表 |
+|------|------|
+| 宿主与网关 | Rust 工作区（16 个 crate）、Hyper HTTP/SSE、Tokio |
+| 桌面外壳 | Tauri 桥接（`crates/shell`） |
+| 桌面界面 | React 19、TypeScript 5、Vite、Tailwind CSS、Nanostores |
+| 本地存储 | SQLite（会话、日程、状态）、原子 JSON / `.env` 配置 |
+| 扩展协议 | 扁平 `plugin.json` / `manifest.json`、MCP（`stdio` / `streamable_http`）、ACP（`stdio`） |
 
 ## 快速开始
 
-### 前置要求
-- Python 3.11+
+### 环境要求
+- Rust 工具链（`cargo`）
 - Node.js 20+ 与 npm
 - Git
 
-### 安装
+### 安装与运行
 
 ```bash
 git clone https://github.com/deyu-deng/Plobi.git
 cd Plobi
 
-# Python 后端（推荐 uv）
-uv venv --python 3.13 && uv sync --extra dev --extra acp --extra messaging --extra web --extra anthropic
-source .venv/bin/activate                # macOS/Linux
-# .venv\Scripts\activate                # Windows
-# Windows 一键环境初始化：
-#   powershell -ExecutionPolicy Bypass -File scripts/install.ps1
-
-# SOCKS 代理测试套件所需（使用上述 extras 的 uv sync 会移除这两项）
-uv pip install aiohttp-socks==0.11.0 python-socks
-
-# 桌面应用
+# 安装桌面端前端依赖
 cd apps/desktop
 npm install
-```
 
-### 运行
-
-```bash
-# 终端 Agent（CLI）
-plobi
-
-# 桌面应用（热重载开发模式）
-cd apps/desktop
+# 启动桌面端开发模式
 npm run dev
 ```
 
-### 配置服务商
-
-通过桌面应用「设置 → Providers」添加 API 密钥，或使用环境变量：
+### 运行测试
 
 ```bash
-# OpenAI 兼容服务商
-export OPENAI_API_KEY=sk-...
-# Zhipu / Z.ai
-export GLM_API_KEY=...
-# 自定义 OpenAI 兼容端点
-export OPENAI_BASE_URL=https://api.example.com/v1
+# Rust 单元测试
+cargo test -p plobi-plugin -p plobi-gateway --lib
+
+# 桌面端类型检查与前端测试
+cd apps/desktop
+npm run typecheck
+npm run test
 ```
 
-## 架构
+### 配置模型供应商
 
-```
-┌─────────────────────────────────────────────────┐
-│  Desktop Console (Electron / React)             │
-│  ┌──────────┬──────────────┬────────────────┐  │
-│  │ Agents   │ Conversation │ Agenda / Files │  │
-│  │ Roster   │ (ChatSurface)│ Timeline       │  │
-│  └──────────┴──────────────┴────────────────┘  │
-└──────────────────────┬──────────────────────────┘
-                       │ HTTP / IPC
-┌──────────────────────▼──────────────────────────┐
-│  Python Backend                                 │
-│  ┌─────────┐  ┌──────────┐  ┌───────────────┐  │
-│  │Conductor│→ │Principal │→ │ Hand & Guest  │  │
-│  └─────────┘  └──────────┘  └───────┬───────┘  │
-│                                     │           │
-│  ┌─────────────┐  ┌────────────┐   │           │
-│  │ Quota Pool  │  │  bezel      │←──┘           │
-│  │ (health)    │  │ (routing)  │               │
-│  └─────────────┘  └─────┬──────┘               │
-└──────────────────────────┼──────────────────────┘
-                           │
-            ┌──────────────┼──────────────┐
-            ▼              ▼              ▼
-       API Providers   Desktop Apps   Hardware HID
-       (zhipu, etc.)   (Cursor, ...)   (Pico 2W)
-```
+在桌面端「设置 → 提供商」中填写密钥，或直接写入 `~/.plobi/.env`。每家供应商所需的环境变量（如 `OPENAI_API_KEY`、`ANTHROPIC_API_KEY`、`DEEPSEEK_API_KEY`、`GEMINI_API_KEY`、`OPENROUTER_API_KEY`）都由各自插件的 `plugin.json` 声明，无需改动宿主代码。
 
 ## 项目结构
 
+```text
+Plobi-Agent/
+├── crates/                 # 原生 Rust 工作区（16 个 crate）
+│   ├── core/               # 核心类型与领域契约
+│   ├── runtime/            # Agent 运行时与委派编排
+│   ├── gateway/            # 本地 HTTP/SSE 网关与 API 路由
+│   ├── state/              # SQLite 会话与状态存储
+│   ├── plugin/             # 扁平插件发现、清单解析与沙箱协议
+│   ├── providers/          # 模型提供方传输与 SSE 流式适配
+│   ├── mcp/                # MCP 工具/数据后端宿主
+│   ├── acp/                # ACP 外部智能体协议
+│   ├── tools/              # 工具注册表与内置工具
+│   ├── cron/               # 持久化定时调度
+│   ├── pty/                # 嵌入式终端 PTY
+│   ├── fs/                 # 原子文件读写
+│   ├── git/                # Git 操作封装
+│   ├── proxy/              # 代理配置
+│   ├── sidecar/            # 子进程 / sidecar 生命周期
+│   └── shell/              # 桌面外壳桥接
+├── apps/
+│   ├── desktop/            # 桌面端 UI（React 19 + TypeScript + Vite）
+│   ├── cli/                # CLI 入口
+│   ├── tui/                # 终端界面
+│   ├── web/                # Web 端
+│   ├── website/            # 官网
+│   └── shared/             # 共享模块
+├── plugins/                # 197 个扁平、语言无关插件（plugin.json）
+├── skills/                 # 可复用技能
+├── docs/                   # 文档与截图
+├── infra/                  # 构建与部署配置
+├── tests/                  # 测试集
+└── legacy/                 # 遗留旧版 Python / Electron 代码
 ```
-├── agent/              # 核心 Agent 运行时（LangGraph）
-├── bezel/               # 本地 AI 网关（OpenAI 兼容）
-├── apps/desktop/       # Electron 桌面应用
-├── plobi/             # Plobi 专属模块
-│   ├── agenda/         # 日程服务与采集器
-│   ├── quota/          # 额度池与来源探测
-│   ├── delegation/     # 名手 / 客席 派工守卫
-│   ├── butler/         # 定时报告与提醒
-│   └── collectors/     # 聊天记录采集
-├── plugins/            # Agent 插件（记忆、平台等）
-├── skills/             # 可复用 Agent 技能
-├── tools/              # 工具实现
-├── gateway/            # 多平台消息网关
-├── plobi_cli/         # CLI 界面
-└── tests/              # 测试套件
-```
 
-## 贡献
+## 参与贡献
 
-欢迎贡献代码。请：
-
-1. Fork 本仓库并创建功能分支
-2. 为新功能编写测试
-3. 确保 `pytest` 与 `npm run test` 通过
-4. 提交带有清晰描述的 Pull Request
-
-### 开发说明
-
-- 后端测试：`pytest tests/`
-- 前端类型检查：`cd apps/desktop && npx tsc --noEmit`
-- 前端测试：`cd apps/desktop && npm run test`
+1. Fork 仓库并创建特性分支。
+2. 新增插件请直接扁平放在 `plugins/` 下，通过 `plugin.json` 声明元数据，不要往 `crates/` 硬编码目录。
+3. 提交 PR 前请确保前端类型检查/测试与 Rust 单元测试通过。
 
 ## 许可证
 
