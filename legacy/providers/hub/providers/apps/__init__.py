@@ -1,1 +1,0 @@
-"""Per-software provider packages."""

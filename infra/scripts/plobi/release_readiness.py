@@ -3,7 +3,7 @@
 
 为什么要有这个：发版这件事以前只有「说明」没有「闸」，出过三类漂：
 
-① **版本号散在七处**，全靠手改。漂了没人知道——发出去的包装的是上一版、说明写的是这一版，
+① **版本号散在四处**，全靠手改。漂了没人知道——发出去的包装的是上一版、说明写的是这一版，
    这种事只有装到别人机器上才看得见。
 ② **两份说明**（中文正文 ＋ 英文附件）是分别写的。流水线在找不到正文时会**回退**到 GitHub
    自动生成的英文清单 ⇒ 直接发出一个「文案很差、没有双语」的发布页（2026-11-11 v0.3.1
@@ -68,31 +68,20 @@ def to_pep440(version: str) -> str:
     return f"{m.group(1)}{_PEP440_TAG[m.group(2)]}{m.group(3)}"
 
 
-# 七处版本号。**这张表是唯一的真源**。
+# 四处版本号（Rust + 桌面端）。**这张表是唯一的真源**。
 #
 # 仓根 `package.json`（name `plobi-agent` / version `1.0.0`）**不在表里**：那是 npm
 # workspace 容器自己的号，从来不跟着发布走；发布号住在 `apps/desktop` 那一格。
 PLACES = (
     Place("Cargo.toml 的 workspace version", "Cargo.toml", r'^version = "([^"]+)"'),
     Place("crates/shell/tauri.conf.json 的 version", "crates/shell/tauri.conf.json", r'^\s*"version": "([^"]+)"'),
-    Place("apps/desktop/package.json 的 version", "apps/desktop/package.json", r'^\s*"version": "([^"]+)"'),
+    Place("apps/desktop/package.json 的 version", "apps/desktop/package.json", r'^[\t ]*"version": "([^"]+)"'),
     Place(
         "package-lock.json 里 apps/desktop 的 version",
         "package-lock.json",
         r'"apps/desktop": \{\s*\n\s*"name": "plobi",\s*\n\s*"version": "([^"]+)"',
     ),
-    Place("legacy/plobi_cli/__init__.py 的 __version__", "legacy/plobi_cli/__init__.py", r'^__version__ = "([^"]+)"'),
-    Place("legacy/pyproject.toml 的 version", "legacy/pyproject.toml", r'^version = "([^"]+)"', pep440=True),
-    Place(
-        "legacy/acp_registry/agent.json 的 version",
-        "legacy/acp_registry/agent.json",
-        r'^\s*"version": "([^"]+)"',
-        pep440=True,
-    ),
 )
-
-RELEASE_DATE_REL = "legacy/plobi_cli/__init__.py"
-RELEASE_DATE_PATTERN = r'^__release_date__ = "([^"]+)"'
 
 NOTES_REL = "docs/plobi/releases"
 
@@ -112,7 +101,7 @@ def current_version(root: Path = ROOT) -> str | None:
 
 
 def version_problems(root: Path = ROOT) -> list[str]:
-    """七处版本号必须一致，且都得在。"""
+    """四处版本号必须一致，且都得在。"""
     problems: list[str] = []
     values: dict[str, str | None] = {p.label: read_place(root, p) for p in PLACES}
 
@@ -125,23 +114,15 @@ def version_problems(root: Path = ROOT) -> list[str]:
         value = values[place.label]
         expected = to_pep440(source) if place.pep440 else source
         if value is None:
-            problems.append(f"读不到 {place.label}——版本号散在七处，缺一处就说不清发出去的是哪一版")
+            problems.append(f"读不到 {place.label}——版本号散在四处，缺一处就说不清发出去的是哪一版")
         elif value != expected:
             problems.append(f"{place.label} 是 {value}，与 {PLACES[0].label} 的 {expected} 不一致")
     return problems
 
 
 def release_date_problems(root: Path = ROOT) -> list[str]:
-    """发布日必须是 `YYYY-MM-DD`（真发布那天，不是占位）。"""
-    path = root / RELEASE_DATE_REL
-    if not path.is_file():
-        return [f"读不到 {RELEASE_DATE_REL}"]
-    m = re.search(RELEASE_DATE_PATTERN, path.read_text(encoding="utf-8"), re.M)
-    if not m:
-        return [f"{RELEASE_DATE_REL} 里没有 __release_date__"]
-    value = m.group(1)
-    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value):
-        return [f"__release_date__ 是 {value!r}，要 YYYY-MM-DD"]
+    """Rust 工作区不再维护 legacy/plobi_cli/__init__.py 的 __release_date__。"""
+    _ = root
     return []
 
 
@@ -291,7 +272,7 @@ def readiness_problems(
     """发版就绪闸的全部检查。空清单＝就绪。"""
     version = version or current_version(root)
     if not version:
-        return [f"读不到 {RELEASE_DATE_REL} 里的 __version__"]
+        return [f"读不到 {PLACES[0].label}"]
 
     problems = version_problems(root)
     problems += release_date_problems(root)
@@ -334,7 +315,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"  - {problem}", file=sys.stderr)
         return 1
 
-    print(f"GREEN — {version} 就绪：版本号七处一致（说明如缺失将在发布时自动生成双语版）")
+    print(f"GREEN — {version} 就绪：版本号四处一致（说明如缺失将在发布时自动生成双语版）")
     return 0
 
 
