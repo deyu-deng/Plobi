@@ -237,3 +237,10 @@ bundles/
 
 # Rust build artifacts
 /target/
+
+# 交叉编译出的 sidecar 二进制（构建产物，按需由 CI 重新生成）
+crates/shell/bin/
+
+# codegraph 索引库的 sqlite 运行时临时文件
+.codegraph/*.db-shm
+.codegraph/*.db-wal
