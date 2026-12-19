@@ -168,9 +168,10 @@ export function RightRailWorkbench({
       {hasTabs || edgeControls?.collapse || edgeControls?.maximize || dragHandleProps ? (
         <div
           className={cn(
-            'flex h-(--card-header-height) shrink-0 items-center gap-1 border-b border-(--ui-stroke-tertiary) px-1',
+            'relative z-20 flex h-(--titlebar-height) shrink-0 items-center gap-1 px-1 [-webkit-app-region:no-drag]',
             dragHandleProps && 'cursor-grab select-none active:cursor-grabbing'
           )}
+          data-workbench-topbar-row=""
           ref={menuRef}
           {...dragHandleProps}
         >

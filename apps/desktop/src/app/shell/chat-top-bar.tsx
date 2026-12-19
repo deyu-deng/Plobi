@@ -107,7 +107,7 @@ export function ChatTopBar({
        * `MonitorTopBarRow`）⇒ 顶栏看着横跨整卡；这一刀把**内容**也接过去。
        */}
       <div
-        className="absolute inset-x-0 top-0 z-20 flex h-(--card-header-height) shrink-0 select-none items-center gap-2 border-b border-(--ui-stroke-tertiary) px-2.5 [-webkit-app-region:no-drag]"
+        className="absolute inset-x-0 top-0 z-20 flex h-(--titlebar-height) shrink-0 select-none items-center gap-2 px-2.5 [-webkit-app-region:no-drag]"
         data-chat-topbar-row=""
       >
         <div

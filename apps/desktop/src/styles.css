@@ -2153,10 +2153,48 @@ code {
   box-shadow: var(--dl-card-shadow);
 }
 
-/* 对话卡没有拖动条，直接裁；右栏三格有 resize sash（半个把手探在框外），
-   卡面不裁、只让里面的 aside 按圆角裁——否则拖动条会被切成 2px。 */
+/* 对话卡没有拖动条；为了把抬头抬进上方统一磨砂顶栏，外层保持 overflow: visible，
+   内层圆角仍由各滚动视图自己贴合。 */
 .shell-cards [data-pane-main='true'] {
-  overflow: hidden;
+  overflow: visible;
+}
+
+/* Antigravity 一体顶栏：对话卡抬头与工作区页签栏上移到窗口顶部的磨砂带中，
+   卡片内部不再保留第二条顶栏与横线。 */
+.shell-cards [data-chat-topbar-row] {
+  top: calc(-1 * var(--titlebar-height));
+  height: var(--titlebar-height);
+  border-bottom-width: 0;
+  background: transparent;
+}
+
+.shell-cards [data-chat-topbar-spacer],
+.shell-cards [data-monitor-topbar-row] {
+  display: none;
+}
+
+/* 左栏收起为窄图标条时，对话标题与红绿灯/切换按钮同一行排列，按剩余宽度自动截断。 */
+.shell-cards
+  [data-pane-shell]:has(> [data-pane-id='chat-sidebar'][data-pane-side='left']:not([data-pane-hover-reveal]) [data-slot='sidebar-strip'])
+  [data-chat-topbar-row] {
+  padding-left: max(0.625rem, calc(var(--titlebar-content-inset, 0px) - var(--dl-shell-margin, 8px) - 40px - var(--dl-shell-gap, 1px)));
+}
+
+/* 双卡同时打开时，在一体顶栏两区之间画一道细竖线分隔（与 Antigravity 一致）。 */
+.shell-cards
+  [data-pane-shell]:has(> [data-pane-id='file-browser'][data-pane-side='right'][data-pane-open='true'])
+  [data-chat-topbar-row],
+.shell-cards
+  [data-pane-shell]:has(> [data-pane-id='chat-pane'][data-pane-side='right'][data-pane-open='true'])
+  [data-chat-topbar-row] {
+  border-right: 1px solid var(--ui-stroke-tertiary);
+}
+
+.shell-cards [data-workbench-topbar-row] {
+  margin-top: calc(-1 * var(--titlebar-height));
+  height: var(--titlebar-height);
+  border-bottom-width: 0;
+  background: transparent;
 }
 
 /* WP-TWO-CARDS 接缝：两卡之间不再留 1px 画布缝（gap 归零），
@@ -2229,14 +2267,14 @@ code {
   border-bottom-left-radius: 0;
 }
 
-/* 右栏里的 aside 不再自己描边/内高光；顶栏留白也由卡本身让过（preview 那格是内联样式，只能 !important） */
+/* 右栏里的 aside 不再自己描边/内高光，且允许页签栏抬进一体顶栏（overflow: visible）。 */
 .shell-cards [data-pane-id='preview'] aside,
 .shell-cards [data-pane-id='agenda-timeline'] aside,
 .shell-cards [data-pane-id='file-browser'] aside {
   border-width: 0;
   border-radius: calc(var(--dl-shell-radius) - 1px);
   box-shadow: none;
-  overflow: hidden;
+  overflow: visible;
   padding-top: 0 !important;
 }
 
