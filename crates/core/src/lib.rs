@@ -42,14 +42,50 @@ pub fn get_plobi_home() -> PathBuf {
             return PathBuf::from(trimmed);
         }
     }
-    let base = dirs::home_dir().unwrap_or_else(|| PathBuf::from("."));
-    // WP-DATA-ISOLATION: debug 构建（cargo run / npm run dev / target/debug/*）落
-    // ~/.plobi-dev，release 打包产物仍用 ~/.plobi，避免开发版与安装版抢同一份
-    // config.yaml / agents/roster.json / souls / state.db。
+    // WP-DATA-ISOLATION: 开发构建与打包产物各自使用独立数据目录，
+    // 避免两边抢同一份 config.yaml / agents/roster.json / souls / state.db。
     if cfg!(debug_assertions) {
-        return base.join(".plobi-dev");
+        #[cfg(debug_assertions)]
+        if let Some(dir) = dev_workspace_data_dir() {
+            return dir;
+        }
+        return home_base().join(".plobi-dev");
     }
-    base.join(".plobi")
+    packaged_data_dir()
+}
+
+fn home_base() -> PathBuf {
+    dirs::home_dir().unwrap_or_else(|| PathBuf::from("."))
+}
+
+/// 开发态数据目录名：与 `Plobi-Agent` 平级的顶层目录。
+#[cfg(debug_assertions)]
+const DEV_DATA_DIR_NAME: &str = "Plobi-Data";
+
+/// 打包态数据目录名：与 Tauri `app_data_dir()` 的 bundle identifier 保持一致，
+/// 落在平台规范的数据目录下
+/// （macOS: `~/Library/Application Support/com.plobi.desktop`）。
+const PACKAGED_DATA_DIR_NAME: &str = "com.plobi.desktop";
+
+/// 开发构建的数据目录：从编译期源码路径上溯到工作区根
+/// （同时含 `crates/` 与 `apps/` 的目录，即 `Plobi-Agent`），
+/// 再取其父目录下的 `Plobi-Data`。仓库整体搬家后需重新构建。
+#[cfg(debug_assertions)]
+fn dev_workspace_data_dir() -> Option<PathBuf> {
+    let mut dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    while dir.pop() {
+        if dir.join("crates").is_dir() && dir.join("apps").is_dir() {
+            return dir.parent().map(|p| p.join(DEV_DATA_DIR_NAME));
+        }
+    }
+    None
+}
+
+/// 打包态数据目录：优先平台数据目录，取不到则回退 `~/.plobi`。
+fn packaged_data_dir() -> PathBuf {
+    dirs::data_dir()
+        .map(|d| d.join(PACKAGED_DATA_DIR_NAME))
+        .unwrap_or_else(|| home_base().join(".plobi"))
 }
 
 /// Resolves the session-ledger home (`$PLOBI_STATE_HOME`, falling back to `get_plobi_home()`).
@@ -194,9 +230,9 @@ mod tests {
             .unwrap_or_default()
             .to_string();
         if cfg!(debug_assertions) {
-            assert_eq!(name, ".plobi-dev");
+            assert_eq!(name, "Plobi-Data");
         } else {
-            assert_eq!(name, ".plobi");
+            assert_eq!(name, "com.plobi.desktop");
         }
     }
 
