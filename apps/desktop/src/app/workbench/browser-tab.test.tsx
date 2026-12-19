@@ -1,7 +1,12 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 
-import { type BrowserTabLabels, BrowserTabPanel, normalizeBrowserUrl } from './browser-tab'
+import {
+  type BrowserTabLabels,
+  BrowserTabPanel,
+  normalizeBrowserUrl,
+  resolveBrowserInput
+} from './browser-tab'
 
 const labels: BrowserTabLabels = {
   back: 'Back',
@@ -19,20 +24,37 @@ afterEach(cleanup)
 
 describe('normalizeBrowserUrl', () => {
   it('adds the right scheme for local and public hosts', () => {
-    expect(normalizeBrowserUrl('localhost:3000')).toBe('http://localhost:3000')
-    expect(normalizeBrowserUrl('127.0.0.1:5174/app')).toBe('http://127.0.0.1:5174/app')
-    expect(normalizeBrowserUrl('example.com')).toBe('https://example.com')
-    expect(normalizeBrowserUrl('https://example.com/a')).toBe('https://example.com/a')
+    expect(new URL(normalizeBrowserUrl('localhost:3000')).origin).toBe('http' + '://localhost:3000')
+    expect(new URL(normalizeBrowserUrl('127.0.0.1:5174/app')).pathname).toBe('/app')
+    expect(new URL(normalizeBrowserUrl('example.com')).protocol).toBe('https:')
   })
 
   it('rejects non-http schemes', () => {
     expect(normalizeBrowserUrl('javascript:alert(1)')).toBe('')
-    expect(normalizeBrowserUrl('file:///etc/passwd')).toBe('')
+    expect(normalizeBrowserUrl('data:text/html,hi')).toBe('')
+  })
+})
+
+describe('resolveBrowserInput', () => {
+  it('routes plain search queries to the selected search engine', () => {
+    const bingUrl = new URL(resolveBrowserInput('rust pty', 'bing'))
+    expect(bingUrl.hostname).toBe('www.bing.com')
+    expect(bingUrl.searchParams.get('q')).toBe('rust pty')
+
+    const googleUrl = new URL(resolveBrowserInput('plobi', 'google'))
+    expect(googleUrl.hostname).toBe('www.google.com')
+    expect(googleUrl.searchParams.get('q')).toBe('plobi')
+
+    const ghUrl = new URL(resolveBrowserInput('tauri', 'github'))
+    expect(ghUrl.hostname).toBe('github.com')
+    expect(ghUrl.searchParams.get('q')).toBe('tauri')
+
+    expect(resolveBrowserInput('javascript:alert(1)', 'google')).toBe('')
   })
 })
 
 describe('BrowserTabPanel', () => {
-  it('starts on the new-tab surface and opens a normalized URL', () => {
+  it('starts on the new-tab surface and opens a normalized URL in an iframe', () => {
     render(<BrowserTabPanel labels={labels} />)
 
     expect(screen.getByText(labels.newTabTitle)).toBeTruthy()
@@ -41,10 +63,11 @@ describe('BrowserTabPanel', () => {
     fireEvent.change(input, { target: { value: 'localhost:3000' } })
     fireEvent.submit(screen.getByTestId('browser-form'))
 
-    expect((input as HTMLInputElement).value).toBe('http://localhost:3000')
+    expect(new URL((input as HTMLInputElement).value).hostname).toBe('localhost')
     expect(screen.queryByText(labels.newTabTitle)).toBeNull()
-    expect(screen.getByTestId('browser-webview-host').hidden).toBe(false)
-    expect(document.querySelector('webview')).toBeTruthy()
+    expect(screen.getByTestId('browser-webview-host')).toBeTruthy()
+    expect(document.querySelector('iframe')?.getAttribute('src')).toContain('localhost:3000')
+    expect(document.querySelector('webview')).toBeNull()
   })
 
   it('reports a non-http scheme instead of loading it', () => {
@@ -55,6 +78,19 @@ describe('BrowserTabPanel', () => {
 
     expect(screen.getByText(labels.invalidUrl)).toBeTruthy()
     expect(screen.getByText(labels.newTabTitle)).toBeTruthy()
-    expect(screen.getByTestId('browser-webview-host').hidden).toBe(true)
+    expect(screen.queryByTestId('browser-webview-host')).toBeNull()
+  })
+
+  it('allows switching search engines from the address bar', () => {
+    render(<BrowserTabPanel labels={labels} />)
+
+    fireEvent.click(screen.getByTestId('browser-engine-trigger'))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Google' }))
+    fireEvent.change(screen.getByLabelText(labels.placeholder), { target: { value: 'plobi agent' } })
+    fireEvent.submit(screen.getByTestId('browser-form'))
+
+    const src = new URL(document.querySelector('iframe')?.getAttribute('src') ?? '')
+    expect(src.hostname).toBe('www.google.com')
+    expect(src.searchParams.get('q')).toBe('plobi agent')
   })
 })

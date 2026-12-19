@@ -6,6 +6,8 @@ export interface TauriEvent {
 
 export interface TauriInternals {
   invoke: <T = unknown>(cmd: string, args?: Record<string, unknown>) => Promise<T>
+  transformCallback?: (callback: (response: unknown) => void, once?: boolean) => number
+  unregisterCallback?: (id: number) => void
 }
 
 export interface HostWindow {
@@ -46,34 +48,52 @@ export function tauriInvoke<T>(cmd: string, args?: Record<string, unknown>): Pro
 }
 
 export function tauriListen(event: string, callback: (payload: unknown) => void): () => void {
-  let active = true
-  let unlisten: (() => void) | null = null
+  const internals = (window as unknown as HostWindow).__TAURI_INTERNALS__
 
-  void tauriInvoke<number>('plugin:event|listen', {
-    event,
-    target: { kind: 'Any' },
-    handler: (evt: TauriEvent) => {
-      if (active) {
-        callback(evt.payload)
-      }
+  if (!internals?.invoke || !internals.transformCallback) {
+    return () => {}
+  }
+
+  let active = true
+  let eventId: number | null = null
+  const callbackId = internals.transformCallback((evt: unknown) => {
+    if (!active) {
+      return
     }
-  })
-    .then(eventId => {
+
+    const payload = evt && typeof evt === 'object' && 'payload' in evt ? (evt as TauriEvent).payload : evt
+    callback(payload)
+  }, false)
+
+  void internals
+    .invoke<number>('plugin:event|listen', {
+      event,
+      target: { kind: 'Any' },
+      handler: callbackId
+    })
+    .then(id => {
       if (!active) {
-        void tauriInvoke('plugin:event|unlisten', { event, eventId })
+        void internals.invoke('plugin:event|unlisten', { event, eventId: id })
+        internals.unregisterCallback?.(callbackId)
 
         return
       }
 
-      unlisten = () => {
-        void tauriInvoke('plugin:event|unlisten', { event, eventId })
-      }
+      eventId = id
     })
-    .catch(() => {})
+    .catch(() => {
+      internals.unregisterCallback?.(callbackId)
+    })
 
   return () => {
     active = false
-    unlisten?.()
+
+    if (eventId !== null) {
+      void internals.invoke('plugin:event|unlisten', { event, eventId })
+      eventId = null
+    }
+
+    internals.unregisterCallback?.(callbackId)
   }
 }
 

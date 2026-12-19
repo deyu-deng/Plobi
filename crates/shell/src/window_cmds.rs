@@ -304,3 +304,48 @@ pub fn plobi_pet_overlay_push_state(app: AppHandle, payload: Value) {
 pub fn plobi_pet_overlay_control(app: AppHandle, payload: Value) {
     let _ = app.emit_to("main", "plobi:pet-overlay:control", payload);
 }
+
+// --- Native browser window (WKWebView / WebView2 with real OS cookies & Keychain autofill) ---
+
+#[tauri::command]
+pub fn plobi_browser_open_window(app: AppHandle, url: String, title: Option<String>) -> WindowActionResult {
+    let trimmed = url.trim();
+    let lower = trimmed.to_ascii_lowercase();
+    if !(lower.starts_with("https://") || lower.starts_with("http://")) {
+        return WindowActionResult {
+            ok: false,
+            error: Some("Only http/https URLs are supported".into()),
+        };
+    }
+    let Ok(parsed) = trimmed.parse::<tauri::Url>() else {
+        return WindowActionResult {
+            ok: false,
+            error: Some("Invalid URL".into()),
+        };
+    };
+    let host_fragment = parsed
+        .host_str()
+        .map(sanitize_label_fragment)
+        .unwrap_or_else(|| "page".into());
+    let label = format!("browser-{host_fragment}");
+    if let Some(win) = app.get_webview_window(&label) {
+        let _ = win.navigate(parsed);
+        let _ = win.unminimize();
+        let _ = win.show();
+        let _ = win.set_focus();
+        return WindowActionResult { ok: true, error: None };
+    }
+    let window_title = title
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or_else(|| parsed.host_str().unwrap_or("Plobi Browser").to_string());
+    let res = WebviewWindowBuilder::new(&app, label, WebviewUrl::External(parsed))
+        .title(window_title)
+        .inner_size(1160.0, 780.0)
+        .min_inner_size(520.0, 400.0)
+        .build();
+
+    match res {
+        Ok(_) => WindowActionResult { ok: true, error: None },
+        Err(err) => WindowActionResult { ok: false, error: Some(err.to_string()) },
+    }
+}

@@ -440,6 +440,7 @@ pub fn run() {
             window_cmds::plobi_pet_overlay_set_focusable,
             window_cmds::plobi_pet_overlay_push_state,
             window_cmds::plobi_pet_overlay_control,
+            window_cmds::plobi_browser_open_window,
             plobi_terminal_start,
             plobi_terminal_write,
             plobi_terminal_resize,

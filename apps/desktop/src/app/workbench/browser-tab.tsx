@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 
 import { Codicon } from '@/components/ui/codicon'
+import { isTauriRuntime, tauriInvoke } from '@/lib/bridge/runtime'
 
 export interface BrowserTabLabels {
   placeholder: string
@@ -14,13 +15,96 @@ export interface BrowserTabLabels {
   invalidUrl: string
 }
 
-interface BrowserWebview extends HTMLElement {
-  loadURL?: (url: string) => void
-  goBack?: () => void
-  goForward?: () => void
-  reload?: () => void
-  canGoBack?: () => boolean
-  canGoForward?: () => boolean
+export interface SearchEngineDef {
+  id: string
+  label: string
+  shortLabel: string
+  host: string
+  path: string
+  queryParam: string
+}
+
+export const SEARCH_ENGINES: SearchEngineDef[] = [
+  {
+    id: 'bing',
+    label: 'Bing',
+    shortLabel: 'B',
+    host: 'www.bing.com',
+    path: '/search',
+    queryParam: 'q'
+  },
+  {
+    id: 'google',
+    label: 'Google',
+    shortLabel: 'G',
+    host: 'www.google.com',
+    path: '/search',
+    queryParam: 'q'
+  },
+  {
+    id: 'baidu',
+    label: '百度',
+    shortLabel: '百',
+    host: 'www.baidu.com',
+    path: '/s',
+    queryParam: 'wd'
+  },
+  {
+    id: 'ddg',
+    label: 'DuckDuckGo',
+    shortLabel: 'D',
+    host: 'duckduckgo.com',
+    path: '/',
+    queryParam: 'q'
+  },
+  {
+    id: 'github',
+    label: 'GitHub',
+    shortLabel: 'GH',
+    host: 'github.com',
+    path: '/search',
+    queryParam: 'q'
+  },
+  {
+    id: 'bilibili',
+    label: 'Bilibili',
+    shortLabel: 'B站',
+    host: 'search.bilibili.com',
+    path: '/all',
+    queryParam: 'keyword'
+  }
+]
+
+const QUICK_BOOKMARKS = [
+  { label: 'Bing', target: 'www.bing.com', icon: 'search' },
+  { label: 'Google', target: 'www.google.com', icon: 'globe' },
+  { label: 'GitHub', target: 'github.com', icon: 'github' },
+  { label: 'Bilibili', target: 'www.bilibili.com', icon: 'play-circle' },
+  { label: 'Localhost 3000', target: 'localhost:3000', icon: 'server' },
+  { label: 'Localhost 5173', target: 'localhost:5173', icon: 'server' }
+] as const
+
+const STORAGE_ENGINE_KEY = 'plobi.browser.searchEngine'
+
+function buildSearchUrl(engine: SearchEngineDef, query: string): string {
+  const url = new URL(`https://${engine.host}${engine.path}`)
+  url.searchParams.set(engine.queryParam, query)
+
+  return url.toString()
+}
+
+function loadPreferredEngineId(): string {
+  try {
+    const saved = window.localStorage.getItem(STORAGE_ENGINE_KEY)
+
+    if (saved && SEARCH_ENGINES.some(engine => engine.id === saved)) {
+      return saved
+    }
+  } catch {
+    // ignore storage errors
+  }
+
+  return 'bing'
 }
 
 export function normalizeBrowserUrl(raw: string): string {
@@ -45,88 +129,104 @@ export function normalizeBrowserUrl(raw: string): string {
   return `https://${value}`
 }
 
+/**
+ * Resolves address-bar input as either a direct URL or a multi-search-engine query.
+ * Explicit non-http schemes (javascript:, file:, data:, etc.) return empty string.
+ */
+export function resolveBrowserInput(raw: string, engineId = 'bing'): string {
+  const value = raw.trim()
+
+  if (!value) {
+    return ''
+  }
+
+  if (/^https?:\/\//iu.test(value)) {
+    return value
+  }
+
+  if (/^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(\/.*)?$/iu.test(value)) {
+    return `http://${value}`
+  }
+
+  if (/^[a-z][a-z0-9+.-]*:/iu.test(value)) {
+    return ''
+  }
+
+  const looksLikeHost = /^[^\s]+\.[a-z]{2,}(:\d+)?(\/.*)?$/iu.test(value)
+
+  if (!looksLikeHost) {
+    const engine = SEARCH_ENGINES.find(item => item.id === engineId) ?? SEARCH_ENGINES[0]
+
+    return buildSearchUrl(engine, value)
+  }
+
+  return `https://${value}`
+}
+
+async function openInNativeWindow(targetUrl: string): Promise<{ ok: boolean; error?: string }> {
+  if (isTauriRuntime()) {
+    try {
+      return await tauriInvoke<{ ok: boolean; error?: string }>('plobi_browser_open_window', {
+        title: undefined,
+        url: targetUrl
+      })
+    } catch (err) {
+      return { error: err instanceof Error ? err.message : String(err), ok: false }
+    }
+  }
+
+  window.open(targetUrl, '_blank', 'noopener,noreferrer')
+
+  return { ok: true }
+}
+
 export function BrowserTabPanel({ labels }: { labels: BrowserTabLabels }) {
-  const hostRef = useRef<HTMLDivElement | null>(null)
-  const webviewRef = useRef<BrowserWebview | null>(null)
+  const iframeRef = useRef<HTMLIFrameElement | null>(null)
+  const engineMenuRef = useRef<HTMLDivElement | null>(null)
   const [url, setUrl] = useState('')
-  const [currentUrl, setCurrentUrl] = useState('')
+  const [engineId, setEngineId] = useState<string>(loadPreferredEngineId)
+  const [engineMenuOpen, setEngineMenuOpen] = useState(false)
+  const [history, setHistory] = useState<string[]>([])
+  const [historyIndex, setHistoryIndex] = useState(-1)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<null | string>(null)
-  const [canBack, setCanBack] = useState(false)
-  const [canForward, setCanForward] = useState(false)
+  const [notice, setNotice] = useState<null | string>(null)
+  const [iframeTick, setIframeTick] = useState(0)
+
+  const currentUrl = historyIndex >= 0 ? (history[historyIndex] ?? '') : ''
+  const canBack = historyIndex > 0
+  const canForward = historyIndex >= 0 && historyIndex < history.length - 1
+  const activeEngine = SEARCH_ENGINES.find(item => item.id === engineId) ?? SEARCH_ENGINES[0]
 
   useEffect(() => {
-    const host = hostRef.current
-
-    if (!host) {
+    if (!engineMenuOpen) {
       return
     }
 
-    const webview = document.createElement('webview') as BrowserWebview
-    webview.className = 'block h-full w-full border-0 bg-background'
-    webview.setAttribute('partition', 'persist:plobi-browser')
-    webview.setAttribute('webpreferences', 'contextIsolation=yes,nodeIntegration=no,sandbox=yes')
-    webview.style.display = 'none'
-    host.replaceChildren(webview)
-    webviewRef.current = webview
-
-    const refreshNavigation = () => {
-      setCanBack(Boolean(webview.canGoBack?.()))
-      setCanForward(Boolean(webview.canGoForward?.()))
-    }
-
-    const onStart = () => {
-      setLoading(true)
-      setError(null)
-    }
-
-    const onStop = () => {
-      setLoading(false)
-      refreshNavigation()
-    }
-
-    const onNavigate = (event: Event) => {
-      const url = (event as Event & { url?: string }).url
-
-      if (url) {
-        setCurrentUrl(url)
-        setUrl(url)
-      }
-
-      refreshNavigation()
-    }
-
-    const onFail = (event: Event) => {
-      const detail = event as Event & { errorCode?: number; isMainFrame?: boolean }
-
-      // -3 is ERR_ABORTED — a superseded navigation, not a page failure.
-      if (detail.isMainFrame !== false && detail.errorCode !== -3) {
-        setError(labels.loadFailed)
-        setLoading(false)
+    const onDown = (event: MouseEvent) => {
+      if (engineMenuRef.current && !engineMenuRef.current.contains(event.target as Node)) {
+        setEngineMenuOpen(false)
       }
     }
 
-    webview.addEventListener('did-start-loading', onStart)
-    webview.addEventListener('did-stop-loading', onStop)
-    webview.addEventListener('did-navigate', onNavigate)
-    webview.addEventListener('did-navigate-in-page', onNavigate)
-    webview.addEventListener('dom-ready', refreshNavigation)
-    webview.addEventListener('did-fail-load', onFail)
+    window.addEventListener('mousedown', onDown)
 
-    return () => {
-      webview.removeEventListener('did-start-loading', onStart)
-      webview.removeEventListener('did-stop-loading', onStop)
-      webview.removeEventListener('did-navigate', onNavigate)
-      webview.removeEventListener('did-navigate-in-page', onNavigate)
-      webview.removeEventListener('dom-ready', refreshNavigation)
-      webview.removeEventListener('did-fail-load', onFail)
-      webviewRef.current = null
-      host.replaceChildren()
+    return () => window.removeEventListener('mousedown', onDown)
+  }, [engineMenuOpen])
+
+  const selectEngine = (nextId: string) => {
+    setEngineId(nextId)
+    setEngineMenuOpen(false)
+
+    try {
+      window.localStorage.setItem(STORAGE_ENGINE_KEY, nextId)
+    } catch {
+      // ignore storage errors
     }
-  }, [labels.loadFailed])
+  }
 
   const navigate = (raw: string) => {
-    const next = normalizeBrowserUrl(raw)
+    const next = resolveBrowserInput(raw, engineId)
 
     if (!next) {
       setError(labels.invalidUrl)
@@ -134,28 +234,71 @@ export function BrowserTabPanel({ labels }: { labels: BrowserTabLabels }) {
       return
     }
 
-    const webview = webviewRef.current
     setError(null)
-    setCurrentUrl(next)
+    setNotice(null)
     setUrl(next)
     setLoading(true)
+    setHistory(prev => [...prev.slice(0, historyIndex + 1), next])
+    setHistoryIndex(prev => prev + 1)
+  }
 
-    if (webview) {
-      webview.style.display = 'block'
-      webview.loadURL?.(next)
+  const goBack = () => {
+    if (!canBack) {
+      return
     }
+
+    const nextIndex = historyIndex - 1
+    setHistoryIndex(nextIndex)
+    setUrl(history[nextIndex] ?? '')
+    setError(null)
+    setLoading(true)
+  }
+
+  const goForward = () => {
+    if (!canForward) {
+      return
+    }
+
+    const nextIndex = historyIndex + 1
+    setHistoryIndex(nextIndex)
+    setUrl(history[nextIndex] ?? '')
+    setError(null)
+    setLoading(true)
   }
 
   const refresh = () => {
-    webviewRef.current?.reload?.()
-    setCanBack(Boolean(webviewRef.current?.canGoBack?.()))
-    setCanForward(Boolean(webviewRef.current?.canGoForward?.()))
+    if (!currentUrl) {
+      return
+    }
+
+    setLoading(true)
+    setError(null)
+    setIframeTick(tick => tick + 1)
+  }
+
+  const handleOpenNative = async (target = currentUrl || resolveBrowserInput(url, engineId)) => {
+    if (!target) {
+      setError(labels.invalidUrl)
+
+      return
+    }
+
+    const result = await openInNativeWindow(target)
+
+    if (!result.ok) {
+      setError(result.error || labels.loadFailed)
+
+      return
+    }
+
+    setError(null)
+    setNotice('已在原生浏览器窗口打开（支持系统 Cookie、钥匙串自动填充与完整网页兼容性）。')
   }
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <form
-        className="flex h-9 shrink-0 items-center gap-1 border-b border-(--ui-stroke-tertiary) px-1.5"
+        className="flex h-10 shrink-0 items-center gap-1 border-b border-(--ui-stroke-tertiary) px-2"
         data-testid="browser-form"
         onSubmit={event => {
           event.preventDefault()
@@ -164,9 +307,9 @@ export function BrowserTabPanel({ labels }: { labels: BrowserTabLabels }) {
       >
         <button
           aria-label={labels.back}
-          className="grid size-6 place-items-center rounded text-muted-foreground hover:bg-muted disabled:opacity-35"
+          className="grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-muted disabled:opacity-35"
           disabled={!canBack}
-          onClick={() => webviewRef.current?.goBack?.()}
+          onClick={goBack}
           title={labels.back}
           type="button"
         >
@@ -174,9 +317,9 @@ export function BrowserTabPanel({ labels }: { labels: BrowserTabLabels }) {
         </button>
         <button
           aria-label={labels.forward}
-          className="grid size-6 place-items-center rounded text-muted-foreground hover:bg-muted disabled:opacity-35"
+          className="grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-muted disabled:opacity-35"
           disabled={!canForward}
-          onClick={() => webviewRef.current?.goForward?.()}
+          onClick={goForward}
           title={labels.forward}
           type="button"
         >
@@ -184,7 +327,7 @@ export function BrowserTabPanel({ labels }: { labels: BrowserTabLabels }) {
         </button>
         <button
           aria-label={labels.reload}
-          className="grid size-6 place-items-center rounded text-muted-foreground hover:bg-muted disabled:opacity-35"
+          className="grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-muted disabled:opacity-35"
           disabled={!currentUrl}
           onClick={refresh}
           title={labels.reload}
@@ -192,40 +335,135 @@ export function BrowserTabPanel({ labels }: { labels: BrowserTabLabels }) {
         >
           <Codicon name={loading ? 'loading' : 'refresh'} size="0.85rem" spinning={loading} />
         </button>
-        <input
-          aria-label={labels.placeholder}
-          className="h-6 min-w-0 flex-1 rounded border border-(--ui-stroke-tertiary) bg-background px-2 text-[0.7rem] text-foreground outline-none placeholder:text-(--ui-text-tertiary) focus:border-(--ui-accent)"
-          onChange={event => setUrl(event.target.value)}
-          placeholder={labels.placeholder}
-          spellCheck={false}
-          value={url}
-        />
+
+        <div className="relative flex h-7 min-w-0 flex-1 items-center rounded-full border border-(--ui-stroke-secondary) bg-foreground/[0.03] px-1.5 transition-colors focus-within:border-(--ui-accent) focus-within:bg-background">
+          <div className="relative shrink-0" ref={engineMenuRef}>
+            <button
+              aria-expanded={engineMenuOpen}
+              aria-haspopup="menu"
+              aria-label={`搜索引擎：${activeEngine.label}`}
+              className="flex h-5 items-center gap-0.5 rounded-full px-1.5 text-[0.65rem] font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
+              data-testid="browser-engine-trigger"
+              onClick={() => setEngineMenuOpen(open => !open)}
+              title={`切换搜索引擎（当前：${activeEngine.label}）`}
+              type="button"
+            >
+              <span>{activeEngine.shortLabel}</span>
+              <Codicon name="chevron-down" size="0.65rem" />
+            </button>
+            {engineMenuOpen ? (
+              <div
+                className="absolute top-7 left-0 z-30 w-36 rounded-lg border border-border bg-popover p-1 shadow-xl"
+                role="menu"
+              >
+                {SEARCH_ENGINES.map(engine => (
+                  <button
+                    className="flex w-full items-center justify-between rounded-md px-2 py-1 text-left text-[0.7rem] text-foreground hover:bg-accent"
+                    data-active={engine.id === activeEngine.id || undefined}
+                    key={engine.id}
+                    onClick={() => selectEngine(engine.id)}
+                    role="menuitem"
+                    type="button"
+                  >
+                    <span>{engine.label}</span>
+                    {engine.id === activeEngine.id ? <Codicon name="check" size="0.72rem" /> : null}
+                  </button>
+                ))}
+              </div>
+            ) : null}
+          </div>
+          <input
+            aria-label={labels.placeholder}
+            className="h-full min-w-0 flex-1 bg-transparent px-1.5 text-[0.72rem] text-foreground outline-none placeholder:text-(--ui-text-tertiary)"
+            onChange={event => setUrl(event.target.value)}
+            placeholder={labels.placeholder}
+            spellCheck={false}
+            value={url}
+          />
+          <button
+            aria-label={labels.go}
+            className="grid size-5 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
+            title={labels.go}
+            type="submit"
+          >
+            <Codicon name="arrow-right" size="0.75rem" />
+          </button>
+        </div>
+
         <button
-          aria-label={labels.go}
-          className="grid size-6 place-items-center rounded text-muted-foreground hover:bg-muted"
-          title={labels.go}
-          type="submit"
+          aria-label="在原生窗口打开"
+          className="grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-35"
+          disabled={!currentUrl && !url.trim()}
+          onClick={() => void handleOpenNative()}
+          title="原生窗口打开（共享系统 Cookie / 钥匙串自动填充）"
+          type="button"
         >
-          <Codicon name="arrow-right" size="0.85rem" />
+          <Codicon name="link-external" size="0.82rem" />
         </button>
       </form>
 
-      {error ? <p className="px-2 py-1 text-[0.66rem] text-destructive">{error}</p> : null}
+      {error ? (
+        <p className="border-b border-(--ui-stroke-tertiary) px-2.5 py-1 text-[0.66rem] text-destructive">
+          {error}
+        </p>
+      ) : null}
+      {notice ? (
+        <p className="border-b border-(--ui-stroke-tertiary) px-2.5 py-1 text-[0.66rem] text-muted-foreground">
+          {notice}
+        </p>
+      ) : null}
 
-      <div className="relative min-h-0 flex-1">
-        <div
-          className="absolute inset-0"
-          data-testid="browser-webview-host"
-          hidden={!currentUrl}
-          ref={hostRef}
-        />
-        {!currentUrl ? (
-          <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 px-6 text-center">
-            <Codicon name="globe" size="1.4rem" />
-            <p className="text-[0.8rem] font-medium text-foreground">{labels.newTabTitle}</p>
-            <p className="text-[0.68rem] text-(--ui-text-tertiary)">{labels.newTabBody}</p>
+      <div className="relative min-h-0 flex-1 bg-background">
+        {currentUrl ? (
+          <div className="absolute inset-0 flex flex-col" data-testid="browser-webview-host">
+            <div className="flex items-center justify-between gap-2 border-b border-(--ui-stroke-tertiary) bg-muted/30 px-2.5 py-1 text-[0.65rem] text-muted-foreground">
+              <span className="min-w-0 truncate">
+                内嵌预览：部分站点禁止 iframe（如 Google / GitHub）。若空白请点右侧原生窗口打开。
+              </span>
+              <button
+                className="shrink-0 rounded-full border border-(--ui-stroke-secondary) bg-background px-2 py-0.5 text-[0.64rem] font-medium text-foreground hover:bg-muted"
+                onClick={() => void handleOpenNative(currentUrl)}
+                type="button"
+              >
+                原生窗口打开
+              </button>
+            </div>
+            <iframe
+              className="min-h-0 w-full flex-1 border-0 bg-background"
+              key={`${currentUrl}#${iframeTick}`}
+              onError={() => {
+                setError(labels.loadFailed)
+                setLoading(false)
+              }}
+              onLoad={() => setLoading(false)}
+              ref={iframeRef}
+              sandbox="allow-forms allow-modals allow-popups allow-same-origin allow-scripts"
+              src={currentUrl}
+              title={currentUrl}
+            />
           </div>
-        ) : null}
+        ) : (
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 overflow-y-auto px-6 py-8 text-center">
+            <div className="flex flex-col items-center gap-1.5">
+              <Codicon name="globe" size="1.5rem" />
+              <p className="text-[0.86rem] font-medium text-foreground">{labels.newTabTitle}</p>
+              <p className="max-w-xs text-[0.7rem] text-(--ui-text-tertiary)">{labels.newTabBody}</p>
+            </div>
+            <div className="grid w-full max-w-sm grid-cols-3 gap-2">
+              {QUICK_BOOKMARKS.map(item => (
+                <button
+                  className="flex flex-col items-center justify-center gap-1.5 rounded-xl border border-(--ui-stroke-tertiary) bg-muted/25 px-2 py-2.5 text-[0.7rem] text-foreground transition-colors hover:bg-muted/60"
+                  key={item.target}
+                  onClick={() => navigate(item.target)}
+                  type="button"
+                >
+                  <Codicon name={item.icon} size="0.95rem" />
+                  <span className="truncate">{item.label}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
     </div>
   )
