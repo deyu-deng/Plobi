@@ -65,7 +65,7 @@ arboard = "3"
 trash = "5"
 keyring = "3"
 notify-debouncer-mini = "0.6"
-tauri = { version = "2", features = ["tray-icon", "image-png"] }
+tauri = { version = "2", features = ["tray-icon", "image-png", "devtools"] }
 tauri-build = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
 tauri-plugin-notification = "2"
