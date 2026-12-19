@@ -215,6 +215,8 @@ pub struct PluginManifest {
     pub kind: String,
     #[serde(default)]
     pub collection: Option<PluginCollection>,
+    #[serde(default)]
+    pub category: String,
     #[serde(default = "default_version")]
     pub version: String,
     #[serde(default)]
@@ -229,6 +231,10 @@ pub struct PluginManifest {
     pub slots: Vec<Value>,
     #[serde(default)]
     pub toolsets: Vec<Value>,
+    #[serde(default)]
+    pub skills: Vec<String>,
+    #[serde(default)]
+    pub data_dirs: Vec<String>,
     #[serde(default)]
     pub virtuosos: Vec<VirtuosoRoleManifest>,
     #[serde(default)]
@@ -269,6 +275,7 @@ impl PluginManifest {
             display_name: String::new(),
             kind: String::new(),
             collection: None,
+            category: String::new(),
             version: default_version(),
             developer: String::new(),
             description: String::new(),
@@ -276,6 +283,8 @@ impl PluginManifest {
             extensions: Vec::new(),
             slots: Vec::new(),
             toolsets: Vec::new(),
+            skills: Vec::new(),
+            data_dirs: Vec::new(),
             virtuosos: Vec::new(),
             env_vars: Vec::new(),
             context: Vec::new(),
@@ -344,12 +353,15 @@ mod tests {
                 "name": "pluginNames.collections.file-handlers",
                 "order": 25
             },
+            "category": "office",
             "version": "1.2.0",
             "developer": "Plobi",
             "description": "Office converter plugin",
             "extensions": [".docx", ".xlsx"],
             "slots": [{ "id": "office-panel", "title": "Office" }],
             "toolsets": [{ "key": "office", "label": "Office" }],
+            "skills": ["skills"],
+            "data_dirs": ["cache", "exports"],
             "virtuosos": [{
                 "key": "docs",
                 "label": "Docs",
@@ -386,8 +398,11 @@ mod tests {
         assert_eq!(m.kind, "ui");
         assert_eq!(m.collection.as_ref().unwrap().id, "file-handlers");
         assert_eq!(m.collection.as_ref().unwrap().order, 25);
+        assert_eq!(m.category, "office");
         assert_eq!(m.extensions, vec![".docx", ".xlsx"]);
         assert_eq!(m.toolsets.len(), 1);
+        assert_eq!(m.skills, vec!["skills"]);
+        assert_eq!(m.data_dirs, vec!["cache", "exports"]);
         assert_eq!(m.virtuosos.len(), 1);
         assert_eq!(m.virtuosos[0].key, "docs");
         assert_eq!(m.context.len(), 1);

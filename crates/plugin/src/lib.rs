@@ -98,7 +98,46 @@ pub fn resolve_plugin_args(plugin_dir: &Path, args: &[String]) -> Vec<String> {
         .collect()
 }
 
-/// Builds the execution environment for a language-agnostic plugin subprocess (`PLOBI_PLUGIN_DIR`, `PLOBI_HOME`, plus manifest env).
+/// Returns `true` if `rel` is a safe relative subdirectory path (no `..`, no absolute prefix).
+pub fn is_safe_relative_dir(rel: &str) -> bool {
+    let trimmed = rel.trim();
+    if trimmed.is_empty() || trimmed.contains('\0') {
+        return false;
+    }
+    let p = Path::new(trimmed);
+    if p.is_absolute() {
+        return false;
+    }
+    p.components()
+        .all(|c| matches!(c, Component::Normal(_)))
+}
+
+/// Provisions plugin-declared `data_dirs` safely under `<plobi_home>/data/<plugin_name>/`.
+/// Plugins declare the storage layout they need; the host creates directories generically
+/// without hardcoding any plugin name or schema.
+pub fn provision_plugin_data_dirs(
+    plobi_home: &Path,
+    plugin: &DiscoveredPlugin,
+) -> Vec<PathBuf> {
+    if !is_safe_plugin_name(&plugin.manifest.name) {
+        return Vec::new();
+    }
+    let base = plobi_home.join("data").join(&plugin.manifest.name);
+    let mut created = Vec::new();
+    for raw in &plugin.manifest.data_dirs {
+        if !is_safe_relative_dir(raw) {
+            continue;
+        }
+        let target = base.join(raw.trim());
+        if fs::create_dir_all(&target).is_ok() {
+            created.push(target);
+        }
+    }
+    created
+}
+
+/// Builds the execution environment for a language-agnostic plugin subprocess
+/// (`PLOBI_PLUGIN_DIR`, `PLOBI_HOME`, `PLOBI_PLUGIN_DATA_DIR`, plus manifest env).
 pub fn build_plugin_env(
     plugin_dir: &Path,
     plobi_home: Option<&Path>,
@@ -114,6 +153,14 @@ pub fn build_plugin_env(
             "PLOBI_HOME".to_string(),
             home.to_string_lossy().to_string(),
         );
+        if let Some(name) = plugin_dir.file_name().and_then(|n| n.to_str()) {
+            if is_safe_plugin_name(name) {
+                env.insert(
+                    "PLOBI_PLUGIN_DATA_DIR".to_string(),
+                    home.join("data").join(name).to_string_lossy().to_string(),
+                );
+            }
+        }
     }
     env
 }
@@ -401,6 +448,27 @@ mod tests {
             env.get("PLOBI_PLUGIN_DIR").unwrap(),
             &calc.dir_path.to_string_lossy().to_string()
         );
+        assert_eq!(
+            env.get("PLOBI_PLUGIN_DATA_DIR").unwrap(),
+            &tmp.join("data").join("calc").to_string_lossy().to_string()
+        );
+
+        let mut data_plugin = calc.clone();
+        data_plugin.manifest.data_dirs = vec![
+            "cache".to_string(),
+            "nested/items".to_string(),
+            "../escape".to_string(),
+            "/abs/escape".to_string(),
+        ];
+        let provisioned = provision_plugin_data_dirs(&tmp, &data_plugin);
+        assert_eq!(provisioned.len(), 2);
+        assert!(tmp.join("data/calc/cache").is_dir());
+        assert!(tmp.join("data/calc/nested/items").is_dir());
+        assert!(!tmp.join("data/escape").exists());
+        assert!(is_safe_relative_dir("cache/items"));
+        assert!(!is_safe_relative_dir("../escape"));
+        assert!(!is_safe_relative_dir("/abs"));
+        assert!(!is_safe_relative_dir(""));
 
         let _ = fs::remove_dir_all(&tmp);
     }

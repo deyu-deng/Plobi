@@ -9,5 +9,10 @@
     "id": "sources",
     "name": "pluginNames.collections.sources",
     "order": 10
-  }
+  },
+  "category": "software",
+  "data_dirs": [
+    "cache",
+    "sessions"
+  ]
 }

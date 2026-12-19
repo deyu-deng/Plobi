@@ -190,7 +190,14 @@ fn build_sources_payload(state: &GatewayState) -> Value {
         } else {
             "disconnected"
         };
-        let category = "software".to_string();
+        // Category comes strictly from the plugin's own manifest declaration.
+        // Zero source-name branching in the host.
+        let category = if !plugin.manifest.category.trim().is_empty() {
+            plugin.manifest.category.trim().to_string()
+        } else {
+            "software".to_string()
+        };
+        let _ = plobi_plugin::provision_plugin_data_dirs(&home, &plugin);
         category_map.entry(category.clone()).or_default().push(id.clone());
 
         let count = pool_counts.get(&id).copied().unwrap_or(0);

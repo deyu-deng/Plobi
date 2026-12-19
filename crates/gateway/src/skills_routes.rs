@@ -118,10 +118,53 @@ fn scan_skills_recursive(
 pub(crate) fn list_skills_json(state: &GatewayState) -> Vec<Value> {
     let cfg = load_structured_config(state);
     let disabled = disabled_skills_from_config(&cfg);
+    let disabled_plugins: BTreeSet<String> = cfg
+        .get("plugins")
+        .and_then(|p| p.get("disabled"))
+        .and_then(Value::as_array)
+        .map(|arr| {
+            arr.iter()
+                .filter_map(Value::as_str)
+                .map(ToString::to_string)
+                .collect()
+        })
+        .unwrap_or_default();
     let home = plobi_home_for_state(state);
     let mut seen = BTreeSet::new();
     let mut skills = Vec::new();
     scan_skills_recursive(&home.join("skills"), None, 0, "user", &disabled, &mut seen, &mut skills);
+
+    // Generic plugin-bundled skills discovery: any enabled plugin declaring `skills: [...]`
+    // in `plugin.json` contributes its own self-contained SKILL.md files.
+    let default_repo = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../plugins");
+    let repo_ref = state.repo_plugins_dir.as_deref().unwrap_or(default_repo.as_path());
+    let roots = plobi_plugin::plugin_roots(false, None, Some(&home), Some(repo_ref));
+    for plugin in plobi_plugin::discover_plugins(&roots) {
+        if disabled_plugins.contains(&plugin.manifest.name)
+            || disabled_plugins.contains(&plugin.dir_name)
+        {
+            continue;
+        }
+        let source_label = format!("plugin:{}", plugin.manifest.name);
+        for rel in &plugin.manifest.skills {
+            if !plobi_plugin::is_safe_relative_dir(rel) {
+                continue;
+            }
+            let dir = plugin.dir_path.join(rel.trim());
+            if dir.is_dir() {
+                scan_skills_recursive(
+                    &dir,
+                    Some(&plugin.manifest.name),
+                    0,
+                    &source_label,
+                    &disabled,
+                    &mut seen,
+                    &mut skills,
+                );
+            }
+        }
+    }
+
     skills.sort_by(|a, b| {
         a["name"]
             .as_str()

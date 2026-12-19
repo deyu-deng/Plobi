@@ -60,5 +60,8 @@
       "label": "日程",
       "description": "读写日程（`agenda_read` / `agenda_write`）。"
     }
+  ],
+  "data_dirs": [
+    "agenda"
   ]
 }

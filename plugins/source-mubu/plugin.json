@@ -9,5 +9,9 @@
     "id": "sources",
     "name": "pluginNames.collections.sources",
     "order": 10
-  }
+  },
+  "category": "site",
+  "data_dirs": [
+    "cache"
+  ]
 }
