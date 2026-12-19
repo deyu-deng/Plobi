@@ -93,4 +93,17 @@ describe('BrowserTabPanel', () => {
     expect(src.hostname).toBe('www.google.com')
     expect(src.searchParams.get('q')).toBe('plobi agent')
   })
+
+  it('shows the animated agent cursor and stop button during takeover', async () => {
+    const { setBrowserAgentState, stopBrowserAgent } = await import('./browser-agent-state')
+    setBrowserAgentState({ actionLabel: '正在点击搜索按钮', active: true, cursorX: 40, cursorY: 35 })
+
+    render(<BrowserTabPanel labels={labels} />)
+    expect(screen.getByTestId('browser-agent-cursor')).toBeTruthy()
+    expect(screen.getByText('正在点击搜索按钮')).toBeTruthy()
+
+    fireEvent.click(screen.getByTestId('browser-agent-stop'))
+    expect(screen.queryByTestId('browser-agent-cursor')).toBeNull()
+    stopBrowserAgent()
+  })
 })

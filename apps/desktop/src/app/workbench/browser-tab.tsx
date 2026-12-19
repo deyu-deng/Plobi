@@ -1,9 +1,11 @@
+import { useStore } from '@nanostores/react'
 import { SiBaidu, SiBilibili, SiDuckduckgo, SiGithub } from '@icons-pack/react-simple-icons'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import { Codicon } from '@/components/ui/codicon'
 import { isTauriRuntime, tauriInvoke } from '@/lib/bridge/runtime'
-import { cn } from '@/lib/utils'
+
+import { $browserAgentState, stopBrowserAgent } from './browser-agent-state'
 
 export interface BrowserTabLabels {
   placeholder: string
@@ -18,7 +20,6 @@ export interface BrowserTabLabels {
 }
 
 export type BrowserEngineId = 'baidu' | 'bilibili' | 'bing' | 'ddg' | 'github' | 'google'
-export type BrowserMode = 'cdp' | 'preview'
 
 export interface SearchEngineDef {
   id: BrowserEngineId
@@ -26,23 +27,6 @@ export interface SearchEngineDef {
   host: string
   path: string
   queryParam: string
-}
-
-export interface CdpTarget {
-  id: string
-  title: string
-  url: string
-  type: string
-}
-
-export interface CdpStatus {
-  connected: boolean
-  port: number
-  browser?: string
-  wsUrl?: string
-  profileDir: string
-  targets: CdpTarget[]
-  error?: string
 }
 
 export const SEARCH_ENGINES: SearchEngineDef[] = [
@@ -160,6 +144,41 @@ function SearchEngineIcon({ engineId, size = 14 }: { engineId: BrowserEngineId; 
   }
 }
 
+/** Minimal vector pointer shown while the Agent is actively driving the browser. */
+function AgentCursorOverlay({ actionLabel, x, y }: { actionLabel: string; x: number; y: number }) {
+  return (
+    <div
+      className="pointer-events-none absolute z-30 transition-all duration-500 ease-out"
+      data-testid="browser-agent-cursor"
+      style={{ left: `${Math.min(92, Math.max(4, x))}%`, top: `${Math.min(88, Math.max(6, y))}%` }}
+    >
+      <div className="relative -translate-x-1 -translate-y-1">
+        <span className="absolute -inset-2 animate-ping rounded-full bg-primary/25" />
+        <svg
+          aria-hidden="true"
+          className="relative drop-shadow-[0_2px_6px_rgba(0,0,0,0.35)]"
+          height={20}
+          viewBox="0 0 24 24"
+          width={20}
+        >
+          <path
+            d="M4 3l7.2 17 2.4-6.4L20 11.2 4 3z"
+            fill="#111827"
+            stroke="#ffffff"
+            strokeLinejoin="round"
+            strokeWidth={1.7}
+          />
+        </svg>
+        {actionLabel ? (
+          <div className="mt-1 ml-4 max-w-64 truncate rounded-full bg-neutral-900/92 px-3 py-1 text-[0.68rem] font-medium text-white shadow-lg backdrop-blur-md">
+            {actionLabel}
+          </div>
+        ) : null}
+      </div>
+    </div>
+  )
+}
+
 function buildSearchUrl(engine: SearchEngineDef, query: string): string {
   const url = new URL(`https://${engine.host}${engine.path}`)
   url.searchParams.set(engine.queryParam, query)
@@ -257,58 +276,20 @@ async function openInNativeWindow(targetUrl: string): Promise<{ ok: boolean; err
 export function BrowserTabPanel({ labels }: { labels: BrowserTabLabels }) {
   const iframeRef = useRef<HTMLIFrameElement | null>(null)
   const engineMenuRef = useRef<HTMLDivElement | null>(null)
+  const agentState = useStore($browserAgentState)
   const [url, setUrl] = useState('')
-  const [mode, setMode] = useState<BrowserMode>('preview')
   const [engineId, setEngineId] = useState<BrowserEngineId>(loadPreferredEngineId)
   const [engineMenuOpen, setEngineMenuOpen] = useState(false)
   const [history, setHistory] = useState<string[]>([])
   const [historyIndex, setHistoryIndex] = useState(-1)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<null | string>(null)
-  const [notice, setNotice] = useState<null | string>(null)
   const [iframeTick, setIframeTick] = useState(0)
 
-  // CDP Agent Browser track
-  const [cdpStatus, setCdpStatus] = useState<CdpStatus | null>(null)
-  const [cdpBusy, setCdpBusy] = useState(false)
-
-  const currentUrl = historyIndex >= 0 ? (history[historyIndex] ?? '') : ''
+  const currentUrl = agentState.url || (historyIndex >= 0 ? (history[historyIndex] ?? '') : '')
   const canBack = historyIndex > 0
   const canForward = historyIndex >= 0 && historyIndex < history.length - 1
   const activeEngine = SEARCH_ENGINES.find(item => item.id === engineId) ?? SEARCH_ENGINES[0]
-
-  const refreshCdpStatus = useCallback(async () => {
-    if (!isTauriRuntime()) {
-      setCdpStatus({
-        connected: false,
-        error: '仅在桌面端运行时可探测本地受控 Chromium/CDP 会话。',
-        port: 9222,
-        profileDir: '',
-        targets: []
-      })
-
-      return
-    }
-
-    try {
-      const next = await tauriInvoke<CdpStatus>('plobi_browser_cdp_status', { port: 9222 })
-      setCdpStatus(next)
-    } catch (err) {
-      setCdpStatus({
-        connected: false,
-        error: err instanceof Error ? err.message : String(err),
-        port: 9222,
-        profileDir: '',
-        targets: []
-      })
-    }
-  }, [])
-
-  useEffect(() => {
-    if (mode === 'cdp') {
-      void refreshCdpStatus()
-    }
-  }, [mode, refreshCdpStatus])
 
   useEffect(() => {
     if (!engineMenuOpen) {
@@ -347,21 +328,7 @@ export function BrowserTabPanel({ labels }: { labels: BrowserTabLabels }) {
     }
 
     setError(null)
-    setNotice(null)
     setUrl(next)
-
-    if (mode === 'cdp' && cdpStatus?.connected && isTauriRuntime()) {
-      void tauriInvoke('plobi_browser_cdp_open_tab', { port: cdpStatus.port, url: next })
-        .then(() => {
-          setNotice('已在受控 Chromium (CDP) 新页签打开。')
-
-          return refreshCdpStatus()
-        })
-        .catch(err => setError(err instanceof Error ? err.message : String(err)))
-
-      return
-    }
-
     setLoading(true)
     setHistory(prev => [...prev.slice(0, historyIndex + 1), next])
     setHistoryIndex(prev => prev + 1)
@@ -392,12 +359,6 @@ export function BrowserTabPanel({ labels }: { labels: BrowserTabLabels }) {
   }
 
   const refresh = () => {
-    if (mode === 'cdp') {
-      void refreshCdpStatus()
-
-      return
-    }
-
     if (!currentUrl) {
       return
     }
@@ -423,46 +384,6 @@ export function BrowserTabPanel({ labels }: { labels: BrowserTabLabels }) {
     }
 
     setError(null)
-    setNotice('已在原生浏览器窗口打开（支持系统 Cookie、钥匙串自动填充与完整网页兼容性）。')
-  }
-
-  const handleLaunchCdp = async () => {
-    if (!isTauriRuntime()) {
-      return
-    }
-
-    setCdpBusy(true)
-    setError(null)
-
-    try {
-      const next = await tauriInvoke<CdpStatus>('plobi_browser_cdp_launch', { port: 9222 })
-      setCdpStatus(next)
-
-      if (next.connected) {
-        setNotice('受控 Chromium 已启动并挂载持久 Profile，Cookie 与登录状态会自动保存。')
-      }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
-    } finally {
-      setCdpBusy(false)
-    }
-  }
-
-  const handleActivateCdpTab = async (targetId: string) => {
-    try {
-      await tauriInvoke('plobi_browser_cdp_activate_tab', { port: cdpStatus?.port ?? 9222, targetId })
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
-    }
-  }
-
-  const handleCloseCdpTab = async (targetId: string) => {
-    try {
-      await tauriInvoke('plobi_browser_cdp_close_tab', { port: cdpStatus?.port ?? 9222, targetId })
-      await refreshCdpStatus()
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
-    }
   }
 
   return (
@@ -478,7 +399,7 @@ export function BrowserTabPanel({ labels }: { labels: BrowserTabLabels }) {
         <button
           aria-label={labels.back}
           className="grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-muted disabled:opacity-35"
-          disabled={!canBack || mode === 'cdp'}
+          disabled={!canBack}
           onClick={goBack}
           title={labels.back}
           type="button"
@@ -488,7 +409,7 @@ export function BrowserTabPanel({ labels }: { labels: BrowserTabLabels }) {
         <button
           aria-label={labels.forward}
           className="grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-muted disabled:opacity-35"
-          disabled={!canForward || mode === 'cdp'}
+          disabled={!canForward}
           onClick={goForward}
           title={labels.forward}
           type="button"
@@ -498,12 +419,12 @@ export function BrowserTabPanel({ labels }: { labels: BrowserTabLabels }) {
         <button
           aria-label={labels.reload}
           className="grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-muted disabled:opacity-35"
-          disabled={mode === 'preview' && !currentUrl}
+          disabled={!currentUrl}
           onClick={refresh}
           title={labels.reload}
           type="button"
         >
-          <Codicon name={loading || cdpBusy ? 'loading' : 'refresh'} size="0.85rem" spinning={loading || cdpBusy} />
+          <Codicon name={loading ? 'loading' : 'refresh'} size="0.85rem" spinning={loading} />
         </button>
 
         <div className="relative flex h-7 min-w-0 flex-1 items-center rounded-full border border-(--ui-stroke-secondary) bg-foreground/[0.03] px-1.5 transition-colors focus-within:border-(--ui-accent) focus-within:bg-background">
@@ -561,47 +482,12 @@ export function BrowserTabPanel({ labels }: { labels: BrowserTabLabels }) {
           </button>
         </div>
 
-        {/* Dual-track switcher */}
-        <div className="flex h-7 shrink-0 items-center rounded-full border border-(--ui-stroke-tertiary) bg-foreground/[0.03] p-0.5 text-[0.64rem]">
-          <button
-            className={cn(
-              'rounded-full px-2 py-0.5 transition-all',
-              mode === 'preview'
-                ? 'bg-(--dl-card-bg) font-medium text-foreground shadow-xs'
-                : 'text-muted-foreground hover:text-foreground'
-            )}
-            onClick={() => setMode('preview')}
-            type="button"
-          >
-            预览
-          </button>
-          <button
-            className={cn(
-              'flex items-center gap-1 rounded-full px-2 py-0.5 transition-all',
-              mode === 'cdp'
-                ? 'bg-(--dl-card-bg) font-medium text-foreground shadow-xs'
-                : 'text-muted-foreground hover:text-foreground'
-            )}
-            data-testid="browser-mode-cdp"
-            onClick={() => setMode('cdp')}
-            type="button"
-          >
-            <span
-              className={cn(
-                'size-1.5 rounded-full',
-                cdpStatus?.connected ? 'bg-emerald-500' : 'bg-muted-foreground/40'
-              )}
-            />
-            Agent
-          </button>
-        </div>
-
         <button
           aria-label="在原生窗口打开"
           className="grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-35"
           disabled={!currentUrl && !url.trim()}
           onClick={() => void handleOpenNative()}
-          title="原生窗口打开（共享系统 Cookie / 钥匙串自动填充）"
+          title="在原生窗口打开（共享系统 Cookie / 钥匙串自动填充）"
           type="button"
         >
           <Codicon name="link-external" size="0.82rem" />
@@ -613,130 +499,10 @@ export function BrowserTabPanel({ labels }: { labels: BrowserTabLabels }) {
           {error}
         </p>
       ) : null}
-      {notice ? (
-        <p className="border-b border-(--ui-stroke-tertiary) px-2.5 py-1 text-[0.66rem] text-muted-foreground">
-          {notice}
-        </p>
-      ) : null}
 
       <div className="relative min-h-0 flex-1 bg-background">
-        {mode === 'cdp' ? (
-          <div className="flex h-full flex-col gap-3 overflow-y-auto p-4" data-testid="browser-cdp-panel">
-            <div className="dl-card flex items-center justify-between gap-3 p-3.5">
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-2">
-                  <span
-                    className={cn(
-                      'size-2 shrink-0 rounded-full',
-                      cdpStatus?.connected ? 'bg-emerald-500' : 'bg-amber-500'
-                    )}
-                  />
-                  <span className="truncate text-[0.8rem] font-medium text-foreground">
-                    {cdpStatus?.connected ? '受控 Chromium (CDP) 已连接' : '受控 Chromium (CDP) 未启动'}
-                  </span>
-                </div>
-                <p className="mt-1 truncate text-[0.66rem] text-muted-foreground">
-                  {cdpStatus?.connected
-                    ? `${cdpStatus.browser ?? 'Chromium'} · 端口 ${cdpStatus.port}`
-                    : '启动后会使用独立的持久 Profile，自动保存 Cookie、登录态与密码，并供 Agent 通过 CDP 丝滑操控。'}
-                </p>
-              </div>
-              {!cdpStatus?.connected ? (
-                <button
-                  className="shrink-0 rounded-full bg-primary px-3 py-1.5 text-[0.7rem] font-medium text-primary-foreground shadow-xs transition-opacity hover:opacity-90 disabled:opacity-50"
-                  disabled={cdpBusy}
-                  onClick={() => void handleLaunchCdp()}
-                  type="button"
-                >
-                  {cdpBusy ? '启动中…' : '启动受控浏览器'}
-                </button>
-              ) : (
-                <button
-                  className="shrink-0 rounded-full border border-(--ui-stroke-secondary) bg-background px-2.5 py-1 text-[0.68rem] font-medium text-foreground hover:bg-muted"
-                  onClick={() => void refreshCdpStatus()}
-                  type="button"
-                >
-                  刷新页签
-                </button>
-              )}
-            </div>
-
-            {cdpStatus?.connected ? (
-              <div className="flex flex-col gap-2">
-                <div className="flex items-center justify-between px-0.5">
-                  <span className="text-[0.7rem] font-medium text-muted-foreground">
-                    已打开页签（{cdpStatus.targets.length}）
-                  </span>
-                  {currentUrl ? (
-                    <button
-                      className="text-[0.68rem] text-primary hover:underline"
-                      onClick={() => navigate(currentUrl)}
-                      type="button"
-                    >
-                      在 CDP 中打开当前网址
-                    </button>
-                  ) : null}
-                </div>
-                {cdpStatus.targets.length ? (
-                  <div className="flex flex-col gap-1.5">
-                    {cdpStatus.targets.map(target => (
-                      <div
-                        className="dl-card flex items-center gap-2.5 px-3 py-2"
-                        key={target.id}
-                      >
-                        <Codicon name="globe" size="0.85rem" />
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate text-[0.74rem] font-medium text-foreground">
-                            {target.title || '新标签页'}
-                          </p>
-                          <p className="truncate text-[0.64rem] text-muted-foreground">{target.url}</p>
-                        </div>
-                        <button
-                          className="shrink-0 rounded-md border border-(--ui-stroke-tertiary) px-2 py-0.5 text-[0.64rem] text-foreground hover:bg-muted"
-                          onClick={() => void handleActivateCdpTab(target.id)}
-                          type="button"
-                        >
-                          切到前台
-                        </button>
-                        <button
-                          aria-label="关闭页签"
-                          className="grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-                          onClick={() => void handleCloseCdpTab(target.id)}
-                          type="button"
-                        >
-                          <Codicon name="close" size="0.72rem" />
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  <div className="rounded-xl border border-dashed border-(--ui-stroke-secondary) py-8 text-center text-[0.7rem] text-muted-foreground">
-                    暂无打开的网页，在上方地址栏输入网址或搜索词即可新建 CDP 页签。
-                  </div>
-                )}
-              </div>
-            ) : null}
-
-            {cdpStatus?.profileDir ? (
-              <p className="px-0.5 text-[0.64rem] text-(--ui-text-tertiary)">
-                持久数据目录：<code>{cdpStatus.profileDir}</code>
-              </p>
-            ) : null}
-          </div>
-        ) : currentUrl ? (
+        {currentUrl ? (
           <div className="absolute inset-0 flex flex-col" data-testid="browser-webview-host">
-            <div className="flex items-center justify-between gap-2 border-b border-(--ui-stroke-tertiary) bg-muted/30 px-2.5 py-1 text-[0.65rem] text-muted-foreground">
-              <span className="min-w-0 truncate">
-                内嵌预览：部分站点禁止 iframe（如 Google / GitHub）。若空白请点右侧原生窗口打开。
-              </span>
-              <button
-                className="shrink-0 rounded-full border border-(--ui-stroke-secondary) bg-background px-2 py-0.5 text-[0.64rem] font-medium text-foreground hover:bg-muted"
-                onClick={() => void handleOpenNative(currentUrl)}
-                type="button"
-              >
-                原生窗口打开
-              </button>
-            </div>
             <iframe
               className="min-h-0 w-full flex-1 border-0 bg-background"
               key={`${currentUrl}#${iframeTick}`}
@@ -779,6 +545,26 @@ export function BrowserTabPanel({ labels }: { labels: BrowserTabLabels }) {
             </div>
           </div>
         )}
+
+        {/* Antigravity-style seamless Agent takeover overlay */}
+        {agentState.active ? (
+          <>
+            <AgentCursorOverlay
+              actionLabel={agentState.actionLabel}
+              x={agentState.cursorX}
+              y={agentState.cursorY}
+            />
+            <button
+              className="absolute bottom-4 left-1/2 z-40 flex -translate-x-1/2 items-center gap-1.5 rounded-full bg-rose-500 px-4 py-1.5 text-[0.74rem] font-medium text-white shadow-lg transition-transform hover:scale-105 hover:bg-rose-600 active:scale-95"
+              data-testid="browser-agent-stop"
+              onClick={stopBrowserAgent}
+              type="button"
+            >
+              <span className="size-2.5 rounded-[2px] bg-white" />
+              Stop
+            </button>
+          </>
+        ) : null}
       </div>
     </div>
   )

@@ -1,3 +1,4 @@
+import { useStore } from '@nanostores/react'
 import type { HTMLAttributes, ReactNode } from 'react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 
@@ -9,6 +10,8 @@ import { writeClipboardText } from '@/components/ui/copy-button'
 import { useI18n } from '@/i18n'
 import { Copy, MessageSquareText } from '@/lib/icons'
 import { cn } from '@/lib/utils'
+
+import { $browserAgentState } from './browser-agent-state'
 
 /**
  * 右栏页签的身份——**开放的**（裁定 239）：工作区页签是插件位，插件带来的页签 id
@@ -115,6 +118,7 @@ export function RightRailWorkbench({
   trailing?: ReactNode
 }) {
   const { t } = useI18n()
+  const browserAgent = useStore($browserAgentState)
   const [menuOpen, setMenuOpen] = useState(false)
   const menuRef = useRef<HTMLDivElement | null>(null)
   const panelContainerRef = useRef<HTMLDivElement | null>(null)
@@ -202,11 +206,31 @@ export function RightRailWorkbench({
                     title={labels.close(tab.title)}
                     type="button"
                   >
-                    <Codicon
-                      className="col-start-1 row-start-1 opacity-100 group-hover/tab:opacity-0 group-focus-within/tab:opacity-0"
-                      name={tab.icon}
-                      size="0.875rem"
-                    />
+                    {tab.id === 'browser' && browserAgent.active ? (
+                      <svg
+                        aria-hidden="true"
+                        className="col-start-1 row-start-1 animate-pulse text-primary opacity-100 group-hover/tab:opacity-0 group-focus-within/tab:opacity-0"
+                        data-testid="browser-tab-robot-icon"
+                        fill="none"
+                        height={14}
+                        stroke="currentColor"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        strokeWidth={1.8}
+                        viewBox="0 0 24 24"
+                        width={14}
+                      >
+                        <rect height="11" rx="2.5" width="16" x="4" y="8" />
+                        <path d="M12 4v4M9 13h.01M15 13h.01M9.5 16.5h5" />
+                        <circle cx="12" cy="3" fill="currentColor" r="1" stroke="none" />
+                      </svg>
+                    ) : (
+                      <Codicon
+                        className="col-start-1 row-start-1 opacity-100 group-hover/tab:opacity-0 group-focus-within/tab:opacity-0"
+                        name={tab.icon}
+                        size="0.875rem"
+                      />
+                    )}
                     <Codicon
                       className="col-start-1 row-start-1 opacity-0 group-hover/tab:opacity-100 group-focus-within/tab:opacity-100"
                       name="close"
