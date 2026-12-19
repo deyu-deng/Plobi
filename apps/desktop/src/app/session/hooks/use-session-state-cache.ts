@@ -56,8 +56,14 @@ interface SessionStateCacheOptions {
 }
 
 function syncRuntimeMetadataToView(state: ClientSessionState) {
-  setCurrentModel(state.model ?? '')
-  setCurrentProvider(state.provider ?? '')
+  if (state.model?.trim()) {
+    setCurrentModel(state.model)
+  }
+
+  if (state.provider?.trim()) {
+    setCurrentProvider(state.provider)
+  }
+
   setCurrentReasoningEffort(state.reasoningEffort ?? '')
   setCurrentServiceTier(state.serviceTier ?? '')
   setCurrentFastMode(state.fast ?? false)

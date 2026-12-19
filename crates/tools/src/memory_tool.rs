@@ -15,7 +15,15 @@ fn resolve_memory_path(ctx: &ToolContext, target: &str) -> ToolResult<PathBuf> {
         }
     };
     let dir = match ctx.plobi_home {
-        Some(ref home) => home.join("memories"),
+        Some(ref home) => {
+            let plural = home.join("memories");
+            let singular = home.join("memory");
+            if !plural.join(filename).is_file() && singular.join(filename).is_file() {
+                singular
+            } else {
+                plural
+            }
+        }
         None => ctx.workspace_root.join(".plobi").join("memories"),
     };
     Ok(dir.join(filename))

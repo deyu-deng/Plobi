@@ -120,6 +120,11 @@ fn serialize_roster_entry(home: &std::path::Path, a: RosterAgent) -> Value {
     };
 
     if let Some(map) = val.as_object_mut() {
+        // Keep `id` as the lowercased URL slug, but expose the user's original
+        // casing (`displayName`, e.g. "Plobi-Agent") as `name` across roster UI.
+        if !a.display_name.trim().is_empty() {
+            map.insert("name".to_string(), json!(a.display_name));
+        }
         map.insert(
             "thread_id".to_string(),
             json!(SessionDb::canonical_agent_thread_id(&a.id)),
@@ -773,14 +778,16 @@ mod tests {
         let (st, list_env) =
             dispatch_agent_route(&Method::GET, "/api/agents", &empty, &[], &state).unwrap();
         assert_eq!(st, StatusCode::OK);
-        let ids: Vec<&str> = list_env["data"]
-            .as_array()
-            .unwrap()
+        let list_arr = list_env["data"].as_array().unwrap();
+        let ids: Vec<&str> = list_arr
             .iter()
             .filter_map(|a| a["id"].as_str())
             .collect();
         assert!(!ids.contains(&"default"));
         assert!(ids.contains(&"nova"));
+        // Verify original casing from displayName is preserved in `name`.
+        let nova_row = list_arr.iter().find(|a| a["id"] == "nova").unwrap();
+        assert_eq!(nova_row["name"], "诺瓦");
 
         let (st, roster_env) =
             dispatch_agent_route(&Method::GET, "/api/agents/roster", &empty, &[], &state).unwrap();

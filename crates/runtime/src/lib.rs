@@ -333,6 +333,8 @@ impl AgentRuntime {
                     "session_id": cfg.session_id,
                     "agent_id": cfg.agent_id,
                     "approval_mode": cfg.approval_mode.as_str(),
+                    "model": cfg.model,
+                    "provider": provider.id(),
                 }),
             });
         }
@@ -351,11 +353,28 @@ impl AgentRuntime {
         // Assemble system prompt ONCE before the loop to keep per-conversation prompt caching warm.
         let effective_system_prompt: Option<String> = if let Some(ref explicit) = cfg.system_prompt {
             Some(explicit.clone())
-        } else if cfg.plobi_home.is_some() {
+        } else if let Some(ref home) = cfg.plobi_home {
+            let roster = find_roster_agent(home, &cfg.agent_id);
             Some(assemble_system_prompt(&PromptContext {
-                plobi_home: cfg.plobi_home.clone(),
+                plobi_home: Some(home.clone()),
                 workspace_root: cfg.workspace_root.clone(),
                 agent_id: cfg.agent_id.clone(),
+                display_name: roster
+                    .as_ref()
+                    .map(|r| r.display_name.clone())
+                    .filter(|s| !s.trim().is_empty()),
+                category: roster
+                    .as_ref()
+                    .map(|r| r.category.clone())
+                    .filter(|s| !s.trim().is_empty()),
+                description: roster
+                    .as_ref()
+                    .map(|r| r.description.clone())
+                    .filter(|s| !s.trim().is_empty()),
+                project_paths: roster
+                    .as_ref()
+                    .map(|r| r.project_paths.clone())
+                    .unwrap_or_default(),
                 disabled_skills: cfg.disabled_skills.clone(),
                 extra_system_prompt: None,
             }))

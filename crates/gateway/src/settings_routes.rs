@@ -240,9 +240,16 @@ pub fn dispatch_settings_route(
     match (method, path) {
         (&Method::GET, "/api/memory") => {
             let home = plobi_home_for_state(state);
-            let mem_dir = home.join("memories");
-            let memory_bytes = file_size_or_zero(&mem_dir.join("MEMORY.md"));
-            let user_bytes = file_size_or_zero(&mem_dir.join("USER.md"));
+            let mem_bytes = |fname: &str| {
+                let p = home.join("memories").join(fname);
+                if p.is_file() {
+                    file_size_or_zero(&p)
+                } else {
+                    file_size_or_zero(&home.join("memory").join(fname))
+                }
+            };
+            let memory_bytes = mem_bytes("MEMORY.md");
+            let user_bytes = mem_bytes("USER.md");
             Some((
                 StatusCode::OK,
                 json!({
