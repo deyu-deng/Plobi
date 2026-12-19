@@ -624,7 +624,7 @@ export const zh: Translations = {
       installPlaceholder: 'git 地址或本地包路径',
       installDone: '已装上',
       installFailed: '没装上——检查地址再试一次',
-      createPrompt: '帮我做一个插件：它应该……',
+      createPrompt: '请使用 plugin-creator 技能，在对话中帮我实时创建并热重载一个自包含的 Plobi 插件：它应该……',
       copied: '已复制，到对话里粘上就行',
       authNeeded: '需先登录',
       noCapabilities: '不需要任何权限',

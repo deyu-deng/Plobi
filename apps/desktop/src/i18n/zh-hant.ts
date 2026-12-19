@@ -557,7 +557,7 @@ export const zhHant = defineLocale({
       installPlaceholder: 'git 位址或本機套件路徑',
       installDone: '已裝上',
       installFailed: '沒裝上——檢查位址再試一次',
-      createPrompt: '幫我做一個外掛：它應該……',
+      createPrompt: '請使用 plugin-creator 技能，在對話中幫我即時建立並熱載入一個自包含的 Plobi 外掛：它應該……',
       copied: '已複製，到對話裡貼上就行',
       authNeeded: '需先登入',
       noCapabilities: '不需要任何權限',

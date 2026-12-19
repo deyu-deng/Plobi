@@ -571,7 +571,7 @@ export const ja = defineLocale({
       installPlaceholder: 'git URL またはローカルパッケージのパス',
       installDone: 'インストールしました',
       installFailed: 'インストールできませんでした——アドレスを確認してください',
-      createPrompt: 'プラグインを作ってください：次のような動きで……',
+      createPrompt: 'plugin-creator スキルを使って、会話から自己完結型の Plobi プラグインをライブ作成し、ホットリロードしてください：次のような動きで……',
       copied: 'コピーしました。チャットに貼り付けてください',
       authNeeded: 'サインインが必要',
       noCapabilities: '権限は不要です',

@@ -643,7 +643,7 @@ export const en: Translations = {
       installPlaceholder: 'Git URL or local package path',
       installDone: 'Installed',
       installFailed: 'Install failed — check the address and try again',
-      createPrompt: 'Build me a plugin that…',
+      createPrompt: 'Use the plugin-creator skill to build and hot-reload a self-contained Plobi plugin live in conversation: it should…',
       copied: 'Copied — paste it into the chat',
       authNeeded: 'Needs sign-in',
       noCapabilities: 'Asks for no permissions',

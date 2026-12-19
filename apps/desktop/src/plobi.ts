@@ -658,6 +658,25 @@ export interface PluginHubRow {
   runtime?: PluginRuntime
   /** 宿主 manifest 校验告警（空数组表示完全符合规范）。 */
   manifest_warnings?: string[]
+  /** 插件声明的上下文注入项（`plugin.json` 的 `context`）。 */
+  context?: PluginContextInjection[]
+  /** 插件声明的持久化数据目录（`plugin.json` 的 `data_dirs`）。 */
+  data_dirs?: string[]
+  /** 插件声明的 MCP 后端配置（`stdio` 或 `streamable-http`）。 */
+  mcp?: Record<string, unknown> | null
+  /** 插件声明的 ACP 客席后端配置。 */
+  acp?: Record<string, unknown> | null
+}
+
+export interface PluginContextInjection {
+  id?: string
+  file?: string
+  path?: string
+  position?: string
+  priority?: number
+  max_chars?: number
+  description?: string
+  [field: string]: unknown
 }
 
 export type PluginOrigin = 'official' | 'community' | 'local-created' | 'system'

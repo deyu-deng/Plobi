@@ -60,6 +60,35 @@ const CAPABILITY_ICONS: Record<string, string> = {
   'ui.render': 'screen-full'
 }
 
+const ORIGIN_META: Record<string, { icon: string; zh: string; en: string }> = {
+  system: { icon: 'shield', zh: '系统核心', en: 'System' },
+  official: { icon: 'verified-filled', zh: '官方内置', en: 'Official' },
+  community: { icon: 'globe', zh: '社区扩展', en: 'Community' },
+  'local-created': { icon: 'sparkle', zh: '本地创作', en: 'Local Created' }
+}
+
+const CATEGORY_META: Record<string, { icon: string; zh: string; en: string }> = {
+  core: { icon: 'settings-gear', zh: '系统核心', en: 'Core' },
+  productivity: { icon: 'calendar', zh: '效率日程', en: 'Productivity' },
+  workspace: { icon: 'window', zh: '工作区', en: 'Workspace' },
+  knowledge: { icon: 'book', zh: '知识与笔记', en: 'Knowledge' },
+  comms: { icon: 'comment-discussion', zh: '通讯渠道', en: 'Comms' },
+  models: { icon: 'sparkle', zh: '模型服务', en: 'Models' },
+  agents: { icon: 'hubot', zh: '智能体', en: 'Agents' },
+  media: { icon: 'file-media', zh: '媒体处理', en: 'Media' },
+  sources: { icon: 'database', zh: '数据源', en: 'Sources' }
+}
+
+const RUNTIME_META: Record<string, { icon: string; zh: string; en: string }> = {
+  'mcp-stdio': { icon: 'terminal', zh: 'MCP (stdio)', en: 'MCP (stdio)' },
+  'mcp-http': { icon: 'globe', zh: 'MCP (HTTP)', en: 'MCP (HTTP)' },
+  'acp-guest': { icon: 'plug', zh: 'ACP 客席', en: 'ACP Guest' },
+  provider: { icon: 'cloud', zh: '模型提供方', en: 'Provider' },
+  'host-enhanced': { icon: 'layers', zh: '宿主增强', en: 'Host Enhanced' },
+  'skill-only': { icon: 'book', zh: '纯技能', en: 'Skill Only' },
+  'ui-only': { icon: 'layout', zh: '纯界面', en: 'UI Only' }
+}
+
 const ACCENT_TINTS = [
   'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/20',
   'bg-sky-500/10 text-sky-700 dark:text-sky-300 border-sky-500/20',
@@ -341,6 +370,31 @@ export function PluginDetailView({
 
   const connectorsCount = toolsets.length + providesTools.length + mcpServers.length
 
+  const originKey = row.origin ?? (row.official ? 'official' : 'community')
+  const categoryKey = row.category ?? ''
+  const runtimeKey = row.runtime ?? ''
+  const originMeta = ORIGIN_META[originKey]
+  const categoryMeta = categoryKey ? CATEGORY_META[categoryKey] : undefined
+  const runtimeMeta = runtimeKey ? RUNTIME_META[runtimeKey] : undefined
+
+  const manifestWarnings = Array.isArray(row.manifest_warnings) ? row.manifest_warnings : []
+  const contextInjections = Array.isArray(row.context) ? row.context : []
+  const dataDirs = Array.isArray(row.data_dirs) ? row.data_dirs : []
+  const mcpBackend = row.mcp && typeof row.mcp === 'object' ? row.mcp : null
+  const acpBackend = row.acp && typeof row.acp === 'object' ? row.acp : null
+  const hasContractSection =
+    manifestWarnings.length > 0 ||
+    Boolean(mcpBackend) ||
+    Boolean(acpBackend) ||
+    contextInjections.length > 0 ||
+    dataDirs.length > 0
+  const contractCount =
+    manifestWarnings.length +
+    (mcpBackend ? 1 : 0) +
+    (acpBackend ? 1 : 0) +
+    contextInjections.length +
+    dataDirs.length
+
   return (
     <div className="flex h-full min-h-0 flex-col bg-transparent">
       <OverlayTopBar
@@ -444,6 +498,44 @@ export function PluginDetailView({
                 name={displayName}
               />
               <span className="truncate">{displayName}</span>
+              <span className="inline-flex items-center gap-1">
+                {originMeta ? (
+                  <span
+                    aria-label={`${isZh ? '来源' : 'Origin'}: ${isZh ? originMeta.zh : originMeta.en}`}
+                    className="inline-flex size-6 items-center justify-center rounded-full border border-(--ui-stroke-secondary) bg-(--ui-control-background) text-(--ui-text-secondary)"
+                    title={`${isZh ? '来源' : 'Origin'} · ${isZh ? originMeta.zh : originMeta.en}`}
+                  >
+                    <Codicon name={originMeta.icon} size="0.8rem" />
+                  </span>
+                ) : null}
+                {categoryMeta ? (
+                  <span
+                    aria-label={`${isZh ? '分类' : 'Category'}: ${isZh ? categoryMeta.zh : categoryMeta.en}`}
+                    className="inline-flex size-6 items-center justify-center rounded-full border border-(--ui-stroke-secondary) bg-(--ui-control-background) text-(--ui-text-secondary)"
+                    title={`${isZh ? '分类' : 'Category'} · ${isZh ? categoryMeta.zh : categoryMeta.en}`}
+                  >
+                    <Codicon name={categoryMeta.icon} size="0.8rem" />
+                  </span>
+                ) : null}
+                {runtimeMeta ? (
+                  <span
+                    aria-label={`${isZh ? '运行形态' : 'Runtime'}: ${isZh ? runtimeMeta.zh : runtimeMeta.en}`}
+                    className="inline-flex size-6 items-center justify-center rounded-full border border-(--ui-stroke-secondary) bg-(--ui-control-background) text-(--ui-text-secondary)"
+                    title={`${isZh ? '运行形态' : 'Runtime'} · ${isZh ? runtimeMeta.zh : runtimeMeta.en}`}
+                  >
+                    <Codicon name={runtimeMeta.icon} size="0.8rem" />
+                  </span>
+                ) : null}
+                {manifestWarnings.length > 0 ? (
+                  <span
+                    aria-label={`${isZh ? '契约校验告警' : 'Manifest warnings'}: ${manifestWarnings.length}`}
+                    className="inline-flex size-6 items-center justify-center rounded-full border border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-400"
+                    title={`${isZh ? '契约校验告警' : 'Manifest warnings'} (${manifestWarnings.length}): ${manifestWarnings.join('; ')}`}
+                  >
+                    <Codicon name="warning" size="0.8rem" />
+                  </span>
+                ) : null}
+              </span>
               {experimental ? <Badge variant="default">{t.settings.plugins.experimentalBadge}</Badge> : null}
               {row.auth_required ? <Badge variant="muted">{t.settings.plugins.authNeeded}</Badge> : null}
             </span>
@@ -483,6 +575,142 @@ export function PluginDetailView({
             title={isZh ? '标识' : 'ID'}
           />
         </SettingsGroup>
+
+        {/* 契约与宣言（仅图标优先 + 悬浮提示） */}
+        {hasContractSection ? (
+          <SettingsGroup title={`${isZh ? '契约与宣言' : 'Contract & Declarations'} · ${contractCount}`}>
+            {manifestWarnings.map((warning, idx) => (
+              <ListRow
+                icon={
+                  <EntityAvatar
+                    glyph={<Codicon className="text-amber-600 dark:text-amber-400" name="warning" size="0.9rem" />}
+                    monogram="!"
+                  />
+                }
+                key={`warn-${idx}`}
+                title={
+                  <span
+                    className="block truncate text-[13px] text-amber-700 dark:text-amber-300"
+                    title={warning}
+                  >
+                    {warning}
+                  </span>
+                }
+              />
+            ))}
+            {mcpBackend ? (
+              <ListRow
+                action={
+                  <span
+                    className="inline-flex size-6 items-center justify-center rounded-md text-(--ui-text-tertiary)"
+                    title={String(mcpBackend.transport ?? mcpBackend.url ?? mcpBackend.command ?? 'MCP')}
+                  >
+                    <Codicon name={String(mcpBackend.transport ?? '').includes('http') ? 'globe' : 'terminal'} size="0.85rem" />
+                  </span>
+                }
+                icon={
+                  <EntityAvatar
+                    glyph={<Codicon name="server-process" size="0.9rem" />}
+                    monogram="MC"
+                  />
+                }
+                title={
+                  <span
+                    className="font-mono text-[13px]"
+                    title={JSON.stringify(mcpBackend)}
+                  >
+                    {asNonEmptyString(mcpBackend.command) ?? asNonEmptyString(mcpBackend.url) ?? 'MCP'}
+                  </span>
+                }
+              />
+            ) : null}
+            {acpBackend ? (
+              <ListRow
+                action={
+                  <span
+                    className="inline-flex size-6 items-center justify-center rounded-md text-(--ui-text-tertiary)"
+                    title={String(acpBackend.command ?? 'ACP')}
+                  >
+                    <Codicon name="plug" size="0.85rem" />
+                  </span>
+                }
+                icon={
+                  <EntityAvatar
+                    glyph={<Codicon name="plug" size="0.9rem" />}
+                    monogram="AC"
+                  />
+                }
+                title={
+                  <span
+                    className="font-mono text-[13px]"
+                    title={JSON.stringify(acpBackend)}
+                  >
+                    {asNonEmptyString(acpBackend.command) ?? 'ACP'}
+                  </span>
+                }
+              />
+            ) : null}
+            {contextInjections.map((ctx, idx) => {
+              const ctxTitle =
+                asNonEmptyString(ctx.id) ??
+                asNonEmptyString(ctx.file) ??
+                asNonEmptyString(ctx.path) ??
+                `context-${idx + 1}`
+              const ctxHint = [
+                asNonEmptyString(ctx.file) ?? asNonEmptyString(ctx.path),
+                asNonEmptyString(ctx.position),
+                typeof ctx.priority === 'number' ? `p${ctx.priority}` : undefined,
+                typeof ctx.max_chars === 'number' ? `${ctx.max_chars} chars` : undefined,
+                asNonEmptyString(ctx.description)
+              ]
+                .filter(Boolean)
+                .join(' · ')
+
+              return (
+                <ListRow
+                  action={
+                    ctxHint ? (
+                      <span
+                        className="inline-flex size-6 items-center justify-center rounded-md text-(--ui-text-tertiary)"
+                        title={ctxHint}
+                      >
+                        <Codicon name="info" size="0.85rem" />
+                      </span>
+                    ) : undefined
+                  }
+                  icon={
+                    <EntityAvatar
+                      glyph={<Codicon name="zap" size="0.9rem" />}
+                      monogram="CT"
+                    />
+                  }
+                  key={`ctx-${ctxTitle}-${idx}`}
+                  title={
+                    <span className="font-mono text-[13px]" title={ctxHint || ctxTitle}>
+                      {ctxTitle}
+                    </span>
+                  }
+                />
+              )
+            })}
+            {dataDirs.map((dir, idx) => (
+              <ListRow
+                icon={
+                  <EntityAvatar
+                    glyph={<Codicon name="folder" size="0.9rem" />}
+                    monogram="DR"
+                  />
+                }
+                key={`dir-${dir}-${idx}`}
+                title={
+                  <span className="font-mono text-[13px]" title={dir}>
+                    {dir}
+                  </span>
+                }
+              />
+            ))}
+          </SettingsGroup>
+        ) : null}
 
         {/* 通用插件目录（由插件自包含的 catalog 命令返回图标、名称与描述） */}
         {hasCatalog ? (
