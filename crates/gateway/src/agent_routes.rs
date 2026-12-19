@@ -466,6 +466,59 @@ pub fn dispatch_agent_route(
             {
                 return Some((StatusCode::OK, json!({ "ok": true, "data": [] })));
             }
+            if p.starts_with("/api/agents/") && p.contains("/subagents/") && p.ends_with("/log") {
+                return Some((
+                    StatusCode::OK,
+                    json!({ "ok": true, "data": { "lines": [] } }),
+                ));
+            }
+            if p == "/api/context/pipeline" {
+                let agent_id = query_map
+                    .get("agent")
+                    .or_else(|| query_map.get("agent_id"))
+                    .map(String::as_str)
+                    .unwrap_or("default");
+                let home = plobi_home_for_state(state);
+                let cfg = crate::settings_routes::load_structured_config(state);
+                let roster = find_roster_agent(&home, agent_id);
+                let ws = roster
+                    .as_ref()
+                    .and_then(|r| r.project_paths.first())
+                    .map(std::path::PathBuf::from)
+                    .unwrap_or_else(|| std::path::PathBuf::from("."));
+                let plugin_contexts = crate::collect_plugin_contexts(&home, &ws, &cfg);
+                let disabled_skills = crate::skills_routes::disabled_skills_from_config(&cfg);
+                let (_, slots) = plobi_runtime::assemble_system_prompt_with_report(
+                    &plobi_runtime::PromptContext {
+                        plobi_home: Some(home),
+                        workspace_root: ws,
+                        agent_id: agent_id.to_string(),
+                        display_name: roster
+                            .as_ref()
+                            .map(|r| r.display_name.clone())
+                            .filter(|s| !s.trim().is_empty()),
+                        category: roster
+                            .as_ref()
+                            .map(|r| r.category.clone())
+                            .filter(|s| !s.trim().is_empty()),
+                        description: roster
+                            .as_ref()
+                            .map(|r| r.description.clone())
+                            .filter(|s| !s.trim().is_empty()),
+                        project_paths: roster
+                            .as_ref()
+                            .map(|r| r.project_paths.clone())
+                            .unwrap_or_default(),
+                        disabled_skills,
+                        extra_system_prompt: None,
+                        plugin_contexts,
+                    },
+                );
+                return Some((
+                    StatusCode::OK,
+                    json!({ "ok": true, "agent": agent_id, "slots": slots }),
+                ));
+            }
             if let Some(agent_id) = extract_agent_subpath(p, "/soul") {
                 let home = plobi_home_for_state(state);
                 let content = read_agent_soul(&home, &agent_id);

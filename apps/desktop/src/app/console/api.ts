@@ -388,15 +388,11 @@ function lookupOne<T>(table: Record<string, T>, id: string): T {
 }
 
 export async function getAgentOverview(agentId: string): Promise<AgentOverview> {
-  try {
-    const payload = await window.plobiDesktop.api<unknown>({
-      path: `/api/agents/${encodeURIComponent(agentId)}/overview`
-    })
+  const payload = await window.plobiDesktop.api<unknown>({
+    path: `/api/agents/${encodeURIComponent(agentId)}/overview`
+  })
 
-    return unwrapEnvelope<AgentOverview>(payload)
-  } catch {
-    return settle(lookupOne(MOCK_OVERVIEW, agentId))
-  }
+  return unwrapEnvelope<AgentOverview>(payload)
 }
 
 export async function getAgentSubagents(agentId: string): Promise<AgentSubagent[]> {
@@ -432,22 +428,14 @@ export async function getAgentNotes(agentId: string): Promise<AgentNotesView> {
 }
 
 /**
- * Work log for one guest sub-agent (spec §6: "点击 → 跳转该子 Agent 的工作日志").
- *
- * [WAIT-BACKEND] spec §5 has no endpoint for this. Mocked locally so the
- * click-through interaction the spec hard-freezes actually exists; swap the
- * body for `window.plobiDesktop.api({ path: '/api/agents/:id/subagents/:sid/log' })`
- * once the backend grows it. An unknown sub-agent rejects so the dialog can
- * show its error state.
+ * Work log for one guest sub-agent — live backend route returning `{ ok, data: { lines } }`.
  */
 export async function getAgentSubagentLog(agentId: string, subagentId: string): Promise<AgentSubagentLog> {
-  const lines = MOCK_SUBAGENT_LOGS[`${agentId}/${subagentId}`]
+  const payload = await window.plobiDesktop.api<unknown>({
+    path: `/api/agents/${encodeURIComponent(agentId)}/subagents/${encodeURIComponent(subagentId)}/log`
+  })
 
-  if (!lines) {
-    throw new Error(`log for sub-agent "${subagentId}" not found`)
-  }
-
-  return settle({ lines: [...lines] })
+  return unwrapEnvelope<AgentSubagentLog>(payload)
 }
 
 /**

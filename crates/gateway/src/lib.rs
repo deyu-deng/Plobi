@@ -196,28 +196,32 @@ impl ChatPayload {
             .and_then(Value::as_str)
             .map(ToString::to_string);
 
+        let workspace_root = self
+            .workspace_root
+            .map(PathBuf::from)
+            .unwrap_or_else(|| {
+                roster_agent
+                    .as_ref()
+                    .and_then(|a| a.project_paths.first())
+                    .map(PathBuf::from)
+                    .unwrap_or_else(|| PathBuf::from("."))
+            });
+        let plugin_contexts = collect_plugin_contexts(&home, &workspace_root, &structured_cfg);
+
         let cfg = TurnConfig {
             session_id,
             agent_id: self.agent_id,
             provider_id: effective_provider,
             model: effective_model,
             system_prompt: self.system_prompt,
-            workspace_root: self
-                .workspace_root
-                .map(PathBuf::from)
-                .unwrap_or_else(|| {
-                    roster_agent
-                        .as_ref()
-                        .and_then(|a| a.project_paths.first())
-                        .map(PathBuf::from)
-                        .unwrap_or_else(|| PathBuf::from("."))
-                }),
+            workspace_root,
             plobi_home: Some(home),
             approval_mode,
             auxiliary_provider_id,
             auxiliary_model,
             disabled_skills,
             tool_filter,
+            plugin_contexts,
             spawn_depth: 0,
             max_iterations: self.max_iterations.unwrap_or(12),
             max_tokens: None,
@@ -226,6 +230,81 @@ impl ChatPayload {
         };
         Ok((cfg, self.message))
     }
+}
+
+/// Collects declarative `context` entries from enabled plugins in the same
+/// converged root order used by the rest of the gateway.
+pub(crate) fn collect_plugin_contexts(
+    home: &std::path::Path,
+    workspace_root: &std::path::Path,
+    structured_cfg: &Value,
+) -> Vec<plobi_runtime::PluginContextEntry> {
+    let disabled: std::collections::BTreeSet<String> = structured_cfg
+        .get("plugins")
+        .and_then(|p| p.get("disabled"))
+        .and_then(Value::as_array)
+        .map(|arr| {
+            arr.iter()
+                .filter_map(Value::as_str)
+                .map(ToString::to_string)
+                .collect()
+        })
+        .unwrap_or_default();
+
+    let repo_plugins = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../plugins");
+    let roots = plobi_plugin::plugin_roots(false, None, Some(home), Some(&repo_plugins));
+    let mut out = Vec::new();
+    for plugin in plobi_plugin::discover_plugins(&roots) {
+        if disabled.contains(&plugin.manifest.name) || disabled.contains(&plugin.dir_name) {
+            continue;
+        }
+        for decl in plugin.manifest.context {
+            let cap = decl.max_chars.unwrap_or(8_192);
+            let mut parts: Vec<String> = Vec::new();
+            let inline = decl.content.trim();
+            if !inline.is_empty() {
+                parts.push(inline.to_string());
+            }
+            for raw_path in &decl.files {
+                let expanded = raw_path
+                    .replace("${PLOBI_HOME}", &home.to_string_lossy())
+                    .replace("${WORKSPACE}", &workspace_root.to_string_lossy());
+                let resolved = if std::path::Path::new(&expanded).is_absolute() {
+                    PathBuf::from(expanded)
+                } else {
+                    if expanded.contains("..") {
+                        continue;
+                    }
+                    plugin.dir_path.join(expanded)
+                };
+                if let Ok(text) = std::fs::read_to_string(&resolved) {
+                    let trimmed = text.trim();
+                    if !trimmed.is_empty() {
+                        parts.push(trimmed.to_string());
+                    }
+                }
+            }
+            if parts.is_empty() {
+                continue;
+            }
+            let joined = parts.join("\n\n");
+            let content = if joined.chars().count() > cap {
+                let truncated: String = joined.chars().take(cap).collect();
+                format!("{truncated}\n...[truncated]")
+            } else {
+                joined
+            };
+            out.push(plobi_runtime::PluginContextEntry {
+                plugin: plugin.manifest.name.clone(),
+                id: decl.id,
+                tier: decl.tier,
+                scope: decl.scope,
+                order: decl.order,
+                content,
+            });
+        }
+    }
+    out
 }
 
 /// Starts the Rust HTTP gateway server on `addr` and returns the bound socket address

@@ -171,6 +171,39 @@ fn default_true() -> bool {
     true
 }
 
+fn default_context_tier() -> String {
+    "context".to_string()
+}
+
+fn default_context_scope() -> String {
+    "all".to_string()
+}
+
+/// Declarative context injection entry inside `plugin.json`.
+///
+/// Plugins declare what context they want injected into the ordered system
+/// prompt pipeline instead of hardcoding host-side prompt paths.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub struct ContextInjectionManifest {
+    #[serde(default)]
+    pub id: String,
+    /// `stable` | `context` | `volatile` (default: `context`).
+    #[serde(default = "default_context_tier")]
+    pub tier: String,
+    /// `all` | `conductor` | `principal` (default: `all`).
+    #[serde(default = "default_context_scope")]
+    pub scope: String,
+    /// Ascending sort order within the tier (lower values appear earlier).
+    #[serde(default)]
+    pub order: i32,
+    #[serde(default)]
+    pub content: String,
+    #[serde(default)]
+    pub files: Vec<String>,
+    #[serde(default)]
+    pub max_chars: Option<usize>,
+}
+
 /// Normalized, language-agnostic plugin manifest.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PluginManifest {
@@ -200,6 +233,8 @@ pub struct PluginManifest {
     pub virtuosos: Vec<VirtuosoRoleManifest>,
     #[serde(default)]
     pub env_vars: Vec<ProviderEnvVarManifest>,
+    #[serde(default)]
+    pub context: Vec<ContextInjectionManifest>,
     #[serde(default)]
     pub capabilities: Vec<String>,
     #[serde(default)]
@@ -243,6 +278,7 @@ impl PluginManifest {
             toolsets: Vec::new(),
             virtuosos: Vec::new(),
             env_vars: Vec::new(),
+            context: Vec::new(),
             capabilities: Vec::new(),
             permissions: Vec::new(),
             optional_permissions: Vec::new(),
@@ -322,6 +358,14 @@ mod tests {
                 "default_capabilities": ["read_files"],
                 "default_toolsets": ["filesystem"]
             }],
+            "context": [{
+                "id": "office-rules",
+                "tier": "context",
+                "scope": "all",
+                "order": 40,
+                "content": "Prefer preserving document formatting.",
+                "files": ["context.md"]
+            }],
             "capabilities": ["fs:read", "fs:write"],
             "mcp": {
                 "transport": "stdio",
@@ -346,6 +390,12 @@ mod tests {
         assert_eq!(m.toolsets.len(), 1);
         assert_eq!(m.virtuosos.len(), 1);
         assert_eq!(m.virtuosos[0].key, "docs");
+        assert_eq!(m.context.len(), 1);
+        assert_eq!(m.context[0].id, "office-rules");
+        assert_eq!(m.context[0].tier, "context");
+        assert_eq!(m.context[0].scope, "all");
+        assert_eq!(m.context[0].order, 40);
+        assert_eq!(m.context[0].files, vec!["context.md"]);
         assert_eq!(m.developer, "Plobi");
         assert_eq!(m.ui_entry, "index.html");
         assert!(m.has_backend());

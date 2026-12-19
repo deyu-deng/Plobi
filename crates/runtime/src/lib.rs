@@ -40,7 +40,10 @@ use plobi_providers::{
 };
 use plobi_state::{AppendMessageParams, SessionDb, StateError};
 use plobi_tools::{ToolContext, ToolFilter, ToolRegistry};
-pub use prompt::{assemble_system_prompt, PromptContext};
+pub use prompt::{
+    assemble_system_prompt, assemble_system_prompt_with_report, ContextInjectionRecord,
+    ContextTier, PluginContextEntry, PromptContext,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
@@ -77,6 +80,7 @@ pub struct TurnConfig {
     pub auxiliary_model: Option<String>,
     pub disabled_skills: BTreeSet<String>,
     pub tool_filter: Option<ToolFilter>,
+    pub plugin_contexts: Vec<PluginContextEntry>,
     pub spawn_depth: usize,
     pub max_iterations: usize,
     pub max_tokens: Option<u32>,
@@ -100,6 +104,7 @@ impl Default for TurnConfig {
             auxiliary_model: None,
             disabled_skills: BTreeSet::new(),
             tool_filter: None,
+            plugin_contexts: Vec::new(),
             spawn_depth: 0,
             max_iterations: 12,
             max_tokens: None,
@@ -377,6 +382,7 @@ impl AgentRuntime {
                     .unwrap_or_default(),
                 disabled_skills: cfg.disabled_skills.clone(),
                 extra_system_prompt: None,
+                plugin_contexts: cfg.plugin_contexts.clone(),
             }))
         } else {
             None

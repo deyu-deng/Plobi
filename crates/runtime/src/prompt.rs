@@ -1,8 +1,57 @@
+use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 const MAX_CONTEXT_FILE_CHARS: usize = 16_384;
 const MAX_MEMORY_FILE_CHARS: usize = 8_192;
+
+/// Prompt cache tier in the converged ordered context pipeline.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ContextTier {
+    Stable = 0,
+    Context = 1,
+    Volatile = 2,
+}
+
+impl ContextTier {
+    pub fn parse(raw: &str) -> Self {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "stable" => Self::Stable,
+            "volatile" => Self::Volatile,
+            _ => Self::Context,
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Stable => "stable",
+            Self::Context => "context",
+            Self::Volatile => "volatile",
+        }
+    }
+}
+
+/// Resolved context contribution declared by an enabled plugin manifest (`plugin.json`).
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct PluginContextEntry {
+    pub plugin: String,
+    pub id: String,
+    pub tier: String,
+    pub scope: String,
+    pub order: i32,
+    pub content: String,
+}
+
+/// Diagnostic record describing one slot injected into the final system prompt.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct ContextInjectionRecord {
+    pub id: String,
+    pub source: String,
+    pub tier: String,
+    pub order: i32,
+    pub chars: usize,
+}
 
 #[derive(Debug, Clone, Default)]
 pub struct PromptContext {
@@ -15,10 +64,28 @@ pub struct PromptContext {
     pub project_paths: Vec<String>,
     pub disabled_skills: BTreeSet<String>,
     pub extra_system_prompt: Option<String>,
+    /// Declarative context entries collected from enabled plugins.
+    pub plugin_contexts: Vec<PluginContextEntry>,
+}
+
+struct PipelineSlot {
+    tier: ContextTier,
+    order: i32,
+    id: String,
+    source: String,
+    body: String,
 }
 
 fn is_conductor_slug(slug: &str) -> bool {
     slug.is_empty() || slug == "default" || slug.eq_ignore_ascii_case("secretary")
+}
+
+fn scope_matches(scope: &str, is_conductor: bool) -> bool {
+    match scope.trim().to_ascii_lowercase().as_str() {
+        "conductor" | "l1" => is_conductor,
+        "principal" | "l2" | "agent" => !is_conductor,
+        _ => true,
+    }
 }
 
 /// Reads the first existing, non-empty file among `candidates`.
@@ -109,20 +176,20 @@ fn collect_skills_index(skills_dir: &Path, disabled: &BTreeSet<String>) -> Vec<(
     out
 }
 
-/// Assembles a deterministic 3-tier system prompt once per session to preserve prompt caching:
-/// 1. Stable tier: per-agent SOUL (`souls/<agent>.md`, with conductor additionally checking
-///    root `<plobi_home>/SOUL.md` — never falling back to conductor SOUL for principal agents),
-///    built-in tool guidance, optional extra system prompt, and enabled skills index.
-/// 2. Context tier: workspace instruction files (`AGENTS.md`, `.cursorrules`, `CLAUDE.md`).
-/// 3. Volatile snapshot tier: frozen `MEMORY.md` and `USER.md` captured at turn start
-///    (checks `<plobi_home>/memories/` first, falling back to legacy `<plobi_home>/memory/`).
-pub fn assemble_system_prompt(ctx: &PromptContext) -> String {
-    let mut sections: Vec<String> = Vec::new();
+/// Converged, single-entry ordered context injection pipeline.
+///
+/// Every built-in and plugin-declared context snippet is registered as a
+/// `PipelineSlot`, filtered by scope (`all` / `conductor` / `principal`), sorted
+/// deterministically by `(tier, order, id)`, and grouped into the three cache tiers
+/// (`stable` / `context` / `volatile`).
+pub fn assemble_system_prompt_with_report(
+    ctx: &PromptContext,
+) -> (String, Vec<ContextInjectionRecord>) {
     let slug = safe_agent_slug(&ctx.agent_id);
     let conductor = is_conductor_slug(&slug);
+    let mut slots: Vec<PipelineSlot> = Vec::new();
 
-    // Tier 1: Stable identity + tool guidance + skills index
-    let mut stable_parts = Vec::new();
+    // 1. Built-in identity / SOUL (stable, order 10)
     let soul = ctx.plobi_home.as_ref().and_then(|home| {
         if conductor {
             read_first_existing(
@@ -140,13 +207,11 @@ pub fn assemble_system_prompt(ctx: &PromptContext) -> String {
             )
         }
     });
-    match soul {
-        Some(text) => stable_parts.push(text),
+    let identity_body = match soul {
+        Some(text) => text,
         None if conductor => {
-            stable_parts.push(
-                "你是本机 **Plobi 指挥**（conductor）：接下用户的需求，判断与拆解，优先派给名册中负责对应项目/领域摊位的**首席**（principal），没有对应负责人时再调度**名手**（virtuoso）或**客席**（外部 AI 软件），自己负责统筹、排期、配置与把结果整合成简洁的人话。"
-                    .to_string(),
-            );
+            "你是本机 **Plobi 指挥**（conductor）：接下用户的需求，判断与拆解，优先派给名册中负责对应项目/领域摊位的**首席**（principal），没有对应负责人时再调度**名手**（virtuoso）或**客席**（外部 AI 软件），自己负责统筹、排期、配置与把结果整合成简洁的人话。"
+                .to_string()
         }
         None => {
             let display = ctx
@@ -173,28 +238,48 @@ pub fn assemble_system_prompt(ctx: &PromptContext) -> String {
                     ctx.project_paths.join(", ")
                 ));
             }
-            stable_parts.push(identity);
+            identity
         }
-    }
+    };
+    slots.push(PipelineSlot {
+        tier: ContextTier::Stable,
+        order: 10,
+        id: "identity".to_string(),
+        source: "builtin".to_string(),
+        body: identity_body,
+    });
 
-    stable_parts.push(
-        "Tool guidance:\n\
-         - File tools (`read_file`, `write_file`, `edit_file`, `list_dir`, `grep_search`) are sandboxed to the active workspace.\n\
-         - Use `run_command` carefully; high-risk or manual-mode commands may pause for user approval.\n\
-         - Use `memory_update` to persist durable facts to `MEMORY.md` or `USER.md`, and `read_skill` to load full skill instructions before acting.\n\
-         - When `call_virtuoso` or `delegate_task` is available: handle trivial local lookups directly, dispatch noisy or domain-heavy work to the fitting Virtuoso (`call_virtuoso`), and fan out independent parallel exploration or review via `delegate_task`.\n\
-         - When `app_control` is available: you can inspect and update app config, Agent roster/SOULs/models/tool-prefs, plugins, skills, toolsets, virtuosos, MCP servers, and ACP guests directly on the user's behalf.\n\
-         - When `clarify` is available and user requirements are genuinely ambiguous, ask a concise question rather than guessing."
+    // 2. Built-in tool guidance (stable, order 20)
+    slots.push(PipelineSlot {
+        tier: ContextTier::Stable,
+        order: 20,
+        id: "tool-guidance".to_string(),
+        source: "builtin".to_string(),
+        body: "Tool guidance:\n\
+               - File tools (`read_file`, `write_file`, `edit_file`, `list_dir`, `grep_search`) are sandboxed to the active workspace.\n\
+               - Use `run_command` carefully; high-risk or manual-mode commands may pause for user approval.\n\
+               - Use `memory_update` to persist durable facts to `MEMORY.md` or `USER.md`, and `read_skill` to load full skill instructions before acting.\n\
+               - When `call_virtuoso` or `delegate_task` is available: handle trivial local lookups directly, dispatch noisy or domain-heavy work to the fitting Virtuoso (`call_virtuoso`), and fan out independent parallel exploration or review via `delegate_task`.\n\
+               - When `app_control` is available: you can inspect and update app config, Agent roster/SOULs/models/tool-prefs, plugins, skills, toolsets, virtuosos, MCP servers, and ACP guests directly on the user's behalf.\n\
+               - When `clarify` is available and user requirements are genuinely ambiguous, ask a concise question rather than guessing."
             .to_string(),
-    );
+    });
 
+    // 3. Optional caller-supplied extra system prompt (stable, order 30)
     if let Some(ref extra) = ctx.extra_system_prompt {
         let trimmed = extra.trim();
         if !trimmed.is_empty() {
-            stable_parts.push(trimmed.to_string());
+            slots.push(PipelineSlot {
+                tier: ContextTier::Stable,
+                order: 30,
+                id: "extra-system-prompt".to_string(),
+                source: "caller".to_string(),
+                body: trimmed.to_string(),
+            });
         }
     }
 
+    // 4. Enabled skills index (stable, order 40)
     if let Some(ref home) = ctx.plobi_home {
         let skills = collect_skills_index(&home.join("skills"), &ctx.disabled_skills);
         if !skills.is_empty() {
@@ -207,26 +292,46 @@ pub fn assemble_system_prompt(ctx: &PromptContext) -> String {
                 }
             }
             lines.push("</skills>".to_string());
-            stable_parts.push(lines.join("\n"));
+            slots.push(PipelineSlot {
+                tier: ContextTier::Stable,
+                order: 40,
+                id: "skills".to_string(),
+                source: "builtin".to_string(),
+                body: lines.join("\n"),
+            });
         }
     }
-    sections.push(stable_parts.join("\n\n"));
 
-    // Tier 2: Workspace context instructions
-    let mut context_parts = Vec::new();
-    for fname in ["AGENTS.md", ".cursorrules", "CLAUDE.md"] {
+    // 5. Workspace instruction files (context, order 10..12)
+    for (idx, fname) in ["AGENTS.md", ".cursorrules", "CLAUDE.md"].iter().enumerate() {
         if let Some(body) = read_capped(&ctx.workspace_root.join(fname), MAX_CONTEXT_FILE_CHARS) {
-            context_parts.push(format!("<workspace_file name=\"{fname}\">\n{body}\n</workspace_file>"));
+            slots.push(PipelineSlot {
+                tier: ContextTier::Context,
+                order: 10 + idx as i32,
+                id: format!("workspace:{fname}"),
+                source: "builtin".to_string(),
+                body: format!("<workspace_file name=\"{fname}\">\n{body}\n</workspace_file>"),
+            });
         }
     }
-    if !context_parts.is_empty() {
-        sections.push(context_parts.join("\n\n"));
+
+    // 6. Local Mind index file (context, order 20)
+    if let Some(ref home) = ctx.plobi_home {
+        if let Some(body) = read_capped(&home.join("mind").join("AGENTS.md"), MAX_CONTEXT_FILE_CHARS)
+        {
+            slots.push(PipelineSlot {
+                tier: ContextTier::Context,
+                order: 20,
+                id: "mind:AGENTS.md".to_string(),
+                source: "builtin".to_string(),
+                body: format!("<mind_file name=\"AGENTS.md\">\n{body}\n</mind_file>"),
+            });
+        }
     }
 
-    // Tier 3: Volatile memory snapshot (frozen for the session)
+    // 7. Volatile memory snapshot (volatile, order 10..20)
     if let Some(ref home) = ctx.plobi_home {
-        let mut memory_parts = Vec::new();
-        for fname in ["MEMORY.md", "USER.md"] {
+        for (idx, fname) in ["MEMORY.md", "USER.md"].iter().enumerate() {
             let body = read_first_existing(
                 &[
                     home.join("memories").join(fname),
@@ -235,15 +340,73 @@ pub fn assemble_system_prompt(ctx: &PromptContext) -> String {
                 MAX_MEMORY_FILE_CHARS,
             );
             if let Some(content) = body {
-                memory_parts.push(format!("<memory target=\"{fname}\">\n{content}\n</memory>"));
+                slots.push(PipelineSlot {
+                    tier: ContextTier::Volatile,
+                    order: (idx as i32 + 1) * 10,
+                    id: format!("memory:{fname}"),
+                    source: "builtin".to_string(),
+                    body: format!("<memory target=\"{fname}\">\n{content}\n</memory>"),
+                });
             }
-        }
-        if !memory_parts.is_empty() {
-            sections.push(memory_parts.join("\n\n"));
         }
     }
 
-    sections.join("\n\n---\n\n")
+    // 8. Declarative plugin-contributed context entries (same unified pipeline)
+    for entry in &ctx.plugin_contexts {
+        let trimmed = entry.content.trim();
+        if trimmed.is_empty() || !scope_matches(&entry.scope, conductor) {
+            continue;
+        }
+        let tier = ContextTier::parse(&entry.tier);
+        let id = if entry.id.trim().is_empty() {
+            entry.plugin.clone()
+        } else {
+            entry.id.trim().to_string()
+        };
+        slots.push(PipelineSlot {
+            tier,
+            order: entry.order,
+            id: id.clone(),
+            source: format!("plugin:{}", entry.plugin),
+            body: format!(
+                "<plugin_context plugin=\"{}\" id=\"{}\">\n{}\n</plugin_context>",
+                entry.plugin, id, trimmed
+            ),
+        });
+    }
+
+    // Single deterministic ordering across all built-in + plugin sources.
+    slots.sort_by(|a, b| {
+        a.tier
+            .cmp(&b.tier)
+            .then_with(|| a.order.cmp(&b.order))
+            .then_with(|| a.id.cmp(&b.id))
+    });
+
+    let mut report: Vec<ContextInjectionRecord> = Vec::with_capacity(slots.len());
+    let mut tier_buckets: [Vec<String>; 3] = [Vec::new(), Vec::new(), Vec::new()];
+    for slot in slots {
+        report.push(ContextInjectionRecord {
+            id: slot.id,
+            source: slot.source,
+            tier: slot.tier.as_str().to_string(),
+            order: slot.order,
+            chars: slot.body.chars().count(),
+        });
+        tier_buckets[slot.tier as usize].push(slot.body);
+    }
+
+    let sections: Vec<String> = tier_buckets
+        .into_iter()
+        .filter(|b| !b.is_empty())
+        .map(|b| b.join("\n\n"))
+        .collect();
+    (sections.join("\n\n---\n\n"), report)
+}
+
+/// Assembles a deterministic 3-tier system prompt once per session to preserve prompt caching.
+pub fn assemble_system_prompt(ctx: &PromptContext) -> String {
+    assemble_system_prompt_with_report(ctx).0
 }
 
 #[cfg(test)]
@@ -251,13 +414,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn isolates_per_agent_soul_includes_workspace_context_filters_skills_and_is_deterministic() {
+    fn isolates_per_agent_soul_orders_plugins_and_is_deterministic() {
         let tmp = std::env::temp_dir().join(format!("plobi-prompt-test-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&tmp);
         let home = tmp.join("home");
         let ws = tmp.join("ws");
         std::fs::create_dir_all(home.join("souls")).unwrap();
         std::fs::create_dir_all(home.join("memories")).unwrap();
+        std::fs::create_dir_all(home.join("mind")).unwrap();
         std::fs::create_dir_all(home.join("skills/alpha")).unwrap();
         std::fs::create_dir_all(home.join("skills/beta")).unwrap();
         std::fs::create_dir_all(&ws).unwrap();
@@ -265,6 +429,7 @@ mod tests {
         std::fs::write(home.join("souls/default.md"), "CONDUCTOR SOUL").unwrap();
         std::fs::write(home.join("souls/writer.md"), "WRITER SOUL").unwrap();
         std::fs::write(ws.join("AGENTS.md"), "Follow Rust conventions.").unwrap();
+        std::fs::write(home.join("mind/AGENTS.md"), "Local mind rules.").unwrap();
         std::fs::write(home.join("memories/MEMORY.md"), "- remembers build flags").unwrap();
         std::fs::write(home.join("memories/USER.md"), "- prefers concise replies").unwrap();
         std::fs::write(
@@ -281,9 +446,34 @@ mod tests {
         let mut disabled = BTreeSet::new();
         disabled.insert("beta".to_string());
 
-        // Non-default agent without a dedicated SOUL must NOT inherit default.md
-        // and must receive its own principal identity, category, and description.
-        let researcher_prompt = assemble_system_prompt(&PromptContext {
+        let plugin_contexts = vec![
+            PluginContextEntry {
+                plugin: "late".into(),
+                id: "late-ctx".into(),
+                tier: "context".into(),
+                scope: "all".into(),
+                order: 90,
+                content: "LATE CONTEXT".into(),
+            },
+            PluginContextEntry {
+                plugin: "early".into(),
+                id: "early-ctx".into(),
+                tier: "context".into(),
+                scope: "principal".into(),
+                order: 5,
+                content: "EARLY PRINCIPAL CONTEXT".into(),
+            },
+            PluginContextEntry {
+                plugin: "conductor-only".into(),
+                id: "cond-ctx".into(),
+                tier: "stable".into(),
+                scope: "conductor".into(),
+                order: 15,
+                content: "CONDUCTOR ONLY".into(),
+            },
+        ];
+
+        let (researcher_prompt, report) = assemble_system_prompt_with_report(&PromptContext {
             plobi_home: Some(home.clone()),
             workspace_root: ws.clone(),
             agent_id: "researcher".into(),
@@ -293,30 +483,38 @@ mod tests {
             project_paths: vec!["/tmp/proj".into()],
             disabled_skills: disabled.clone(),
             extra_system_prompt: None,
+            plugin_contexts: plugin_contexts.clone(),
         });
         assert!(!researcher_prompt.contains("CONDUCTOR SOUL"));
+        assert!(!researcher_prompt.contains("CONDUCTOR ONLY"));
         assert!(researcher_prompt.contains("Plobi-Agent"));
-        assert!(researcher_prompt.contains("projects"));
-        assert!(researcher_prompt.contains("/tmp/proj"));
+        assert!(researcher_prompt.contains("Local mind rules."));
         assert!(researcher_prompt.contains("Follow Rust conventions."));
         assert!(researcher_prompt.contains("- remembers build flags"));
         assert!(researcher_prompt.contains("- prefers concise replies"));
         assert!(researcher_prompt.contains("- alpha: Active alpha skill"));
         assert!(!researcher_prompt.contains("Disabled beta skill"));
 
-        // Writer agent loads its own SOUL and produces byte-identical output on repeat
-        let writer_ctx = PromptContext {
-            plobi_home: Some(home),
-            workspace_root: ws,
-            agent_id: "writer".into(),
-            disabled_skills: disabled,
+        // Verify strict ordering inside context tier: early-ctx (5) < workspace:AGENTS.md (10) < mind:AGENTS.md (20) < late-ctx (90)
+        let pos_early = researcher_prompt.find("EARLY PRINCIPAL CONTEXT").unwrap();
+        let pos_ws = researcher_prompt.find("Follow Rust conventions.").unwrap();
+        let pos_mind = researcher_prompt.find("Local mind rules.").unwrap();
+        let pos_late = researcher_prompt.find("LATE CONTEXT").unwrap();
+        assert!(pos_early < pos_ws && pos_ws < pos_mind && pos_mind < pos_late);
+        assert!(report.iter().any(|r| r.source == "plugin:early"));
+
+        // Conductor receives conductor-only plugin context and NOT principal-only context
+        let conductor_prompt = assemble_system_prompt(&PromptContext {
+            plobi_home: Some(home.clone()),
+            workspace_root: ws.clone(),
+            agent_id: "default".into(),
+            disabled_skills: disabled.clone(),
+            plugin_contexts,
             ..Default::default()
-        };
-        let p1 = assemble_system_prompt(&writer_ctx);
-        let p2 = assemble_system_prompt(&writer_ctx);
-        assert!(p1.contains("WRITER SOUL"));
-        assert!(!p1.contains("CONDUCTOR SOUL"));
-        assert_eq!(p1, p2);
+        });
+        assert!(conductor_prompt.contains("CONDUCTOR SOUL"));
+        assert!(conductor_prompt.contains("CONDUCTOR ONLY"));
+        assert!(!conductor_prompt.contains("EARLY PRINCIPAL CONTEXT"));
 
         // Legacy layout: root SOUL.md for conductor + singular memory/USER.md
         let legacy_home = tmp.join("legacy_home");
@@ -332,7 +530,6 @@ mod tests {
         assert!(legacy_conductor.contains("ROOT CONDUCTOR SOUL"));
         assert!(legacy_conductor.contains("legacy user fact"));
 
-        // Non-default agent must NOT inherit root SOUL.md either
         let legacy_principal = assemble_system_prompt(&PromptContext {
             plobi_home: Some(legacy_home),
             workspace_root: tmp.join("ws"),

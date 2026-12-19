@@ -450,6 +450,7 @@ impl DelegationEngine {
             auxiliary_model: None,
             disabled_skills: BTreeSet::new(),
             tool_filter: Some(tool_filter),
+            plugin_contexts: Vec::new(),
             spawn_depth: ctx.spawn_depth + 1,
             max_iterations: limits.max_child_iterations,
             max_tokens: None,
