@@ -134,6 +134,7 @@ fn serialize_roster_entry(home: &std::path::Path, a: RosterAgent) -> Value {
         );
         map.insert("status".to_string(), json!("idle"));
         map.insert("askable".to_string(), json!(true));
+        map.insert("navigable".to_string(), json!(true));
 
         // ProfileInfo 契约字段
         map.insert("is_default".to_string(), json!(is_default));
@@ -361,6 +362,66 @@ pub fn dispatch_agent_route(
             })
         }
         (&Method::GET, p) => {
+            if let Some(agent_id) = extract_agent_subpath(p, "/overview") {
+                let home = plobi_home_for_state(state);
+                let roster = find_roster_agent(&home, &agent_id)
+                    .unwrap_or_else(|| RosterAgent::default_entry(&agent_id));
+                let primary_path = roster.project_paths.first().cloned().unwrap_or_default();
+                let project_path_opt = (!primary_path.is_empty()).then_some(primary_path.as_str());
+                let thread = match state.db.ensure_agent_thread(
+                    &agent_id,
+                    "desktop",
+                    None,
+                    project_path_opt,
+                ) {
+                    Ok(t) => t,
+                    Err(err) => return Some(state_error_to_http(err)),
+                };
+                let msg_count = state
+                    .db
+                    .get_messages(&thread.id, false, None, false)
+                    .map(|m| m.len())
+                    .unwrap_or(0);
+                let mut agent_obj = serialize_roster_entry(&home, roster.clone());
+                if let Some(map) = agent_obj.as_object_mut() {
+                    map.insert(
+                        "name".to_string(),
+                        json!(if roster.display_name.is_empty() {
+                            &roster.id
+                        } else {
+                            &roster.display_name
+                        }),
+                    );
+                    map.insert("thread_id".to_string(), json!(thread.id));
+                    map.insert("message_count".to_string(), json!(msg_count));
+                    map.insert("todayCalls".to_string(), json!(msg_count));
+                    if map.get("model").is_none_or(Value::is_null) {
+                        map.insert("model".to_string(), json!(thread.model));
+                    }
+                    map.insert(
+                        "cwd".to_string(),
+                        json!(if primary_path.is_empty() {
+                            thread.cwd.as_deref().unwrap_or_default()
+                        } else {
+                            &primary_path
+                        }),
+                    );
+                }
+                return Some((
+                    StatusCode::OK,
+                    json!({
+                        "ok": true,
+                        "data": {
+                            "agent": agent_obj,
+                            "sessionId": thread.id,
+                            "projectPath": primary_path,
+                            "projectPaths": roster.project_paths,
+                            "todayCostUsd": 0.0,
+                            "todayTokens": 0,
+                        }
+                    }),
+                ));
+            }
             if let Some(agent_id) = extract_agent_subpath(p, "/soul") {
                 let home = plobi_home_for_state(state);
                 let content = read_agent_soul(&home, &agent_id);
@@ -658,6 +719,17 @@ mod tests {
                 .unwrap();
         assert_eq!(st, StatusCode::OK);
         assert_eq!(soul_get["content"], "Nova SOUL prompt");
+
+        let (st, overview_get) =
+            dispatch_agent_route(&Method::GET, "/api/agents/nova/overview", &empty, &[], &state)
+                .unwrap();
+        assert_eq!(st, StatusCode::OK);
+        assert_eq!(overview_get["ok"], true);
+        assert_eq!(overview_get["data"]["agent"]["id"], "nova");
+        assert_eq!(overview_get["data"]["agent"]["navigable"], true);
+        assert!(overview_get["data"]["sessionId"]
+            .as_str()
+            .is_some_and(|s| !s.is_empty()));
 
         let (st, list_env) =
             dispatch_agent_route(&Method::GET, "/api/agents", &empty, &[], &state).unwrap();
