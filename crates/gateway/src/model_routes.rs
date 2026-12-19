@@ -203,15 +203,54 @@ pub fn config_schema_json() -> Value {
     })
 }
 
+/// Parses legacy CLI-style model switch strings like
+/// `"deepseek-v4.1-flash --provider custom:magpie --session"`
+/// into `(model, optional_provider)`.
+pub(crate) fn parse_model_switch_value(raw: &str) -> (String, Option<String>) {
+    let tokens: Vec<&str> = raw.split_whitespace().collect();
+    let mut model_parts: Vec<&str> = Vec::new();
+    let mut provider: Option<String> = None;
+    let mut i = 0;
+    while i < tokens.len() {
+        let tok = tokens[i];
+        if tok == "--session" || tok == "--persist" {
+            i += 1;
+            continue;
+        }
+        if tok == "--provider" {
+            if let Some(next) = tokens.get(i + 1) {
+                let trimmed = next.trim();
+                if !trimmed.is_empty() {
+                    provider = Some(trimmed.to_string());
+                }
+                i += 2;
+                continue;
+            }
+            i += 1;
+            continue;
+        }
+        if let Some(val) = tok.strip_prefix("--provider=") {
+            let trimmed = val.trim();
+            if !trimmed.is_empty() {
+                provider = Some(trimmed.to_string());
+            }
+            i += 1;
+            continue;
+        }
+        model_parts.push(tok);
+        i += 1;
+    }
+    (model_parts.join(" "), provider)
+}
+
 fn active_model_and_provider(state: &GatewayState) -> (String, String, Option<u64>) {
     let cfg = load_structured_config(state);
-    let model = cfg
+    let raw_model = cfg
         .get("model")
         .and_then(|v| v.as_str())
         .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(ToString::to_string)
         .unwrap_or_default();
+    let (model, parsed_provider) = parse_model_switch_value(raw_model);
     let cfg_provider = cfg
         .get("provider")
         .and_then(|v| v.as_str())
@@ -219,7 +258,10 @@ fn active_model_and_provider(state: &GatewayState) -> (String, String, Option<u6
         .filter(|s| !s.is_empty())
         .map(ToString::to_string);
     let default_provider = state.default_provider_id();
-    let provider = cfg_provider.or(default_provider).unwrap_or_default();
+    let provider = parsed_provider
+        .or(cfg_provider)
+        .or(default_provider)
+        .unwrap_or_default();
     let ctx_len = cfg.get("context_length").and_then(|v| v.as_u64());
     (model, provider, ctx_len)
 }
@@ -318,16 +360,21 @@ pub fn dispatch_model_route(
                 Ok(p) => p,
                 Err(resp) => return Some(resp),
             };
-            let model = payload.model.trim();
+            let (parsed_model, parsed_provider) = parse_model_switch_value(&payload.model);
+            let model = parsed_model.trim();
             if model.is_empty() {
                 return Some(bad_request("model must not be empty"));
             }
             let mut patch = json!({ "model": model });
-            if let Some(ref prov) = payload.provider {
-                let trimmed = prov.trim();
-                if !trimmed.is_empty() {
-                    patch["provider"] = json!(trimmed);
-                }
+            let effective_provider = payload
+                .provider
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(ToString::to_string)
+                .or(parsed_provider);
+            if let Some(ref prov) = effective_provider {
+                patch["provider"] = json!(prov);
             }
             if let Some(ctx) = payload.context_length {
                 patch["context_length"] = json!(ctx);
@@ -335,7 +382,14 @@ pub fn dispatch_model_route(
             let mut cfg = load_structured_config(state);
             deep_merge_json(&mut cfg, &patch);
             match save_structured_config(state, &cfg) {
-                Ok(()) => Some((StatusCode::OK, json!({ "ok": true, "model": model }))),
+                Ok(()) => Some((
+                    StatusCode::OK,
+                    json!({
+                        "ok": true,
+                        "model": model,
+                        "provider": effective_provider.unwrap_or_default(),
+                    }),
+                )),
                 Err(err) => Some(internal_error(err)),
             }
         }
@@ -470,6 +524,23 @@ mod tests {
         assert!(schema["fields"].is_object());
         assert!(schema["fields"]["stt.enabled"].is_object());
         assert!(schema["fields"]["tts.provider"].is_object());
+
+        // Legacy CLI-style flags must never leak into stored model id.
+        let cli_body = serde_json::to_vec(&json!({
+            "model": "deepseek-v4.1-flash --provider custom:magpie --session"
+        }))
+        .unwrap();
+        let (st, cli_set) =
+            dispatch_model_route(&Method::POST, "/api/model/set", &cli_body, &state).unwrap();
+        assert_eq!(st, StatusCode::OK);
+        assert_eq!(cli_set["model"], "deepseek-v4.1-flash");
+        assert_eq!(cli_set["provider"], "custom:magpie");
+
+        let (st, cli_info) =
+            dispatch_model_route(&Method::GET, "/api/model/info", &[], &state).unwrap();
+        assert_eq!(st, StatusCode::OK);
+        assert_eq!(cli_info["model"], "deepseek-v4.1-flash");
+        assert_eq!(cli_info["provider"], "custom:magpie");
 
         let _ = std::fs::remove_dir_all(&tmp);
     }

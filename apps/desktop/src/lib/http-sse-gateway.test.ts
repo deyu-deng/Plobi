@@ -149,6 +149,14 @@ describe('HttpSseGatewayClient', () => {
     const cwdRes = await client.request<{ ok: boolean }>('session.cwd.set', { session_id: 's1', cwd: '/tmp/ws' })
     expect(cwdRes.ok).toBe(true)
 
+    await client.request('config.set', {
+      key: 'model',
+      session_id: 's1',
+      value: 'deepseek-v4.1-flash --provider custom:magpie --session'
+    })
+    const modelSetCall = calls.find(c => c.url.endsWith('/api/model/set'))
+    expect(modelSetCall?.body).toBe(JSON.stringify({ model: 'deepseek-v4.1-flash', provider: 'custom:magpie' }))
+
     // Read-only unmigrated RPCs degrade cleanly without throwing
     await expect(client.request('process.list')).resolves.toEqual({ processes: [] })
     await expect(client.request('unknown.mutating.method')).rejects.toThrow(/not yet migrated/i)

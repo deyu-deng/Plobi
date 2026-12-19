@@ -422,6 +422,45 @@ pub fn dispatch_agent_route(
                     }),
                 ));
             }
+            if let Some(agent_id) = extract_agent_subpath(p, "/files") {
+                let home = plobi_home_for_state(state);
+                let mut files: Vec<Value> = Vec::new();
+                if let Some(roster) = find_roster_agent(&home, &agent_id) {
+                    if let Some(root) = roster.project_paths.first() {
+                        if let Ok(entries) = std::fs::read_dir(root) {
+                            for entry in entries.flatten().take(100) {
+                                let name = entry.file_name().to_string_lossy().to_string();
+                                if name.starts_with('.')
+                                    || matches!(name.as_str(), "node_modules" | "target" | ".git")
+                                {
+                                    continue;
+                                }
+                                let meta = entry.metadata().ok();
+                                let size_bytes = meta.as_ref().map(|m| m.len()).unwrap_or(0);
+                                let updated_at = meta
+                                    .and_then(|m| m.modified().ok())
+                                    .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                                    .map(|d| d.as_secs().to_string())
+                                    .unwrap_or_default();
+                                files.push(json!({
+                                    "name": name,
+                                    "path": entry.path().to_string_lossy(),
+                                    "sizeBytes": size_bytes,
+                                    "updatedAt": updated_at,
+                                }));
+                            }
+                        }
+                    }
+                }
+                return Some((StatusCode::OK, json!({ "ok": true, "data": files })));
+            }
+            if extract_agent_subpath(p, "/subagents").is_some()
+                || extract_agent_subpath(p, "/outsourced").is_some()
+                || extract_agent_subpath(p, "/board").is_some()
+                || extract_agent_subpath(p, "/artifacts").is_some()
+            {
+                return Some((StatusCode::OK, json!({ "ok": true, "data": [] })));
+            }
             if let Some(agent_id) = extract_agent_subpath(p, "/soul") {
                 let home = plobi_home_for_state(state);
                 let content = read_agent_soul(&home, &agent_id);

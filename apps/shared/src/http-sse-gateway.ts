@@ -52,6 +52,52 @@ function enc(segment: string): string {
   return encodeURIComponent(segment)
 }
 
+/**
+ * Parses a legacy CLI-style `/model` switch value such as
+ * `"deepseek-v4.1-flash --provider custom:magpie --session"`
+ * into structured `{ model, provider }` fields without leaking flags into `model`.
+ */
+export function parseModelSwitchValue(raw: string): { model: string; provider?: string } {
+  const tokens = raw.trim().split(/\s+/).filter(Boolean)
+  const modelParts: string[] = []
+  let provider: string | undefined
+
+  for (let i = 0; i < tokens.length; i += 1) {
+    const token = tokens[i]!
+
+    if (token === '--session' || token === '--persist') {
+      continue
+    }
+
+    if (token === '--provider') {
+      const next = tokens[i + 1]
+
+      if (next) {
+        provider = next
+        i += 1
+      }
+
+      continue
+    }
+
+    if (token.startsWith('--provider=')) {
+      const value = token.slice('--provider='.length).trim()
+
+      if (value) {
+        provider = value
+      }
+
+      continue
+    }
+
+    modelParts.push(token)
+  }
+
+  const model = modelParts.join(' ').trim()
+
+  return provider ? { model, provider } : { model }
+}
+
 function mintClientSessionId(): string {
   const rand =
     typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
@@ -481,6 +527,7 @@ export class HttpSseGatewayClient {
             message,
             ...(params.session_id ? { session_id: params.session_id } : {}),
             ...(params.model ? { model: params.model } : {}),
+            ...(params.provider ? { provider: params.provider } : {}),
             ...(params.cwd ? { workspace_root: params.cwd } : {})
           },
           method: 'POST'
@@ -598,10 +645,15 @@ export class HttpSseGatewayClient {
         const key = str(params.key).trim()
 
         if (key === 'model' && typeof params.value === 'string' && params.value.trim()) {
+          const parsed = parseModelSwitchValue(params.value)
+          const explicitProvider =
+            typeof params.provider === 'string' && params.provider.trim() ? params.provider.trim() : undefined
+          const provider = explicitProvider ?? parsed.provider
+
           return (await httpCall('/api/model/set', {
             body: {
-              model: params.value.trim(),
-              ...(typeof params.provider === 'string' ? { provider: params.provider } : {})
+              model: parsed.model,
+              ...(provider ? { provider } : {})
             },
             method: 'POST'
           })) as T

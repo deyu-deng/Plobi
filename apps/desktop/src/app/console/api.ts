@@ -400,11 +400,19 @@ export async function getAgentOverview(agentId: string): Promise<AgentOverview> 
 }
 
 export async function getAgentSubagents(agentId: string): Promise<AgentSubagent[]> {
-  return settle(lookup(MOCK_SUBAGENTS, agentId))
+  const payload = await window.plobiDesktop.api<unknown>({
+    path: `/api/agents/${encodeURIComponent(agentId)}/subagents`
+  })
+
+  return unwrapEnvelope<AgentSubagent[]>(payload)
 }
 
 export async function getAgentOutsourced(agentId: string): Promise<OutsourcedApp[]> {
-  return settle(lookup(MOCK_OUTSOURCED, agentId))
+  const payload = await window.plobiDesktop.api<unknown>({
+    path: `/api/agents/${encodeURIComponent(agentId)}/outsourced`
+  })
+
+  return unwrapEnvelope<OutsourcedApp[]>(payload)
 }
 
 /**
@@ -458,13 +466,25 @@ export async function getOutsourcedSessionTarget(
 }
 
 export async function getAgentFiles(agentId: string): Promise<ProjectFile[]> {
-  return settle(lookup(MOCK_FILES, agentId))
+  const payload = await window.plobiDesktop.api<unknown>({
+    path: `/api/agents/${encodeURIComponent(agentId)}/files`
+  })
+
+  return unwrapEnvelope<ProjectFile[]>(payload)
 }
 
 export async function getAgentBoard(agentId: string): Promise<TaskBoardItem[]> {
-  return settle(lookup(MOCK_BOARD, agentId))
+  const payload = await window.plobiDesktop.api<unknown>({
+    path: `/api/agents/${encodeURIComponent(agentId)}/board`
+  })
+
+  return unwrapEnvelope<TaskBoardItem[]>(payload)
 }
 
 export async function getAgentArtifacts(agentId: string): Promise<Artifact[]> {
-  return settle(lookup(MOCK_ARTIFACTS, agentId))
+  const payload = await window.plobiDesktop.api<unknown>({
+    path: `/api/agents/${encodeURIComponent(agentId)}/artifacts`
+  })
+
+  return unwrapEnvelope<Artifact[]>(payload)
 }

@@ -867,6 +867,11 @@ function SubscriptionsView({
   )
 }
 
+// Module-level caches so switching between Settings tabs renders immediately
+// from the last response while revalidating in the background.
+let cachedOAuthProviders: OAuthProvider[] | null = null
+let cachedQuotaRelayAdapters: QuotaRelayCard[] | null = null
+
 export function ProvidersSettings({
   onClose,
   onOpenSettingsView,
@@ -882,8 +887,8 @@ export function ProvidersSettings({
   // read in (it costs the backend a credential probe per provider, and its
   // failure is a toast nobody can act on).
   const { clearConfirm, rowProps, vars } = useEnvCredentials({ enabled: view !== 'desktop' })
-  const [oauthProviders, setOauthProviders] = useState<OAuthProvider[]>([])
-  const [quotaRelayAdapters, setQuotaRelayAdapters] = useState<QuotaRelayCard[]>([])
+  const [oauthProviders, setOauthProviders] = useState<OAuthProvider[]>(() => cachedOAuthProviders ?? [])
+  const [quotaRelayAdapters, setQuotaRelayAdapters] = useState<QuotaRelayCard[]>(() => cachedQuotaRelayAdapters ?? [])
   const [openProvider, setOpenProvider] = useState<null | string>(null)
   const [disconnecting, setDisconnecting] = useState<null | string>(null)
   // 移除一个供应商两条路（跑官方命令 / 直接断 API），两条都先挂起再确认。
@@ -901,6 +906,7 @@ export function ProvidersSettings({
   const refreshOAuthProviders = useCallback(async () => {
     // OAuth providers are best-effort — a failure here just hides the panel.
     const { providers } = await listOAuthProviders()
+    cachedOAuthProviders = providers
     setOauthProviders(providers)
   }, [])
 
@@ -913,12 +919,15 @@ export function ProvidersSettings({
 
     void getQuotaRelayCards()
       .then(res => {
+        const cards = res.cards ?? []
+        cachedQuotaRelayAdapters = cards
+
         if (!cancelled) {
-          setQuotaRelayAdapters(res.cards ?? [])
+          setQuotaRelayAdapters(cards)
         }
       })
       .catch(() => {
-        if (!cancelled) {
+        if (!cancelled && !cachedQuotaRelayAdapters) {
           setQuotaRelayAdapters([])
         }
       })
@@ -938,6 +947,7 @@ export function ProvidersSettings({
 
       try {
         const { providers } = await listOAuthProviders()
+        cachedOAuthProviders = providers
 
         if (!cancelled) {
           setOauthProviders(providers)

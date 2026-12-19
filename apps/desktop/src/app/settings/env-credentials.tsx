@@ -39,6 +39,27 @@ export function SettingsCategoryHeading({ count, icon: Icon, title }: CategoryHe
   )
 }
 
+// Shared cross-tab cache so switching between Settings tabs never flashes a
+// loading spinner or fires redundant concurrent `/api/env` probes.
+let cachedEnvVars: Record<string, EnvVarInfo> | null = null
+let inFlightEnvVars: Promise<Record<string, EnvVarInfo>> | null = null
+
+function fetchEnvVarsShared(): Promise<Record<string, EnvVarInfo>> {
+  if (!inFlightEnvVars) {
+    inFlightEnvVars = getEnvVars()
+      .then(next => {
+        cachedEnvVars = next
+
+        return next
+      })
+      .finally(() => {
+        inFlightEnvVars = null
+      })
+  }
+
+  return inFlightEnvVars
+}
+
 // Owns the env-var fetch + the edit/reveal/save/delete lifecycle so multiple
 // credential pages (Providers, Keys) share one source of truth and one set of
 // mutation handlers instead of duplicating the plumbing.
@@ -47,7 +68,7 @@ export function useEnvCredentials(options: { enabled?: boolean } = {}): UseEnvCr
   const credentials = t.settings.credentials
   const toolsets = t.settings.toolsets
   const enabled = options.enabled !== false
-  const [vars, setVars] = useState<Record<string, EnvVarInfo> | null>(null)
+  const [vars, setVars] = useState<Record<string, EnvVarInfo> | null>(() => cachedEnvVars)
   const [edits, setEdits] = useState<Record<string, string>>({})
   const [revealed, setRevealed] = useState<Record<string, string>>({})
   const [saving, setSaving] = useState<string | null>(null)
@@ -82,13 +103,15 @@ export function useEnvCredentials(options: { enabled?: boolean } = {}): UseEnvCr
 
     void (async () => {
       try {
-        const next = await getEnvVars()
+        const next = await fetchEnvVarsShared()
 
         if (!cancelled) {
           setVars(next)
         }
       } catch (err) {
-        notifyError(err, t.settings.keys.failedLoad)
+        if (!cancelled && !cachedEnvVars) {
+          notifyError(err, t.settings.keys.failedLoad)
+        }
       }
     })()
 
@@ -97,7 +120,12 @@ export function useEnvCredentials(options: { enabled?: boolean } = {}): UseEnvCr
   }, [enabled])
 
   function patchVar(key: string, patch: Partial<Pick<EnvVarInfo, 'is_set' | 'redacted_value'>>) {
-    setVars(c => (c ? { ...c, [key]: { ...c[key], ...patch } } : c))
+    setVars(c => {
+      const next = c ? { ...c, [key]: { ...c[key], ...patch } } : c
+      cachedEnvVars = next
+
+      return next
+    })
   }
 
   function clearLocalState(key: string) {
