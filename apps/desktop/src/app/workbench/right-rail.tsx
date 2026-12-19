@@ -187,10 +187,10 @@ export function RightRailWorkbench({
               return (
                 <div
                   className={cn(
-                    'group/tab flex h-7 max-w-44 min-w-24 shrink-0 items-center rounded-md text-xs transition-colors',
+                    'group/tab flex h-7 max-w-44 min-w-24 shrink-0 items-center rounded-full border text-xs transition-all duration-150',
                     active
-                      ? 'bg-muted text-foreground'
-                      : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground'
+                      ? 'border-(--ui-stroke-secondary) bg-(--dl-card-bg) text-foreground shadow-[0_1px_3px_rgba(16,24,40,0.12),0_1px_1px_rgba(16,24,40,0.06)] dark:shadow-[0_2px_6px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.08)]'
+                      : 'border-(--ui-stroke-quaternary) bg-foreground/[0.04] text-muted-foreground hover:border-(--ui-stroke-tertiary) hover:bg-foreground/[0.075] hover:text-foreground'
                   )}
                   data-active={active || undefined}
                   key={tab.id}
