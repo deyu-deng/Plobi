@@ -2032,7 +2032,6 @@ export interface Translations {
       allDay: string
     }
     emptyTitle: string
-    emptyDesc: string
     newEvent: string
     edit: string
     editTitle: string

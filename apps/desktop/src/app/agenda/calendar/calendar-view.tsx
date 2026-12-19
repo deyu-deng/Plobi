@@ -653,10 +653,6 @@ export function AgendaCalendar({
           />
         </>
       )}
-
-      {anchor === today && (days.get(anchor) ?? []).length === 0 && mode === 'day' ? (
-        <p className="px-3 pb-2 text-[0.68rem] text-(--ui-text-tertiary)">{t.emptyDesc}</p>
-      ) : null}
     </div>
   )
 }

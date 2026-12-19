@@ -350,12 +350,11 @@ export function AgendaBoard({ layout = 'split', now: pinnedNow }: AgendaBoardPro
                         {a.newEvent}
                       </Button>
                     }
-                    description={a.emptyDesc}
                     icon="calendar"
                     title={a.emptyTitle}
                   />
                 ) : (
-                  <PanelEmpty description={a.emptyDesc} icon="calendar" />
+                  <PanelEmpty icon="calendar" />
                 )}
               </>
             )}
