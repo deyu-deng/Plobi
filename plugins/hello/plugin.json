@@ -1,6 +1,9 @@
 {
   "name": "hello",
   "display_name": "pluginNames.plobi-hello",
+  "origin": "system",
+  "category": "core",
+  "runtime": "ui-only",
   "kind": "ui",
   "version": "0.1.0",
   "developer": "Plobi",

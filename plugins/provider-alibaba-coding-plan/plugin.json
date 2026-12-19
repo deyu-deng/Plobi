@@ -1,6 +1,9 @@
 {
   "name": "alibaba-coding-plan-provider",
   "display_name": "pluginNames.model-providers-alibaba-coding-plan",
+  "origin": "official",
+  "category": "models",
+  "runtime": "provider",
   "kind": "model-provider",
   "provider": {
     "slug": "alibaba-coding-plan",

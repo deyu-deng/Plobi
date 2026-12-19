@@ -1,6 +1,9 @@
 {
   "name": "magpie",
   "display_name": "pluginNames.magpie",
+  "origin": "official",
+  "category": "models",
+  "runtime": "provider",
   "kind": "model-provider",
   "collection": {
     "id": "provider-subscriptions",
@@ -12,6 +15,9 @@
   "description": "Live quota relay & multi-account gateway plugin backed by the magpie-community registry.",
   "catalog": {
     "command": "python3",
-    "args": ["__init__.py", "catalog"]
+    "args": [
+      "__init__.py",
+      "catalog"
+    ]
   }
 }

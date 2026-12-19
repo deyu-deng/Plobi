@@ -1,6 +1,9 @@
 {
   "name": "ntfy-platform",
   "display_name": "pluginNames.platforms-ntfy",
+  "origin": "official",
+  "category": "comms",
+  "runtime": "ui-only",
   "kind": "platform",
   "version": "1.0.0",
   "developer": "sprmn24",

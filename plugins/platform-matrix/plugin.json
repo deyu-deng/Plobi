@@ -1,6 +1,9 @@
 {
   "name": "matrix-platform",
   "display_name": "pluginNames.platforms-matrix",
+  "origin": "official",
+  "category": "comms",
+  "runtime": "ui-only",
   "kind": "platform",
   "version": "1.0.0",
   "developer": "NousResearch",

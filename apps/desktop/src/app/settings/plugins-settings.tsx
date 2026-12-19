@@ -13,7 +13,7 @@
  * 3. **模型供应商**：`kind === 'model-provider'`（默认折叠，标题带数量，并写明与
  *    「模型供应商」设置页共用同一批接入——同一批东西的两扇门）；
  * 4. **实验性**：`experimental === true`（当前 0 个 ⇒ 整组不渲染）；
- * 5. **系统组件**：`kind === 'backend'` 或名字命中 `SYSTEM_PLUGIN_NAMES`（运行时内核、
+ * 5. **系统组件**：`origin === 'system'` 或 `category === 'core'`（运行时内核、
  *    示例插件、委派守卫、写文件安全提示、临时文件清理这类**界面上没有自己入口**的件）。
  *    默认折叠、排在最后、标题带数量；**只折叠不隐藏**——要关它还是得能关。
  *
@@ -90,8 +90,7 @@ export {
   PLUGIN_NAME_KEY_PREFIX,
   pluginGroupOf,
   pluginStatusOf,
-  sortPlugins,
-  SYSTEM_PLUGIN_NAMES
+  sortPlugins
 } from './plugins-list-model'
 export type { PluginGroupId, PluginNameLookup, PluginSort, PluginStatus } from './plugins-list-model'
 

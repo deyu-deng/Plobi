@@ -1,6 +1,9 @@
 {
   "name": "arcee-provider",
   "display_name": "pluginNames.model-providers-arcee",
+  "origin": "official",
+  "category": "models",
+  "runtime": "provider",
   "kind": "model-provider",
   "version": "1.0.0",
   "developer": "Nous Research",

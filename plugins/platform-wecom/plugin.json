@@ -1,6 +1,9 @@
 {
   "name": "wecom-platform",
   "display_name": "pluginNames.platforms-wecom",
+  "origin": "official",
+  "category": "comms",
+  "runtime": "ui-only",
   "kind": "platform",
   "version": "1.0.0",
   "developer": "NousResearch",

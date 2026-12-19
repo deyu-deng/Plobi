@@ -1,6 +1,9 @@
 {
   "name": "web-parallel",
   "display_name": "pluginNames.web-parallel",
+  "origin": "official",
+  "category": "sources",
+  "runtime": "ui-only",
   "kind": "backend",
   "version": "1.0.0",
   "developer": "NousResearch",

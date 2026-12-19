@@ -1,6 +1,9 @@
 {
   "name": "web-brave-free",
   "display_name": "pluginNames.web-brave_free",
+  "origin": "official",
+  "category": "sources",
+  "runtime": "ui-only",
   "kind": "backend",
   "version": "1.0.0",
   "developer": "NousResearch",

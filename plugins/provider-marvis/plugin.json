@@ -1,6 +1,9 @@
 {
   "name": "marvis-provider",
   "display_name": "pluginNames.model-providers-marvis",
+  "origin": "official",
+  "category": "models",
+  "runtime": "provider",
   "kind": "model-provider",
   "provider": {
     "slug": "marvis",

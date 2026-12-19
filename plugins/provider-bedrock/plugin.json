@@ -1,6 +1,9 @@
 {
   "name": "bedrock-provider",
   "display_name": "pluginNames.model-providers-bedrock",
+  "origin": "official",
+  "category": "models",
+  "runtime": "provider",
   "kind": "model-provider",
   "provider": {
     "slug": "bedrock",

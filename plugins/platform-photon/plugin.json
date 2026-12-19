@@ -1,6 +1,9 @@
 {
   "name": "photon-platform",
   "display_name": "pluginNames.platforms-photon",
+  "origin": "official",
+  "category": "comms",
+  "runtime": "ui-only",
   "kind": "platform",
   "version": "0.3.0",
   "developer": "NousResearch",

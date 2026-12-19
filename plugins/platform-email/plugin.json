@@ -1,6 +1,9 @@
 {
   "name": "email-platform",
   "display_name": "pluginNames.platforms-email",
+  "origin": "official",
+  "category": "comms",
+  "runtime": "ui-only",
   "kind": "platform",
   "version": "1.0.0",
   "developer": "NousResearch",

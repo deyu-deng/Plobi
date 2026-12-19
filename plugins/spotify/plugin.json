@@ -1,6 +1,9 @@
 {
   "name": "spotify",
   "display_name": "pluginNames.spotify",
+  "origin": "official",
+  "category": "media",
+  "runtime": "ui-only",
   "kind": "backend",
   "collection": {
     "id": "subscriptions",

@@ -1,6 +1,9 @@
 {
   "name": "kanban",
   "display_name": "pluginNames.kanban",
+  "origin": "official",
+  "category": "productivity",
+  "runtime": "ui-only",
   "kind": "standalone",
   "version": "1.0.0",
   "developer": "Plobi",

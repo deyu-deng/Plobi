@@ -1,6 +1,9 @@
 {
   "name": "supermemory",
   "display_name": "pluginNames.memory-supermemory",
+  "origin": "official",
+  "category": "knowledge",
+  "runtime": "ui-only",
   "kind": "backend",
   "version": "1.0.1",
   "developer": "Plobi",

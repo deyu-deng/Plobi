@@ -1,6 +1,9 @@
 {
   "name": "dimcode-guest",
   "display_name": "pluginNames.guests-dimcode",
+  "origin": "official",
+  "category": "agents",
+  "runtime": "acp-guest",
   "kind": "guest-surface",
   "version": "1.0.0",
   "developer": "NousResearch",

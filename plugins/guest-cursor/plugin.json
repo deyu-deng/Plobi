@@ -1,6 +1,9 @@
 {
   "name": "cursor-guest",
   "display_name": "pluginNames.guests-cursor",
+  "origin": "official",
+  "category": "agents",
+  "runtime": "acp-guest",
   "kind": "guest-surface",
   "version": "1.0.0",
   "developer": "NousResearch",

@@ -1,6 +1,9 @@
 {
   "name": "security-guidance",
   "display_name": "pluginNames.security-guidance",
+  "origin": "system",
+  "category": "core",
+  "runtime": "ui-only",
   "kind": "backend",
   "version": "0.1.0",
   "developer": "NousResearch",

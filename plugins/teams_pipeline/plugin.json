@@ -1,6 +1,9 @@
 {
   "name": "teams_pipeline",
   "display_name": "pluginNames.teams_pipeline",
+  "origin": "official",
+  "category": "agents",
+  "runtime": "ui-only",
   "kind": "standalone",
   "version": "0.1.0",
   "developer": "NousResearch",

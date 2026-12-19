@@ -1,6 +1,9 @@
 {
   "name": "office",
   "display_name": "pluginNames.file-handlers-office",
+  "origin": "official",
+  "category": "workspace",
+  "runtime": "ui-only",
   "kind": "ui",
   "collection": {
     "id": "file-handlers",
@@ -11,15 +14,35 @@
   "developer": "Plobi",
   "description": "Preview and edit Office documents, spreadsheets, presentations, and delimited tables (.docx, .xlsx, .xls, .pptx, .doc, .ppt, .csv, .tsv).",
   "ui_entry": "index.html",
-  "capabilities": ["fs:read", "fs:write"],
-  "extensions": [".docx", ".xlsx", ".xls", ".pptx", ".doc", ".ppt", ".rtf", ".odt", ".odp", ".xlsm", ".csv", ".tsv"],
+  "capabilities": [
+    "fs:read",
+    "fs:write"
+  ],
+  "extensions": [
+    ".docx",
+    ".xlsx",
+    ".xls",
+    ".pptx",
+    ".doc",
+    ".ppt",
+    ".rtf",
+    ".odt",
+    ".odp",
+    ".xlsm",
+    ".csv",
+    ".tsv"
+  ],
   "slots": [
     {
       "slotId": "file-handlers/office",
       "id": "office",
       "label": "Office",
       "icon": "file-text",
-      "extensions": ["docx", "xlsx", "pptx"]
+      "extensions": [
+        "docx",
+        "xlsx",
+        "pptx"
+      ]
     }
   ]
 }

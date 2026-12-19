@@ -1,6 +1,9 @@
 {
   "name": "file-handler-notebook-archive",
   "display_name": "pluginNames.file-handlers-notebook-archive",
+  "origin": "official",
+  "category": "workspace",
+  "runtime": "ui-only",
   "kind": "ui",
   "collection": {
     "id": "file-handlers",
@@ -10,5 +13,10 @@
   "version": "0.1.0",
   "developer": "Plobi",
   "description": "Preview Jupyter notebooks and inspect archive packages (.ipynb, .zip, .tar, .gz).",
-  "extensions": [".ipynb", ".zip", ".tar", ".gz"]
+  "extensions": [
+    ".ipynb",
+    ".zip",
+    ".tar",
+    ".gz"
+  ]
 }

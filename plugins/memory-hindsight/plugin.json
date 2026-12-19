@@ -1,6 +1,9 @@
 {
   "name": "hindsight",
   "display_name": "pluginNames.memory-hindsight",
+  "origin": "official",
+  "category": "knowledge",
+  "runtime": "ui-only",
   "kind": "backend",
   "version": "1.0.0",
   "developer": "Plobi",

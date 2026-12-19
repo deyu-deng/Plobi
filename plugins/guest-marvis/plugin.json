@@ -1,6 +1,9 @@
 {
   "name": "marvis-guest",
   "display_name": "pluginNames.guests-marvis",
+  "origin": "official",
+  "category": "agents",
+  "runtime": "acp-guest",
   "kind": "guest-surface",
   "version": "1.1.0",
   "developer": "Plobi",

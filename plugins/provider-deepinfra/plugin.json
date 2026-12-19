@@ -1,6 +1,9 @@
 {
   "name": "deepinfra-provider",
   "display_name": "pluginNames.model-providers-deepinfra",
+  "origin": "official",
+  "category": "models",
+  "runtime": "provider",
   "kind": "model-provider",
   "version": "1.0.0",
   "developer": "Nous Research",

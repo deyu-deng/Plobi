@@ -1,6 +1,9 @@
 {
   "name": "biweft",
   "display_name": "pluginNames.biweft",
+  "origin": "official",
+  "category": "agents",
+  "runtime": "ui-only",
   "kind": "backend",
   "version": "0.1.0",
   "developer": "Plobi",

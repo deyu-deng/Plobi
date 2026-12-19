@@ -12,24 +12,11 @@ import { isExperimentalPluginRow } from '@/app/shell/plugin-grant'
 import type { PluginCapabilityRow, PluginHubRow } from '@/plobi'
 
 /**
- * 系统件白名单：界面上没有自己入口、只是运行时自身一截的那几个
- * （运行时内核、示例插件、委派守卫、写文件安全提示、临时文件清理、网关停机令牌）。
- * 判据只认名字——`kind` 靠不住：`drain` 标的是 `backend`，`plobi-core` 却标 `standalone`，
- * 而另外那二十几个 `backend` 是有真实功能的后端插件，不能跟着一起折叠。
- * hub 的 `name` 是稳定键，`display_name` 会跟着文案改。**只收进折叠组，不隐藏。**
+ * 这一行是不是系统件——**完全由插件 manifest 声明驱动**，零名字白名单：
+ * `origin === 'system'` 或 `category === 'core'`。
  */
-export const SYSTEM_PLUGIN_NAMES: readonly string[] = [
-  'drain',
-  'plobi-core',
-  'plobi-hello',
-  'plobi-delegation-guard',
-  'security-guidance',
-  'disk-cleanup'
-]
-
-/** 这一行是不是系统件：名字命中上面那份白名单。 */
 export function isSystemPluginRow(row: PluginHubRow): boolean {
-  return SYSTEM_PLUGIN_NAMES.includes(row.name)
+  return row.origin === 'system' || row.category === 'core'
 }
 
 /** 六个具名组（顺序即屏上的顺序）。 */
@@ -43,13 +30,8 @@ export type PluginGroupId = (typeof PLUGIN_GROUPS)[number]
 const LOOSE_COLLECTION_ORDER = 1000
 
 /**
- * 这一行归哪一组——**只看 hub 的字段**，五组判据互斥：
- *
- * 实验性优先（判定见 `isExperimentalPluginRow`：**来源**不是官方预置的一律算实验性，
- * manifest 自己写 `experimental: false` 也翻不了案）；然后是 `kind` 那几条；
- * 系统件比「随包即内置」优先——`plobi-core` 这类随包件正是要收进折叠组的那批；
- * 再往后 `bundled` 且（缺省即 `standalone`）独立插件算内置；剩下那些官方来源但没归上
- * 前几类的，跟「能力与集成」放一起，不至于从屏上漏掉。
+ * 这一行归哪一组——**完全由三轴正交枚举 (`origin` / `category` / `runtime`) 驱动**，
+ * 零名字白名单、不搞特殊插件（`kind` 仅作老数据兜底）。
  */
 export function pluginGroupOf(row: PluginHubRow): PluginGroupId {
   if (isExperimentalPluginRow(row)) {
@@ -58,13 +40,13 @@ export function pluginGroupOf(row: PluginHubRow): PluginGroupId {
 
   const kind = row.kind ?? 'standalone'
 
-  if (kind === 'model-provider') {
+  if (row.category === 'models' || row.runtime === 'provider' || kind === 'model-provider') {
     return 'providers'
   }
 
-  if (kind === 'guest-surface') {
+  if (row.runtime === 'acp-guest' || kind === 'guest-surface') {
     // 客席插件是「一家外部软件一张声明书」，五十家一起上来会把内置与集成挤爆，
-    // 单开一组，和额度插件那一组对称。
+    // 单开一组，和模型供应商那一组对称。
     return 'guests'
   }
 
@@ -72,8 +54,14 @@ export function pluginGroupOf(row: PluginHubRow): PluginGroupId {
     return 'system'
   }
 
-  if (kind === 'backend' || kind === 'platform') {
-    // 后端插件与平台接入都是有真实功能的东西，一起归「能力与集成」。
+  if (
+    kind === 'backend' ||
+    kind === 'platform' ||
+    row.category === 'comms' ||
+    row.category === 'sources' ||
+    row.category === 'media'
+  ) {
+    // 后端插件、平台接入、数据源与媒体能力一起归「能力与集成」。
     return 'integrations'
   }
 

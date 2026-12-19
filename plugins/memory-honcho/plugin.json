@@ -1,6 +1,9 @@
 {
   "name": "honcho",
   "display_name": "pluginNames.memory-honcho",
+  "origin": "official",
+  "category": "knowledge",
+  "runtime": "ui-only",
   "kind": "backend",
   "version": "1.0.0",
   "developer": "Plobi",

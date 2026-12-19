@@ -650,7 +650,37 @@ export interface PluginHubRow {
   guest_legs?: Array<Record<string, unknown>>
   /** 插件声明了自包含的 `catalog` 后端命令（宿主通用渲染其返回的卡片列表）。 */
   has_catalog?: boolean
+  /** 三轴正交分类：来源信任级。 */
+  origin?: PluginOrigin
+  /** 三轴正交分类：功能域。 */
+  category?: PluginCategory | string
+  /** 三轴正交分类：执行形态。 */
+  runtime?: PluginRuntime
+  /** 宿主 manifest 校验告警（空数组表示完全符合规范）。 */
+  manifest_warnings?: string[]
 }
+
+export type PluginOrigin = 'official' | 'community' | 'local-created' | 'system'
+
+export type PluginCategory =
+  | 'productivity'
+  | 'workspace'
+  | 'knowledge'
+  | 'comms'
+  | 'models'
+  | 'agents'
+  | 'media'
+  | 'sources'
+  | 'core'
+
+export type PluginRuntime =
+  | 'mcp-stdio'
+  | 'mcp-http'
+  | 'acp-guest'
+  | 'provider'
+  | 'host-enhanced'
+  | 'skill-only'
+  | 'ui-only'
 
 /** 宿主通用的插件目录卡片条目（由插件自包含的 `catalog` 命令返回）。 */
 export interface PluginCatalogEntry {

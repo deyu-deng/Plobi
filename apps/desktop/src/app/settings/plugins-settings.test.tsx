@@ -85,17 +85,20 @@ function hubRow(over: Partial<PluginHubRow> & { name: string }): PluginHubRow {
 function realHubRows(): PluginHubRow[] {
   const builtin = [
     'plobi-agenda',
-    'plobi-core',
-    'plobi-delegation-guard',
-    'security-guidance',
-    'disk-cleanup',
     'observability/langfuse',
     'observability/nemo_relay',
     'cron_providers/chronos'
-  ].map(name => hubRow({ key: name, name }))
+  ].map(name => hubRow({ key: name, name, origin: 'official', category: 'productivity' }))
+
+  const systemRows = [
+    'plobi-core',
+    'plobi-delegation-guard',
+    'security-guidance',
+    'disk-cleanup'
+  ].map(name => hubRow({ key: name, name, origin: 'system', category: 'core' }))
 
   const explicitStandalone = ['google_meet', 'teams_pipeline'].map(name =>
-    hubRow({ key: name, kind: 'standalone', name })
+    hubRow({ key: name, kind: 'standalone', name, origin: 'official', category: 'productivity' })
   )
 
   const backend = Array.from({ length: 24 }, (_, index) =>
@@ -110,7 +113,7 @@ function realHubRows(): PluginHubRow[] {
     hubRow({ key: `model-providers/m${index}`, kind: 'model-provider', name: `provider_m${index}` })
   )
 
-  return [...builtin, ...explicitStandalone, ...backend, ...platform, ...providers]
+  return [...builtin, ...systemRows, ...explicitStandalone, ...backend, ...platform, ...providers]
 }
 
 const CAPABILITY = {
@@ -193,10 +196,10 @@ describe('插件那一格的**四组**（判据只看 hub 字段）', () => {
     // 实验性优先：哪怕是模型供应商，挂了 `experimental: true` 也归实验性。
     expect(pluginGroupOf(hubRow({ experimental: true, kind: 'model-provider', name: 'g' }))).toBe('experimental')
 
-    // 白名单里的系统件按名字判，不管清单挂的是 bundled 还是别的。
-    for (const systemName of ['drain', 'plobi-core', 'plobi-hello', 'security-guidance', 'disk-cleanup', 'plobi-delegation-guard']) {
-      expect(pluginGroupOf(hubRow({ name: systemName }))).toBe('system')
-    }
+    // 系统件完全由 manifest 声明的 origin/category 驱动，零名字白名单。
+    expect(pluginGroupOf(hubRow({ name: 'any-sys', origin: 'system' }))).toBe('system')
+    expect(pluginGroupOf(hubRow({ name: 'any-core', category: 'core' }))).toBe('system')
+    expect(pluginGroupOf(hubRow({ name: 'plobi-core' }))).toBe('builtin')
   })
 
   it('屏上的组标题带数量，顺序是内置 → 能力与集成 → 模型供应商，实验性 0 个不出现', async () => {
@@ -671,9 +674,9 @@ describe('「系统组件」那一组：排最后、默认收起、但不隐藏'
   it('系统件都进去，且只有点开才摊卡片', async () => {
     getHub.mockResolvedValue({
       plugins: [
-        hubRow({ key: 'plobi-core', name: 'plobi-core' }),
-        hubRow({ key: 'disk-cleanup', name: 'disk-cleanup' }),
-        hubRow({ key: 'plobi-diary', name: 'plobi-diary' })
+        hubRow({ key: 'plobi-core', name: 'plobi-core', origin: 'system', category: 'core' }),
+        hubRow({ key: 'disk-cleanup', name: 'disk-cleanup', origin: 'system', category: 'core' }),
+        hubRow({ key: 'plobi-diary', name: 'plobi-diary', origin: 'official', category: 'productivity' })
       ]
     })
     getCapabilities.mockResolvedValue({ plugins: [] })

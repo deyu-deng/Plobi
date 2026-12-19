@@ -1,6 +1,9 @@
 {
   "name": "chronos",
   "display_name": "pluginNames.cron_providers-chronos",
+  "origin": "official",
+  "category": "core",
+  "runtime": "ui-only",
   "kind": "backend",
   "version": "1.0.0",
   "developer": "Nous Research",

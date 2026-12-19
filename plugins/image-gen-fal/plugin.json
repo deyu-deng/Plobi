@@ -1,6 +1,9 @@
 {
   "name": "fal",
   "display_name": "pluginNames.image_gen-fal",
+  "origin": "official",
+  "category": "media",
+  "runtime": "ui-only",
   "kind": "backend",
   "version": "1.0.0",
   "developer": "NousResearch",

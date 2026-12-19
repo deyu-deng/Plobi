@@ -204,6 +204,100 @@ pub struct ContextInjectionManifest {
     pub max_chars: Option<usize>,
 }
 
+/// Orthogonal axis 1: where the plugin comes from / its trust tier.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "kebab-case")]
+pub enum PluginOrigin {
+    Official,
+    Community,
+    LocalCreated,
+    System,
+}
+
+impl PluginOrigin {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Official => "official",
+            Self::Community => "community",
+            Self::LocalCreated => "local-created",
+            Self::System => "system",
+        }
+    }
+}
+
+/// Orthogonal axis 2: functional domain category displayed in the host UI.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "kebab-case")]
+pub enum PluginCategory {
+    Productivity,
+    Workspace,
+    Knowledge,
+    Comms,
+    Models,
+    Agents,
+    Media,
+    Sources,
+    Core,
+}
+
+impl PluginCategory {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Productivity => "productivity",
+            Self::Workspace => "workspace",
+            Self::Knowledge => "knowledge",
+            Self::Comms => "comms",
+            Self::Models => "models",
+            Self::Agents => "agents",
+            Self::Media => "media",
+            Self::Sources => "sources",
+            Self::Core => "core",
+        }
+    }
+
+    pub fn parse_str(raw: &str) -> Option<Self> {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "productivity" => Some(Self::Productivity),
+            "workspace" => Some(Self::Workspace),
+            "knowledge" => Some(Self::Knowledge),
+            "comms" => Some(Self::Comms),
+            "models" => Some(Self::Models),
+            "agents" => Some(Self::Agents),
+            "media" => Some(Self::Media),
+            "sources" => Some(Self::Sources),
+            "core" => Some(Self::Core),
+            _ => None,
+        }
+    }
+}
+
+/// Orthogonal axis 3: how the plugin executes relative to the host.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "kebab-case")]
+pub enum PluginRuntime {
+    McpStdio,
+    McpHttp,
+    AcpGuest,
+    Provider,
+    HostEnhanced,
+    SkillOnly,
+    UiOnly,
+}
+
+impl PluginRuntime {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::McpStdio => "mcp-stdio",
+            Self::McpHttp => "mcp-http",
+            Self::AcpGuest => "acp-guest",
+            Self::Provider => "provider",
+            Self::HostEnhanced => "host-enhanced",
+            Self::SkillOnly => "skill-only",
+            Self::UiOnly => "ui-only",
+        }
+    }
+}
+
 /// Normalized, language-agnostic plugin manifest.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PluginManifest {
@@ -211,6 +305,10 @@ pub struct PluginManifest {
     pub name: String,
     #[serde(default)]
     pub display_name: String,
+    #[serde(default)]
+    pub origin: Option<PluginOrigin>,
+    #[serde(default)]
+    pub runtime: Option<PluginRuntime>,
     #[serde(default)]
     pub kind: String,
     #[serde(default)]
@@ -273,6 +371,8 @@ impl PluginManifest {
         Self {
             name: dir_name.to_string(),
             display_name: String::new(),
+            origin: None,
+            runtime: None,
             kind: String::new(),
             collection: None,
             category: String::new(),
@@ -317,6 +417,89 @@ impl PluginManifest {
     /// Returns `true` if this plugin exposes any cross-language backend (`mcp` or `acp`).
     pub fn has_backend(&self) -> bool {
         self.mcp.is_some() || self.acp.is_some()
+    }
+
+    /// Resolves effective origin, enforcing host trust boundaries: non-bundled plugins
+    /// cannot self-promote to `system` or `official`.
+    pub fn resolved_origin(&self, bundled: bool) -> PluginOrigin {
+        match (self.origin, bundled) {
+            (Some(PluginOrigin::System), true) => PluginOrigin::System,
+            (Some(PluginOrigin::Official), true) => PluginOrigin::Official,
+            (Some(PluginOrigin::Community), _) => PluginOrigin::Community,
+            (Some(PluginOrigin::LocalCreated), _) => PluginOrigin::LocalCreated,
+            (Some(PluginOrigin::System | PluginOrigin::Official), false) => {
+                PluginOrigin::LocalCreated
+            }
+            (None, true) => PluginOrigin::Official,
+            (None, false) => PluginOrigin::LocalCreated,
+        }
+    }
+
+    /// Parses the declared `category` into the closed `PluginCategory` enum if valid.
+    pub fn resolved_category(&self) -> Option<PluginCategory> {
+        PluginCategory::parse_str(&self.category)
+    }
+
+    /// Resolves effective runtime from explicit `runtime` or attached backends.
+    pub fn resolved_runtime(&self) -> PluginRuntime {
+        if let Some(rt) = self.runtime {
+            return rt;
+        }
+        match &self.mcp {
+            Some(PluginMcpBackend::Stdio { .. }) => return PluginRuntime::McpStdio,
+            Some(PluginMcpBackend::StreamableHttp { .. }) => return PluginRuntime::McpHttp,
+            None => {}
+        }
+        if self.acp.is_some() || self.kind == "guest-surface" {
+            return PluginRuntime::AcpGuest;
+        }
+        if self.provider.is_some() || self.kind == "model-provider" {
+            return PluginRuntime::Provider;
+        }
+        if !self.skills.is_empty() && self.slots.is_empty() {
+            return PluginRuntime::SkillOnly;
+        }
+        PluginRuntime::UiOnly
+    }
+
+    /// Validates this manifest against the 3-axis plugin contract and returns warnings.
+    pub fn validate(&self) -> Vec<String> {
+        let mut warnings = Vec::new();
+        if self.origin.is_none() {
+            warnings.push("missing required 'origin' field".to_string());
+        }
+        if self.category.trim().is_empty() {
+            warnings.push("missing required 'category' field".to_string());
+        } else if self.resolved_category().is_none() {
+            warnings.push(format!("invalid 'category' value: '{}'", self.category));
+        }
+        if self.runtime.is_none() {
+            warnings.push("missing required 'runtime' field".to_string());
+        }
+        match self.runtime {
+            Some(PluginRuntime::McpStdio)
+                if !matches!(self.mcp, Some(PluginMcpBackend::Stdio { .. })) =>
+            {
+                warnings.push("runtime 'mcp-stdio' requires a stdio 'mcp' backend".to_string());
+            }
+            Some(PluginRuntime::McpHttp)
+                if !matches!(self.mcp, Some(PluginMcpBackend::StreamableHttp { .. })) =>
+            {
+                warnings.push(
+                    "runtime 'mcp-http' requires a streamable_http 'mcp' backend".to_string(),
+                );
+            }
+            Some(PluginRuntime::AcpGuest)
+                if self.acp.is_none() && self.kind != "guest-surface" =>
+            {
+                warnings.push(
+                    "runtime 'acp-guest' requires an 'acp' backend or guest-surface declaration"
+                        .to_string(),
+                );
+            }
+            _ => {}
+        }
+        warnings
     }
 }
 

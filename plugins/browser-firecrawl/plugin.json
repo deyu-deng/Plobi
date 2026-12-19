@@ -1,6 +1,9 @@
 {
   "name": "browser-firecrawl",
   "display_name": "pluginNames.browser-firecrawl",
+  "origin": "official",
+  "category": "workspace",
+  "runtime": "ui-only",
   "kind": "backend",
   "version": "1.0.0",
   "developer": "NousResearch",

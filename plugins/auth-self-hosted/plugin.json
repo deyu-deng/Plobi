@@ -1,6 +1,9 @@
 {
   "name": "self-hosted",
   "display_name": "pluginNames.dashboard_auth-self_hosted",
+  "origin": "official",
+  "category": "core",
+  "runtime": "ui-only",
   "kind": "backend",
   "version": "1.0.0",
   "developer": "NousResearch",

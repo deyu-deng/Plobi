@@ -1,6 +1,9 @@
 {
   "name": "openrouter-provider",
   "display_name": "pluginNames.model-providers-openrouter",
+  "origin": "official",
+  "category": "models",
+  "runtime": "provider",
   "kind": "model-provider",
   "version": "1.0.0",
   "developer": "Nous Research",

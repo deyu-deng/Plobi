@@ -1,6 +1,9 @@
 {
   "name": "email_outlook-source",
   "display_name": "pluginNames.sources-email_outlook",
+  "origin": "official",
+  "category": "comms",
+  "runtime": "mcp-stdio",
   "kind": "backend",
   "version": "0.1.0",
   "developer": "Plobi",
@@ -10,7 +13,6 @@
     "name": "pluginNames.collections.sources",
     "order": 10
   },
-  "category": "email",
   "data_dirs": [
     "cache"
   ],

@@ -1,6 +1,9 @@
 {
   "name": "google_meet",
   "display_name": "pluginNames.google_meet",
+  "origin": "official",
+  "category": "comms",
+  "runtime": "ui-only",
   "kind": "standalone",
   "version": "0.2.0",
   "developer": "NousResearch",

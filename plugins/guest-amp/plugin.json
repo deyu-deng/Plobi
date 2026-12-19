@@ -1,6 +1,9 @@
 {
   "name": "amp-guest",
   "display_name": "pluginNames.guests-amp",
+  "origin": "official",
+  "category": "agents",
+  "runtime": "acp-guest",
   "kind": "guest-surface",
   "version": "1.0.0",
   "developer": "NousResearch",

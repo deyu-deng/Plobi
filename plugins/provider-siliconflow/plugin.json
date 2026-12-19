@@ -1,6 +1,9 @@
 {
   "name": "siliconflow-provider",
   "display_name": "pluginNames.model-providers-siliconflow",
+  "origin": "official",
+  "category": "models",
+  "runtime": "provider",
   "kind": "model-provider",
   "collection": {
     "id": "provider-api-keys",

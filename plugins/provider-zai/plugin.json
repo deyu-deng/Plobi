@@ -1,6 +1,9 @@
 {
   "name": "zai-provider",
   "display_name": "pluginNames.model-providers-zai",
+  "origin": "official",
+  "category": "models",
+  "runtime": "provider",
   "kind": "model-provider",
   "version": "1.0.0",
   "developer": "Nous Research",

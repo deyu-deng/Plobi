@@ -1,6 +1,9 @@
 {
   "name": "mistral-provider",
   "display_name": "pluginNames.model-providers-mistral",
+  "origin": "official",
+  "category": "models",
+  "runtime": "provider",
   "kind": "model-provider",
   "collection": {
     "id": "provider-api-keys",

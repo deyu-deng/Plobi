@@ -1,6 +1,9 @@
 {
   "name": "openviking",
   "display_name": "pluginNames.memory-openviking",
+  "origin": "official",
+  "category": "knowledge",
+  "runtime": "ui-only",
   "kind": "backend",
   "version": "2.0.0",
   "developer": "Plobi",

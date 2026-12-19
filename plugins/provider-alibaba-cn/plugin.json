@@ -1,6 +1,9 @@
 {
   "name": "alibaba-cn-provider",
   "display_name": "pluginNames.model-providers-alibaba-cn",
+  "origin": "official",
+  "category": "models",
+  "runtime": "provider",
   "kind": "model-provider",
   "version": "1.0.0",
   "developer": "Plobi",

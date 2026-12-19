@@ -1,6 +1,9 @@
 {
   "name": "gemini-guest",
   "display_name": "pluginNames.guests-gemini",
+  "origin": "official",
+  "category": "agents",
+  "runtime": "acp-guest",
   "kind": "guest-surface",
   "version": "1.2.0",
   "developer": "Plobi",
