@@ -1274,6 +1274,17 @@ export interface Translations {
       apiKeysNote: string
       quotaRelaysNote: string
       quotaRelaysEmpty: string
+      customTitle: string
+      customNote: string
+      customEmpty: string
+      customAdd: string
+      customName: string
+      customNamePlaceholder: string
+      customBaseUrl: string
+      customApiKey: string
+      customApiKeyPlaceholder: string
+      customProtocol: string
+      customDelete: string
       searchKeys: string
       noKeysMatch: string
       loading: string

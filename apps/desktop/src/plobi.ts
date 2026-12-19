@@ -694,6 +694,33 @@ export function getQuotaRelayCards(): Promise<{ cards: QuotaRelayCard[] }> {
   })
 }
 
+export interface CustomProviderEndpoint {
+  id: string
+  name: string
+  base_url: string
+  api_key: string
+  protocol: 'openai' | 'anthropic'
+  enabled: boolean
+}
+
+export function getCustomProviders(): Promise<{ providers: CustomProviderEndpoint[] }> {
+  return window.plobiDesktop.api<{ providers: CustomProviderEndpoint[] }>({
+    ...profileScoped(),
+    path: '/api/providers/custom'
+  })
+}
+
+export function saveCustomProviders(
+  providers: CustomProviderEndpoint[]
+): Promise<{ ok: boolean; providers: CustomProviderEndpoint[] }> {
+  return window.plobiDesktop.api<{ ok: boolean; providers: CustomProviderEndpoint[] }>({
+    ...profileScoped(),
+    path: '/api/providers/custom',
+    method: 'PUT',
+    body: { providers }
+  })
+}
+
 export function togglePluginCatalogEntry(
   pluginName: string,
   entry: Omit<PluginCatalogEntry, 'enabled'>,

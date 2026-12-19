@@ -27,6 +27,103 @@ struct MemoryResetPayload {
     target: String,
 }
 
+#[derive(Deserialize, serde::Serialize, Clone, Debug, PartialEq, Eq)]
+struct CustomProviderEntry {
+    #[serde(default)]
+    id: String,
+    name: String,
+    base_url: String,
+    #[serde(default)]
+    api_key: String,
+    #[serde(default = "default_custom_protocol")]
+    protocol: String,
+    #[serde(default = "default_true")]
+    enabled: bool,
+}
+
+fn default_custom_protocol() -> String {
+    "openai".to_string()
+}
+
+fn default_true() -> bool {
+    true
+}
+
+#[derive(Deserialize)]
+struct CustomProvidersPayload {
+    providers: Vec<CustomProviderEntry>,
+}
+
+fn slugify_custom_id(name: &str, index: usize) -> String {
+    let mut slug = String::new();
+    let mut prev_dash = false;
+    for ch in name.chars() {
+        if ch.is_ascii_alphanumeric() {
+            slug.push(ch.to_ascii_lowercase());
+            prev_dash = false;
+        } else if !prev_dash && !slug.is_empty() {
+            slug.push('-');
+            prev_dash = true;
+        }
+    }
+    let slug = slug.trim_matches('-').to_string();
+    if slug.is_empty() {
+        format!("custom-{}", index + 1)
+    } else {
+        slug
+    }
+}
+
+fn normalize_custom_providers(
+    entries: Vec<CustomProviderEntry>,
+) -> Result<Vec<CustomProviderEntry>, String> {
+    let mut used = std::collections::BTreeSet::new();
+    let mut out = Vec::with_capacity(entries.len());
+    for (idx, entry) in entries.into_iter().enumerate() {
+        let name = entry.name.trim().to_string();
+        if name.is_empty() {
+            return Err("custom provider name must not be empty".to_string());
+        }
+        let base_url = entry.base_url.trim().to_string();
+        if !(base_url.starts_with("http://") || base_url.starts_with("https://")) {
+            return Err(format!(
+                "custom provider '{name}' base_url must start with http:// or https://"
+            ));
+        }
+        let protocol = entry.protocol.trim().to_ascii_lowercase();
+        let protocol = match protocol.as_str() {
+            "" | "openai" => "openai".to_string(),
+            "anthropic" => "anthropic".to_string(),
+            other => {
+                return Err(format!(
+                    "custom provider '{name}' protocol must be 'openai' or 'anthropic' (got '{other}')"
+                ));
+            }
+        };
+        let raw_id = if entry.id.trim().is_empty() {
+            slugify_custom_id(&name, idx)
+        } else {
+            slugify_custom_id(entry.id.trim(), idx)
+        };
+        let mut id = raw_id.clone();
+        let mut suffix = 2usize;
+        while used.contains(&id) {
+            id = format!("{raw_id}-{suffix}");
+            suffix += 1;
+        }
+        used.insert(id.clone());
+        out.push(CustomProviderEntry {
+            id,
+            name,
+            base_url,
+            api_key: entry.api_key.trim().to_string(),
+            protocol,
+            enabled: entry.enabled,
+        });
+    }
+    Ok(out)
+}
+
 fn file_size_or_zero(path: &Path) -> u64 {
     std::fs::metadata(path).map(|m| m.len()).unwrap_or(0)
 }
@@ -222,6 +319,37 @@ pub fn dispatch_settings_route(
                     Some((StatusCode::OK, json!({ "deleted": name })))
                 }
                 None => Some(not_found(format!("mcp server '{name}' not found"))),
+            }
+        }
+        (&Method::GET, "/api/providers/custom") => {
+            let cfg = load_structured_config(state);
+            let providers = cfg
+                .get("custom_providers")
+                .and_then(|v| v.as_array())
+                .cloned()
+                .unwrap_or_default();
+            Some((StatusCode::OK, json!({ "providers": providers })))
+        }
+        (&Method::PUT, "/api/providers/custom") => {
+            let payload: CustomProvidersPayload = match parse_json(body, "custom providers payload")
+            {
+                Ok(p) => p,
+                Err(resp) => return Some(resp),
+            };
+            let normalized = match normalize_custom_providers(payload.providers) {
+                Ok(list) => list,
+                Err(msg) => return Some(bad_request(msg)),
+            };
+            let value = serde_json::to_value(&normalized).unwrap_or_else(|_| json!([]));
+            let mut cfg = load_structured_config(state);
+            if let Some(obj) = cfg.as_object_mut() {
+                obj.insert("custom_providers".to_string(), value.clone());
+            } else {
+                cfg = json!({ "custom_providers": value });
+            }
+            match save_structured_config(state, &cfg) {
+                Ok(()) => Some((StatusCode::OK, json!({ "ok": true, "providers": value }))),
+                Err(err) => Some(internal_error(err)),
             }
         }
         (&Method::GET, "/api/config") => Some((StatusCode::OK, load_structured_config(state))),

@@ -170,3 +170,83 @@ fn structured_config_deep_merge_and_model_info_work() {
 
     let _ = std::fs::remove_dir_all(&tmp);
 }
+
+#[test]
+fn custom_providers_round_trip_and_validate() {
+    let tmp = std::env::temp_dir().join(format!("plobi-custom-prov-test-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&tmp);
+    let state = GatewayState::new(
+        Arc::new(SessionDb::open_in_memory().unwrap()),
+        Arc::new(ToolRegistry::with_builtins()),
+        Arc::new(Mutex::new(CronScheduler::new())),
+    )
+    .with_plobi_home(tmp.clone());
+
+    let (st, initial) =
+        dispatch_settings_route(&Method::GET, "/api/providers/custom", &[], &state).unwrap();
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(initial["providers"], json!([]));
+
+    // Rejects invalid URL (missing http/https scheme)
+    let bad_url = serde_json::to_vec(&json!({
+        "providers": [{ "name": "Local", "base_url": "localhost:8000" }]
+    }))
+    .unwrap();
+    let (st, _) =
+        dispatch_settings_route(&Method::PUT, "/api/providers/custom", &bad_url, &state).unwrap();
+    assert_eq!(st, StatusCode::BAD_REQUEST);
+
+    // Rejects unsupported protocol
+    let bad_proto = serde_json::to_vec(&json!({
+        "providers": [{ "name": "Local", "base_url": "https://gateway.local/v1", "protocol": "grpc" }]
+    }))
+    .unwrap();
+    let (st, _) =
+        dispatch_settings_route(&Method::PUT, "/api/providers/custom", &bad_proto, &state).unwrap();
+    assert_eq!(st, StatusCode::BAD_REQUEST);
+
+    // Saves valid list with normalized ids and defaults
+    let body = serde_json::to_vec(&json!({
+        "providers": [
+            { "name": "Magpie Local", "base_url": "https://gateway.local/v1", "api_key": "sk-test" },
+            { "name": "Magpie Local", "base_url": "https://gateway.local/anthropic", "protocol": "anthropic", "enabled": false }
+        ]
+    }))
+    .unwrap();
+    let (st, saved) =
+        dispatch_settings_route(&Method::PUT, "/api/providers/custom", &body, &state).unwrap();
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(saved["ok"], true);
+    assert_eq!(saved["providers"][0]["id"], "magpie-local");
+    assert_eq!(saved["providers"][0]["protocol"], "openai");
+    assert_eq!(saved["providers"][0]["enabled"], true);
+    assert_eq!(saved["providers"][1]["id"], "magpie-local-2");
+    assert_eq!(saved["providers"][1]["protocol"], "anthropic");
+    assert_eq!(saved["providers"][1]["enabled"], false);
+
+    // Whole-array replace removes dropped entries
+    let replace = serde_json::to_vec(&json!({
+        "providers": [
+            { "id": "ollama", "name": "Ollama", "base_url": "https://ollama.local/v1" }
+        ]
+    }))
+    .unwrap();
+    let (st, _) =
+        dispatch_settings_route(&Method::PUT, "/api/providers/custom", &replace, &state).unwrap();
+    assert_eq!(st, StatusCode::OK);
+
+    let (st, loaded) =
+        dispatch_settings_route(&Method::GET, "/api/providers/custom", &[], &state).unwrap();
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(loaded["providers"].as_array().unwrap().len(), 1);
+    assert_eq!(loaded["providers"][0]["id"], "ollama");
+
+    // Stored under custom_providers in config.yaml without touching global openai keys
+    let (st, cfg) =
+        dispatch_settings_route(&Method::GET, "/api/config", &[], &state).unwrap();
+    assert_eq!(st, StatusCode::OK);
+    assert!(cfg["custom_providers"].is_array());
+    assert!(cfg.get("OPENAI_BASE_URL").is_none());
+
+    let _ = std::fs::remove_dir_all(&tmp);
+}

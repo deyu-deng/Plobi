@@ -38,6 +38,7 @@ import type { EnvVarInfo, OAuthProvider } from '@/types/plobi'
 
 import { ConfigCard } from './config-card'
 import { ConnectionControl } from './connection-control'
+import { CustomProvidersSection } from './custom-providers-section'
 import { isKeyVar, ProviderKeyRows } from './credential-key-ui'
 import { useEnvCredentials } from './env-credentials'
 import { providerGroup, providerMeta, providerPriority } from './helpers'
@@ -1234,6 +1235,8 @@ export function ProvidersSettings({
                   )}
                 </SettingsGroup>
               ) : null}
+
+              <CustomProvidersSection query={q} />
             </>
           )}
         </div>
