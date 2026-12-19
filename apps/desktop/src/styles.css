@@ -421,10 +421,7 @@
     --composer-fallback-height: 2.75rem;
     --composer-measured-height: calc(0.5rem + var(--composer-shell-pad-block-end) + var(--composer-fallback-height));
     --composer-surface-measured-height: var(--composer-fallback-height);
-    --thread-viewport-height: max(
-      0rem,
-      calc(100% - var(--composer-measured-height) - var(--status-stack-measured-height))
-    );
+    --thread-viewport-height: 100%;
     --vsq: min(0.5vh, 0.5vw);
     --image-preview-max-width: 34rem;
     --image-preview-height: clamp(16.25rem, calc(var(--vsq) * 100), 26.25rem);

@@ -62,7 +62,7 @@ export function ScrollToBottomButton() {
         requestScrollToBottom()
       }}
       style={{
-        bottom: 'calc(var(--composer-measured-height) + var(--status-stack-measured-height) + 0.625rem)'
+        bottom: 'calc(var(--status-stack-measured-height) + 0.625rem)'
       }}
       tabIndex={visible ? 0 : -1}
       type="button"
