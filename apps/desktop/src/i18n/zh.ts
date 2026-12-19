@@ -597,7 +597,7 @@ export const zh: Translations = {
       registryNote: '实时拉取自插件索引，开启后出现在「提供商 → 额度聚合」。',
       registryLoading: '正在同步插件索引…',
       registryEmpty: '未找到匹配的适配器。',
-      registryError: '未能拉取实时索引，请确认网络或配置 PLOBI_MAGPIE_REGISTRY_URL。',
+      registryError: '未能拉取实时索引，请确认网络或插件配置。',
       registrySearchPlaceholder: '搜索适配器（如 workbuddy、cursor）',
       installedSectionNote: '随 Plobi 一同安装。关闭后，它在界面上的内容一并收起。',
       integrationsSectionNote: '给 Plobi 加一样能力，或接一家服务。',

@@ -28,12 +28,12 @@ import {
   Wrench
 } from '@/lib/icons'
 import {
-  getMagpieRegistry,
-  type MagpieRegistryEntry,
+  getPluginCatalog,
   type PluginCapabilityRow,
+  type PluginCatalogEntry,
   type PluginHubRow,
   type PluginManifestListItem,
-  toggleMagpieAdapter
+  togglePluginCatalogEntry
 } from '@/plobi'
 
 import { EntityAvatar } from './entity-avatar'
@@ -191,18 +191,18 @@ export function PluginDetailView({
   const isZh = locale.startsWith('zh')
   const grant = usePluginGrantContext()
   const [arming, setArming] = useState(false)
-  const isMagpie = row.name === 'magpie'
-  const [registryEntries, setRegistryEntries] = useState<MagpieRegistryEntry[]>([])
+  const hasCatalog = Boolean(row.has_catalog)
+  const [registryEntries, setRegistryEntries] = useState<PluginCatalogEntry[]>([])
   const [registryLoading, setRegistryLoading] = useState(false)
   const [registryUnavailable, setRegistryUnavailable] = useState(false)
   const [registryQuery, setRegistryQuery] = useState('')
   const [togglingAdapter, setTogglingAdapter] = useState('')
 
-  const loadMagpieRegistry = (refresh = false) => {
+  const loadPluginCatalog = (refresh = false) => {
     setRegistryLoading(true)
     setRegistryUnavailable(false)
 
-    void getMagpieRegistry(refresh)
+    void getPluginCatalog(row.name, refresh)
       .then(res => {
         setRegistryEntries(res.entries ?? [])
         setRegistryUnavailable(!res.ok)
@@ -215,41 +215,45 @@ export function PluginDetailView({
   }
 
   useEffect(() => {
-    if (!isMagpie) {
+    if (!hasCatalog) {
       return
     }
 
-    loadMagpieRegistry(false)
-  }, [isMagpie])
+    loadPluginCatalog(false)
+  }, [hasCatalog, row.name])
 
-  const summaryOf = (entry: MagpieRegistryEntry): string | undefined => {
-    if (!entry.summary) {
-      return undefined
+  const summaryOf = (entry: PluginCatalogEntry): string | undefined => {
+    if (entry.summary) {
+      if (typeof entry.summary === 'string') {
+        const text = entry.summary.trim()
+
+        if (text) {
+          return text
+        }
+      } else if (isZh && entry.summary.zh?.trim()) {
+        return entry.summary.zh.trim()
+      } else if (entry.summary.en?.trim() || entry.summary.zh?.trim()) {
+        return entry.summary.en?.trim() || entry.summary.zh?.trim()
+      }
     }
 
-    if (typeof entry.summary === 'string') {
-      return entry.summary.trim() || undefined
-    }
-
-    if (isZh && entry.summary.zh?.trim()) {
-      return entry.summary.zh.trim()
-    }
-
-    return entry.summary.en?.trim() || entry.summary.zh?.trim() || undefined
+    return entry.description?.trim() || undefined
   }
 
-  const handleToggleAdapter = (adapter: MagpieRegistryEntry, next: boolean) => {
+  const handleToggleAdapter = (adapter: PluginCatalogEntry, next: boolean) => {
     setTogglingAdapter(adapter.id)
     onClearRowError()
 
-    void toggleMagpieAdapter(
+    void togglePluginCatalogEntry(
+      row.name,
       {
         id: adapter.id,
         name: adapter.name,
+        icon: adapter.icon,
+        description: adapter.description,
+        summary: adapter.summary,
         package: adapter.package,
         providers: adapter.providers,
-        summary: adapter.summary,
-        icon: adapter.icon,
         version: adapter.version
       },
       next
@@ -274,8 +278,8 @@ export function PluginDetailView({
     return (
       entry.name.toLowerCase().includes(q) ||
       entry.id.toLowerCase().includes(q) ||
-      entry.package.toLowerCase().includes(q) ||
-      entry.providers.some(p => p.toLowerCase().includes(q)) ||
+      (entry.package ?? '').toLowerCase().includes(q) ||
+      (entry.providers ?? []).some(p => p.toLowerCase().includes(q)) ||
       (summaryOf(entry) ?? '').toLowerCase().includes(q)
     )
   })
@@ -480,13 +484,13 @@ export function PluginDetailView({
           />
         </SettingsGroup>
 
-        {/* Magpie 官方适配器索引（实时拉取自插件注册表） */}
-        {isMagpie ? (
+        {/* 通用插件目录（由插件自包含的 catalog 命令返回图标、名称与描述） */}
+        {hasCatalog ? (
           <SettingsGroup
             action={
               <Button
                 disabled={registryLoading}
-                onClick={() => loadMagpieRegistry(true)}
+                onClick={() => loadPluginCatalog(true)}
                 size="sm"
                 type="button"
                 variant="ghost"
@@ -520,6 +524,7 @@ export function PluginDetailView({
               filteredRegistry.map(adapter => {
                 const toggling = togglingAdapter === adapter.id
                 const desc = summaryOf(adapter)
+                const iconUrl = adapter.icon?.trim()
 
                 return (
                   <ListRow
@@ -533,10 +538,18 @@ export function PluginDetailView({
                     }
                     description={desc}
                     icon={
-                      <EntityAvatar
-                        glyph={<Plug aria-hidden size={15} stroke={1.75} />}
-                        monogram={adapter.name.slice(0, 2).toUpperCase()}
-                      />
+                      iconUrl && /^(https?:|data:image\/)/.test(iconUrl) ? (
+                        <img
+                          alt={adapter.name}
+                          className="size-7 rounded-md object-contain"
+                          src={iconUrl}
+                        />
+                      ) : (
+                        <EntityAvatar
+                          glyph={<Plug aria-hidden size={15} stroke={1.75} />}
+                          monogram={adapter.name.slice(0, 2).toUpperCase()}
+                        />
+                      )
                     }
                     key={adapter.id}
                     title={adapter.name}

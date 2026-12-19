@@ -19,9 +19,9 @@ import { normalize } from '@/lib/text'
 import {
   disconnectOAuthProvider,
   getGlobalModelOptions,
-  getMagpieAdapters,
+  getQuotaRelayCards,
   listOAuthProviders,
-  type MagpieRegistryEntry
+  type QuotaRelayCard
 } from '@/plobi'
 import {
   $connectedDesktopApps,
@@ -882,7 +882,7 @@ export function ProvidersSettings({
   // failure is a toast nobody can act on).
   const { clearConfirm, rowProps, vars } = useEnvCredentials({ enabled: view !== 'desktop' })
   const [oauthProviders, setOauthProviders] = useState<OAuthProvider[]>([])
-  const [quotaRelayAdapters, setQuotaRelayAdapters] = useState<MagpieRegistryEntry[]>([])
+  const [quotaRelayAdapters, setQuotaRelayAdapters] = useState<QuotaRelayCard[]>([])
   const [openProvider, setOpenProvider] = useState<null | string>(null)
   const [disconnecting, setDisconnecting] = useState<null | string>(null)
   // 移除一个供应商两条路（跑官方命令 / 直接断 API），两条都先挂起再确认。
@@ -910,10 +910,10 @@ export function ProvidersSettings({
 
     let cancelled = false
 
-    void getMagpieAdapters()
+    void getQuotaRelayCards()
       .then(res => {
         if (!cancelled) {
-          setQuotaRelayAdapters(res.adapters ?? [])
+          setQuotaRelayAdapters(res.cards ?? [])
         }
       })
       .catch(() => {
@@ -1067,18 +1067,26 @@ export function ProvidersSettings({
           a.name.localeCompare(b.name)
       )
 
-    const summaryOf = (adapter: MagpieRegistryEntry): string | undefined => {
+    const summaryOf = (adapter: QuotaRelayCard): string | undefined => {
       const s = adapter.summary
 
-      if (!s) {
-        return undefined
+      if (s) {
+        if (typeof s === 'string') {
+          const text = s.trim()
+
+          if (text) {
+            return text
+          }
+        } else {
+          const text = (isZh ? s.zh || s.en : s.en || s.zh)?.trim()
+
+          if (text) {
+            return text
+          }
+        }
       }
 
-      if (typeof s === 'string') {
-        return s.trim() || undefined
-      }
-
-      return (isZh ? s.zh || s.en : s.en || s.zh)?.trim() || undefined
+      return adapter.description?.trim() || undefined
     }
 
     const matchingQuotaRelays = q
@@ -1196,14 +1204,21 @@ export function ProvidersSettings({
                     matchingQuotaRelays.map(adapter => {
                       const label = adapter.name || adapter.id
                       const slug = adapter.providers?.[0] || adapter.id
+                      const iconUrl = adapter.icon?.trim()
 
                       return (
                         <ConfigCard
-                          avatar={<QuotaAppIcon id={slug} name={label} />}
+                          avatar={
+                            iconUrl && /^(https?:|data:image\/)/.test(iconUrl) ? (
+                              <img alt={label} className="size-7 rounded-md object-contain" src={iconUrl} />
+                            ) : (
+                              <QuotaAppIcon id={slug} name={label} />
+                            )
+                          }
                           checked
                           configureLabel={t.settings.providers.subscriptions.configure.replace('{name}', label)}
                           description={summaryOf(adapter)}
-                          key={`relay:${adapter.id}`}
+                          key={`relay:${adapter.plugin ?? 'plugin'}:${adapter.id}`}
                           mode="none"
                           monogram={label.trim().slice(0, 1).toUpperCase()}
                           name={label}

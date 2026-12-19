@@ -544,7 +544,7 @@ export const ja = defineLocale({
       registryNote: 'プラグインレジストリからリアルタイム取得。有効にしたものは「プロバイダー → クォータ集約」に表示されます。',
       registryLoading: 'レジストリを同期中…',
       registryEmpty: '一致するアダプタが見つかりません。',
-      registryError: 'リアルタイムレジストリを取得できませんでした。ネットワークまたは PLOBI_MAGPIE_REGISTRY_URL を確認してください。',
+      registryError: 'リアルタイムレジストリを取得できませんでした。ネットワークまたはプラグイン設定を確認してください。',
       registrySearchPlaceholder: 'アダプタを検索（例: workbuddy, cursor）',
       installedSectionNote: 'Plobi に同梱されています。オフにすると画面に出しているものも消えます。',
       integrationsSectionNote: 'Plobi に機能をひとつ足すか、サービスをひとつ繋ぎます。',

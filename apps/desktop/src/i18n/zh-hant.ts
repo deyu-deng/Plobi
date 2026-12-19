@@ -530,7 +530,7 @@ export const zhHant = defineLocale({
       registryNote: '即時拉取自外掛索引，開啟後出現在「提供商 → 額度聚合」。',
       registryLoading: '正在同步外掛索引…',
       registryEmpty: '找不到相符的轉接器。',
-      registryError: '無法拉取即時索引，請確認網路或設定 PLOBI_MAGPIE_REGISTRY_URL。',
+      registryError: '無法拉取即時索引，請確認網路或外掛設定。',
       registrySearchPlaceholder: '搜尋轉接器（如 workbuddy、cursor）',
       installedSectionNote: '隨 Plobi 一同安裝。關閉後，它在介面上的內容一併收起。',
       integrationsSectionNote: '給 Plobi 加一樣能力，或接一家服務。',

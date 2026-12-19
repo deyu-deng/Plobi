@@ -648,49 +648,60 @@ export interface PluginHubRow {
   mcp_servers?: PluginManifestListItem[]
   /** 客席软件插件声明的多路接入腿（ACP / CLI / GUI / MCP 等）。 */
   guest_legs?: Array<Record<string, unknown>>
+  /** 插件声明了自包含的 `catalog` 后端命令（宿主通用渲染其返回的卡片列表）。 */
+  has_catalog?: boolean
 }
 
-/** Magpie 官方插件索引条目（从 `magpie-community/plugins` 实时拉取或本地缓存读取）。 */
-export interface MagpieRegistryEntry {
+/** 宿主通用的插件目录卡片条目（由插件自包含的 `catalog` 命令返回）。 */
+export interface PluginCatalogEntry {
   id: string
   name: string
-  package: string
-  providers: string[]
+  package?: string
+  providers?: string[]
+  description?: string
   summary?: string | { en?: string; zh?: string; [lang: string]: string | undefined }
   icon?: string
   version?: string
   enabled: boolean
 }
 
-export interface MagpieRegistryResponse {
+export interface PluginCatalogResponse {
   ok: boolean
+  plugin?: string
   source: string
   stale: boolean
-  entries: MagpieRegistryEntry[]
+  entries: PluginCatalogEntry[]
 }
 
-export function getMagpieRegistry(refresh = false): Promise<MagpieRegistryResponse> {
-  return window.plobiDesktop.api<MagpieRegistryResponse>({
+export interface QuotaRelayCard extends PluginCatalogEntry {
+  plugin?: string
+}
+
+export function getPluginCatalog(pluginName: string, refresh = false): Promise<PluginCatalogResponse> {
+  const encoded = encodeURIComponent(pluginName)
+
+  return window.plobiDesktop.api<PluginCatalogResponse>({
     ...profileScoped(),
-    path: refresh ? '/api/magpie/registry/refresh' : '/api/magpie/registry',
+    path: refresh ? `/api/plugins/${encoded}/catalog/refresh` : `/api/plugins/${encoded}/catalog`,
     method: refresh ? 'POST' : 'GET'
   })
 }
 
-export function getMagpieAdapters(): Promise<{ adapters: MagpieRegistryEntry[] }> {
-  return window.plobiDesktop.api<{ adapters: MagpieRegistryEntry[] }>({
+export function getQuotaRelayCards(): Promise<{ cards: QuotaRelayCard[] }> {
+  return window.plobiDesktop.api<{ cards: QuotaRelayCard[] }>({
     ...profileScoped(),
-    path: '/api/magpie/adapters'
+    path: '/api/quota-relays'
   })
 }
 
-export function toggleMagpieAdapter(
-  entry: Omit<MagpieRegistryEntry, 'enabled'>,
+export function togglePluginCatalogEntry(
+  pluginName: string,
+  entry: Omit<PluginCatalogEntry, 'enabled'>,
   enabled: boolean
-): Promise<{ ok: boolean; id: string; enabled: boolean }> {
-  return window.plobiDesktop.api<{ ok: boolean; id: string; enabled: boolean }>({
+): Promise<{ ok: boolean; plugin: string; id: string; enabled: boolean }> {
+  return window.plobiDesktop.api<{ ok: boolean; plugin: string; id: string; enabled: boolean }>({
     ...profileScoped(),
-    path: '/api/magpie/adapters/toggle',
+    path: `/api/plugins/${encodeURIComponent(pluginName)}/catalog/toggle`,
     method: 'POST',
     body: { ...entry, enabled }
   })

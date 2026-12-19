@@ -9,5 +9,9 @@
   },
   "version": "1.0.0",
   "developer": "Plobi",
-  "description": "Live quota relay & multi-account gateway plugin backed by the magpie-community registry."
+  "description": "Live quota relay & multi-account gateway plugin backed by the magpie-community registry.",
+  "catalog": {
+    "command": "python3",
+    "args": ["__init__.py", "catalog"]
+  }
 }

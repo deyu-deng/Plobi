@@ -52,6 +52,18 @@ pub struct PluginAcpBackend {
     pub capabilities: Vec<String>,
 }
 
+/// Optional dynamic catalog backend declaration allowing any plugin to expose
+/// configurable cards (id, name, icon, description) without hardcoding plugin
+/// logic in the host.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct PluginCatalogBackend {
+    pub command: String,
+    #[serde(default)]
+    pub args: Vec<String>,
+    #[serde(default)]
+    pub env: BTreeMap<String, String>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct PluginCollection {
     pub id: String,
@@ -202,6 +214,8 @@ pub struct PluginManifest {
     pub mcp: Option<PluginMcpBackend>,
     #[serde(default)]
     pub acp: Option<PluginAcpBackend>,
+    #[serde(default)]
+    pub catalog: Option<PluginCatalogBackend>,
 }
 
 fn default_version() -> String {
@@ -236,6 +250,7 @@ impl PluginManifest {
             provider: None,
             mcp: None,
             acp: None,
+            catalog: None,
         }
     }
 

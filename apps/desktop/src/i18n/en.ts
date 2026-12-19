@@ -616,7 +616,7 @@ export const en: Translations = {
       registryNote: 'Fetched live from the plugin registry. Enabled adapters appear under Providers → Quota Relays.',
       registryLoading: 'Syncing registry…',
       registryEmpty: 'No matching adapters found.',
-      registryError: 'Could not fetch the live registry. Check your network or set PLOBI_MAGPIE_REGISTRY_URL.',
+      registryError: 'Could not load the live catalog. Check your network or plugin configuration.',
       registrySearchPlaceholder: 'Search adapters (e.g. workbuddy, cursor)',
       installedSectionNote: 'Ship with Plobi. Turning one off takes away what it puts on screen.',
       integrationsSectionNote: 'Adds one capability or connects one service.',

@@ -369,6 +369,7 @@ pub(crate) fn scan_plugins(state: &GatewayState, disabled: &BTreeSet<String>) ->
             "experimental": entry.manifest.experimental,
             "fingerprint": fingerprint,
             "has_backend": entry.manifest.has_backend(),
+            "has_catalog": entry.manifest.catalog.is_some(),
             "mcp": entry.manifest.mcp,
             "acp": entry.manifest.acp,
             "source": if bundled { "bundled" } else { "user" },
@@ -699,155 +700,97 @@ fn install_local_plugin(state: &GatewayState, body: &[u8]) -> (StatusCode, Value
     )
 }
 
-fn magpie_cache_path(state: &GatewayState) -> PathBuf {
-    plobi_home_for_state(state).join("cache").join("magpie-registry.json")
-}
-
-fn magpie_enabled_adapters_map(cfg: &Value) -> serde_json::Map<String, Value> {
+fn enabled_catalog_cards_for_plugin(cfg: &Value, plugin: &str) -> serde_json::Map<String, Value> {
     cfg.get("plugins")
-        .and_then(|p| p.get("magpie"))
-        .and_then(|m| m.get("enabled"))
+        .and_then(|p| p.get("catalog_cards"))
+        .and_then(|c| c.get(plugin))
         .and_then(Value::as_object)
         .cloned()
         .unwrap_or_default()
 }
 
-fn normalize_magpie_registry_entries(raw: &Value, enabled_map: &serde_json::Map<String, Value>) -> Vec<Value> {
-    let items: &[Value] = if let Some(arr) = raw.as_array() {
-        arr
-    } else if let Some(arr) = raw.get("plugins").and_then(Value::as_array) {
-        arr
-    } else if let Some(arr) = raw.get("packages").and_then(Value::as_array) {
-        arr
-    } else {
-        return Vec::new();
-    };
-
-    let mut out = Vec::new();
-    for item in items {
-        let Some(obj) = item.as_object() else {
-            continue;
-        };
-        let providers: Vec<Value> = obj
-            .get("providers")
-            .and_then(Value::as_array)
-            .cloned()
-            .unwrap_or_default();
-        if providers.is_empty() {
-            continue;
-        }
-        let pkg = obj
-            .get("package")
-            .or_else(|| obj.get("npm"))
-            .and_then(Value::as_str)
-            .unwrap_or("")
-            .trim();
-        let name = obj
-            .get("name")
-            .and_then(Value::as_str)
-            .unwrap_or("")
-            .trim();
-        let id = if !name.is_empty() {
-            name.to_string()
-        } else if !pkg.is_empty() {
-            pkg.to_string()
-        } else {
-            continue;
-        };
-        let summary = obj.get("summary").cloned().unwrap_or_else(|| json!({}));
-        let icon = obj.get("icon").and_then(Value::as_str).unwrap_or("");
-        let version = obj.get("version").and_then(Value::as_str).unwrap_or("");
-        let enabled = enabled_map.contains_key(&id) || (!pkg.is_empty() && enabled_map.contains_key(pkg));
-        out.push(json!({
-            "id": id,
-            "name": if !name.is_empty() { name } else { &id },
-            "package": pkg,
-            "providers": providers,
-            "summary": summary,
-            "icon": icon,
-            "version": version,
-            "enabled": enabled,
-        }));
-    }
-    out
+fn find_plugin_by_name(state: &GatewayState, name: &str) -> Option<DiscoveredPlugin> {
+    discover_for_state(state)
+        .into_iter()
+        .find(|entry| entry.manifest.name == name || entry.dir_name == name)
 }
 
-fn fetch_magpie_registry_json(state: &GatewayState, force_refresh: bool) -> (Value, String, bool) {
-    let cache_path = magpie_cache_path(state);
-    let cache_max_age = std::time::Duration::from_secs(3600);
-    let cache_fresh = !force_refresh
-        && std::fs::metadata(&cache_path)
-            .and_then(|m| m.modified())
-            .ok()
-            .and_then(|t| t.elapsed().ok())
-            .is_some_and(|age| age < cache_max_age);
-
-    if cache_fresh {
-        if let Ok(text) = std::fs::read_to_string(&cache_path) {
-            if let Ok(parsed) = serde_json::from_str::<Value>(&text) {
-                return (parsed, "cache".to_string(), false);
-            }
-        }
+fn invoke_plugin_catalog(
+    state: &GatewayState,
+    entry: &DiscoveredPlugin,
+    force_refresh: bool,
+) -> (Value, String, bool) {
+    let Some(ref catalog) = entry.manifest.catalog else {
+        return (json!([]), "unsupported".to_string(), false);
+    };
+    let command = resolve_command_path(&entry.dir_path, &catalog.command);
+    let mut args = resolve_plugin_args(&entry.dir_path, &catalog.args);
+    if force_refresh {
+        args.push("--refresh".to_string());
     }
+    let home = plobi_home_for_state(state);
+    let env_map = build_plugin_env(&entry.dir_path, Some(&home), &catalog.env);
 
-    if let Ok(url) = std::env::var("PLOBI_MAGPIE_REGISTRY_URL") {
-        let trimmed = url.trim();
-        if !trimmed.is_empty() {
-            if let Ok(output) = std::process::Command::new("curl")
-                .args(["-fsSL", "--max-time", "15", trimmed])
-                .output()
-            {
-                if output.status.success() {
-                    if let Ok(parsed) = serde_json::from_slice::<Value>(&output.stdout) {
-                        if let Some(parent) = cache_path.parent() {
-                            let _ = std::fs::create_dir_all(parent);
-                        }
-                        let _ = std::fs::write(&cache_path, &output.stdout);
-                        return (parsed, "live".to_string(), false);
-                    }
-                }
-            }
-        }
+    let mut cmd = std::process::Command::new(&command);
+    cmd.args(&args).current_dir(&entry.dir_path).envs(env_map);
+
+    let Ok(output) = cmd.output() else {
+        return (json!([]), "unavailable".to_string(), true);
+    };
+    if !output.status.success() {
+        return (json!([]), "unavailable".to_string(), true);
     }
+    let Ok(parsed) = serde_json::from_slice::<Value>(&output.stdout) else {
+        return (json!([]), "unavailable".to_string(), true);
+    };
+    let entries = parsed
+        .get("entries")
+        .cloned()
+        .unwrap_or_else(|| json!([]));
+    let source = parsed
+        .get("source")
+        .and_then(Value::as_str)
+        .unwrap_or("plugin")
+        .to_string();
+    let stale = parsed.get("stale").and_then(Value::as_bool).unwrap_or(false);
+    (entries, source, stale)
+}
 
-    if let Ok(home_dir) = std::env::var("HOME") {
-        for rel in [".config/magpie/registry.json", ".local/share/magpie/registry.json"] {
-            let local = PathBuf::from(&home_dir).join(rel);
-            if let Ok(text) = std::fs::read_to_string(&local) {
-                if let Ok(parsed) = serde_json::from_str::<Value>(&text) {
-                    return (parsed, "local-magpie".to_string(), false);
-                }
-            }
-        }
+fn parse_plugin_catalog_route(path: &str) -> Option<(String, bool)> {
+    if let Some(name) = extract_single_segment(path, "/api/plugins/", "/catalog") {
+        return is_safe_plugin_name(&name).then_some((name, false));
     }
-
-    if let Ok(text) = std::fs::read_to_string(&cache_path) {
-        if let Ok(parsed) = serde_json::from_str::<Value>(&text) {
-            return (parsed, "stale-cache".to_string(), true);
-        }
+    if let Some(name) = extract_single_segment(path, "/api/plugins/", "/catalog/refresh") {
+        return is_safe_plugin_name(&name).then_some((name, true));
     }
+    None
+}
 
-    (json!([]), "unavailable".to_string(), true)
+fn parse_plugin_catalog_toggle_route(path: &str) -> Option<String> {
+    let name = extract_single_segment(path, "/api/plugins/", "/catalog/toggle")?;
+    is_safe_plugin_name(&name).then_some(name)
 }
 
 #[derive(Deserialize)]
-struct ToggleMagpieAdapterPayload {
+struct ToggleCatalogCardPayload {
     id: String,
     #[serde(default)]
     name: String,
     #[serde(default)]
-    package: String,
+    icon: String,
     #[serde(default)]
-    providers: Vec<String>,
+    description: String,
     #[serde(default)]
     summary: Value,
     #[serde(default)]
-    icon: String,
+    package: String,
+    #[serde(default)]
+    providers: Vec<String>,
     enabled: bool,
 }
 
-/// Handles `/api/slots`, `/api/dashboard/plugins*`, `/api/dashboard/agent-plugins/*`,
-/// `/api/magpie/*`, and `/api/plugin-capabilities*`.
+/// Handles `/api/slots`, `/api/quota-relays`, `/api/plugins/:name/catalog*`,
+/// `/api/dashboard/plugins*`, `/api/dashboard/agent-plugins/*`, and `/api/plugin-capabilities*`.
 pub fn dispatch_plugin_route(
     method: &Method,
     path: &str,
@@ -855,83 +798,136 @@ pub fn dispatch_plugin_route(
     state: &GatewayState,
 ) -> Option<(StatusCode, Value)> {
     match (method, path) {
-        (&Method::GET, "/api/magpie/registry")
-        | (&Method::POST, "/api/magpie/registry/refresh") => {
+        (&Method::GET, "/api/quota-relays") => {
             let cfg = load_structured_config(state);
-            let enabled_map = magpie_enabled_adapters_map(&cfg);
-            let force = *method == Method::POST;
-            let (raw, source, stale) = fetch_magpie_registry_json(state, force);
-            let entries = normalize_magpie_registry_entries(&raw, &enabled_map);
-            Some((
-                StatusCode::OK,
-                json!({
-                    "ok": source != "unavailable",
-                    "source": source,
-                    "stale": stale,
-                    "entries": entries,
-                }),
-            ))
-        }
-        (&Method::GET, "/api/magpie/adapters") => {
-            let cfg = load_structured_config(state);
-            let enabled_map = magpie_enabled_adapters_map(&cfg);
-            let mut adapters: Vec<Value> = enabled_map.into_values().collect();
-            adapters.sort_by(|a, b| {
+            let disabled = disabled_plugins_from_config(&cfg);
+            let mut cards = Vec::new();
+            if let Some(all_plugins) = cfg
+                .get("plugins")
+                .and_then(|p| p.get("catalog_cards"))
+                .and_then(Value::as_object)
+            {
+                for (plugin_name, map_val) in all_plugins {
+                    if disabled.contains(plugin_name) {
+                        continue;
+                    }
+                    let Some(map) = map_val.as_object() else {
+                        continue;
+                    };
+                    for card in map.values() {
+                        let mut obj = card.clone();
+                        if let Some(m) = obj.as_object_mut() {
+                            m.entry("plugin".to_string())
+                                .or_insert_with(|| Value::String(plugin_name.clone()));
+                        }
+                        cards.push(obj);
+                    }
+                }
+            }
+            cards.sort_by(|a, b| {
                 a.get("name")
                     .and_then(Value::as_str)
                     .unwrap_or("")
                     .cmp(b.get("name").and_then(Value::as_str).unwrap_or(""))
             });
-            Some((StatusCode::OK, json!({ "adapters": adapters })))
+            Some((StatusCode::OK, json!({ "cards": cards })))
         }
-        (&Method::POST, "/api/magpie/adapters/toggle") => {
-            let payload: ToggleMagpieAdapterPayload = match parse_json(body, "magpie adapter toggle") {
-                Ok(p) => p,
-                Err(resp) => return Some(resp),
-            };
-            let id = payload.id.trim();
-            if id.is_empty() {
-                return Some(bad_request("missing adapter id"));
-            }
-            let mut cfg = load_structured_config(state);
-            if let Some(root) = cfg.as_object_mut() {
-                let plugins_obj = root
-                    .entry("plugins".to_string())
-                    .or_insert_with(|| json!({}));
-                if let Some(pm) = plugins_obj.as_object_mut() {
-                    let magpie_obj = pm
-                        .entry("magpie".to_string())
-                        .or_insert_with(|| json!({}));
-                    if let Some(mm) = magpie_obj.as_object_mut() {
-                        let enabled_obj = mm
-                            .entry("enabled".to_string())
+        (&Method::GET, p) | (&Method::POST, p) if p.starts_with("/api/plugins/") && p.contains("/catalog") => {
+            if *method == Method::POST {
+                if let Some(plugin_name) = parse_plugin_catalog_toggle_route(p) {
+                    let payload: ToggleCatalogCardPayload =
+                        match parse_json(body, "plugin catalog toggle") {
+                            Ok(p) => p,
+                            Err(resp) => return Some(resp),
+                        };
+                    let id = payload.id.trim();
+                    if id.is_empty() {
+                        return Some(bad_request("missing card id"));
+                    }
+                    let mut cfg = load_structured_config(state);
+                    if let Some(root) = cfg.as_object_mut() {
+                        let plugins_obj = root
+                            .entry("plugins".to_string())
                             .or_insert_with(|| json!({}));
-                        if let Some(em) = enabled_obj.as_object_mut() {
-                            if payload.enabled {
-                                let name = if payload.name.trim().is_empty() { id } else { payload.name.trim() };
-                                em.insert(
-                                    id.to_string(),
-                                    json!({
-                                        "id": id,
-                                        "name": name,
-                                        "package": payload.package.trim(),
-                                        "providers": payload.providers,
-                                        "summary": payload.summary,
-                                        "icon": payload.icon.trim(),
-                                        "enabled": true,
-                                    }),
-                                );
-                            } else {
-                                em.remove(id);
+                        if let Some(pm) = plugins_obj.as_object_mut() {
+                            let all_cards = pm
+                                .entry("catalog_cards".to_string())
+                                .or_insert_with(|| json!({}));
+                            if let Some(acm) = all_cards.as_object_mut() {
+                                let plugin_cards = acm
+                                    .entry(plugin_name.clone())
+                                    .or_insert_with(|| json!({}));
+                                if let Some(pcm) = plugin_cards.as_object_mut() {
+                                    if payload.enabled {
+                                        let name = if payload.name.trim().is_empty() {
+                                            id
+                                        } else {
+                                            payload.name.trim()
+                                        };
+                                        pcm.insert(
+                                            id.to_string(),
+                                            json!({
+                                                "id": id,
+                                                "plugin": plugin_name,
+                                                "name": name,
+                                                "icon": payload.icon.trim(),
+                                                "description": payload.description.trim(),
+                                                "summary": payload.summary,
+                                                "package": payload.package.trim(),
+                                                "providers": payload.providers,
+                                                "enabled": true,
+                                            }),
+                                        );
+                                    } else {
+                                        pcm.remove(id);
+                                    }
+                                }
                             }
                         }
                     }
+                    return match save_structured_config(state, &cfg) {
+                        Ok(()) => Some((
+                            StatusCode::OK,
+                            json!({ "ok": true, "plugin": plugin_name, "id": id, "enabled": payload.enabled }),
+                        )),
+                        Err(err) => Some(internal_error(err)),
+                    };
                 }
             }
-            match save_structured_config(state, &cfg) {
-                Ok(()) => Some((StatusCode::OK, json!({ "ok": true, "id": id, "enabled": payload.enabled }))),
-                Err(err) => Some(internal_error(err)),
+
+            let (plugin_name, is_refresh_route) = parse_plugin_catalog_route(p)?;
+            let force = *method == Method::POST && is_refresh_route;
+            let Some(entry) = find_plugin_by_name(state, &plugin_name) else {
+                return Some(not_found(format!("plugin '{plugin_name}' not found")));
+            };
+            let cfg = load_structured_config(state);
+            let enabled_map = enabled_catalog_cards_for_plugin(&cfg, &plugin_name);
+            let (raw_entries, source, stale) = invoke_plugin_catalog(state, &entry, force);
+            let mut entries = Vec::new();
+            if let Some(arr) = raw_entries.as_array() {
+                for item in arr {
+                    let mut obj = item.clone();
+                    if let Some(m) = obj.as_object_mut() {
+                        let id = m.get("id").and_then(Value::as_str).unwrap_or("");
+                        let pkg = m.get("package").and_then(Value::as_str).unwrap_or("");
+                        let enabled = !id.is_empty()
+                            && (enabled_map.contains_key(id)
+                                || (!pkg.is_empty() && enabled_map.contains_key(pkg)));
+                        m.insert("enabled".to_string(), Value::Bool(enabled));
+                    }
+                    entries.push(obj);
+                }
             }
+            Some((
+                StatusCode::OK,
+                json!({
+                    "ok": source != "unavailable",
+                    "plugin": plugin_name,
+                    "source": source,
+                    "stale": stale,
+                    "entries": entries,
+                }),
+            ))
         }
         (&Method::GET, "/api/slots") => {
             let cfg = load_structured_config(state);
@@ -1393,28 +1389,42 @@ mod tests {
     }
 
     #[test]
-    fn magpie_registry_reads_cache_and_persists_adapter_toggles() {
-        let tmp = std::env::temp_dir().join(format!("plobi-magpie-reg-{}", std::process::id()));
+    fn plugin_catalog_and_quota_relays_are_host_agnostic() {
+        let tmp = std::env::temp_dir().join(format!("plobi-plugin-cat-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&tmp);
-        let cache_dir = tmp.join("cache");
-        std::fs::create_dir_all(&cache_dir).unwrap();
+        let pdir = tmp.join("plugins").join("custom-relay");
+        std::fs::create_dir_all(&pdir).unwrap();
         std::fs::write(
-            cache_dir.join("magpie-registry.json"),
+            pdir.join("catalog.py"),
+            r#"import json, sys
+refresh = "--refresh" in sys.argv
+print(json.dumps({
+    "ok": True,
+    "source": "refreshed" if refresh else "cache",
+    "stale": False,
+    "entries": [
+        {
+            "id": "demo-app",
+            "name": "Demo App",
+            "icon": "https://example.com/icon.png",
+            "description": "Demo quota relay",
+            "summary": {"zh": "示例额度聚合", "en": "Demo quota relay"},
+            "package": "@demo/plugin-app",
+            "providers": ["demo-app"],
+            "version": "1.0.0"
+        }
+    ]
+}))
+"#,
+        )
+        .unwrap();
+        std::fs::write(
+            pdir.join("plugin.json"),
             serde_json::to_string(&json!({
-                "plugins": [
-                    {
-                        "name": "workbuddy",
-                        "package": "@magpie-community/plugin-workbuddy",
-                        "providers": ["workbuddy", "workbuddy-ai"],
-                        "summary": { "zh": "WorkBuddy 额度聚合", "en": "WorkBuddy quota relay" },
-                        "version": "1.0.0"
-                    },
-                    {
-                        "name": "no-providers",
-                        "package": "@magpie-community/empty",
-                        "providers": []
-                    }
-                ]
+                "name": "custom-relay",
+                "display_name": "Custom Relay",
+                "kind": "model-provider",
+                "catalog": { "command": "python3", "args": ["catalog.py"] }
             }))
             .unwrap(),
         )
@@ -1427,28 +1437,40 @@ mod tests {
         )
         .with_plobi_home(tmp.clone());
 
-        let (st, reg) =
-            dispatch_plugin_route(&Method::GET, "/api/magpie/registry", &[], &state).unwrap();
+        let (st, hub) =
+            dispatch_plugin_route(&Method::GET, "/api/dashboard/plugins/hub", &[], &state).unwrap();
         assert_eq!(st, StatusCode::OK);
-        assert_eq!(reg["ok"], true);
-        assert_eq!(reg["source"], "cache");
-        let entries = reg["entries"].as_array().unwrap();
+        assert_eq!(hub["plugins"][0]["has_catalog"], true);
+
+        let (st, cat) = dispatch_plugin_route(
+            &Method::GET,
+            "/api/plugins/custom-relay/catalog",
+            &[],
+            &state,
+        )
+        .unwrap();
+        assert_eq!(st, StatusCode::OK);
+        assert_eq!(cat["ok"], true);
+        assert_eq!(cat["source"], "cache");
+        let entries = cat["entries"].as_array().unwrap();
         assert_eq!(entries.len(), 1);
-        assert_eq!(entries[0]["id"], "workbuddy");
+        assert_eq!(entries[0]["id"], "demo-app");
         assert_eq!(entries[0]["enabled"], false);
 
         let toggle_on = serde_json::to_vec(&json!({
-            "id": "workbuddy",
-            "name": "workbuddy",
-            "package": "@magpie-community/plugin-workbuddy",
-            "providers": ["workbuddy", "workbuddy-ai"],
-            "summary": { "zh": "WorkBuddy 额度聚合", "en": "WorkBuddy quota relay" },
+            "id": "demo-app",
+            "name": "Demo App",
+            "icon": "https://example.com/icon.png",
+            "description": "Demo quota relay",
+            "summary": { "zh": "示例额度聚合", "en": "Demo quota relay" },
+            "package": "@demo/plugin-app",
+            "providers": ["demo-app"],
             "enabled": true
         }))
         .unwrap();
         let (st, resp) = dispatch_plugin_route(
             &Method::POST,
-            "/api/magpie/adapters/toggle",
+            "/api/plugins/custom-relay/catalog/toggle",
             &toggle_on,
             &state,
         )
@@ -1456,30 +1478,37 @@ mod tests {
         assert_eq!(st, StatusCode::OK);
         assert_eq!(resp["enabled"], true);
 
-        let (st, active) =
-            dispatch_plugin_route(&Method::GET, "/api/magpie/adapters", &[], &state).unwrap();
+        let (st, relays) =
+            dispatch_plugin_route(&Method::GET, "/api/quota-relays", &[], &state).unwrap();
         assert_eq!(st, StatusCode::OK);
-        let adapters = active["adapters"].as_array().unwrap();
-        assert_eq!(adapters.len(), 1);
-        assert_eq!(adapters[0]["id"], "workbuddy");
+        let cards = relays["cards"].as_array().unwrap();
+        assert_eq!(cards.len(), 1);
+        assert_eq!(cards[0]["id"], "demo-app");
+        assert_eq!(cards[0]["plugin"], "custom-relay");
 
-        let (st, reg_after) =
-            dispatch_plugin_route(&Method::GET, "/api/magpie/registry", &[], &state).unwrap();
+        let (st, refreshed) = dispatch_plugin_route(
+            &Method::POST,
+            "/api/plugins/custom-relay/catalog/refresh",
+            &[],
+            &state,
+        )
+        .unwrap();
         assert_eq!(st, StatusCode::OK);
-        assert_eq!(reg_after["entries"][0]["enabled"], true);
+        assert_eq!(refreshed["source"], "refreshed");
+        assert_eq!(refreshed["entries"][0]["enabled"], true);
 
-        let toggle_off = serde_json::to_vec(&json!({ "id": "workbuddy", "enabled": false })).unwrap();
+        let toggle_off = serde_json::to_vec(&json!({ "id": "demo-app", "enabled": false })).unwrap();
         let (st, _) = dispatch_plugin_route(
             &Method::POST,
-            "/api/magpie/adapters/toggle",
+            "/api/plugins/custom-relay/catalog/toggle",
             &toggle_off,
             &state,
         )
         .unwrap();
         assert_eq!(st, StatusCode::OK);
-        let (_, active_after) =
-            dispatch_plugin_route(&Method::GET, "/api/magpie/adapters", &[], &state).unwrap();
-        assert!(active_after["adapters"].as_array().unwrap().is_empty());
+        let (_, relays_after) =
+            dispatch_plugin_route(&Method::GET, "/api/quota-relays", &[], &state).unwrap();
+        assert!(relays_after["cards"].as_array().unwrap().is_empty());
 
         let _ = std::fs::remove_dir_all(&tmp);
     }

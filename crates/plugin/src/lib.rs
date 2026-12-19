@@ -10,9 +10,9 @@
 pub mod manifest;
 
 pub use manifest::{
-    is_safe_plugin_name, load_manifest, PluginAcpBackend, PluginCollection, PluginManifest,
-    PluginMcpBackend, ProviderAuthManifest, ProviderEnvVarManifest, VirtuosoRoleManifest,
-    MANIFEST_FILENAMES,
+    is_safe_plugin_name, load_manifest, PluginAcpBackend, PluginCatalogBackend, PluginCollection,
+    PluginManifest, PluginMcpBackend, ProviderAuthManifest, ProviderEnvVarManifest,
+    VirtuosoRoleManifest, MANIFEST_FILENAMES,
 };
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
