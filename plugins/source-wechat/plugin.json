@@ -11,8 +11,25 @@
     "order": 10
   },
   "category": "software",
+  "toolsets": [
+    {
+      "key": "wechat-source",
+      "label": "微信信源",
+      "description": "管理微信采集准入会话并触发按需采集（`wechat_status` / `wechat_conversations` / `wechat_collect`）。"
+    }
+  ],
+  "skills": [
+    "skills"
+  ],
   "data_dirs": [
     "cache",
     "sessions"
-  ]
+  ],
+  "mcp": {
+    "transport": "stdio",
+    "command": "python3",
+    "args": [
+      "mcp_server.py"
+    ]
+  }
 }

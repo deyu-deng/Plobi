@@ -61,7 +61,17 @@
       "description": "读写日程（`agenda_read` / `agenda_write`）。"
     }
   ],
+  "skills": [
+    "skills"
+  ],
   "data_dirs": [
     "agenda"
-  ]
+  ],
+  "mcp": {
+    "transport": "stdio",
+    "command": "python3",
+    "args": [
+      "mcp_server.py"
+    ]
+  }
 }

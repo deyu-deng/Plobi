@@ -374,7 +374,6 @@ pub fn dispatch_sources_route(
             StatusCode::OK,
             json!({ "talkers": [], "pending": 0, "total": 0 }),
         )),
-        (&Method::GET, "/api/collect/timetable") => Some((StatusCode::OK, Value::Null)),
         (&Method::GET, "/api/collect/pool") | (&Method::GET, "/api/collect/pool/search") => {
             let q = query_map.get("q").map(String::as_str).unwrap_or("");
             let src = query_map.get("source").map(String::as_str);

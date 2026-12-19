@@ -273,14 +273,17 @@ mod tests {
         let (st, listed) = dispatch_skills_route(&Method::GET, "/api/skills", &[], &state).unwrap();
         assert_eq!(st, StatusCode::OK);
         let arr = listed.as_array().unwrap();
-        assert_eq!(arr.len(), 2);
-        assert_eq!(arr[0]["name"], "demo-skill");
-        assert_eq!(arr[0]["category"], "general");
-        assert_eq!(arr[0]["description"], "A test skill");
-        assert_eq!(arr[0]["enabled"], true);
-        assert_eq!(arr[1]["name"], "nested-skill");
-        assert_eq!(arr[1]["category"], "creative");
-        assert_eq!(arr[1]["description"], "A nested skill");
+        let find_skill = |name: &str| arr.iter().find(|s| s["name"] == name).unwrap();
+        let demo = find_skill("demo-skill");
+        assert_eq!(demo["category"], "general");
+        assert_eq!(demo["description"], "A test skill");
+        assert_eq!(demo["enabled"], true);
+        let nested = find_skill("nested-skill");
+        assert_eq!(nested["category"], "creative");
+        assert_eq!(nested["description"], "A nested skill");
+        assert_eq!(find_skill("agenda-workflow")["provenance"], "plugin:agenda");
+        assert_eq!(find_skill("wechat-source")["provenance"], "plugin:wechat-source");
+        assert!(!arr.iter().any(|s| s["name"] == "skip-me"));
 
         let disable_body =
             serde_json::to_vec(&json!({ "name": "demo-skill", "enabled": false })).unwrap();
@@ -291,7 +294,13 @@ mod tests {
 
         let (st, after) = dispatch_skills_route(&Method::GET, "/api/skills", &[], &state).unwrap();
         assert_eq!(st, StatusCode::OK);
-        assert_eq!(after.as_array().unwrap()[0]["enabled"], false);
+        let after_demo = after
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|s| s["name"] == "demo-skill")
+            .unwrap();
+        assert_eq!(after_demo["enabled"], false);
 
         let _ = std::fs::remove_dir_all(&tmp);
     }
