@@ -65,14 +65,74 @@ export interface NoteDeleteResult {
   trash: string
 }
 
+export interface TrashNoteItem {
+  id: string
+  name: string
+  path: string
+  deletedAt: string
+  chars: number
+}
+
+export interface TrashRestoreResult {
+  id: string
+  path: string
+  fsPath: string
+}
+
 const TIMEOUT_MS = 20_000
 // 保存要落盘 + 只提交这一篇（跑 surface 仓的 git），给足时间。
 const WRITE_TIMEOUT_MS = 60_000
 
 export async function fetchNotes(): Promise<NotesLibrary> {
-  const payload = await window.plobiDesktop.api<unknown>({ path: '/api/surface/notes', timeoutMs: TIMEOUT_MS })
+  const payload = await window.plobiDesktop.api<unknown>({
+    path: '/api/surface/notes',
+    timeoutMs: TIMEOUT_MS
+  })
 
   return unwrapEnvelope<NotesLibrary>(payload, 'notes')
+}
+
+export async function searchNotes(query: string): Promise<NotesLibrary> {
+  const qs = query.trim() ? `?q=${encodeURIComponent(query.trim())}` : ''
+  const payload = await window.plobiDesktop.api<unknown>({
+    path: `/api/surface/notes${qs}`,
+    timeoutMs: TIMEOUT_MS
+  })
+
+  return unwrapEnvelope<NotesLibrary>(payload, 'notes search')
+}
+
+export async function fetchTrashNotes(): Promise<TrashNoteItem[]> {
+  const payload = await window.plobiDesktop.api<unknown>({
+    path: '/api/surface/notes/trash',
+    timeoutMs: TIMEOUT_MS
+  })
+
+  const data = unwrapEnvelope<{ items: TrashNoteItem[] }>(payload, 'notes trash')
+
+  return data.items ?? []
+}
+
+export async function restoreTrashNote(id: string): Promise<TrashRestoreResult> {
+  const payload = await window.plobiDesktop.api<unknown>({
+    path: '/api/surface/notes/trash/restore',
+    method: 'POST',
+    body: { id },
+    timeoutMs: WRITE_TIMEOUT_MS
+  })
+
+  return unwrapEnvelope<TrashRestoreResult>(payload, 'note restore')
+}
+
+export async function purgeTrashNote(id: string): Promise<{ id: string; deleted: boolean }> {
+  const payload = await window.plobiDesktop.api<unknown>({
+    path: '/api/surface/notes/trash/purge',
+    method: 'POST',
+    body: { id },
+    timeoutMs: WRITE_TIMEOUT_MS
+  })
+
+  return unwrapEnvelope<{ id: string; deleted: boolean }>(payload, 'note purge')
 }
 
 export async function fetchNote(path: string): Promise<NotePage> {

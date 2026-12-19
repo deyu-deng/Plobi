@@ -396,11 +396,36 @@ fn now_stamp() -> u64 {
         .unwrap_or(0)
 }
 
-fn handle_list_notes(state: &GatewayState) -> (StatusCode, Value) {
+fn excerpt_around(text: &str, needle_lower: &str) -> String {
+    let lower = text.to_lowercase();
+    let Some(byte_pos) = lower.find(needle_lower) else {
+        return derive_excerpt(text);
+    };
+    let chars: Vec<char> = text.chars().collect();
+    let char_pos = text[..byte_pos].chars().count();
+    let start = char_pos.saturating_sub(40);
+    let end = (char_pos + needle_lower.chars().count() + 80).min(chars.len());
+    let slice: String = chars[start..end].iter().collect();
+    let clean = slice.replace('\n', " ").trim().to_string();
+    let prefix = if start > 0 { "…" } else { "" };
+    let suffix = if end < chars.len() { "…" } else { "" };
+    format!("{prefix}{clean}{suffix}")
+}
+
+fn handle_list_notes(
+    query: &BTreeMap<String, String>,
+    state: &GatewayState,
+) -> (StatusCode, Value) {
     let root = notes_root(state);
     if let Err(err) = ensure_notes_root(&root) {
         return err_env(StatusCode::INTERNAL_SERVER_ERROR, err);
     }
+    let q_lower = query
+        .get("q")
+        .map(|s| s.trim())
+        .filter(|s| !s.is_empty())
+        .map(|s| s.to_lowercase());
+
     let mut files = Vec::new();
     scan_markdown_files(&root, &root, &mut files);
     files.sort_by(|a, b| a.0.cmp(&b.0));
@@ -411,7 +436,19 @@ fn handle_list_notes(state: &GatewayState) -> (StatusCode, Value) {
     let mut tag_set: BTreeSet<String> = BTreeSet::new();
 
     for (rel, fs_path) in &files {
-        if let Some((meta, _, _)) = load_note_meta(rel, fs_path) {
+        if let Some((mut meta, text, _)) = load_note_meta(rel, fs_path) {
+            if let Some(ref ql) = q_lower {
+                let tag_hit = meta.tags.iter().any(|t| t.to_lowercase().contains(ql));
+                let title_hit = meta.title.to_lowercase().contains(ql);
+                let path_hit = meta.path.to_lowercase().contains(ql);
+                let body_hit = text.to_lowercase().contains(ql);
+                if !tag_hit && !title_hit && !path_hit && !body_hit {
+                    continue;
+                }
+                if !title_hit && !path_hit && body_hit {
+                    meta.excerpt = excerpt_around(&text, ql);
+                }
+            }
             if !meta.topic.is_empty() {
                 *topic_counts.entry(meta.topic.clone()).or_insert(0) += 1;
             }
@@ -763,6 +800,123 @@ fn handle_agent_notes(agent_id: &str, state: &GatewayState) -> (StatusCode, Valu
     }))
 }
 
+#[derive(Deserialize)]
+struct TrashIdPayload {
+    id: String,
+}
+
+fn validate_trash_id(raw: &str) -> Result<String, String> {
+    let id = raw.trim();
+    if id.is_empty() || id.contains('/') || id.contains('\\') || id.contains("..") || id.starts_with('.') {
+        return Err("invalid trash item id".to_string());
+    }
+    Ok(id.to_string())
+}
+
+fn strip_trash_prefix(id: &str) -> String {
+    if let Some((prefix, rest)) = id.split_once('-') {
+        if !rest.is_empty() && prefix.chars().all(|c| c.is_ascii_digit()) {
+            return rest.to_string();
+        }
+    }
+    id.to_string()
+}
+
+fn handle_list_trash(state: &GatewayState) -> (StatusCode, Value) {
+    let trash_dir = notes_root(state).join(".trash");
+    let Ok(entries) = fs::read_dir(&trash_dir) else {
+        return ok_env(json!({ "items": [] }));
+    };
+    let mut items = Vec::new();
+    for entry in entries.flatten() {
+        let Ok(ft) = entry.file_type() else {
+            continue;
+        };
+        if !ft.is_file() {
+            continue;
+        }
+        let id = entry.file_name().to_string_lossy().into_owned();
+        if !id.to_ascii_lowercase().ends_with(".md") {
+            continue;
+        }
+        let path = entry.path();
+        let name = strip_trash_prefix(&id);
+        let chars = fs::read_to_string(&path)
+            .map(|t| t.chars().count())
+            .unwrap_or(0);
+        let deleted_at = format_modified(&path);
+        items.push(json!({
+            "id": id,
+            "name": name,
+            "path": logical_path(&name),
+            "deletedAt": deleted_at,
+            "chars": chars,
+        }));
+    }
+    items.sort_by(|a, b| {
+        b["id"]
+            .as_str()
+            .unwrap_or("")
+            .cmp(a["id"].as_str().unwrap_or(""))
+    });
+    ok_env(json!({ "items": items }))
+}
+
+fn handle_restore_trash(body: &[u8], state: &GatewayState) -> (StatusCode, Value) {
+    let Ok(payload) = serde_json::from_slice::<TrashIdPayload>(body) else {
+        return err_env(StatusCode::BAD_REQUEST, "invalid restore trash json");
+    };
+    let id = match validate_trash_id(&payload.id) {
+        Ok(v) => v,
+        Err(err) => return err_env(StatusCode::BAD_REQUEST, err),
+    };
+    let root = notes_root(state);
+    let src = root.join(".trash").join(&id);
+    if !src.exists() {
+        return err_env(StatusCode::NOT_FOUND, format!("trash item not found: {id}"));
+    }
+    let original_name = strip_trash_prefix(&id);
+    let mut dest_rel = original_name.clone();
+    let mut dest = root.join(&dest_rel);
+    if dest.exists() {
+        let stem = Path::new(&original_name)
+            .file_stem()
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "note".to_string());
+        dest_rel = format!("{stem}-restored-{}.md", now_stamp());
+        dest = root.join(&dest_rel);
+    }
+    if let Err(err) = fs::rename(&src, &dest) {
+        return err_env(StatusCode::INTERNAL_SERVER_ERROR, err.to_string());
+    }
+    ok_env(json!({
+        "id": id,
+        "path": logical_path(&dest_rel),
+        "fsPath": dest.to_string_lossy(),
+    }))
+}
+
+fn handle_purge_trash(body: &[u8], state: &GatewayState) -> (StatusCode, Value) {
+    let Ok(payload) = serde_json::from_slice::<TrashIdPayload>(body) else {
+        return err_env(StatusCode::BAD_REQUEST, "invalid purge trash json");
+    };
+    let id = match validate_trash_id(&payload.id) {
+        Ok(v) => v,
+        Err(err) => return err_env(StatusCode::BAD_REQUEST, err),
+    };
+    let src = notes_root(state).join(".trash").join(&id);
+    if !src.exists() {
+        return err_env(StatusCode::NOT_FOUND, format!("trash item not found: {id}"));
+    }
+    if let Err(err) = fs::remove_file(&src) {
+        return err_env(StatusCode::INTERNAL_SERVER_ERROR, err.to_string());
+    }
+    ok_env(json!({
+        "id": id,
+        "deleted": true,
+    }))
+}
+
 pub fn dispatch_notes_route(
     method: &Method,
     path: &str,
@@ -771,7 +925,7 @@ pub fn dispatch_notes_route(
     state: &GatewayState,
 ) -> Option<(StatusCode, Value)> {
     if method == Method::GET && path == "/api/surface/notes" {
-        return Some(handle_list_notes(state));
+        return Some(handle_list_notes(query_map, state));
     }
     if method == Method::GET && path == "/api/surface/notes/content" {
         return Some(handle_get_note(query_map, state));
@@ -781,6 +935,15 @@ pub fn dispatch_notes_route(
     }
     if method == Method::GET && path == "/api/surface/notes/links" {
         return Some(handle_note_links(state));
+    }
+    if method == Method::GET && path == "/api/surface/notes/trash" {
+        return Some(handle_list_trash(state));
+    }
+    if method == Method::POST && path == "/api/surface/notes/trash/restore" {
+        return Some(handle_restore_trash(body, state));
+    }
+    if method == Method::POST && path == "/api/surface/notes/trash/purge" {
+        return Some(handle_purge_trash(body, state));
     }
     if method == Method::POST && path == "/api/surface/notes/rename" {
         return Some(handle_rename_note(body, state));
