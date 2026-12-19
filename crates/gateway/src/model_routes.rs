@@ -243,10 +243,59 @@ pub fn dispatch_model_route(
         }
         (&Method::GET, "/api/model/options") => {
             let (model, provider, ctx_len) = active_model_and_provider(state);
-            let providers = state.list_provider_ids();
+            let cfg = load_structured_config(state);
+            let mut providers: Vec<Value> = state
+                .list_provider_ids()
+                .into_iter()
+                .map(|id| {
+                    json!({
+                        "slug": id,
+                        "name": id,
+                        "models": [],
+                        "authenticated": true,
+                        "selectable": true,
+                        "is_current": id == provider,
+                    })
+                })
+                .collect();
+            if let Some(custom_list) = cfg.get("custom_providers").and_then(|v| v.as_array()) {
+                for entry in custom_list {
+                    let enabled = entry.get("enabled").and_then(|v| v.as_bool()).unwrap_or(true);
+                    if !enabled {
+                        continue;
+                    }
+                    let id = entry.get("id").and_then(|v| v.as_str()).unwrap_or("").trim();
+                    let name = entry
+                        .get("name")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or(id)
+                        .trim();
+                    if id.is_empty() {
+                        continue;
+                    }
+                    let slug = format!("custom:{id}");
+                    let models = entry
+                        .get("models")
+                        .and_then(|v| v.as_array())
+                        .cloned()
+                        .unwrap_or_default();
+                    providers.push(json!({
+                        "slug": slug,
+                        "name": if name.is_empty() { id } else { name },
+                        "models": models,
+                        "authenticated": true,
+                        "selectable": true,
+                        "auth_type": "custom",
+                        "is_user_defined": true,
+                        "is_current": slug == provider,
+                    }));
+                }
+            }
             Some((
                 StatusCode::OK,
                 json!({
+                    "model": model,
+                    "provider": provider,
                     "current": {
                         "model": model,
                         "provider": provider,
@@ -294,7 +343,7 @@ pub fn dispatch_model_route(
             let aux = cfg.get("model_auxiliary").cloned().unwrap_or_else(|| json!({}));
             Some((StatusCode::OK, aux))
         }
-        (&Method::POST, "/api/model/auxiliary") => {
+        (&Method::POST, "/api/model/auxiliary") | (&Method::PUT, "/api/model/auxiliary") => {
             let patch: Value = match parse_json(body, "auxiliary model") {
                 Ok(p) => p,
                 Err(resp) => return Some(resp),
@@ -308,13 +357,43 @@ pub fn dispatch_model_route(
         }
         (&Method::GET, "/api/model/moa") => {
             let cfg = load_structured_config(state);
-            let moa = cfg
-                .get("model_moa")
-                .cloned()
-                .unwrap_or_else(|| json!({ "enabled": false, "models": [] }));
+            let mut moa = cfg.get("model_moa").cloned().unwrap_or_else(|| json!({}));
+            if let Some(obj) = moa.as_object_mut() {
+                obj.entry("default_preset".to_string())
+                    .or_insert_with(|| json!(""));
+                obj.entry("active_preset".to_string())
+                    .or_insert_with(|| json!(""));
+                if !obj.get("presets").map(|v| v.is_object()).unwrap_or(false) {
+                    obj.insert("presets".to_string(), json!({}));
+                }
+                obj.entry("enabled".to_string())
+                    .or_insert_with(|| json!(false));
+                obj.entry("max_tokens".to_string())
+                    .or_insert_with(|| json!(0));
+                obj.entry("aggregator_temperature".to_string())
+                    .or_insert_with(|| json!(0.0));
+                obj.entry("reference_temperature".to_string())
+                    .or_insert_with(|| json!(0.0));
+                obj.entry("aggregator".to_string())
+                    .or_insert_with(|| json!({ "provider": "", "model": "" }));
+                obj.entry("reference_models".to_string())
+                    .or_insert_with(|| json!([]));
+            } else {
+                moa = json!({
+                    "default_preset": "",
+                    "active_preset": "",
+                    "presets": {},
+                    "enabled": false,
+                    "max_tokens": 0,
+                    "aggregator_temperature": 0.0,
+                    "reference_temperature": 0.0,
+                    "aggregator": { "provider": "", "model": "" },
+                    "reference_models": []
+                });
+            }
             Some((StatusCode::OK, moa))
         }
-        (&Method::POST, "/api/model/moa") => {
+        (&Method::POST, "/api/model/moa") | (&Method::PUT, "/api/model/moa") => {
             let patch: Value = match parse_json(body, "moa config") {
                 Ok(p) => p,
                 Err(resp) => return Some(resp),
@@ -322,7 +401,14 @@ pub fn dispatch_model_route(
             let mut cfg = load_structured_config(state);
             deep_merge_json(&mut cfg, &json!({ "model_moa": patch }));
             match save_structured_config(state, &cfg) {
-                Ok(()) => Some((StatusCode::OK, json!({ "ok": true }))),
+                Ok(()) => {
+                    let saved = cfg.get("model_moa").cloned().unwrap_or_else(|| json!({}));
+                    let mut resp = saved;
+                    if let Some(obj) = resp.as_object_mut() {
+                        obj.insert("ok".to_string(), json!(true));
+                    }
+                    Some((StatusCode::OK, resp))
+                }
                 Err(err) => Some(internal_error(err)),
             }
         }

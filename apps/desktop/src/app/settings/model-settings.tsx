@@ -262,7 +262,9 @@ export function ModelSettings({ onMainModelChanged }: ModelSettingsProps) {
       setMoa(moaModels)
 
       if (moaModels) {
-        setSelectedMoaPreset(prev => (prev && moaModels.presets[prev] ? prev : moaModels.default_preset))
+        const presets = moaModels.presets ?? {}
+
+        setSelectedMoaPreset(prev => (prev && presets[prev] ? prev : moaModels.default_preset || ''))
       }
 
       // The config record loads via its own shared query; a model switch can
@@ -362,17 +364,19 @@ export function ModelSettings({ onMainModelChanged }: ModelSettingsProps) {
   )
 
   const currentMoaPreset = useMemo(() => {
-    if (!moa) {
+    const presets = moa?.presets
+
+    if (!moa || !presets) {
       return null
     }
 
-    return moa.presets[selectedMoaPreset] || moa.presets[moa.default_preset] || Object.values(moa.presets)[0] || null
+    return presets[selectedMoaPreset] || presets[moa.default_preset] || Object.values(presets)[0] || null
   }, [moa, selectedMoaPreset])
 
   const updateMoaPreset = useCallback(
     (updater: (preset: NonNullable<typeof currentMoaPreset>) => NonNullable<typeof currentMoaPreset>) => {
       setMoa(prev => {
-        if (!prev || !selectedMoaPreset || !prev.presets[selectedMoaPreset]) {
+        if (!prev?.presets || !selectedMoaPreset || !prev.presets[selectedMoaPreset]) {
           return prev
         }
 

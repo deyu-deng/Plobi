@@ -38,7 +38,7 @@ import { ExternalLink, iconSize } from '@/lib/icons'
 import { notify, notifyError } from '@/store/notifications'
 
 import { ConnectionControl } from './connection-control'
-import { ListRow, Pill, SettingsContent, SettingsPageHeader } from './primitives'
+import { ListRow, LoadingState, Pill, SettingsContent, SettingsPageHeader } from './primitives'
 import { getSources, importSourceFile, prepareSource, setSourceEnabled, type SourceRow, type SourcesPayload, trySource } from './sources/api'
 import { categoryIcon } from './sources/category-icons'
 import { $fold, decide, isOpen } from './sources/collapse'
@@ -167,6 +167,15 @@ export function SourcesSettings() {
     } finally {
       setBusy(null)
     }
+  }
+
+  if (!loadFailed && !payload) {
+    return (
+      <SettingsContent>
+        <SettingsPageHeader description={i18n.t.settings.pageIntros.sources} title={labels.title} />
+        <LoadingState label={i18n.t.common?.loading ?? labels.title} />
+      </SettingsContent>
+    )
   }
 
   if (loadFailed || !payload || !Array.isArray(payload.sources) || !Array.isArray(payload.categories)) {

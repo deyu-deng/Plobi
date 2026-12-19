@@ -325,6 +325,28 @@ pub fn dispatch_route(
                 }),
             )
         }
+        (&Method::GET, "/api/collect/sources") => (
+            StatusCode::OK,
+            json!({
+                "ok": true,
+                "data": {
+                    "categories": [],
+                    "checked_at": "",
+                    "sources": [],
+                    "stale_after_days": 7,
+                    "verdict": "ok",
+                },
+            }),
+        ),
+        (&Method::GET, "/api/collect/sources/external") => (
+            StatusCode::OK,
+            json!({
+                "ok": true,
+                "data": {
+                    "packages": [],
+                },
+            }),
+        ),
         (&Method::GET, "/api/providers") => (
             StatusCode::OK,
             json!({
