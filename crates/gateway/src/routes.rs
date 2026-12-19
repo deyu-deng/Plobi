@@ -13,9 +13,7 @@ use crate::model_routes::dispatch_model_route;
 use crate::ops_routes::dispatch_ops_route;
 use crate::plugin_routes::{dispatch_plugin_route, sync_plugin_backends};
 use crate::session_routes::dispatch_session_route;
-use crate::settings_routes::{
-    dispatch_settings_route, load_structured_config, plobi_home_for_state,
-};
+use crate::settings_routes::{dispatch_settings_route, plobi_home_for_state};
 use crate::skills_routes::dispatch_skills_route;
 use crate::system_routes::dispatch_system_route;
 use crate::virtuoso_routes::dispatch_virtuoso_route;
@@ -173,11 +171,16 @@ impl GatewayState {
             .and_then(|r| r.default_id().map(ToString::to_string))
     }
 
-    /// Rebuilds the active `ProviderRegistry` from process env + `<plobi_home>/.env`,
-    /// binding any configured `network.proxy` routing from `<plobi_home>/config.json`.
-    pub fn reload_providers(&self) -> Vec<String> {
-        let env_file = plobi_home_for_state(self).join(".env");
-        let cfg = load_structured_config(self);
+    /// Single source of truth for building `ProviderRegistry` from `<home>/config.yaml`
+    /// (`network.proxy` + enabled `custom_providers`) and `<home>/.env` + process env.
+    pub fn build_providers_for_home(home: &std::path::Path) -> ProviderRegistry {
+        let env_file = home.join(".env");
+        let cfg_path = plobi_core::config_path_for_home(home);
+        let cfg: Value = std::fs::read_to_string(&cfg_path)
+            .ok()
+            .and_then(|text| serde_yaml::from_str::<Value>(&text).ok())
+            .filter(Value::is_object)
+            .unwrap_or_else(|| json!({}));
         let proxy_cfg: HostProxyConfig = cfg
             .pointer("/network/proxy")
             .and_then(|v| serde_json::from_value(v.clone()).ok())
@@ -258,6 +261,12 @@ impl GatewayState {
                 }
             }
         }
+        fresh
+    }
+
+    /// Rebuilds the active `ProviderRegistry` from `<plobi_home>/config.yaml` and `.env`.
+    pub fn reload_providers(&self) -> Vec<String> {
+        let fresh = Self::build_providers_for_home(&plobi_home_for_state(self));
         let ids = fresh.list_ids();
         if let Ok(mut guard) = self.providers.write() {
             guard.replace_from(fresh);
