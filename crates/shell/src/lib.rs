@@ -362,6 +362,16 @@ pub fn run() {
         })
         .setup(|app| {
             window_cmds::setup_system_tray(app.handle())?;
+            // Boot the native gateway eagerly so the desktop never depends on
+            // the renderer issuing `plobi_connection` first (a hidden, occluded
+            // or throttled webview would otherwise leave the app backend-less).
+            let handle = app.handle().clone();
+            tauri::async_runtime::spawn(async move {
+                let state = handle.state::<ShellState>();
+                if let Err(err) = ensure_backend(&handle, state.inner(), None).await {
+                    eprintln!("eager backend start failed: {err}");
+                }
+            });
             Ok(())
         })
         .on_window_event(|window, event| {

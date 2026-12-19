@@ -18,7 +18,7 @@
     "dev:tauri": "npm run dev",
     "prebuild": "tsc -b . --clean",
     "build:renderer": "node scripts/assert-root-install.mjs && node scripts/write-build-stamp.mjs && vite build",
-    "build": "npm run build:renderer && cargo build --release --bin plobi --bin plobi-shell --manifest-path ../../Cargo.toml",
+    "build": "npm run build:renderer && cargo build --release --features plobi-shell/custom-protocol --bin plobi --bin plobi-shell --manifest-path ../../Cargo.toml",
     "build:tauri": "npm run build",
     "build:chatlog": "node scripts/build-chatlog.mjs",
     "typecheck": "tsc -p . --noEmit",
