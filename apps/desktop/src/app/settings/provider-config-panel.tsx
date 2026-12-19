@@ -15,7 +15,7 @@ import { LoadingState, Pill } from './primitives'
 /** Seed editable values from the schema: non-secret fields keep their current
  *  value, secret fields start blank (their value is never returned). */
 function seedValues(config: MemoryProviderConfig): Record<string, string> {
-  return Object.fromEntries(config.fields.map(field => [field.key, field.kind === 'secret' ? '' : field.value]))
+  return Object.fromEntries((config.fields ?? []).map(field => [field.key, field.kind === 'secret' ? '' : field.value]))
 }
 
 function FieldControl({
@@ -122,7 +122,7 @@ export function ProviderConfigPanel({ provider }: { provider: string }) {
   }, [config, provider, refresh, values])
 
   // Providers without a declared config surface (e.g. builtin) render nothing.
-  if (config && config.fields.length === 0) {
+  if (config && (config.fields ?? []).length === 0) {
     return null
   }
 

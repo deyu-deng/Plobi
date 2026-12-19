@@ -210,6 +210,11 @@ impl ChatPayload {
             });
         let plugin_contexts = collect_plugin_contexts(&home, &workspace_root, &structured_cfg);
 
+        let configured_max_iterations = structured_cfg
+            .get("agent")
+            .and_then(|a| a.get("max_turns"))
+            .and_then(Value::as_u64)
+            .map(|v| (v as usize).clamp(1, 200));
         let cfg = TurnConfig {
             session_id,
             agent_id: self.agent_id,
@@ -225,7 +230,10 @@ impl ChatPayload {
             tool_filter,
             plugin_contexts,
             spawn_depth: 0,
-            max_iterations: self.max_iterations.unwrap_or(12),
+            max_iterations: self
+                .max_iterations
+                .or(configured_max_iterations)
+                .unwrap_or(30),
             max_tokens: None,
             compact_budget_tokens: self.compact_budget_tokens,
             compact_keep_recent: 12,

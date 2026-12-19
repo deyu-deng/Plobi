@@ -52,7 +52,12 @@ pub fn dispatch_compat_route(
                     .unwrap_or_else(|| json!({}));
                 return Some((
                     StatusCode::OK,
-                    json!({ "provider": provider, "values": values }),
+                    json!({
+                        "provider": provider,
+                        "label": provider,
+                        "fields": [],
+                        "values": values
+                    }),
                 ));
             }
             if let Some(provider) = extract_memory_provider_segment(p, "/oauth/status") {
