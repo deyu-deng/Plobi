@@ -175,9 +175,14 @@ pub fn dispatch_ops_route(
             Ok(summary) => Some((StatusCode::OK, json!(summary))),
             Err(err) => Some(state_error_to_http(err)),
         },
+        // 桌面契约：GET /api/tools/toolsets 返回**裸数组** ToolsetInfo[]
+        // （apps/desktop/src/plobi.ts::getToolsets 声明 Promise<ToolsetInfo[]>，
+        //  plugins/index.tsx 直接 .filter）。旧 Python 网关也是数组；
+        //  这里包一层 {"toolsets":...} 会让前端拿到对象后 .filter 崩成
+        //  "x.data.filter is not a function"。
         (&Method::GET, "/api/tools/toolsets") => Some((
             StatusCode::OK,
-            json!({ "toolsets": crate::feature_routes::build_toolsets_list(state) }),
+            json!(crate::feature_routes::build_toolsets_list(state)),
         )),
         _ => None,
     }

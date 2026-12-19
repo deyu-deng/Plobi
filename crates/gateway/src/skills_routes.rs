@@ -128,8 +128,11 @@ pub fn dispatch_skills_route(
     state: &GatewayState,
 ) -> Option<(StatusCode, Value)> {
     match (method, path) {
+        // 桌面契约：GET /api/skills 返回**裸数组** SkillInfo[]
+        // （plobi.ts::getSkills / getSkillsForAgent 都声明 Promise<SkillInfo[]>）。
+        // 包成 {"skills":...} 会让前端 .filter/.map 直接崩。
         (&Method::GET, "/api/skills") => {
-            Some((StatusCode::OK, json!({ "skills": list_skills_json(state) })))
+            Some((StatusCode::OK, json!(list_skills_json(state))))
         }
         (&Method::POST, "/api/skills/toggle") => {
             let payload: ToggleSkillPayload = match parse_json(body, "skills toggle") {

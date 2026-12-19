@@ -1,7 +1,4 @@
-use crate::http_util::{
-    bad_request, extract_single_segment, internal_error, not_found, parse_json,
-    read_json_or_default, save_json_atomic,
-};
+use crate::http_util::{bad_request, extract_single_segment, internal_error, not_found, parse_json};
 use crate::routes::GatewayState;
 use hyper::{Method, StatusCode};
 use plobi_core::config_path_for_home;
@@ -41,23 +38,36 @@ pub(crate) fn plobi_home_for_state(state: &GatewayState) -> PathBuf {
         .unwrap_or_else(plobi_core::get_plobi_home)
 }
 
+/// Config 的唯一真源是 `<plobi_home>/config.yaml`（profile 下回落共享根）。
+/// 旧 Python 网关写的就是 YAML，Rust 侧一度误指向 `config.json`，
+/// 导致 `/api/config` 恒返回 `{}`、provider/toolset 全空。
 pub(crate) fn structured_config_path(state: &GatewayState) -> PathBuf {
-    plobi_home_for_state(state).join("config.json")
+    plobi_core::config_path_for_home(&plobi_home_for_state(state))
 }
 
-/// Loads structured JSON config from `<plobi_home>/config.json`, returning `{}` if absent or invalid.
+/// Loads structured config from `config.yaml`, returning `{}` if absent or invalid.
 pub(crate) fn load_structured_config(state: &GatewayState) -> Value {
-    let val: Value = read_json_or_default(&structured_config_path(state));
-    if val.is_object() {
-        val
-    } else {
-        json!({})
+    let path = structured_config_path(state);
+    let Ok(text) = std::fs::read_to_string(&path) else {
+        return json!({});
+    };
+    match serde_yaml::from_str::<Value>(&text) {
+        Ok(val) if val.is_object() => val,
+        _ => json!({}),
     }
 }
 
-/// Atomically writes structured JSON config to `<plobi_home>/config.json`.
+/// Atomically writes structured config back to `config.yaml`.
 pub(crate) fn save_structured_config(state: &GatewayState, cfg: &Value) -> Result<(), String> {
-    save_json_atomic(&structured_config_path(state), cfg)
+    let path = structured_config_path(state);
+    let text = serde_yaml::to_string(cfg).map_err(|err| err.to_string())?;
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|err| err.to_string())?;
+    }
+    let tmp = path.with_file_name("config.yaml.tmp");
+    std::fs::write(&tmp, text).map_err(|err| err.to_string())?;
+    std::fs::rename(&tmp, &path).map_err(|err| err.to_string())?;
+    Ok(())
 }
 
 /// Recursively merges `patch` JSON object keys into `base`, preserving untouched sibling keys.
