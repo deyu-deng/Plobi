@@ -29,10 +29,10 @@ import {
 } from '@/lib/icons'
 import {
   getPlobiPluginHub,
-  installPlobiPlugin,
   type PluginCapabilityRow,
   type PluginHubRow,
-  type PluginManifestListItem
+  type PluginManifestListItem,
+  setPlobiPluginEnabled
 } from '@/plobi'
 
 import { EntityAvatar } from './entity-avatar'
@@ -42,6 +42,7 @@ import {
   capabilityAccessOf,
   declaredCapabilitiesOf,
   displayNameOf,
+  isMagpieManagedAdapter,
   localizedLabel,
   pluginGroupOf
 } from './plugins-list-model'
@@ -191,8 +192,8 @@ export function PluginDetailView({
   const grant = usePluginGrantContext()
   const [arming, setArming] = useState(false)
   const isMagpie = row.name === 'magpie'
-  const [adapterInstalledKeys, setAdapterInstalledKeys] = useState<Set<string>>(() => new Set())
-  const [installingAdapter, setInstallingAdapter] = useState('')
+  const [magpieAdapters, setMagpieAdapters] = useState<PluginHubRow[]>([])
+  const [togglingAdapter, setTogglingAdapter] = useState('')
 
   useEffect(() => {
     if (!isMagpie) {
@@ -207,55 +208,41 @@ export function PluginDetailView({
           return
         }
 
-        const installed = new Set<string>()
+        const managed = (hub?.plugins ?? [])
+          .filter(isMagpieManagedAdapter)
+          .sort((a, b) => displayNameOf(a, t.pluginNames).localeCompare(displayNameOf(b, t.pluginNames)))
 
-        for (const item of hub?.plugins ?? []) {
-          if (item.key) {installed.add(item.key)}
-          installed.add(item.name)
-        }
-
-        setAdapterInstalledKeys(installed)
+        setMagpieAdapters(managed)
       })
       .catch(() => {
         if (!cancelled) {
-          setAdapterInstalledKeys(new Set())
+          setMagpieAdapters([])
         }
       })
 
     return () => {
       cancelled = true
     }
-  }, [isMagpie])
+  }, [isMagpie, t.pluginNames])
 
-  const magpieAdapters = isMagpie
-    ? [
-        {
-          description: isZh
-            ? '通过社区 Magpie 桥接（MYCF711/magpie-marvis）复用本机 Marvis 额度作为模型来源。'
-            : 'Reuse local Marvis quota via community Magpie bridge (MYCF711/magpie-marvis).',
-          displayName: 'Marvis (Magpie Bridge)',
-          installRef: 'official:provider-marvis',
-          pluginKey: 'marvis-provider'
-        }
-      ]
-    : []
-
-  const handleInstallAdapter = (installRef: string, pluginKey: string) => {
-    setInstallingAdapter(pluginKey)
+  const handleToggleAdapter = (adapter: PluginHubRow, next: boolean) => {
+    const adapterId = adapter.key ?? adapter.name
+    setTogglingAdapter(adapterId)
     onClearRowError()
 
-    void installPlobiPlugin(installRef)
+    void setPlobiPluginEnabled(adapterId, next)
       .then(() => {
-        setAdapterInstalledKeys(prev => {
-          const next = new Set(prev)
-          next.add(pluginKey)
-
-          return next
-        })
+        setMagpieAdapters(prev =>
+          prev.map(item =>
+            (item.key ?? item.name) === adapterId
+              ? { ...item, runtime_status: next ? 'enabled' : 'disabled' }
+              : item
+          )
+        )
         onRefresh()
       })
       .catch((cause: unknown) => onFail(cause))
-      .finally(() => setInstallingAdapter(''))
+      .finally(() => setTogglingAdapter(''))
   }
 
   const name = row.key ?? row.name
@@ -459,41 +446,40 @@ export function PluginDetailView({
         </SettingsGroup>
 
         {/* Magpie 适配插件管理 */}
-        {magpieAdapters.length > 0 ? (
+        {isMagpie && magpieAdapters.length > 0 ? (
           <SettingsGroup
             description={
               isZh
-                ? '由 Magpie 插件管理的适配桥接；安装后会在「设置 → 模型 → 提供商」中显示对应卡片。'
-                : 'Adapters managed by the Magpie plugin; installed adapters appear under Settings → Model → Provider.'
+                ? '由 Magpie 插件管理的已有软件反向代理适配器；开启后会在「设置 → 模型提供商 → 反向代理已有软件」中显示对应软件的配置卡片。'
+                : 'Software reverse-proxy adapters managed by Magpie; enabled adapters appear under Settings → Providers → Reverse Proxy.'
             }
             title={`${isZh ? '适配插件' : 'Adapters'} · ${magpieAdapters.length}`}
           >
             {magpieAdapters.map(adapter => {
-              const installed = adapterInstalledKeys.has(adapter.pluginKey)
-              const installing = installingAdapter === adapter.pluginKey
+              const adapterId = adapter.key ?? adapter.name
+              const adapterLabel = displayNameOf(adapter, t.pluginNames)
+              const adapterOn = adapter.runtime_status === 'enabled'
+              const toggling = togglingAdapter === adapterId
 
               return (
                 <ListRow
                   action={
-                    installed ? (
-                      <Badge variant="muted">{isZh ? '已安装' : 'Installed'}</Badge>
-                    ) : (
-                      <Button
-                        disabled={installing}
-                        onClick={() => handleInstallAdapter(adapter.installRef, adapter.pluginKey)}
-                        size="sm"
-                        type="button"
-                        variant="outline"
-                      >
-                        {installing ? <Loader2 aria-hidden className="animate-spin" size={13} stroke={1.75} /> : null}
-                        {t.settings.plugins.install}
-                      </Button>
-                    )
+                    <Switch
+                      aria-label={`${adapterLabel} · ${isZh ? '启用适配' : 'Enable adapter'}`}
+                      checked={adapterOn}
+                      disabled={toggling}
+                      onCheckedChange={next => handleToggleAdapter(adapter, next)}
+                    />
                   }
-                  description={adapter.description}
-                  icon={<EntityAvatar glyph={<Plug aria-hidden size={15} stroke={1.75} />} monogram="AD" />}
-                  key={adapter.pluginKey}
-                  title={adapter.displayName}
+                  description={adapter.description || undefined}
+                  icon={
+                    <EntityAvatar
+                      glyph={<Plug aria-hidden size={15} stroke={1.75} />}
+                      monogram={adapterLabel.slice(0, 2).toUpperCase()}
+                    />
+                  }
+                  key={adapterId}
+                  title={adapterLabel}
                 />
               )
             })}

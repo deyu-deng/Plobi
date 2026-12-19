@@ -50,8 +50,9 @@ pub(crate) fn discover_for_state(state: &GatewayState) -> Vec<DiscoveredPlugin> 
 /// Derives the desktop "connect an account" catalog from plugin manifests.
 ///
 /// Only `model-provider` plugins that declare a `provider` block and belong to the
-/// `provider-accounts` / `provider-subscriptions` collections surface here; API-key
-/// providers stay in `/api/env`, so each tab has exactly one plugin-driven source.
+/// `provider-accounts` collection surface here: API-key providers stay in `/api/env`
+/// and Magpie-managed software adapters (`provider-subscriptions`) are surfaced as
+/// their own third pillar under Settings → Providers.
 pub(crate) fn providers_oauth_json(state: &GatewayState) -> Vec<Value> {
     let cfg = load_structured_config(state);
     let disabled = disabled_plugins_from_config(&cfg);
@@ -67,7 +68,7 @@ pub(crate) fn providers_oauth_json(state: &GatewayState) -> Vec<Value> {
         };
         let collection = entry.manifest.collection.as_ref();
         let group = collection.map(|c| c.id.as_str()).unwrap_or("");
-        if group != "provider-accounts" && group != "provider-subscriptions" {
+        if group != "provider-accounts" {
             continue;
         }
         if disabled.contains(&entry.manifest.name) || disabled.contains(&entry.dir_name) {
@@ -290,6 +291,40 @@ fn compute_plugin_fingerprint(plugin_dir: &Path, ui_entry: &str) -> String {
     sha256_hex(&payload)
 }
 
+fn normalize_slot_contribution(slot: &Value, plugin_name: &str) -> Option<Value> {
+    let mut obj = slot.as_object()?.clone();
+    let slot_id = obj
+        .get("slotId")
+        .or_else(|| obj.get("slot"))
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+        .or_else(|| {
+            let pos = obj.get("position").and_then(Value::as_str)?.trim();
+            let reg = obj.get("region").and_then(Value::as_str)?.trim();
+            let id = obj.get("id").and_then(Value::as_str)?.trim();
+            if pos.is_empty() || reg.is_empty() || id.is_empty() {
+                None
+            } else {
+                Some(format!("{pos}/{reg}/{id}"))
+            }
+        })?;
+    obj.insert("slotId".to_string(), Value::String(slot_id));
+    if !obj.contains_key("providedBy") {
+        obj.insert("providedBy".to_string(), Value::String(plugin_name.to_string()));
+    }
+    Some(Value::Object(obj))
+}
+
+pub(crate) fn is_magpie_managed_adapter(manifest: &plobi_plugin::PluginManifest) -> bool {
+    manifest.name != "magpie"
+        && manifest
+            .collection
+            .as_ref()
+            .is_some_and(|c| c.id == "provider-subscriptions")
+}
+
 pub(crate) fn scan_plugins(state: &GatewayState, disabled: &BTreeSet<String>) -> (Vec<Value>, Vec<Value>) {
     let mut plugins = Vec::new();
     let mut slots = Vec::new();
@@ -297,12 +332,31 @@ pub(crate) fn scan_plugins(state: &GatewayState, disabled: &BTreeSet<String>) ->
         let enabled = !disabled.contains(&entry.manifest.name) && !disabled.contains(&entry.dir_name);
         let bundled = is_bundled_plugin_path(state, &entry.dir_path);
         let fingerprint = compute_plugin_fingerprint(&entry.dir_path, &entry.manifest.ui_entry);
-        if enabled {
-            for slot in &entry.manifest.slots {
-                slots.push(slot.clone());
+        let mut workspace_tabs = Vec::new();
+        for raw_slot in &entry.manifest.slots {
+            if let Some(normalized) = normalize_slot_contribution(raw_slot, &entry.manifest.name) {
+                let is_workspace_tab = normalized.get("position").and_then(Value::as_str) == Some("workspace")
+                    && normalized.get("region").and_then(Value::as_str) == Some("tabs");
+                if is_workspace_tab {
+                    let tab_view = normalized.get("view").and_then(Value::as_str).unwrap_or("");
+                    if !tab_view.trim().is_empty() {
+                        workspace_tabs.push(json!({
+                            "id": normalized.get("id").cloned().unwrap_or(Value::Null),
+                            "slot_id": normalized.get("slotId").cloned().unwrap_or(Value::Null),
+                            "label": normalized.get("label").or_else(|| normalized.get("labelKey")).cloned().unwrap_or(Value::Null),
+                            "icon": normalized.get("icon").cloned().unwrap_or(Value::Null),
+                            "view": tab_view,
+                            "order": normalized.get("order").cloned().unwrap_or(Value::Null),
+                        }));
+                    }
+                }
+                if enabled {
+                    slots.push(normalized);
+                }
             }
         }
-        plugins.push(json!({
+        let managed_by = is_magpie_managed_adapter(&entry.manifest).then_some("magpie");
+        let mut row = json!({
             "key": entry.manifest.name,
             "name": entry.manifest.name,
             "display_name": entry.manifest.display_name,
@@ -311,6 +365,7 @@ pub(crate) fn scan_plugins(state: &GatewayState, disabled: &BTreeSet<String>) ->
             "extensions": entry.manifest.extensions,
             "toolsets": entry.manifest.toolsets,
             "virtuosos": entry.manifest.virtuosos,
+            "workspace_tabs": workspace_tabs,
             "dir": entry.dir_name,
             "path": entry.dir_path.display().to_string(),
             "version": entry.manifest.version,
@@ -330,7 +385,11 @@ pub(crate) fn scan_plugins(state: &GatewayState, disabled: &BTreeSet<String>) ->
             "enabled": enabled,
             "runtime_status": if enabled { "enabled" } else { "disabled" },
             "has_manifest": entry.has_manifest,
-        }));
+        });
+        if let (Some(owner), Some(map)) = (managed_by, row.as_object_mut()) {
+            map.insert("managed_by".to_string(), Value::String(owner.to_string()));
+        }
+        plugins.push(row);
     }
     (plugins, slots)
 }
@@ -666,7 +725,13 @@ pub fn dispatch_plugin_route(
             let cfg = load_structured_config(state);
             let disabled = disabled_plugins_from_config(&cfg);
             let (_, slots) = scan_plugins(state, &disabled);
-            Some((StatusCode::OK, json!({ "slots": slots })))
+            Some((
+                StatusCode::OK,
+                json!({
+                    "contributions": slots,
+                    "slots": slots,
+                }),
+            ))
         }
         (&Method::GET, "/api/dashboard/plugins")
         | (&Method::GET, "/api/dashboard/plugins/hub") => {
@@ -907,7 +972,14 @@ mod tests {
                 "extensions": [".docx", ".xlsx"],
                 "version": "1.0.0",
                 "developer": "Plobi",
-                "slots": [{ "id": "office-panel", "title": "Office" }]
+                "slots": [{
+                    "slot": "workspace/tabs/office",
+                    "id": "office",
+                    "position": "workspace",
+                    "region": "tabs",
+                    "view": "office",
+                    "label": "Office"
+                }]
             }))
             .unwrap(),
         )
@@ -929,7 +1001,14 @@ mod tests {
         assert_eq!(hub["plugins"][0]["collection"]["id"], "file-handlers");
         assert_eq!(hub["plugins"][0]["extensions"], json!([".docx", ".xlsx"]));
         assert_eq!(hub["plugins"][0]["enabled"], true);
+        assert_eq!(hub["plugins"][0]["workspace_tabs"].as_array().unwrap().len(), 1);
         assert_eq!(hub["slots"].as_array().unwrap().len(), 1);
+
+        let (st, slots_before) =
+            dispatch_plugin_route(&Method::GET, "/api/slots", &[], &state).unwrap();
+        assert_eq!(st, StatusCode::OK);
+        assert_eq!(slots_before["contributions"].as_array().unwrap().len(), 1);
+        assert_eq!(slots_before["contributions"][0]["providedBy"], "office");
 
         // Disable hides plugin slots
         let (st, _) = dispatch_plugin_route(
@@ -944,6 +1023,7 @@ mod tests {
             dispatch_plugin_route(&Method::GET, "/api/slots", &[], &state).unwrap();
         assert_eq!(st, StatusCode::OK);
         assert!(slots_after["slots"].as_array().unwrap().is_empty());
+        assert!(slots_after["contributions"].as_array().unwrap().is_empty());
 
         // Capability grant persists
         let grant_body = serde_json::to_vec(&json!({

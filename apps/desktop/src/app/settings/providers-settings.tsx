@@ -19,7 +19,9 @@ import { normalize } from '@/lib/text'
 import {
   disconnectOAuthProvider,
   getGlobalModelOptions,
-  listOAuthProviders
+  getPlobiPluginHub,
+  listOAuthProviders,
+  type PluginHubRow
 } from '@/plobi'
 import {
   $connectedDesktopApps,
@@ -40,6 +42,7 @@ import { isKeyVar, ProviderKeyRows } from './credential-key-ui'
 import { useEnvCredentials } from './env-credentials'
 import { providerGroup, providerMeta, providerPriority } from './helpers'
 import { gatewayRequester, MagpieImportRow } from './magpie-import-row'
+import { displayNameOf, isMagpieManagedAdapter } from './plugins-list-model'
 import { ListRow, LoadingState, SettingsContent, SettingsGroup, SettingsPageHeader } from './primitives'
 import { QuotaAppIcon } from './quota-app-icon'
 import {
@@ -872,13 +875,15 @@ export function ProvidersSettings({
   searchQuery,
   view
 }: ProvidersSettingsProps) {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
+  const isZh = locale.startsWith('zh')
   // The key data is only for the Accounts / API-keys / flat views. The Subscriptions
   // pillar shows the hub's card list and never a key ⇒ it must not drag that
   // read in (it costs the backend a credential probe per provider, and its
   // failure is a toast nobody can act on).
   const { clearConfirm, rowProps, vars } = useEnvCredentials({ enabled: view !== 'desktop' })
   const [oauthProviders, setOauthProviders] = useState<OAuthProvider[]>([])
+  const [reverseProxyAdapters, setReverseProxyAdapters] = useState<PluginHubRow[]>([])
   const [openProvider, setOpenProvider] = useState<null | string>(null)
   const [disconnecting, setDisconnecting] = useState<null | string>(null)
   // 移除一个供应商两条路（跑官方命令 / 直接断 API），两条都先挂起再确认。
@@ -898,6 +903,36 @@ export function ProvidersSettings({
     const { providers } = await listOAuthProviders()
     setOauthProviders(providers)
   }, [])
+
+  useEffect(() => {
+    if (view !== 'all') {
+      return
+    }
+
+    let cancelled = false
+
+    void getPlobiPluginHub()
+      .then(hub => {
+        if (cancelled) {
+          return
+        }
+
+        const installed = (hub?.plugins ?? []).filter(
+          row => isMagpieManagedAdapter(row) && row.runtime_status === 'enabled'
+        )
+
+        setReverseProxyAdapters(installed)
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setReverseProxyAdapters([])
+        }
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [view])
 
   useEffect(() => {
     let cancelled = false
@@ -1005,9 +1040,10 @@ export function ProvidersSettings({
 
   const keyGroups = buildProviderKeyGroups(vars)
 
-  // Flat unified 「提供商」 view: no source-category headers. Shows OAuth
-  // accounts (connected first) and API-key providers together inside one
-  // `SettingsGroup` (adapter plugins live under Plugins, not here).
+  // Three-pillar unified 「提供商」 view:
+  // 1. 登录形式（OAuth / account login）
+  // 2. 填写密钥（API key）
+  // 3. 反向代理已有软件（installed Magpie-managed software adapters, NOT a Magpie card）
   if (view === 'all') {
     const q = normalize(keyQuery)
     const selectOAuth = (provider: OAuthProvider) => startManualProviderOAuth(provider.id)
@@ -1038,7 +1074,20 @@ export function ProvidersSettings({
           a.name.localeCompare(b.name)
       )
 
-    const hasAnyRow = matchingOAuth.length > 0 || orderedGroups.length > 0
+    const matchingReverseProxy = q
+      ? reverseProxyAdapters.filter(adapter => {
+          const label = displayNameOf(adapter, t.pluginNames)
+
+          return (
+            label.toLowerCase().includes(q.toLowerCase()) ||
+            adapter.name.toLowerCase().includes(q.toLowerCase()) ||
+            (adapter.description ?? '').toLowerCase().includes(q.toLowerCase())
+          )
+        })
+      : reverseProxyAdapters
+
+    const hasAnyRow =
+      matchingOAuth.length > 0 || orderedGroups.length > 0 || matchingReverseProxy.length > 0
 
     return (
       <SettingsContent>
@@ -1074,7 +1123,7 @@ export function ProvidersSettings({
           description={t.settings.pageIntros.providers}
           title={t.settings.nav.providers}
         />
-        <div className="grid gap-3">
+        <div className="grid gap-4">
           {!searchControlled ? (
             <SearchField
               aria-label={t.settings.providers.searchKeys}
@@ -1084,36 +1133,90 @@ export function ProvidersSettings({
               value={keyQuery}
             />
           ) : null}
-          {hasAnyRow ? (
-            <SettingsGroup>
-              {connectedOAuth.map(provider => (
-                <ConnectedProviderRow
-                  disconnecting={disconnecting === provider.id}
-                  key={`oauth:${provider.id}`}
-                  onDisconnect={item => void handleDisconnect(item)}
-                  onSelect={selectOAuth}
-                  onTerminalDisconnect={handleTerminalDisconnect}
-                  provider={provider}
-                />
-              ))}
-              {otherOAuth.map(provider => (
-                <ProviderRow key={`oauth:${provider.id}`} onSelect={selectOAuth} provider={provider} />
-              ))}
-              {orderedGroups.map(group => (
-                <ProviderKeyRows
-                  expanded={openProvider === group.name}
-                  group={group}
-                  key={`key:${group.name}`}
-                  onExpand={() => setOpenProvider(group.name)}
-                  onToggle={() => setOpenProvider(prev => (prev === group.name ? null : group.name))}
-                  rowProps={rowProps}
-                />
-              ))}
-            </SettingsGroup>
-          ) : (
+          {!hasAnyRow ? (
             <div className="grid min-h-24 place-items-center px-4 py-6 text-center text-[length:var(--conversation-caption-font-size)] text-muted-foreground">
               {t.settings.providers.noKeysMatch}
             </div>
+          ) : (
+            <>
+              {matchingOAuth.length > 0 ? (
+                <SettingsGroup
+                  description={isZh ? '通过浏览器或账号授权登录的提供商。' : 'Providers authenticated via account sign-in.'}
+                  title={t.settings.nav.providerAccounts}
+                >
+                  {connectedOAuth.map(provider => (
+                    <ConnectedProviderRow
+                      disconnecting={disconnecting === provider.id}
+                      key={`oauth:${provider.id}`}
+                      onDisconnect={item => void handleDisconnect(item)}
+                      onSelect={selectOAuth}
+                      onTerminalDisconnect={handleTerminalDisconnect}
+                      provider={provider}
+                    />
+                  ))}
+                  {otherOAuth.map(provider => (
+                    <ProviderRow key={`oauth:${provider.id}`} onSelect={selectOAuth} provider={provider} />
+                  ))}
+                </SettingsGroup>
+              ) : null}
+
+              {orderedGroups.length > 0 ? (
+                <SettingsGroup
+                  description={isZh ? '填写 API 密钥即可接入的模型提供商。' : 'Providers configured with an API key.'}
+                  title={t.settings.nav.providerApiKeys}
+                >
+                  {orderedGroups.map(group => (
+                    <ProviderKeyRows
+                      expanded={openProvider === group.name}
+                      group={group}
+                      key={`key:${group.name}`}
+                      onExpand={() => setOpenProvider(group.name)}
+                      onToggle={() => setOpenProvider(prev => (prev === group.name ? null : group.name))}
+                      rowProps={rowProps}
+                    />
+                  ))}
+                </SettingsGroup>
+              ) : null}
+
+              {(!q || matchingReverseProxy.length > 0) ? (
+                <SettingsGroup
+                  description={
+                    isZh
+                      ? '由 Magpie 插件管理的已有软件适配器；在插件页进入 Magpie 详情开启或关闭对应软件。'
+                      : 'Local software adapters managed by the Magpie plugin. Manage them inside Plugins → Magpie.'
+                  }
+                  title={isZh ? '反向代理已有软件' : 'Reverse Proxy (Existing Apps)'}
+                >
+                  {matchingReverseProxy.length > 0 ? (
+                    matchingReverseProxy.map(adapter => {
+                      const label = displayNameOf(adapter, t.pluginNames)
+                      const slug = adapter.name.replace(/-provider$/, '')
+
+                      return (
+                        <ConfigCard
+                          avatar={<QuotaAppIcon id={slug} name={label} />}
+                          checked
+                          configureLabel={t.settings.providers.subscriptions.configure.replace('{name}', label)}
+                          description={adapter.description || undefined}
+                          key={`proxy:${adapter.name}`}
+                          mode="none"
+                          monogram={label.trim().slice(0, 1).toUpperCase()}
+                          name={label}
+                          testId={`reverse-proxy-card-${slug}`}
+                          toggleLabel={label}
+                        />
+                      )
+                    })
+                  ) : (
+                    <div className="px-4 py-3 text-[length:var(--conversation-caption-font-size)] text-muted-foreground">
+                      {isZh
+                        ? '尚未在 Magpie 插件中启用任何软件适配器。'
+                        : 'No software adapters are enabled in the Magpie plugin yet.'}
+                    </div>
+                  )}
+                </SettingsGroup>
+              ) : null}
+            </>
           )}
         </div>
       </SettingsContent>

@@ -648,6 +648,8 @@ export interface PluginHubRow {
   mcp_servers?: PluginManifestListItem[]
   /** 客席软件插件声明的多路接入腿（ACP / CLI / GUI / MCP 等）。 */
   guest_legs?: Array<Record<string, unknown>>
+  /** 由哪一个父插件管理（如 `magpie` 管理的反向代理软件适配插件不在外层平铺）。 */
+  managed_by?: string
 }
 
 /** `plugin.yaml` 中 skills / toolsets / provides_tools / mcp_servers 的兼容条目类型。 */
