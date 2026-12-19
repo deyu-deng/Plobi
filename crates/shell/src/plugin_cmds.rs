@@ -4,11 +4,8 @@ use std::path::PathBuf;
 use tauri::{http::Response, AppHandle, Emitter, Manager};
 
 fn resolve_roots(app: &AppHandle) -> Vec<PathBuf> {
-    let plobi_home = std::env::var("PLOBI_HOME")
-        .ok()
-        .filter(|s| !s.trim().is_empty())
-        .map(PathBuf::from)
-        .or_else(|| app.path().home_dir().ok().map(|h| h.join(".plobi")));
+    // 统一走 core 的判定链（含 dev/安装版隔离），避免 shell 侧自成一套。
+    let plobi_home = Some(plobi_core::get_plobi_home());
     let repo_plugins = resolve_default_repo_root().map(|root| root.join("plugins"));
     let packaged = !cfg!(debug_assertions);
     let resources_dir = app.path().resource_dir().ok();

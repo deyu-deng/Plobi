@@ -49,7 +49,13 @@ pub(crate) fn emit_boot_progress(
 }
 
 fn config_path(app: &AppHandle) -> HostResult<PathBuf> {
-    let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    let base = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    // WP-DATA-ISOLATION: debug 构建写独立子目录，避免与安装版共用 desktop-config.json。
+    let dir = if cfg!(debug_assertions) {
+        base.join("dev")
+    } else {
+        base
+    };
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     Ok(dir.join(CONFIG_FILE_NAME))
 }

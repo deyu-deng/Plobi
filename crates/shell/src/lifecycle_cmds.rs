@@ -100,16 +100,8 @@ fn is_allowed_http_url(url: &str) -> bool {
 }
 
 fn resolve_plobi_home() -> PathBuf {
-    if let Ok(env_home) = std::env::var("PLOBI_HOME") {
-        let trimmed = env_home.trim();
-        if !trimmed.is_empty() {
-            return PathBuf::from(trimmed);
-        }
-    }
-    if let Ok(home) = std::env::var("HOME") {
-        return PathBuf::from(home).join(".plobi");
-    }
-    PathBuf::from(".plobi")
+    // 统一走 core 的判定链（含 dev/安装版隔离），避免 shell 侧自成一套。
+    plobi_core::get_plobi_home()
 }
 
 #[tauri::command]

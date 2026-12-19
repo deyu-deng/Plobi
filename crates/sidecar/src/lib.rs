@@ -275,6 +275,8 @@ pub async fn spawn_rust_gateway(repo_root: Option<PathBuf>) -> HostResult<Backen
     cmd.args(["gateway", "--addr", &bind_addr])
         .env("PLOBI_DASHBOARD_SESSION_TOKEN", &token)
         .env("PLOBI_DESKTOP", "1")
+        // 父进程已决议的 home 显式下传，避免子进程自行回退到不同目录。
+        .env("PLOBI_HOME", get_plobi_home())
         .stdout(Stdio::piped())
         .stderr(Stdio::inherit())
         .kill_on_drop(true);
@@ -307,6 +309,8 @@ pub async fn spawn_backend(repo_root: Option<PathBuf>) -> HostResult<BackendProc
     cmd.args(&args)
         .env("PLOBI_DASHBOARD_SESSION_TOKEN", &token)
         .env("PLOBI_DESKTOP", "1")
+        // 父进程已决议的 home 显式下传，避免子进程自行回退到不同目录。
+        .env("PLOBI_HOME", get_plobi_home())
         .stdout(Stdio::piped())
         .stderr(Stdio::inherit())
         .kill_on_drop(true);

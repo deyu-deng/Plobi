@@ -42,9 +42,14 @@ pub fn get_plobi_home() -> PathBuf {
             return PathBuf::from(trimmed);
         }
     }
-    dirs::home_dir()
-        .unwrap_or_else(|| PathBuf::from("."))
-        .join(".plobi")
+    let base = dirs::home_dir().unwrap_or_else(|| PathBuf::from("."));
+    // WP-DATA-ISOLATION: debug 构建（cargo run / npm run dev / target/debug/*）落
+    // ~/.plobi-dev，release 打包产物仍用 ~/.plobi，避免开发版与安装版抢同一份
+    // config.yaml / agents/roster.json / souls / state.db。
+    if cfg!(debug_assertions) {
+        return base.join(".plobi-dev");
+    }
+    base.join(".plobi")
 }
 
 /// Resolves the session-ledger home (`$PLOBI_STATE_HOME`, falling back to `get_plobi_home()`).
@@ -172,6 +177,28 @@ pub fn secret_delete(account: &str) -> HostResult<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn plobi_home_isolates_dev_from_packaged_build() {
+        let has_override = ["PLOBI_HOME", "PLOBI_DEV_HOME"].iter().any(|key| {
+            std::env::var(key)
+                .map(|v| !v.trim().is_empty())
+                .unwrap_or(false)
+        });
+        if has_override {
+            return;
+        }
+        let name = get_plobi_home()
+            .file_name()
+            .and_then(|s| s.to_str())
+            .unwrap_or_default()
+            .to_string();
+        if cfg!(debug_assertions) {
+            assert_eq!(name, ".plobi-dev");
+        } else {
+            assert_eq!(name, ".plobi");
+        }
+    }
 
     #[test]
     fn shared_root_and_scope_key_behave_consistently() {
