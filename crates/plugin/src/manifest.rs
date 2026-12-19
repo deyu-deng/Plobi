@@ -191,6 +191,12 @@ pub struct PluginManifest {
     #[serde(default)]
     pub capabilities: Vec<String>,
     #[serde(default)]
+    pub permissions: Vec<String>,
+    #[serde(default)]
+    pub optional_permissions: Vec<String>,
+    #[serde(default)]
+    pub experimental: bool,
+    #[serde(default)]
     pub provider: Option<ProviderAuthManifest>,
     #[serde(default)]
     pub mcp: Option<PluginMcpBackend>,
@@ -224,6 +230,9 @@ impl PluginManifest {
             virtuosos: Vec::new(),
             env_vars: Vec::new(),
             capabilities: Vec::new(),
+            permissions: Vec::new(),
+            optional_permissions: Vec::new(),
+            experimental: false,
             provider: None,
             mcp: None,
             acp: None,

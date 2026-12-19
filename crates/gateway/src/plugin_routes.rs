@@ -137,12 +137,166 @@ fn is_bundled_plugin_path(state: &GatewayState, plugin_dir: &Path) -> bool {
     canon_dir.starts_with(&canon_repo)
 }
 
+fn sha256_hex(data: &[u8]) -> String {
+    const K: [u32; 64] = [
+        0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+        0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+        0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+        0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+        0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+        0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+        0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+        0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+    ];
+    let mut h: [u32; 8] = [
+        0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
+        0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19,
+    ];
+
+    let bit_len = (data.len() as u64).wrapping_mul(8);
+    let mut msg = Vec::with_capacity(data.len() + 72);
+    msg.extend_from_slice(data);
+    msg.push(0x80);
+    while (msg.len() % 64) != 56 {
+        msg.push(0);
+    }
+    msg.extend_from_slice(&bit_len.to_be_bytes());
+
+    let mut w = [0u32; 64];
+    for chunk in msg.chunks_exact(64) {
+        for i in 0..16 {
+            w[i] = u32::from_be_bytes([
+                chunk[i * 4],
+                chunk[i * 4 + 1],
+                chunk[i * 4 + 2],
+                chunk[i * 4 + 3],
+            ]);
+        }
+        for i in 16..64 {
+            let s0 = w[i - 15].rotate_right(7) ^ w[i - 15].rotate_right(18) ^ (w[i - 15] >> 3);
+            let s1 = w[i - 2].rotate_right(17) ^ w[i - 2].rotate_right(19) ^ (w[i - 2] >> 10);
+            w[i] = w[i - 16]
+                .wrapping_add(s0)
+                .wrapping_add(w[i - 7])
+                .wrapping_add(s1);
+        }
+
+        let [mut a, mut b, mut c, mut d, mut e, mut f, mut g, mut hh] = h;
+        for i in 0..64 {
+            let s1 = e.rotate_right(6) ^ e.rotate_right(11) ^ e.rotate_right(25);
+            let ch = (e & f) ^ ((!e) & g);
+            let temp1 = hh
+                .wrapping_add(s1)
+                .wrapping_add(ch)
+                .wrapping_add(K[i])
+                .wrapping_add(w[i]);
+            let s0 = a.rotate_right(2) ^ a.rotate_right(13) ^ a.rotate_right(22);
+            let maj = (a & b) ^ (a & c) ^ (b & c);
+            let temp2 = s0.wrapping_add(maj);
+
+            hh = g;
+            g = f;
+            f = e;
+            e = d.wrapping_add(temp1);
+            d = c;
+            c = b;
+            b = a;
+            a = temp1.wrapping_add(temp2);
+        }
+
+        h[0] = h[0].wrapping_add(a);
+        h[1] = h[1].wrapping_add(b);
+        h[2] = h[2].wrapping_add(c);
+        h[3] = h[3].wrapping_add(d);
+        h[4] = h[4].wrapping_add(e);
+        h[5] = h[5].wrapping_add(f);
+        h[6] = h[6].wrapping_add(g);
+        h[7] = h[7].wrapping_add(hh);
+    }
+
+    let mut out = String::with_capacity(64);
+    for word in h {
+        use std::fmt::Write;
+        let _ = write!(&mut out, "{word:08x}");
+    }
+    out
+}
+
+/// Computes a deterministic SHA-256 content fingerprint over a plugin's
+/// top-level files and `ui/` entry bundle so the desktop grant gate can bind
+/// user approvals to the exact plugin bytes on disk.
+fn compute_plugin_fingerprint(plugin_dir: &Path, ui_entry: &str) -> String {
+    const MAX_HASHED_FILE_BYTES: usize = 1024 * 1024;
+    let mut files: std::collections::BTreeMap<String, PathBuf> = std::collections::BTreeMap::new();
+
+    if let Ok(entries) = std::fs::read_dir(plugin_dir) {
+        for entry in entries.flatten() {
+            let name = entry.file_name();
+            let name_str = name.to_string_lossy();
+            if name_str.starts_with('.')
+                || matches!(name_str.as_ref(), "__pycache__" | "node_modules")
+            {
+                continue;
+            }
+            let path = entry.path();
+            if path.is_file() {
+                files.insert(name_str.into_owned(), path);
+            }
+        }
+    }
+
+    let ui_dir = plugin_dir.join("ui");
+    if ui_dir.is_dir() {
+        if let Ok(entries) = std::fs::read_dir(&ui_dir) {
+            for entry in entries.flatten() {
+                let name = entry.file_name();
+                let name_str = name.to_string_lossy();
+                if name_str.starts_with('.') {
+                    continue;
+                }
+                let path = entry.path();
+                if path.is_file() {
+                    files.insert(format!("ui/{name_str}"), path);
+                }
+            }
+        }
+    }
+
+    let trimmed_entry = ui_entry.trim().trim_start_matches("./");
+    if !trimmed_entry.is_empty() && !trimmed_entry.contains("..") {
+        let entry_path = ui_dir.join(trimmed_entry);
+        if entry_path.is_file() {
+            files.entry(format!("ui/{trimmed_entry}")).or_insert(entry_path);
+        }
+    }
+
+    let mut payload = Vec::new();
+    for (rel, path) in files {
+        payload.extend_from_slice(rel.as_bytes());
+        payload.push(0);
+        if let Ok(bytes) = std::fs::read(&path) {
+            payload.extend_from_slice(&(bytes.len() as u64).to_le_bytes());
+            payload.push(0);
+            if bytes.len() <= MAX_HASHED_FILE_BYTES {
+                payload.extend_from_slice(&bytes);
+            } else {
+                payload.extend_from_slice(&bytes[..65_536]);
+                payload.extend_from_slice(&bytes[bytes.len() - 65_536..]);
+            }
+        }
+        payload.push(0);
+    }
+
+    sha256_hex(&payload)
+}
+
 pub(crate) fn scan_plugins(state: &GatewayState, disabled: &BTreeSet<String>) -> (Vec<Value>, Vec<Value>) {
     let mut plugins = Vec::new();
     let mut slots = Vec::new();
     for entry in discover_for_state(state) {
         let enabled = !disabled.contains(&entry.manifest.name) && !disabled.contains(&entry.dir_name);
         let bundled = is_bundled_plugin_path(state, &entry.dir_path);
+        let fingerprint = compute_plugin_fingerprint(&entry.dir_path, &entry.manifest.ui_entry);
         if enabled {
             for slot in &entry.manifest.slots {
                 slots.push(slot.clone());
@@ -164,6 +318,10 @@ pub(crate) fn scan_plugins(state: &GatewayState, disabled: &BTreeSet<String>) ->
             "description": entry.manifest.description,
             "ui_entry": entry.manifest.ui_entry,
             "capabilities": entry.manifest.capabilities,
+            "permissions": entry.manifest.permissions,
+            "optional_permissions": entry.manifest.optional_permissions,
+            "experimental": entry.manifest.experimental,
+            "fingerprint": fingerprint,
             "has_backend": entry.manifest.has_backend(),
             "mcp": entry.manifest.mcp,
             "acp": entry.manifest.acp,
@@ -701,6 +859,36 @@ mod tests {
         std::fs::write(tmp.join(".env"), "NOUS_API_KEY=sk-test\n").unwrap();
         let rows = providers_oauth_json(&state);
         assert_eq!(rows[0]["status"]["logged_in"], true);
+    }
+
+    #[test]
+    fn sha256_and_plugin_fingerprint_match_vectors_and_track_changes() {
+        assert_eq!(
+            sha256_hex(b""),
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        );
+        assert_eq!(
+            sha256_hex(b"abc"),
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        );
+
+        let tmp = std::env::temp_dir().join(format!("plobi-plugin-fp-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        let pdir = tmp.join("plugins").join("sample");
+        std::fs::create_dir_all(pdir.join("ui")).unwrap();
+        std::fs::write(pdir.join("plugin.json"), r#"{"name":"sample"}"#).unwrap();
+        std::fs::write(pdir.join("ui/index.html"), "<h1>v1</h1>").unwrap();
+
+        let fp1 = compute_plugin_fingerprint(&pdir, "index.html");
+        assert_eq!(fp1.len(), 64);
+        assert!(fp1.bytes().all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase()));
+        assert_eq!(fp1, compute_plugin_fingerprint(&pdir, "index.html"));
+
+        std::fs::write(pdir.join("ui/index.html"), "<h1>v2</h1>").unwrap();
+        let fp2 = compute_plugin_fingerprint(&pdir, "index.html");
+        assert_ne!(fp1, fp2);
+
+        let _ = std::fs::remove_dir_all(&tmp);
     }
 
     #[test]
