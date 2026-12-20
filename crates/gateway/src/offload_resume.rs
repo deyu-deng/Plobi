@@ -356,6 +356,18 @@ struct GuestSessionSpec {
     kv_map_key: String,
     kv_role_types: Vec<(String, String)>,
     kv_text_keys: Vec<String>,
+    // sqlite-turn-pairs fields
+    turn_user_column: String,
+    turn_assistant_column: String,
+    // sqlite-parts fields
+    transcript_part_table: String,
+    transcript_part_message_column: String,
+    transcript_part_content_column: String,
+    transcript_part_order_column: String,
+    transcript_message_id_column: String,
+    transcript_data_column: String,
+    transcript_role_field: String,
+    user_text_field: String,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -610,6 +622,16 @@ fn parse_guest_session_spec(plugin_dir: &Path, fallback_vendor: &str) -> Option<
         kv_map_key: yaml_str(session, "kv_map_key"),
         kv_role_types,
         kv_text_keys: yaml_str_list(session, "kv_text_keys"),
+        turn_user_column: yaml_str(session, "turn_user_column"),
+        turn_assistant_column: yaml_str(session, "turn_assistant_column"),
+        transcript_part_table: yaml_str(session, "transcript_part_table"),
+        transcript_part_message_column: yaml_str(session, "transcript_part_message_column"),
+        transcript_part_content_column: yaml_str(session, "transcript_part_content_column"),
+        transcript_part_order_column: yaml_str(session, "transcript_part_order_column"),
+        transcript_message_id_column: yaml_str(session, "transcript_message_id_column"),
+        transcript_data_column: yaml_str(session, "transcript_data_column"),
+        transcript_role_field: yaml_str(session, "transcript_role_field"),
+        user_text_field: yaml_str(session, "user_text_field"),
     })
 }
 
@@ -1825,6 +1847,176 @@ fn read_sqlite_dialogue_transcript(
     Some((String::new(), messages))
 }
 
+fn read_sqlite_turn_pairs_transcript(
+    db_path: &Path,
+    spec: &GuestSessionSpec,
+    session_id: &str,
+) -> Option<(String, Vec<Value>)> {
+    if !is_safe_sql_ident(&spec.transcript_table)
+        || !is_safe_sql_ident(&spec.transcript_id_column)
+        || !is_safe_sql_ident(&spec.transcript_order_column)
+        || !is_safe_sql_ident(&spec.turn_user_column)
+        || !is_safe_sql_ident(&spec.turn_assistant_column)
+    {
+        return None;
+    }
+    let conn = open_sqlite_readonly(db_path)?;
+    let ts_expr = if is_safe_sql_ident(&spec.transcript_ts_column) {
+        format!("COALESCE(CAST({} AS TEXT), '')", spec.transcript_ts_column)
+    } else {
+        "''".to_string()
+    };
+    let sql = format!(
+        "SELECT COALESCE(CAST({user_col} AS TEXT), ''), COALESCE(CAST({asst_col} AS TEXT), ''), {ts_expr} FROM {table} WHERE CAST({id} AS TEXT) = ?1 ORDER BY {order} ASC",
+        user_col = spec.turn_user_column,
+        asst_col = spec.turn_assistant_column,
+        table = spec.transcript_table,
+        id = spec.transcript_id_column,
+        order = spec.transcript_order_column,
+    );
+    let mut stmt = conn.prepare(&sql).ok()?;
+    let rows = stmt
+        .query_map(rusqlite::params![session_id], |row| {
+            Ok((
+                row.get::<_, String>(0).unwrap_or_default(),
+                row.get::<_, String>(1).unwrap_or_default(),
+                row.get::<_, String>(2).unwrap_or_default(),
+            ))
+        })
+        .ok()?;
+
+    let mut messages = Vec::new();
+    for item in rows.flatten() {
+        let (user_raw, asst_raw, ts_raw) = item;
+        let ts = ts_raw.trim().to_string();
+        let user_text = user_raw.trim().to_string();
+        if !user_text.is_empty() && !is_synthetic_system_prompt(&user_text) {
+            messages.push(json!({ "role": "user", "text": user_text, "ts": ts }));
+        }
+        let asst_text = asst_raw.trim().to_string();
+        if !asst_text.is_empty() {
+            messages.push(json!({ "role": "assistant", "text": asst_text, "ts": ts }));
+        }
+    }
+    if messages.len() > MAX_TRANSCRIPT_MESSAGES {
+        let drop_count = messages.len() - MAX_TRANSCRIPT_MESSAGES;
+        messages.drain(0..drop_count);
+    }
+    Some((String::new(), messages))
+}
+
+fn read_sqlite_parts_transcript(
+    db_path: &Path,
+    spec: &GuestSessionSpec,
+    session_id: &str,
+) -> Option<(String, Vec<Value>)> {
+    if !is_safe_sql_ident(&spec.transcript_table)
+        || !is_safe_sql_ident(&spec.transcript_id_column)
+        || !is_safe_sql_ident(&spec.transcript_order_column)
+        || !is_safe_sql_ident(&spec.transcript_part_table)
+        || !is_safe_sql_ident(&spec.transcript_part_message_column)
+        || !is_safe_sql_ident(&spec.transcript_part_content_column)
+        || !is_safe_sql_ident(&spec.transcript_part_order_column)
+        || !is_safe_sql_ident(&spec.transcript_message_id_column)
+        || !is_safe_sql_ident(&spec.transcript_data_column)
+    {
+        return None;
+    }
+    let conn = open_sqlite_readonly(db_path)?;
+    let ts_expr = if is_safe_sql_ident(&spec.transcript_ts_column) {
+        format!("COALESCE(CAST({} AS TEXT), '')", spec.transcript_ts_column)
+    } else {
+        "''".to_string()
+    };
+    let msg_sql = format!(
+        "SELECT CAST({mid} AS TEXT), COALESCE(CAST({data} AS TEXT), ''), {ts_expr} FROM {table} WHERE CAST({sid} AS TEXT) = ?1 ORDER BY {order} ASC",
+        mid = spec.transcript_message_id_column,
+        data = spec.transcript_data_column,
+        table = spec.transcript_table,
+        sid = spec.transcript_id_column,
+        order = spec.transcript_order_column,
+    );
+    let mut msg_stmt = conn.prepare(&msg_sql).ok()?;
+    let msg_rows = msg_stmt
+        .query_map(rusqlite::params![session_id], |row| {
+            Ok((
+                row.get::<_, String>(0).unwrap_or_default(),
+                row.get::<_, String>(1).unwrap_or_default(),
+                row.get::<_, String>(2).unwrap_or_default(),
+            ))
+        })
+        .ok()?;
+
+    let part_sql = format!(
+        "SELECT COALESCE(CAST({content} AS TEXT), '') FROM {ptable} WHERE CAST({pmid} AS TEXT) = ?1 ORDER BY {porder} ASC",
+        content = spec.transcript_part_content_column,
+        ptable = spec.transcript_part_table,
+        pmid = spec.transcript_part_message_column,
+        porder = spec.transcript_part_order_column,
+    );
+    let mut part_stmt = conn.prepare(&part_sql).ok()?;
+    let role_field = if spec.transcript_role_field.is_empty() { "role" } else { spec.transcript_role_field.as_str() };
+    let text_field = if spec.user_text_field.is_empty() { "text" } else { spec.user_text_field.as_str() };
+
+    let mut messages = Vec::new();
+    for item in msg_rows.flatten() {
+        let (mid, data_raw, ts_raw) = item;
+        if mid.trim().is_empty() {
+            continue;
+        }
+        let meta = serde_json::from_str::<Value>(&data_raw).ok();
+        let raw_role = meta
+            .as_ref()
+            .and_then(|v| v.get(role_field))
+            .and_then(Value::as_str)
+            .unwrap_or("assistant");
+        let role = if raw_role.eq_ignore_ascii_case("user") || raw_role.eq_ignore_ascii_case("human") {
+            "user"
+        } else {
+            "assistant"
+        };
+        let ts = if let Ok(n) = ts_raw.trim().parse::<i64>() {
+            epoch_ms_or_str_to_iso(&json!(n))
+        } else {
+            ts_raw.trim().to_string()
+        };
+
+        let mut text_parts: Vec<String> = Vec::new();
+        if let Ok(parts) = part_stmt.query_map(rusqlite::params![mid], |r| r.get::<_, String>(0)) {
+            for p_raw in parts.flatten() {
+                if let Ok(pv) = serde_json::from_str::<Value>(&p_raw) {
+                    let p_type = pv.get("type").and_then(Value::as_str).unwrap_or("text");
+                    if p_type == "text" || pv.get(text_field).is_some() {
+                        if let Some(t) = pv.get(text_field).and_then(Value::as_str) {
+                            let clean = t.trim();
+                            if !clean.is_empty() {
+                                text_parts.push(clean.to_string());
+                            }
+                        }
+                    }
+                } else {
+                    let clean = p_raw.trim();
+                    if !clean.is_empty() {
+                        text_parts.push(clean.to_string());
+                    }
+                }
+            }
+        }
+        let text = text_parts.join("
+
+");
+        if text.is_empty() || is_synthetic_system_prompt(&text) {
+            continue;
+        }
+        messages.push(json!({ "role": role, "text": text, "ts": ts }));
+    }
+    if messages.len() > MAX_TRANSCRIPT_MESSAGES {
+        let drop_count = messages.len() - MAX_TRANSCRIPT_MESSAGES;
+        messages.drain(0..drop_count);
+    }
+    Some((String::new(), messages))
+}
+
 fn read_jsonl_steps_transcript(
     root: &Path,
     spec: &GuestSessionSpec,
@@ -2770,6 +2962,46 @@ pub fn dispatch_offload_resume_route(
                 .iter()
                 .find(|s| s.vendor.eq_ignore_ascii_case(&vendor))
             {
+                if spec.transcript_shape == "sqlite-turn-pairs" {
+                    if let Some(db_path) = resolve_db_from_candidates(&spec.db_candidates) {
+                        if let Some((project, messages)) =
+                            read_sqlite_turn_pairs_transcript(&db_path, spec, &session_id)
+                        {
+                            return Some((
+                                StatusCode::OK,
+                                json!({
+                                    "ok": true,
+                                    "data": {
+                                        "id": session_id,
+                                        "vendor": vendor,
+                                        "project": project,
+                                        "messages": messages,
+                                    }
+                                }),
+                            ));
+                        }
+                    }
+                }
+                if spec.transcript_shape == "sqlite-parts" {
+                    if let Some(db_path) = resolve_db_from_candidates(&spec.db_candidates) {
+                        if let Some((project, messages)) =
+                            read_sqlite_parts_transcript(&db_path, spec, &session_id)
+                        {
+                            return Some((
+                                StatusCode::OK,
+                                json!({
+                                    "ok": true,
+                                    "data": {
+                                        "id": session_id,
+                                        "vendor": vendor,
+                                        "project": project,
+                                        "messages": messages,
+                                    }
+                                }),
+                            ));
+                        }
+                    }
+                }
                 if spec.transcript_shape == "sqlite-dialogue" || (spec.shape == "sqlite-rows" && !spec.transcript_table.is_empty()) {
                     if let Some(db_path) = resolve_db_from_candidates(&spec.db_candidates) {
                         if let Some((project, messages)) =
@@ -3189,6 +3421,20 @@ impl ToolSource for ExternalSessionsToolSource {
                         return Err(ToolError::InvalidArguments("vendor and session_id are required".into()));
                     }
                     if let Some(spec) = specs.iter().find(|s| s.vendor.eq_ignore_ascii_case(vendor)) {
+                        if spec.transcript_shape == "sqlite-turn-pairs" {
+                            if let Some(db_path) = resolve_db_from_candidates(&spec.db_candidates) {
+                                if let Some((project, messages)) = read_sqlite_turn_pairs_transcript(&db_path, spec, session_id) {
+                                    return Ok(ToolOutput::ok(json!({ "id": session_id, "vendor": vendor, "project": project, "messages": messages }).to_string()));
+                                }
+                            }
+                        }
+                        if spec.transcript_shape == "sqlite-parts" {
+                            if let Some(db_path) = resolve_db_from_candidates(&spec.db_candidates) {
+                                if let Some((project, messages)) = read_sqlite_parts_transcript(&db_path, spec, session_id) {
+                                    return Ok(ToolOutput::ok(json!({ "id": session_id, "vendor": vendor, "project": project, "messages": messages }).to_string()));
+                                }
+                            }
+                        }
                         if spec.transcript_shape == "sqlite-dialogue" || (spec.shape == "sqlite-rows" && !spec.transcript_table.is_empty()) {
                             if let Some(db_path) = resolve_db_from_candidates(&spec.db_candidates) {
                                 if let Some((project, messages)) = read_sqlite_dialogue_transcript(&db_path, spec, session_id) {
@@ -3792,6 +4038,79 @@ mod tests {
         assert_eq!(msgs[0]["role"], "user");
         assert_eq!(msgs[0]["text"], "修一下菜单");
         assert_eq!(msgs[1]["role"], "assistant");
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn reads_sqlite_turn_pairs_and_sqlite_parts_transcripts() {
+        let tmp = std::env::temp_dir().join(format!("plobi-turn-parts-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        std::fs::create_dir_all(&tmp).unwrap();
+
+        // sqlite-turn-pairs
+        let tp_db = tmp.join("turns.db");
+        let conn = Connection::open(&tp_db).unwrap();
+        conn.execute_batch(
+            "CREATE TABLE turns (session_id TEXT, turn_index INTEGER, user_message TEXT, assistant_response TEXT, timestamp TEXT);
+             INSERT INTO turns VALUES ('s1', 1, '检查接口', '已检查完毕', '2026-12-20T03:00:00Z');",
+        ).unwrap();
+        drop(conn);
+        let tp_spec = GuestSessionSpec {
+            vendor: "sample-tp".into(),
+            shape: "sqlite-rows".into(),
+            transcript_shape: "sqlite-turn-pairs".into(),
+            transcript_table: "turns".into(),
+            transcript_id_column: "session_id".into(),
+            transcript_order_column: "turn_index".into(),
+            transcript_ts_column: "timestamp".into(),
+            turn_user_column: "user_message".into(),
+            turn_assistant_column: "assistant_response".into(),
+            ..Default::default()
+        };
+        let (_, tp_msgs) = read_sqlite_turn_pairs_transcript(&tp_db, &tp_spec, "s1").unwrap();
+        assert_eq!(tp_msgs.len(), 2);
+        assert_eq!(tp_msgs[0]["role"], "user");
+        assert_eq!(tp_msgs[0]["text"], "检查接口");
+        assert_eq!(tp_msgs[1]["role"], "assistant");
+        assert_eq!(tp_msgs[1]["text"], "已检查完毕");
+
+        // sqlite-parts
+        let pt_db = tmp.join("parts.db");
+        let conn = Connection::open(&pt_db).unwrap();
+        conn.execute_batch(
+            r#"CREATE TABLE message (id TEXT, session_id TEXT, time_created INTEGER, data TEXT);
+             CREATE TABLE part (message_id TEXT, time_created INTEGER, data TEXT);
+             INSERT INTO message VALUES ('m1', 's2', 1766000000000, '{"role":"user"}');
+             INSERT INTO message VALUES ('m2', 's2', 1766000005000, '{"role":"assistant"}');
+             INSERT INTO part VALUES ('m1', 1, '{"type":"text","text":"修复构建"}');
+             INSERT INTO part VALUES ('m2', 2, '{"type":"text","text":"构建已通过"}');"#,
+        ).unwrap();
+        drop(conn);
+        let pt_spec = GuestSessionSpec {
+            vendor: "sample-pt".into(),
+            shape: "sqlite-rows".into(),
+            transcript_shape: "sqlite-parts".into(),
+            transcript_table: "message".into(),
+            transcript_id_column: "session_id".into(),
+            transcript_order_column: "time_created".into(),
+            transcript_ts_column: "time_created".into(),
+            transcript_part_table: "part".into(),
+            transcript_part_message_column: "message_id".into(),
+            transcript_part_content_column: "data".into(),
+            transcript_part_order_column: "time_created".into(),
+            transcript_message_id_column: "id".into(),
+            transcript_data_column: "data".into(),
+            transcript_role_field: "role".into(),
+            user_text_field: "text".into(),
+            ..Default::default()
+        };
+        let (_, pt_msgs) = read_sqlite_parts_transcript(&pt_db, &pt_spec, "s2").unwrap();
+        assert_eq!(pt_msgs.len(), 2);
+        assert_eq!(pt_msgs[0]["role"], "user");
+        assert_eq!(pt_msgs[0]["text"], "修复构建");
+        assert_eq!(pt_msgs[1]["role"], "assistant");
+        assert_eq!(pt_msgs[1]["text"], "构建已通过");
+
         let _ = std::fs::remove_dir_all(&tmp);
     }
 }

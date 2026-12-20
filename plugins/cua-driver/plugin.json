@@ -5,7 +5,7 @@
   "category": "core",
   "runtime": "ui-only",
   "kind": "backend",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "developer": "Plobi",
   "description": "基于 Cua-Driver 的后台桌面控制官方插件（不抢占鼠标与窗口焦点），为 Agent 提供 computer_use 桌面操作能力，同时作为纯 GUI 客席（如 Marvis）的通用底层驱动腿。",
   "toolsets": [
