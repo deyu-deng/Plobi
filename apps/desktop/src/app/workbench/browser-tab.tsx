@@ -512,7 +512,7 @@ export function BrowserTabPanel({ labels }: { labels: BrowserTabLabels }) {
               }}
               onLoad={() => setLoading(false)}
               ref={iframeRef}
-              sandbox="allow-forms allow-modals allow-popups allow-same-origin allow-scripts"
+              sandbox="allow-forms allow-modals allow-popups allow-popups-to-escape-sandbox allow-same-origin allow-scripts allow-top-navigation-by-user-activation"
               src={currentUrl}
               title={currentUrl}
             />

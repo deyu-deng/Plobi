@@ -67,6 +67,12 @@ describe('BrowserTabPanel', () => {
     expect(screen.queryByText(labels.newTabTitle)).toBeNull()
     expect(screen.getByTestId('browser-webview-host')).toBeTruthy()
     expect(document.querySelector('iframe')?.getAttribute('src')).toContain('localhost:3000')
+    expect(document.querySelector('iframe')?.getAttribute('sandbox')).toContain(
+      'allow-popups-to-escape-sandbox'
+    )
+    expect(document.querySelector('iframe')?.getAttribute('sandbox')).toContain(
+      'allow-top-navigation-by-user-activation'
+    )
     expect(document.querySelector('webview')).toBeNull()
   })
 

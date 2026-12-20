@@ -7,7 +7,8 @@ use plobi_plugin::{PluginRuntime, PLUGIN_BACKEND_PREFIX};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::PathBuf;
+use std::io::{BufRead, BufReader};
+use std::path::{Path, PathBuf};
 
 const LEDGER_FILE: &str = "offload_threads.json";
 
@@ -85,8 +86,8 @@ fn save_bindings(state: &GatewayState, bindings: &[OffloadThreadBinding]) -> Res
     std::fs::write(&path, data).map_err(|e| e.to_string())
 }
 
-fn now_utc_iso() -> String {
-    let secs = std::time::SystemTime::now()
+fn system_time_to_utc_iso(time: std::time::SystemTime) -> String {
+    let secs = time
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs() as i64)
         .unwrap_or(0);
@@ -106,6 +107,212 @@ fn now_utc_iso() -> String {
     let m = if mp < 10 { mp + 3 } else { mp - 9 };
     let y = if m <= 2 { y + 1 } else { y };
     format!("{y:04}-{m:02}-{d:02}T{hour:02}:{minute:02}:{second:02}Z")
+}
+
+fn now_utc_iso() -> String {
+    system_time_to_utc_iso(std::time::SystemTime::now())
+}
+
+#[derive(Debug, Clone)]
+struct DiscoveredGuestSession {
+    vendor: String,
+    native_session_id: String,
+    cwd: String,
+    title: String,
+    updated_at: String,
+}
+
+fn normalize_dir_for_match(raw: &str) -> String {
+    let trimmed = raw.trim().replace('\\', "/");
+    let stripped = trimmed.trim_end_matches('/');
+    if stripped.is_empty() && trimmed.starts_with('/') {
+        "/".to_string()
+    } else {
+        stripped.to_string()
+    }
+}
+
+fn path_matches_project(cwd: &str, project_paths: &[String]) -> bool {
+    if project_paths.is_empty() {
+        return true;
+    }
+    let norm_cwd = normalize_dir_for_match(cwd);
+    if norm_cwd.is_empty() {
+        return false;
+    }
+    project_paths.iter().any(|p| {
+        let norm_p = normalize_dir_for_match(p);
+        if norm_p.is_empty() {
+            return false;
+        }
+        norm_cwd == norm_p
+            || norm_cwd.starts_with(&format!("{norm_p}/"))
+            || norm_p.starts_with(&format!("{norm_cwd}/"))
+    })
+}
+
+fn truncate_title(raw: &str, max_chars: usize) -> String {
+    let collapsed = raw.split_whitespace().collect::<Vec<_>>().join(" ");
+    if collapsed.chars().count() <= max_chars {
+        collapsed
+    } else {
+        let head: String = collapsed.chars().take(max_chars.saturating_sub(1)).collect();
+        format!("{head}…")
+    }
+}
+
+fn extract_qoder_user_text(val: &Value) -> Option<String> {
+    if let Some(text) = val.pointer("/humanInput/text").and_then(Value::as_str) {
+        let t = text.trim();
+        if !t.is_empty() {
+            return Some(t.to_string());
+        }
+    }
+    if let Some(arr) = val.pointer("/message/content").and_then(Value::as_array) {
+        for item in arr {
+            if item.get("type").and_then(Value::as_str) == Some("text") {
+                if let Some(text) = item.get("text").and_then(Value::as_str) {
+                    let t = text.trim();
+                    if !t.is_empty() {
+                        return Some(t.to_string());
+                    }
+                }
+            }
+        }
+    }
+    None
+}
+
+fn parse_qoder_session_file(path: &Path) -> Option<DiscoveredGuestSession> {
+    let file = std::fs::File::open(path).ok()?;
+    let reader = BufReader::new(file);
+    let mut session_id = path
+        .file_stem()
+        .map(|s| s.to_string_lossy().to_string())
+        .unwrap_or_default();
+    let mut cwd = String::new();
+    let mut title = String::new();
+    let mut first_ts = String::new();
+
+    for line in reader.lines().take(64).flatten() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        let Ok(val) = serde_json::from_str::<Value>(trimmed) else {
+            continue;
+        };
+        match val.get("type").and_then(Value::as_str) {
+            Some("workspace-directories") => {
+                if let Some(sid) = val.get("sessionId").and_then(Value::as_str) {
+                    if !sid.trim().is_empty() {
+                        session_id = sid.trim().to_string();
+                    }
+                }
+                if cwd.is_empty() {
+                    if let Some(first_dir) = val
+                        .get("directories")
+                        .and_then(Value::as_array)
+                        .and_then(|arr| arr.first())
+                        .and_then(Value::as_str)
+                    {
+                        cwd = first_dir.trim().to_string();
+                    }
+                }
+            }
+            Some("user") if title.is_empty() => {
+                let origin_kind = val
+                    .pointer("/origin/kind")
+                    .and_then(Value::as_str)
+                    .unwrap_or("");
+                if origin_kind.eq_ignore_ascii_case("system") {
+                    continue;
+                }
+                if let Some(text) = extract_qoder_user_text(&val) {
+                    title = truncate_title(&text, 60);
+                }
+                if first_ts.is_empty() {
+                    if let Some(ts) = val.get("timestamp").and_then(Value::as_str) {
+                        first_ts = ts.trim().to_string();
+                    }
+                }
+            }
+            _ => {}
+        }
+        if !cwd.is_empty() && !title.is_empty() {
+            break;
+        }
+    }
+
+    if session_id.is_empty() {
+        return None;
+    }
+    let updated_at = std::fs::metadata(path)
+        .and_then(|m| m.modified())
+        .map(system_time_to_utc_iso)
+        .unwrap_or_else(|_| first_ts.clone());
+    Some(DiscoveredGuestSession {
+        vendor: "qoder".to_string(),
+        native_session_id: session_id,
+        cwd,
+        title,
+        updated_at,
+    })
+}
+
+fn discover_qoder_sessions_under(
+    projects_root: &Path,
+    project_paths: &[String],
+) -> Vec<DiscoveredGuestSession> {
+    let Ok(project_dirs) = std::fs::read_dir(projects_root) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for entry in project_dirs.flatten() {
+        let dir_path = entry.path();
+        if !dir_path.is_dir() {
+            continue;
+        }
+        let Ok(files) = std::fs::read_dir(&dir_path) else {
+            continue;
+        };
+        for file_entry in files.flatten() {
+            let file_path = file_entry.path();
+            if file_path.extension().and_then(|e| e.to_str()) != Some("jsonl") {
+                continue;
+            }
+            if let Some(sess) = parse_qoder_session_file(&file_path) {
+                if path_matches_project(&sess.cwd, project_paths) {
+                    out.push(sess);
+                }
+            }
+        }
+    }
+    out
+}
+
+fn user_qoder_projects_root() -> Option<PathBuf> {
+    let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE"))?;
+    let root = PathBuf::from(home).join(".qoder").join("projects");
+    if root.is_dir() {
+        Some(root)
+    } else {
+        None
+    }
+}
+
+fn discover_local_guest_sessions(project_paths: &[String]) -> Vec<DiscoveredGuestSession> {
+    let Some(root) = user_qoder_projects_root() else {
+        return Vec::new();
+    };
+    discover_qoder_sessions_under(&root, project_paths)
+}
+
+fn agent_project_paths(state: &GatewayState, agent_id: &str) -> Vec<String> {
+    let home = plobi_home_for_state(state);
+    plobi_runtime::find_roster_agent(&home, agent_id)
+        .map(|a| a.project_paths)
+        .unwrap_or_default()
 }
 
 fn guest_plugin_slug(dir_name: &str, manifest_name: &str) -> String {
@@ -399,18 +606,33 @@ pub fn dispatch_offload_resume_route(
         }
         (&Method::GET, p) if p.starts_with("/api/agents/") && p.ends_with("/external-sessions") => {
             let agent_id = extract_single_segment(p, "/api/agents/", "/external-sessions")?;
-            let sources = external_sources_for_state(state);
-            let sessions: Vec<Value> = load_bindings(state)
-                .into_iter()
+            let project_paths = agent_project_paths(state, &agent_id);
+            let mut sources = external_sources_for_state(state);
+            let bindings = load_bindings(state);
+            let discovered = discover_local_guest_sessions(&project_paths);
+
+            // Track bindings already emitted so discovered sessions merge host overrides cleanly.
+            let mut sessions_with_sort: Vec<(bool, String, Value)> = Vec::new();
+            let mut seen_vendor_session: BTreeSet<(String, String)> = BTreeSet::new();
+
+            for b in bindings
+                .iter()
                 .filter(|b| b.agent_id.is_empty() || b.agent_id == agent_id)
-                .map(|b| {
-                    let (_, native_ok) = find_resume_strategy(state, &b.vendor);
+            {
+                let key = (b.vendor.to_ascii_lowercase(), b.native_session_id.clone());
+                if b.mode != "fork" {
+                    seen_vendor_session.insert(key);
+                }
+                let (_, native_ok) = find_resume_strategy(state, &b.vendor);
+                sessions_with_sort.push((
+                    b.pinned,
+                    b.updated_at.clone(),
                     json!({
                         "id": b.native_session_id,
                         "thread_id": b.thread_id,
                         "vendor": b.vendor,
                         "project": b.cwd,
-                        "title": if b.title.is_empty() { b.native_session_id.clone() } else { b.title },
+                        "title": if b.title.is_empty() { b.native_session_id.clone() } else { b.title.clone() },
                         "context_summary": b.context_summary,
                         "title_writable": true,
                         "archived": b.archived,
@@ -420,15 +642,75 @@ pub fn dispatch_offload_resume_route(
                         "sendable": native_ok,
                         "mode": b.mode,
                         "updated_at": b.updated_at,
-                    })
-                })
-                .collect();
+                    }),
+                ));
+            }
+
+            let mut discovered_counts: BTreeMap<String, usize> = BTreeMap::new();
+            for d in discovered {
+                let vendor_key = d.vendor.to_ascii_lowercase();
+                *discovered_counts.entry(vendor_key.clone()).or_insert(0) += 1;
+                if seen_vendor_session.contains(&(vendor_key, d.native_session_id.clone())) {
+                    continue;
+                }
+                let (_, native_ok) = find_resume_strategy(state, &d.vendor);
+                sessions_with_sort.push((
+                    false,
+                    d.updated_at.clone(),
+                    json!({
+                        "id": d.native_session_id,
+                        "thread_id": "",
+                        "vendor": d.vendor,
+                        "project": d.cwd,
+                        "title": if d.title.is_empty() { d.native_session_id.clone() } else { d.title },
+                        "context_summary": "",
+                        "title_writable": true,
+                        "archived": false,
+                        "pinned": false,
+                        "related": true,
+                        "related_source": "local_discovery",
+                        "sendable": native_ok,
+                        "mode": "resume",
+                        "updated_at": d.updated_at,
+                    }),
+                ));
+            }
+
+            for (vendor_key, count) in discovered_counts {
+                if let Some(existing) = sources.iter_mut().find(|s| {
+                    s.get("vendor")
+                        .and_then(Value::as_str)
+                        .is_some_and(|v| v.eq_ignore_ascii_case(&vendor_key))
+                }) {
+                    let prev = existing
+                        .get("sessions")
+                        .and_then(Value::as_u64)
+                        .unwrap_or(0) as usize;
+                    existing["sessions"] = json!(prev + count);
+                    existing["readable"] = json!(true);
+                } else {
+                    sources.push(json!({
+                        "vendor": vendor_key,
+                        "readable": true,
+                        "sendable": false,
+                        "sessions": count,
+                        "root": user_qoder_projects_root()
+                            .map(|p| p.to_string_lossy().to_string())
+                            .unwrap_or_default(),
+                        "reason": ""
+                    }));
+                }
+            }
+
+            sessions_with_sort.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| b.1.cmp(&a.1)));
+            let sessions: Vec<Value> = sessions_with_sort.into_iter().map(|(_, _, v)| v).collect();
+
             Some((
                 StatusCode::OK,
                 json!({
                     "ok": true,
                     "data": {
-                        "projects": [],
+                        "projects": project_paths,
                         "reason": "",
                         "sessions": sessions,
                         "sources": sources,
@@ -611,6 +893,42 @@ mod tests {
         assert_eq!(st, StatusCode::OK);
         assert_eq!(patched["data"]["entry"]["title"], "重构网关路由");
         assert_eq!(patched["data"]["entry"]["pinned"], true);
+
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn discovers_qoder_jsonl_sessions_matching_project_hierarchy() {
+        let tmp = std::env::temp_dir().join(format!("plobi-qoder-disc-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        let plobi_dir = tmp.join("-Users-ciel-Projects-Plobi");
+        let other_dir = tmp.join("-Users-ciel-Projects-Other");
+        std::fs::create_dir_all(&plobi_dir).unwrap();
+        std::fs::create_dir_all(&other_dir).unwrap();
+
+        let plobi_jsonl = [
+            r#"{"type":"workspace-directories","sessionId":"qoder-s1","directories":["/Users/ciel/Projects/Plobi"]}"#,
+            r#"{"type":"user","timestamp":"2026-09-30T02:28:14.639Z","origin":{"kind":"human"},"humanInput":{"text":"我们这个项目的完整需求文档你能全部列出来吗？"}}"#,
+        ]
+        .join("\n");
+        std::fs::write(plobi_dir.join("qoder-s1.jsonl"), plobi_jsonl).unwrap();
+
+        let other_jsonl = [
+            r#"{"type":"workspace-directories","sessionId":"qoder-s2","directories":["/Users/ciel/Projects/Other"]}"#,
+            r#"{"type":"user","timestamp":"2026-09-30T02:28:14.639Z","origin":{"kind":"human"},"humanInput":{"text":"unrelated task"}}"#,
+        ]
+        .join("\n");
+        std::fs::write(other_dir.join("qoder-s2.jsonl"), other_jsonl).unwrap();
+
+        // Child path (/Users/ciel/Projects/Plobi/Plobi-Agent) should match parent Qoder workspace.
+        let found = discover_qoder_sessions_under(
+            &tmp,
+            &["/Users/ciel/Projects/Plobi/Plobi-Agent".to_string()],
+        );
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].vendor, "qoder");
+        assert_eq!(found[0].native_session_id, "qoder-s1");
+        assert_eq!(found[0].title, "我们这个项目的完整需求文档你能全部列出来吗？");
 
         let _ = std::fs::remove_dir_all(&tmp);
     }

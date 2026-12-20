@@ -327,7 +327,14 @@ pub fn plobi_browser_open_window(app: AppHandle, url: String, title: Option<Stri
         .host_str()
         .map(sanitize_label_fragment)
         .unwrap_or_else(|| "page".into());
-    let label = format!("browser-{host_fragment}");
+    // Hash the full URL so multiple pages on the same domain can open separate native windows
+    // while re-opening the exact same URL focuses the existing window.
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for byte in parsed.as_str().as_bytes() {
+        hash ^= *byte as u64;
+        hash = hash.wrapping_mul(0x0100_0000_01b3);
+    }
+    let label = format!("browser-{host_fragment}-{hash:016x}");
     if let Some(win) = app.get_webview_window(&label) {
         let _ = win.navigate(parsed);
         let _ = win.unminimize();
