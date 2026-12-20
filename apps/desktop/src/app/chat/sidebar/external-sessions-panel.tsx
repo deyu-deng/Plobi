@@ -3,8 +3,15 @@ import { useEffect, useState } from 'react'
 import { Codicon } from '@/components/ui/codicon'
 import { useI18n } from '@/i18n'
 import { cn } from '@/lib/utils'
+import { offloadResume } from '@/plobi'
 
-import { getAgentExternalSessions, markExternalSession, titleOf, whenText } from './external-sessions'
+import {
+  getAgentExternalSessions,
+  markExternalSession,
+  patchExternalSession,
+  titleOf,
+  whenText
+} from './external-sessions'
 import type { ExternalSession, ExternalSessionsData } from './external-sessions'
 
 /**
@@ -91,6 +98,8 @@ export function ExternalSessionRow({
   trailing?: string
 }) {
   const { t } = useI18n()
+  const [editing, setEditing] = useState(false)
+  const [draftTitle, setDraftTitle] = useState(() => titleOf(session))
 
   const markLabel =
     session.related === true ? t.console.externalSessionsMarkUnrelated : t.console.externalSessionsMarkRelated
@@ -103,13 +112,79 @@ export function ExternalSessionRow({
     void markExternalSession(agentId, session.vendor, session.id, related).then(() => onMarked?.())
   }
 
+  const commitRename = () => {
+    const next = draftTitle.trim()
+
+    setEditing(false)
+    if (!agentId || !next || next === titleOf(session)) {
+      setDraftTitle(titleOf(session))
+      return
+    }
+
+    void patchExternalSession(agentId, session.vendor, session.id, { title: next }).then(() => onMarked?.())
+  }
+
+  const togglePin = () => {
+    if (!agentId) {
+      return
+    }
+
+    void patchExternalSession(agentId, session.vendor, session.id, { pinned: !session.pinned }).then(() => onMarked?.())
+  }
+
+  const toggleArchive = () => {
+    if (!agentId) {
+      return
+    }
+
+    void patchExternalSession(agentId, session.vendor, session.id, { archived: !session.archived }).then(() => onMarked?.())
+  }
+
+  const forkSession = () => {
+    if (!agentId) {
+      return
+    }
+
+    void offloadResume(agentId, session.id, {
+      cwd: session.project,
+      mode: 'fork',
+      title: `${titleOf(session)} (fork)`,
+      vendor: session.vendor
+    }).then(() => onMarked?.())
+  }
+
   // 机器细节（会话号、工作目录）只进悬停：行上只留「标题 ＋ 时间」这一件。
   const detail = [session.id, session.project].filter(Boolean).join(' · ')
+
+  if (editing) {
+    return (
+      <div className="flex h-7 w-full items-center gap-1 rounded-md bg-(--ui-control-hover-background) px-1.5">
+        <input
+          aria-label="重命名客席会话"
+          autoFocus
+          className="h-5 min-w-0 flex-1 rounded bg-background px-1.5 text-[0.75rem] text-foreground outline-none ring-1 ring-ring"
+          onBlur={commitRename}
+          onChange={e => setDraftTitle(e.target.value)}
+          onKeyDown={e => {
+            if (e.key === 'Enter') {
+              e.preventDefault()
+              commitRename()
+            } else if (e.key === 'Escape') {
+              setDraftTitle(titleOf(session))
+              setEditing(false)
+            }
+          }}
+          type="text"
+          value={draftTitle}
+        />
+      </div>
+    )
+  }
 
   return (
     <div
       className={cn(
-        'group/row flex h-7 w-full items-center gap-1 rounded-md pr-1 transition-colors duration-100 ease-out hover:bg-(--ui-control-hover-background) hover:transition-none',
+        'group/row flex h-7 w-full items-center gap-0.5 rounded-md pr-1 transition-colors duration-100 ease-out hover:bg-(--ui-control-hover-background) hover:transition-none',
         pending && 'opacity-70'
       )}
     >
@@ -122,21 +197,65 @@ export function ExternalSessionRow({
         title={detail}
         type="button"
       >
+        {session.pinned ? (
+          <Codicon className="shrink-0 text-(--ui-text-tertiary)" name="pinned" size="0.65rem" />
+        ) : null}
         <span className="min-w-0 flex-1 truncate">{titleOf(session)}</span>
         <span className="shrink-0 text-[0.62rem] text-(--ui-text-quaternary)">
           {trailing ?? whenText(session.updated_at)}
         </span>
       </button>
       {agentId ? (
-        <button
-          aria-label={markLabel}
-          className="grid size-5 shrink-0 place-items-center rounded text-(--ui-text-quaternary) opacity-0 transition-opacity duration-100 ease-out hover:text-foreground focus-visible:opacity-100 group-hover/row:opacity-100"
-          onClick={() => mark(session.related !== true)}
-          title={markLabel}
-          type="button"
-        >
-          <Codicon name={session.related === true ? 'close' : 'check'} size="0.75rem" />
-        </button>
+        <div className="flex shrink-0 items-center opacity-0 transition-opacity duration-100 ease-out focus-within:opacity-100 group-hover/row:opacity-100">
+          <button
+            aria-label={session.pinned ? '取消置顶客席会话' : '置顶客席会话'}
+            className="grid size-5 shrink-0 place-items-center rounded text-(--ui-text-quaternary) hover:text-foreground"
+            onClick={togglePin}
+            title={session.pinned ? '取消置顶' : '置顶'}
+            type="button"
+          >
+            <Codicon name={session.pinned ? 'pinned' : 'pin'} size="0.7rem" />
+          </button>
+          <button
+            aria-label="改名客席会话"
+            className="grid size-5 shrink-0 place-items-center rounded text-(--ui-text-quaternary) hover:text-foreground"
+            onClick={() => {
+              setDraftTitle(titleOf(session))
+              setEditing(true)
+            }}
+            title="改名"
+            type="button"
+          >
+            <Codicon name="edit" size="0.7rem" />
+          </button>
+          <button
+            aria-label="分叉客席会话"
+            className="grid size-5 shrink-0 place-items-center rounded text-(--ui-text-quaternary) hover:text-foreground"
+            onClick={forkSession}
+            title="分叉续聊"
+            type="button"
+          >
+            <Codicon name="repo-forked" size="0.7rem" />
+          </button>
+          <button
+            aria-label={session.archived ? '恢复客席会话' : '归档客席会话'}
+            className="grid size-5 shrink-0 place-items-center rounded text-(--ui-text-quaternary) hover:text-foreground"
+            onClick={toggleArchive}
+            title={session.archived ? '恢复' : '归档'}
+            type="button"
+          >
+            <Codicon name="archive" size="0.7rem" />
+          </button>
+          <button
+            aria-label={markLabel}
+            className="grid size-5 shrink-0 place-items-center rounded text-(--ui-text-quaternary) hover:text-foreground"
+            onClick={() => mark(session.related !== true)}
+            title={markLabel}
+            type="button"
+          >
+            <Codicon name={session.related === true ? 'close' : 'check'} size="0.75rem" />
+          </button>
+        </div>
       ) : null}
     </div>
   )

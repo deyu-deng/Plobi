@@ -16,6 +16,7 @@ use crate::notes_routes::dispatch_notes_route;
 use crate::offload_resume::dispatch_offload_resume_route;
 use crate::ops_routes::dispatch_ops_route;
 use crate::plugin_routes::{dispatch_plugin_route, sync_plugin_backends};
+use crate::projection_routes::dispatch_projection_route;
 use crate::session_routes::dispatch_session_route;
 use crate::settings_routes::{dispatch_settings_route, plobi_home_for_state};
 use crate::skills_routes::dispatch_skills_route;
@@ -395,6 +396,9 @@ pub fn dispatch_route(
         return resp;
     }
     if let Some(resp) = dispatch_env_route(method, path, query_map, body, state) {
+        return resp;
+    }
+    if let Some(resp) = dispatch_projection_route(method, path, body, state) {
         return resp;
     }
     if let Some(resp) = dispatch_offload_resume_route(method, path, query_map, body, state) {

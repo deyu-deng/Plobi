@@ -18,6 +18,7 @@ pub mod notes_routes;
 pub mod offload_resume;
 pub mod ops_routes;
 pub mod plugin_routes;
+pub mod projection_routes;
 pub mod routes;
 pub mod scheduler;
 pub mod session_routes;

@@ -52,6 +52,28 @@ pub struct PluginAcpBackend {
     pub capabilities: Vec<String>,
 }
 
+/// Optional projection declaration allowing a guest plugin to declare where the
+/// host should sync canonical Skills, MCP servers, and `AGENTS.md` instructions.
+/// Keeps vendor config paths and formats out of host code.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub struct GuestProjectionManifest {
+    #[serde(default)]
+    pub skills_dir: Option<String>,
+    /// `"symlink"` (default) or `"copy"`.
+    #[serde(default)]
+    pub skills_strategy: Option<String>,
+    #[serde(default)]
+    pub mcp_config_path: Option<String>,
+    /// `"json"` (default) or `"toml"`.
+    #[serde(default)]
+    pub mcp_format: Option<String>,
+    /// Root table/key holding MCP servers (default: `"mcpServers"` for JSON, `"mcp_servers"` for TOML).
+    #[serde(default)]
+    pub mcp_root_key: Option<String>,
+    #[serde(default)]
+    pub instructions_path: Option<String>,
+}
+
 /// Optional dynamic catalog backend declaration allowing any plugin to expose
 /// configurable cards (id, name, icon, description) without hardcoding plugin
 /// logic in the host.
@@ -391,6 +413,8 @@ pub struct PluginManifest {
     #[serde(default)]
     pub acp: Option<PluginAcpBackend>,
     #[serde(default)]
+    pub projection: Option<GuestProjectionManifest>,
+    #[serde(default)]
     pub catalog: Option<PluginCatalogBackend>,
     #[serde(default)]
     pub settings_schema: Vec<PluginSettingFieldManifest>,
@@ -435,6 +459,7 @@ impl PluginManifest {
             provider: None,
             mcp: None,
             acp: None,
+            projection: None,
             catalog: None,
             settings_schema: Vec::new(),
         }

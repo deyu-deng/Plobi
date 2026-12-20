@@ -372,14 +372,98 @@ export function getAgentOffloads(agentId: string): Promise<{ data: AgentOffloads
  * 工作区由后端从台账那一行取（`cwd_is_allowed` 只拒四个仓，其余目录放行，所以自由串等于放开任意目录）。
  * 后端拒了会以非 2xx 回来（`fetchJson` 对 >=400 是 reject），调用方要把话说给人听。
  */
+export interface OffloadResumeOptions {
+  cwd?: string
+  mode?: 'fork' | 'resume'
+  title?: string
+  vendor?: string
+}
+
+export interface OffloadResumeResponse {
+  data?: { agent: string, argv: string[], cwd: string, pid: number }
+  mode?: 'fork' | 'resume'
+  native_resume_supported?: boolean
+  native_session_id?: string
+  ok: boolean
+  resume_strategy?: string
+  thread_id?: string
+  updated_at?: string
+  vendor?: string
+}
+
 export function offloadResume(
   agent: string,
-  sessionId: string
-): Promise<{ data: { agent: string, argv: string[], cwd: string, pid: number }, ok: boolean }> {
-  return window.plobiDesktop.api<{ data: { agent: string, argv: string[], cwd: string, pid: number }, ok: boolean }>({
-    body: { agent, session_id: sessionId },
+  sessionId: string,
+  options?: OffloadResumeOptions
+): Promise<OffloadResumeResponse> {
+  return window.plobiDesktop.api<OffloadResumeResponse>({
+    body: {
+      agent,
+      session_id: sessionId,
+      ...(options?.vendor ? { vendor: options.vendor } : {}),
+      ...(options?.cwd ? { cwd: options.cwd } : {}),
+      ...(options?.title ? { title: options.title } : {}),
+      ...(options?.mode ? { mode: options.mode } : {})
+    },
     method: 'POST',
     path: '/api/offload/resume'
+  })
+}
+
+export type ProjectionSyncStatus = 'conflict' | 'in_sync' | 'missing' | 'skipped'
+
+export interface ProjectionItemStatus {
+  actual_digest?: null | string
+  detail: string
+  expected_digest?: null | string
+  format?: string
+  kind: 'instructions' | 'mcp' | 'skills'
+  last_synced_digest?: null | string
+  root_key?: string
+  server_count?: number
+  status: ProjectionSyncStatus
+  strategy?: string
+  target_path: string
+}
+
+export interface ProjectionStatusResponse {
+  canonical_root: string
+  mcp_server_count: number
+  ok: boolean
+  plugins: Array<{
+    enabled: boolean
+    items: ProjectionItemStatus[]
+    label: string
+    plugin: string
+  }>
+  summary: {
+    conflict: number
+    in_sync: number
+    missing: number
+  }
+}
+
+export function getProjectionStatus(): Promise<ProjectionStatusResponse> {
+  return window.plobiDesktop.api<ProjectionStatusResponse>({
+    path: '/api/projections/status'
+  })
+}
+
+export function syncProjections(options?: {
+  force?: boolean
+  plugin?: string
+  strategy?: 'copy' | 'symlink'
+  targets?: Array<'instructions' | 'mcp' | 'skills'>
+}): Promise<{
+  conflicts: number
+  ok: boolean
+  results: Array<{ detail: string, kind: string, plugin: string, status: ProjectionSyncStatus, target_path: string }>
+  synced: number
+}> {
+  return window.plobiDesktop.api({
+    body: options ?? {},
+    method: 'POST',
+    path: '/api/projections/sync'
   })
 }
 

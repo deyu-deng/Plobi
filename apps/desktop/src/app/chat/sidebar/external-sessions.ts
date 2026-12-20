@@ -159,7 +159,15 @@ export function groupByVendor(sessions: readonly ExternalSession[]): VendorGroup
 
   return [...byVendor.entries()]
     .map(([vendor, list]) => ({
-      sessions: [...list].sort((a, b) => String(b.updated_at ?? '').localeCompare(String(a.updated_at ?? ''))),
+      sessions: [...list].sort((a, b) => {
+        const pinDiff = Number(Boolean(b.pinned)) - Number(Boolean(a.pinned))
+
+        if (pinDiff !== 0) {
+          return pinDiff
+        }
+
+        return String(b.updated_at ?? '').localeCompare(String(a.updated_at ?? ''))
+      }),
       vendor,
     }))
     .sort((a, b) => {
