@@ -94,7 +94,7 @@ def _has_plobi_core(agent: Any) -> bool:
                 continue
             if key == CONDUCTOR_TOOLSET:
                 return True
-            # 兼容 toolsets 写成旧插件名 / 旧总秘书名的别名（裁定 217）
+            # 兼容 toolsets 写成旧插件名 / 旧指挥名的别名（裁定 217）
             if key in {"core", "plobi-north-star", "plobi_master"}:
                 return True
     return False

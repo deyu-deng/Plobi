@@ -2755,7 +2755,7 @@ export const ja = defineLocale({
       dismiss: '無視'
     },
     chat: {
-      composerPlaceholder: '秘書にメッセージ…',
+      composerPlaceholder: '指揮者にメッセージ…',
       send: '送信',
       cancel: '停止',
       slashHint: (command: string, description: string) => `${command} — ${description}`,
@@ -2769,7 +2769,7 @@ export const ja = defineLocale({
       today: '今日',
       tomorrow: '明日',
       emptyTitle: '予定なし',
-      emptyDesc: '秘書はまだ予定を入れていません。',
+      emptyDesc: '指揮者はまだ予定を入れていません。',
       expand: '全予定ボードを開く',
       addEvent: '予定を追加',
       addTitle: '内容',
@@ -3914,7 +3914,7 @@ export const ja = defineLocale({
       // 他自己打的那条（用户 11-03：「用户的也要」）。与下一行同一人称：あなた。
       me: 'あなた',
       askedByMe: 'あなたからの依頼',
-      askedBySecretary: '秘書が代理で依頼',
+      askedBySecretary: '指揮者が代理で依頼',
       askedByUnrecorded: '依頼者が記録されていません（既存記録より前）',
       loadingSession: 'セッションを読み込み中',
       showEarlier: '以前のメッセージを表示',

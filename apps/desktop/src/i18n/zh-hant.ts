@@ -2696,7 +2696,7 @@ export const zhHant = defineLocale({
       dismiss: '忽略'
     },
     chat: {
-      composerPlaceholder: '對秘書說…',
+      composerPlaceholder: '對指揮說…',
       send: '傳送',
       cancel: '停止',
       slashHint: (command: string, description: string) => `${command} — ${description}`,
@@ -2710,7 +2710,7 @@ export const zhHant = defineLocale({
       today: '今天',
       tomorrow: '明天',
       emptyTitle: '暫無日程',
-      emptyDesc: '秘書還沒有排任何事。',
+      emptyDesc: '指揮還沒有排任何事。',
       expand: '打開完整看板',
       addEvent: '新增日程',
       addTitle: '事項',
@@ -3834,7 +3834,7 @@ export const zhHant = defineLocale({
       // 他自己打的那条（用户 11-03：「用户的也要」）。
       me: '我',
       askedByMe: '我發起的',
-      askedBySecretary: '秘書代我發起',
+      askedBySecretary: '指揮代我發起',
       askedByUnrecorded: '發起方未記錄（早於現有記錄）',
       loadingSession: '正在載入工作階段',
       showEarlier: '顯示較早的訊息',

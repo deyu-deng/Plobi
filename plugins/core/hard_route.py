@@ -13,7 +13,7 @@ exactly those two utterances.
 （``plobi_secretary_ask`` 等）全删了，Agent 之间只剩两枚原子 ``say`` / ``ask``
 （用户 10-19 原话：「问话和派工或者别的不都是一件事情吗？就是一个 Agent 给另一个
 Agent 发了一段提示词吗？」）。所以这里钉的不再是某把刀的名字，而是那个**动作**：
-把这一句原话用 ``ask`` 交给日程秘书，等它把话说完再作答。下表两个值因此只是
+把这一句原话用 ``ask`` 交给日程首席，等它把话说完再作答。下表两个值因此只是
 **路由标签**（供 hook 与测试引用），不再是 intent——7 个 intent 随裁定 183 消亡。
 
 Scope discipline (裁定 21.1, and the task's 禁止 list):
@@ -61,8 +61,8 @@ _REWRITE_TEMPLATE = (
     "{original}\n"
     "\n"
     "[§8.2 硬路由 · 本回合强制] 上面这句话命中指挥冻结话术，必须严格按序执行：\n"
-    "1. 第一动作只能是调用工具 ask，把这句话原话交给日程秘书："
-    "to 填日程秘书那一行、parts 就一段原话（{original}）。"
+    "1. 第一动作只能是调用工具 ask，把这句话原话交给日程首席："
+    "to 填日程首席那一行、parts 就一段原话（{original}）。"
     "不要先写 memory，不要用 session_search / terminal / clarify 顶替，"
     "不要凭已有印象直接回答。\n"
     "2. 拿到回答之后再作答，终答只能基于那个回答的事实。\n"

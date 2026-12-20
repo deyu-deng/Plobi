@@ -2897,7 +2897,7 @@ export const en: Translations = {
       dismiss: 'Ignore'
     },
     chat: {
-      composerPlaceholder: 'Message the secretary…',
+      composerPlaceholder: 'Message the Conductor…',
       send: 'Send',
       cancel: 'Stop',
       slashHint: (command: string, description: string) => `${command} — ${description}`,
@@ -2911,7 +2911,7 @@ export const en: Translations = {
       today: 'Today',
       tomorrow: 'Tomorrow',
       emptyTitle: 'No events',
-      emptyDesc: 'The secretary has nothing scheduled yet.',
+      emptyDesc: 'The Conductor has nothing scheduled yet.',
       expand: 'Open full board',
       addEvent: 'Add event',
       addTitle: 'What',
@@ -4070,7 +4070,7 @@ export const en: Translations = {
       // 他自己打的那条（用户 11-03：「用户的也要」）。英语那一屏称呼读的人做主语：You。
       me: 'You',
       askedByMe: 'From you',
-      askedBySecretary: 'Asked by the secretary',
+      askedBySecretary: 'Asked by the Conductor',
       askedByUnrecorded: 'Initiator not recorded (older message)',
       loadingSession: 'Loading session',
       showEarlier: 'Show earlier messages',

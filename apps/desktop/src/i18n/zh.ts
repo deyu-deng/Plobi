@@ -3042,7 +3042,7 @@ export const zh: Translations = {
       dismiss: '忽略'
     },
     chat: {
-      composerPlaceholder: '对秘书说…',
+      composerPlaceholder: '对指挥说…',
       send: '发送',
       cancel: '停止',
       slashHint: (command: string, description: string) => `${command} — ${description}`,
@@ -3056,7 +3056,7 @@ export const zh: Translations = {
       today: '今天',
       tomorrow: '明天',
       emptyTitle: '暂无日程',
-      emptyDesc: '秘书还没有排任何事。',
+      emptyDesc: '指挥还没有排任何事。',
       expand: '打开完整看板',
       addEvent: '添加日程',
       addTitle: '事项',
@@ -4199,7 +4199,7 @@ export const zh: Translations = {
       // 他自己打的那条（用户 11-03：「用户的也要」）。中文这一屏用「我」——他拍的那一格。
       me: '我',
       askedByMe: '我发起的',
-      askedBySecretary: '秘书代我发起',
+      askedBySecretary: '指挥代我发起',
       askedByUnrecorded: '发起方未记录（早于现有记录）',
       loadingSession: '正在加载会话',
       showEarlier: '显示更早的消息',

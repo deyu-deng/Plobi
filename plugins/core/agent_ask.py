@@ -83,7 +83,7 @@ MIN_TIMEOUT_SECONDS = 5.0
 MAX_TIMEOUT_SECONDS = 900.0
 
 #: 乙档（裁定 167）：预算跟着**被问分身自己**的耗时走，不再用一个全局数掩所有分身。
-#: 区间刻意落在 ``MIN``/``MAX`` 之内——上限那道守卫（坏配置不许把秘书挂死）不动它。
+#: 区间刻意落在 ``MIN``/``MAX`` 之内——上限那道守卫（坏配置不许把指挥挂死）不动它。
 HISTORY_BUDGET_FLOOR_SECONDS = 60.0
 HISTORY_BUDGET_CEILING_SECONDS = 600.0
 HISTORY_BUDGET_MULTIPLIER = 1.5
@@ -361,7 +361,7 @@ def resolve_target(name: str, *, registry=None, entries=None):
 
     # Not askable — but is it a row that exists? 名字对上了却不在这张嘴的名单里，
     # 就用名册那份同一判据给**这一条自己的**原因（归档 / 角色 / 家没落地 / profile
-    # 名建不出来），而不是回一句含混的「不是项目分身」让秘书再试一次别的名字。
+    # 名建不出来），而不是回一句含混的「不是项目分身」让指挥再试一次别的名字。
     others = [entry for entry in reg.entries() if _matches(entry, needle)]
     if others:
         from plobi.agents.registry import agent_askability
@@ -485,7 +485,7 @@ def build_child_command(
     child_env["PLOBI_HOME"] = str(get_default_plobi_root())
     # 缺口 A（WP-AGENT-SESSION-ATTRIBUTION）：会话总账单独指到本进程的总账
     # （``PLOBI_STATE_HOME``）——子分身的问答与指挥/桌面落同一个单库，按行级归属。
-    # 嵌套场景（秘书自己也是被派出来的子进程）要把**自己的总账**原样传下去，
+    # 嵌套场景（首席自己也是被派出来的子进程）要把**自己的总账**原样传下去，
     # 而不是把自己 PLOBI_HOME 当总账。
     child_env["PLOBI_STATE_HOME"] = str(get_plobi_state_home())
     # 裁定 180 的归属键：子进程建会话时（cli.py create_session）读它落到
@@ -577,7 +577,7 @@ def _new_session_id(entry, *, not_before: float) -> str:
     """The session the child just ran: the newest one started at/after the spawn.
 
     Best effort by design — an unreadable ``state.db`` costs the pointer, never
-    the answer. 两道防串门的闸：``not_before`` 地板挡住秘书自己（更老的）会话；
+    the answer. 两道防串门的闸：``not_before`` 地板挡住调用方自己（更老的）会话；
     ``agent_id = entry.name`` 挡住总账里**并发的别人**——单库之后（缺口 A），
     桌面 / 指挥 / 其他分身的会话都在同一份库里，光靠时间地板会把别人刚开的
     会话错认成这一问的记录。

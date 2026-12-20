@@ -26,6 +26,9 @@ interface DispatchTicketRow {
   id: string
   goal: string
   leg: string
+  router_role?: string
+  worker_role?: string
+  worker_id?: string
   parent_agent: string
   policy_version: string
   revoke_reason: string
@@ -62,6 +65,12 @@ interface LessonRow {
   updated_at: number
 }
 
+interface DispatchHierarchyCounts {
+  conductor_to_principal: number
+  principal_to_virtuoso: number
+  principal_to_guest: number
+}
+
 interface DispatchOverview {
   policy: DispatchPolicy
   counts: {
@@ -71,6 +80,7 @@ interface DispatchOverview {
     proposed_lessons: number
     approved_lessons: number
     by_status: Record<string, number>
+    hierarchy?: DispatchHierarchyCounts
   }
   tickets: DispatchTicketRow[]
   decisions: DecisionRow[]
@@ -91,11 +101,39 @@ const EMPTY_OVERVIEW: DispatchOverview = {
     decisions: 0,
     proposed_lessons: 0,
     approved_lessons: 0,
-    by_status: {}
+    by_status: {},
+    hierarchy: {
+      conductor_to_principal: 0,
+      principal_to_virtuoso: 0,
+      principal_to_guest: 0
+    }
   },
   tickets: [],
   decisions: [],
   lessons: []
+}
+
+type LayerFilter = 'all' | 'conductor->principal' | 'principal->virtuoso' | 'principal->guest'
+
+function roleLabel(role: string | undefined, isZh: boolean): string {
+  switch (role) {
+    case 'conductor':
+      return isZh ? '指挥' : 'Conductor'
+    case 'principal':
+      return isZh ? '首席' : 'Principal'
+    case 'virtuoso':
+      return isZh ? '名手' : 'Virtuoso'
+    case 'guest':
+      return isZh ? '客席' : 'Guest'
+    default:
+      return role || (isZh ? '未知' : 'unknown')
+  }
+}
+
+function ticketLayerKey(ticket: DispatchTicketRow): string {
+  const r = ticket.router_role || 'conductor'
+  const w = ticket.worker_role || (r === 'principal' ? 'virtuoso' : 'principal')
+  return `${r}->${w}`
 }
 
 function statusBadgeVariant(status: string): 'default' | 'muted' | 'warn' | 'outline' | 'destructive' {
@@ -124,6 +162,7 @@ export function DispatchGovernancePanel() {
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
   const [tab, setTab] = useState<ConsoleTab>('tickets')
+  const [layerFilter, setLayerFilter] = useState<LayerFilter>('all')
   const [newRuleScope, setNewRuleScope] = useState('')
   const [newRuleText, setNewRuleText] = useState('')
   const [addingRule, setAddingRule] = useState(false)
@@ -312,6 +351,71 @@ export function DispatchGovernancePanel() {
         title={isZh ? '预留人类专属槽位' : 'Reserved human slot'}
       />
 
+      {/* 两层嵌套层级映射 (Router → Worker) */}
+      <div className="flex flex-wrap items-center gap-2 border-b border-border/40 py-2.5 text-[11px]">
+        <span className="text-(--ui-text-tertiary)">
+          {isZh ? '调度层级' : 'Hierarchy'}
+        </span>
+        <button
+          className={cn(
+            'inline-flex items-center gap-1 rounded-md border px-2 py-0.5 transition-colors',
+            layerFilter === 'all'
+              ? 'border-border bg-(--ui-control-hover-background) text-foreground'
+              : 'border-border/50 text-(--ui-text-secondary) hover:bg-(--ui-row-hover-background)'
+          )}
+          onClick={() => setLayerFilter('all')}
+          type="button"
+        >
+          <span>{isZh ? '全部' : 'All'}</span>
+          <span className="tabular-nums text-(--ui-text-tertiary)">{data.counts.total_tickets}</span>
+        </button>
+        <button
+          className={cn(
+            'inline-flex items-center gap-1 rounded-md border px-2 py-0.5 transition-colors',
+            layerFilter === 'conductor->principal'
+              ? 'border-border bg-(--ui-control-hover-background) text-foreground'
+              : 'border-border/50 text-(--ui-text-secondary) hover:bg-(--ui-row-hover-background)'
+          )}
+          onClick={() => setLayerFilter('conductor->principal')}
+          type="button"
+        >
+          <span>{isZh ? '指挥 → 首席' : 'Conductor → Principal'}</span>
+          <span className="tabular-nums text-(--ui-text-tertiary)">
+            {data.counts.hierarchy?.conductor_to_principal ?? 0}
+          </span>
+        </button>
+        <button
+          className={cn(
+            'inline-flex items-center gap-1 rounded-md border px-2 py-0.5 transition-colors',
+            layerFilter === 'principal->virtuoso'
+              ? 'border-border bg-(--ui-control-hover-background) text-foreground'
+              : 'border-border/50 text-(--ui-text-secondary) hover:bg-(--ui-row-hover-background)'
+          )}
+          onClick={() => setLayerFilter('principal->virtuoso')}
+          type="button"
+        >
+          <span>{isZh ? '首席 → 名手' : 'Principal → Virtuoso'}</span>
+          <span className="tabular-nums text-(--ui-text-tertiary)">
+            {data.counts.hierarchy?.principal_to_virtuoso ?? 0}
+          </span>
+        </button>
+        <button
+          className={cn(
+            'inline-flex items-center gap-1 rounded-md border px-2 py-0.5 transition-colors',
+            layerFilter === 'principal->guest'
+              ? 'border-border bg-(--ui-control-hover-background) text-foreground'
+              : 'border-border/50 text-(--ui-text-secondary) hover:bg-(--ui-row-hover-background)'
+          )}
+          onClick={() => setLayerFilter('principal->guest')}
+          type="button"
+        >
+          <span>{isZh ? '首席 → 客席' : 'Principal → Guest'}</span>
+          <span className="tabular-nums text-(--ui-text-tertiary)">
+            {data.counts.hierarchy?.principal_to_guest ?? 0}
+          </span>
+        </button>
+      </div>
+
       {/* 统计与 Tab 切换 */}
       <div className="space-y-3 py-3">
         <div className="flex flex-wrap items-center gap-2">
@@ -390,8 +494,13 @@ export function DispatchGovernancePanel() {
         </div>
 
         {/* Tickets 视图 */}
-        {tab === 'tickets' ? (
-          data.tickets.length === 0 ? (
+        {tab === 'tickets' ? (() => {
+          const filteredTickets =
+            layerFilter === 'all'
+              ? data.tickets
+              : data.tickets.filter(t => ticketLayerKey(t) === layerFilter)
+
+          return filteredTickets.length === 0 ? (
             <div className="rounded-lg border border-dashed border-(--ui-stroke-tertiary) px-3 py-5 text-center text-xs text-(--ui-text-tertiary)">
               {isZh
                 ? '当前没有委派工单。外部触发事件或 Agent 上报升级后会在这里统一流转。'
@@ -399,8 +508,10 @@ export function DispatchGovernancePanel() {
             </div>
           ) : (
             <div className="divide-y divide-border/50 rounded-lg border border-border/60">
-              {data.tickets.map(ticket => {
+              {filteredTickets.map(ticket => {
                 const canDecide = !['done', 'revoked'].includes(ticket.status)
+                const rRole = ticket.router_role || 'conductor'
+                const wRole = ticket.worker_role || (rRole === 'principal' ? 'virtuoso' : 'principal')
 
                 return (
                   <div className="flex flex-col gap-1.5 px-3 py-2.5 text-xs" key={ticket.id}>
@@ -410,6 +521,10 @@ export function DispatchGovernancePanel() {
                           <span className="font-medium text-foreground">{ticket.goal}</span>
                           <Badge className="text-[10px]" variant={statusBadgeVariant(ticket.status)}>
                             {ticket.status}
+                          </Badge>
+                          <Badge className="text-[10px] font-normal" variant="muted">
+                            {roleLabel(rRole, isZh)} → {roleLabel(wRole, isZh)}
+                            {ticket.worker_id ? ` (${ticket.worker_id})` : ''}
                           </Badge>
                           <span className="font-mono text-[10px] text-(--ui-text-tertiary)">
                             {ticket.triggered_by} · {ticket.policy_version || 'v1'}
@@ -461,7 +576,7 @@ export function DispatchGovernancePanel() {
               })}
             </div>
           )
-        ) : null}
+        })() : null}
 
         {/* Decisions 账本视图 */}
         {tab === 'decisions' ? (

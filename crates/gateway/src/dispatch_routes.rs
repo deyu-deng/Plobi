@@ -165,6 +165,15 @@ pub struct DispatchTicket {
     pub goal: String,
     #[serde(default = "default_leg")]
     pub leg: String, // trigger | delegate | report
+    /// Two-layer nested hierarchy (Router → Worker):
+    /// - `conductor` (router) → `principal` (worker)
+    /// - `principal` (router) → `virtuoso` | `guest` (worker)
+    #[serde(default = "default_router_role")]
+    pub router_role: String, // conductor | principal
+    #[serde(default = "default_worker_role")]
+    pub worker_role: String, // principal | virtuoso | guest
+    #[serde(default)]
+    pub worker_id: String,
     #[serde(default)]
     pub parent_agent: String,
     #[serde(default)]
@@ -193,8 +202,39 @@ fn default_leg() -> String {
     "trigger".to_string()
 }
 
+fn default_router_role() -> String {
+    "conductor".to_string()
+}
+
+fn default_worker_role() -> String {
+    "principal".to_string()
+}
+
 fn default_ticket_status() -> String {
     "observed".to_string()
+}
+
+fn normalize_hierarchy(router_role: &str, worker_role: &str) -> (String, String) {
+    let r = router_role.trim().to_ascii_lowercase();
+    let w = worker_role.trim().to_ascii_lowercase();
+    let resolved_router = match r.as_str() {
+        "conductor" | "principal" => r,
+        _ => match w.as_str() {
+            "virtuoso" | "guest" => "principal".to_string(),
+            _ => default_router_role(),
+        },
+    };
+    let resolved_worker = match w.as_str() {
+        "principal" | "virtuoso" | "guest" => w,
+        _ => {
+            if resolved_router == "principal" {
+                "virtuoso".to_string()
+            } else {
+                default_worker_role()
+            }
+        }
+    };
+    (resolved_router, resolved_worker)
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -258,6 +298,12 @@ struct CreateTicketPayload {
     goal: String,
     #[serde(default = "default_leg")]
     leg: String,
+    #[serde(default)]
+    router_role: String,
+    #[serde(default)]
+    worker_role: String,
+    #[serde(default)]
+    worker_id: String,
     #[serde(default)]
     parent_agent: String,
     #[serde(default)]
@@ -399,6 +445,7 @@ fn handle_create_ticket(body: &[u8], state: &GatewayState) -> (StatusCode, Value
         }
     };
 
+    let (router_role, worker_role) = normalize_hierarchy(&payload.router_role, &payload.worker_role);
     let now = now_secs();
     let ticket = DispatchTicket {
         id: new_id("tkt"),
@@ -408,6 +455,9 @@ fn handle_create_ticket(body: &[u8], state: &GatewayState) -> (StatusCode, Value
         } else {
             payload.leg.trim().to_string()
         },
+        router_role,
+        worker_role,
+        worker_id: payload.worker_id.trim().to_string(),
         parent_agent: payload.parent_agent.trim().to_string(),
         policy_version: policy.policy_version,
         refs: payload.refs,
@@ -708,8 +758,17 @@ fn build_overview(state: &GatewayState) -> Value {
 
     let mut by_status: BTreeMap<String, usize> = BTreeMap::new();
     let mut escalations = 0usize;
+    let mut conductor_to_principal = 0usize;
+    let mut principal_to_virtuoso = 0usize;
+    let mut principal_to_guest = 0usize;
     for t in &tickets.tickets {
         *by_status.entry(t.status.clone()).or_insert(0) += 1;
+        match (t.router_role.as_str(), t.worker_role.as_str()) {
+            ("conductor", "principal") => conductor_to_principal += 1,
+            ("principal", "virtuoso") => principal_to_virtuoso += 1,
+            ("principal", "guest") => principal_to_guest += 1,
+            _ => {}
+        }
         if t.latest_report.is_some()
             && !matches!(t.status.as_str(), "done" | "revoked")
         {
@@ -728,6 +787,11 @@ fn build_overview(state: &GatewayState) -> Value {
             "proposed_lessons": proposed_lessons,
             "approved_lessons": approved_lessons,
             "by_status": by_status,
+            "hierarchy": {
+                "conductor_to_principal": conductor_to_principal,
+                "principal_to_virtuoso": principal_to_virtuoso,
+                "principal_to_guest": principal_to_guest,
+            },
         },
         "tickets": tickets.tickets,
         "decisions": decisions.decisions.iter().take(100).cloned().collect::<Vec<_>>(),
@@ -808,6 +872,8 @@ pub fn dispatch_governance_route(
         if method == Method::GET {
             let status_filter = query_map.get("status").map(|s| s.trim()).filter(|s| !s.is_empty());
             let leg_filter = query_map.get("leg").map(|s| s.trim()).filter(|s| !s.is_empty());
+            let router_filter = query_map.get("router_role").map(|s| s.trim()).filter(|s| !s.is_empty());
+            let worker_filter = query_map.get("worker_role").map(|s| s.trim()).filter(|s| !s.is_empty());
             let agent_filter = query_map.get("agent_id").map(|s| s.trim()).filter(|s| !s.is_empty());
             let limit = parse_limit(query_map, 50);
             let file: TicketsFile = load_json_or_default(&tickets_path(state));
@@ -816,6 +882,8 @@ pub fn dispatch_governance_route(
                 .into_iter()
                 .filter(|t| status_filter.map_or(true, |sf| t.status == sf))
                 .filter(|t| leg_filter.map_or(true, |lf| t.leg == lf))
+                .filter(|t| router_filter.map_or(true, |rf| t.router_role == rf))
+                .filter(|t| worker_filter.map_or(true, |wf| t.worker_role == wf))
                 .filter(|t| agent_filter.map_or(true, |af| t.parent_agent == af))
                 .take(limit)
                 .collect();
@@ -841,6 +909,9 @@ pub fn dispatch_governance_route(
                     "id": t.id,
                     "goal": t.goal,
                     "leg": t.leg,
+                    "router_role": t.router_role,
+                    "worker_role": t.worker_role,
+                    "worker_id": t.worker_id,
                     "status": t.status,
                     "state": rep.state,
                     "one_line": if rep.note.is_empty() { t.goal.clone() } else { rep.note.clone() },
@@ -1009,6 +1080,49 @@ mod tests {
         let (st, auto_tkt) = dispatch_governance_route(&Method::POST, "/api/tickets", &q, &create_body, &state).unwrap();
         assert_eq!(st, StatusCode::OK);
         assert_eq!(auto_tkt["data"]["ticket"]["status"], "queued");
+        assert_eq!(auto_tkt["data"]["ticket"]["router_role"], "conductor");
+        assert_eq!(auto_tkt["data"]["ticket"]["worker_role"], "principal");
+
+        // 8. Principal -> Virtuoso / Guest nested layer & query filtering.
+        let nested_virtuoso = serde_json::to_vec(&json!({
+            "goal": "Render chart asset",
+            "explicit": true,
+            "worker_role": "virtuoso",
+            "worker_id": "file-virtuoso",
+            "parent_agent": "project-principal"
+        }))
+        .unwrap();
+        let (st, nv) = dispatch_governance_route(&Method::POST, "/api/tickets", &q, &nested_virtuoso, &state).unwrap();
+        assert_eq!(st, StatusCode::OK);
+        assert_eq!(nv["data"]["ticket"]["router_role"], "principal");
+        assert_eq!(nv["data"]["ticket"]["worker_role"], "virtuoso");
+        assert_eq!(nv["data"]["ticket"]["worker_id"], "file-virtuoso");
+
+        let nested_guest = serde_json::to_vec(&json!({
+            "goal": "Delegate patch to Codex guest",
+            "explicit": true,
+            "router_role": "principal",
+            "worker_role": "guest",
+            "worker_id": "codex"
+        }))
+        .unwrap();
+        let (st, ng) = dispatch_governance_route(&Method::POST, "/api/tickets", &q, &nested_guest, &state).unwrap();
+        assert_eq!(st, StatusCode::OK);
+        assert_eq!(ng["data"]["ticket"]["router_role"], "principal");
+        assert_eq!(ng["data"]["ticket"]["worker_role"], "guest");
+
+        let mut pq = BTreeMap::new();
+        pq.insert("router_role".to_string(), "principal".to_string());
+        pq.insert("worker_role".to_string(), "guest".to_string());
+        let (st, filtered) = dispatch_governance_route(&Method::GET, "/api/tickets", &pq, &[], &state).unwrap();
+        assert_eq!(st, StatusCode::OK);
+        assert_eq!(filtered["data"]["tickets"].as_array().unwrap().len(), 1);
+
+        let (st, ov) = dispatch_governance_route(&Method::GET, "/api/dispatch/overview", &q, &[], &state).unwrap();
+        assert_eq!(st, StatusCode::OK);
+        assert_eq!(ov["data"]["counts"]["hierarchy"]["conductor_to_principal"], 2);
+        assert_eq!(ov["data"]["counts"]["hierarchy"]["principal_to_virtuoso"], 1);
+        assert_eq!(ov["data"]["counts"]["hierarchy"]["principal_to_guest"], 1);
 
         let _ = fs::remove_dir_all(&tmp);
     }
