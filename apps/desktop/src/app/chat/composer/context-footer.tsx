@@ -60,7 +60,7 @@ export function ComposerContextFooter() {
 
   return (
     <div
-      className="mt-1 flex min-w-0 items-center gap-3 px-1 text-[0.68rem] text-(--ui-text-tertiary)"
+      className="relative z-4 mt-1 flex min-w-0 items-center gap-3 px-1 text-[0.68rem] text-(--ui-text-tertiary)"
       data-slot="composer-footer"
     >
       {/* 时长（用户 11-28 00:1x：放在这条上下文条的左边）。这一轮**跑的时候**才在。 */}

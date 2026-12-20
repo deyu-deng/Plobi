@@ -1155,8 +1155,7 @@ code {
    the transparent grab margin on hover (and stays while dragging) to signal the
    composer is draggable. Inherits the root radius so it clips to the corners. */
 [data-slot='composer-drag-region'] {
-  /* Hatch frame radius (tuned by hand). */
-  border-radius: 0.4rem;
+  border-radius: inherit;
   opacity: 0;
   transition: opacity 150ms ease;
   background-image: repeating-linear-gradient(
@@ -2156,6 +2155,12 @@ code {
 .shell-cards [data-pane-shell] > [data-pane-id='file-browser'][data-pane-open='true'],
 .shell-cards [data-pane-shell] > [data-pane-id='chat-pane'][data-pane-open='true'] {
   overflow: visible;
+}
+
+/* 悬浮输入框时抬升主卡层叠上下文，避免被 DOM 顺序靠后的工作区卡片遮挡裁剪。 */
+.shell-cards [data-pane-main='true']:has([data-slot='composer-root'][data-popped-out]) {
+  position: relative;
+  z-index: 40;
 }
 
 .shell-cards [data-pane-shell] > [data-pane-id='file-browser'][data-pane-open='false'],
