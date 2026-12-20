@@ -2,7 +2,7 @@
   "name": "email_qq-source",
   "display_name": "pluginNames.sources-email_qq",
   "origin": "official",
-  "category": "comms",
+  "category": "sources",
   "runtime": "mcp-stdio",
   "kind": "backend",
   "version": "0.1.0",
@@ -27,9 +27,25 @@
     }
   ],
   "settings_schema": [
-    { "key": "username", "label": "QQ 邮箱账号", "type": "string", "required": true },
-    { "key": "password", "label": "IMAP 授权码", "type": "password", "required": true, "description": "QQ 邮箱设置 -> 账户中生成的 16 位授权码。" },
-    { "key": "folder", "label": "监听文件夹", "type": "string", "default": "INBOX" }
+    {
+      "key": "username",
+      "label": "QQ 邮箱账号",
+      "type": "string",
+      "required": true
+    },
+    {
+      "key": "password",
+      "label": "IMAP 授权码",
+      "type": "password",
+      "required": true,
+      "description": "QQ 邮箱设置 -> 账户中生成的 16 位授权码。"
+    },
+    {
+      "key": "folder",
+      "label": "监听文件夹",
+      "type": "string",
+      "default": "INBOX"
+    }
   ],
   "mcp": {
     "transport": "stdio",

@@ -9,8 +9,8 @@
   "developer": "NousResearch",
   "description": "Browserbase 云浏览器，支持隐身会话与代理。",
   "collection": {
-    "id": "web-search",
-    "name": "pluginNames.collections.web-search",
-    "order": 15
+    "id": "browsers",
+    "name": "云浏览器",
+    "order": 35
   }
 }

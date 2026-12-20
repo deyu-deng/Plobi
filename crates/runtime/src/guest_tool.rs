@@ -35,7 +35,7 @@ impl Tool for CallGuestTool {
     }
 
     fn description(&self) -> &str {
-        "Delegate a task to an enabled external ACP guest agent (e.g. Codex CLI, Claude Code, Gemini CLI)."
+        "Delegate a task to an enabled external ACP guest agent (CLI/subprocess such as Codex CLI, Claude Code, Gemini CLI). GUI-only desktop guests (e.g. Marvis) require cua-driver and cannot be invoked via call_guest."
     }
 
     fn parameters_schema(&self) -> Value {

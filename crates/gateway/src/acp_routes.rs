@@ -139,31 +139,66 @@ fn guest_plugin_slug(dir_name: &str, manifest_name: &str) -> String {
         .to_string()
 }
 
+fn is_gui_only_guest_dir(plugin_dir: &std::path::Path) -> bool {
+    let yaml_path = plugin_dir.join("plugin.yaml");
+    let Ok(text) = std::fs::read_to_string(&yaml_path) else {
+        return false;
+    };
+    let prefers_gui = text.lines().any(|line| {
+        let t = line.trim();
+        t == "prefer_leg: gui" || t == "prefer_leg: 'gui'" || t == "prefer_leg: \"gui\""
+    });
+    let has_acp_leg = text.lines().any(|line| {
+        let t = line.trim();
+        t == "- acp" || t == "- cli" || t == "prefer_leg: acp" || t == "prefer_leg: cli"
+    });
+    prefers_gui && !has_acp_leg
+}
+
 fn guest_plugin_to_offload_agent(
     slug: &str,
     description: &str,
     enabled: bool,
     has_acp_backend: bool,
+    gui_only: bool,
 ) -> Value {
     let binary_path = find_binary_on_path(slug);
     let installed = binary_path.is_some();
-    let ready = installed || has_acp_backend;
+    let ready = if gui_only && !has_acp_backend {
+        false
+    } else {
+        installed || has_acp_backend
+    };
+    let detail = if gui_only && !has_acp_backend {
+        "纯 GUI 客席：待 cua-driver 就绪（暂不支持 ACP 直连）"
+    } else {
+        description
+    };
+    let why_not = if gui_only && !has_acp_backend {
+        "gui_only_pending_cua_driver"
+    } else if !installed && !has_acp_backend {
+        "not_installed"
+    } else if !enabled {
+        "disabled"
+    } else {
+        ""
+    };
     json!({
         "name": slug,
         "installed": installed,
         "binary": binary_path.map(|p| p.display().to_string()).unwrap_or_default(),
         "version": "",
         "logged_in": {
-            "value": if installed { json!(true) } else { Value::Null },
-            "source": if installed { "local" } else { "unknown" },
-            "detail": description
+            "value": if gui_only && !has_acp_backend { Value::Null } else if installed { json!(true) } else { Value::Null },
+            "source": if gui_only && !has_acp_backend { "gui" } else if installed { "local" } else { "unknown" },
+            "detail": detail
         },
-        "login_hint": installed,
+        "login_hint": installed && !(gui_only && !has_acp_backend),
         "permission_flag": "",
         "permission_modes": [],
         "capabilities": {},
         "can_use": enabled && ready,
-        "why_not": if !installed { "not_installed" } else if !enabled { "disabled" } else { "" },
+        "why_not": why_not,
         "enabled": enabled,
         "resume_supported": false,
         "dispatch_ready": ready,
@@ -219,11 +254,13 @@ pub fn dispatch_acp_route(
                 seen.insert(slug.to_ascii_lowercase());
                 let enabled =
                     !disabled.contains(&entry.manifest.name) && !disabled.contains(&entry.dir_name);
+                let gui_only = is_gui_only_guest_dir(&entry.dir_path);
                 agents.push(guest_plugin_to_offload_agent(
                     &slug,
                     &entry.manifest.description,
                     enabled,
                     entry.manifest.acp.is_some(),
+                    gui_only,
                 ));
             }
 

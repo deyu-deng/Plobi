@@ -14,5 +14,8 @@
       "label": "桌面控制",
       "description": "基于 Cua-Driver 的后台桌面操作工具。"
     }
+  ],
+  "skills": [
+    "skills"
   ]
 }

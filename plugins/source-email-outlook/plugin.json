@@ -2,7 +2,7 @@
   "name": "email_outlook-source",
   "display_name": "pluginNames.sources-email_outlook",
   "origin": "official",
-  "category": "comms",
+  "category": "sources",
   "runtime": "mcp-stdio",
   "kind": "backend",
   "version": "0.1.0",
@@ -27,9 +27,24 @@
     }
   ],
   "settings_schema": [
-    { "key": "username", "label": "Outlook 账号", "type": "string", "required": true },
-    { "key": "password", "label": "应用密码 / 令牌", "type": "password", "required": true },
-    { "key": "folder", "label": "监听文件夹", "type": "string", "default": "INBOX" }
+    {
+      "key": "username",
+      "label": "Outlook 账号",
+      "type": "string",
+      "required": true
+    },
+    {
+      "key": "password",
+      "label": "应用密码 / 令牌",
+      "type": "password",
+      "required": true
+    },
+    {
+      "key": "folder",
+      "label": "监听文件夹",
+      "type": "string",
+      "default": "INBOX"
+    }
   ],
   "mcp": {
     "transport": "stdio",

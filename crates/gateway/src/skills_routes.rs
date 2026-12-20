@@ -73,6 +73,34 @@ fn scan_skills_recursive(
     if depth > 3 {
         return;
     }
+    // Support paths that point directly at a skill directory containing SKILL.md
+    // (e.g. `plugins/knowledge/skills/notes-workflow`).
+    let direct_skill_md = dir.join("SKILL.md");
+    if direct_skill_md.is_file() {
+        let dir_name = dir
+            .file_name()
+            .map(|s| s.to_string_lossy().to_string())
+            .unwrap_or_else(|| "skill".to_string());
+        if !is_ignored_skill_dir(&dir_name) {
+            let raw = std::fs::read_to_string(&direct_skill_md).unwrap_or_default();
+            let (fm_name, fm_desc) = parse_frontmatter(&raw);
+            let name = fm_name.unwrap_or_else(|| dir_name.clone());
+            if seen.insert(name.clone()) {
+                let enabled = !disabled.contains(&name) && !disabled.contains(&dir_name);
+                out.push(json!({
+                    "name": name,
+                    "description": fm_desc.unwrap_or_default(),
+                    "category": category.unwrap_or("general"),
+                    "source": source,
+                    "provenance": source,
+                    "path": direct_skill_md.display().to_string(),
+                    "enabled": enabled,
+                }));
+            }
+        }
+        return;
+    }
+
     let Ok(entries) = std::fs::read_dir(dir) else {
         return;
     };
@@ -113,6 +141,13 @@ fn scan_skills_recursive(
             scan_skills_recursive(&path, Some(next_cat), depth + 1, source, disabled, seen, out);
         }
     }
+}
+
+fn user_home_dir() -> Option<std::path::PathBuf> {
+    std::env::var_os("HOME")
+        .or_else(|| std::env::var_os("USERPROFILE"))
+        .map(std::path::PathBuf::from)
+        .filter(|p| p.is_dir())
 }
 
 pub(crate) fn list_skills_json(state: &GatewayState) -> Vec<Value> {
@@ -157,6 +192,47 @@ pub(crate) fn list_skills_json(state: &GatewayState) -> Vec<Value> {
                     Some(&plugin.manifest.name),
                     0,
                     &source_label,
+                    &disabled,
+                    &mut seen,
+                    &mut skills,
+                );
+            }
+        }
+    }
+
+    // Repo-bundled skills (`<repo>/skills/`).
+    if let Some(repo_root) = repo_ref.parent() {
+        let bundled_skills_dir = repo_root.join("skills");
+        if bundled_skills_dir.is_dir() {
+            scan_skills_recursive(
+                &bundled_skills_dir,
+                None,
+                0,
+                "builtin",
+                &disabled,
+                &mut seen,
+                &mut skills,
+            );
+        }
+    }
+
+    // Local machine skills installed by other tools/harnesses (read-only discovery).
+    if let Some(user_home) = user_home_dir() {
+        for (subdir, label) in [
+            (".agents/skills", "local:agents"),
+            (".claude/skills", "local:claude"),
+            (".codex/skills", "local:codex"),
+            (".workbuddy/skills", "local:workbuddy"),
+            (".cursor/skills", "local:cursor"),
+            (".gemini/skills", "local:gemini"),
+        ] {
+            let local_dir = user_home.join(subdir);
+            if local_dir.is_dir() {
+                scan_skills_recursive(
+                    &local_dir,
+                    None,
+                    0,
+                    label,
                     &disabled,
                     &mut seen,
                     &mut skills,
