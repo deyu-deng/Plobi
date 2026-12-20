@@ -1,0 +1,343 @@
+#!/usr/bin/env python3
+"""Plugin-owned egress driver for Plobi.
+
+Subcommands:
+  doctor
+  import-subscription --input <text-or-file>
+  import-pool --input <text-or-file>
+  generate-pac --proxy <url> [--direct <csv>] [--output <path>]
+"""
+from __future__ import annotations
+
+import argparse
+import base64
+import json
+import os
+import re
+import shutil
+import sys
+from pathlib import Path
+from urllib.parse import unquote, urlparse
+
+DRIVER_VERSION = "egress-driver 0.1.0"
+KNOWN_KERNELS = ("mihomo", "clash-meta", "clash", "sing-box")
+SUPPORTED_SCHEMES = ("ss", "ssr", "vmess", "vless", "trojan", "hysteria2", "hy2", "socks5", "http", "https")
+DEFAULT_DIRECT_PATTERNS = (
+    "localhost",
+    "127.0.0.1",
+    "*.local",
+    "*.edu.cn",
+)
+
+
+def emit(payload: dict, exit_code: int = 0) -> None:
+    print(json.dumps(payload, ensure_ascii=False))
+    raise SystemExit(exit_code)
+
+
+def read_input_text(raw: str) -> str:
+    candidate = raw.strip()
+    if candidate and len(candidate) < 512 and os.path.isfile(candidate):
+        try:
+            return Path(candidate).read_text(encoding="utf-8", errors="ignore")
+        except OSError:
+            pass
+    return raw
+
+
+def detect_kernels() -> list[dict]:
+    found: list[dict] = []
+    for name in KNOWN_KERNELS:
+        path = shutil.which(name)
+        if path:
+            found.append({"name": name, "path": path})
+    return found
+
+
+def cmd_doctor(_args: argparse.Namespace) -> None:
+    kernels = detect_kernels()
+    emit({
+        "driver": DRIVER_VERSION,
+        "platform": sys.platform,
+        "available_kernels": kernels,
+        "active_kernel": kernels[0]["name"] if kernels else None,
+        "ready": True,
+        "kernel_ready": bool(kernels),
+        "pac_supported": True,
+    })
+
+
+def slugify(text: str, fallback: str) -> str:
+    cleaned = re.sub(r"[^a-zA-Z0-9_-]+", "-", text.strip()).strip("-").lower()
+    return cleaned[:48] if cleaned else fallback
+
+
+def parse_uri_line(line: str, idx: int) -> tuple[str, dict] | None:
+    stripped = line.strip()
+    if not stripped or "://" not in stripped:
+        return None
+    scheme = stripped.split("://", 1)[0].lower()
+    if scheme not in SUPPORTED_SCHEMES:
+        return None
+    label = unquote(stripped.split("#", 1)[1].strip()) if "#" in stripped else f"{scheme}-{idx}"
+    node_id = slugify(label, f"node-{idx}")
+    parsed = urlparse(stripped)
+    node: dict = {
+        "name": label,
+        "type": scheme,
+        "server": parsed.hostname or "",
+        "port": parsed.port or 0,
+    }
+    if scheme == "vmess":
+        body = stripped.split("://", 1)[1].split("#", 1)[0]
+        try:
+            padded = body + "=" * ((4 - len(body) % 4) % 4)
+            decoded = json.loads(base64.b64decode(padded).decode("utf-8", errors="ignore"))
+            if isinstance(decoded, dict):
+                node["name"] = str(decoded.get("ps") or label)
+                node["server"] = str(decoded.get("add") or "")
+                node["port"] = int(decoded.get("port") or 0)
+                node_id = slugify(node["name"], node_id)
+        except Exception:
+            pass
+    return node_id, node
+
+
+def maybe_decode_base64_sub(text: str) -> str | None:
+    compact = "".join(text.split())
+    if len(compact) < 16 or "://" in compact:
+        return None
+    if not re.fullmatch(r"[A-Za-z0-9+/=_-]+", compact):
+        return None
+    try:
+        norm = compact.replace("-", "+").replace("_", "/")
+        norm += "=" * ((4 - len(norm) % 4) % 4)
+        decoded = base64.b64decode(norm).decode("utf-8", errors="ignore")
+        if "://" in decoded:
+            return decoded
+    except Exception:
+        pass
+    return None
+
+
+def parse_clash_like_yaml(text: str) -> tuple[dict, dict]:
+    nodes: dict[str, dict] = {}
+    groups: dict[str, dict] = {}
+    in_proxies = False
+    in_groups = False
+    for raw_line in text.splitlines():
+        line = raw_line.rstrip()
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        if re.match(r"^proxies\s*:", stripped):
+            in_proxies, in_groups = True, False
+            continue
+        if re.match(r"^proxy-groups\s*:", stripped):
+            in_proxies, in_groups = False, True
+            continue
+        if not raw_line.startswith((" ", "\t", "-")):
+            in_proxies = in_groups = False
+            continue
+        if in_proxies and stripped.startswith("-"):
+            m_name = re.search(r"name\s*:\s*[\"']?([^,\"'}]+)", stripped)
+            m_type = re.search(r"type\s*:\s*[\"']?([^,\"'}]+)", stripped)
+            m_srv = re.search(r"server\s*:\s*[\"']?([^,\"'}]+)", stripped)
+            m_port = re.search(r"port\s*:\s*(\d+)", stripped)
+            if m_name and m_type:
+                name = m_name.group(1).strip()
+                nid = slugify(name, f"node-{len(nodes) + 1}")
+                nodes[nid] = {
+                    "name": name,
+                    "type": m_type.group(1).strip(),
+                    "server": m_srv.group(1).strip() if m_srv else "",
+                    "port": int(m_port.group(1)) if m_port else 0,
+                }
+        elif in_groups and stripped.startswith("-"):
+            m_name = re.search(r"name\s*:\s*[\"']?([^,\"'}]+)", stripped)
+            m_type = re.search(r"type\s*:\s*[\"']?([^,\"'}]+)", stripped)
+            if m_name:
+                gname = m_name.group(1).strip()
+                gid = slugify(gname, f"group-{len(groups) + 1}")
+                groups[gid] = {
+                    "name": gname,
+                    "type": m_type.group(1).strip() if m_type else "select",
+                }
+    return nodes, groups
+
+
+def parse_subscription_payload(raw_text: str) -> dict:
+    text = raw_text.strip()
+    if not text:
+        return {"ok": False, "error": "订阅内容为空", "nodes": {}, "groups": {}, "notes": []}
+
+    decoded = maybe_decode_base64_sub(text)
+    fmt = "uri-list"
+    source_text = decoded if decoded is not None else text
+    if decoded is not None:
+        fmt = "base64-uri-list"
+
+    nodes: dict[str, dict] = {}
+    groups: dict[str, dict] = {}
+    notes: list[str] = []
+
+    if re.search(r"^proxies\s*:", source_text, re.M):
+        fmt = "clash-yaml"
+        nodes, groups = parse_clash_like_yaml(source_text)
+    else:
+        for i, line in enumerate(source_text.splitlines(), 1):
+            parsed = parse_uri_line(line, i)
+            if parsed:
+                nid, node = parsed
+                if nid in nodes:
+                    nid = f"{nid}-{i}"
+                nodes[nid] = node
+
+    if nodes and not groups:
+        groups["auto"] = {"type": "url-test", "include": list(nodes.keys())}
+
+    if not nodes:
+        notes.append("未识别到可解析的代理节点（支持 Base64 URI 列表或 Clash proxies YAML）。")
+
+    return {
+        "ok": bool(nodes),
+        "format": fmt,
+        "nodes": nodes,
+        "groups": groups,
+        "secret_env_names": [],
+        "notes": notes,
+        "source": "egress-driver",
+    }
+
+
+def cmd_import_subscription(args: argparse.Namespace) -> None:
+    text = read_input_text(args.input)
+    result = parse_subscription_payload(text)
+    emit(result, 0 if result["ok"] else 1)
+
+
+def cmd_import_pool(args: argparse.Namespace) -> None:
+    text = read_input_text(args.input)
+    try:
+        parsed_json = json.loads(text)
+        if isinstance(parsed_json, dict) and isinstance(parsed_json.get("nodes"), dict):
+            emit({
+                "ok": True,
+                "egress": {
+                    "nodes": parsed_json["nodes"],
+                    "groups": parsed_json.get("groups") or {},
+                },
+                "env_names": [],
+                "notes": [],
+            })
+    except Exception:
+        pass
+
+    result = parse_subscription_payload(text)
+    emit({
+        "ok": result["ok"],
+        "egress": {
+            "nodes": result["nodes"],
+            "groups": result["groups"],
+        },
+        "env_names": result.get("secret_env_names", []),
+        "notes": result.get("notes", []),
+    }, 0 if result["ok"] else 1)
+
+
+def pac_directive_for_proxy(proxy_url: str) -> str:
+    parsed = urlparse(proxy_url.strip())
+    scheme = (parsed.scheme or "http").lower()
+    host = parsed.hostname or "127.0.0.1"
+    port = parsed.port or (1080 if scheme.startswith("socks") else 7890)
+    if scheme.startswith("socks"):
+        return f"SOCKS5 {host}:{port}; SOCKS {host}:{port}; DIRECT"
+    if scheme == "https":
+        return f"HTTPS {host}:{port}; DIRECT"
+    return f"PROXY {host}:{port}; DIRECT"
+
+
+def build_pac_script(proxy_url: str, direct_patterns: list[str]) -> str:
+    directive = pac_directive_for_proxy(proxy_url)
+    clean_patterns = []
+    seen = set()
+    for p in direct_patterns:
+        norm = p.strip().lower()
+        if norm and norm not in seen:
+            seen.add(norm)
+            clean_patterns.append(norm)
+
+    checks = []
+    for pat in clean_patterns:
+        if pat.startswith("*."):
+            suffix = pat[1:]
+            checks.append(f'  if (dnsDomainIs(host, "{suffix}") || host === "{pat[2:]}") return "DIRECT";')
+        elif pat.startswith("."):
+            checks.append(f'  if (dnsDomainIs(host, "{pat}") || host === "{pat[1:]}") return "DIRECT";')
+        else:
+            checks.append(f'  if (shExpMatch(host, "{pat}")) return "DIRECT";')
+
+    check_block = "\n".join(checks)
+    return (
+        "function FindProxyForURL(url, host) {\n"
+        "  host = (host || '').toLowerCase();\n"
+        "  if (isPlainHostName(host)) return \"DIRECT\";\n"
+        "  if (shExpMatch(host, \"10.*\") || shExpMatch(host, \"172.16.*\") || shExpMatch(host, \"192.168.*\")) return \"DIRECT\";\n"
+        f"{check_block}\n"
+        f'  return "{directive}";\n'
+        "}\n"
+    )
+
+
+def cmd_generate_pac(args: argparse.Namespace) -> None:
+    proxy_url = args.proxy.strip()
+    if not proxy_url:
+        emit({"ok": False, "error": "缺少 --proxy 参数"}, 1)
+    extra = [item.strip() for item in (args.direct or "").split(",") if item.strip()]
+    patterns = list(DEFAULT_DIRECT_PATTERNS) + extra
+    script = build_pac_script(proxy_url, patterns)
+    out_path = ""
+    if args.output:
+        target = Path(args.output)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(script, encoding="utf-8")
+        out_path = str(target)
+    emit({
+        "ok": True,
+        "proxy": proxy_url,
+        "direct": patterns,
+        "pac_path": out_path,
+        "script": script if not out_path else "",
+    })
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(prog="egress-driver")
+    sub = parser.add_subparsers(dest="cmd", required=True)
+
+    sub.add_parser("doctor")
+
+    p_sub = sub.add_parser("import-subscription")
+    p_sub.add_argument("--input", required=True)
+
+    p_pool = sub.add_parser("import-pool")
+    p_pool.add_argument("--input", required=True)
+
+    p_pac = sub.add_parser("generate-pac")
+    p_pac.add_argument("--proxy", required=True)
+    p_pac.add_argument("--direct", default="")
+    p_pac.add_argument("--output", default="")
+
+    args = parser.parse_args()
+    if args.cmd == "doctor":
+        cmd_doctor(args)
+    elif args.cmd == "import-subscription":
+        cmd_import_subscription(args)
+    elif args.cmd == "import-pool":
+        cmd_import_pool(args)
+    elif args.cmd == "generate-pac":
+        cmd_generate_pac(args)
+
+
+if __name__ == "__main__":
+    main()

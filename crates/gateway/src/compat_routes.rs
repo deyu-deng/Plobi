@@ -166,6 +166,38 @@ fn extract_oauth_session_id(path: &str) -> Option<String> {
     is_safe_provider_name(&decoded).then_some(decoded)
 }
 
+fn find_egress_driver_binary(state: &GatewayState) -> Option<PathBuf> {
+    if !crate::plugin_routes::is_plugin_enabled(state, "egress-driver") {
+        return None;
+    }
+    for entry in crate::plugin_routes::discover_for_state(state) {
+        if entry.manifest.name == "egress-driver" || entry.dir_name == "egress-driver" {
+            let bundled = entry.dir_path.join("bin").join("egress-driver");
+            if bundled.is_file() {
+                return Some(bundled);
+            }
+        }
+    }
+    None
+}
+
+fn run_egress_driver_json(bin: &Path, args: &[&str]) -> Result<Value, String> {
+    let out = std::process::Command::new(bin)
+        .args(args)
+        .output()
+        .map_err(|e| format!("无法启动 egress-driver：{e}"))?;
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    if let Ok(val) = serde_json::from_str::<Value>(stdout.trim()) {
+        return Ok(val);
+    }
+    let stderr = String::from_utf8_lossy(&out.stderr).trim().to_string();
+    Err(if !stderr.is_empty() {
+        stderr
+    } else {
+        stdout.trim().to_string()
+    })
+}
+
 fn sys_platform_name() -> &'static str {
     match std::env::consts::OS {
         "macos" => "darwin",
@@ -716,22 +748,179 @@ pub fn dispatch_compat_route(
                 "error": "Speech synthesis is not yet enabled in Rust engine.",
             }),
         )),
-        (&Method::POST, "/api/network/egress/import-pool") => Some((
-            StatusCode::NOT_IMPLEMENTED,
-            json!({
-                "ok": false,
-                "supported": false,
-                "error": "Egress pool import is not yet enabled in Rust engine.",
-            }),
-        )),
-        (&Method::POST, "/api/network/egress/import-subscription") => Some((
-            StatusCode::NOT_IMPLEMENTED,
-            json!({
-                "ok": false,
-                "supported": false,
-                "error": "Egress subscription import is not yet enabled in Rust engine.",
-            }),
-        )),
+        (&Method::GET, "/api/network/egress/status") => {
+            let Some(bin) = find_egress_driver_binary(state) else {
+                return Some((
+                    StatusCode::OK,
+                    json!({
+                        "plugin": "egress-driver",
+                        "plugin_enabled": crate::plugin_routes::is_plugin_enabled(state, "egress-driver"),
+                        "installed": false,
+                        "ready": false,
+                        "pac_supported": false,
+                        "available_kernels": [],
+                    }),
+                ));
+            };
+            match run_egress_driver_json(&bin, &["doctor"]) {
+                Ok(mut val) => {
+                    val["plugin"] = json!("egress-driver");
+                    val["plugin_enabled"] = json!(true);
+                    val["installed"] = json!(true);
+                    Some((StatusCode::OK, val))
+                }
+                Err(err) => Some((
+                    StatusCode::OK,
+                    json!({
+                        "plugin": "egress-driver",
+                        "plugin_enabled": true,
+                        "installed": true,
+                        "ready": false,
+                        "error": err,
+                    }),
+                )),
+            }
+        }
+        (&Method::POST, "/api/network/egress/import-pool") => {
+            if body.is_empty() {
+                return Some((
+                    StatusCode::NOT_IMPLEMENTED,
+                    json!({
+                        "ok": false,
+                        "supported": false,
+                        "error": "Egress pool import requires payload content.",
+                    }),
+                ));
+            }
+            let Some(bin) = find_egress_driver_binary(state) else {
+                return Some((
+                    StatusCode::NOT_IMPLEMENTED,
+                    json!({
+                        "ok": false,
+                        "supported": false,
+                        "error": "Egress pool import requires the egress-driver plugin.",
+                    }),
+                ));
+            };
+            let parsed_body: Value = serde_json::from_slice(body).unwrap_or_else(|_| json!({}));
+            let raw_input = parsed_body
+                .get("content")
+                .or_else(|| parsed_body.get("input"))
+                .or_else(|| parsed_body.get("pool"))
+                .and_then(Value::as_str)
+                .map(ToString::to_string)
+                .unwrap_or_else(|| String::from_utf8_lossy(body).to_string());
+            match run_egress_driver_json(&bin, &["import-pool", "--input", &raw_input]) {
+                Ok(val) => {
+                    let ok = val.get("ok").and_then(Value::as_bool).unwrap_or(false);
+                    Some((
+                        if ok { StatusCode::OK } else { StatusCode::BAD_REQUEST },
+                        val,
+                    ))
+                }
+                Err(err) => Some(bad_request(err)),
+            }
+        }
+        (&Method::POST, "/api/network/egress/import-subscription") => {
+            if body.is_empty() {
+                return Some((
+                    StatusCode::NOT_IMPLEMENTED,
+                    json!({
+                        "ok": false,
+                        "supported": false,
+                        "error": "Egress subscription import requires payload content.",
+                    }),
+                ));
+            }
+            let Some(bin) = find_egress_driver_binary(state) else {
+                return Some((
+                    StatusCode::NOT_IMPLEMENTED,
+                    json!({
+                        "ok": false,
+                        "supported": false,
+                        "error": "Egress subscription import requires the egress-driver plugin.",
+                    }),
+                ));
+            };
+            let parsed_body: Value = serde_json::from_slice(body).unwrap_or_else(|_| json!({}));
+            let raw_input = parsed_body
+                .get("content")
+                .or_else(|| parsed_body.get("input"))
+                .or_else(|| parsed_body.get("subscription"))
+                .and_then(Value::as_str)
+                .map(ToString::to_string)
+                .unwrap_or_else(|| String::from_utf8_lossy(body).to_string());
+            match run_egress_driver_json(&bin, &["import-subscription", "--input", &raw_input]) {
+                Ok(val) => {
+                    let ok = val.get("ok").and_then(Value::as_bool).unwrap_or(false);
+                    if ok {
+                        let mut cfg = load_structured_config(state);
+                        deep_merge_json(
+                            &mut cfg,
+                            &json!({
+                                "network": {
+                                    "egress": {
+                                        "subscription_saved": true,
+                                        "nodes": val.get("nodes").cloned().unwrap_or_else(|| json!({})),
+                                        "groups": val.get("groups").cloned().unwrap_or_else(|| json!({})),
+                                    }
+                                }
+                            }),
+                        );
+                        let _ = save_structured_config(state, &cfg);
+                    }
+                    Some((
+                        if ok { StatusCode::OK } else { StatusCode::BAD_REQUEST },
+                        val,
+                    ))
+                }
+                Err(err) => Some(bad_request(err)),
+            }
+        }
+        (&Method::POST, "/api/network/egress/pac") => {
+            let Some(bin) = find_egress_driver_binary(state) else {
+                return Some((
+                    StatusCode::NOT_IMPLEMENTED,
+                    json!({
+                        "ok": false,
+                        "supported": false,
+                        "error": "PAC generation requires the egress-driver plugin.",
+                    }),
+                ));
+            };
+            let parsed_body: Value = match parse_json(body, "egress pac") {
+                Ok(v) => v,
+                Err(resp) => return Some(resp),
+            };
+            let proxy = parsed_body
+                .get("proxy")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .trim();
+            if proxy.is_empty() {
+                return Some(bad_request("proxy URL is required"));
+            }
+            let direct = parsed_body
+                .get("direct")
+                .and_then(Value::as_array)
+                .map(|arr| {
+                    arr.iter()
+                        .filter_map(Value::as_str)
+                        .collect::<Vec<_>>()
+                        .join(",")
+                })
+                .or_else(|| parsed_body.get("direct").and_then(Value::as_str).map(ToString::to_string))
+                .unwrap_or_default();
+            let pac_path = plobi_home_for_state(state).join("network").join("proxy.pac");
+            let pac_str = pac_path.to_string_lossy().to_string();
+            match run_egress_driver_json(
+                &bin,
+                &["generate-pac", "--proxy", proxy, "--direct", &direct, "--output", &pac_str],
+            ) {
+                Ok(val) => Some((StatusCode::OK, val)),
+                Err(err) => Some(bad_request(err)),
+            }
+        }
         (&Method::POST, "/api/curator/run") => Some((
             StatusCode::OK,
             json!({
