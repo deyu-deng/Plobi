@@ -34,8 +34,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from release_readiness import (  # noqa: E402  （这一份是两张脚本共用的真源）
     PLACES,
-    RELEASE_DATE_PATTERN,
-    RELEASE_DATE_REL,
     ROOT,
     SEMVER_RE,
     to_pep440,
@@ -77,8 +75,9 @@ def bump(root: Path, version: str, date: str) -> list[str]:
         if _replace_once(path, place.pattern, target_version, label=place.label):
             touched.add(place.rel)
 
-    if _replace_once(root / RELEASE_DATE_REL, RELEASE_DATE_PATTERN, date, label="__release_date__"):
-        touched.add(RELEASE_DATE_REL)
+    # Rust 工作区不再维护 legacy/plobi_cli/__init__.py 的 __release_date__，
+    # 发布日只落在两份发布说明里，这里不再替换独立日期文件。
+    _ = date
 
     return sorted(touched)
 
