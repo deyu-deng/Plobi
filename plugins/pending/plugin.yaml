@@ -2,7 +2,7 @@ name: pending
 # 界面显示名走 i18n：apps/desktop/src/i18n/{zh,en,ja,zh-hant}.ts 的 pluginNames 段
 display_name: pluginNames.pending
 version: "0.1.0"
-description: "对话卡右上角的待放行收件箱，集中审批待确认操作。"
+description: "SuperAgent 调度与裁决台：集中处理委派工单（Ticket）、异常升级（Escalation）、人工裁决与授权规则（Lesson）。"
 developer: Plobi
 author: Plobi
 slots:

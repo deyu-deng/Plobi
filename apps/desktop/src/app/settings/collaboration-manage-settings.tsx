@@ -6,6 +6,7 @@ import { useI18n } from '@/i18n'
 import { getPlobiConfigRecord, savePlobiConfig } from '@/plobi'
 import { notify, notifyError } from '@/store/notifications'
 
+import { DispatchGovernancePanel } from './dispatch-governance-panel'
 import { ListRow, LoadingState, SettingsContent, SettingsGroup, SettingsPageHeader } from './primitives'
 
 type PreferTarget = 'auto' | 'virtuoso' | 'guest'
@@ -326,6 +327,8 @@ export function CollaborationManageSettings({ onConfigSaved }: { onConfigSaved?:
           title={isZh ? '单任务超时（秒）' : 'Timeout (s)'}
         />
       </SettingsGroup>
+
+      <DispatchGovernancePanel />
     </SettingsContent>
   )
 }

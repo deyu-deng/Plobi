@@ -7,7 +7,7 @@
   "kind": "ui",
   "version": "0.1.0",
   "developer": "Plobi",
-  "description": "对话卡右上角的待放行收件箱，集中审批待确认操作。",
+  "description": "SuperAgent 调度与裁决台：集中处理委派工单（Ticket）、异常升级（Escalation）、人工裁决与授权规则（Lesson）。",
   "slots": [
     {
       "id": "pending",
