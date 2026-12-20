@@ -167,61 +167,50 @@ afterEach(() => {
   contributedSections.mockReturnValue([])
 })
 
-describe('插件那一格的**四组**（判据只看 hub 字段）', () => {
-  it('真实清单搬过来是 6 / 44 / 35 / 0 / 4，实验性 0 个就整组不画', () => {
+describe('插件那一格的**分组**（判据只看 hub 字段）', () => {
+  it('真实清单按 8 组拆分且不丢行', () => {
     const grouped = groupPlugins(realHubRows())
 
-    // 纯系统件（plobi-core / plobi-delegation-guard / security-guidance / disk-cleanup）
-    // 从「内置」挪进了「系统组件」，所以内置只剩 6 行（4 个真插件 ＋ 2 个显式 standalone）。
-    // 24 个 `backend` 是有真实功能的后端插件，仍算「能力与集成」（平台 20 ＋ 后端 24 = 44）。
-    expect(grouped.builtin).toHaveLength(6)
-    expect(grouped.integrations).toHaveLength(44)
+    expect(grouped.workspace).toHaveLength(6)
+    expect(grouped.comms).toHaveLength(0)
+    expect(grouped.sources).toHaveLength(44)
+    expect(grouped.media).toHaveLength(0)
+    expect(grouped.guests).toHaveLength(0)
     expect(grouped.providers).toHaveLength(35)
     expect(grouped.experimental).toHaveLength(0)
     expect(grouped.system).toHaveLength(4)
-    // 一个都不能丢：五组加起来等于总行数（系统件只是收进折叠组，不是藏起来）。
     const all = Object.values(grouped).flat()
     expect(all).toHaveLength(realHubRows().length)
   })
 
-  it('四组判据互斥：实验性优先、缺省 kind 算独立、非随包的独立插件不落到内置', () => {
-    expect(pluginGroupOf(hubRow({ name: 'a' }))).toBe('builtin')
-    expect(pluginGroupOf(hubRow({ name: 'b', kind: 'standalone' }))).toBe('builtin')
-    // `kind: backend` 不等于系统件：这些是有真实功能的后端插件，留在「能力与集成」。
-    expect(pluginGroupOf(hubRow({ name: 'c', kind: 'backend' }))).toBe('integrations')
-    expect(pluginGroupOf(hubRow({ name: 'd', kind: 'platform' }))).toBe('integrations')
+  it('分组判据互斥：实验性优先、系统组件按 origin/category、模型供应商和客席独立成组', () => {
+    expect(pluginGroupOf(hubRow({ name: 'a' }))).toBe('workspace')
+    expect(pluginGroupOf(hubRow({ name: 'b', kind: 'standalone' }))).toBe('workspace')
+    expect(pluginGroupOf(hubRow({ name: 'c', kind: 'backend' }))).toBe('sources')
+    expect(pluginGroupOf(hubRow({ name: 'd', kind: 'platform' }))).toBe('sources')
     expect(pluginGroupOf(hubRow({ name: 'e', kind: 'model-provider' }))).toBe('providers')
-    // 装进来的独立插件（`source: user`）按来源判就是实验性的，不再混进「能力与集成」。
     expect(pluginGroupOf(hubRow({ name: 'f', kind: 'standalone', source: 'user' }))).toBe('experimental')
-    // 实验性优先：哪怕是模型供应商，挂了 `experimental: true` 也归实验性。
     expect(pluginGroupOf(hubRow({ experimental: true, kind: 'model-provider', name: 'g' }))).toBe('experimental')
-
-    // 系统件完全由 manifest 声明的 origin/category 驱动，零名字白名单。
     expect(pluginGroupOf(hubRow({ name: 'any-sys', origin: 'system' }))).toBe('system')
     expect(pluginGroupOf(hubRow({ name: 'any-core', category: 'core' }))).toBe('system')
-    expect(pluginGroupOf(hubRow({ name: 'plobi-core' }))).toBe('builtin')
+    expect(pluginGroupOf(hubRow({ name: 'plobi-core' }))).toBe('workspace')
   })
 
-  it('屏上的组标题带数量，顺序是内置 → 能力与集成 → 模型供应商，实验性 0 个不出现', async () => {
+  it('屏上的组标题带数量，模型供应商与系统组件默认收起，实验性 0 个不出现', async () => {
     getHub.mockResolvedValue({ plugins: realHubRows() })
     getCapabilities.mockResolvedValue({ plugins: [] })
 
     renderScreen()
 
-    await waitFor(() => expect(screen.getByText('内置插件（6）')).toBeTruthy())
-    expect(screen.getByText('能力与集成（44）')).toBeTruthy()
+    await waitFor(() => expect(screen.getByText('工作台与效率（6）')).toBeTruthy())
+    expect(screen.getByText('数据源与市场（44）')).toBeTruthy()
     expect(screen.getByText('模型供应商（35）')).toBeTruthy()
-    // 系统组件排最后、默认收起，但条数照标——用户仍能点开去关。
     expect(screen.getByText('系统组件（4）')).toBeTruthy()
     expect(screen.getByText('默认收起，免得这些系统件把你要找的插件挤下去。')).toBeTruthy()
-    // 实验性那一组不出现（按**组标题**判，不按"实验性插件"这四个字——总开关的说明里
-    // 本来就有一句"且不是实验性插件"，那是规则说明不是分组）。
     expect(screen.queryByText(/^实验性插件（/)).toBeNull()
-    // 「与『模型供应商』设置页共用同一批接入」这句必须写在组说明里（同一批东西的两扇门）。
     expect(screen.getByText('与「模型供应商」设置页共用同一批接入——同一批接入，这里也能改。')).toBeTruthy()
 
-    // 卡片数＝内置 6 ＋ 能力与集成 44（模型供应商与系统组件都默认收起，一张卡都还没摊开）。
-    // 50 张插件卡 ＋ 顶上那颗**全局开关**（宿主能力授权，默认关）。
+    // 50 张插件卡 ＋ 顶上那颗全局开关
     expect(document.querySelectorAll('[data-slot="settings-row"]')).toHaveLength(51)
   })
 })
@@ -611,7 +600,7 @@ describe('搜索与排序都在卡片区，且跟「装新插件」的输入框�
     expect(sortPlugins(rows, 'status', 'zh').map(row => row.name)).toEqual(['c', 'a', 'b'])
     // 先筛再分组、组内排序：搜索词把别的组筛空就只剩命中的那一组。
     const arranged = arrangePlugins(rows, 'char', 'name', 'zh')
-    expect(arranged.builtin.map(row => row.name)).toEqual(['c'])
+    expect(arranged.workspace.map(row => row.name)).toEqual(['c'])
     expect(arranged.providers).toHaveLength(0)
   })
 

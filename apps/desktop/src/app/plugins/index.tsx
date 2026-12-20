@@ -15,6 +15,7 @@ import { OverlayView } from '@/app/overlays/overlay-view'
 import { SETTINGS_ROUTE } from '@/app/routes'
 import { CapabilitiesSettings } from '@/app/settings/capabilities-settings'
 import { ConfigSettings } from '@/app/settings/config-settings'
+import { McpDiscoverView } from '@/app/settings/mcp-discover-view'
 import {
   collectionBucketsOf,
   localizedLabel
@@ -25,7 +26,22 @@ import { useSettingsSections } from '@/app/settings/use-settings-sections'
 import type { SkillsCounts } from '@/app/skills'
 import { useI18n } from '@/i18n'
 import { isDesktopToolsetVisible } from '@/lib/desktop-toolsets'
-import { Box, Cpu, Package, Plug, Puzzle, Server, SlidersHorizontal, Sparkles, Terminal, Users, Wand, Wrench } from '@/lib/icons'
+import {
+  Box,
+  Cpu,
+  Layers3,
+  Mail,
+  Package,
+  Palette,
+  Puzzle,
+  Server,
+  SlidersHorizontal,
+  Sparkles,
+  Terminal,
+  Users,
+  Wand,
+  Wrench
+} from '@/lib/icons'
 import { getPlobiPluginHub, getSkills, getToolsets } from '@/plobi'
 
 export interface PluginsViewProps {
@@ -52,11 +68,6 @@ const LOOSE_COLLECTION_ID = '__loose__'
 
 /**
  * 统一「扩展」浮层（底栏紧挨「设置」图标）。
- *
- * - 左侧边栏：发现、插件（子项为具体分类，不含「全部」）、技能、工具集、MCP、管理；
- * - 顶栏左侧 Switch：发现页切「插件 | 技能 | MCP」；插件子分类内存在更小分组（`collection`）时，
- *   显示「全部 | 具体分组...」，没有更小分组时只显示标题；
- * - 顶栏右侧：刷新 / 统一搜索框 `SearchField` / 主操作按钮。
  */
 export function PluginsView({ onClose, onConfigSaved, onMainModelChanged }: PluginsViewProps) {
   const { locale, t } = useI18n()
@@ -106,12 +117,14 @@ export function PluginsView({ onClose, onConfigSaved, onMainModelChanged }: Plug
   const groupedCounts = useMemo(
     () => ({
       all: (hubQuery.data?.plugins ?? []).length,
-      builtin: groupedPlugins.builtin.length,
+      comms: groupedPlugins.comms.length,
       experimental: groupedPlugins.experimental.length,
       guests: groupedPlugins.guests.length,
-      integrations: groupedPlugins.integrations.length,
+      media: groupedPlugins.media.length,
       providers: groupedPlugins.providers.length,
-      system: groupedPlugins.system.length
+      sources: groupedPlugins.sources.length,
+      system: groupedPlugins.system.length,
+      workspace: groupedPlugins.workspace.length
     }),
     [groupedPlugins, hubQuery.data]
   )
@@ -132,8 +145,10 @@ export function PluginsView({ onClose, onConfigSaved, onMainModelChanged }: Plug
       'toolsets',
       'mcp',
       'manage',
-      'group:builtin',
-      'group:integrations',
+      'group:workspace',
+      'group:comms',
+      'group:sources',
+      'group:media',
       'group:guests',
       'group:providers',
       'group:experimental',
@@ -143,7 +158,7 @@ export function PluginsView({ onClose, onConfigSaved, onMainModelChanged }: Plug
     [sections]
   )
 
-  const [activeTab, setActiveTab] = useRouteEnumParam<ExtensionsTabId>('tab', validTabs, 'group:builtin')
+  const [activeTab, setActiveTab] = useRouteEnumParam<ExtensionsTabId>('tab', validTabs, 'group:workspace')
 
   const selectTab = (next: ExtensionsTabId) => {
     setSelectedPluginId('')
@@ -157,7 +172,7 @@ export function PluginsView({ onClose, onConfigSaved, onMainModelChanged }: Plug
 
   const activeGroup: PluginGroupId = activeTab.startsWith('group:')
     ? (activeTab.slice('group:'.length) as PluginGroupId)
-    : 'builtin'
+    : 'workspace'
 
   const activeConfigSection = useMemo(
     () => (activeConfigSectionId ? sections.find(section => section.id === activeConfigSectionId) : undefined),
@@ -179,7 +194,7 @@ export function PluginsView({ onClose, onConfigSaved, onMainModelChanged }: Plug
     }
 
     if (next === 'plugins') {
-      selectTab('group:builtin')
+      selectTab('group:workspace')
 
       return
     }
@@ -204,17 +219,21 @@ export function PluginsView({ onClose, onConfigSaved, onMainModelChanged }: Plug
 
   const pluginGroupChildren = useMemo(() => {
     const groupIcons: Record<PluginGroupId, typeof Puzzle> = {
-      builtin: Package,
+      comms: Mail,
       experimental: Box,
       guests: Users,
-      integrations: Plug,
+      media: Palette,
       providers: Cpu,
-      system: Terminal
+      sources: Layers3,
+      system: Terminal,
+      workspace: Package
     }
 
     const items: Array<{ count: number; id: PluginGroupId; label: string }> = [
-      { count: groupedCounts.builtin, id: 'builtin', label: t.settings.plugins.installedSection },
-      { count: groupedCounts.integrations, id: 'integrations', label: t.settings.plugins.integrationsSection },
+      { count: groupedCounts.workspace, id: 'workspace', label: isZh ? '工作台与效率' : 'Workspace' },
+      { count: groupedCounts.comms, id: 'comms', label: isZh ? '沟通与渠道' : 'Communication' },
+      { count: groupedCounts.sources, id: 'sources', label: isZh ? '数据源与市场' : 'Sources' },
+      { count: groupedCounts.media, id: 'media', label: isZh ? '媒体与创作' : 'Media' },
       { count: groupedCounts.guests, id: 'guests', label: t.settings.plugins.guestsSection },
       { count: groupedCounts.providers, id: 'providers', label: t.settings.plugins.providersSection },
       { count: groupedCounts.system, id: 'system', label: t.settings.plugins.systemSection }
@@ -236,7 +255,7 @@ export function PluginsView({ onClose, onConfigSaved, onMainModelChanged }: Plug
       meta: item.count > 0 ? item.count : null,
       onSelect: () => selectTab(`group:${item.id}`)
     }))
-  }, [activeGroup, groupedCounts, isPluginsTab, t.settings.plugins])
+  }, [activeGroup, groupedCounts, isPluginsTab, isZh, t.settings.plugins])
 
   const activePluginGroupLabel = useMemo(
     () => pluginGroupChildren.find(item => item.id === `group:${activeGroup}`)?.label ?? t.settings.plugins.title,
@@ -321,7 +340,7 @@ export function PluginsView({ onClose, onConfigSaved, onMainModelChanged }: Plug
         id: 'plugins',
         label: t.settings.plugins.title,
         meta: groupedCounts.all > 0 ? groupedCounts.all : null,
-        onSelect: () => selectTab('group:builtin')
+        onSelect: () => selectTab('group:workspace')
       },
       {
         active: activeTab === 'skills',
@@ -408,10 +427,8 @@ export function PluginsView({ onClose, onConfigSaved, onMainModelChanged }: Plug
                 topbarLeft={discoverSwitch}
               />
             ) : (
-              <CapabilitiesSettings
-                mode="mcp"
-                onCountsChange={setCapabilityCounts}
-                presentation="extensions"
+              <McpDiscoverView
+                onOpenManage={() => selectTab('mcp')}
                 topbarLeft={discoverSwitch}
               />
             )

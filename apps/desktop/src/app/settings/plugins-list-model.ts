@@ -19,8 +19,17 @@ export function isSystemPluginRow(row: PluginHubRow): boolean {
   return row.origin === 'system' || row.category === 'core'
 }
 
-/** 六个具名组（顺序即屏上的顺序）。 */
-export const PLUGIN_GROUPS = ['builtin', 'integrations', 'providers', 'guests', 'experimental', 'system'] as const
+/** 八个具名组（顺序即屏上的顺序）。 */
+export const PLUGIN_GROUPS = [
+  'workspace',
+  'comms',
+  'sources',
+  'media',
+  'guests',
+  'providers',
+  'experimental',
+  'system'
+] as const
 export type PluginGroupId = (typeof PLUGIN_GROUPS)[number]
 
 /**
@@ -45,8 +54,7 @@ export function pluginGroupOf(row: PluginHubRow): PluginGroupId {
   }
 
   if (row.runtime === 'acp-guest' || kind === 'guest-surface') {
-    // 客席插件是「一家外部软件一张声明书」，五十家一起上来会把内置与集成挤爆，
-    // 单开一组，和模型供应商那一组对称。
+    // 客席插件是「一家外部软件一张声明书」，单开一组，和模型供应商对称。
     return 'guests'
   }
 
@@ -54,31 +62,59 @@ export function pluginGroupOf(row: PluginHubRow): PluginGroupId {
     return 'system'
   }
 
-  if (
-    kind === 'backend' ||
-    kind === 'platform' ||
-    row.category === 'comms' ||
-    row.category === 'sources' ||
-    row.category === 'media'
-  ) {
-    // 后端插件、平台接入、数据源与媒体能力一起归「能力与集成」。
-    return 'integrations'
+  if (row.category === 'comms') {
+    return 'comms'
   }
 
-  if (row.source === 'bundled') {
-    return 'builtin'
+  if (row.category === 'sources') {
+    return 'sources'
   }
 
-  return 'integrations'
+  if (row.category === 'media') {
+    return 'media'
+  }
+
+  return 'workspace'
 }
 
-/** 五组各自的名单（组内保持 hub 给的顺序）。 */
+/**
+ * 一个插件的可筛选标签：优先使用 manifest 显式声明的 `tags`，
+ * 并补充来自 `category` / `runtime` 的规范化标签，便于未逐一补齐标签的存量插件也能即刻筛选。
+ */
+export function pluginTagsOf(row: PluginHubRow): string[] {
+  const result: string[] = []
+  const push = (raw?: string | null) => {
+    const clean = (raw ?? '').trim().toLowerCase()
+
+    if (clean && !result.includes(clean)) {
+      result.push(clean)
+    }
+  }
+
+  for (const tag of row.tags ?? []) {
+    push(tag)
+  }
+
+  if (row.category) {
+    push(row.category)
+  }
+
+  if (row.runtime && row.runtime !== 'ui-only') {
+    push(row.runtime)
+  }
+
+  return result
+}
+
+/** 八组各自的名单（组内保持 hub 给的顺序）。 */
 export function groupPlugins(rows: readonly PluginHubRow[]): Record<PluginGroupId, PluginHubRow[]> {
   const buckets: Record<PluginGroupId, PluginHubRow[]> = {
-    builtin: [],
-    integrations: [],
-    providers: [],
+    workspace: [],
+    comms: [],
+    sources: [],
+    media: [],
     guests: [],
+    providers: [],
     experimental: [],
     system: []
   }

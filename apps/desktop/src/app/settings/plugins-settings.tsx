@@ -1133,17 +1133,47 @@ export function PluginsSettings({
       ) : null}
 
       <PluginGroupSection
-        description={t.settings.plugins.installedSectionNote}
+        description={
+          locale.startsWith('zh')
+            ? '工作台、知识库、日程、文档与效率工具插件。'
+            : 'Workspace, knowledge base, agenda, and productivity plugins.'
+        }
         renderCard={cardFor}
-        rows={grouped.builtin}
-        title={groupTitle(t.settings.plugins.installedSection, grouped.builtin.length)}
+        rows={grouped.workspace}
+        title={groupTitle(locale.startsWith('zh') ? '工作台与效率' : 'Workspace & Productivity', grouped.workspace.length)}
       />
 
       <PluginGroupSection
-        description={t.settings.plugins.integrationsSectionNote}
+        description={
+          locale.startsWith('zh')
+            ? '邮件、微信、即时通讯与消息渠道接入插件。'
+            : 'Email, messaging, and communication channel plugins.'
+        }
         renderCard={cardFor}
-        rows={grouped.integrations}
-        title={groupTitle(t.settings.plugins.integrationsSection, grouped.integrations.length)}
+        rows={grouped.comms}
+        title={groupTitle(locale.startsWith('zh') ? '沟通与渠道' : 'Communication', grouped.comms.length)}
+      />
+
+      <PluginGroupSection
+        description={
+          locale.startsWith('zh')
+            ? '外部数据源、搜索服务、API 集成与能力市场。'
+            : 'External data sources, APIs, and capability marketplaces.'
+        }
+        renderCard={cardFor}
+        rows={grouped.sources}
+        title={groupTitle(locale.startsWith('zh') ? '数据源与市场' : 'Sources & Markets', grouped.sources.length)}
+      />
+
+      <PluginGroupSection
+        description={
+          locale.startsWith('zh')
+            ? '音频、图像、视频与创作工具相关插件。'
+            : 'Audio, image, video, and creative media plugins.'
+        }
+        renderCard={cardFor}
+        rows={grouped.media}
+        title={groupTitle(locale.startsWith('zh') ? '媒体与创作' : 'Media & Creative', grouped.media.length)}
       />
 
       <CollapsiblePluginGroup

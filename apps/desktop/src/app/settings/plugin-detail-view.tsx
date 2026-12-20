@@ -327,17 +327,29 @@ export function PluginDetailView({
   const groupId = pluginGroupOf(row)
 
   const groupLabel =
-    groupId === 'builtin'
-      ? t.settings.plugins.installedSection
-      : groupId === 'integrations'
-        ? t.settings.plugins.integrationsSection
-        : groupId === 'providers'
-          ? t.settings.plugins.providersSection
-          : groupId === 'guests'
-            ? t.settings.plugins.guestsSection
-            : groupId === 'experimental'
-              ? t.settings.plugins.experimentalSection
-              : t.settings.plugins.systemSection
+    groupId === 'workspace'
+      ? isZh
+        ? '工作台与效率'
+        : 'Workspace & Productivity'
+      : groupId === 'comms'
+        ? isZh
+          ? '沟通与渠道'
+          : 'Communication'
+        : groupId === 'sources'
+          ? isZh
+            ? '数据源与市场'
+            : 'Sources & Markets'
+          : groupId === 'media'
+            ? isZh
+              ? '媒体与创作'
+              : 'Media & Creative'
+            : groupId === 'providers'
+              ? t.settings.plugins.providersSection
+              : groupId === 'guests'
+                ? t.settings.plugins.guestsSection
+                : groupId === 'experimental'
+                  ? t.settings.plugins.experimentalSection
+                  : t.settings.plugins.systemSection
 
   const collectionLabel = row.collection
     ? localizedLabel(row.collection.name, t.pluginNames, row.collection.id)

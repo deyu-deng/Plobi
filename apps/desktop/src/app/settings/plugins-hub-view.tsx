@@ -26,13 +26,16 @@ import {
   hasCollections,
   localizedLabel,
   monogramOf,
-  type PluginGroupId
+  type PluginGroupId,
+  pluginTagsOf
 } from './plugins-list-model'
 import { EmptyState, ListRow, SettingsContent, SettingsGroup, SettingsPageHeader } from './primitives'
 
 const GROUP_DISPLAY_ORDER: readonly PluginGroupId[] = [
-  'builtin',
-  'integrations',
+  'workspace',
+  'comms',
+  'sources',
+  'media',
   'guests',
   'providers',
   'experimental',
@@ -163,11 +166,36 @@ export function PluginsHubListView({
 }: PluginsHubListViewProps) {
   const { locale, t } = useI18n()
   const isZh = locale.startsWith('zh')
+  const [selectedTags, setSelectedTags] = useState<string[]>([])
+
+  const toggleTag = (tag: string) => {
+    setSelectedTags(prev => (prev.includes(tag) ? prev.filter(item => item !== tag) : [...prev, tag]))
+  }
 
   const groupMeta: Record<PluginGroupId, { title: string; description: string }> = {
-    builtin: {
-      description: t.settings.plugins.installedSectionNote,
-      title: t.settings.plugins.installedSection
+    workspace: {
+      description: isZh
+        ? '工作台、知识库、日程、文档与效率工具插件。'
+        : 'Workspace, knowledge base, agenda, and productivity plugins.',
+      title: isZh ? '工作台与效率' : 'Workspace & Productivity'
+    },
+    comms: {
+      description: isZh
+        ? '邮件、微信、即时通讯与消息渠道接入插件。'
+        : 'Email, messaging, and communication channel plugins.',
+      title: isZh ? '沟通与渠道' : 'Communication'
+    },
+    sources: {
+      description: isZh
+        ? '外部数据源、搜索服务、API 集成与能力市场（如 Agoragentic）。'
+        : 'External data sources, APIs, and capability marketplaces.',
+      title: isZh ? '数据源与市场' : 'Sources & Markets'
+    },
+    media: {
+      description: isZh
+        ? '音频、图像、视频与创作工具相关插件。'
+        : 'Audio, image, video, and creative media plugins.',
+      title: isZh ? '媒体与创作' : 'Media & Creative'
     },
     experimental: {
       description: t.settings.plugins.experimentalSectionNote,
@@ -176,10 +204,6 @@ export function PluginsHubListView({
     guests: {
       description: t.settings.plugins.guestsSectionNote,
       title: t.settings.plugins.guestsSection
-    },
-    integrations: {
-      description: t.settings.plugins.integrationsSectionNote,
-      title: t.settings.plugins.integrationsSection
     },
     providers: {
       description: t.settings.plugins.providersSectionNote,
@@ -199,7 +223,36 @@ export function PluginsHubListView({
       ? GROUP_DISPLAY_ORDER.filter(id => grouped[id].length > 0)
       : [activeGroup]
 
-  const visibleCount = visibleGroups.reduce((sum, id) => sum + grouped[id].length, 0)
+  const baseGroupRows = useMemo(
+    () => (activeGroup === 'all' ? visibleGroups.flatMap(id => grouped[id]) : grouped[activeGroup] ?? []),
+    [activeGroup, grouped, visibleGroups]
+  )
+
+  const availableTags = useMemo(() => {
+    const counts = new Map<string, number>()
+
+    for (const row of baseGroupRows) {
+      for (const tag of pluginTagsOf(row)) {
+        counts.set(tag, (counts.get(tag) ?? 0) + 1)
+      }
+    }
+
+    return Array.from(counts.entries())
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+      .slice(0, 12)
+  }, [baseGroupRows])
+
+  const matchesTags = (row: PluginHubRow): boolean => {
+    if (selectedTags.length === 0) {
+      return true
+    }
+
+    const tags = new Set(pluginTagsOf(row))
+
+    return selectedTags.every(tag => tags.has(tag))
+  }
+
+  const visibleCount = visibleGroups.reduce((sum, id) => sum + grouped[id].filter(matchesTags).length, 0)
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-transparent">
@@ -242,6 +295,40 @@ export function PluginsHubListView({
 
       <SettingsContent>
         <SettingsPageHeader description={pageDescription} title={pageTitle} />
+
+        {availableTags.length > 0 ? (
+          <div className="flex flex-wrap items-center gap-1.5 pb-2 pt-1">
+            {availableTags.map(([tag, count]) => {
+              const active = selectedTags.includes(tag)
+
+              return (
+                <button
+                  aria-pressed={active}
+                  className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11.5px] font-medium transition-colors ${
+                    active
+                      ? 'border-(--ui-stroke-primary) bg-(--ui-bg-secondary) text-foreground'
+                      : 'border-(--dl-card-line) bg-(--dl-card-bg) text-(--ui-text-secondary) hover:bg-(--chrome-action-hover)'
+                  }`}
+                  key={tag}
+                  onClick={() => toggleTag(tag)}
+                  type="button"
+                >
+                  <span>#{tag}</span>
+                  <span className="text-[10.5px] tabular-nums opacity-65">{count}</span>
+                </button>
+              )
+            })}
+            {selectedTags.length > 0 ? (
+              <button
+                className="px-1.5 py-0.5 text-[11.5px] text-(--ui-text-tertiary) transition-colors hover:text-foreground"
+                onClick={() => setSelectedTags([])}
+                type="button"
+              >
+                {isZh ? '清空' : 'Clear'}
+              </button>
+            ) : null}
+          </div>
+        ) : null}
 
         {addOpen ? (
           <SettingsGroup>
@@ -296,17 +383,28 @@ export function PluginsHubListView({
         ) : visibleCount === 0 ? (
           <div className="py-6">
             <EmptyState description={t.settings.plugins.searchEmpty} title={t.settings.plugins.searchEmptyTitle} />
-            {query ? (
-              <div className="mt-3 flex justify-center">
-                <Button onClick={() => onQueryChange('')} size="sm" type="button" variant="outline">
-                  {t.settings.plugins.searchClear}
-                </Button>
+            {query || selectedTags.length > 0 ? (
+              <div className="mt-3 flex justify-center gap-2">
+                {query ? (
+                  <Button onClick={() => onQueryChange('')} size="sm" type="button" variant="outline">
+                    {t.settings.plugins.searchClear}
+                  </Button>
+                ) : null}
+                {selectedTags.length > 0 ? (
+                  <Button onClick={() => setSelectedTags([])} size="sm" type="button" variant="outline">
+                    {isZh ? '清除标签' : 'Clear tags'}
+                  </Button>
+                ) : null}
               </div>
             ) : null}
           </div>
         ) : activeGroup === 'all' ? (
           visibleGroups.map(groupId => {
-            const groupRows = grouped[groupId]
+            const groupRows = grouped[groupId].filter(matchesTags)
+
+            if (groupRows.length === 0) {
+              return null
+            }
 
             return (
               <SettingsGroup key={groupId} title={`${groupMeta[groupId].title} · ${groupRows.length}`}>
@@ -331,7 +429,7 @@ export function PluginsHubListView({
             )
           })
         ) : (() => {
-          const groupRows = grouped[activeGroup]
+          const groupRows = grouped[activeGroup].filter(matchesTags)
 
           const filteredRows =
             activeCollection === 'all'
@@ -712,8 +810,8 @@ export function PluginsManageView({
         <SettingsPageHeader
           description={
             isZh
-              ? '管理宿主桥接总闸、手动安装或重扫插件，以及跳转插件专属配置。'
-              : 'Manage the global host bridge switch, install or rescan plugins, and open plugin settings.'
+              ? '管理宿主桥接总闸、手动安装第三方插件或重新扫描扩展目录。'
+              : 'Manage the global host bridge switch, install third-party plugins, or rescan extensions.'
           }
           title={isZh ? '扩展管理' : 'Manage Extensions'}
         />
@@ -786,28 +884,6 @@ export function PluginsManageView({
           ) : null}
           {errorText ? <div className="py-2 text-[12.5px] text-destructive">{errorText}</div> : null}
         </SettingsGroup>
-
-        {pluginSections.length > 0 ? (
-          <SettingsGroup title={isZh ? '插件专属配置' : 'Plugin Settings'}>
-            {pluginSections.map(section => {
-              const label =
-                (t.settings.sections as unknown as Record<string, string | undefined>)[section.id] ?? section.label
-
-              return (
-                <ConfigCard
-                  description={section.providedBy ? `@${section.providedBy}` : undefined}
-                  glyph={<Puzzle aria-hidden size={16} stroke={1.75} />}
-                  key={section.id}
-                  mode="none"
-                  monogram={monogramOf(label)}
-                  name={label}
-                  onActivate={() => onOpenSection(section.id)}
-                  trailingAction={<ChevronRight aria-hidden className="text-(--ui-text-tertiary)" size={15} />}
-                />
-              )
-            })}
-          </SettingsGroup>
-        ) : null}
       </SettingsContent>
     </div>
   )

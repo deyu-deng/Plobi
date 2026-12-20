@@ -656,6 +656,8 @@ export interface PluginHubRow {
   category?: PluginCategory | string
   /** 三轴正交分类：执行形态。 */
   runtime?: PluginRuntime
+  /** 可选多标签（用于插件列表与能力发现的多维筛选）。 */
+  tags?: string[]
   /** 宿主 manifest 校验告警（空数组表示完全符合规范）。 */
   manifest_warnings?: string[]
   /** 插件声明的上下文注入项（`plugin.json` 的 `context`）。 */

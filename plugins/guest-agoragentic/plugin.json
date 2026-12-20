@@ -2,15 +2,11 @@
   "name": "agoragentic-guest",
   "display_name": "pluginNames.guests-agoragentic",
   "origin": "official",
-  "category": "agents",
-  "runtime": "acp-guest",
-  "kind": "guest-surface",
+  "category": "sources",
+  "runtime": "mcp-stdio",
+  "kind": "backend",
   "version": "1.0.0",
   "developer": "NousResearch",
   "description": "agent 能力市场（Agoragentic）：174+ 个 AI 能力可浏览、可调用，按 USDC 结算",
-  "collection": {
-    "id": "guest-surfaces",
-    "name": "pluginNames.collections.guest-surfaces",
-    "order": 40
-  }
+  "tags": ["mcp", "marketplace", "paid", "usdc"]
 }
