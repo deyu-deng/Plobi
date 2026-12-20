@@ -42,7 +42,7 @@ describe('groupAgentsByCategory', () => {
     const groups = groupAgentsByCategory([
       agent({ id: 'r1', name: '论文调研', category: 'research' }),
       agent({ id: 'p1', name: '量化交易', category: 'projects' }),
-      agent({ id: 'b1', name: '日程秘书' }),
+      agent({ id: 'b1', name: '日程首席' }),
       agent({ id: 'e1', name: '日程提醒', category: 'events' })
     ])
 
@@ -55,7 +55,7 @@ describe('groupAgentsByCategory', () => {
 
   it('appends a category the client has never heard of, as its own column', () => {
     const groups = groupAgentsByCategory([
-      agent({ id: 'b1', name: '日程秘书' }),
+      agent({ id: 'b1', name: '日程首席' }),
       agent({ id: 'c1', name: '电工电子学', category: 'courses' }),
       agent({ id: 'c2', name: '大学物理（甲）Ⅱ', category: 'courses' })
     ])
@@ -87,7 +87,7 @@ describe('agentNameSet / isL1SessionProfile', () => {
   it('collects non-blank roster names (the session ownership key)', () => {
     expect(
       agentNameSet([
-        agent({ id: 'agenda', name: '日程秘书' }),
+        agent({ id: 'agenda', name: '日程首席' }),
         agent({ id: '中国近现代人物研究', name: '中国近现代人物研究' }),
         agent({ id: '   ', name: 'blank' })
       ])
@@ -135,9 +135,9 @@ describe('isNavigableAgent', () => {
 
   it('R-072: navigable is independent of askable — the agenda row is both', () => {
     // agenda 走 secretary_ask（askable=false）但左栏完全点得动（navigable=true）。
-    // 把 askable 当点击判据的那一版把日程秘书也变成了不可点——这就是两个字段
+    // 把 askable 当点击判据的那一版把日程首席也变成了不可点——这就是两个字段
     // 必须分开的理由。
-    expect(isNavigableAgent(agent({ id: 'agenda', name: '日程秘书', askable: false, navigable: true }))).toBe(true)
+    expect(isNavigableAgent(agent({ id: 'agenda', name: '日程首席', askable: false, navigable: true }))).toBe(true)
   })
 
   it('absent navigable means clickable — a missing field is not a verdict', () => {

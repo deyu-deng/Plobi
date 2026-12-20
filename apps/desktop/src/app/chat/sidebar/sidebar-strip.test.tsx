@@ -28,7 +28,7 @@ vi.mock('@/i18n', () => ({
       console: {
         agentCategories: { projects: '项目', research: '研究' },
         agentsEmptyDesc: '还没有 Agent',
-        backToSecretary: '回到秘书',
+        backToSecretary: '返回指挥',
         virtuosoRoleBrowser: '浏览器',
         virtuosoRoleComputer: '电脑',
         virtuosoRoleFile: '文件',

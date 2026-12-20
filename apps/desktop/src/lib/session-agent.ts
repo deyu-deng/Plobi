@@ -1,12 +1,12 @@
 /**
  * 会话归属键（2026-11-05 profile 连根拔 · 桌面批）。
  *
- * 归属的唯一真相是总账里的 `sessions.agent_id` —— **名册 name**，指挥（总秘书）
+ * 归属的唯一真相是总账里的 `sessions.agent_id` —— **名册 name**，指挥
  * 与无主行是**空串**（缺口 B 的 schema 约定，不是 undefined）。产品面不再有
  * profile：桌面这里所有「这条会话是谁的」判断都走 `agent_id`，`profile` /
  * `is_default_profile` 只剩随响应原样带过。
  *
- * 两个键要分清，混用就会复发 10-31 那次「分身自称总秘书」的错位：
+ * 两个键要分清，混用就会复发 10-31 那次「首席自称指挥」的错位：
  *
  * - {@link sessionAgentId}：**归属**键，名册 name 原样（trim），空串＝指挥。
  *   分桶、旁路清扫、Agent 折叠都读它。

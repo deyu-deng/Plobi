@@ -36,13 +36,13 @@ export type StripMiddleView = string
 
 interface SidebarStripProps {
   activeAgentId: null | string
-  /** 本 Agent 的 Capabilities / Artifacts（中间整页）；没打开 Agent 时按秘书算。 */
+  /** 本 Agent 的 Capabilities / Artifacts（中间整页）；没打开 Agent 时按指挥算。 */
   agentActions: readonly { icon: string; id: string; label: string; onClick: () => void }[]
   footerItems: readonly StatusbarItem[]
   groups: AgentCategoryGroup<Agent>[]
   /** 收起前中段看的是哪一页——收起后中段就该是那一页的图标（用户 11-01）。 */
   middleView?: StripMiddleView
-  /** 打开了某个首席才有「回秘书」这一行；位置要对上展开态的第二行。 */
+  /** 打开了某个首席才有「返回指挥」这一行；位置要对上展开态的第二行。 */
   onBackToSecretary?: () => void
   onChangeMiddleView?: (next: StripMiddleView) => void
   onCreateAgent: () => void
@@ -493,7 +493,7 @@ export function SidebarStrip({
       <div className="flex min-h-0 w-full flex-1 flex-col items-center gap-px overflow-y-auto overflow-x-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         <StripButton icon={<Codicon name="add" size="1rem" />} label={t.console.newAgent} onClick={onCreateAgent} />
 
-        {/* 展开态里「回秘书」是第二行；收起态也占这一格，下面的图标才不会整体上移。 */}
+        {/* 展开态里「返回指挥」是第二行；收起态也占这一格，下面的图标才不会整体上移。 */}
         {onBackToSecretary ? (
           <StripButton
             icon={<Codicon name="arrow-left" size="1rem" />}

@@ -86,7 +86,7 @@ export interface AgentCreateRequest {
 export interface Agent {
   /**
    * R-072：指挥的 `plobi_agent_ask` 问不问得到这一行（嘴的判据，不是点击的
-   * 判据——日程秘书走 secretary_ask，所以 agenda 行 askable=false 却点得动）。
+   * 判据——日程首席走 ask，所以 agenda 行 askable=false 却点得动）。
    * 左栏可不可点看 `navigable`，不看这个。
    */
   askable?: boolean

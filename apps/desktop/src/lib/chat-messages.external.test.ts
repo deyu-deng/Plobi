@@ -39,7 +39,7 @@ describe('externalSenderOf', () => {
   })
 
   it('names the secretary for l1-keyed agent rows', () => {
-    expect(externalSenderOf('agent', 'l1:sess-1')).toEqual({ kind: 'agent', name: '总秘书' })
+    expect(externalSenderOf('agent', 'l1:sess-1')).toEqual({ kind: 'agent', name: '指挥' })
   })
 
   it('认得「代问」那一行的正文前缀（两列都没到界面时也不署成主人自己）', () => {
@@ -48,10 +48,10 @@ describe('externalSenderOf', () => {
       kind: 'agent',
       name: 'plobi'
     })
-    // 已经带 kind 的行照旧走 kind 那一臂，名字仍是总秘书。
+    // 已经带 kind 的行照旧走 kind 那一臂，名字仍是指挥。
     expect(externalSenderOf('agent', 'l1', '【plobi代问】\n提问人：plobi')).toEqual({
       kind: 'agent',
-      name: '总秘书'
+      name: '指挥'
     })
   })
 

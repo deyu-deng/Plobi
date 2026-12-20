@@ -251,13 +251,13 @@ export const UserMessage: FC<{
   // edited, restored, or stopped from here. The bubble stays a button that
   // toggles the 2-line clamp so long prompts are still fully readable.
   // 发起方徽标（WP-L2-OUTSOURCE-ENTRY）：值从 `messages.asked_by` 经 metadata.custom
-  // 一路带上来 —— 点进一个分身，要分得开哪条是主人自己打的、哪条是秘书代他问的。
+  // 一路带上来 —— 点进一个分身，要分得开哪条是主人自己打的、哪条是指挥代他问的。
   const customMeta = useAuiState(
     s => (s.message.metadata?.custom ?? {}) as { askedBy?: unknown; kind?: unknown }
   )
 
   const askedBy = askedByBadge(customMeta.askedBy)
-  // 自己的消息**不写名字**（微信也不在自己的气泡上署名）；只有「总秘书代问」这类
+  // 自己的消息**不写名字**（微信也不在自己的气泡上署名）；只有「指挥代问」这类
   // 第三方发起的才在气泡上方标一行，说明这不是主人亲手打的。
   const showByline = Boolean(askedBy && (askedBy.kind === 'secretary' || askedBy.kind === 'other'))
 

@@ -171,14 +171,14 @@ describe('档案入口：对话界面右上角那一枚图标', () => {
   it('档案跟着 Agent 走，不跟着会话走', () => {
     const src = read('desktop-controller.tsx')
     // Plobi 没有「会话」这个概念，一个 Agent 就是一张嘴，一个 Agent 的多轮对话
-    // 共用同一份档案 ⇒ 键必须是 Agent id。指挥那一格给哨兵 `'l1'`（总秘书），
+    // 共用同一份档案 ⇒ 键必须是 Agent id。指挥那一格给哨兵 `'l1'`，
     // 后端把它翻译成名册里 `role=conductor` 那一行（名册是唯一真源）。
     expect(src).toMatch(/chatScope\??\.kind === 'agent' \? chatScope\.id : 'l1'/)
   })
 
   it('入口在每个作用域都出现 —— 不许按作用域把它藏起来', () => {
     const src = read('shell/chat-top-bar.tsx')
-    // 指挥那一屏也是主界面本体，它同样有一格档案；秘书没有档案 ≠ 秘书这一屏
+    // 指挥那一屏也是主界面本体，它同样有一格档案；指挥没有档案 ≠ 指挥这一屏
     // 不许有入口。
     expect(src).not.toMatch(/scope\.kind === 'agent' &&/)
     expect(src).not.toMatch(/scope\.kind !== 'l1'/)

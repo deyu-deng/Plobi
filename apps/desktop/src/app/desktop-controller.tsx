@@ -434,7 +434,7 @@ export function DesktopController() {
   const activeAgentId = level && level !== 'l1' ? level.l2 : ''
 
   // 那一张卡（对话右上角这一族）的显隐与它跟着谁走：跟着**对话作用域**的那个
-  // Agent（指挥是总秘书，前端给的是作用域哨兵 `'l1'`，后端翻译成名册里那一行）。
+  // Agent（指挥是顶层 router，前端给的是作用域哨兵 `'l1'`，后端翻译成名册里那一行）。
   const monitorVisible = useStore($monitorSlotVisible)
   const monitorPinned = useStore($monitorPinned)
   const dossierAgentId = chatScope?.kind === 'agent' ? chatScope.id : 'l1'
@@ -1513,7 +1513,7 @@ export function DesktopController() {
         // 回首席也要有进入态（用户 11-28 22:4x：「从首席界面返回指挥的时候没有
         // 加载态。总是标题变成：指挥，但是聊天内容还是上一个界面的。很久都没有
         // 变化。」）——**病根**：进首席点亮进入态、回指挥不点亮 ⇒ 下面那段 await
-        // （换网关 → 刷新会话 → resume 总秘书那张嘴）期间，中间栏一直显示上一个
+        // （换网关 → 刷新会话 → resume 指挥那张嘴）期间，中间栏一直显示上一个
         // 首席的转录，而标题已经跟着 `level` 变成「指挥」了 ⇒ 看着像卡住。
         //
         // 与进首席 **同形**（都是"换一张嘴"）：复用同一台状态机，不另起一套。
@@ -1625,7 +1625,7 @@ export function DesktopController() {
           return
         }
 
-        // 总秘书**只有一张嘴**（用户 10-30：「侧栏没有会话概念了。就一张嘴。永远都只有一张嘴。」）。
+        // 指挥**只有一张嘴**（用户 10-30：「侧栏没有会话概念了。就一张嘴。永远都只有一张嘴。」）。
         // 那张嘴＝这个家上**最新的一条有内容的会话**——不再读"记住的主线"（它会
         // 把嘴钉在几天前那条上，之后每条新对话都被归档掉 ⇒「聊天记录不见了」）。
         const existing = pickL1Mouth($sessions.get(), profileForSessions)

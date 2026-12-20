@@ -150,7 +150,7 @@ describe('spec §3.6 single-implementation guard', () => {
 })
 
 /**
- * 2026-10-21 用户反馈：「切换 Agent 中间没有动画过渡态」「刷新后再进日程秘书
+ * 2026-10-21 用户反馈：「切换 Agent 中间没有动画过渡态」「刷新后再进日程首席
  * 什么东西都没有了」。这一面（ChatSurface）才是 Agent 视图那一面——
  * 加载态、空态都补在这里。
  */
@@ -169,7 +169,7 @@ describe('ChatSurface — 切换时的加载态与空态（WP-AGENT-RAIL-LIVE �
     const { $agentEnter } = await import('@/app/chat/agent-enter-store')
     const { beginEntering } = await import('@/app/chat/agent-enter')
 
-    $agentEnter.set(beginEntering('日程秘书'))
+    $agentEnter.set(beginEntering('日程首席'))
 
     try {
       renderSurface(<ChatSurface scope={agentScope('agenda')} />)
@@ -178,7 +178,7 @@ describe('ChatSurface — 切换时的加载态与空态（WP-AGENT-RAIL-LIVE �
       // 可见性由 opacity 控制（aria-hidden 只在失败态才翻成 false）——
       // 钉的是「进入中它就在场上，并且念的是这个 Agent 的名字」。
       expect(overlay.className).toContain('opacity-100')
-      expect(overlay.textContent).toContain('日程秘书')
+      expect(overlay.textContent).toContain('日程首席')
     } finally {
       $agentEnter.set({ detail: '', label: null, reasonKey: null, status: 'idle' })
     }
@@ -188,7 +188,7 @@ describe('ChatSurface — 切换时的加载态与空态（WP-AGENT-RAIL-LIVE �
     const { setConsoleAgents } = await import('@/app/console/store/agents')
 
     setConsoleAgents([
-      { category: 'butler', id: 'agenda', name: '日程秘书', profile: 'l2-agenda', status: 'idle' } as never
+      { category: 'butler', id: 'agenda', name: '日程首席', profile: 'l2-agenda', status: 'idle' } as never
     ])
 
     renderSurface(<ChatSurface scope={agentScope('agenda')} />)
@@ -207,7 +207,7 @@ describe('ChatSurface — 切换时的加载态与空态（WP-AGENT-RAIL-LIVE �
     expect(lines.length).toBe(1)
     const candidates = introGreetingCandidates('en')
     expect(candidates.includes(lines[0]), '招呼语不在文案池里').toBe(true)
-    expect(empty.textContent).not.toContain('日程秘书')
+    expect(empty.textContent).not.toContain('日程首席')
   })
 
   it('有消息时不显示空态', async () => {

@@ -2588,7 +2588,7 @@ export const zhHant = defineLocale({
     virtuososTitle: '名手',
     virtuososRunning: '正在做',
     virtuososEmpty: '還沒有派過名手',
-    virtuososIdleHint: '這一類名手還沒被派過活。指揮派工時指定這個角色，它幹完的日誌就會出現在這裡。',
+    virtuososIdleHint: '這一類名手還沒被派過活。首席派工時指定這個角色，它幹完的日誌就會出現在這裡。',
   virtuososIdleTitle: '這一類名手還沒派過活',
   virtuosoModelEmpty: '模型清單還沒到',
     virtuosoModelHint: '派它時用的模型',

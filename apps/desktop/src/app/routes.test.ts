@@ -46,7 +46,7 @@ describe('routes (U6 landing inversion)', () => {
     expect(routeSessionId('/new')).toBeNull()
     // WP-E: /new no longer hosts a chat shell — bounce reports console, not chat.
     expect(appViewForPath('/new')).toBe('console')
-    // Why this also rules out routing a 秘书「重新开始」 through /new: with no
+    // Why this also rules out routing a 指挥「重新开始」 through /new: with no
     // secretary identity the center's `*` route gets a null `chatScope` and
     // `<Navigate to="/">` back, which re-runs the level-keyed bind effect.
     expect(shellLevelForPath('/new')).toBeNull()
@@ -116,7 +116,7 @@ describe('routes (U6 landing inversion)', () => {
 // branch/worktree strip above its mouth. The project principal workbench keeps it, and
 // so does the original session chat.
 describe('showsComposerCodingRow (WP-L1-CHROME, 裁定 40)', () => {
-  it('hides the coding strip on conductor (总秘书)', () => {
+  it('hides the coding strip on conductor (指挥)', () => {
     expect(showsComposerCodingRow(shellLevelForPath('/'))).toBe(false)
     expect(showsComposerCodingRow(shellLevelForPath('/console'))).toBe(false)
     expect(showsComposerCodingRow('l1')).toBe(false)

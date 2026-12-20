@@ -6,7 +6,7 @@ vi.mock('@/i18n', () => ({
   useI18n: () => ({
     t: {
       common: { close: '关闭' },
-      console: { chiefSecretary: '总秘书' },
+      console: { chiefSecretary: '指挥' },
       surface: { agentDossier: '档案', pendingTickets: '待放行' },
       // 右栏那一列现在有四条记录（写脑待批那一条 11-16 21:4x 拍定搬进对话卡），
       // 那枚按钮要读这一节的标题 ⇒ mock 里也得有这一节。
@@ -26,7 +26,7 @@ import { chatCardFaceDefsFor } from './slot-registry'
  */
 const FACES = chatCardFaceDefsFor(withOfficialPlugins(), {
   common: { close: '关闭' },
-  console: { chiefSecretary: '总秘书' },
+  console: { chiefSecretary: '指挥' },
   surface: { agentDossier: '档案', pendingTickets: '待放行' },
   mindPending: { title: '写脑待批' }
 })

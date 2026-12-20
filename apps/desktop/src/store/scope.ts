@@ -66,7 +66,7 @@ export async function refreshProfiles(): Promise<ProfileInfo[]> {
   if (rejected.length > 0) {
     console.warn('[profile] 名册行使用了保留名 default，已拒绝进入名单', rejected.map(profile => profile?.name))
     notifyError(
-      new Error('名册中存在名为 "default" 的行（该名是总秘书指挥的保留名）'),
+      new Error('名册中存在名为 "default" 的行（该名是指挥的保留名）'),
       '名册里名为 "default" 的行已被拒绝加载，请改名后重试'
     )
   }

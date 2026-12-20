@@ -940,14 +940,14 @@ describe('toChatMessages plobi_secretary_ask (WP-G6 transcript → tool-call par
 
 
 describe('asked_by → 徽标（WP-L2-OUTSOURCE-ENTRY）', () => {
-  it('分得开主人、秘书代问、和"这条没记"', () => {
+  it('分得开主人、指挥代问、和"这条没记"', () => {
     expect(askedByBadge('owner')).toEqual({ kind: 'me', raw: 'owner' })
     expect(askedByBadge('l1:sess-9')).toEqual({ kind: 'secretary', raw: 'l1:sess-9' })
     expect(askedByBadge(null)).toEqual({ kind: 'unrecorded', raw: '' })
     expect(askedByBadge(undefined)).toBeNull()
   })
 
-  it('认不出的 token 原样显示，不硬归成秘书', () => {
+  it('认不出的 token 原样显示，不硬归成指挥', () => {
     expect(askedByBadge('cron')).toEqual({ kind: 'other', raw: 'cron' })
   })
 

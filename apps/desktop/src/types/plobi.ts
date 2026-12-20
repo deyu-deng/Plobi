@@ -476,7 +476,7 @@ export interface SessionInfo {
   handoff_state?: null | string
   handoff_error?: null | string
   /** Owning **agent** — the roster `name`, i.e. `sessions.agent_id` in the
-   *  ledger. Empty string = 指挥 (总秘书) / unowned: that is the schema's own
+   *  ledger. Empty string = 指挥 / unowned: that is the schema's own
    *  convention (缺口 B), so "no owner" is never `undefined` here. Written by
    *  the backend on every list response; the desktop keys all ownership
    *  decisions (sidebar nesting, 指挥 bypass sweep, scope hand-offs) off it. */

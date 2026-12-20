@@ -2928,7 +2928,7 @@ export const zh: Translations = {
     virtuososTitle: '名手',
     virtuososRunning: '正在干',
     virtuososEmpty: '还没有派过名手',
-    virtuososIdleHint: '这一类名手还没被派过活。指挥派工时指定这个角色，它干完的日志就会出现在这里。',
+    virtuososIdleHint: '这一类名手还没被派过活。首席派工时指定这个角色，它干完的日志就会出现在这里。',
   virtuososIdleTitle: '这一类名手还没派过活',
   virtuosoModelEmpty: '模型清单还没到',
     virtuosoModelHint: '派它时用的模型',

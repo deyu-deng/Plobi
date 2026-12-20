@@ -12,7 +12,7 @@ import { Thread } from '.'
  * 消息署名（用户 11-03：「以后消息要加在气泡上面旁边或者侧边加上 Agent 的名字和头像。
  * 用户的也要……」）。这一档管三件事：
  * ① 他自己打的那条——名字（中文那一屏就是他拍的那一个「我」）+ 中性人形头像；
- * ② **秘书代他问的那条不许也署成他**（用户 11-04 指着截图问：「为什么总秘书发的消息的
+ * ② **指挥代他问的那条不许也署成他**（用户 11-04 指着截图问：「为什么指挥发的消息的
  *    头像也是我呢？」）：不写他的名字，头像换机器人，来源那一行仍然是"指挥代我发起"；
  * ③ Agent 那一条的名字与头像由挂 `Thread` 的那一面递进来（`chat-surface.tsx` 从名册取）。
  */
@@ -90,7 +90,7 @@ describe('消息两侧的署名', () => {
     expect(container.querySelector('[data-slot="aui_user-avatar"]')?.innerHTML).toContain('codicon-person')
   })
 
-  it('秘书代问的那一条：不署成他，头像换机器人', () => {
+  it('指挥代问的那一条：不署成他，头像换机器人', () => {
     const { container } = render(<Harness messages={[userMessage('relayed', 'l1')]} />)
 
     expect(container.querySelector('[data-slot="aui_user-byline"]')).toBeNull()

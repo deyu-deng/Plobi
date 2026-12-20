@@ -37,7 +37,7 @@ function renderForm(overrides: Partial<Parameters<typeof AgentFormDialog>[0]> = 
       cancelLabel="取消"
       canSubmit
       color=""
-      displayName="日程秘书"
+      displayName="日程首席"
       englishHelp="仅用于英文界面显示"
       englishLabel="英文名"
       englishName="Agenda Secretary"

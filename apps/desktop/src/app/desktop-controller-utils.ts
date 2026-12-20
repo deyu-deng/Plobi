@@ -132,7 +132,7 @@ export function findLatestSessionForProfile<
 }
 
 /**
- * 总秘书**那一张嘴**：这个家上最新的一条**有内容**的会话。
+ * 指挥**那一张嘴**：这个家上最新的一条**有内容**的会话。
  *
  * 用户 10-30：「侧栏没有会话概念了。就一张嘴。永远都只有一张嘴。」
  * ⇒ 嘴就是「最近那条真对话」：
@@ -242,7 +242,7 @@ export function resolveNewChatProfile(
  * Never use description / model as identity.
  *
  * 2026-11-15：这里原来装着一张内置角色短名表（`agenda` / `agenda-secretary` /
- * `secretary-agenda` → 「日程秘书」）。产品不再替用户预设任何首席，日程只是名册上
+ * `secretary-agenda` → 「日程首席」）。产品不再替用户预设任何首席，日程只是名册上
  * category=butler 的一行，短名该由那行的 display_name / name 决定——硬编码别名会
  * 让用户自己的行顶着别人的名字（镜像 `plobi/console/router.py` `_AGENT_SHORT_NAMES`，
  * 那边同样已清空）。
@@ -264,7 +264,7 @@ export function secretaryShortName(agentId: string, fallbackName?: string): stri
 }
 
 /**
- * Shell identity copy (裁定 16): 指挥 = 总秘书, 首席 = short name.
+ * Shell identity copy (裁定 16): 指挥 = Conductor, 首席 = short name.
  * Derived only from ShellLevel (+ optional agent list). Model / profile / session
  * title must not change this string.
  */
@@ -380,7 +380,7 @@ export async function archiveL1BypassSessions(
  *
  * After an principal visit the live gateway is often still on the agent profile. If we
  * "stay" there, `pickL1MainSession` resumes the principal transcript under conductor chrome
- * (返回总秘书 → center still looks like the agent). Prefer a remembered conductor
+ * (返回指挥 → center still looks like the agent). Prefer a remembered conductor
  * home; never treat a known agent profile as conductor home.
  */
 export function resolveL1HomeProfile(options: {

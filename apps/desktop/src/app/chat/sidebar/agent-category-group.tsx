@@ -116,7 +116,7 @@ export function AgentCategoryGroup({
             // 数据条目（没有 profile 的行）不可点：它没有自己的会话，点进去只会是一张空壳，
             // 而以前那一下点击正是让主进程去起一个不存在的 profile。
             const navigable = isNavigableAgent(agent)
-            // WP-UI-NO-INTERNALS: the rail shows the short label (「日程秘书」),
+            // WP-UI-NO-INTERNALS: the rail shows the short label (「日程首席」),
             // never a profile id like `l2-agenda`; the raw id lives in `title`.
             const shortName = secretaryShortName(agent.id, agent.name)
             const isActive = activeAgentId === agent.id

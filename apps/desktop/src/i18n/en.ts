@@ -2791,7 +2791,7 @@ export const en: Translations = {
     virtuososTitle: 'Virtuosos',
     virtuososRunning: 'running',
     virtuososEmpty: 'No Virtuosos dispatched yet',
-    virtuososIdleHint: 'This Virtuoso has not been dispatched yet. When the Conductor hands out work with this role, its log shows up here.',
+    virtuososIdleHint: 'This Virtuoso has not been dispatched yet. When a Principal hands out work with this role, its log shows up here.',
   virtuososIdleTitle: 'Nothing dispatched to this role yet',
   virtuosoModelEmpty: 'Model catalog has not loaded yet',
     virtuosoModelHint: 'Model used when dispatching it',

@@ -288,7 +288,7 @@ export function ChatSidebar({
   // 的孤儿行都不进桶——抽屉只认名册真有的 Agent。
   // 孤儿行（归属非空、名册查不到：名册删过行或旧库被拷进来）落「未归属」，
   // **不许折进 `default`**——那一格是指挥的桶，折进去等于把别人的对话记在
-  // 总秘书头上，指挥的计数与清单都会多出一票。
+  // 指挥头上，指挥的计数与清单都会多出一票。
   const agentNames = useMemo(() => agentNameSet(secretaryAgents), [secretaryAgents])
 
   const sessionsByAgentProfile = useMemo(

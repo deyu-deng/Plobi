@@ -27,7 +27,7 @@ export type ChatMessage = {
 
 /**
  * `messages.asked_by` → 徽标该说什么。**认不出的值不硬归成已知那三种**：
- * 原样把 token 显示出来，比悄悄标成"秘书"或"我"诚实（同 R-073 那条口径）。
+ * 原样把 token 显示出来，比悄悄标成"指挥"或"我"诚实（同 R-073 那条口径）。
  *
  * undefined 表示这条不是从库里读出来的（比如刚敲下去、乐观渲染的那一条）—— 不给徽标。
  */
@@ -82,7 +82,7 @@ export function externalSenderOf(
   }
 
   if (k === 'agent' || raw.startsWith('say:')) {
-    const name = raw.startsWith('say:') ? raw.slice(4).trim() : raw.startsWith('l1') ? '总秘书' : ''
+    const name = raw.startsWith('say:') ? raw.slice(4).trim() : raw.startsWith('l1') ? '指挥' : ''
 
     return { kind: 'agent', name }
   }
@@ -100,7 +100,7 @@ export function externalSenderOf(
     return { kind: 'agent', name: '' }
   }
 
-  // 秘书（或别家）代问的那一行：`plugins/plobi-core/agent_ask.py` 发的第一行是
+  // 指挥（或别家）代问的那一行：`plugins/core/agent_ask.py` 发的第一行是
   // `【{asker}代问】`。两列都没到界面时（刚进来的那一趟），这是屏上唯一一份"这条不是
   // 主人自己打的"的证据——用户 11-04 指着截图问的正是它被署成了自己。
   const relayed = /^【(.{1,40}?)代问】/.exec(body)

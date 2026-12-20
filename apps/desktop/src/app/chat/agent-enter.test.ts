@@ -17,10 +17,10 @@ import {
 
 describe('进首席的过渡节点', () => {
   it('点下去那一帧就有态，任何一条出口都不许把它留在场上', () => {
-    const entering = beginEntering('日程秘书')
+    const entering = beginEntering('日程首席')
 
     expect(showsTransition(entering)).toBe(true)
-    expect(entering.label).toBe('日程秘书')
+    expect(entering.label).toBe('日程首席')
 
     // 三条出口：成功、被更新的一次进入顶掉、以及失败——都不许留在 entering。
     for (const exit of [endEntering(), enterFailure('bind'), enterFailure('spawn', 'boom')]) {
@@ -45,9 +45,9 @@ describe('进首席的过渡节点', () => {
     expect(unknown.reasonKey).toBeNull()
     expect(unknown.detail).toContain('没记到')
 
-    const agents = [{ id: 'agenda', name: '日程秘书' }]
+    const agents = [{ id: 'agenda', name: '日程首席' }]
 
-    expect(swapLabel(agents, 'AGENDA')).toBe('日程秘书')          // 大小写不敏感
+    expect(swapLabel(agents, 'AGENDA')).toBe('日程首席')          // 大小写不敏感
     expect(swapLabel(agents, 'l2-course-eet-b')).toBeNull()      // 查不到 ⇒ null，交给中性那句
     expect(swapLabel(agents, null)).toBeNull()
   })
@@ -58,7 +58,7 @@ describe('进首席的过渡节点', () => {
  * 总是标题变成：指挥，但是聊天内容还是上一个界面的。很久都没有变化。」）
  *
  * 病根：进首席会点亮进入态，**回指挥不会** ⇒ 那段 await（换网关 → 刷新会话 →
- * resume 总秘书那张嘴）期间中间栏一直显示上一个首席的转录，而标题已经跟着
+ * resume 指挥那张嘴）期间中间栏一直显示上一个首席的转录，而标题已经跟着
  * `level` 变成「指挥」了 ⇒ 看着像卡住。
  *
  * 判据是关系：**回首席与进首席是同一种形状**（都是"换一张嘴"，都要有进入态），

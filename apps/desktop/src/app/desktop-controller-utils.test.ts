@@ -108,20 +108,20 @@ describe('findLatestSessionForProfile (P0-1 指挥 bind)', () => {
 
 describe('secretaryShellLabel (WP-G8 / 裁定 13+16)', () => {
   it('labels conductor as the chief secretary', () => {
-    expect(secretaryShellLabel('l1', '总秘书')).toBe('总秘书')
+    expect(secretaryShellLabel('l1', '指挥')).toBe('指挥')
   })
 
   it('uses the bare row id even before agents load (no built-in alias)', () => {
-    expect(secretaryShellLabel({ l2: 'weekly-review' }, '总秘书')).toBe('weekly-review')
-    expect(secretaryShellLabel({ l2: 'agenda' }, '总秘书')).toBe('agenda')
+    expect(secretaryShellLabel({ l2: 'weekly-review' }, '指挥')).toBe('weekly-review')
+    expect(secretaryShellLabel({ l2: 'agenda' }, '指挥')).toBe('agenda')
   })
 
-  it('never falls back to 总秘书 on an principal route', () => {
-    expect(secretaryShellLabel({ l2: 'custom-l2' }, '总秘书')).toBe('custom-l2')
+  it('never falls back to 指挥 on a principal route', () => {
+    expect(secretaryShellLabel({ l2: 'custom-l2' }, '指挥')).toBe('custom-l2')
   })
 
   it('prefers the live row name over the id', () => {
-    expect(secretaryShellLabel({ l2: 'weekly-review' }, '总秘书', [{ id: 'weekly-review', name: '周报官' }])).toBe(
+    expect(secretaryShellLabel({ l2: 'weekly-review' }, '指挥', [{ id: 'weekly-review', name: '周报官' }])).toBe(
       '周报官'
     )
   })

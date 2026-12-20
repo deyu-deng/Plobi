@@ -2647,7 +2647,7 @@ export const ja = defineLocale({
     virtuososTitle: '名手',
     virtuososRunning: '実行中',
     virtuososEmpty: 'まだ名手を派遣していません',
-    virtuososIdleHint: 'この名手はまだ派遣されていません。指揮者がこの役割で仕事を割り当てると、そのログがここに表示されます。',
+    virtuososIdleHint: 'この名手はまだ派遣されていません。首席がこの役割で仕事を割り当てると、そのログがここに表示されます。',
   virtuososIdleTitle: 'この役割はまだ派遣されていません',
   virtuosoModelEmpty: 'モデル一覧がまだ届いていません',
     virtuosoModelHint: '派遣時に使うモデル',
