@@ -12,5 +12,9 @@
     "id": "guest-surfaces",
     "name": "pluginNames.collections.guest-surfaces",
     "order": 40
+  },
+  "projection": {
+    "skills_dir": "~/.config/opencode/skills",
+    "skills_strategy": "symlink"
   }
 }

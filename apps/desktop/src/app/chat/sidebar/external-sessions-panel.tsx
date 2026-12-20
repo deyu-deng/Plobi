@@ -36,13 +36,13 @@ export function useExternalSessions(agentId: string): { data: null | ExternalSes
   const [reloadKey, setReloadKey] = useState(0)
 
   useEffect(() => {
+    setData(null)
+  }, [agentId])
+
+  useEffect(() => {
     let cancelled = false
 
     const load = (first: boolean) => {
-      if (first) {
-        setData(null)
-      }
-
       getAgentExternalSessions(agentId)
         .then(body => {
           if (!cancelled) {
@@ -52,12 +52,12 @@ export function useExternalSessions(agentId: string): { data: null | ExternalSes
         .catch(() => {
           // 读到过的表不清空：一次抖动不该把「它有哪些会话」抹成读取失败。
           if (!cancelled && first) {
-            setData({ projects: [], reason: c.externalSessionsLoadFailed, sessions: [] })
+            setData(prev => prev ?? { projects: [], reason: c.externalSessionsLoadFailed, sessions: [] })
           }
         })
     }
 
-    load(true)
+    load(reloadKey === 0)
     const timer = setInterval(() => load(false), REFRESH_MS)
 
     return () => {
