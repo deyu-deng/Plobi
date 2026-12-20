@@ -244,12 +244,12 @@ export function ExternalSessionRow({
 
       {menuOpen && agentId ? (
         <div
-          className="absolute right-1 top-full z-40 mt-0.5 flex min-w-36 flex-col gap-0.5 rounded-lg border border-(--dl-card-line) bg-popover p-1 text-xs shadow-lg"
+          className="absolute right-1 top-full z-50 mt-0.5 flex min-w-40 flex-col gap-0.5 rounded-lg border border-(--ui-stroke-secondary) bg-[color-mix(in_srgb,var(--ui-bg-elevated)_96%,transparent)] p-1 text-xs text-popover-foreground shadow-md backdrop-blur-md"
           ref={menuRef}
           role="menu"
         >
           <button
-            className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-foreground hover:bg-(--ui-control-hover-background)"
+            className="flex w-full items-center gap-2 whitespace-nowrap rounded-md px-2 py-1.5 text-left text-foreground hover:bg-(--ui-control-hover-background)"
             onClick={togglePin}
             role="menuitem"
             type="button"
@@ -258,7 +258,7 @@ export function ExternalSessionRow({
             <span>{session.pinned ? '取消置顶' : '置顶'}</span>
           </button>
           <button
-            className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-foreground hover:bg-(--ui-control-hover-background)"
+            className="flex w-full items-center gap-2 whitespace-nowrap rounded-md px-2 py-1.5 text-left text-foreground hover:bg-(--ui-control-hover-background)"
             onClick={() => {
               setMenuOpen(false)
               setDraftTitle(titleOf(session))
@@ -271,7 +271,7 @@ export function ExternalSessionRow({
             <span>改名</span>
           </button>
           <button
-            className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-foreground hover:bg-(--ui-control-hover-background)"
+            className="flex w-full items-center gap-2 whitespace-nowrap rounded-md px-2 py-1.5 text-left text-foreground hover:bg-(--ui-control-hover-background)"
             onClick={forkSession}
             role="menuitem"
             type="button"
@@ -280,7 +280,7 @@ export function ExternalSessionRow({
             <span>分叉续聊（带摘要）</span>
           </button>
           <button
-            className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-foreground hover:bg-(--ui-control-hover-background)"
+            className="flex w-full items-center gap-2 whitespace-nowrap rounded-md px-2 py-1.5 text-left text-foreground hover:bg-(--ui-control-hover-background)"
             onClick={toggleArchive}
             role="menuitem"
             type="button"
@@ -289,7 +289,7 @@ export function ExternalSessionRow({
             <span>{session.archived ? '恢复' : '归档'}</span>
           </button>
           <button
-            className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-foreground hover:bg-(--ui-control-hover-background)"
+            className="flex w-full items-center gap-2 whitespace-nowrap rounded-md px-2 py-1.5 text-left text-foreground hover:bg-(--ui-control-hover-background)"
             onClick={() => mark(session.related !== true)}
             role="menuitem"
             type="button"
