@@ -292,8 +292,12 @@ fn discover_qoder_sessions_under(
 }
 
 fn user_qoder_projects_root() -> Option<PathBuf> {
+    user_guest_projects_root(".qoder")
+}
+
+fn user_guest_projects_root(dir_name: &str) -> Option<PathBuf> {
     let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE"))?;
-    let root = PathBuf::from(home).join(".qoder").join("projects");
+    let root = PathBuf::from(home).join(dir_name).join("projects");
     if root.is_dir() {
         Some(root)
     } else {
@@ -301,11 +305,168 @@ fn user_qoder_projects_root() -> Option<PathBuf> {
     }
 }
 
-fn discover_local_guest_sessions(project_paths: &[String]) -> Vec<DiscoveredGuestSession> {
-    let Some(root) = user_qoder_projects_root() else {
-        return Vec::new();
+fn is_vendor_disabled_in_set(vendor: &str, disabled: &BTreeSet<String>) -> bool {
+    let lower = vendor.trim().to_ascii_lowercase();
+    if lower.is_empty() {
+        return false;
+    }
+    disabled.iter().any(|entry| {
+        let e = entry.trim().to_ascii_lowercase();
+        e == lower || e == format!("{lower}-guest") || e == format!("guest-{lower}")
+    })
+}
+
+fn discover_qoder_vendor_sessions_under(
+    vendor: &str,
+    projects_root: &Path,
+    project_paths: &[String],
+) -> Vec<DiscoveredGuestSession> {
+    let mut out = discover_qoder_sessions_under(projects_root, project_paths);
+    for s in &mut out {
+        s.vendor = vendor.to_string();
+    }
+    out
+}
+
+fn discover_local_guest_sessions(
+    project_paths: &[String],
+    disabled_plugins: &BTreeSet<String>,
+) -> Vec<DiscoveredGuestSession> {
+    let mut out = Vec::new();
+    if !is_vendor_disabled_in_set("qoder", disabled_plugins) {
+        if let Some(root) = user_guest_projects_root(".qoder") {
+            out.extend(discover_qoder_vendor_sessions_under("qoder", &root, project_paths));
+        }
+    }
+    if !is_vendor_disabled_in_set("qoder-cn", disabled_plugins) {
+        if let Some(root) = user_guest_projects_root(".qoder-cn") {
+            out.extend(discover_qoder_vendor_sessions_under("qoder-cn", &root, project_paths));
+        }
+    }
+    out
+}
+
+fn extract_message_text_from_value(val: &Value) -> String {
+    if let Some(text) = val.pointer("/humanInput/text").and_then(Value::as_str) {
+        let t = text.trim();
+        if !t.is_empty() {
+            return t.to_string();
+        }
+    }
+    for pointer in ["/message/content", "/content"] {
+        if let Some(field) = val.pointer(pointer) {
+            if let Some(s) = field.as_str() {
+                let t = s.trim();
+                if !t.is_empty() {
+                    return t.to_string();
+                }
+            }
+            if let Some(arr) = field.as_array() {
+                let mut parts = Vec::new();
+                for item in arr {
+                    if let Some(s) = item.as_str() {
+                        let t = s.trim();
+                        if !t.is_empty() {
+                            parts.push(t.to_string());
+                        }
+                    } else if item.get("type").and_then(Value::as_str) == Some("text") {
+                        if let Some(s) = item.get("text").and_then(Value::as_str) {
+                            let t = s.trim();
+                            if !t.is_empty() {
+                                parts.push(t.to_string());
+                            }
+                        }
+                    }
+                }
+                if !parts.is_empty() {
+                    return parts.join("\n\n");
+                }
+            }
+        }
+    }
+    String::new()
+}
+
+fn find_qoder_session_file(projects_root: &Path, session_id: &str) -> Option<PathBuf> {
+    let target_name = format!("{session_id}.jsonl");
+    let project_dirs = std::fs::read_dir(projects_root).ok()?;
+    for entry in project_dirs.flatten() {
+        let dir_path = entry.path();
+        if !dir_path.is_dir() {
+            continue;
+        }
+        let candidate = dir_path.join(&target_name);
+        if candidate.is_file() {
+            return Some(candidate);
+        }
+    }
+    None
+}
+
+const MAX_TRANSCRIPT_MESSAGES: usize = 200;
+
+fn parse_qoder_transcript_file(path: &Path) -> (String, Vec<Value>) {
+    let Ok(file) = std::fs::File::open(path) else {
+        return (String::new(), Vec::new());
     };
-    discover_qoder_sessions_under(&root, project_paths)
+    let reader = BufReader::new(file);
+    let mut project = String::new();
+    let mut messages: Vec<Value> = Vec::new();
+
+    for line in reader.lines().flatten() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        let Ok(val) = serde_json::from_str::<Value>(trimmed) else {
+            continue;
+        };
+        let kind = val.get("type").and_then(Value::as_str).unwrap_or("");
+        if kind == "workspace-directories" && project.is_empty() {
+            if let Some(first_dir) = val
+                .get("directories")
+                .and_then(Value::as_array)
+                .and_then(|arr| arr.first())
+                .and_then(Value::as_str)
+            {
+                project = first_dir.trim().to_string();
+            }
+            continue;
+        }
+        if kind != "user" && kind != "assistant" {
+            continue;
+        }
+        if kind == "user" {
+            let origin_kind = val
+                .pointer("/origin/kind")
+                .and_then(Value::as_str)
+                .unwrap_or("");
+            if origin_kind.eq_ignore_ascii_case("system") {
+                continue;
+            }
+        }
+        let text = extract_message_text_from_value(&val);
+        if text.is_empty() {
+            continue;
+        }
+        let ts = val
+            .get("timestamp")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .trim()
+            .to_string();
+        messages.push(json!({
+            "role": kind,
+            "text": text,
+            "ts": ts,
+        }));
+        if messages.len() > MAX_TRANSCRIPT_MESSAGES {
+            let drop_count = messages.len() - MAX_TRANSCRIPT_MESSAGES;
+            messages.drain(0..drop_count);
+        }
+    }
+
+    (project, messages)
 }
 
 fn agent_project_paths(state: &GatewayState, agent_id: &str) -> Vec<String> {
@@ -382,22 +543,23 @@ pub fn external_sources_for_state(state: &GatewayState) -> Vec<Value> {
         {
             continue;
         }
-        seen.insert(slug.to_ascii_lowercase());
         let enabled = !disabled.contains(&entry.manifest.name) && !disabled.contains(&entry.dir_name);
-        let sendable = enabled && entry.manifest.acp.is_some();
+        if !enabled {
+            continue;
+        }
+        seen.insert(slug.to_ascii_lowercase());
+        let sendable = entry.manifest.acp.is_some();
         let count = bindings
             .iter()
             .filter(|b| b.vendor.eq_ignore_ascii_case(&slug) && !b.archived)
             .count();
         sources.push(json!({
             "vendor": slug,
-            "readable": enabled,
+            "readable": true,
             "sendable": sendable,
             "sessions": count,
             "root": entry.dir_path.to_string_lossy(),
-            "reason": if !enabled {
-                "插件已停用"
-            } else if entry.manifest.acp.is_none() {
+            "reason": if entry.manifest.acp.is_none() {
                 "该客席插件未声明 ACP 续聊通道"
             } else {
                 ""
@@ -606,10 +768,12 @@ pub fn dispatch_offload_resume_route(
         }
         (&Method::GET, p) if p.starts_with("/api/agents/") && p.ends_with("/external-sessions") => {
             let agent_id = extract_single_segment(p, "/api/agents/", "/external-sessions")?;
+            let cfg = load_structured_config(state);
+            let disabled = disabled_plugins_from_config(&cfg);
             let project_paths = agent_project_paths(state, &agent_id);
             let mut sources = external_sources_for_state(state);
             let bindings = load_bindings(state);
-            let discovered = discover_local_guest_sessions(&project_paths);
+            let discovered = discover_local_guest_sessions(&project_paths, &disabled);
 
             // Track bindings already emitted so discovered sessions merge host overrides cleanly.
             let mut sessions_with_sort: Vec<(bool, String, Value)> = Vec::new();
@@ -618,6 +782,7 @@ pub fn dispatch_offload_resume_route(
             for b in bindings
                 .iter()
                 .filter(|b| b.agent_id.is_empty() || b.agent_id == agent_id)
+                .filter(|b| !is_vendor_disabled_in_set(&b.vendor, &disabled))
             {
                 let key = (b.vendor.to_ascii_lowercase(), b.native_session_id.clone());
                 if b.mode != "fork" {
@@ -716,6 +881,76 @@ pub fn dispatch_offload_resume_route(
                         "sources": sources,
                     }
                 }),
+            ))
+        }
+        (&Method::GET, p) if p.starts_with("/api/agents/") && p.contains("/external-sessions/") => {
+            let (agent_id, vendor, session_id) = extract_external_patch_parts(p)?;
+            let cfg = load_structured_config(state);
+            let disabled = disabled_plugins_from_config(&cfg);
+            if is_vendor_disabled_in_set(&vendor, &disabled) {
+                return Some((
+                    StatusCode::NOT_FOUND,
+                    json!({ "ok": false, "error": format!("客席插件 {vendor} 已停用") }),
+                ));
+            }
+            let lower_vendor = vendor.to_ascii_lowercase();
+            let qoder_dir = if lower_vendor == "qoder" {
+                Some(".qoder")
+            } else if lower_vendor == "qoder-cn" {
+                Some(".qoder-cn")
+            } else {
+                None
+            };
+            if let Some(dir_name) = qoder_dir {
+                if let Some(root) = user_guest_projects_root(dir_name) {
+                    if let Some(file_path) = find_qoder_session_file(&root, &session_id) {
+                        let (project, messages) = parse_qoder_transcript_file(&file_path);
+                        return Some((
+                            StatusCode::OK,
+                            json!({
+                                "ok": true,
+                                "data": {
+                                    "id": session_id,
+                                    "vendor": vendor,
+                                    "project": project,
+                                    "messages": messages,
+                                }
+                            }),
+                        ));
+                    }
+                }
+            }
+            let bindings = load_bindings(state);
+            if let Some(b) = bindings.iter().find(|b| {
+                (b.agent_id.is_empty() || b.agent_id == agent_id)
+                    && b.vendor.eq_ignore_ascii_case(&vendor)
+                    && b.native_session_id == session_id
+            }) {
+                let messages = if b.context_summary.trim().is_empty() {
+                    Vec::new()
+                } else {
+                    vec![json!({
+                        "role": "assistant",
+                        "text": b.context_summary,
+                        "ts": b.updated_at,
+                    })]
+                };
+                return Some((
+                    StatusCode::OK,
+                    json!({
+                        "ok": true,
+                        "data": {
+                            "id": b.native_session_id,
+                            "vendor": b.vendor,
+                            "project": b.cwd,
+                            "messages": messages,
+                        }
+                    }),
+                ));
+            }
+            Some((
+                StatusCode::NOT_FOUND,
+                json!({ "ok": false, "error": "not_found" }),
             ))
         }
         (&Method::PATCH, p) if p.starts_with("/api/agents/") && p.contains("/external-sessions/") => {

@@ -22,7 +22,7 @@ import { AgentIcon } from './agent-icon'
 import { categoryIcon } from './category-icons'
 import { groupByVendor, titleOf, vendorLabel, whenText } from './external-sessions'
 import { useExternalSessions } from './external-sessions-panel'
-import { OffloadVendorIcon } from './offload-vendor-icon'
+import { VendorBrandBlock } from './offload-vendor-icon'
 import { useAgentVirtuosos } from './virtuoso-panel'
 import { latestRun, runsOfRole, VIRTUOSO_ROLES } from './virtuoso-roles'
 
@@ -412,7 +412,7 @@ function GuestsStripMiddle({
     <>
       {vendorGroups.map(group => (
         <StripHoverMenu
-          icon={<OffloadVendorIcon vendor={group.vendor} />}
+          icon={<VendorBrandBlock className="size-5 rounded-md" size="sm" vendor={group.vendor} />}
           key={group.vendor}
           label={vendorLabel(group.vendor)}
           menuKey={`guest:${group.vendor}`}
@@ -438,7 +438,7 @@ function GuestsStripMiddle({
                   vendor: session.vendor
                 })}
             >
-              <OffloadVendorIcon vendor={session.vendor} />
+              <VendorBrandBlock className="size-4 rounded-sm" size="sm" vendor={session.vendor} />
               <span className="min-w-0 flex-1 truncate">{titleOf(session)}</span>
               <span className="shrink-0 text-[0.62rem] text-(--ui-text-quaternary)">
                 {whenText(session.updated_at)}

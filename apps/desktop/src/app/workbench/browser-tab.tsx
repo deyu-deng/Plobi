@@ -321,14 +321,49 @@ async function openInNativeWindow(targetUrl: string): Promise<{ ok: boolean; err
   return { ok: true }
 }
 
+async function syncChildWebview(
+  tabId: string,
+  url: string,
+  bounds: { x: number; y: number; width: number; height: number }
+): Promise<{ ok: boolean; error?: string }> {
+  try {
+    return await tauriInvoke<{ ok: boolean; error?: string }>('plobi_browser_child_sync', {
+      bounds,
+      tabId,
+      url
+    })
+  } catch (err) {
+    return { error: err instanceof Error ? err.message : String(err), ok: false }
+  }
+}
+
+function hideChildWebview(tabId: string): void {
+  if (!isTauriRuntime()) {
+    return
+  }
+
+  void tauriInvoke('plobi_browser_child_hide', { tabId }).catch(() => undefined)
+}
+
+function closeChildWebview(tabId: string): void {
+  if (!isTauriRuntime()) {
+    return
+  }
+
+  void tauriInvoke('plobi_browser_child_close', { tabId }).catch(() => undefined)
+}
+
 export function BrowserTabPanel({ labels }: { labels: BrowserTabLabels }) {
   const iframeRef = useRef<HTMLIFrameElement | null>(null)
+  const viewportRef = useRef<HTMLDivElement | null>(null)
   const engineMenuRef = useRef<HTMLDivElement | null>(null)
   const agentState = useStore($browserAgentState)
   const [tabs, setTabs] = useState<BrowserPageTab[]>(() => [createBlankTab(labels.newTabTitle)])
   const [activeTabId, setActiveTabId] = useState<string>(() => tabs[0]?.id ?? '')
   const [engineId, setEngineId] = useState<BrowserEngineId>(loadPreferredEngineId)
   const [engineMenuOpen, setEngineMenuOpen] = useState(false)
+  const [nativeActive, setNativeActive] = useState(false)
+  const inTauri = isTauriRuntime()
 
   const activeTab = tabs.find(tab => tab.id === activeTabId) ?? tabs[0]
   const currentUrl =
@@ -338,6 +373,85 @@ export function BrowserTabPanel({ labels }: { labels: BrowserTabLabels }) {
     activeTab && activeTab.historyIndex >= 0 && activeTab.historyIndex < activeTab.history.length - 1
   )
   const activeEngine = SEARCH_ENGINES.find(item => item.id === engineId) ?? SEARCH_ENGINES[0]
+
+  useEffect(() => {
+    if (!inTauri) {
+      return
+    }
+
+    const host = viewportRef.current
+
+    for (const tab of tabs) {
+      if (tab.id !== activeTab.id) {
+        hideChildWebview(tab.id)
+      }
+    }
+
+    if (!currentUrl || !host || engineMenuOpen || agentState.active) {
+      hideChildWebview(activeTab.id)
+      setNativeActive(false)
+
+      return
+    }
+
+    let disposed = false
+    const sync = () => {
+      if (disposed || !viewportRef.current) {
+        return
+      }
+
+      const rect = viewportRef.current.getBoundingClientRect()
+
+      if (rect.width < 2 || rect.height < 2) {
+        hideChildWebview(activeTab.id)
+
+        return
+      }
+
+      void syncChildWebview(activeTab.id, currentUrl, {
+        height: rect.height,
+        width: rect.width,
+        x: rect.left,
+        y: rect.top
+      }).then(res => {
+        if (disposed) {
+          return
+        }
+
+        if (res.ok) {
+          setNativeActive(true)
+          updateTabById(activeTab.id, tab => (tab.loading ? { ...tab, loading: false, error: null } : tab))
+        } else {
+          setNativeActive(false)
+        }
+      })
+    }
+
+    sync()
+    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(sync) : null
+    observer?.observe(host)
+    window.addEventListener('resize', sync)
+
+    return () => {
+      disposed = true
+      observer?.disconnect()
+      window.removeEventListener('resize', sync)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [inTauri, activeTab.id, activeTab.tick, currentUrl, engineMenuOpen, agentState.active, tabs.length])
+
+  useEffect(() => {
+    if (!inTauri) {
+      return
+    }
+
+    return () => {
+      for (const tab of tabs) {
+        closeChildWebview(tab.id)
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [inTauri])
 
   useEffect(() => {
     if (!engineMenuOpen) {
@@ -394,6 +508,7 @@ export function BrowserTabPanel({ labels }: { labels: BrowserTabLabels }) {
   }
 
   const closeTab = (id: string) => {
+    closeChildWebview(id)
     setTabs(prev => {
       if (prev.length <= 1) {
         const reset = createBlankTab(labels.newTabTitle)
@@ -694,7 +809,7 @@ export function BrowserTabPanel({ labels }: { labels: BrowserTabLabels }) {
         </div>
       ) : null}
 
-      <div className="relative min-h-0 flex-1 bg-background">
+      <div className="relative min-h-0 flex-1 bg-background" ref={viewportRef}>
         {tabs.map(tab => {
           const isActive = tab.id === activeTab.id
           const tabUrl =
@@ -716,6 +831,9 @@ export function BrowserTabPanel({ labels }: { labels: BrowserTabLabels }) {
               key={tab.id}
             >
               {tabUrl ? (
+                inTauri && nativeActive ? (
+                  <div className="min-h-0 w-full flex-1 bg-background" data-testid="browser-native-surface" />
+                ) : (
                 <iframe
                   className="min-h-0 w-full flex-1 border-0 bg-background"
                   key={`${tabUrl}#${tab.tick}`}
@@ -737,6 +855,7 @@ export function BrowserTabPanel({ labels }: { labels: BrowserTabLabels }) {
                   src={tabUrl}
                   title={tabUrl}
                 />
+                )
               ) : (
                 <div className="absolute inset-0 flex flex-col items-center justify-center gap-5 overflow-y-auto px-6 py-8 text-center">
                   <div className="flex flex-col items-center gap-2">

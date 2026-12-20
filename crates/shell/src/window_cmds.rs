@@ -356,3 +356,89 @@ pub fn plobi_browser_open_window(app: AppHandle, url: String, title: Option<Stri
         Err(err) => WindowActionResult { ok: false, error: Some(err.to_string()) },
     }
 }
+
+// --- Embedded child WebView for seamless in-panel browser tabs ---
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BrowserChildBounds {
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+}
+
+fn child_webview_label(tab_id: &str) -> String {
+    format!("browser-tab-{}", sanitize_label_fragment(tab_id))
+}
+
+#[tauri::command]
+pub fn plobi_browser_child_sync(
+    app: AppHandle,
+    tab_id: String,
+    url: String,
+    bounds: BrowserChildBounds,
+) -> WindowActionResult {
+    let trimmed = url.trim();
+    let lower = trimmed.to_ascii_lowercase();
+    if !(lower.starts_with("https://") || lower.starts_with("http://")) {
+        return WindowActionResult {
+            ok: false,
+            error: Some("Only http/https URLs are supported".into()),
+        };
+    }
+    let Ok(parsed) = trimmed.parse::<tauri::Url>() else {
+        return WindowActionResult {
+            ok: false,
+            error: Some("Invalid URL".into()),
+        };
+    };
+    let Some(main_win) = app.get_window("main") else {
+        return WindowActionResult {
+            ok: false,
+            error: Some("Main window not found".into()),
+        };
+    };
+    let label = child_webview_label(&tab_id);
+    let width = bounds.width.max(1.0);
+    let height = bounds.height.max(1.0);
+    let pos = LogicalPosition::new(bounds.x.max(0.0), bounds.y.max(0.0));
+    let size = LogicalSize::new(width, height);
+
+    if let Some(wv) = app.get_webview(&label) {
+        let _ = wv.set_position(Position::Logical(pos));
+        let _ = wv.set_size(Size::Logical(size));
+        if wv.url().ok().as_ref() != Some(&parsed) {
+            let _ = wv.navigate(parsed);
+        }
+        let _ = wv.show();
+        return WindowActionResult { ok: true, error: None };
+    }
+
+    let builder = tauri::webview::WebviewBuilder::new(label, WebviewUrl::External(parsed));
+    match main_win.add_child(builder, pos, size) {
+        Ok(_) => WindowActionResult { ok: true, error: None },
+        Err(err) => WindowActionResult {
+            ok: false,
+            error: Some(err.to_string()),
+        },
+    }
+}
+
+#[tauri::command]
+pub fn plobi_browser_child_hide(app: AppHandle, tab_id: String) -> WindowActionResult {
+    let label = child_webview_label(&tab_id);
+    if let Some(wv) = app.get_webview(&label) {
+        let _ = wv.hide();
+    }
+    WindowActionResult { ok: true, error: None }
+}
+
+#[tauri::command]
+pub fn plobi_browser_child_close(app: AppHandle, tab_id: String) -> WindowActionResult {
+    let label = child_webview_label(&tab_id);
+    if let Some(wv) = app.get_webview(&label) {
+        let _ = wv.close();
+    }
+    WindowActionResult { ok: true, error: None }
+}

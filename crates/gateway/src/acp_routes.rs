@@ -42,6 +42,28 @@ pub fn extract_acp_test_id(path: &str) -> Option<String> {
     extract_single_segment(path, "/api/acp/agents/", "/test")
 }
 
+fn extra_cli_dirs() -> Vec<PathBuf> {
+    let mut dirs = Vec::new();
+    dirs.push(PathBuf::from("/opt/homebrew/bin"));
+    dirs.push(PathBuf::from("/usr/local/bin"));
+    if let Some(home) = std::env::var_os("HOME") {
+        let h = PathBuf::from(home);
+        dirs.push(h.join(".local/bin"));
+        dirs.push(h.join(".npm-global/bin"));
+        dirs.push(h.join(".cargo/bin"));
+        dirs.push(h.join(".volta/bin"));
+        dirs.push(h.join(".bun/bin"));
+    }
+    #[cfg(target_os = "macos")]
+    {
+        dirs.push(PathBuf::from("/Applications/Cursor.app/Contents/Resources/app/bin"));
+        dirs.push(PathBuf::from("/Applications/Visual Studio Code.app/Contents/Resources/app/bin"));
+        dirs.push(PathBuf::from("/Applications/Antigravity.app/Contents/Resources/app/bin"));
+        dirs.push(PathBuf::from("/Applications/Qoder.app/Contents/Resources/app/bin"));
+    }
+    dirs
+}
+
 fn find_binary_on_path(binary_name: &str) -> Option<PathBuf> {
     let clean = binary_name.trim();
     if clean.is_empty() {
@@ -51,14 +73,120 @@ fn find_binary_on_path(binary_name: &str) -> Option<PathBuf> {
     if candidate.is_absolute() && candidate.is_file() {
         return Some(candidate);
     }
-    let path_var = std::env::var_os("PATH")?;
-    for dir in std::env::split_paths(&path_var) {
+    if let Some(path_var) = std::env::var_os("PATH") {
+        for dir in std::env::split_paths(&path_var) {
+            let full = dir.join(clean);
+            if full.is_file() {
+                return Some(full);
+            }
+        }
+    }
+    for dir in extra_cli_dirs() {
         let full = dir.join(clean);
         if full.is_file() {
             return Some(full);
         }
     }
     None
+}
+
+fn find_macos_app_bundle(candidates: &[String]) -> Option<PathBuf> {
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = candidates;
+        return None;
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let mut roots = vec![PathBuf::from("/Applications")];
+        if let Some(home) = std::env::var_os("HOME") {
+            roots.push(PathBuf::from(home).join("Applications"));
+        }
+        for name in candidates {
+            let trimmed = name.trim().trim_end_matches(".app");
+            if trimmed.is_empty() {
+                continue;
+            }
+            for root in &roots {
+                let bundle = root.join(format!("{trimmed}.app"));
+                if bundle.is_dir() {
+                    return Some(bundle);
+                }
+            }
+        }
+        None
+    }
+}
+
+#[derive(Default)]
+struct GuestPluginMeta {
+    binaries: Vec<String>,
+    gui_apps: Vec<String>,
+    gui_only: bool,
+}
+
+fn parse_yaml_scalar_value(line: &str) -> Option<String> {
+    let (_, raw) = line.split_once(':')?;
+    let val = raw.trim().trim_matches('\'').trim_matches('"').trim();
+    if val.is_empty() {
+        None
+    } else {
+        Some(val.to_string())
+    }
+}
+
+fn read_guest_plugin_meta(plugin_dir: &std::path::Path, slug: &str) -> GuestPluginMeta {
+    let mut meta = GuestPluginMeta::default();
+    let yaml_path = plugin_dir.join("plugin.yaml");
+    let text = std::fs::read_to_string(&yaml_path).unwrap_or_default();
+    let mut prefers_gui = false;
+    let mut has_acp_or_cli_leg = false;
+
+    for line in text.lines() {
+        let t = line.trim();
+        if t.starts_with("binary_name:") || t.starts_with("binary:") {
+            if let Some(val) = parse_yaml_scalar_value(t) {
+                if !meta.binaries.iter().any(|b| b.eq_ignore_ascii_case(&val)) {
+                    meta.binaries.push(val);
+                }
+            }
+        } else if t.starts_with("gui_app:") {
+            if let Some(val) = parse_yaml_scalar_value(t) {
+                if !meta.gui_apps.iter().any(|a| a.eq_ignore_ascii_case(&val)) {
+                    meta.gui_apps.push(val);
+                }
+            }
+        } else if t == "prefer_leg: gui" || t == "prefer_leg: 'gui'" || t == "prefer_leg: \"gui\"" {
+            prefers_gui = true;
+        } else if t == "- acp" || t == "- cli" || t == "prefer_leg: acp" || t == "prefer_leg: cli" {
+            has_acp_or_cli_leg = true;
+        }
+    }
+
+    if !slug.trim().is_empty() && !meta.binaries.iter().any(|b| b.eq_ignore_ascii_case(slug)) {
+        meta.binaries.push(slug.trim().to_string());
+    }
+    meta.gui_only = prefers_gui && !has_acp_or_cli_leg;
+
+    // Infer well-known macOS .app bundle names when plugin.yaml didn't declare gui_app.
+    let lower = slug.trim().to_ascii_lowercase();
+    let extras: &[&str] = match lower.as_str() {
+        "qoder" => &["Qoder"],
+        "qoder-cn" => &["Qoder CN", "QoderCN"],
+        "cursor" => &["Cursor"],
+        "marvis" => &["Marvis"],
+        "agy" => &["Antigravity"],
+        "codebuddy" => &["CodeBuddy", "WorkBuddy"],
+        "doubao" => &["Doubao", "豆包"],
+        "tabbit" => &["Tabbit", "Tabbit Browser"],
+        _ => &[],
+    };
+    for app in extras {
+        if !meta.gui_apps.iter().any(|a| a.eq_ignore_ascii_case(app)) {
+            meta.gui_apps.push((*app).to_string());
+        }
+    }
+    meta
 }
 
 fn now_utc_iso() -> String {
@@ -139,45 +267,44 @@ fn guest_plugin_slug(dir_name: &str, manifest_name: &str) -> String {
         .to_string()
 }
 
-fn is_gui_only_guest_dir(plugin_dir: &std::path::Path) -> bool {
-    let yaml_path = plugin_dir.join("plugin.yaml");
-    let Ok(text) = std::fs::read_to_string(&yaml_path) else {
-        return false;
-    };
-    let prefers_gui = text.lines().any(|line| {
-        let t = line.trim();
-        t == "prefer_leg: gui" || t == "prefer_leg: 'gui'" || t == "prefer_leg: \"gui\""
-    });
-    let has_acp_leg = text.lines().any(|line| {
-        let t = line.trim();
-        t == "- acp" || t == "- cli" || t == "prefer_leg: acp" || t == "prefer_leg: cli"
-    });
-    prefers_gui && !has_acp_leg
-}
-
 fn guest_plugin_to_offload_agent(
     slug: &str,
     description: &str,
     enabled: bool,
     has_acp_backend: bool,
-    gui_only: bool,
+    meta: &GuestPluginMeta,
 ) -> Value {
-    let binary_path = find_binary_on_path(slug);
+    let binary_path = meta
+        .binaries
+        .iter()
+        .find_map(|name| find_binary_on_path(name));
+    let gui_bundle = find_macos_app_bundle(&meta.gui_apps);
     let installed = binary_path.is_some();
-    let ready = if gui_only && !has_acp_backend {
+    let gui_installed = gui_bundle.is_some();
+    let ready = if meta.gui_only && !has_acp_backend {
         false
     } else {
         installed || has_acp_backend
     };
-    let detail = if gui_only && !has_acp_backend {
-        "纯 GUI 客席：待 cua-driver 就绪（暂不支持 ACP 直连）"
+    let detail = if meta.gui_only && !has_acp_backend {
+        if gui_installed {
+            "已检测到桌面应用；纯 GUI 客席待 cua-driver 就绪（暂不支持 ACP 直连）"
+        } else {
+            "纯 GUI 客席：待 cua-driver 就绪（暂不支持 ACP 直连）"
+        }
+    } else if !installed && gui_installed {
+        "已检测到桌面应用，但未找到 CLI 入口"
     } else {
         description
     };
-    let why_not = if gui_only && !has_acp_backend {
+    let why_not = if meta.gui_only && !has_acp_backend {
         "gui_only_pending_cua_driver"
     } else if !installed && !has_acp_backend {
-        "not_installed"
+        if gui_installed {
+            "gui_only_no_cli"
+        } else {
+            "not_installed"
+        }
     } else if !enabled {
         "disabled"
     } else {
@@ -187,13 +314,15 @@ fn guest_plugin_to_offload_agent(
         "name": slug,
         "installed": installed,
         "binary": binary_path.map(|p| p.display().to_string()).unwrap_or_default(),
+        "gui_installed": gui_installed,
+        "gui_bundle": gui_bundle.map(|p| p.display().to_string()).unwrap_or_default(),
         "version": "",
         "logged_in": {
-            "value": if gui_only && !has_acp_backend { Value::Null } else if installed { json!(true) } else { Value::Null },
-            "source": if gui_only && !has_acp_backend { "gui" } else if installed { "local" } else { "unknown" },
+            "value": if meta.gui_only && !has_acp_backend { Value::Null } else if installed { json!(true) } else { Value::Null },
+            "source": if meta.gui_only && !has_acp_backend { "gui" } else if installed { "local" } else { "unknown" },
             "detail": detail
         },
-        "login_hint": installed && !(gui_only && !has_acp_backend),
+        "login_hint": installed && !(meta.gui_only && !has_acp_backend),
         "permission_flag": "",
         "permission_modes": [],
         "capabilities": {},
@@ -229,15 +358,21 @@ pub fn dispatch_acp_route(
             let mut agents: Vec<Value> = Vec::new();
             let mut seen = BTreeSet::new();
 
+            let cfg = load_structured_config(state);
+            let disabled = disabled_plugins_from_config(&cfg);
+
             if let Ok(reg) = state.acp.lock() {
                 for entry in reg.list() {
+                    if let Some(plugin_name) = entry.id.strip_prefix(PLUGIN_BACKEND_PREFIX) {
+                        if disabled.contains(plugin_name) {
+                            continue;
+                        }
+                    }
                     seen.insert(entry.id.to_ascii_lowercase());
                     agents.push(acp_entry_to_offload_agent(entry));
                 }
             }
 
-            let cfg = load_structured_config(state);
-            let disabled = disabled_plugins_from_config(&cfg);
             for entry in discover_for_state(state) {
                 let is_guest = entry.manifest.resolved_runtime() == PluginRuntime::AcpGuest
                     || entry.manifest.kind == "guest-surface";
@@ -251,28 +386,34 @@ pub fn dispatch_acp_route(
                 {
                     continue;
                 }
+                let plugin_disabled =
+                    disabled.contains(&entry.manifest.name) || disabled.contains(&entry.dir_name);
+                if plugin_disabled {
+                    continue;
+                }
                 seen.insert(slug.to_ascii_lowercase());
-                let enabled =
-                    !disabled.contains(&entry.manifest.name) && !disabled.contains(&entry.dir_name);
-                let gui_only = is_gui_only_guest_dir(&entry.dir_path);
+                let meta = read_guest_plugin_meta(&entry.dir_path, &slug);
                 agents.push(guest_plugin_to_offload_agent(
                     &slug,
                     &entry.manifest.description,
-                    enabled,
+                    true,
                     entry.manifest.acp.is_some(),
-                    gui_only,
+                    &meta,
                 ));
             }
 
             agents.sort_by(|a, b| {
                 let a_inst = a.get("installed").and_then(Value::as_bool).unwrap_or(false);
                 let b_inst = b.get("installed").and_then(Value::as_bool).unwrap_or(false);
+                let a_gui = a.get("gui_installed").and_then(Value::as_bool).unwrap_or(false);
+                let b_gui = b.get("gui_installed").and_then(Value::as_bool).unwrap_or(false);
                 let a_en = a.get("enabled").and_then(Value::as_bool).unwrap_or(false);
                 let b_en = b.get("enabled").and_then(Value::as_bool).unwrap_or(false);
                 let a_name = a.get("name").and_then(Value::as_str).unwrap_or("");
                 let b_name = b.get("name").and_then(Value::as_str).unwrap_or("");
                 b_inst
                     .cmp(&a_inst)
+                    .then_with(|| b_gui.cmp(&a_gui))
                     .then_with(|| b_en.cmp(&a_en))
                     .then_with(|| a_name.cmp(b_name))
             });
