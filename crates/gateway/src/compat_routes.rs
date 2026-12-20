@@ -847,35 +847,10 @@ pub fn dispatch_compat_route(
                 .unwrap_or_default();
             Some((StatusCode::OK, json!({ "ok": true, "diff": diff })))
         }
-        // --- Co-edit status/actions (honest unsupported response to avoid 404 noise) ---
-        (&Method::GET, "/api/files/coedit/status") => {
-            let file_path = query_map.get("path").map(|s| s.trim()).unwrap_or("");
-            Some((
-                StatusCode::OK,
-                json!({
-                    "available": false,
-                    "supported": false,
-                    "initialized": false,
-                    "provider": Value::Null,
-                    "path": file_path,
-                    "spec_path": Value::Null,
-                    "pending_human_edits": false,
-                    "last_diff": "",
-                    "history": [],
-                }),
-            ))
+        // --- Co-edit status/actions (local snapshot tracking) ---
+        (_, p) if p.starts_with("/api/files/coedit/") => {
+            crate::coedit_routes::dispatch_coedit_route(method, p, query_map, body, state)
         }
-        (&Method::POST, "/api/files/coedit/init")
-        | (&Method::POST, "/api/files/coedit/extract")
-        | (&Method::POST, "/api/files/coedit/compile")
-        | (&Method::POST, "/api/files/coedit/rollback") => Some((
-            StatusCode::NOT_IMPLEMENTED,
-            json!({
-                "ok": false,
-                "supported": false,
-                "error": "Co-edit tracking is not yet enabled in Rust engine.",
-            }),
-        )),
 
         // --- Existing compat routes ---
         (&Method::GET, p) if p.starts_with("/api/memory/providers/") => {

@@ -2,6 +2,7 @@ pub mod acp_routes;
 pub mod agent_routes;
 pub mod agenda_routes;
 pub mod app_control;
+pub mod coedit_routes;
 pub mod compat_routes;
 pub mod cron_routes;
 pub mod dispatch_routes;
