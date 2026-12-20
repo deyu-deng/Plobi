@@ -27,6 +27,7 @@ const manifest = JSON.parse(readFileSync(pluginManifestPath, 'utf-8')) as {
   name: string
   virtuosos: VirtuosoRoleEntry[]
 }
+
 const sidebar = readFileSync(sidebarPath, 'utf-8')
 
 describe('名手分类表：插件真源与前端是同一套词', () => {

@@ -254,6 +254,7 @@ export function useGatewayEventHandler(deps: GatewayEventDeps) {
           ]) {
             void queryClient.invalidateQueries({ queryKey: [key] })
           }
+
           if (typeof window !== 'undefined') {
             window.dispatchEvent(new CustomEvent('plobi:app-state-changed', { detail: payload }))
           }

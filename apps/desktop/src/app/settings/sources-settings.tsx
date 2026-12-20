@@ -341,12 +341,16 @@ function sourceCategoryLabel(category: string, labels: Labels, locale: string): 
   switch (category) {
     case 'comms':
       return isZh ? '通讯' : 'Comms'
+
     case 'sources':
       return isZh ? '数据源' : 'Sources'
+
     case 'email':
       return isZh ? '邮箱' : 'Email'
+
     case 'software':
       return isZh ? '软件' : 'Software'
+
     default:
       return category
   }
@@ -386,6 +390,7 @@ function SourceRowView({
   // 名字两级：**语言目录**（我们自己那几条，四语各有写法）→ **后端那一格读数**
   // （支持 `pluginNames.*` 翻译键或声明名）。
   const rawDisplayName = row.display_name ? localizedLabel(row.display_name, t.pluginNames, row.source) : ''
+
   const displayName = t.agenda.sources[row.source as keyof typeof t.agenda.sources]
     ?? (rawDisplayName || labels.unknownSource)
 

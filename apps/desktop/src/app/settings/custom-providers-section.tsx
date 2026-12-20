@@ -77,6 +77,7 @@ export function CustomProvidersSection({ query }: CustomProvidersSectionProps) {
   }, [])
 
   const q = query.trim().toLowerCase()
+
   const visible = q
     ? items.filter(
         item =>
@@ -210,6 +211,7 @@ export function CustomProvidersSection({ query }: CustomProvidersSectionProps) {
       {visible.map(item => {
         const modelCount = item.models?.length ?? 0
         const protoLabel = item.protocol === 'anthropic' ? 'Anthropic' : 'OpenAI'
+
         const desc =
           modelCount > 0 ? `${protoLabel} · ${item.base_url} · ${modelCount}` : `${protoLabel} · ${item.base_url}`
 

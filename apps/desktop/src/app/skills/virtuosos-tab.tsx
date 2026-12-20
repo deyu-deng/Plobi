@@ -327,6 +327,7 @@ export function VirtuososTab() {
           label,
           mark: draftMark.trim() || label.slice(0, 1)
         })
+
         const createdKey = res?.data?.role?.key
 
         if (createdKey) {
@@ -641,6 +642,7 @@ export function VirtuososTab() {
   // ── 详情页（点击名手卡片进入，与 PluginDetailView 同构） ──
   if (activeRole) {
     const q = capQuery.trim().toLowerCase()
+
     const filteredPool = globalPool.filter(item => {
       if (!q) {
         return true
@@ -911,6 +913,7 @@ export function VirtuososTab() {
               globalPool.length > 0
                 ? globalPool.filter(cap => isGlobalCapabilityActive(role, cap)).length
                 : defaultCapabilities(role, pool).filter(cap => !role.disabled_capabilities.includes(cap.key)).length
+
             const totalCount = globalPool.length > 0 ? globalPool.length : defaultCapabilities(role, pool).length
             const modelText = role.model ? displayModelName(role.model) : t.console.virtuosoModelFollow
             const roleLabel = localizedRoleLabel(role, isZh)

@@ -172,12 +172,16 @@ function localFilePathFromHref(href?: string): string | null {
 function fileCardIconForName(name: string): string {
   const ext = name.split('.').pop()?.toLowerCase() ?? ''
 
-  if (ext === 'pdf') return 'file-pdf'
-  if (['zip', 'tar', 'gz', 'tgz', '7z', 'rar'].includes(ext)) return 'file-zip'
-  if (['csv', 'tsv', 'xlsx', 'xls'].includes(ext)) return 'table'
+  if (ext === 'pdf') {return 'file-pdf'}
+
+  if (['zip', 'tar', 'gz', 'tgz', '7z', 'rar'].includes(ext)) {return 'file-zip'}
+
+  if (['csv', 'tsv', 'xlsx', 'xls'].includes(ext)) {return 'table'}
+
   if (['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'mp3', 'wav', 'm4a', 'mp4', 'mov', 'webm'].includes(ext)) {
     return 'file-media'
   }
+
   if (
     ['ts', 'tsx', 'js', 'jsx', 'py', 'rs', 'go', 'java', 'c', 'cpp', 'h', 'json', 'yaml', 'yml', 'toml', 'sh', 'sql', 'html', 'css', 'md'].includes(
       ext

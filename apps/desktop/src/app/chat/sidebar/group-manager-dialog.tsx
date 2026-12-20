@@ -72,6 +72,7 @@ export function GroupManagerDialog({
       if (!next) {
         resetDraft()
       }
+
       onOpenChange(next)
     }} open={open}>
       <DialogContent className="max-w-md">
@@ -135,6 +136,7 @@ export function GroupManagerDialog({
                       if (editingId === group.id) {
                         resetDraft()
                       }
+
                       removeCustomAgentGroup(group.id)
                     }}
                     type="button"

@@ -42,7 +42,9 @@ function readPolicy(cfg: Record<string, unknown>): CollaborationPolicy {
     string,
     unknown
   >
+
   const rawPrefer = typeof delegation.prefer_target === 'string' ? delegation.prefer_target : 'auto'
+
   const preferTarget: PreferTarget =
     rawPrefer === 'virtuoso' || rawPrefer === 'guest' ? rawPrefer : 'auto'
 
@@ -90,6 +92,7 @@ export function CollaborationManageSettings({ onConfigSaved }: { onConfigSaved?:
 
       try {
         const current = (await getPlobiConfigRecord()) as Record<string, unknown>
+
         const prevDelegation = (
           current?.delegation && typeof current.delegation === 'object' ? current.delegation : {}
         ) as Record<string, unknown>

@@ -94,6 +94,7 @@ export async function fetchNotes(): Promise<NotesLibrary> {
 
 export async function searchNotes(query: string): Promise<NotesLibrary> {
   const qs = query.trim() ? `?q=${encodeURIComponent(query.trim())}` : ''
+
   const payload = await window.plobiDesktop.api<unknown>({
     path: `/api/surface/notes${qs}`,
     timeoutMs: TIMEOUT_MS

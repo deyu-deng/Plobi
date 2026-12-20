@@ -56,6 +56,7 @@ export function tauriListen(event: string, callback: (payload: unknown) => void)
 
   let active = true
   let eventId: number | null = null
+
   const callbackId = internals.transformCallback((evt: unknown) => {
     if (!active) {
       return

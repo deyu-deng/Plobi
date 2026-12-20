@@ -513,6 +513,7 @@ export function GuestsPanel({ agentId }: { agentId: string }) {
   const unknown = live.filter(session => session.related === null)
   const visible = showUnknown ? [...related, ...unknown] : related
   const groups = groupOutsourced(rounds ?? [], visible)
+
   const unreadable = unreadableSources(data?.sources).filter(
     source => !groups.some(group => group.vendor === source.vendor)
   )

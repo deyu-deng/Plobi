@@ -1,5 +1,5 @@
-import { useStore } from '@nanostores/react'
 import { SiBaidu, SiBilibili, SiDuckduckgo, SiGithub } from '@icons-pack/react-simple-icons'
+import { useStore } from '@nanostores/react'
 import { useEffect, useRef, useState } from 'react'
 
 import { Codicon } from '@/components/ui/codicon'
@@ -142,14 +142,19 @@ function SearchEngineIcon({ engineId, size = 14 }: { engineId: BrowserEngineId; 
   switch (engineId) {
     case 'google':
       return <GoogleBrandIcon size={size} />
+
     case 'bing':
       return <BingBrandIcon size={size} />
+
     case 'baidu':
       return <SiBaidu color="#2932E1" size={size} />
+
     case 'ddg':
       return <SiDuckduckgo color="#DE5833" size={size} />
+
     case 'github':
       return <SiGithub className="text-[#181717] dark:text-[#F0F6FC]" color="currentColor" size={size} />
+
     case 'bilibili':
       return <SiBilibili color="#FB7299" size={size} />
   }
@@ -218,6 +223,7 @@ function tabTitleFromUrl(url: string, fallbackTitle: string): string {
 
   try {
     const parsed = new URL(url)
+
     const query =
       parsed.searchParams.get('q') ||
       parsed.searchParams.get('wd') ||
@@ -366,12 +372,16 @@ export function BrowserTabPanel({ labels }: { labels: BrowserTabLabels }) {
   const inTauri = isTauriRuntime()
 
   const activeTab = tabs.find(tab => tab.id === activeTabId) ?? tabs[0]
+
   const currentUrl =
     agentState.url || (activeTab && activeTab.historyIndex >= 0 ? (activeTab.history[activeTab.historyIndex] ?? '') : '')
+
   const canBack = Boolean(activeTab && activeTab.historyIndex > 0)
+
   const canForward = Boolean(
     activeTab && activeTab.historyIndex >= 0 && activeTab.historyIndex < activeTab.history.length - 1
   )
+
   const activeEngine = SEARCH_ENGINES.find(item => item.id === engineId) ?? SEARCH_ENGINES[0]
 
   useEffect(() => {
@@ -395,6 +405,7 @@ export function BrowserTabPanel({ labels }: { labels: BrowserTabLabels }) {
     }
 
     let disposed = false
+
     const sync = () => {
       if (disposed || !viewportRef.current) {
         return
@@ -812,6 +823,7 @@ export function BrowserTabPanel({ labels }: { labels: BrowserTabLabels }) {
       <div className="relative min-h-0 flex-1 bg-background" ref={viewportRef}>
         {tabs.map(tab => {
           const isActive = tab.id === activeTab.id
+
           const tabUrl =
             isActive && agentState.url
               ? agentState.url

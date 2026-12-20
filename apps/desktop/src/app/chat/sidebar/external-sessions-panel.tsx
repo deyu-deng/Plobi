@@ -129,6 +129,7 @@ export function ExternalSessionRow({
 
   const mark = (related: boolean) => {
     setMenuOpen(false)
+
     if (!agentId) {
       return
     }
@@ -140,8 +141,10 @@ export function ExternalSessionRow({
     const next = draftTitle.trim()
 
     setEditing(false)
+
     if (!agentId || !next || next === titleOf(session)) {
       setDraftTitle(titleOf(session))
+
       return
     }
 
@@ -150,6 +153,7 @@ export function ExternalSessionRow({
 
   const togglePin = () => {
     setMenuOpen(false)
+
     if (!agentId) {
       return
     }
@@ -159,6 +163,7 @@ export function ExternalSessionRow({
 
   const toggleArchive = () => {
     setMenuOpen(false)
+
     if (!agentId) {
       return
     }
@@ -168,6 +173,7 @@ export function ExternalSessionRow({
 
   const forkSession = () => {
     setMenuOpen(false)
+
     if (!agentId) {
       return
     }

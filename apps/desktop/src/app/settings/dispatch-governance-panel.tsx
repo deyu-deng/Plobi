@@ -119,12 +119,16 @@ function roleLabel(role: string | undefined, isZh: boolean): string {
   switch (role) {
     case 'conductor':
       return isZh ? '指挥' : 'Conductor'
+
     case 'principal':
       return isZh ? '首席' : 'Principal'
+
     case 'virtuoso':
       return isZh ? '名手' : 'Virtuoso'
+
     case 'guest':
       return isZh ? '客席' : 'Guest'
+
     default:
       return role || (isZh ? '未知' : 'unknown')
   }
@@ -133,23 +137,33 @@ function roleLabel(role: string | undefined, isZh: boolean): string {
 function ticketLayerKey(ticket: DispatchTicketRow): string {
   const r = ticket.router_role || 'conductor'
   const w = ticket.worker_role || (r === 'principal' ? 'virtuoso' : 'principal')
+
   return `${r}->${w}`
 }
 
 function statusBadgeVariant(status: string): 'default' | 'muted' | 'warn' | 'outline' | 'destructive' {
   switch (status) {
     case 'active':
+
     case 'approved':
       return 'default'
+
     case 'failed':
+
     case 'revoked':
+
     case 'rejected':
       return 'destructive'
+
     case 'observed':
+
     case 'proposed':
+
     case 'waiting':
+
     case 'blocked':
       return 'warn'
+
     default:
       return 'outline'
   }
@@ -187,6 +201,7 @@ export function DispatchGovernancePanel() {
 
   useEffect(() => {
     void load()
+
     const timer = setInterval(() => {
       void load()
     }, 5000)
@@ -224,7 +239,9 @@ export function DispatchGovernancePanel() {
         kind === 'revoke'
           ? `/api/tickets/${encodeURIComponent(id)}/revoke`
           : `/api/tickets/${encodeURIComponent(id)}/decision`
+
       const body = kind === 'revoke' ? { reason: 'revoked from governance console' } : { kind, comment: '' }
+
       const resp = await window.plobiDesktop.api<{ ok: boolean; error?: string }>({
         method: 'POST',
         path,

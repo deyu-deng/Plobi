@@ -400,12 +400,14 @@ export function PluginDetailView({
   const settingsSchema: PluginSettingField[] = Array.isArray(row.settings_schema) ? row.settings_schema : []
   const mcpBackend = row.mcp && typeof row.mcp === 'object' ? row.mcp : null
   const acpBackend = row.acp && typeof row.acp === 'object' ? row.acp : null
+
   const hasContractSection =
     manifestWarnings.length > 0 ||
     Boolean(mcpBackend) ||
     Boolean(acpBackend) ||
     contextInjections.length > 0 ||
     dataDirs.length > 0
+
   const contractCount =
     manifestWarnings.length +
     (mcpBackend ? 1 : 0) +
@@ -886,6 +888,7 @@ export function PluginDetailView({
                 asNonEmptyString(ctx.file) ??
                 asNonEmptyString(ctx.path) ??
                 `context-${idx + 1}`
+
               const ctxHint = [
                 asNonEmptyString(ctx.file) ?? asNonEmptyString(ctx.path),
                 asNonEmptyString(ctx.position),

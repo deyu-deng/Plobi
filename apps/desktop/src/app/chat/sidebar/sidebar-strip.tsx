@@ -125,12 +125,14 @@ function CollapsedMiddleSwitch({
   const next = STRIP_VIEW_CYCLE[(STRIP_VIEW_CYCLE.indexOf(current) + 1) % STRIP_VIEW_CYCLE.length]!
 
   const icon = current === 'virtuosos' ? 'tools' : current === 'guests' ? 'plug' : 'organization'
+
   const currentLabel =
     current === 'virtuosos'
       ? '名手'
       : current === 'guests'
         ? '客席'
         : (t.console.tabAgents || '首席')
+
   const nextLabel =
     next === 'virtuosos' ? '名手' : next === 'guests' ? '客席' : (t.console.tabAgents || '首席')
 

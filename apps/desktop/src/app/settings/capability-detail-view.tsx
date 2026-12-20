@@ -119,9 +119,11 @@ export function SkillDetailView({
   const rawSource = asText(skillMeta.source) || asText(skill.provenance)
   const sourcePluginName = parsePluginSource(rawSource)
   const sourcePlugin = sourcePluginName ? pluginsById?.get(sourcePluginName) : undefined
+
   const provenanceLabel = skill.provenance
     ? (t.skills.provenance[skill.provenance] ?? skill.provenance)
     : asText(skillMeta.source) || '—'
+
   const pathText = asText(skillMeta.path)
 
   return (

@@ -37,7 +37,6 @@ import {
   Cpu,
   FileText,
   GitBranch,
-  Hash,
   History,
   Info,
   ListCheck,

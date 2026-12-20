@@ -32,6 +32,7 @@ export function AgentTagsDialog({
 
   const currentTags = tagMap[agent.id] ?? []
   const currentSet = new Set(currentTags.map(tag => tag.toLowerCase()))
+
   const suggestions = [...new Set([...knownTags, ...SUGGESTED_TAGS])].filter(
     tag => !currentSet.has(tag.toLowerCase())
   )

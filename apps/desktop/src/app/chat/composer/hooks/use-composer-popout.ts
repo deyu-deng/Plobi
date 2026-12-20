@@ -80,8 +80,10 @@ export function useComposerPopout({ composerRef }: UseComposerPopoutOptions) {
     window.addEventListener('resize', onResize)
 
     const boundsEl = (composerRef.current?.parentElement ?? document).querySelector('[data-slot="composer-bounds"]')
+
     const observer =
       boundsEl && typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => reclamp(false)) : null
+
     if (boundsEl && observer) {
       observer.observe(boundsEl)
     }

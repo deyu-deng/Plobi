@@ -8,11 +8,9 @@ import { SearchField } from '@/components/ui/search-field'
 import { useI18n } from '@/i18n'
 import {
   Check,
-  ChevronRight,
   type IconComponent,
   Loader2,
   Plus,
-  Puzzle,
   RefreshCw,
   Sparkles
 } from '@/lib/icons'

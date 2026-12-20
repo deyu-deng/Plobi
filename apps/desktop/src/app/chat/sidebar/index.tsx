@@ -12,7 +12,6 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Sidebar, SidebarContent, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from '@/components/ui/sidebar'
 import { useI18n } from '@/i18n'
 import { cn } from '@/lib/utils'
-import { $panesFlipped, $sidebarOpen, pinSession } from '@/store/layout'
 import {
   $agentGroupAssignments,
   $agentTags,
@@ -21,6 +20,7 @@ import {
   $pinnedAgentIds,
   sortAgentsWithPins
 } from '@/store/agent-groups-store'
+import { $panesFlipped, $sidebarOpen, pinSession } from '@/store/layout'
 import { pickProjectFolder } from '@/store/projects'
 import { $selectedStoredSessionId, $sessions, $workingSessionIds, sessionPinId } from '@/store/session'
 
@@ -54,7 +54,6 @@ import {
   groupAgentsByCategory
 } from './agent-groups'
 import { GuestsPanel, VirtuososPanel } from './agent-offload-panel'
-import { GroupManagerDialog } from './group-manager-dialog'
 import {
   type AgentCategory,
   buildCreateAgentBody,
@@ -66,6 +65,7 @@ import {
   isValidCustomAgentId
 } from './create-agent'
 import { DeviceFolderAdder } from './device-folder-adder'
+import { GroupManagerDialog } from './group-manager-dialog'
 import { sidebarNavForLevel } from './nav-level'
 import { ProjectDialog } from './project-dialog'
 import { SidebarSegment, type SidebarSegmentItem } from './sidebar-segment'
@@ -528,6 +528,7 @@ export function ChatSidebar({
       { icon: 'tools', id: 'virtuosos', label: '名手' },
       { icon: 'plug', id: 'guests', label: '客席' }
     ]
+
     const extras = middleItems
       .filter(item => item.id !== 'agents' && item.id !== 'outsourced' && item.id !== 'virtuosos' && item.id !== 'guests')
       .map(item => ({ icon: item.icon, id: item.id, label: item.label }))
@@ -538,6 +539,7 @@ export function ChatSidebar({
   // 中段那一格的内容：出厂三格走宿主面板；插件带来的那一格按其声明的 view 渲染。
   const middleSlot = middleItems.find(item => item.id === middleView)
   const MiddlePanel = middleSlot?.view ? viewRenderer(middleSlot.view) : undefined
+
   const middleIsHostPanel =
     middleView === 'agents' ||
     middleView === 'virtuosos' ||

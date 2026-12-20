@@ -17,16 +17,19 @@ function statusMeta(status: ProjectionSyncStatus, isZh: boolean): { className: s
         className: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400',
         label: isZh ? '已同步' : 'In sync'
       }
+
     case 'conflict':
       return {
         className: 'border-amber-500/40 bg-amber-500/10 text-amber-600 dark:text-amber-400',
         label: isZh ? '冲突' : 'Conflict'
       }
+
     case 'missing':
       return {
         className: 'border-(--dl-card-line) bg-(--ui-bg-secondary) text-(--ui-text-secondary)',
         label: isZh ? '缺失' : 'Missing'
       }
+
     default:
       return {
         className: 'border-(--dl-card-line) bg-transparent text-(--ui-text-tertiary)',
@@ -77,10 +80,12 @@ export function ProjectionDriftBoard() {
   ) => {
     setBusyKey(key)
     setNotice('')
+
     try {
       const res = await syncProjections(options)
 
       await statusQuery.refetch()
+
       if (res.conflicts > 0) {
         setNotice(
           isZh
@@ -178,6 +183,7 @@ export function ProjectionDriftBoard() {
             const meta = statusMeta(item.status, isZh)
             const rowKey = `${plugin.plugin}:${item.kind}`
             const tags = [item.strategy, item.format].filter(Boolean).join(' · ')
+
             const desc = [item.target_path, tags, item.detail === 'target_modified_externally' ? (isZh ? '目标文件已被外部修改' : 'Modified externally') : '']
               .filter(Boolean)
               .join(' · ')

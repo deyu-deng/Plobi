@@ -83,6 +83,7 @@ export function pluginGroupOf(row: PluginHubRow): PluginGroupId {
  */
 export function pluginTagsOf(row: PluginHubRow): string[] {
   const result: string[] = []
+
   const push = (raw?: string | null) => {
     const clean = (raw ?? '').trim().toLowerCase()
 

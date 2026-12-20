@@ -70,6 +70,7 @@ export function AgentRowItem({
   const navigable = isNavigableAgent(agent)
   const shortName = secretaryShortName(agent.id, agent.name)
   const isActive = activeAgentId === agent.id
+
   const agentWorking =
     agent.working === true || agentSessions.some(session => workingSessionIdSet.has(session.id))
 

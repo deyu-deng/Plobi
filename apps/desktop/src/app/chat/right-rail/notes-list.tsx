@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom'
 
 import { requestComposerFocus, requestComposerInsert, requestComposerSubmit } from '@/app/chat/composer/focus'
 import { getAgentNotes } from '@/app/console/api'
-import type { AgentNote, AgentNotesView } from '@/app/console/types'
+import type { AgentNotesView } from '@/app/console/types'
 import {
   deleteNote,
   fetchNote,
@@ -227,6 +227,7 @@ export function AgentNotesList({ agentId, variant = 'rail' }: AgentNotesListProp
 
     let alive = true
     setSearching(true)
+
     const timer = window.setTimeout(() => {
       searchNotes(q)
         .then(lib => {
@@ -487,6 +488,7 @@ export function AgentNotesList({ agentId, variant = 'rail' }: AgentNotesListProp
             .split('\n')
             .map(line => `> ${line}`)
             .join('\n')
+
           requestComposerInsert(`来自笔记《${activeNote.title}》：\n${quoted}\n`)
           requestComposerFocus('main')
         }

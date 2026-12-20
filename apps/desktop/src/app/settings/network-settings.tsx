@@ -274,6 +274,7 @@ export function NetworkSettings() {
     if (typeof getNetworkProxy !== 'function') {
       return
     }
+
     const fetched = await getNetworkProxy()
     setProxyMode(fetched.mode ?? 'system')
     setProxyUrl(fetched.url ?? '')
@@ -291,19 +292,23 @@ export function NetworkSettings() {
     if (typeof saveNetworkProxy !== 'function') {
       return
     }
+
     setProxySaving(true)
     setProxyError('')
     setProxySaved(false)
+
     try {
       const cleanedRules = (next.rules ?? hostRules)
         .map((rule) => ({ pattern: rule.pattern.trim(), action: rule.action.trim() || 'direct' }))
         .filter((rule) => rule.pattern.length > 0)
+
       const res = await saveNetworkProxy({
         mode: next.mode,
         url: next.url ?? proxyUrl,
         no_proxy: next.no_proxy ?? noProxy,
         rules: cleanedRules
       })
+
       setProxyMode(res.proxy.mode)
       setProxyUrl(res.proxy.url ?? '')
       setNoProxy(res.proxy.no_proxy ?? '')
@@ -334,6 +339,7 @@ export function NetworkSettings() {
     const onAppStateChanged = () => {
       loadHostProxy().catch(() => {})
     }
+
     if (typeof window !== 'undefined') {
       window.addEventListener('plobi:app-state-changed', onAppStateChanged)
     }
@@ -350,6 +356,7 @@ export function NetworkSettings() {
 
     return () => {
       alive = false
+
       if (typeof window !== 'undefined') {
         window.removeEventListener('plobi:app-state-changed', onAppStateChanged)
       }
@@ -386,6 +393,7 @@ export function NetworkSettings() {
           .filter((rule) => rule.match.trim())
           .map((rule) => ({ match: rule.match.trim(), via: rule.via.trim() || 'direct' }))
       })
+
       if (!result.ok) {
         setPacError(`${copy.pacFailed}${result.error ?? 'unknown error'}`)
       } else {
@@ -402,13 +410,16 @@ export function NetworkSettings() {
     const rule = (status?.rules ?? []).find((entry) => entry.match === match)
 
     if (!rule) {return ''}
+
     if (rule.engine_only) {return copy.engineOnly}
+
     if (rule.env_dropped) {return copy.envDropped}
 
     return ''
   }
 
   const exitNames = exits.map((exit) => exit.name.trim()).filter(Boolean)
+
   const engineNames = [...nodes.map((node) => node.name.trim()), ...groups.map((group) => group.name.trim())].filter(
     Boolean
   )
@@ -531,6 +542,7 @@ export function NetworkSettings() {
               onChange={(event) => {
                 const nextMode = event.target.value as HostProxyMode
                 setProxyMode(nextMode)
+
                 if (nextMode !== 'manual' || proxyUrl.trim()) {
                   void persistHostProxy({ mode: nextMode })
                 }

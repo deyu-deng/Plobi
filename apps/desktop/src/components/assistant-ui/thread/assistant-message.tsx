@@ -9,6 +9,7 @@ import {
 import { useStore } from '@nanostores/react'
 import { type FC, useCallback, useMemo, useState } from 'react'
 
+import { AgentIcon } from '@/app/chat/sidebar/agent-icon'
 import {
   contentHasVisibleText,
   messageContentText,
@@ -21,7 +22,6 @@ import { StreamStallIndicator } from '@/components/assistant-ui/thread/status'
 import { formatMessageTimestamp } from '@/components/assistant-ui/thread/timestamp'
 import type { ThreadSpeaker } from '@/components/assistant-ui/thread/types'
 import { TooltipIconButton } from '@/components/assistant-ui/tooltip-icon-button'
-import { AgentIcon } from '@/app/chat/sidebar/agent-icon'
 import { PreviewAttachment } from '@/components/chat/preview-attachment'
 import { Codicon } from '@/components/ui/codicon'
 import { CopyButton } from '@/components/ui/copy-button'
