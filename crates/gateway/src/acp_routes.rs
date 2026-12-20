@@ -111,7 +111,7 @@ fn acp_entry_to_offload_agent(entry: &AcpAgentEntry) -> Value {
         "can_use": entry.enabled,
         "why_not": if entry.enabled { "" } else { "disabled" },
         "enabled": entry.enabled,
-        "resume_supported": false,
+        "resume_supported": crate::offload_resume::acp_supports_resume(&entry.capabilities),
         "dispatch_ready": true,
         "install": Value::Null,
         "accounts": [],
@@ -200,7 +200,7 @@ fn guest_plugin_to_offload_agent(
         "can_use": enabled && ready,
         "why_not": why_not,
         "enabled": enabled,
-        "resume_supported": false,
+        "resume_supported": has_acp_backend,
         "dispatch_ready": ready,
         "install": Value::Null,
         "accounts": [],
@@ -216,7 +216,7 @@ fn guest_plugin_to_offload_agent(
 }
 
 /// Handles `/api/acp/agents`, `/api/acp/agents/{id}`, `/api/offload/agents`,
-/// `/api/offload/agents/{name}/enabled`, and `/api/external-sessions/sources`.
+/// and `/api/offload/agents/{name}/enabled`.
 pub fn dispatch_acp_route(
     method: &Method,
     path: &str,
@@ -340,15 +340,6 @@ pub fn dispatch_acp_route(
             }
             Some(not_found(format!("offload agent '{name}' not found")))
         }
-        (&Method::GET, "/api/external-sessions/sources") => Some((
-            StatusCode::OK,
-            json!({
-                "ok": true,
-                "data": {
-                    "sources": []
-                }
-            }),
-        )),
         (&Method::GET, "/api/acp/agents") => {
             let cap = query_map.get("capability").map(String::as_str);
             let agents = state
@@ -490,18 +481,6 @@ mod tests {
         assert_eq!(st, StatusCode::OK);
         assert_eq!(toggled["enabled"], false);
         assert!(state.tools.get("call_guest").is_none());
-
-        let (st, sources) = dispatch_acp_route(
-            &Method::GET,
-            "/api/external-sessions/sources",
-            &empty,
-            &[],
-            &state,
-        )
-        .unwrap();
-        assert_eq!(st, StatusCode::OK);
-        assert_eq!(sources["ok"], true);
-        assert!(sources["data"]["sources"].is_array());
 
         let (st, del) =
             dispatch_acp_route(&Method::DELETE, "/api/acp/agents/codex", &empty, &[], &state)

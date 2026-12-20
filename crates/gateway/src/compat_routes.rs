@@ -33,7 +33,7 @@ fn extract_oauth_session_id(path: &str) -> Option<String> {
 /// `/api/memory/providers/{name}/{config,oauth/*}`, `/api/providers/oauth`,
 /// `/api/providers/oauth/sessions/{id}`, `/api/curator/run`, `/api/tools/computer-use/*`,
 /// `/api/network/egress/{subscription,import-pool,import-subscription}`,
-/// `/api/dashboard/agent-plugins/install`, `/api/offload/resume`,
+/// `/api/dashboard/agent-plugins/install`,
 /// `/api/audio/{transcribe,speak}`, and `/api/actions/{name}/status`.
 pub fn dispatch_compat_route(
     method: &Method,
@@ -115,14 +115,6 @@ pub fn dispatch_compat_route(
                 json!({ "ok": true, "session_id": session_id }),
             ))
         }
-        (&Method::POST, "/api/offload/resume") => Some((
-            StatusCode::NOT_IMPLEMENTED,
-            json!({
-                "ok": false,
-                "supported": false,
-                "error": "External offload resume is not yet enabled in Rust engine.",
-            }),
-        )),
         (&Method::POST, "/api/audio/transcribe") => Some((
             StatusCode::NOT_IMPLEMENTED,
             json!({
@@ -261,7 +253,6 @@ mod tests {
         assert_eq!(oauth_del["session_id"], "sess-1");
 
         for not_impl_path in [
-            "/api/offload/resume",
             "/api/audio/transcribe",
             "/api/audio/speak",
             "/api/network/egress/import-pool",

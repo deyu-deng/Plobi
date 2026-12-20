@@ -13,6 +13,7 @@ use crate::interactions::{dispatch_interaction_route, InteractionBroker};
 use crate::learning_routes::dispatch_learning_route;
 use crate::model_routes::dispatch_model_route;
 use crate::notes_routes::dispatch_notes_route;
+use crate::offload_resume::dispatch_offload_resume_route;
 use crate::ops_routes::dispatch_ops_route;
 use crate::plugin_routes::{dispatch_plugin_route, sync_plugin_backends};
 use crate::session_routes::dispatch_session_route;
@@ -394,6 +395,9 @@ pub fn dispatch_route(
         return resp;
     }
     if let Some(resp) = dispatch_env_route(method, path, query_map, body, state) {
+        return resp;
+    }
+    if let Some(resp) = dispatch_offload_resume_route(method, path, query_map, body, state) {
         return resp;
     }
     if let Some(resp) = dispatch_acp_route(method, path, query_map, body, state) {

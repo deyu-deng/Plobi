@@ -15,6 +15,7 @@ pub mod interactions;
 pub mod learning_routes;
 pub mod model_routes;
 pub mod notes_routes;
+pub mod offload_resume;
 pub mod ops_routes;
 pub mod plugin_routes;
 pub mod routes;
