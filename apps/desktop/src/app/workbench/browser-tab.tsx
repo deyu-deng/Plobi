@@ -29,6 +29,17 @@ export interface SearchEngineDef {
   queryParam: string
 }
 
+interface BrowserPageTab {
+  id: string
+  title: string
+  url: string
+  history: string[]
+  historyIndex: number
+  loading: boolean
+  error: null | string
+  tick: number
+}
+
 export const SEARCH_ENGINES: SearchEngineDef[] = [
   {
     id: 'bing',
@@ -200,6 +211,43 @@ function loadPreferredEngineId(): BrowserEngineId {
   return 'bing'
 }
 
+function tabTitleFromUrl(url: string, fallbackTitle: string): string {
+  if (!url) {
+    return fallbackTitle
+  }
+
+  try {
+    const parsed = new URL(url)
+    const query =
+      parsed.searchParams.get('q') ||
+      parsed.searchParams.get('wd') ||
+      parsed.searchParams.get('keyword')
+
+    if (query) {
+      return query
+    }
+
+    return parsed.hostname.replace(/^www\./i, '') || fallbackTitle
+  } catch {
+    return fallbackTitle
+  }
+}
+
+let nextTabSeq = 1
+
+function createBlankTab(defaultTitle: string): BrowserPageTab {
+  return {
+    id: `btab-${nextTabSeq++}`,
+    title: defaultTitle,
+    url: '',
+    history: [],
+    historyIndex: -1,
+    loading: false,
+    error: null,
+    tick: 0
+  }
+}
+
 export function normalizeBrowserUrl(raw: string): string {
   const value = raw.trim()
 
@@ -277,18 +325,18 @@ export function BrowserTabPanel({ labels }: { labels: BrowserTabLabels }) {
   const iframeRef = useRef<HTMLIFrameElement | null>(null)
   const engineMenuRef = useRef<HTMLDivElement | null>(null)
   const agentState = useStore($browserAgentState)
-  const [url, setUrl] = useState('')
+  const [tabs, setTabs] = useState<BrowserPageTab[]>(() => [createBlankTab(labels.newTabTitle)])
+  const [activeTabId, setActiveTabId] = useState<string>(() => tabs[0]?.id ?? '')
   const [engineId, setEngineId] = useState<BrowserEngineId>(loadPreferredEngineId)
   const [engineMenuOpen, setEngineMenuOpen] = useState(false)
-  const [history, setHistory] = useState<string[]>([])
-  const [historyIndex, setHistoryIndex] = useState(-1)
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState<null | string>(null)
-  const [iframeTick, setIframeTick] = useState(0)
 
-  const currentUrl = agentState.url || (historyIndex >= 0 ? (history[historyIndex] ?? '') : '')
-  const canBack = historyIndex > 0
-  const canForward = historyIndex >= 0 && historyIndex < history.length - 1
+  const activeTab = tabs.find(tab => tab.id === activeTabId) ?? tabs[0]
+  const currentUrl =
+    agentState.url || (activeTab && activeTab.historyIndex >= 0 ? (activeTab.history[activeTab.historyIndex] ?? '') : '')
+  const canBack = Boolean(activeTab && activeTab.historyIndex > 0)
+  const canForward = Boolean(
+    activeTab && activeTab.historyIndex >= 0 && activeTab.historyIndex < activeTab.history.length - 1
+  )
   const activeEngine = SEARCH_ENGINES.find(item => item.id === engineId) ?? SEARCH_ENGINES[0]
 
   useEffect(() => {
@@ -307,6 +355,14 @@ export function BrowserTabPanel({ labels }: { labels: BrowserTabLabels }) {
     return () => window.removeEventListener('mousedown', onDown)
   }, [engineMenuOpen])
 
+  const updateActiveTab = (updater: (tab: BrowserPageTab) => BrowserPageTab) => {
+    setTabs(prev => prev.map(tab => (tab.id === activeTab.id ? updater(tab) : tab)))
+  }
+
+  const updateTabById = (id: string, updater: (tab: BrowserPageTab) => BrowserPageTab) => {
+    setTabs(prev => prev.map(tab => (tab.id === id ? updater(tab) : tab)))
+  }
+
   const selectEngine = (nextId: BrowserEngineId) => {
     setEngineId(nextId)
     setEngineMenuOpen(false)
@@ -318,20 +374,71 @@ export function BrowserTabPanel({ labels }: { labels: BrowserTabLabels }) {
     }
   }
 
+  const openNewTab = (initialRawUrl?: string) => {
+    const fresh = createBlankTab(labels.newTabTitle)
+
+    if (initialRawUrl) {
+      const next = resolveBrowserInput(initialRawUrl, engineId)
+
+      if (next) {
+        fresh.url = next
+        fresh.history = [next]
+        fresh.historyIndex = 0
+        fresh.title = tabTitleFromUrl(next, labels.newTabTitle)
+        fresh.loading = true
+      }
+    }
+
+    setTabs(prev => [...prev, fresh])
+    setActiveTabId(fresh.id)
+  }
+
+  const closeTab = (id: string) => {
+    setTabs(prev => {
+      if (prev.length <= 1) {
+        const reset = createBlankTab(labels.newTabTitle)
+        setActiveTabId(reset.id)
+
+        return [reset]
+      }
+
+      const idx = prev.findIndex(tab => tab.id === id)
+      const nextTabs = prev.filter(tab => tab.id !== id)
+
+      if (id === activeTabId) {
+        const fallback = nextTabs[Math.min(idx, nextTabs.length - 1)] ?? nextTabs[0]
+
+        if (fallback) {
+          setActiveTabId(fallback.id)
+        }
+      }
+
+      return nextTabs
+    })
+  }
+
   const navigate = (raw: string) => {
     const next = resolveBrowserInput(raw, engineId)
 
     if (!next) {
-      setError(labels.invalidUrl)
+      updateActiveTab(tab => ({ ...tab, error: labels.invalidUrl }))
 
       return
     }
 
-    setError(null)
-    setUrl(next)
-    setLoading(true)
-    setHistory(prev => [...prev.slice(0, historyIndex + 1), next])
-    setHistoryIndex(prev => prev + 1)
+    updateActiveTab(tab => {
+      const nextHistory = [...tab.history.slice(0, tab.historyIndex + 1), next]
+
+      return {
+        ...tab,
+        error: null,
+        url: next,
+        title: tabTitleFromUrl(next, labels.newTabTitle),
+        loading: true,
+        history: nextHistory,
+        historyIndex: nextHistory.length - 1
+      }
+    })
   }
 
   const goBack = () => {
@@ -339,11 +446,19 @@ export function BrowserTabPanel({ labels }: { labels: BrowserTabLabels }) {
       return
     }
 
-    const nextIndex = historyIndex - 1
-    setHistoryIndex(nextIndex)
-    setUrl(history[nextIndex] ?? '')
-    setError(null)
-    setLoading(true)
+    updateActiveTab(tab => {
+      const nextIndex = tab.historyIndex - 1
+      const nextUrl = tab.history[nextIndex] ?? ''
+
+      return {
+        ...tab,
+        historyIndex: nextIndex,
+        url: nextUrl,
+        title: tabTitleFromUrl(nextUrl, labels.newTabTitle),
+        error: null,
+        loading: true
+      }
+    })
   }
 
   const goForward = () => {
@@ -351,11 +466,19 @@ export function BrowserTabPanel({ labels }: { labels: BrowserTabLabels }) {
       return
     }
 
-    const nextIndex = historyIndex + 1
-    setHistoryIndex(nextIndex)
-    setUrl(history[nextIndex] ?? '')
-    setError(null)
-    setLoading(true)
+    updateActiveTab(tab => {
+      const nextIndex = tab.historyIndex + 1
+      const nextUrl = tab.history[nextIndex] ?? ''
+
+      return {
+        ...tab,
+        historyIndex: nextIndex,
+        url: nextUrl,
+        title: tabTitleFromUrl(nextUrl, labels.newTabTitle),
+        error: null,
+        loading: true
+      }
+    })
   }
 
   const refresh = () => {
@@ -363,14 +486,19 @@ export function BrowserTabPanel({ labels }: { labels: BrowserTabLabels }) {
       return
     }
 
-    setLoading(true)
-    setError(null)
-    setIframeTick(tick => tick + 1)
+    updateActiveTab(tab => ({
+      ...tab,
+      loading: true,
+      error: null,
+      tick: tab.tick + 1
+    }))
   }
 
-  const handleOpenNative = async (target = currentUrl || resolveBrowserInput(url, engineId)) => {
+  const handleOpenFallback = async () => {
+    const target = currentUrl || resolveBrowserInput(activeTab.url, engineId)
+
     if (!target) {
-      setError(labels.invalidUrl)
+      updateActiveTab(tab => ({ ...tab, error: labels.invalidUrl }))
 
       return
     }
@@ -378,22 +506,87 @@ export function BrowserTabPanel({ labels }: { labels: BrowserTabLabels }) {
     const result = await openInNativeWindow(target)
 
     if (!result.ok) {
-      setError(result.error || labels.loadFailed)
+      updateActiveTab(tab => ({ ...tab, error: result.error || labels.loadFailed }))
 
       return
     }
 
-    setError(null)
+    updateActiveTab(tab => ({ ...tab, error: null }))
   }
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
+      {/* In-panel multi-tab bar */}
+      <div
+        className="flex h-8 shrink-0 items-center gap-1 border-b border-(--ui-stroke-tertiary) bg-foreground/[0.02] px-1.5"
+        data-testid="browser-tab-strip"
+        role="tablist"
+      >
+        <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          {tabs.map(tab => {
+            const isActive = tab.id === activeTab.id
+
+            return (
+              <div
+                className={`group/btab flex h-6 max-w-44 min-w-20 shrink-0 items-center gap-1 rounded-md px-1.5 text-[0.68rem] transition-colors ${
+                  isActive
+                    ? 'bg-background text-foreground shadow-xs ring-1 ring-(--ui-stroke-secondary)'
+                    : 'text-muted-foreground hover:bg-foreground/[0.06] hover:text-foreground'
+                }`}
+                data-active={isActive || undefined}
+                data-testid="browser-page-tab"
+                key={tab.id}
+              >
+                <button
+                  aria-selected={isActive}
+                  className="flex min-w-0 flex-1 items-center gap-1 text-left outline-none"
+                  onClick={() => setActiveTabId(tab.id)}
+                  role="tab"
+                  title={tab.url || tab.title}
+                  type="button"
+                >
+                  <Codicon
+                    className="shrink-0 opacity-75"
+                    name={tab.loading ? 'loading' : tab.url ? 'globe' : 'browser'}
+                    size="0.72rem"
+                    spinning={tab.loading}
+                  />
+                  <span className="truncate">{tab.title}</span>
+                </button>
+                <button
+                  aria-label={`关闭 ${tab.title}`}
+                  className="grid size-4 shrink-0 place-items-center rounded-sm opacity-60 transition-opacity hover:bg-muted hover:opacity-100"
+                  onClick={event => {
+                    event.stopPropagation()
+                    closeTab(tab.id)
+                  }}
+                  title="关闭标签页"
+                  type="button"
+                >
+                  <Codicon name="close" size="0.65rem" />
+                </button>
+              </div>
+            )
+          })}
+        </div>
+        <button
+          aria-label="新建浏览器标签页"
+          className="grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+          data-testid="browser-new-tab-btn"
+          onClick={() => openNewTab()}
+          title="新建标签页"
+          type="button"
+        >
+          <Codicon name="add" size="0.8rem" />
+        </button>
+      </div>
+
       <form
         className="flex h-10 shrink-0 items-center gap-1 border-b border-(--ui-stroke-tertiary) px-2"
         data-testid="browser-form"
         onSubmit={event => {
           event.preventDefault()
-          navigate(url)
+          navigate(activeTab.url)
         }}
       >
         <button
@@ -424,7 +617,7 @@ export function BrowserTabPanel({ labels }: { labels: BrowserTabLabels }) {
           title={labels.reload}
           type="button"
         >
-          <Codicon name={loading ? 'loading' : 'refresh'} size="0.85rem" spinning={loading} />
+          <Codicon name={activeTab.loading ? 'loading' : 'refresh'} size="0.85rem" spinning={activeTab.loading} />
         </button>
 
         <div className="relative flex h-7 min-w-0 flex-1 items-center rounded-full border border-(--ui-stroke-secondary) bg-foreground/[0.03] px-1.5 transition-colors focus-within:border-(--ui-accent) focus-within:bg-background">
@@ -467,10 +660,13 @@ export function BrowserTabPanel({ labels }: { labels: BrowserTabLabels }) {
           <input
             aria-label={labels.placeholder}
             className="h-full min-w-0 flex-1 bg-transparent px-1.5 text-[0.72rem] text-foreground outline-none placeholder:text-(--ui-text-tertiary)"
-            onChange={event => setUrl(event.target.value)}
+            onChange={event => {
+              const value = event.target.value
+              updateActiveTab(tab => ({ ...tab, url: value }))
+            }}
             placeholder={labels.placeholder}
             spellCheck={false}
-            value={url}
+            value={activeTab.url}
           />
           <button
             aria-label={labels.go}
@@ -481,70 +677,97 @@ export function BrowserTabPanel({ labels }: { labels: BrowserTabLabels }) {
             <Codicon name="arrow-right" size="0.75rem" />
           </button>
         </div>
-
-        <button
-          aria-label="在原生窗口打开"
-          className="grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-35"
-          disabled={!currentUrl && !url.trim()}
-          onClick={() => void handleOpenNative()}
-          title="在原生窗口打开（共享系统 Cookie / 钥匙串自动填充）"
-          type="button"
-        >
-          <Codicon name="link-external" size="0.82rem" />
-        </button>
       </form>
 
-      {error ? (
-        <p className="border-b border-(--ui-stroke-tertiary) px-2.5 py-1 text-[0.66rem] text-destructive">
-          {error}
-        </p>
+      {activeTab.error ? (
+        <div className="flex items-center justify-between gap-2 border-b border-(--ui-stroke-tertiary) px-2.5 py-1 text-[0.66rem] text-destructive">
+          <span className="min-w-0 truncate">{activeTab.error}</span>
+          {currentUrl ? (
+            <button
+              className="shrink-0 rounded px-1.5 py-0.5 text-[0.64rem] font-medium text-foreground underline underline-offset-2 hover:bg-muted"
+              onClick={() => void handleOpenFallback()}
+              type="button"
+            >
+              独立窗口打开
+            </button>
+          ) : null}
+        </div>
       ) : null}
 
       <div className="relative min-h-0 flex-1 bg-background">
-        {currentUrl ? (
-          <div className="absolute inset-0 flex flex-col" data-testid="browser-webview-host">
-            <iframe
-              className="min-h-0 w-full flex-1 border-0 bg-background"
-              key={`${currentUrl}#${iframeTick}`}
-              onError={() => {
-                setError(labels.loadFailed)
-                setLoading(false)
-              }}
-              onLoad={() => setLoading(false)}
-              ref={iframeRef}
-              sandbox="allow-forms allow-modals allow-popups allow-popups-to-escape-sandbox allow-same-origin allow-scripts allow-top-navigation-by-user-activation"
-              src={currentUrl}
-              title={currentUrl}
-            />
-          </div>
-        ) : (
-          <div className="absolute inset-0 flex flex-col items-center justify-center gap-5 overflow-y-auto px-6 py-8 text-center">
-            <div className="flex flex-col items-center gap-2">
-              <div className="grid size-11 place-items-center rounded-2xl border border-(--ui-stroke-secondary) bg-(--dl-card-bg) shadow-xs">
-                <SearchEngineIcon engineId={activeEngine.id} size={22} />
-              </div>
-              <p className="text-[0.9rem] font-medium text-foreground">{labels.newTabTitle}</p>
-              <p className="max-w-xs text-[0.7rem] text-(--ui-text-tertiary)">{labels.newTabBody}</p>
+        {tabs.map(tab => {
+          const isActive = tab.id === activeTab.id
+          const tabUrl =
+            isActive && agentState.url
+              ? agentState.url
+              : tab.historyIndex >= 0
+                ? (tab.history[tab.historyIndex] ?? '')
+                : ''
+
+          if (!isActive && !tabUrl) {
+            return null
+          }
+
+          return (
+            <div
+              className="absolute inset-0 flex flex-col"
+              data-testid={isActive && tabUrl ? 'browser-webview-host' : undefined}
+              hidden={!isActive}
+              key={tab.id}
+            >
+              {tabUrl ? (
+                <iframe
+                  className="min-h-0 w-full flex-1 border-0 bg-background"
+                  key={`${tabUrl}#${tab.tick}`}
+                  onError={() => {
+                    updateTabById(tab.id, current => ({
+                      ...current,
+                      error: labels.loadFailed,
+                      loading: false
+                    }))
+                  }}
+                  onLoad={() => {
+                    updateTabById(tab.id, current => ({
+                      ...current,
+                      loading: false
+                    }))
+                  }}
+                  ref={isActive ? iframeRef : undefined}
+                  sandbox="allow-forms allow-modals allow-popups allow-popups-to-escape-sandbox allow-same-origin allow-scripts allow-top-navigation-by-user-activation"
+                  src={tabUrl}
+                  title={tabUrl}
+                />
+              ) : (
+                <div className="absolute inset-0 flex flex-col items-center justify-center gap-5 overflow-y-auto px-6 py-8 text-center">
+                  <div className="flex flex-col items-center gap-2">
+                    <div className="grid size-11 place-items-center rounded-2xl border border-(--ui-stroke-secondary) bg-(--dl-card-bg) shadow-xs">
+                      <SearchEngineIcon engineId={activeEngine.id} size={22} />
+                    </div>
+                    <p className="text-[0.9rem] font-medium text-foreground">{labels.newTabTitle}</p>
+                    <p className="max-w-xs text-[0.7rem] text-(--ui-text-tertiary)">{labels.newTabBody}</p>
+                  </div>
+                  <div className="grid w-full max-w-sm grid-cols-3 gap-2.5">
+                    {QUICK_BOOKMARKS.map(item => (
+                      <button
+                        className="dl-card dl-card-interactive flex flex-col items-center justify-center gap-2 px-2 py-3 text-[0.72rem] font-medium text-foreground"
+                        key={item.target}
+                        onClick={() => navigate(item.target)}
+                        type="button"
+                      >
+                        {item.engineId ? (
+                          <SearchEngineIcon engineId={item.engineId} size={18} />
+                        ) : (
+                          <Codicon name={item.icon ?? 'globe'} size="1.05rem" />
+                        )}
+                        <span className="truncate">{item.label}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
-            <div className="grid w-full max-w-sm grid-cols-3 gap-2.5">
-              {QUICK_BOOKMARKS.map(item => (
-                <button
-                  className="dl-card dl-card-interactive flex flex-col items-center justify-center gap-2 px-2 py-3 text-[0.72rem] font-medium text-foreground"
-                  key={item.target}
-                  onClick={() => navigate(item.target)}
-                  type="button"
-                >
-                  {item.engineId ? (
-                    <SearchEngineIcon engineId={item.engineId} size={18} />
-                  ) : (
-                    <Codicon name={item.icon ?? 'globe'} size="1.05rem" />
-                  )}
-                  <span className="truncate">{item.label}</span>
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
+          )
+        })}
 
         {/* Antigravity-style seamless Agent takeover overlay */}
         {agentState.active ? (

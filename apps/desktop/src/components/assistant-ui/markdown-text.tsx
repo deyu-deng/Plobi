@@ -23,7 +23,9 @@ import { ExpandableBlock } from '@/components/chat/expandable-block'
 import { PreviewAttachment } from '@/components/chat/preview-attachment'
 import { chunkByLines, SyntaxHighlighter } from '@/components/chat/shiki-highlighter'
 import { ZoomableImage } from '@/components/chat/zoomable-image'
-import { normalizeExternalUrl, openExternalLink, PrettyLink } from '@/lib/external-link'
+import { Codicon } from '@/components/ui/codicon'
+import { normalizeExternalUrl, PrettyLink } from '@/lib/external-link'
+import { fileUrl } from '@/lib/file-url'
 import { createMemoizedMathPlugin } from '@/lib/katex-memo'
 import { preprocessMarkdown } from '@/lib/markdown-preprocess'
 import {
@@ -40,6 +42,7 @@ import {
 import { previewTargetFromMarkdownHref } from '@/lib/preview-targets'
 import { tailBoundedRemend } from '@/lib/remend-tail'
 import { cn } from '@/lib/utils'
+import { requestWorkbenchFileOpen } from '@/store/workbench-tabs'
 
 import { detectEmbed, extractAlert, MarkdownAlert, RichCodeBlock, UrlEmbed } from './embeds'
 
@@ -130,6 +133,106 @@ async function mediaSrc(path: string): Promise<string> {
   return window.plobiDesktop.readFileDataUrl(filePathFromMediaPath(path))
 }
 
+function localFilePathFromHref(href?: string): string | null {
+  if (!href) {
+    return null
+  }
+
+  const trimmed = href.trim()
+
+  if (/^file:\/\//i.test(trimmed)) {
+    try {
+      const parsed = new URL(trimmed)
+      const decoded = decodeURIComponent(parsed.pathname)
+
+      // Strip leading slash on Windows drive paths like /C:/Users/...
+      return /^\/[A-Za-z]:\//.test(decoded) ? decoded.slice(1) : decoded
+    } catch {
+      const stripped = trimmed.replace(/^file:\/\//i, '')
+
+      try {
+        return decodeURIComponent(stripped)
+      } catch {
+        return stripped
+      }
+    }
+  }
+
+  if (trimmed.startsWith('/') && !trimmed.startsWith('//')) {
+    try {
+      return decodeURIComponent(trimmed)
+    } catch {
+      return trimmed
+    }
+  }
+
+  return null
+}
+
+function fileCardIconForName(name: string): string {
+  const ext = name.split('.').pop()?.toLowerCase() ?? ''
+
+  if (ext === 'pdf') return 'file-pdf'
+  if (['zip', 'tar', 'gz', 'tgz', '7z', 'rar'].includes(ext)) return 'file-zip'
+  if (['csv', 'tsv', 'xlsx', 'xls'].includes(ext)) return 'table'
+  if (['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'mp3', 'wav', 'm4a', 'mp4', 'mov', 'webm'].includes(ext)) {
+    return 'file-media'
+  }
+  if (
+    ['ts', 'tsx', 'js', 'jsx', 'py', 'rs', 'go', 'java', 'c', 'cpp', 'h', 'json', 'yaml', 'yml', 'toml', 'sh', 'sql', 'html', 'css', 'md'].includes(
+      ext
+    )
+  ) {
+    return 'file-code'
+  }
+
+  return 'file'
+}
+
+function openFileInWorkbench(localPath: string, displayLabel?: string) {
+  const name = displayLabel?.trim() || localPath.split(/[\\/]/).filter(Boolean).pop() || localPath
+
+  requestWorkbenchFileOpen(
+    {
+      kind: 'file',
+      label: name,
+      path: localPath,
+      source: localPath,
+      url: fileUrl(localPath)
+    },
+    name
+  )
+}
+
+function InlineFileAttachmentCard({ label, path }: { label?: string; path: string }) {
+  const resolvedPath = filePathFromMediaPath(path)
+  const fallbackName = mediaName(resolvedPath)
+  const displayName = label?.trim() || fallbackName
+  const ext = fallbackName.includes('.') ? (fallbackName.split('.').pop() ?? '').toUpperCase() : ''
+  const icon = fileCardIconForName(fallbackName)
+
+  return (
+    <button
+      className="my-0.5 inline-flex max-w-full cursor-pointer items-center gap-1.5 rounded-lg border border-border/70 bg-muted/40 px-2 py-0.5 align-middle text-[0.78rem] font-medium text-foreground transition-colors hover:border-border hover:bg-accent/70"
+      data-testid="inline-file-attachment"
+      onClick={event => {
+        event.preventDefault()
+        openFileInWorkbench(resolvedPath, displayName)
+      }}
+      title={resolvedPath}
+      type="button"
+    >
+      <Codicon className="shrink-0 text-muted-foreground" name={icon} size="0.82rem" />
+      <span className="max-w-64 truncate">{displayName}</span>
+      {ext ? (
+        <span className="shrink-0 rounded bg-background/70 px-1 py-px text-[0.62rem] font-semibold tracking-wide text-muted-foreground uppercase">
+          {ext}
+        </span>
+      ) : null}
+    </button>
+  )
+}
+
 function useOpenMediaFile(path: string) {
   const [openFailed, setOpenFailed] = useState(false)
 
@@ -138,7 +241,7 @@ function useOpenMediaFile(path: string) {
       setOpenFailed(false)
       void downloadGatewayMediaFile(path).catch(() => setOpenFailed(true))
     } else {
-      openExternalLink(mediaExternalUrl(path))
+      openFileInWorkbench(filePathFromMediaPath(path))
     }
   }
 
@@ -170,7 +273,7 @@ function OpenMediaButton({ kind, path }: { kind: 'audio' | 'video'; path: string
   )
 }
 
-function MediaAttachment({ path }: { path: string }) {
+function MediaAttachment({ label, path }: { label?: string; path: string }) {
   const [src, setSrc] = useState('')
   const [failed, setFailed] = useState(false)
   const { open, openFailed } = useOpenMediaFile(path)
@@ -218,6 +321,10 @@ function MediaAttachment({ path }: { path: string }) {
       }
     }
   }, [kind, path])
+
+  if (kind === 'file') {
+    return <InlineFileAttachmentCard label={label} path={path} />
+  }
 
   if (kind === 'image' && src) {
     return (
@@ -282,10 +389,17 @@ function childrenToText(children: unknown): string {
 }
 
 function MarkdownLink({ children, className, href, ...props }: ComponentProps<'a'>) {
+  const text = childrenToText(children)
   const mediaPath = mediaPathFromMarkdownHref(href)
 
   if (mediaPath) {
-    return <MediaAttachment path={mediaPath} />
+    return <MediaAttachment label={text || undefined} path={mediaPath} />
+  }
+
+  const localPath = localFilePathFromHref(href)
+
+  if (localPath) {
+    return <InlineFileAttachmentCard label={text || undefined} path={localPath} />
   }
 
   const previewTarget = previewTargetFromMarkdownHref(href)
@@ -312,8 +426,6 @@ function MarkdownLink({ children, className, href, ...props }: ComponentProps<'a
       </a>
     )
   }
-
-  const text = childrenToText(children)
 
   // Bare autolink → inline rich embed when a provider matches. Labeled links
   // (`[watch](url)`) stay plain. Desktop only (webview / iframe renderers).

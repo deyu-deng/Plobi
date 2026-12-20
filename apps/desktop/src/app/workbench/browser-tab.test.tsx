@@ -57,14 +57,14 @@ describe('BrowserTabPanel', () => {
   it('starts on the new-tab surface and opens a normalized URL in an iframe', () => {
     render(<BrowserTabPanel labels={labels} />)
 
-    expect(screen.getByText(labels.newTabTitle)).toBeTruthy()
+    expect(screen.getByText(labels.newTabBody)).toBeTruthy()
 
     const input = screen.getByLabelText(labels.placeholder)
     fireEvent.change(input, { target: { value: 'localhost:3000' } })
     fireEvent.submit(screen.getByTestId('browser-form'))
 
     expect(new URL((input as HTMLInputElement).value).hostname).toBe('localhost')
-    expect(screen.queryByText(labels.newTabTitle)).toBeNull()
+    expect(screen.queryByText(labels.newTabBody)).toBeNull()
     expect(screen.getByTestId('browser-webview-host')).toBeTruthy()
     expect(document.querySelector('iframe')?.getAttribute('src')).toContain('localhost:3000')
     expect(document.querySelector('iframe')?.getAttribute('sandbox')).toContain(
@@ -83,7 +83,7 @@ describe('BrowserTabPanel', () => {
     fireEvent.submit(screen.getByTestId('browser-form'))
 
     expect(screen.getByText(labels.invalidUrl)).toBeTruthy()
-    expect(screen.getByText(labels.newTabTitle)).toBeTruthy()
+    expect(screen.getByText(labels.newTabBody)).toBeTruthy()
     expect(screen.queryByTestId('browser-webview-host')).toBeNull()
   })
 
@@ -111,5 +111,30 @@ describe('BrowserTabPanel', () => {
     fireEvent.click(screen.getByTestId('browser-agent-stop'))
     expect(screen.queryByTestId('browser-agent-cursor')).toBeNull()
     stopBrowserAgent()
+  })
+
+  it('supports opening, switching, and closing multiple browser tabs independently', () => {
+    render(<BrowserTabPanel labels={labels} />)
+
+    const input = screen.getByLabelText(labels.placeholder) as HTMLInputElement
+    fireEvent.change(input, { target: { value: 'localhost:3000' } })
+    fireEvent.submit(screen.getByTestId('browser-form'))
+    expect(screen.getAllByTestId('browser-page-tab')).toHaveLength(1)
+
+    fireEvent.click(screen.getByTestId('browser-new-tab-btn'))
+    expect(screen.getAllByTestId('browser-page-tab')).toHaveLength(2)
+    expect(input.value).toBe('')
+
+    fireEvent.change(input, { target: { value: 'example.com' } })
+    fireEvent.submit(screen.getByTestId('browser-form'))
+    expect(input.value).toBe('https://example.com')
+
+    const tabButtons = screen.getAllByRole('tab')
+    fireEvent.click(tabButtons[0]!)
+    expect(input.value).toBe('http://localhost:3000')
+
+    fireEvent.click(screen.getByLabelText('关闭 example.com'))
+    expect(screen.getAllByTestId('browser-page-tab')).toHaveLength(1)
+    expect(input.value).toBe('http://localhost:3000')
   })
 })
