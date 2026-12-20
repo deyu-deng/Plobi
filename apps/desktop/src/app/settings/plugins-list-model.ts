@@ -66,7 +66,7 @@ export function pluginGroupOf(row: PluginHubRow): PluginGroupId {
     return 'comms'
   }
 
-  if (row.category === 'sources') {
+  if (row.category === 'sources' || kind === 'backend' || kind === 'platform') {
     return 'sources'
   }
 

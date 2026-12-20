@@ -339,6 +339,81 @@ fn probe_computer_use_status(state: &GatewayState) -> Value {
     }
 }
 
+fn encode_base64(input: &[u8]) -> String {
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity((input.len() + 2) / 3 * 4);
+    for chunk in input.chunks(3) {
+        let b0 = chunk[0] as u32;
+        let b1 = if chunk.len() > 1 { chunk[1] as u32 } else { 0 };
+        let b2 = if chunk.len() > 2 { chunk[2] as u32 } else { 0 };
+        let n = (b0 << 16) | (b1 << 8) | b2;
+        out.push(TABLE[((n >> 18) & 0x3f) as usize] as char);
+        out.push(TABLE[((n >> 12) & 0x3f) as usize] as char);
+        out.push(if chunk.len() > 1 { TABLE[((n >> 6) & 0x3f) as usize] as char } else { '=' });
+        out.push(if chunk.len() > 2 { TABLE[(n & 0x3f) as usize] as char } else { '=' });
+    }
+    out
+}
+
+fn synthesize_speech_local(text: &str) -> Result<(Vec<u8>, &'static str, &'static str), String> {
+    let trimmed = text.trim();
+    if trimmed.is_empty() {
+        return Err("text must not be empty".to_string());
+    }
+    let tmp_wav = std::env::temp_dir().join(format!(
+        "plobi-tts-{}-{}.wav",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0)
+    ));
+
+    #[cfg(target_os = "macos")]
+    {
+        let status = std::process::Command::new("/usr/bin/say")
+            .args([
+                "-o",
+                &tmp_wav.to_string_lossy(),
+                "--data-format=LEI16@16000",
+                trimmed,
+            ])
+            .status()
+            .map_err(|e| format!("failed to run /usr/bin/say: {e}"))?;
+        if !status.success() {
+            let _ = std::fs::remove_file(&tmp_wav);
+            return Err("macOS say command failed".to_string());
+        }
+        let bytes = std::fs::read(&tmp_wav).map_err(|e| e.to_string())?;
+        let _ = std::fs::remove_file(&tmp_wav);
+        return Ok((bytes, "audio/wav", "macos-say"));
+    }
+
+    #[cfg(target_os = "linux")]
+    {
+        for bin in ["espeak-ng", "espeak"] {
+            if let Ok(status) = std::process::Command::new(bin)
+                .args(["-w", &tmp_wav.to_string_lossy(), trimmed])
+                .status()
+            {
+                if status.success() && tmp_wav.is_file() {
+                    let bytes = std::fs::read(&tmp_wav).map_err(|e| e.to_string())?;
+                    let _ = std::fs::remove_file(&tmp_wav);
+                    return Ok((bytes, "audio/wav", bin));
+                }
+            }
+        }
+        let _ = std::fs::remove_file(&tmp_wav);
+        return Err("No local TTS engine found (install espeak-ng or espeak).".to_string());
+    }
+
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+    {
+        let _ = tmp_wav;
+        Err("Local speech synthesis is not yet enabled on this platform.".to_string())
+    }
+}
+
 /// Handles remaining compatibility, diary, memory ledger, remote fs/git, and probe routes.
 pub fn dispatch_compat_route(
     method: &Method,
@@ -737,17 +812,56 @@ pub fn dispatch_compat_route(
             json!({
                 "ok": false,
                 "supported": false,
-                "error": "Audio transcription is not yet enabled in Rust engine.",
+                "error": "No local speech-to-text engine found (install whisper-cli or configure a speech plugin).",
             }),
         )),
-        (&Method::POST, "/api/audio/speak") => Some((
-            StatusCode::NOT_IMPLEMENTED,
-            json!({
-                "ok": false,
-                "supported": false,
-                "error": "Speech synthesis is not yet enabled in Rust engine.",
-            }),
-        )),
+        (&Method::POST, "/api/audio/speak") => {
+            if body.is_empty() {
+                return Some((
+                    StatusCode::NOT_IMPLEMENTED,
+                    json!({
+                        "ok": false,
+                        "supported": false,
+                        "error": "Speech synthesis requires a JSON body with 'text'.",
+                    }),
+                ));
+            }
+            let parsed_body: Value = match parse_json(body, "audio speak") {
+                Ok(v) => v,
+                Err(resp) => return Some(resp),
+            };
+            let text_val = parsed_body
+                .get("text")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .trim();
+            if text_val.is_empty() {
+                return Some(bad_request("text must not be empty"));
+            }
+            match synthesize_speech_local(text_val) {
+                Ok((bytes, mime, provider)) => {
+                    let b64 = encode_base64(&bytes);
+                    Some((
+                        StatusCode::OK,
+                        json!({
+                            "ok": true,
+                            "supported": true,
+                            "data_url": format!("data:{mime};base64,{b64}"),
+                            "mime_type": mime,
+                            "provider": provider,
+                        }),
+                    ))
+                }
+                Err(err) => Some((
+                    StatusCode::NOT_IMPLEMENTED,
+                    json!({
+                        "ok": false,
+                        "supported": false,
+                        "error": err,
+                    }),
+                )),
+            }
+        }
         (&Method::GET, "/api/network/egress/status") => {
             let Some(bin) = find_egress_driver_binary(state) else {
                 return Some((
@@ -888,36 +1002,102 @@ pub fn dispatch_compat_route(
                     }),
                 ));
             };
-            let parsed_body: Value = match parse_json(body, "egress pac") {
-                Ok(v) => v,
-                Err(resp) => return Some(resp),
+            let parsed_body: Value = if body.is_empty() {
+                json!({})
+            } else {
+                match parse_json(body, "egress pac") {
+                    Ok(v) => v,
+                    Err(resp) => return Some(resp),
+                }
             };
-            let proxy = parsed_body
+            let cfg = load_structured_config(state);
+            let proxy_owned = parsed_body
                 .get("proxy")
+                .or_else(|| parsed_body.get("proxyUrl"))
                 .and_then(Value::as_str)
-                .unwrap_or("")
-                .trim();
-            if proxy.is_empty() {
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(ToString::to_string)
+                .or_else(|| {
+                    cfg.pointer("/network/proxy/url")
+                        .and_then(Value::as_str)
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty())
+                        .map(ToString::to_string)
+                })
+                .or_else(|| {
+                    cfg.pointer("/network/egress/proxies")
+                        .and_then(Value::as_object)
+                        .and_then(|map| {
+                            map.values()
+                                .filter_map(|v| v.get("url").and_then(Value::as_str))
+                                .map(str::trim)
+                                .find(|s| !s.is_empty())
+                                .map(ToString::to_string)
+                        })
+                })
+                .or_else(|| {
+                    ["HTTPS_PROXY", "HTTP_PROXY", "ALL_PROXY"]
+                        .iter()
+                        .find_map(|k| std::env::var(k).ok().filter(|v| !v.trim().is_empty()))
+                })
+                .unwrap_or_default();
+            if proxy_owned.is_empty() {
                 return Some(bad_request("proxy URL is required"));
             }
-            let direct = parsed_body
-                .get("direct")
-                .and_then(Value::as_array)
-                .map(|arr| {
-                    arr.iter()
-                        .filter_map(Value::as_str)
-                        .collect::<Vec<_>>()
-                        .join(",")
-                })
-                .or_else(|| parsed_body.get("direct").and_then(Value::as_str).map(ToString::to_string))
-                .unwrap_or_default();
-            let pac_path = plobi_home_for_state(state).join("network").join("proxy.pac");
+
+            let mut direct_list: Vec<String> = Vec::new();
+            for key in ["direct", "campusDomains"] {
+                if let Some(arr) = parsed_body.get(key).and_then(Value::as_array) {
+                    for item in arr.iter().filter_map(Value::as_str) {
+                        let d = item.trim();
+                        if !d.is_empty() && !direct_list.contains(&d.to_string()) {
+                            direct_list.push(d.to_string());
+                        }
+                    }
+                } else if let Some(s) = parsed_body.get(key).and_then(Value::as_str) {
+                    for item in s.split(',') {
+                        let d = item.trim();
+                        if !d.is_empty() && !direct_list.contains(&d.to_string()) {
+                            direct_list.push(d.to_string());
+                        }
+                    }
+                }
+            }
+            if let Some(rules) = parsed_body.get("rules").and_then(Value::as_array) {
+                for rule in rules {
+                    if rule.get("via").and_then(Value::as_str) == Some("direct") {
+                        if let Some(m) = rule.get("match").and_then(Value::as_str) {
+                            let d = m.trim();
+                            if !d.is_empty() && !direct_list.contains(&d.to_string()) {
+                                direct_list.push(d.to_string());
+                            }
+                        }
+                    }
+                }
+            }
+            let direct = direct_list.join(",");
+
+            let pac_path = parsed_body
+                .get("outputPath")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(PathBuf::from)
+                .unwrap_or_else(|| plobi_home_for_state(state).join("network").join("proxy.pac"));
             let pac_str = pac_path.to_string_lossy().to_string();
             match run_egress_driver_json(
                 &bin,
-                &["generate-pac", "--proxy", proxy, "--direct", &direct, "--output", &pac_str],
+                &["generate-pac", "--proxy", &proxy_owned, "--direct", &direct, "--output", &pac_str],
             ) {
-                Ok(val) => Some((StatusCode::OK, val)),
+                Ok(mut val) => {
+                    if val.get("path").is_none() {
+                        if let Some(pp) = val.get("pac_path").cloned() {
+                            val["path"] = pp;
+                        }
+                    }
+                    Some((StatusCode::OK, val))
+                }
                 Err(err) => Some(bad_request(err)),
             }
         }
@@ -1164,6 +1344,63 @@ mod tests {
         assert_eq!(st, StatusCode::OK);
         assert_eq!(written["ok"], true);
         assert_eq!(std::fs::read_to_string(&write_target).unwrap(), "hi");
+
+        // Local TTS synthesis on macOS/Linux (falls back to honest 501 if no CLI available)
+        let speak_body = serde_json::to_vec(&json!({ "text": "hello" })).unwrap();
+        let (st, speak_res) = dispatch_compat_route(
+            &Method::POST,
+            "/api/audio/speak",
+            &empty,
+            &speak_body,
+            &state,
+        )
+        .unwrap();
+        if cfg!(target_os = "macos") {
+            assert_eq!(st, StatusCode::OK);
+            assert_eq!(speak_res["ok"], true);
+            assert_eq!(speak_res["supported"], true);
+            assert!(speak_res["data_url"]
+                .as_str()
+                .is_some_and(|s| s.starts_with("data:audio/wav;base64,")));
+        } else {
+            assert!(st == StatusCode::OK || st == StatusCode::NOT_IMPLEMENTED);
+        }
+
+        // Egress driver routes with repo plugins dir wired (pac frontend payload shape + subscription import)
+        let repo_plugins = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("..")
+            .join("..")
+            .join("plugins");
+        if repo_plugins.join("egress-driver/bin/egress-driver").is_file() {
+            let egress_state = GatewayState::new(
+                Arc::new(SessionDb::open_in_memory().unwrap()),
+                Arc::new(ToolRegistry::with_builtins()),
+                Arc::new(Mutex::new(CronScheduler::new())),
+            )
+            .with_plobi_home(tmp.clone())
+            .with_repo_plugins_dir(repo_plugins);
+            let pac_body = serde_json::to_vec(&json!({
+                "proxyUrl": "http://127.0.0.1:7890",
+                "campusDomains": ["*.zju.edu.cn"],
+                "rules": [{ "match": "*.edu.cn", "via": "direct" }],
+            }))
+            .unwrap();
+            let (st, pac_res) = dispatch_compat_route(
+                &Method::POST,
+                "/api/network/egress/pac",
+                &empty,
+                &pac_body,
+                &egress_state,
+            )
+            .unwrap();
+            assert_eq!(st, StatusCode::OK, "pac_res={pac_res}");
+            assert_eq!(pac_res["ok"], true);
+            let pac_path = pac_res["path"].as_str().unwrap();
+            assert!(std::path::Path::new(pac_path).is_file());
+            let pac_text = std::fs::read_to_string(pac_path).unwrap();
+            assert!(pac_text.contains("zju.edu.cn"));
+            assert!(pac_text.contains("127.0.0.1:7890"));
+        }
 
         let _ = std::fs::remove_dir_all(&tmp);
     }

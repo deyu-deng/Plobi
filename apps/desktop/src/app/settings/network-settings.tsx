@@ -389,7 +389,7 @@ export function NetworkSettings() {
       if (!result.ok) {
         setPacError(`${copy.pacFailed}${result.error ?? 'unknown error'}`)
       } else {
-        setPacNote(`${copy.pacGenerated}${result.path || 'proxy.pac'}`)
+        setPacNote(`${copy.pacGenerated}${result.pac_path || result.path || 'proxy.pac'}`)
       }
     } catch (cause: unknown) {
       setPacError(`${copy.pacFailed}${cause instanceof Error ? cause.message : String(cause)}`)

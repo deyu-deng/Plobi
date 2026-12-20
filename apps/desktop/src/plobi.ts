@@ -1158,6 +1158,7 @@ export function getNetworkSubscription(): Promise<{ saved: boolean; env?: string
 export interface NetworkPacResult {
   ok: boolean
   path?: string
+  pac_path?: string
   bytes?: number
   campus_domains?: string[]
   error?: string
