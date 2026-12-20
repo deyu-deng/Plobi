@@ -13,6 +13,14 @@ import { Sidebar, SidebarContent, SidebarMenu, SidebarMenuButton, SidebarMenuIte
 import { useI18n } from '@/i18n'
 import { cn } from '@/lib/utils'
 import { $panesFlipped, $sidebarOpen, pinSession } from '@/store/layout'
+import {
+  $agentGroupAssignments,
+  $agentTags,
+  $allAgentTags,
+  $customAgentGroups,
+  $pinnedAgentIds,
+  sortAgentsWithPins
+} from '@/store/agent-groups-store'
 import { pickProjectFolder } from '@/store/projects'
 import { $selectedStoredSessionId, $sessions, $workingSessionIds, sessionPinId } from '@/store/session'
 
@@ -38,17 +46,15 @@ import { createSlotRegistry, sidebarMiddleItems, type SlotRegistry } from '../..
 import { useSlotRegistry } from '../../shell/slot-registry-context'
 import type { SidebarNavItem } from '../../types'
 
-import { AgentCategoryGroup } from './agent-category-group'
+import { AgentCategoryGroup, AgentRowItem } from './agent-category-group'
 import { AgentFormDialog } from './agent-form'
 import {
-  AGENT_CATEGORY_PREFERENCE,
-  type AgentCategoryGroup as AgentCategoryGroupData,
   agentNameSet,
   bucketSessionsByAgent,
   groupAgentsByCategory
 } from './agent-groups'
-import { AgentOffloadPanel } from './agent-offload-panel'
-import { categoryIcon } from './category-icons'
+import { GuestsPanel, VirtuososPanel } from './agent-offload-panel'
+import { GroupManagerDialog } from './group-manager-dialog'
 import {
   type AgentCategory,
   buildCreateAgentBody,
@@ -63,7 +69,7 @@ import { DeviceFolderAdder } from './device-folder-adder'
 import { sidebarNavForLevel } from './nav-level'
 import { ProjectDialog } from './project-dialog'
 import { SidebarSegment, type SidebarSegmentItem } from './sidebar-segment'
-import { SidebarStrip } from './sidebar-strip'
+import { SidebarStrip, type StripGroupItem } from './sidebar-strip'
 
 /**
  * 左栏**上面那排**（全局的页）：**从 slot 声明表派生**（裁定 239）。
@@ -252,6 +258,14 @@ export function ChatSidebar({
   const workingSessionIdSet = useMemo(() => new Set(workingSessionIds), [workingSessionIds])
 
   const [createAgentOpen, setCreateAgentOpen] = useState(false)
+  const [groupManagerOpen, setGroupManagerOpen] = useState(false)
+  const [selectedTag, setSelectedTag] = useState<null | string>(null)
+  const [openFlatAgentId, setOpenFlatAgentId] = useState<null | string>(null)
+  const customGroups = useStore($customAgentGroups)
+  const groupAssignments = useStore($agentGroupAssignments)
+  const pinnedAgentIds = useStore($pinnedAgentIds)
+  const agentTagsMap = useStore($agentTags)
+  const allAgentTags = useStore($allAgentTags)
   const [createAgentName, setCreateAgentName] = useState('')
   const [createAgentEnglish, setCreateAgentEnglish] = useState('')
   const [createAgentCustomId, setCreateAgentCustomId] = useState('')
@@ -445,15 +459,58 @@ export function ChatSidebar({
 
   const expanded = contentVisible
 
-  // 收起条上五类图标是固定的（用户 10-31），没有 Agent 的类型也占一个位；
-  // 展开的列表仍只显示真有名册的组。
-  const stripGroups = useMemo<AgentCategoryGroupData<Agent>[]>(
-    () =>
-      AGENT_CATEGORY_PREFERENCE.map(
-        category => agentCategoryGroups.find(group => group.category === category) ?? { agents: [], category }
-      ),
-    [agentCategoryGroups]
-  )
+  const filteredAgents = useMemo(() => {
+    const list = selectedTag
+      ? secretaryAgents.filter(agent =>
+          (agentTagsMap[agent.id] ?? []).some(tag => tag.toLowerCase() === selectedTag.toLowerCase())
+        )
+      : secretaryAgents
+
+    return sortAgentsWithPins(list, pinnedAgentIds)
+  }, [agentTagsMap, pinnedAgentIds, secretaryAgents, selectedTag])
+
+  const customGroupSections = useMemo<StripGroupItem[]>(() => {
+    if (customGroups.length === 0) {
+      return []
+    }
+
+    const validIds = new Set(customGroups.map(group => group.id))
+    const buckets = new Map<string, Agent[]>()
+    const ungrouped: Agent[] = []
+
+    for (const agent of filteredAgents) {
+      const assigned = groupAssignments[agent.id]
+
+      if (assigned && validIds.has(assigned)) {
+        const list = buckets.get(assigned) ?? []
+        list.push(agent)
+        buckets.set(assigned, list)
+      } else {
+        ungrouped.push(agent)
+      }
+    }
+
+    const sections: StripGroupItem[] = customGroups.map(group => ({
+      agents: buckets.get(group.id) ?? [],
+      category: group.id,
+      icon: group.icon,
+      label: group.name
+    }))
+
+    if (ungrouped.length > 0) {
+      sections.push({
+        agents: ungrouped,
+        category: '__ungrouped__',
+        icon: 'inbox',
+        label: '未分组'
+      })
+    }
+
+    return sections
+  }, [customGroups, filteredAgents, groupAssignments])
+
+  // 收起条：有自定义分组时显示对应分组图标；无分组时退回扁平 Agent 图标列表。
+  const stripGroups = useMemo<StripGroupItem[]>(() => customGroupSections, [customGroupSections])
 
   const sharedItems = useMemo(
     () => navItems.filter(item => item.id === 'knowledge' || item.id === 'messaging' || item.id === 'diary'),
@@ -462,21 +519,30 @@ export function ChatSidebar({
 
   const capabilitiesHref = navItems.find(item => item.id === 'skills')?.route ?? SKILLS_ROUTE
 
-  // 中段那枚切换：选中那一格才展开成「图标 + 名词」（参照物是用户给的「终端 / 通用」）。
-  // **清单来自 slot 声明表**（裁定 239 路线第 6 刀；与左栏上面那排、工作区那几页签、
-  // 对话卡那几枚同一套口径）：出厂那两格 ＋ 插件带来的那些。
+  // 中段三段切换：首席 / 名手 / 客席（加上插件通过 slot 注册的其他条目）。
   const middleItems = useMemo(() => sidebarMiddleItems(slotRegistry, t), [slotRegistry, t])
 
-  const middleTabs = useMemo<SidebarSegmentItem<MiddleView>[]>(
-    () => middleItems.map(item => ({ icon: item.icon, id: item.id, label: item.label })),
-    [middleItems]
-  )
+  const middleTabs = useMemo<SidebarSegmentItem<MiddleView>[]>(() => {
+    const base: SidebarSegmentItem<MiddleView>[] = [
+      { icon: 'organization', id: 'agents', label: c.tabAgents || '首席' },
+      { icon: 'tools', id: 'virtuosos', label: '名手' },
+      { icon: 'plug', id: 'guests', label: '客席' }
+    ]
+    const extras = middleItems
+      .filter(item => item.id !== 'agents' && item.id !== 'outsourced' && item.id !== 'virtuosos' && item.id !== 'guests')
+      .map(item => ({ icon: item.icon, id: item.id, label: item.label }))
 
-  // 中段那一格的内容：**出厂那两格是宿主自己的面板**（名单要名册的数据、外包要这个首席）；
-  // **插件带来的那一格**按它声明的 `view` 渲染（宿主把应用里那一页真的渲染出来）。
+    return [...base, ...extras]
+  }, [c.tabAgents, middleItems])
+
+  // 中段那一格的内容：出厂三格走宿主面板；插件带来的那一格按其声明的 view 渲染。
   const middleSlot = middleItems.find(item => item.id === middleView)
   const MiddlePanel = middleSlot?.view ? viewRenderer(middleSlot.view) : undefined
-  const middleIsHostPanel = middleView === 'agents' || middleView === 'outsourced'
+  const middleIsHostPanel =
+    middleView === 'agents' ||
+    middleView === 'virtuosos' ||
+    middleView === 'guests' ||
+    middleView === 'outsourced'
 
   // 展开态底部这两枚是「本 Agent 的」入口，**和上面那排同一种形状**（一格图标＋文字）——
   // 差别在**作用域**（这一族＝当前这一摊，那一排＝全局的页）⇒ 清单来自 slot 声明表。
@@ -572,20 +638,69 @@ export function ChatSidebar({
             )}
           </div>
 
-          {/* 只有中段（名单／外包）滚：导航那几行钉在顶上不动（用户 11-03）。 */}
+          {/* 只有中段（首席／名手／客席）滚：导航那几行钉在顶上不动（用户 11-03）。 */}
           <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
             {!middleIsHostPanel ? (
-              // 插件带来的那一格：按它声明的 view 把应用里那一页真的渲染出来。
               MiddlePanel ? (
                 <MiddlePanel />
               ) : null
-            ) : middleView === 'outsourced' && l2Id ? (
-              <AgentOffloadPanel agentId={l2Id} />
+            ) : middleView === 'virtuosos' && l2Id ? (
+              <VirtuososPanel agentId={l2Id} />
+            ) : (middleView === 'guests' || middleView === 'outsourced') && l2Id ? (
+              <GuestsPanel agentId={l2Id} />
             ) : (
               <div className="flex min-h-full flex-col">
+                {secretaryAgents.length > 0 ? (
+                  <div className="mb-1 flex flex-col gap-1 px-1">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[0.6875rem] text-(--ui-text-quaternary)">
+                        {customGroups.length > 0 ? '分组' : '全部'}
+                      </span>
+                      <button
+                        className="flex items-center gap-1 rounded px-1.5 py-0.5 text-[0.6875rem] text-(--ui-text-tertiary) hover:bg-(--ui-control-hover-background) hover:text-foreground"
+                        onClick={() => setGroupManagerOpen(true)}
+                        title="管理自定义分组"
+                        type="button"
+                      >
+                        <Codicon name="folder-library" size="0.75rem" />
+                        <span>分组</span>
+                      </button>
+                    </div>
+                    {allAgentTags.length > 0 ? (
+                      <div className="flex flex-wrap gap-1">
+                        <button
+                          className={cn(
+                            'rounded-full border px-2 py-0.5 text-[0.65rem] transition-colors',
+                            selectedTag === null
+                              ? 'border-(--ui-accent) bg-(--ui-bg-secondary) text-foreground'
+                              : 'border-(--ui-stroke-tertiary) text-(--ui-text-tertiary) hover:text-foreground'
+                          )}
+                          onClick={() => setSelectedTag(null)}
+                          type="button"
+                        >
+                          全部
+                        </button>
+                        {allAgentTags.map(tag => (
+                          <button
+                            className={cn(
+                              'rounded-full border px-2 py-0.5 text-[0.65rem] transition-colors',
+                              selectedTag === tag
+                                ? 'border-(--ui-accent) bg-(--ui-bg-secondary) text-foreground'
+                                : 'border-(--ui-stroke-tertiary) text-(--ui-text-tertiary) hover:text-foreground'
+                            )}
+                            key={tag}
+                            onClick={() => setSelectedTag(selectedTag === tag ? null : tag)}
+                            type="button"
+                          >
+                            #{tag}
+                          </button>
+                        ))}
+                      </div>
+                    ) : null}
+                  </div>
+                ) : null}
+
                 {secretaryAgentsError ? (
-                  // 错误行与空态**二选一**（0.3.0 的原意）：错误行上头一排，空态那枚标记
-                  // 就被顶到这一栏中点之下去了——而基准是那一栏的中点，不许被顶偏。
                   <div className="mb-1 flex shrink-0 items-start gap-2 px-2 pb-1 text-[0.75rem] leading-snug text-(--ui-text-secondary)">
                     <span className="min-w-0 flex-1" title={secretaryAgentsError}>
                       {c.agentsLoadFailed}
@@ -600,29 +715,43 @@ export function ChatSidebar({
                       {c.agentsLoading}
                     </div>
                   ) : (
-                    // 空态：一枚淡淡的产品标记，别的什么都不说（用户 11-07 13:2x：「这句话也太不
-                    // 产品化了…要不就用我们设计的 Plobi 样式的图标。淡淡的在空态背景里。」）。
-                    // 产品不替用户预设角色，所以这里也只留一个记号；侧栏顶部那行「新建智能体」
-                    // 一直在，加角色的入口没少。
-                    // 位置：**以中间那一栏（Agents 栏）的中点为基准**（用户 11-08 12:3x：
-                    // 「以中间Agent栏的中间为基准」）——原来它贴着「Agents」那几行、下面空一大
-                    // 片，看着像悬在半空。图形一个字没改（用户：「没要你改小乌龟的形状」），只是落位。
                     <div className="flex flex-1 items-center justify-center px-2 py-6">
                       <BrandMark className="size-12 bg-transparent opacity-30" />
                     </div>
                   )
+                ) : customGroups.length === 0 ? (
+                  <SidebarMenu className="shrink-0 gap-px">
+                    {filteredAgents.map(agent => (
+                      <AgentRowItem
+                        activeAgentId={l2Id}
+                        activeSessionId={activeSidebarSessionId}
+                        agent={agent}
+                        agentSessions={[]}
+                        hideSessions
+                        key={agent.id}
+                        onArchiveSession={onArchiveSession}
+                        onDeleteSession={onDeleteSession}
+                        onNavigateAgent={id => navigate(agentRoute(id))}
+                        onResumeSession={onResumeSession}
+                        onTogglePin={session => pinSession(sessionPinId(session))}
+                        openAgentId={openFlatAgentId}
+                        setOpenAgentId={setOpenFlatAgentId}
+                        workingSessionIdSet={workingSessionIdSet}
+                      />
+                    ))}
+                  </SidebarMenu>
                 ) : (
                   <SidebarMenu className="shrink-0 gap-px">
-                    {agentCategoryGroups.map(group => (
+                    {customGroupSections.map(group => (
                       <AgentCategoryGroup
                         activeAgentId={l2Id}
                         activeSessionId={activeSidebarSessionId}
                         agents={group.agents}
                         category={group.category}
                         hideSessions
-                        icon={<Codicon name={categoryIcon(group.category)} size="0.875rem" />}
+                        icon={<Codicon name={group.icon || 'folder'} size="0.875rem" />}
                         key={group.category}
-                        label={c.agentCategories[group.category] ?? group.category}
+                        label={group.label ?? group.category}
                         onArchiveSession={onArchiveSession}
                         onDeleteSession={onDeleteSession}
                         onNavigateAgent={id => navigate(agentRoute(id))}
@@ -671,6 +800,7 @@ export function ChatSidebar({
         <SidebarStrip
           activeAgentId={l2Id}
           agentActions={agentActions}
+          flatAgents={filteredAgents}
           footerItems={footerItems}
           groups={stripGroups}
           middleView={middleView}
@@ -683,6 +813,7 @@ export function ChatSidebar({
         />
       )}
 
+      <GroupManagerDialog onOpenChange={setGroupManagerOpen} open={groupManagerOpen} />
       <ProjectDialog />
       <AgentFormDialog
         advancedLabels={{

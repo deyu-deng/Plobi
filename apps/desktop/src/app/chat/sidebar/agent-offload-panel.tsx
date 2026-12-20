@@ -429,3 +429,227 @@ function jumpFailureText(reason: unknown, fallback: string): string {
 
   return raw ? `${fallback}${raw.slice(0, 120)}` : fallback
 }
+
+/** 独立「名手」面板：只展示首席下的名手角色名册。 */
+export function VirtuososPanel({ agentId }: { agentId: string }) {
+  const { t } = useI18n()
+  const virtuosos = useAgentVirtuosos(agentId)
+
+  return (
+    <div className="flex flex-col gap-px">
+      {VIRTUOSO_ROLES.map(role => {
+        const runs = runsOfRole(virtuosos, role.key)
+        const latest = latestRun(runs)
+
+        return (
+          <VirtuosoRoleRow
+            key={role.key}
+            onOpen={() =>
+              openConversation({
+                agentId,
+                kind: 'virtuoso',
+                role: role.key,
+                running: latest?.status === 'running',
+                sessionId: latest?.id ?? null,
+                title: latest?.goal || t.console[role.labelKey]
+              })}
+            role={role}
+            runs={runs}
+          />
+        )
+      })}
+    </div>
+  )
+}
+
+/** 独立「客席」面板：只展示该首席关联的外部软件 / 客席会话。 */
+export function GuestsPanel({ agentId }: { agentId: string }) {
+  const { t } = useI18n()
+  const c = t.console
+  const [rounds, setRounds] = useState<null | OffloadRoundWithReply[]>(null)
+  const [summary, setSummary] = useState('')
+  const [openVendor, setOpenVendor] = useState<null | string>(null)
+  const [showUnknown, setShowUnknown] = useState(true)
+  const [showArchived, setShowArchived] = useState(false)
+  const { data, reload: reloadExternal } = useExternalSessions(agentId)
+
+  useEffect(() => {
+    let cancelled = false
+
+    const load = (first: boolean) => {
+      if (first) {
+        setRounds(null)
+      }
+
+      getAgentOffloads(agentId)
+        .then(body => {
+          if (!cancelled) {
+            setRounds(body?.data?.rounds ?? [])
+            setSummary(String((body?.data as { summary?: string } | undefined)?.summary ?? ''))
+          }
+        })
+        .catch(() => {
+          if (!cancelled && first) {
+            setRounds([])
+          }
+        })
+    }
+
+    load(true)
+    const timer = setInterval(() => load(false), REFRESH_MS)
+
+    return () => {
+      cancelled = true
+      clearInterval(timer)
+    }
+  }, [agentId])
+
+  const all = data?.sessions ?? []
+  const live = all.filter(session => !session.archived)
+  const archived = all.filter(session => session.archived)
+  const related = live.filter(session => session.related === true)
+  const unknown = live.filter(session => session.related === null)
+  const visible = showUnknown ? [...related, ...unknown] : related
+  const groups = groupOutsourced(rounds ?? [], visible)
+  const unreadable = unreadableSources(data?.sources).filter(
+    source => !groups.some(group => group.vendor === source.vendor)
+  )
+
+  if (rounds === null) {
+    return null
+  }
+
+  if (groups.length === 0 && unreadable.length === 0 && archived.length === 0) {
+    return (
+      <div className="px-2 py-3 text-xs text-(--ui-text-tertiary)">
+        {c.externalSessionsEmpty}
+      </div>
+    )
+  }
+
+  return (
+    <div className="flex flex-col gap-px">
+      {summary ? (
+        <p className="px-2 py-0.5 text-[0.68rem] text-(--ui-text-tertiary)">{summary}</p>
+      ) : null}
+      {groups.map(group => {
+        const expanded = openVendor === group.vendor
+
+        return (
+          <div key={group.vendor}>
+            <button
+              className="group/outsourced flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-[0.8125rem] font-medium text-(--ui-text-secondary) transition-colors duration-100 ease-out hover:bg-(--ui-control-hover-background) hover:text-foreground hover:transition-none"
+              onClick={() => setOpenVendor(expanded ? null : group.vendor)}
+              title={group.label}
+              type="button"
+            >
+              <VendorBrandBlock vendor={group.vendor} />
+              <span className="min-w-0 flex-1 truncate">{group.label}</span>
+              <Codicon
+                className="shrink-0 text-(--ui-text-tertiary) opacity-60"
+                name={expanded ? 'chevron-down' : 'chevron-right'}
+                size="0.75rem"
+              />
+            </button>
+
+            {expanded && (
+              <div className="flex flex-col gap-px pl-5">
+                {outsourcedItems(group).map(item =>
+                  item.kind === 'round' ? (
+                    <OffloadRoundRow key={`${item.round.ts}-${item.round.cwd}`} round={item.round} />
+                  ) : (
+                    <ExternalSessionRow
+                      agentId={agentId}
+                      key={`${item.session.vendor}-${item.session.id}`}
+                      onMarked={reloadExternal}
+                      onOpen={() =>
+                        openConversation({
+                          agentId,
+                          kind: 'external',
+                          sendable: item.session.sendable,
+                          sessionId: item.session.id,
+                          title: item.session.title || item.session.id.slice(0, 8),
+                          titleWritable: item.session.title_writable,
+                          updatedAt: item.session.updated_at,
+                          vendor: item.session.vendor
+                        })}
+                      pending={item.session.related === null}
+                      session={item.session}
+                    />
+                  )
+                )}
+              </div>
+            )}
+          </div>
+        )
+      })}
+
+      {unreadable.map(source => (
+        <div
+          className="flex items-center gap-2 rounded-md px-2 py-1"
+          data-testid={`external-session-unreadable-${source.vendor}`}
+          key={source.vendor}
+        >
+          <VendorBrandBlock vendor={source.vendor} />
+          <span className="min-w-0 flex-1 truncate text-[0.7rem] text-(--ui-text-tertiary)">
+            {source.reason}
+          </span>
+        </div>
+      ))}
+
+      {unknown.length > 0 && (
+        <button
+          aria-label={showUnknown ? c.externalSessionsHideUnknown : c.externalSessionsShowUnknown}
+          className={cn(
+            'flex items-center gap-1 rounded-md px-2 py-0.5 text-left text-[0.68rem] hover:bg-(--ui-control-hover-background)',
+            showUnknown ? 'text-(--ui-text-secondary)' : 'text-(--ui-text-quaternary)'
+          )}
+          onClick={() => setShowUnknown(value => !value)}
+          title={showUnknown ? c.externalSessionsHideUnknown : c.externalSessionsShowUnknown}
+          type="button"
+        >
+          <Codicon name={showUnknown ? 'eye' : 'eye-closed'} size="0.75rem" />
+          {unknown.length}
+        </button>
+      )}
+
+      {archived.length > 0 && (
+        <div className="flex flex-col gap-px">
+          <button
+            aria-label={c.externalSessionsArchived}
+            className={cn(
+              'flex items-center gap-1 rounded-md px-2 py-0.5 text-left text-[0.68rem] hover:bg-(--ui-control-hover-background)',
+              showArchived ? 'text-(--ui-text-secondary)' : 'text-(--ui-text-quaternary)'
+            )}
+            onClick={() => setShowArchived(value => !value)}
+            title={c.externalSessionsArchived}
+            type="button"
+          >
+            <Codicon name="archive" size="0.75rem" />
+            {archived.length}
+          </button>
+          {showArchived &&
+            archived.map(session => (
+              <ExternalSessionRow
+                key={`archived-${session.vendor}-${session.id}`}
+                muted
+                onOpen={() =>
+                  openConversation({
+                    agentId,
+                    kind: 'external',
+                    sendable: session.sendable,
+                    sessionId: session.id,
+                    title: session.title || session.id.slice(0, 8),
+                    titleWritable: session.title_writable,
+                    updatedAt: session.updated_at,
+                    vendor: session.vendor
+                  })}
+                session={session}
+                trailing={vendorLabel(session.vendor)}
+              />
+            ))}
+        </div>
+      )}
+    </div>
+  )
+}

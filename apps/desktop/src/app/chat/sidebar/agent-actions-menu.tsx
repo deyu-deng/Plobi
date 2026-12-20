@@ -1,3 +1,4 @@
+import { useStore } from '@nanostores/react'
 import { useState } from 'react'
 
 import { deleteAgent, dissolveAgent } from '@/app/console/api'
@@ -11,13 +12,25 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { useI18n } from '@/i18n'
 import { Archive, Copy, ExternalLink, Pencil, Trash2 } from '@/lib/icons'
+import {
+  $agentGroupAssignments,
+  $customAgentGroups,
+  $pinnedAgentIds,
+  assignAgentGroup,
+  isAgentPinned,
+  toggleAgentPinned
+} from '@/store/agent-groups-store'
 import { notify, notifyError } from '@/store/notifications'
 
 import { AgentEditDialog } from './agent-edit-dialog'
+import { AgentTagsDialog } from './agent-tags-dialog'
 
 export interface AgentActionsMenuProps {
   agent: Agent
@@ -30,9 +43,16 @@ export interface AgentActionsMenuProps {
 
 export function AgentActionsMenu({ agent, onNavigate, onOpenChange, open }: AgentActionsMenuProps) {
   const { t } = useI18n()
+  const customGroups = useStore($customAgentGroups)
+  const assignments = useStore($agentGroupAssignments)
+  const pinnedIds = useStore($pinnedAgentIds)
+  const pinned = isAgentPinned(agent.id, pinnedIds)
+  const currentGroupId = assignments[agent.id] ?? ''
+
   const [archiveConfirmOpen, setArchiveConfirmOpen] = useState(false)
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false)
   const [editOpen, setEditOpen] = useState(false)
+  const [tagsOpen, setTagsOpen] = useState(false)
   const label = agent.name || agent.id
 
   const copyId = async () => {
@@ -82,6 +102,54 @@ export function AgentActionsMenu({ agent, onNavigate, onOpenChange, open }: Agen
         <DropdownMenuContent align="end" aria-label={t.console.agentMenuMoreFor(label)} className="w-44" sideOffset={6}>
           <DropdownMenuItem
             onSelect={() => {
+              toggleAgentPinned(agent.id)
+            }}
+          >
+            <Codicon className="size-3.5" name={pinned ? 'pinned-dirty' : 'pin'} size="0.875rem" />
+            <span>{pinned ? '取消置顶' : '置顶'}</span>
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            onSelect={() => {
+              setTagsOpen(true)
+            }}
+          >
+            <Codicon className="size-3.5" name="tag" size="0.875rem" />
+            <span>编辑标签</span>
+          </DropdownMenuItem>
+          {customGroups.length > 0 ? (
+            <DropdownMenuSub>
+              <DropdownMenuSubTrigger>
+                <Codicon className="size-3.5" name="folder" size="0.875rem" />
+                <span>移动到分组</span>
+              </DropdownMenuSubTrigger>
+              <DropdownMenuSubContent className="w-40">
+                <DropdownMenuItem
+                  onSelect={() => {
+                    assignAgentGroup(agent.id, null)
+                  }}
+                >
+                  <Codicon className="size-3.5" name={!currentGroupId ? 'check' : 'circle-small'} size="0.875rem" />
+                  <span>未分组</span>
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                {customGroups.map(group => (
+                  <DropdownMenuItem
+                    key={group.id}
+                    onSelect={() => {
+                      assignAgentGroup(agent.id, group.id)
+                    }}
+                  >
+                    <Codicon className="size-3.5" name={group.icon} size="0.875rem" />
+                    <span className="min-w-0 flex-1 truncate">{group.name}</span>
+                    {currentGroupId === group.id ? <Codicon name="check" size="0.75rem" /> : null}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuSubContent>
+            </DropdownMenuSub>
+          ) : null}
+          <DropdownMenuSeparator />
+          <DropdownMenuItem
+            onSelect={() => {
               void copyId()
             }}
           >
@@ -126,6 +194,7 @@ export function AgentActionsMenu({ agent, onNavigate, onOpenChange, open }: Agen
       </DropdownMenu>
 
       <AgentEditDialog agent={agent} onOpenChange={setEditOpen} open={editOpen} />
+      <AgentTagsDialog agent={agent} onOpenChange={setTagsOpen} open={tagsOpen} />
 
       <ConfirmDialog
         cancelLabel={t.console.agentMenuArchiveCancel}

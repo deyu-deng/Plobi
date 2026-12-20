@@ -202,31 +202,47 @@ describe('左栏收起态图标条', () => {
   })
 })
 
-describe('收起态：中段开关与外包两枚浮窗（用户 11-01）', () => {
-  it('中段是一枚**无文字**的开关，点一下就把名单换成外包', () => {
+describe('收起态：三态循环切换与名手/客席图标（首席 → 名手 → 客席）', () => {
+  it('中段是一枚**无文字**的三态循环按钮，依次切 首席 → 名手 → 客席', () => {
     const onChangeMiddleView = vi.fn()
 
-    renderStrip(undefined, { activeAgentId: 'l2-a', middleView: 'agents', onChangeMiddleView })
+    const { rerender } = renderStrip(undefined, {
+      activeAgentId: 'l2-a',
+      middleView: 'agents',
+      onChangeMiddleView
+    })
 
-    const toggle = screen.getByRole('switch')
+    const btn = screen.getByRole('button', { name: /切换视图：/ })
 
-    expect(toggle.textContent, '开关上印了字').toBe('')
-    expect(toggle.getAttribute('aria-checked')).toBe('false')
+    expect(btn.textContent, '按钮上印了字').toBe('')
+    expect(btn.getAttribute('data-strip-view')).toBe('agents')
 
-    fireEvent.click(toggle)
-    expect(onChangeMiddleView).toHaveBeenCalledWith('outsourced')
+    fireEvent.click(btn)
+    expect(onChangeMiddleView).toHaveBeenCalledWith('virtuosos')
+
+    rerender(
+      <>
+        <input aria-label="输入框" />
+        <SidebarStrip
+          activeAgentId="l2-a"
+          agentActions={[]}
+          footerItems={[]}
+          groups={[{ agents: [AGENT], category: 'projects' }]}
+          middleView="virtuosos"
+          onChangeMiddleView={onChangeMiddleView}
+          onCreateAgent={onCreateAgent}
+          onNavigate={onNavigate}
+          onNavigateAgent={onNavigateAgent}
+          sharedItems={[]}
+        />
+      </>
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: /切换视图：/ }))
+    expect(onChangeMiddleView).toHaveBeenCalledWith('guests')
   })
 
-  it('停在「外包」那一页时，中段是专家与外包两枚图标（不是五类 Agent）', async () => {
-    renderStrip(undefined, { activeAgentId: 'l2-a', middleView: 'outsourced', onChangeMiddleView: vi.fn() })
-
-    expect(screen.getByRole('button', { name: '专家' })).toBeTruthy()
-    expect(screen.getByRole('button', { name: '外包' })).toBeTruthy()
-    expect(screen.queryByRole('button', { name: '项目' })).toBeNull()
-    expect(screen.getByRole('switch').getAttribute('aria-checked')).toBe('true')
-  })
-
-  it('悬浮「专家」就能挑一个专家，不用先展开左栏', async () => {
+  it('停在「名手」那一页时，直接展示各个名手的图标并可点击打开', async () => {
     const api = window.plobiDesktop.api as unknown as ReturnType<typeof vi.fn>
 
     api.mockImplementation(({ path }: { path: string }) =>
@@ -243,24 +259,19 @@ describe('收起态：中段开关与外包两枚浮窗（用户 11-01）', () =
         : Promise.resolve({ data: { virtuosos: [], projects: [], reason: '', sessions: [] }, ok: true })
     )
 
-    renderStrip(undefined, { activeAgentId: 'l2-a', middleView: 'outsourced', onChangeMiddleView: vi.fn() })
+    renderStrip(undefined, { activeAgentId: 'l2-a', middleView: 'virtuosos', onChangeMiddleView: vi.fn() })
 
-    hover(screen.getByRole('button', { name: '专家' }))
+    expect(screen.getByRole('button', { name: '文件' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: '电脑' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: '项目' })).toBeNull()
 
-    // 浮窗里是四类角色的名册，没跑过的灰着。
-    const menu = await screen.findByRole('menu')
-
-    expect(menu.textContent).toContain('文件')
-    expect(menu.textContent).toContain('电脑')
-
-    fireEvent.click(await screen.findByRole('menuitem', { name: /文件/ }))
-
-    await waitFor(() =>
+    await waitFor(() => {
+      fireEvent.click(screen.getByRole('button', { name: '文件' }))
       expect($openConversation.get()).toEqual(expect.objectContaining({ kind: 'virtuoso', sessionId: 'kid-1' }))
-    )
+    })
   })
 
-  it('悬浮「外包」就能挑一条会话，点它是交给主区那张卡片', async () => {
+  it('停在「客席」那一页时，展示对应软件的真实图标，悬浮挑一条会话', async () => {
     const api = window.plobiDesktop.api as unknown as ReturnType<typeof vi.fn>
 
     api.mockImplementation(({ path }: { path: string }) =>
@@ -279,9 +290,10 @@ describe('收起态：中段开关与外包两枚浮窗（用户 11-01）', () =
         : Promise.resolve({ data: { virtuosos: [], projects: [], reason: '', sessions: [] }, ok: true })
     )
 
-    renderStrip(undefined, { activeAgentId: 'l2-a', middleView: 'outsourced', onChangeMiddleView: vi.fn() })
+    renderStrip(undefined, { activeAgentId: 'l2-a', middleView: 'guests', onChangeMiddleView: vi.fn() })
 
-    hover(screen.getByRole('button', { name: '外包' }))
+    const vendorBtn = await screen.findByRole('button', { name: /qoder/i })
+    hover(vendorBtn)
     fireEvent.click(await screen.findByRole('menuitem', { name: /先读 README/ }))
 
     await waitFor(() =>
