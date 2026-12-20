@@ -272,7 +272,7 @@ pub(crate) fn build_host_proxy_json(state: &GatewayState, cfg: &HostProxyConfig)
         "no_proxy": cfg.no_proxy,
         "rules": cfg.rules,
         "system_proxy": sys,
-        "vpn_plugin_enabled": is_plugin_enabled(state, "vpn"),
+        "vpn_plugin_enabled": is_plugin_enabled(state, "egress-driver"),
     })
 }
 
@@ -489,18 +489,18 @@ pub fn dispatch_feature_route(
             if let Some(net_map) = network_entry.as_object_mut() {
                 net_map.insert("egress".to_string(), egress_val);
             }
-            let vpn_enabled = is_plugin_enabled(state, "vpn");
+            let egress_enabled = is_plugin_enabled(state, "egress-driver");
             Some(match save_structured_config(state, &cfg) {
                 Ok(()) => (
                     StatusCode::OK,
                     json!({
                         "ok": true,
                         "engine": {
-                            "state": if vpn_enabled { "plugin-managed" } else { "plugin-disabled" },
-                            "detail": if vpn_enabled {
-                                "Saved to config.json; managed by plugins/vpn."
+                            "state": if egress_enabled { "plugin-managed" } else { "plugin-disabled" },
+                            "detail": if egress_enabled {
+                                "Saved to config.json; managed by plugins/egress-driver."
                             } else {
-                                "Saved to config.json; enable plugins/vpn to apply egress rules."
+                                "Saved to config.json; enable plugins/egress-driver to apply egress rules."
                             }
                         }
                     }),

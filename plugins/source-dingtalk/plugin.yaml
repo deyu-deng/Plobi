@@ -1,5 +1,5 @@
 name: dingtalk-source
-display_name: pluginNames.sources-dingtalk
+display_name: pluginNames.source-dingtalk
 collection:
   id: sources
   name: pluginNames.collections.sources

@@ -3,7 +3,7 @@
 # 有的家还有额度面（plugins/model-providers/<id>/plugin.yaml）：两半只共享 software_id，互不 import。
 # order 决定客席屏上的名册顺序（＝搬进插件之前那一行的位置），不要随手重排。
 name: crush-guest
-display_name: pluginNames.guests-crush
+display_name: pluginNames.guest-crush
 kind: guest-surface
 version: 1.0.0
 description: Charm 的终端编码 agent（Crush），agentic coding 主打好看好用

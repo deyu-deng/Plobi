@@ -494,7 +494,7 @@ describe('卡片标题用 `display_name`，技术标识退到副标题', () => {
 describe('清单写 i18n 键，名字按当前语言取', () => {
   it('`display_name` 是 `pluginNames.<键>` 时按字典取名字，屏上不出现生键', async () => {
     getHub.mockResolvedValue({
-      plugins: [hubRow({ display_name: 'pluginNames.plobi-agenda', key: 'plobi-agenda', name: 'plobi-agenda' })]
+      plugins: [hubRow({ display_name: 'pluginNames.agenda', key: 'plobi-agenda', name: 'plobi-agenda' })]
     })
     getCapabilities.mockResolvedValue({ plugins: [] })
 
@@ -521,8 +521,8 @@ describe('清单写 i18n 键，名字按当前语言取', () => {
 
   it('搜索也吃解析后的名字：按中文名能搜到写键的那一行', () => {
     const rows = [
-      hubRow({ display_name: 'pluginNames.plobi-agenda', name: 'plobi-agenda' }),
-      hubRow({ display_name: 'pluginNames.plobi-files', name: 'plobi-files' })
+      hubRow({ display_name: 'pluginNames.agenda', name: 'plobi-agenda' }),
+      hubRow({ display_name: 'pluginNames.dossier', name: 'plobi-files' })
     ]
 
     expect(filterPlugins(rows, '日程', zh.pluginNames).map(row => row.name)).toEqual(['plobi-agenda'])

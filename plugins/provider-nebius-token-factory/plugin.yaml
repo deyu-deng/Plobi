@@ -1,5 +1,5 @@
 name: nebius-token-factory-provider
-display_name: pluginNames.model-providers-nebius-token-factory
+display_name: pluginNames.provider-nebius-token-factory
 collection:
   id: provider-api-keys
   name: pluginNames.collections.provider-api-keys

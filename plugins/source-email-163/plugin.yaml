@@ -1,5 +1,5 @@
 name: email_163-source
-display_name: pluginNames.sources-email_163
+display_name: pluginNames.source-email-163
 collection:
   id: sources
   name: pluginNames.collections.sources

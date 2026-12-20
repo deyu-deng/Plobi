@@ -3,7 +3,7 @@
 # 有的家还有额度面（plugins/model-providers/<id>/plugin.yaml）：两半只共享 software_id，互不 import。
 # order 决定客席屏上的名册顺序（＝搬进插件之前那一行的位置），不要随手重排。
 name: auggie-guest
-display_name: pluginNames.guests-auggie
+display_name: pluginNames.guest-auggie
 kind: guest-surface
 version: 1.0.0
 description: Augment Code 的软件 agent（Auggie CLI），靠它自家的代码上下文引擎

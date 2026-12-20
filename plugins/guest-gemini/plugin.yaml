@@ -2,7 +2,7 @@
 # 这里是这一家客席事实的唯一真源——每家客席只保留一个统一插件，由插件声明并存的多条腿（acp / cli / mcp / gui）。
 # order 决定客席屏上的名册顺序（＝搬进插件之前那一行的位置），不要随手重排。
 name: gemini-guest
-display_name: pluginNames.guests-gemini
+display_name: pluginNames.guest-gemini
 kind: guest-surface
 version: 1.2.0
 description: 在客席设置里挂上 Gemini（统一插件，支持 ACP / CLI / GUI 三腿并存，首席可按需选腿并自动回退）。

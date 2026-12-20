@@ -1,5 +1,5 @@
 name: meta-ai-provider
-display_name: pluginNames.model-providers-meta-ai
+display_name: pluginNames.provider-meta-ai
 collection:
   id: provider-api-keys
   name: pluginNames.collections.provider-api-keys

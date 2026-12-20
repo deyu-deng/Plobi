@@ -1,6 +1,6 @@
 name: nemo_relay
 # 界面显示名走 i18n：apps/desktop/src/i18n/{zh,en,ja,zh-hant}.ts 的 pluginNames 段
-display_name: pluginNames.observability-nemo_relay
+display_name: pluginNames.observability-nemo-relay
 collection:
   id: observability
   name: pluginNames.collections.observability

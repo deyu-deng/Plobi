@@ -1,7 +1,7 @@
 # 这一家外部软件的「客席面」：怎么装、用什么身份、有几条腿、会话落在哪个库。
 # 这里是这一家客席事实的唯一真源。
 name: doubao-guest
-display_name: pluginNames.guests-doubao
+display_name: pluginNames.guest-doubao
 kind: guest-surface
 version: 1.0.0
 description: 在客席设置里挂上豆包（支持可选 CDP 端口接入，回退 cua-driver GUI 通道）。

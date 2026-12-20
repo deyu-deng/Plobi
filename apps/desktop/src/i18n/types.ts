@@ -861,6 +861,9 @@ export interface Translations {
       systemProxyNone: string
       vpnPluginSectionTitle: string
       viaProxy: string
+      generatePac: string
+      pacGenerated: string
+      pacFailed: string
     }
     notifications: {
       title: string

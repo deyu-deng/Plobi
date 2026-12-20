@@ -1,8 +1,8 @@
 name: egress-driver
 display_name: pluginNames.egress-driver
-version: "0.1.0"
+version: "0.2.0"
 kind: backend
-description: "插件化网络出口与分流驱动（自带 bin/egress-driver），提供代理内核探测、订阅链接/节点池解析、校网直连预设与 PAC 自动分流生成，使 Plobi 与独立桌面应用（如 Antigravity）可按域名规则分流。"
+description: "官方网络出口与分流驱动（自带 bin/egress-driver）：提供代理内核探测、订阅链接/节点池解析、校网直连预设、PAC 自动分流生成与左下底栏控制面板；关闭后宿主仅保留轻量代理配置。"
 developer: Plobi
 author: Plobi
 binary: bin/egress-driver
@@ -10,3 +10,11 @@ toolsets:
   - key: network_egress
     label: 网络分流出口
     description: 基于 egress-driver 的订阅解析、节点池管理与 PAC 分流生成。
+slots:
+  - slot: sidebar/bottom/egress
+    id: egress
+    position: sidebar
+    region: bottom
+    kind: status-item
+    icon: globe
+    order: 45

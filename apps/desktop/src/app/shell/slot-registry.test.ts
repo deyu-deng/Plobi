@@ -416,7 +416,7 @@ describe('左栏分层（用户 12-03 起的口径）', () => {
     expect(registry.contentFor('sidebar', 'bottom', 'agents')?.providedBy).toBe('plobi.official.agents')
     expect(registry.contentFor('sidebar', 'bottom', 'agenda')?.providedBy).toBe('plobi.official.agenda')
     expect(strip.find(slot => slot.id === 'cron')?.default?.providedBy).toBe('plobi.official.cron')
-    expect(strip.find(slot => slot.id === 'egress')?.default?.providedBy).toBe('plobi.official.vpn')
+    expect(strip.find(slot => slot.id === 'egress')?.default?.providedBy).toBe('plobi.official.egress-driver')
     expect(strip.find(slot => slot.id === 'agents')?.scope).toBe('agent')
   })
 })

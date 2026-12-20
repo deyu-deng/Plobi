@@ -1,6 +1,6 @@
 name: kimi-coding-provider
 # 界面显示名走 i18n：apps/desktop/src/i18n/{zh,en,ja,zh-hant}.ts 的 pluginNames 段
-display_name: pluginNames.model-providers-kimi-coding
+display_name: pluginNames.provider-kimi-coding
 collection:
   id: provider-subscriptions
   name: pluginNames.collections.provider-subscriptions

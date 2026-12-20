@@ -1,7 +1,7 @@
 # 这一家外部软件的「客席面」：怎么装、用什么身份、有几条腿、会话落在哪个库。
 # 这里是这一家客席事实的唯一真源。
 name: vscode-guest
-display_name: pluginNames.guests-vscode
+display_name: pluginNames.guest-vscode
 kind: guest-surface
 version: 1.0.0
 description: 在客席设置里挂上 Visual Studio Code（支持 CLI 探测与桌面应用识别）。

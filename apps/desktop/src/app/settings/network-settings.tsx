@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input'
 import { useI18n } from '@/i18n'
 import { Check, Globe, Plus, Route, X } from '@/lib/icons'
 import {
+  generateNetworkPac,
   getNetworkEgress,
   getNetworkProxy,
   getNetworkStatus,
@@ -227,7 +228,7 @@ export function appliedNote(engineLabel: string, engine?: EngineAnswer): string 
 /**
  * 网络设置：
  * - 上方始终保留宿主轻量「网络代理」卡片（直连 / 跟随系统 / 手动 + 按域名轻分流）；
- * - 下方仅在官方 VPN 插件（`plugins/vpn`）启用时挂载代理池、订阅与分流编辑卡片，
+ * - 下方仅在官方出口驱动插件（`plugins/egress-driver`）启用时挂载代理池、订阅与分流编辑卡片，
  *   插件停用时宿主零残留。
  */
 export function NetworkSettings() {
@@ -247,7 +248,7 @@ export function NetworkSettings() {
   const [proxySaved, setProxySaved] = useState(false)
   const [proxyError, setProxyError] = useState('')
 
-  // VPN Plugin Egress state (loaded & rendered only when plugins/vpn is enabled)
+  // Egress Driver Plugin state (loaded & rendered only when plugins/egress-driver is enabled)
   const [record, setRecord] = useState<NetworkEgressRecord | null>(null)
   const [status, setStatus] = useState<NetworkStatus | null>(null)
   const [exits, setExits] = useState<ExitRow[]>([])
@@ -265,6 +266,9 @@ export function NetworkSettings() {
   const [applied, setApplied] = useState('')
   const [saving, setSaving] = useState(false)
   const [loaded, setLoaded] = useState(false)
+  const [pacGenerating, setPacGenerating] = useState(false)
+  const [pacNote, setPacNote] = useState('')
+  const [pacError, setPacError] = useState('')
 
   const loadHostProxy = async () => {
     if (typeof getNetworkProxy !== 'function') {
@@ -368,6 +372,29 @@ export function NetworkSettings() {
       setSaved(false)
     } finally {
       setSaving(false)
+    }
+  }
+
+  const handleGeneratePac = async () => {
+    setPacGenerating(true)
+    setPacNote('')
+    setPacError('')
+
+    try {
+      const result = await generateNetworkPac({
+        rules: rules
+          .filter((rule) => rule.match.trim())
+          .map((rule) => ({ match: rule.match.trim(), via: rule.via.trim() || 'direct' }))
+      })
+      if (!result.ok) {
+        setPacError(`${copy.pacFailed}${result.error ?? 'unknown error'}`)
+      } else {
+        setPacNote(`${copy.pacGenerated}${result.path || 'proxy.pac'}`)
+      }
+    } catch (cause: unknown) {
+      setPacError(`${copy.pacFailed}${cause instanceof Error ? cause.message : String(cause)}`)
+    } finally {
+      setPacGenerating(false)
     }
   }
 
@@ -632,7 +659,7 @@ export function NetworkSettings() {
         />
       </SettingsGroup>
 
-      {/* 官方 VPN 插件卡片：关闭 plugins/vpn 时完全消失，宿主零残留 */}
+      {/* 官方出口驱动插件卡片：关闭 plugins/egress-driver 时完全消失，宿主零残留 */}
       {vpnEnabled ? (
         <>
           {!loaded ? (
@@ -910,11 +937,29 @@ export function NetworkSettings() {
 
             <ListRow
               action={
-                <Button disabled={saving || !loaded} onClick={() => void saveEgress()}>
-                  {saving ? '…' : copy.save}
-                </Button>
+                <div className="flex items-center gap-2">
+                  <Button
+                    disabled={pacGenerating}
+                    onClick={() => void handleGeneratePac()}
+                    size="sm"
+                    variant="outline"
+                  >
+                    {pacGenerating ? '…' : copy.generatePac}
+                  </Button>
+                  <Button disabled={saving || !loaded} onClick={() => void saveEgress()}>
+                    {saving ? '…' : copy.save}
+                  </Button>
+                </div>
               }
-              description={saved && !error ? `${copy.saved}${applied ? ` · ${applied}` : ''}` : undefined}
+              description={
+                pacError
+                  ? pacError
+                  : pacNote
+                    ? pacNote
+                    : saved && !error
+                      ? `${copy.saved}${applied ? ` · ${applied}` : ''}`
+                      : undefined
+              }
               title={copy.save}
             />
             {error ? (

@@ -1,5 +1,5 @@
 name: wechat-source
-display_name: pluginNames.sources-wechat
+display_name: pluginNames.source-wechat
 collection:
   id: sources
   name: pluginNames.collections.sources

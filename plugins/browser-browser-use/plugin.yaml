@@ -1,6 +1,6 @@
 name: browser-browser-use
 # 界面显示名走 i18n：apps/desktop/src/i18n/{zh,en,ja,zh-hant}.ts 的 pluginNames 段
-display_name: pluginNames.browser-browser_use
+display_name: pluginNames.browser-browser-use
 collection:
   id: web-search
   name: pluginNames.collections.web-search

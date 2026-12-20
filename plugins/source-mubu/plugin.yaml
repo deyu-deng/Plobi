@@ -1,5 +1,5 @@
 name: mubu-source
-display_name: pluginNames.sources-mubu
+display_name: pluginNames.source-mubu
 collection:
   id: sources
   name: pluginNames.collections.sources

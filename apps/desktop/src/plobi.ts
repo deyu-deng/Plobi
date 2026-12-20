@@ -1155,6 +1155,34 @@ export function getNetworkSubscription(): Promise<{ saved: boolean; env?: string
   })
 }
 
+export interface NetworkPacResult {
+  ok: boolean
+  path?: string
+  bytes?: number
+  campus_domains?: string[]
+  error?: string
+}
+
+/** Generate a `proxy.pac` file via `plugins/egress-driver` for external desktop apps. */
+export function generateNetworkPac(input?: {
+  proxyUrl?: string
+  campusDomains?: string[]
+  rules?: Array<{ match: string; via: string }>
+  outputPath?: string
+}): Promise<NetworkPacResult> {
+  return window.plobiDesktop.api<NetworkPacResult>({
+    ...profileScoped(),
+    body: {
+      ...(input?.proxyUrl ? { proxy_url: input.proxyUrl } : {}),
+      ...(input?.campusDomains ? { campus_domains: input.campusDomains } : {}),
+      ...(input?.rules ? { rules: input.rules } : {}),
+      ...(input?.outputPath ? { output_path: input.outputPath } : {})
+    },
+    method: 'POST',
+    path: '/api/network/egress/pac'
+  })
+}
+
 /** What routing is doing right now — the same reading `plobi network status` prints. */
 export function getNetworkStatus(): Promise<NetworkStatus> {
   return window.plobiDesktop.api<NetworkStatus>({

@@ -1,5 +1,5 @@
 name: email_qq-source
-display_name: pluginNames.sources-email_qq
+display_name: pluginNames.source-email-qq
 collection:
   id: sources
   name: pluginNames.collections.sources

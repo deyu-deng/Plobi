@@ -1,6 +1,6 @@
 name: xai
 # 界面显示名走 i18n：apps/desktop/src/i18n/{zh,en,ja,zh-hant}.ts 的 pluginNames 段
-display_name: pluginNames.video_gen-xai
+display_name: pluginNames.video-gen-xai
 collection:
   id: media-gen
   name: pluginNames.collections.media-gen

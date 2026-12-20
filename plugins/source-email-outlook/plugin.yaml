@@ -1,5 +1,5 @@
 name: email_outlook-source
-display_name: pluginNames.sources-email_outlook
+display_name: pluginNames.source-email-outlook
 collection:
   id: sources
   name: pluginNames.collections.sources

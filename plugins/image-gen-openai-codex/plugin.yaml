@@ -1,6 +1,6 @@
 name: openai-codex
 # 界面显示名走 i18n：apps/desktop/src/i18n/{zh,en,ja,zh-hant}.ts 的 pluginNames 段
-display_name: pluginNames.image_gen-openai-codex
+display_name: pluginNames.image-gen-openai-codex
 collection:
   id: media-gen
   name: pluginNames.collections.media-gen

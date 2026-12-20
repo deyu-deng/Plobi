@@ -1,6 +1,6 @@
 name: web-brave-free
 # 界面显示名走 i18n：apps/desktop/src/i18n/{zh,en,ja,zh-hant}.ts 的 pluginNames 段
-display_name: pluginNames.web-brave_free
+display_name: pluginNames.web-brave-free
 collection:
   id: web-search
   name: pluginNames.collections.web-search

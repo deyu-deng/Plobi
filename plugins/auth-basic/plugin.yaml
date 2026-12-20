@@ -1,6 +1,6 @@
 name: basic
 # 界面显示名走 i18n：apps/desktop/src/i18n/{zh,en,ja,zh-hant}.ts 的 pluginNames 段
-display_name: pluginNames.dashboard_auth-basic
+display_name: pluginNames.auth-basic
 collection:
   id: dashboard-auth
   name: pluginNames.collections.dashboard-auth

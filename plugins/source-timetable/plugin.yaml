@@ -1,5 +1,5 @@
 name: timetable-source
-display_name: pluginNames.sources-timetable
+display_name: pluginNames.source-timetable
 collection:
   id: sources
   name: pluginNames.collections.sources

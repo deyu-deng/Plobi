@@ -1,6 +1,6 @@
 name: gmi-provider
 # 界面显示名走 i18n：apps/desktop/src/i18n/{zh,en,ja,zh-hant}.ts 的 pluginNames 段
-display_name: pluginNames.model-providers-gmi
+display_name: pluginNames.provider-gmi
 collection:
   id: provider-api-keys
   name: pluginNames.collections.provider-api-keys

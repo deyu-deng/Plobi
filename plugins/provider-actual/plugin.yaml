@@ -1,5 +1,5 @@
 name: actual-provider
-display_name: pluginNames.model-providers-actual
+display_name: pluginNames.provider-actual
 collection:
   id: provider-api-keys
   name: pluginNames.collections.provider-api-keys

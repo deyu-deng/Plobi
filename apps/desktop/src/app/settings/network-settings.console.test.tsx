@@ -14,6 +14,7 @@ vi.mock('@/plobi', () => ({
   getNetworkImportClients: () => getNetworkImportClients(),
   getNetworkStatus: () => getNetworkStatus(),
   getNetworkSubscription: () => getNetworkSubscription(),
+  generateNetworkPac: vi.fn(),
   importNetworkPool: vi.fn(),
   importNetworkSubscription: (input: unknown) => importNetworkSubscription(input),
   saveNetworkEgress: (section: unknown) => saveNetworkEgress(section),
@@ -164,10 +165,10 @@ describe('设置里那一屏只剩编辑', () => {
     expect(getNetworkImportClients).not.toHaveBeenCalled()
   })
 
-  it('停用 vpn 插件时隐藏所有 VPN 节点/订阅界面，只留宿主轻量网络代理卡片', () => {
-    const withoutVpn = createSlotRegistry({ disabledPlugins: ['vpn'] })
+  it('停用 egress-driver 插件时隐藏所有节点/订阅界面，只留宿主轻量网络代理卡片', () => {
+    const withoutEgress = createSlotRegistry({ disabledPlugins: ['egress-driver'] })
     render(
-      <SlotRegistryContext.Provider value={withoutVpn}>
+      <SlotRegistryContext.Provider value={withoutEgress}>
         <NetworkSettings />
       </SlotRegistryContext.Provider>
     )

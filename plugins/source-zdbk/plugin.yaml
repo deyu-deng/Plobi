@@ -1,5 +1,5 @@
 name: zdbk-source
-display_name: pluginNames.sources-zdbk
+display_name: pluginNames.source-zdbk
 collection:
   id: sources
   name: pluginNames.collections.sources

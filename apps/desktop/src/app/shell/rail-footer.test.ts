@@ -77,7 +77,7 @@ describe('左栏底栏那一列', () => {
     expect(rest.map(slot => slot.providedBy)).toEqual([
       'plobi.official.agents',
       'plobi.official.agenda',
-      'plobi.official.vpn',
+      'plobi.official.egress-driver',
       'plobi.official.cron'
     ])
   })

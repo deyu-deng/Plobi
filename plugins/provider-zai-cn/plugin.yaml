@@ -1,5 +1,5 @@
 name: zai-cn-provider
-display_name: pluginNames.model-providers-zai-cn
+display_name: pluginNames.provider-zai-cn
 collection:
   id: provider-api-keys
   name: pluginNames.collections.provider-api-keys

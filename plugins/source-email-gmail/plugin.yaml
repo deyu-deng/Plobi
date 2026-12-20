@@ -1,5 +1,5 @@
 name: email_gmail-source
-display_name: pluginNames.sources-email_gmail
+display_name: pluginNames.source-email-gmail
 collection:
   id: sources
   name: pluginNames.collections.sources

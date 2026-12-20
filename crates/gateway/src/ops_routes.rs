@@ -167,7 +167,7 @@ pub fn dispatch_ops_route(
                     "proxy_configured": effective_proxy.is_some(),
                     "proxy_url": effective_proxy,
                     "no_proxy": no_proxy,
-                    "vpn_plugin_enabled": is_plugin_enabled(state, "vpn"),
+                    "vpn_plugin_enabled": is_plugin_enabled(state, "egress-driver"),
                 }),
             ))
         }
