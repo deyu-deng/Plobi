@@ -150,6 +150,34 @@ fn user_home_dir() -> Option<std::path::PathBuf> {
         .filter(|p| p.is_dir())
 }
 
+fn expand_home_path(raw: &str, user_home: &Path) -> Option<std::path::PathBuf> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    if let Some(rest) = trimmed.strip_prefix("~/") {
+        return Some(user_home.join(rest));
+    }
+    if trimmed == "~" {
+        return Some(user_home.to_path_buf());
+    }
+    let p = std::path::PathBuf::from(trimmed);
+    if p.is_absolute() {
+        Some(p)
+    } else {
+        Some(user_home.join(p))
+    }
+}
+
+fn guest_skill_source_label(dir_name: &str, manifest_name: &str) -> String {
+    let slug = dir_name
+        .strip_prefix("guest-")
+        .or_else(|| manifest_name.strip_suffix("-guest"))
+        .unwrap_or(manifest_name)
+        .trim();
+    format!("local:{slug}")
+}
+
 pub(crate) fn list_skills_json(state: &GatewayState) -> Vec<Value> {
     let cfg = load_structured_config(state);
     let disabled = disabled_skills_from_config(&cfg);
@@ -165,15 +193,19 @@ pub(crate) fn list_skills_json(state: &GatewayState) -> Vec<Value> {
         })
         .unwrap_or_default();
     let home = plobi_home_for_state(state);
+    let user_home = user_home_dir();
     let mut seen = BTreeSet::new();
     let mut skills = Vec::new();
     scan_skills_recursive(&home.join("skills"), None, 0, "user", &disabled, &mut seen, &mut skills);
 
     // Generic plugin-bundled skills discovery: any enabled plugin declaring `skills: [...]`
     // in `plugin.json` contributes its own self-contained SKILL.md files.
+    // Enabled guest plugins declaring `projection.skills_dir` also expose their local
+    // skill directories here, keeping vendor paths out of host code.
     let default_repo = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../plugins");
     let repo_ref = state.repo_plugins_dir.as_deref().unwrap_or(default_repo.as_path());
     let roots = plobi_plugin::plugin_roots(false, None, Some(&home), Some(repo_ref));
+    let mut plugin_local_skill_dirs: Vec<(std::path::PathBuf, String)> = Vec::new();
     for plugin in plobi_plugin::discover_plugins(&roots) {
         if disabled_plugins.contains(&plugin.manifest.name)
             || disabled_plugins.contains(&plugin.dir_name)
@@ -198,6 +230,14 @@ pub(crate) fn list_skills_json(state: &GatewayState) -> Vec<Value> {
                 );
             }
         }
+        if let (Some(ref uh), Some(ref proj)) = (&user_home, &plugin.manifest.projection) {
+            if let Some(ref raw_skills_dir) = proj.skills_dir {
+                if let Some(resolved) = expand_home_path(raw_skills_dir, uh) {
+                    let label = guest_skill_source_label(&plugin.dir_name, &plugin.manifest.name);
+                    plugin_local_skill_dirs.push((resolved, label));
+                }
+            }
+        }
     }
 
     // Repo-bundled skills (`<repo>/skills/`).
@@ -216,28 +256,25 @@ pub(crate) fn list_skills_json(state: &GatewayState) -> Vec<Value> {
         }
     }
 
-    // Local machine skills installed by other tools/harnesses (read-only discovery).
-    if let Some(user_home) = user_home_dir() {
-        for (subdir, label) in [
-            (".agents/skills", "local:agents"),
-            (".claude/skills", "local:claude"),
-            (".codex/skills", "local:codex"),
-            (".workbuddy/skills", "local:workbuddy"),
-            (".cursor/skills", "local:cursor"),
-            (".gemini/skills", "local:gemini"),
-        ] {
-            let local_dir = user_home.join(subdir);
-            if local_dir.is_dir() {
-                scan_skills_recursive(
-                    &local_dir,
-                    None,
-                    0,
-                    label,
-                    &disabled,
-                    &mut seen,
-                    &mut skills,
-                );
-            }
+    // Generic shared local skills directory (`.agents/skills`) plus any
+    // `projection.skills_dir` declared by enabled guest plugins.
+    if let Some(ref uh) = user_home {
+        let generic_dir = uh.join(".agents/skills");
+        if generic_dir.is_dir() {
+            scan_skills_recursive(
+                &generic_dir,
+                None,
+                0,
+                "local:agents",
+                &disabled,
+                &mut seen,
+                &mut skills,
+            );
+        }
+    }
+    for (local_dir, label) in plugin_local_skill_dirs {
+        if local_dir.is_dir() {
+            scan_skills_recursive(&local_dir, None, 0, &label, &disabled, &mut seen, &mut skills);
         }
     }
 

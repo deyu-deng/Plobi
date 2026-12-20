@@ -6,7 +6,7 @@ use serde_json::{json, Value};
 use std::sync::{Arc, Mutex};
 
 /// Plugin-gated tool allowing the orchestrator to invoke enabled external ACP guest CLIs
-/// (such as Codex, Claude Code, or Gemini CLI) alongside Virtuosos.
+/// alongside Virtuosos.
 pub struct CallGuestTool {
     registry: Arc<Mutex<AcpRegistry>>,
 }
@@ -35,7 +35,7 @@ impl Tool for CallGuestTool {
     }
 
     fn description(&self) -> &str {
-        "Delegate a task to an enabled external ACP guest agent (CLI/subprocess such as Codex CLI, Claude Code, Gemini CLI). GUI-only desktop guests (e.g. Marvis) require cua-driver and cannot be invoked via call_guest."
+        "Delegate a task to an enabled external ACP guest agent (CLI/subprocess). GUI-only desktop guests require cua-driver and cannot be invoked via call_guest."
     }
 
     fn parameters_schema(&self) -> Value {

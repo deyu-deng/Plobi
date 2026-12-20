@@ -1,0 +1,30 @@
+# 这一家外部软件的「客席面」：怎么装、用什么身份、有几条腿、会话落在哪个库。
+# 这里是这一家客席事实的唯一真源。
+name: vscode-guest
+display_name: pluginNames.guests-vscode
+kind: guest-surface
+version: 1.0.0
+description: 在客席设置里挂上 Visual Studio Code（支持 CLI 探测与桌面应用识别）。
+developer: Plobi
+author: Plobi
+software_id: vscode
+order: 51
+guest:
+  id: vscode
+  binary_name: code
+  gui_app: Visual Studio Code
+  cli_dirs:
+  - /Applications/Visual Studio Code.app/Contents/Resources/app/bin
+  command_env: ''
+  extra_args_env: ''
+  offloadable: false
+  blurb: Visual Studio Code 编辑器（可探测 code CLI 与桌面应用）。
+  legs:
+  - cli
+  - gui
+  prefer_leg: cli
+  resume_note: 这一家还没有实测过的回跳旗标
+  install:
+    binary: code
+    homepage: https://code.visualstudio.com/
+    note: 装完 Visual Studio Code 后可通过 Shell Command 安装 code 到 PATH

@@ -719,4 +719,6 @@ fn handle_chat_stream(body: &[u8], state: &Arc<GatewayState>) -> Response<Gatewa
 }
 
 #[cfg(test)]
+mod host_cleanliness_tests;
+#[cfg(test)]
 mod tests;
