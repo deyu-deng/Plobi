@@ -2,9 +2,9 @@ import { useStore } from '@nanostores/react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 
-import { AgentNotesList } from '@/app/chat/right-rail/notes-list'
 import { PanelEmpty } from '@/app/overlays/panel'
 import { MonitorEmpty, MonitorIcon, MonitorRow, MonitorSection } from '@/app/shell/monitor-panel'
+import { usePluginService } from '@/app/shell/plugin-services'
 import { fetchVaultAgent } from '@/app/surface/api'
 import type { SurfaceDocPage } from '@/app/surface/types'
 import { Badge } from '@/components/ui/badge'
@@ -60,6 +60,7 @@ export function DossierFace({ agentId, mode = 'card' }: { agentId: string; mode?
   const queryClient = useQueryClient()
   const [selectedDate, setSelectedDate] = useState<string | null>(null)
   const collapsedSections = useStore($monitorCollapsedSections)
+  const AgentNotesList = usePluginService('knowledge.agent-notes')
 
   // **钩子必须在任何提前 return 之前调用**——agentId 一变就换钩子数 ⇒ React 崩。
   const page = useQuery({
@@ -415,14 +416,16 @@ export function DossierFace({ agentId, mode = 'card' }: { agentId: string; mode?
             )}
           </section>
 
-          {/* ⑤ 相关笔记 */}
-          <section className="rounded-xl border border-border/60 bg-card/40 p-3">
-            <div className="mb-2 flex items-center gap-2">
-              <Codicon className="text-(--ui-text-tertiary)" name="notebook" size="0.8rem" />
-              <h3 className="text-xs font-medium text-foreground">{v.dossierNotesSection}</h3>
-            </div>
-            <AgentNotesList agentId={agentId} variant="item" />
-          </section>
+          {/* ⑤ 相关笔记（通过宿主能力注册表与笔记插件联动，停用时优雅隐藏） */}
+          {AgentNotesList ? (
+            <section className="rounded-xl border border-border/60 bg-card/40 p-3">
+              <div className="mb-2 flex items-center gap-2">
+                <Codicon className="text-(--ui-text-tertiary)" name="notebook" size="0.8rem" />
+                <h3 className="text-xs font-medium text-foreground">{v.dossierNotesSection}</h3>
+              </div>
+              <AgentNotesList agentId={agentId} variant="item" />
+            </section>
+          ) : null}
         </div>
       </div>
     )
@@ -548,14 +551,16 @@ export function DossierFace({ agentId, mode = 'card' }: { agentId: string; mode?
         )}
       </MonitorSection>
 
-      {/* ⑤ 相关笔记（点一条 ⇒ 右栏开一个页签） */}
-      <MonitorSection
-        collapsed={collapsedSections.notes === true}
-        onToggle={() => toggleMonitorSection('notes')}
-        title={v.dossierNotesSection}
-      >
-        <AgentNotesList agentId={agentId} variant="item" />
-      </MonitorSection>
+      {/* ⑤ 相关笔记（点一条 ⇒ 右栏开一个页签；通过宿主能力注册表与笔记插件联动） */}
+      {AgentNotesList ? (
+        <MonitorSection
+          collapsed={collapsedSections.notes === true}
+          onToggle={() => toggleMonitorSection('notes')}
+          title={v.dossierNotesSection}
+        >
+          <AgentNotesList agentId={agentId} variant="item" />
+        </MonitorSection>
+      ) : null}
     </>
   )
 }

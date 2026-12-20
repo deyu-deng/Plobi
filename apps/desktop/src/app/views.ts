@@ -15,10 +15,16 @@
 import { createElement, lazy } from 'react'
 import type { ComponentType } from 'react'
 
+import { AgentNotesList } from './chat/right-rail/notes-list'
 import { DossierFace } from './dossier/dossier-panel'
 import { MindPendingFace } from './mind-pending-overlay'
 import { PendingTicketsFace } from './shell/pending-tickets'
 import { PluginFrame } from './shell/plugin-frame'
+import { registerPluginService } from './shell/plugin-services'
+
+// 宿主能力注册：笔记插件向其他插件（如档案）暴露 Agent 关联笔记列表，
+// 消费方通过 `usePluginService('knowledge.agent-notes')` 联动并在笔记插件停用时优雅降级。
+registerPluginService('knowledge.agent-notes', 'knowledge', AgentNotesList)
 
 /**
  * 一个 view 的渲染器。

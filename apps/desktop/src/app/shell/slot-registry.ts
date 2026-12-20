@@ -1581,6 +1581,8 @@ export interface SlotRegistry {
   allSlots(): SlotDeclaration[]
   /** 某一格现在有什么（没有就是没有——被关掉了，或还没有人填）。 */
   contentFor(position: SlotPosition, region: string, id: string): SlotContent | undefined
+  /** 某个插件当前是否处于启用状态（供宿主能力/服务注册表做联动降级判定）。 */
+  isPluginEnabled(pluginId: string): boolean
 }
 
 export interface SlotRegistryOptions {
@@ -1799,6 +1801,9 @@ export function createSlotRegistry(options: SlotRegistryOptions = {}): SlotRegis
     },
     contentFor(position: SlotPosition, region: string, id: string): SlotContent | undefined {
       return contentBySlot.get(slotKey(position, normalizeSlotRegion(position, region), id))
+    },
+    isPluginEnabled(pluginId: string): boolean {
+      return !pluginSwitchedOff(pluginId)
     }
   }
 }

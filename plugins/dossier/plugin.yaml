@@ -26,3 +26,5 @@ toolsets:
   - key: dossier
     label: 档案
     description: 读写 Agent 档案（`dossier_read` / `dossier_write` / `dossier_list` / `dossier_task_toggle` / `dossier_stage_update`）。
+optional_capabilities:
+  - knowledge.agent-notes

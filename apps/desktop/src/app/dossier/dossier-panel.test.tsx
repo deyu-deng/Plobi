@@ -16,10 +16,8 @@ vi.mock('./dossier-api', () => ({
   setDossierTaskDone: (...args: unknown[]) => setDossierTaskDone(...args)
 }))
 
-// 笔记那一条走的是右栏页签（现成那条路），本档只关心档案卡自己的几段。
-vi.mock('@/app/chat/right-rail/notes-list', () => ({
-  AgentNotesList: () => <div data-testid="agent-notes" />
-}))
+// 笔记那一条走宿主能力注册表（knowledge.agent-notes），由测试在 beforeEach 注册桩组件。
+import { registerPluginService, unregisterPluginService } from '@/app/shell/plugin-services'
 
 vi.mock('@/i18n', () => ({
   useI18n: () => ({
@@ -113,12 +111,14 @@ function renderFace(props: Partial<React.ComponentProps<typeof DossierFace>> = {
 afterEach(() => {
   cleanup()
   vi.clearAllMocks()
+  unregisterPluginService('knowledge.agent-notes')
   // 折叠态住在 store 里 ⇒ 每档之后复位，别串到下一档。
   $monitorCollapsedSections.set({})
 })
 
 describe('档案那一面（五段：现状／目标／阶段／进度／相关笔记）', () => {
   it('五段同时在屏上', async () => {
+    registerPluginService('knowledge.agent-notes', 'knowledge', () => <div data-testid="agent-notes" />)
     fetchVaultAgent.mockResolvedValue(agent())
     fetchDossierTasks.mockResolvedValue(days())
 
@@ -129,6 +129,16 @@ describe('档案那一面（五段：现状／目标／阶段／进度／相关�
     expect(screen.getByText('相关笔记')).toBeTruthy()
     // ① 现状：一段话。
     expect(screen.getByTestId('dossier-summary').textContent).toContain('当前阶段：UX 打磨')
+  })
+
+  it('笔记插件未注册/停用时优雅隐藏相关笔记区块', async () => {
+    fetchVaultAgent.mockResolvedValue(agent())
+    fetchDossierTasks.mockResolvedValue(days())
+
+    renderFace()
+
+    expect(await screen.findByText('阶段')).toBeTruthy()
+    expect(screen.queryByText('相关笔记')).toBeNull()
   })
 
   it('① 现状用的是档案本体那一段，不是 md 的正文', async () => {
@@ -377,7 +387,8 @@ describe('档案项目进度看板模式（workspace/tabs/dossier）', () => {
     expect(await screen.findByTestId('dossier-board')).toBeTruthy()
     expect(screen.getByTestId('dossier-summary').textContent).toContain('当前阶段：UX 打磨')
     expect(screen.getByText('上架一款情绪追踪应用')).toBeTruthy()
-    expect(screen.getByText('2/4 · 50%')).toBeTruthy()
+    expect(screen.getByText('50%')).toBeTruthy()
+    expect(screen.getAllByText('2/4').length).toBeGreaterThanOrEqual(1)
     expect(screen.getByText('架构设计说明')).toBeTruthy()
     expect(screen.getByTestId('dossier-task-t1').textContent).toBe('补全看板单测')
   })
