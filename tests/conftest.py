@@ -33,7 +33,10 @@ from unittest.mock import MagicMock
 
 import pytest
 
-import plobi_logging
+try:  # pragma: no cover - the Python backend now lives in the native workspace
+    import plobi_logging
+except ImportError:  # pragma: no cover - legacy checkouts only
+    plobi_logging = None  # type: ignore[assignment]
 
 # --- 5. **No writes into the developer's real logs directory.** -------------
 # File logging is the one side effect the PLOBI_HOME isolation above cannot
@@ -45,20 +48,21 @@ import plobi_logging
 # run. Pin the file side of logging to a session temp dir instead.
 _TEST_LOG_HOME = Path(tempfile.mkdtemp(prefix="plobi-test-logs-"))
 atexit.register(shutil.rmtree, _TEST_LOG_HOME, True)
-_real_setup_logging = plobi_logging.setup_logging
+if plobi_logging is not None:
+    _real_setup_logging = plobi_logging.setup_logging
 
 
-def _isolated_setup_logging(*args: object, **kwargs: object) -> Path:
-    """``setup_logging`` with the log directory pinned to a temp dir."""
+    def _isolated_setup_logging(*args: object, **kwargs: object) -> Path:
+        """``setup_logging`` with the log directory pinned to a temp dir."""
 
-    kwargs["plobi_home"] = _TEST_LOG_HOME
-    return _real_setup_logging(*args, **kwargs)
+        kwargs["plobi_home"] = _TEST_LOG_HOME
+        return _real_setup_logging(*args, **kwargs)
 
 
-_isolated_setup_logging.__name__ = _real_setup_logging.__name__
-_isolated_setup_logging.__qualname__ = _real_setup_logging.__qualname__
-_isolated_setup_logging.__doc__ = _real_setup_logging.__doc__
-plobi_logging.setup_logging = _isolated_setup_logging  # type: ignore[assignment]
+    _isolated_setup_logging.__name__ = _real_setup_logging.__name__
+    _isolated_setup_logging.__qualname__ = _real_setup_logging.__qualname__
+    _isolated_setup_logging.__doc__ = _real_setup_logging.__doc__
+    plobi_logging.setup_logging = _isolated_setup_logging  # type: ignore[assignment]
 
 # Ensure project root is importable
 PROJECT_ROOT = Path(__file__).parent.parent
