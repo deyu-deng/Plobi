@@ -427,6 +427,19 @@ async fn handle_request(
         if let Some(agent_id) = acp_routes::extract_acp_test_id(&path) {
             return handle_acp_test(&agent_id, &state).await;
         }
+        if let Some((agent_id, vendor, session_id)) =
+            offload_resume::extract_external_send_parts(&path)
+        {
+            let (status, payload) = offload_resume::handle_external_session_send(
+                &agent_id,
+                &vendor,
+                &session_id,
+                &body,
+                &state,
+            )
+            .await;
+            return json_response(status, payload);
+        }
         if path == "/api/env/probe" {
             let (status, payload) = hub_routes::handle_env_probe(&body, &state).await;
             return json_response(status, payload);
