@@ -440,7 +440,7 @@ pub fn dispatch_acp_route(
                 }
                 seen.insert(slug.to_ascii_lowercase());
                 let cua_driver_enabled = crate::plugin_routes::is_plugin_enabled(state, "cua-driver");
-                let cua_driver_bin = find_binary_on_path("cua-driver").is_some();
+                let cua_driver_bin = crate::offload_resume::find_cua_driver_binary(state).is_some();
                 let meta = read_guest_plugin_meta(&entry.dir_path, &slug);
                 agents.push(guest_plugin_to_offload_agent(
                     &slug,

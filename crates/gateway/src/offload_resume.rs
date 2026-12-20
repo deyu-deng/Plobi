@@ -370,6 +370,8 @@ struct GuestLaunchSpec {
     legs: Vec<String>,
     prefer_leg: String,
     cdp_port: Option<u16>,
+    gui_app: String,
+    gui_apps: Vec<String>,
 }
 
 impl GuestLaunchSpec {
@@ -379,6 +381,28 @@ impl GuestLaunchSpec {
 
     fn has_cdp_leg(&self) -> bool {
         self.has_leg("cdp") || self.cdp_port.is_some()
+    }
+
+    fn resolved_gui_apps(&self) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        if !self.gui_app.trim().is_empty() {
+            out.push(self.gui_app.trim().to_string());
+        }
+        for app in &self.gui_apps {
+            let trimmed = app.trim();
+            if !trimmed.is_empty() && !out.iter().any(|existing| existing.eq_ignore_ascii_case(trimmed)) {
+                out.push(trimmed.to_string());
+            }
+        }
+        out
+    }
+
+    fn has_gui_apps(&self) -> bool {
+        !self.resolved_gui_apps().is_empty()
+    }
+
+    fn can_send_via_cua(&self, cua_ready: bool) -> bool {
+        cua_ready && (self.has_cdp_leg() || self.has_gui_apps())
     }
 
     fn is_gui_only(&self) -> bool {
@@ -446,6 +470,8 @@ fn parse_guest_launch_spec(plugin_dir: &Path) -> Option<GuestLaunchSpec> {
         legs: yaml_str_list(guest, "legs"),
         prefer_leg: yaml_str(guest, "prefer_leg"),
         cdp_port: yaml_u16(guest, "cdp_port"),
+        gui_app: yaml_str(guest, "gui_app"),
+        gui_apps: yaml_str_list(guest, "gui_apps"),
     })
 }
 
@@ -729,6 +755,23 @@ fn find_binary_for_guest(binary_name: &str, cli_dirs: &[String]) -> Option<PathB
             let full = h.join(rel).join(clean);
             if full.is_file() {
                 return Some(full);
+            }
+        }
+    }
+    None
+}
+
+/// Resolves the `cua-driver` executable: prefers `PATH` / standard CLI dirs,
+/// then falls back to the bundled executable inside the discovered `cua-driver` plugin.
+pub(crate) fn find_cua_driver_binary(state: &GatewayState) -> Option<PathBuf> {
+    if let Some(found) = find_binary_for_guest("cua-driver", &[]) {
+        return Some(found);
+    }
+    for entry in discover_for_state(state) {
+        if entry.manifest.name == "cua-driver" || entry.dir_name == "cua-driver" {
+            let bundled = entry.dir_path.join("bin").join("cua-driver");
+            if bundled.is_file() {
+                return Some(bundled);
             }
         }
     }
@@ -1901,6 +1944,8 @@ pub fn external_sources_for_state(state: &GatewayState) -> Vec<Value> {
 
     let cfg = load_structured_config(state);
     let disabled = disabled_plugins_from_config(&cfg);
+    let cua_ready = crate::plugin_routes::is_plugin_enabled(state, "cua-driver")
+        && find_cua_driver_binary(state).is_some();
     for entry in discover_for_state(state) {
         let is_guest = entry.manifest.resolved_runtime() == PluginRuntime::AcpGuest
             || entry.manifest.kind == "guest-surface";
@@ -1923,7 +1968,9 @@ pub fn external_sources_for_state(state: &GatewayState) -> Vec<Value> {
         seen.insert(slug.to_ascii_lowercase());
         let launch = parse_guest_launch_spec(&entry.dir_path);
         let sendable = entry.manifest.acp.is_some()
-            || launch.as_ref().is_some_and(GuestLaunchSpec::has_send_channel);
+            || launch
+                .as_ref()
+                .is_some_and(|l| l.has_send_channel() || l.can_send_via_cua(cua_ready));
         let count = bindings
             .iter()
             .filter(|b| b.vendor.eq_ignore_ascii_case(&slug) && !b.archived)
@@ -1956,6 +2003,8 @@ fn find_resume_strategy(state: &GatewayState, vendor: &str) -> (&'static str, bo
             }
         }
     }
+    let cua_ready = crate::plugin_routes::is_plugin_enabled(state, "cua-driver")
+        && find_cua_driver_binary(state).is_some();
     for entry in discover_for_state(state) {
         let is_guest = entry.manifest.resolved_runtime() == PluginRuntime::AcpGuest
             || entry.manifest.kind == "guest-surface";
@@ -1975,6 +2024,12 @@ fn find_resume_strategy(state: &GatewayState, vendor: &str) -> (&'static str, bo
                     && !launch.is_gui_only()
                 {
                     return ("plugin_acp_resume", true);
+                }
+                if cua_ready && launch.has_cdp_leg() {
+                    return ("plugin_cdp_resume", true);
+                }
+                if cua_ready && launch.has_gui_apps() {
+                    return ("plugin_gui_resume", true);
                 }
             }
         }
@@ -2047,6 +2102,93 @@ fn build_cli_resume_args(launch: &GuestLaunchSpec, session_id: &str, text: &str)
         args.push(text.to_string());
     }
     args
+}
+
+async fn send_via_cua_driver(
+    cua_bin: &Path,
+    launch: &GuestLaunchSpec,
+    session_id: &str,
+    text: &str,
+    started: std::time::Instant,
+) -> (StatusCode, Value) {
+    let mut cmd = tokio::process::Command::new(cua_bin);
+    cmd.arg("send")
+        .arg("--text")
+        .arg(text)
+        .arg("--session-id")
+        .arg(session_id)
+        .arg("--timeout")
+        .arg("15");
+    if let Some(port) = launch.cdp_port {
+        cmd.arg("--cdp-port").arg(port.to_string());
+    }
+    for app in launch.resolved_gui_apps() {
+        cmd.arg("--app").arg(app);
+    }
+    let output = tokio::time::timeout(std::time::Duration::from_secs(30), cmd.output()).await;
+    match output {
+        Ok(Ok(out)) => {
+            let stdout = String::from_utf8_lossy(&out.stdout);
+            let parsed = serde_json::from_str::<Value>(stdout.trim()).ok();
+            if out.status.success()
+                && parsed
+                    .as_ref()
+                    .and_then(|v| v.get("ok"))
+                    .and_then(Value::as_bool)
+                    .unwrap_or(true)
+            {
+                let reply = parsed
+                    .as_ref()
+                    .and_then(|v| v.get("reply"))
+                    .and_then(Value::as_str)
+                    .map(str::to_string)
+                    .unwrap_or_else(|| "已通过桌面通道发送消息".to_string());
+                let leg = parsed
+                    .as_ref()
+                    .and_then(|v| v.get("leg"))
+                    .and_then(Value::as_str)
+                    .unwrap_or("gui");
+                (
+                    StatusCode::OK,
+                    json!({
+                        "ok": true,
+                        "data": {
+                            "reply": reply,
+                            "leg": leg,
+                            "cost_status": "unknown",
+                            "duration_seconds": started.elapsed().as_secs_f64(),
+                        }
+                    }),
+                )
+            } else {
+                let err_msg = parsed
+                    .as_ref()
+                    .and_then(|v| v.get("error"))
+                    .and_then(Value::as_str)
+                    .map(str::to_string)
+                    .unwrap_or_else(|| {
+                        let stderr = String::from_utf8_lossy(&out.stderr).trim().to_string();
+                        if !stderr.is_empty() {
+                            stderr
+                        } else {
+                            stdout.trim().to_string()
+                        }
+                    });
+                (
+                    StatusCode::BAD_REQUEST,
+                    json!({ "ok": false, "error": err_msg }),
+                )
+            }
+        }
+        Ok(Err(err)) => (
+            StatusCode::BAD_GATEWAY,
+            json!({ "ok": false, "error": format!("无法启动 cua-driver：{err}") }),
+        ),
+        Err(_) => (
+            StatusCode::GATEWAY_TIMEOUT,
+            json!({ "ok": false, "error": "桌面通道发送超时（30s）" }),
+        ),
+    }
 }
 
 /// Async handler for `POST /api/agents/:id/external-sessions/:vendor/:session_id/send`.
@@ -2132,48 +2274,34 @@ pub async fn handle_external_session_send(
             json!({ "ok": false, "error": format!("未找到客席插件 {vendor}") }),
         );
     };
+    let cua_enabled = crate::plugin_routes::is_plugin_enabled(state, "cua-driver");
+    let cua_bin = if cua_enabled {
+        find_cua_driver_binary(state)
+    } else {
+        None
+    };
+
     if launch.has_cdp_leg() && launch.resume_argv.is_empty() && launch.acp_command.is_empty() && launch.acp_args.is_empty() {
-        let cua_enabled = crate::plugin_routes::is_plugin_enabled(state, "cua-driver");
-        let cua_bin = find_binary_for_guest("cua-driver", &[]).is_some();
-        let cdp_listening = launch.cdp_port.is_some_and(|port| {
-            std::net::TcpStream::connect_timeout(
-                &std::net::SocketAddr::from(([127, 0, 0, 1], port)),
-                std::time::Duration::from_millis(120),
-            )
-            .is_ok()
-        });
-        let port_label = launch
-            .cdp_port
-            .map(|p| format!("127.0.0.1:{p}"))
-            .unwrap_or_else(|| "CDP".to_string());
-        let msg = if cdp_listening {
-            format!("检测到 {port_label} 调试端口已监听，但该客席插件尚未接入自动 CDP 发消息桥接")
-        } else if cua_enabled && cua_bin {
-            format!("未检测到 {port_label} 监听；已检测到 cua-driver 就绪，但 GUI 自动发消息桥接尚未接入")
-        } else if cua_enabled {
-            format!("未检测到 {port_label} 监听；cua-driver 插件已开启，但本机未找到 cua-driver 可执行文件")
+        if let Some(ref bin) = cua_bin {
+            return send_via_cua_driver(bin, &launch, session_id, text, started).await;
+        }
+        let msg = if cua_enabled {
+            "cua-driver 插件已开启，但未找到可用的 cua-driver 可执行文件"
         } else {
-            format!("未检测到 {port_label} 监听；如需回退 GUI 发送请先启用 cua-driver 插件")
+            "桌面 CDP/GUI 发送需要启用 cua-driver 插件后才能从 Plobi 内发消息"
         };
-        return (
-            StatusCode::BAD_REQUEST,
-            json!({ "ok": false, "error": msg }),
-        );
+        return (StatusCode::BAD_REQUEST, json!({ "ok": false, "error": msg }));
     }
     if launch.is_gui_only() {
-        let cua_enabled = crate::plugin_routes::is_plugin_enabled(state, "cua-driver");
-        let cua_bin = find_binary_for_guest("cua-driver", &[]).is_some();
-        let msg = if cua_enabled && cua_bin {
-            "已检测到 cua-driver 就绪，但该纯 GUI 客席插件尚未接入自动发消息桥接通道"
-        } else if cua_enabled {
-            "cua-driver 插件已开启，但本机未找到 cua-driver 可执行文件"
+        if let Some(ref bin) = cua_bin {
+            return send_via_cua_driver(bin, &launch, session_id, text, started).await;
+        }
+        let msg = if cua_enabled {
+            "cua-driver 插件已开启，但未找到可用的 cua-driver 可执行文件"
         } else {
             "纯 GUI 客席需要启用 cua-driver 插件后才能从 Plobi 内发消息"
         };
-        return (
-            StatusCode::BAD_REQUEST,
-            json!({ "ok": false, "error": msg }),
-        );
+        return (StatusCode::BAD_REQUEST, json!({ "ok": false, "error": msg }));
     }
 
     if !launch.resume_argv.is_empty() && !launch.binary_name.is_empty() {
@@ -2275,6 +2403,12 @@ pub async fn handle_external_session_send(
                     );
                 }
             }
+        }
+    }
+
+    if let Some(ref bin) = cua_bin {
+        if launch.has_cdp_leg() || launch.has_gui_apps() {
+            return send_via_cua_driver(bin, &launch, session_id, text, started).await;
         }
     }
 

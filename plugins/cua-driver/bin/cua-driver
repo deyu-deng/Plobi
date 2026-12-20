@@ -1,0 +1,364 @@
+#!/usr/bin/env python3
+"""Self-contained cua-driver executable bundled with the Plobi `cua-driver` plugin.
+
+Supports:
+  cua-driver doctor
+  cua-driver send --app <name> --text <message> [--cdp-port <port>] [--session-id <id>] [--timeout <sec>]
+
+Pure Python 3 standard library (no pip dependencies). Honest exit codes & JSON output.
+"""
+
+from __future__ import annotations
+
+import argparse
+import base64
+import json
+import os
+import socket
+import struct
+import subprocess
+import sys
+import urllib.parse
+import urllib.request
+from typing import Any
+
+
+def _json_out(payload: dict[str, Any], code: int = 0) -> int:
+    sys.stdout.write(json.dumps(payload, ensure_ascii=False) + "\n")
+    sys.stdout.flush()
+    return code
+
+
+def _check_macos_accessibility() -> tuple[bool, str]:
+    if sys.platform != "darwin":
+        return False, "当前系统不是 macOS，暂不支持 System Events 辅助功能驱动"
+    try:
+        proc = subprocess.run(
+            [
+                "osascript",
+                "-e",
+                'tell application "System Events" to return UI elements enabled',
+            ],
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+        if proc.returncode == 0 and proc.stdout.strip().lower() == "true":
+            return True, ""
+        err = (proc.stderr or proc.stdout).strip()
+        if "not allowed" in err.lower() or "1002" in err or "accessibility" in err.lower():
+            return False, "未授予辅助功能权限：请在「系统设置 → 隐私与安全性 → 辅助功能」中允许 Plobi / Terminal"
+        return False, err or "辅助功能未启用"
+    except Exception as exc:
+        return False, f"检测辅助功能权限失败：{exc}"
+
+
+def _running_app_matches(app_names: list[str]) -> str | None:
+    if sys.platform != "darwin":
+        return None
+    try:
+        proc = subprocess.run(
+            [
+                "osascript",
+                "-e",
+                'tell application "System Events" to get name of every process whose background only is false',
+            ],
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+        if proc.returncode != 0:
+            return None
+        running = [name.strip() for name in proc.stdout.split(",") if name.strip()]
+        lower_map = {name.lower(): name for name in running}
+        for candidate in app_names:
+            c = candidate.strip()
+            if not c:
+                continue
+            if c.lower() in lower_map:
+                return lower_map[c.lower()]
+            for low, actual in lower_map.items():
+                if c.lower() in low or low in c.lower():
+                    return actual
+    except Exception:
+        return None
+    return None
+
+
+def _cdp_list_targets(port: int, timeout: float = 1.5) -> list[dict[str, Any]]:
+    conn_url = urllib.parse.urlunparse(("http", f"127.0.0.1:{port}", "/json/list", "", "", ""))
+    with urllib.request.urlopen(conn_url, timeout=timeout) as resp:
+        raw = resp.read().decode("utf-8", errors="replace")
+    data = json.loads(raw)
+    return data if isinstance(data, list) else []
+
+
+def _ws_send_json(ws_url: str, payload: dict[str, Any], timeout: float = 5.0) -> dict[str, Any]:
+    """Minimal RFC6455 WebSocket client for localhost CDP JSON-RPC (no external deps)."""
+    parsed = urllib.parse.urlparse(ws_url)
+    host = parsed.hostname or "127.0.0.1"
+    port = parsed.port or 80
+    path = parsed.path or "/"
+    if parsed.query:
+        path = f"{path}?{parsed.query}"
+
+    key = base64.b64encode(os.urandom(16)).decode("ascii")
+    handshake = (
+        f"GET {path} HTTP/1.1\r\n"
+        f"Host: {host}:{port}\r\n"
+        "Upgrade: websocket\r\n"
+        "Connection: Upgrade\r\n"
+        f"Sec-WebSocket-Key: {key}\r\n"
+        "Sec-WebSocket-Version: 13\r\n\r\n"
+    ).encode("ascii")
+
+    with socket.create_connection((host, port), timeout=timeout) as sock:
+        sock.settimeout(timeout)
+        sock.sendall(handshake)
+        buf = b""
+        while b"\r\n\r\n" not in buf:
+            chunk = sock.recv(4096)
+            if not chunk:
+                raise RuntimeError("CDP WebSocket 握手被提前关闭")
+            buf += chunk
+        header, leftover = buf.split(b"\r\n\r\n", 1)
+        if b"101" not in header.splitlines()[0]:
+            raise RuntimeError(f"CDP WebSocket 握手失败：{header.splitlines()[0].decode('utf-8', 'replace')}")
+
+        body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        mask = os.urandom(4)
+        frame = bytearray([0x81])
+        length = len(body)
+        if length < 126:
+            frame.append(0x80 | length)
+        elif length < 65536:
+            frame.append(0x80 | 126)
+            frame.extend(struct.pack("!H", length))
+        else:
+            frame.append(0x80 | 127)
+            frame.extend(struct.pack("!Q", length))
+        frame.extend(mask)
+        frame.extend(bytes(b ^ mask[i % 4] for i, b in enumerate(body)))
+        sock.sendall(bytes(frame))
+
+        target_id = payload.get("id")
+        recv_buf = bytearray(leftover)
+
+        def read_exact(n: int) -> bytes:
+            while len(recv_buf) < n:
+                chunk = sock.recv(4096)
+                if not chunk:
+                    raise RuntimeError("CDP WebSocket 读取超时或中断")
+                recv_buf.extend(chunk)
+            out = bytes(recv_buf[:n])
+            del recv_buf[:n]
+            return out
+
+        for _ in range(32):
+            hdr = read_exact(2)
+            opcode = hdr[0] & 0x0F
+            masked = (hdr[1] & 0x80) != 0
+            plen = hdr[1] & 0x7F
+            if plen == 126:
+                plen = struct.unpack("!H", read_exact(2))[0]
+            elif plen == 127:
+                plen = struct.unpack("!Q", read_exact(8))[0]
+            mkey = read_exact(4) if masked else b""
+            raw_payload = read_exact(plen)
+            if masked:
+                raw_payload = bytes(b ^ mkey[i % 4] for i, b in enumerate(raw_payload))
+            if opcode == 0x8:
+                raise RuntimeError("CDP WebSocket 连接已关闭")
+            if opcode != 0x1:
+                continue
+            msg = json.loads(raw_payload.decode("utf-8", errors="replace"))
+            if target_id is None or msg.get("id") == target_id:
+                return msg
+        raise RuntimeError("CDP WebSocket 未收到对应响应")
+
+
+def _send_via_cdp(port: int, text: str, timeout: float) -> tuple[bool, dict[str, Any]]:
+    try:
+        targets = _cdp_list_targets(port, timeout=min(timeout, 2.0))
+    except Exception as exc:
+        return False, {"ok": False, "leg": "cdp", "error": f"CDP 端口 127.0.0.1:{port} 无法连接：{exc}"}
+
+    page = next(
+        (t for t in targets if t.get("type") == "page" and t.get("webSocketDebuggerUrl")),
+        None,
+    )
+    if not page:
+        return False, {"ok": False, "leg": "cdp", "error": f"CDP 端口 127.0.0.1:{port} 未找到可用 page 目标"}
+
+    ws_url = str(page["webSocketDebuggerUrl"])
+    escaped = json.dumps(text, ensure_ascii=False)
+    js_expr = f"""(() => {{
+        const msg = {escaped};
+        const candidates = Array.from(document.querySelectorAll('textarea, [contenteditable="true"], input[type="text"]'))
+            .filter(el => {{
+                const r = el.getBoundingClientRect();
+                return r.width > 40 && r.height > 16;
+            }});
+        if (!candidates.length) return {{ ok: false, error: "未在当前页面找到输入框" }};
+        const el = candidates[candidates.length - 1];
+        el.focus();
+        if (el.tagName === 'TEXTAREA' || el.tagName === 'INPUT') {{
+            const setter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value')?.set;
+            if (setter) setter.call(el, msg); else el.value = msg;
+            el.dispatchEvent(new Event('input', {{ bubbles: true }}));
+        }} else {{
+            document.execCommand('insertText', false, msg);
+        }}
+        const ev = new KeyboardEvent('keydown', {{ key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true }});
+        el.dispatchEvent(ev);
+        return {{ ok: true, target: el.tagName.toLowerCase() }};
+    }})()"""
+
+    try:
+        resp = _ws_send_json(
+            ws_url,
+            {
+                "id": 1,
+                "method": "Runtime.evaluate",
+                "params": {"expression": js_expr, "returnByValue": True},
+            },
+            timeout=timeout,
+        )
+        val = (resp.get("result") or {}).get("result", {}).get("value") or {}
+        if val.get("ok"):
+            return True, {
+                "ok": True,
+                "leg": "cdp",
+                "reply": f"已通过 CDP（127.0.0.1:{port}）发送到「{page.get('title') or '桌面应用'}」，请在应用窗口查看回复。",
+                "target": val.get("target", ""),
+            }
+        return False, {"ok": False, "leg": "cdp", "error": val.get("error") or "CDP 页面注入失败"}
+    except Exception as exc:
+        return False, {"ok": False, "leg": "cdp", "error": f"CDP 发送失败：{exc}"}
+
+
+def _send_via_macos_gui(app_names: list[str], text: str, timeout: float) -> tuple[bool, dict[str, Any]]:
+    ax_ok, ax_err = _check_macos_accessibility()
+    if not ax_ok:
+        return False, {"ok": False, "leg": "gui", "error": ax_err}
+
+    matched_app = _running_app_matches(app_names)
+    if not matched_app:
+        first = next((a.strip() for a in app_names if a.strip()), "")
+        if not first:
+            return False, {"ok": False, "leg": "gui", "error": "该客席插件未声明 gui_app / gui_apps"}
+        return False, {
+            "ok": False,
+            "leg": "gui",
+            "error": f"桌面应用「{first}」当前未运行，请先打开应用后再发送消息",
+        }
+
+    prev_clip = None
+    try:
+        prev = subprocess.run(["pbpaste"], capture_output=True, text=True, timeout=3)
+        if prev.returncode == 0:
+            prev_clip = prev.stdout
+    except Exception:
+        pass
+
+    try:
+        subprocess.run(["pbcopy"], input=text, text=True, check=True, timeout=3)
+        safe_app = matched_app.replace("\\", "\\\\").replace('"', '\\"')
+        script = f'''
+tell application "{safe_app}" to activate
+delay 0.25
+tell application "System Events"
+    keystroke "v" using command down
+    delay 0.12
+    key code 36
+end tell
+'''
+        proc = subprocess.run(
+            ["osascript", "-e", script],
+            capture_output=True,
+            text=True,
+            timeout=max(timeout, 8.0),
+        )
+        if proc.returncode != 0:
+            err = (proc.stderr or proc.stdout).strip()
+            return False, {"ok": False, "leg": "gui", "error": f"GUI 发送失败：{err}"}
+        return True, {
+            "ok": True,
+            "leg": "gui",
+            "reply": f"已通过 cua-driver 桌面通道发送到「{matched_app}」，请在应用窗口查看回复。",
+            "app": matched_app,
+        }
+    except Exception as exc:
+        return False, {"ok": False, "leg": "gui", "error": f"GUI 通道异常：{exc}"}
+    finally:
+        if prev_clip is not None:
+            try:
+                subprocess.run(["pbcopy"], input=prev_clip, text=True, timeout=2)
+            except Exception:
+                pass
+
+
+def cmd_doctor() -> int:
+    ax_ok, ax_err = _check_macos_accessibility()
+    return _json_out(
+        {
+            "ok": True,
+            "driver": "plobi-cua-driver-bundled",
+            "platform": sys.platform,
+            "accessibility_ok": ax_ok,
+            "accessibility_error": ax_err,
+            "cdp_supported": True,
+        },
+        0,
+    )
+
+
+def cmd_send(args: argparse.Namespace) -> int:
+    text = (args.text or "").strip()
+    if not text:
+        return _json_out({"ok": False, "error": "消息内容不能为空"}, 1)
+    apps = [a for a in (args.app or []) if a and a.strip()]
+    if args.cdp_port:
+        ok, payload = _send_via_cdp(int(args.cdp_port), text, args.timeout)
+        if ok:
+            return _json_out(payload, 0)
+        if not apps:
+            return _json_out(payload, 1)
+        gui_ok, gui_payload = _send_via_macos_gui(apps, text, args.timeout)
+        if gui_ok:
+            gui_payload["fallback_from"] = payload.get("error", "")
+            return _json_out(gui_payload, 0)
+        return _json_out(
+            {
+                "ok": False,
+                "leg": "gui",
+                "error": f"{payload.get('error', '')}；回退 GUI 失败：{gui_payload.get('error', '')}",
+            },
+            1,
+        )
+    ok, payload = _send_via_macos_gui(apps, text, args.timeout)
+    return _json_out(payload, 0 if ok else 1)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(prog="cua-driver")
+    sub = parser.add_subparsers(dest="command", required=True)
+    sub.add_parser("doctor")
+
+    send_p = sub.add_parser("send")
+    send_p.add_argument("--app", action="append", default=[], help="Target desktop app name (repeatable)")
+    send_p.add_argument("--text", required=True, help="Message text to send")
+    send_p.add_argument("--cdp-port", type=int, default=0, help="Optional localhost CDP port")
+    send_p.add_argument("--session-id", default="", help="Optional external session id")
+    send_p.add_argument("--timeout", type=float, default=10.0)
+
+    args = parser.parse_args()
+    if args.command == "doctor":
+        return cmd_doctor()
+    if args.command == "send":
+        return cmd_send(args)
+    return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

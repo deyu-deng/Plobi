@@ -1,10 +1,11 @@
 name: cua-driver
 display_name: pluginNames.cua-driver
-version: "0.1.0"
+version: "0.2.0"
 kind: backend
-description: "基于 Cua-Driver 的后台桌面控制官方插件（不抢占鼠标与窗口焦点），为 Agent 提供 computer_use 桌面操作能力，同时作为纯 GUI 客席（如 Marvis）的通用底层驱动腿。"
+description: "基于 Cua-Driver 的后台桌面控制官方插件（自带 bin/cua-driver，支持 CDP 与 macOS 辅助功能双通道），为 Agent 提供 computer_use 桌面操作能力，同时作为纯 GUI 客席（如 Marvis、豆包）的通用底层驱动腿。"
 developer: Plobi
 author: Plobi
+binary: bin/cua-driver
 skills:
   - name: cua-driver
     path: skills/cua-driver/SKILL.md
