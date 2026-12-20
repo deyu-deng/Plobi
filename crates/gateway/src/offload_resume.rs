@@ -22,6 +22,8 @@ pub struct OffloadThreadBinding {
     #[serde(default)]
     pub title: String,
     #[serde(default)]
+    pub context_summary: String,
+    #[serde(default)]
     pub archived: bool,
     #[serde(default)]
     pub pinned: bool,
@@ -49,6 +51,8 @@ struct ResumePayload {
     cwd: String,
     #[serde(default)]
     title: String,
+    #[serde(default, alias = "contextSummary")]
+    context_summary: String,
     #[serde(default = "default_resume_mode")]
     mode: String,
 }
@@ -287,6 +291,42 @@ pub fn dispatch_offload_resume_route(
             let mut bindings = load_bindings(state);
 
             let binding = if mode == "fork" {
+                let source_binding = bindings.iter().find(|b| {
+                    b.vendor.eq_ignore_ascii_case(&vendor)
+                        && b.native_session_id == session_id
+                        && b.mode != "fork"
+                });
+                let inherited_summary = if !payload.context_summary.trim().is_empty() {
+                    payload.context_summary.trim().to_string()
+                } else if let Some(src) = source_binding {
+                    if !src.context_summary.trim().is_empty() {
+                        src.context_summary.clone()
+                    } else {
+                        let label = if src.title.trim().is_empty() {
+                            src.native_session_id.as_str()
+                        } else {
+                            src.title.trim()
+                        };
+                        if src.cwd.trim().is_empty() {
+                            format!("分叉自 {} 会话「{}」（{}）", src.vendor, label, src.native_session_id)
+                        } else {
+                            format!(
+                                "分叉自 {} 会话「{}」（{}，目录：{}）",
+                                src.vendor,
+                                label,
+                                src.native_session_id,
+                                src.cwd.trim()
+                            )
+                        }
+                    }
+                } else {
+                    let label = if payload.title.trim().is_empty() {
+                        session_id.as_str()
+                    } else {
+                        payload.title.trim()
+                    };
+                    format!("分叉自 {} 会话「{}」（{}）", vendor, label, session_id)
+                };
                 let fork_id = format!("thr_fork_{}", now.replace(['-', ':', 'T', 'Z'], ""));
                 let created = OffloadThreadBinding {
                     thread_id: fork_id,
@@ -295,6 +335,7 @@ pub fn dispatch_offload_resume_route(
                     native_session_id: session_id.clone(),
                     cwd: payload.cwd.trim().to_string(),
                     title: payload.title.trim().to_string(),
+                    context_summary: inherited_summary,
                     archived: false,
                     pinned: false,
                     mode: mode.clone(),
@@ -314,6 +355,9 @@ pub fn dispatch_offload_resume_route(
                 if !payload.title.trim().is_empty() {
                     existing.title = payload.title.trim().to_string();
                 }
+                if !payload.context_summary.trim().is_empty() {
+                    existing.context_summary = payload.context_summary.trim().to_string();
+                }
                 existing.clone()
             } else {
                 let thread_id = format!("thr_{}_{}", vendor.to_ascii_lowercase(), session_id);
@@ -324,6 +368,7 @@ pub fn dispatch_offload_resume_route(
                     native_session_id: session_id.clone(),
                     cwd: payload.cwd.trim().to_string(),
                     title: payload.title.trim().to_string(),
+                    context_summary: payload.context_summary.trim().to_string(),
                     archived: false,
                     pinned: false,
                     mode: mode.clone(),
@@ -345,6 +390,7 @@ pub fn dispatch_offload_resume_route(
                     "vendor": binding.vendor,
                     "native_session_id": binding.native_session_id,
                     "mode": binding.mode,
+                    "context_summary": binding.context_summary,
                     "resume_strategy": strategy,
                     "native_resume_supported": native_resume,
                     "updated_at": binding.updated_at,
@@ -365,6 +411,7 @@ pub fn dispatch_offload_resume_route(
                         "vendor": b.vendor,
                         "project": b.cwd,
                         "title": if b.title.is_empty() { b.native_session_id.clone() } else { b.title },
+                        "context_summary": b.context_summary,
                         "title_writable": true,
                         "archived": b.archived,
                         "pinned": b.pinned,
@@ -411,6 +458,7 @@ pub fn dispatch_offload_resume_route(
                     native_session_id: session_id,
                     cwd: String::new(),
                     title: String::new(),
+                    context_summary: String::new(),
                     archived: false,
                     pinned: false,
                     mode: "resume".to_string(),
@@ -539,6 +587,13 @@ mod tests {
         assert_eq!(st, StatusCode::OK);
         assert_eq!(forked["mode"], "fork");
         assert_ne!(forked["thread_id"], resumed["thread_id"]);
+        assert!(
+            forked["context_summary"]
+                .as_str()
+                .unwrap_or("")
+                .contains("sess-1"),
+            "fork should inherit context_summary"
+        );
 
         let patch_body = serde_json::to_vec(&json!({
             "title": "重构网关路由",

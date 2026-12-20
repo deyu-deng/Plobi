@@ -373,6 +373,7 @@ export function getAgentOffloads(agentId: string): Promise<{ data: AgentOffloads
  * 后端拒了会以非 2xx 回来（`fetchJson` 对 >=400 是 reject），调用方要把话说给人听。
  */
 export interface OffloadResumeOptions {
+  contextSummary?: string
   cwd?: string
   mode?: 'fork' | 'resume'
   title?: string
@@ -380,6 +381,7 @@ export interface OffloadResumeOptions {
 }
 
 export interface OffloadResumeResponse {
+  context_summary?: string
   data?: { agent: string, argv: string[], cwd: string, pid: number }
   mode?: 'fork' | 'resume'
   native_resume_supported?: boolean
@@ -403,6 +405,7 @@ export function offloadResume(
       ...(options?.vendor ? { vendor: options.vendor } : {}),
       ...(options?.cwd ? { cwd: options.cwd } : {}),
       ...(options?.title ? { title: options.title } : {}),
+      ...(options?.contextSummary ? { context_summary: options.contextSummary } : {}),
       ...(options?.mode ? { mode: options.mode } : {})
     },
     method: 'POST',

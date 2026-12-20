@@ -261,14 +261,15 @@ describe('外部会话（并进外包那一格）', () => {
     expect($openConversation.get()).toEqual(expect.objectContaining({ kind: 'external', sessionId: 'a2' }))
   })
 
-  it('行内操作支持置顶、改名、分叉续聊与归档', async () => {
+  it('右键菜单支持置顶、改名、分叉续聊（带摘要）与归档', async () => {
     api.mockResolvedValue(LIST)
     render(<AgentOffloadPanel agentId="Sindri" />)
 
     fireEvent.click(await screen.findByRole('button', { name: /Qoder/ }))
-    await screen.findByText('先读 README，把标题写进回执文件')
+    const rowBtn = await screen.findByRole('button', { name: /先读 README/ })
 
-    fireEvent.click(screen.getByRole('button', { name: '置顶客席会话' }))
+    fireEvent.contextMenu(rowBtn)
+    fireEvent.click(await screen.findByRole('menuitem', { name: '置顶' }))
     await waitFor(() =>
       expect(api).toHaveBeenCalledWith(expect.objectContaining({
         body: { pinned: true },
@@ -277,11 +278,13 @@ describe('外部会话（并进外包那一格）', () => {
       }))
     )
 
-    fireEvent.click(screen.getByRole('button', { name: '分叉客席会话' }))
+    fireEvent.contextMenu(rowBtn)
+    fireEvent.click(await screen.findByRole('menuitem', { name: '分叉续聊（带摘要）' }))
     await waitFor(() =>
       expect(api).toHaveBeenCalledWith(expect.objectContaining({
         body: expect.objectContaining({
           agent: 'Sindri',
+          context_summary: expect.stringContaining('先读 README'),
           mode: 'fork',
           session_id: 'aaaaaaaa-1111',
           vendor: 'qoder'
@@ -291,7 +294,8 @@ describe('外部会话（并进外包那一格）', () => {
       }))
     )
 
-    fireEvent.click(screen.getByRole('button', { name: '归档客席会话' }))
+    fireEvent.contextMenu(rowBtn)
+    fireEvent.click(await screen.findByRole('menuitem', { name: '归档' }))
     await waitFor(() =>
       expect(api).toHaveBeenCalledWith(expect.objectContaining({
         body: { archived: true },
@@ -300,7 +304,8 @@ describe('外部会话（并进外包那一格）', () => {
       }))
     )
 
-    fireEvent.click(screen.getByRole('button', { name: '改名客席会话' }))
+    fireEvent.contextMenu(rowBtn)
+    fireEvent.click(await screen.findByRole('menuitem', { name: '改名' }))
     const input = await screen.findByRole('textbox', { name: '重命名客席会话' })
 
     fireEvent.change(input, { target: { value: '重构网关测试' } })

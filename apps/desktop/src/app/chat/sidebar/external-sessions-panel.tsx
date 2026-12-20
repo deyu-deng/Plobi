@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import { Codicon } from '@/components/ui/codicon'
 import { useI18n } from '@/i18n'
@@ -17,16 +17,10 @@ import type { ExternalSession, ExternalSessionsData } from './external-sessions'
 /**
  * 外部软件会话这一族的**零件**（WP-EXTERNAL-SESSIONS）。
  *
- * 11-01 之前这里是一整格独立面板（自带标题、自带按软件分组），和上面「外包给」那一格
- * 各分各的组，同一个对象在屏上出现两回。现在两路并进 `agent-offload-panel.tsx` 的同一张
- * 表里（用户：「Agent 自己外包的和我在别的 AI 软件里面的对话其实是平等的」）。
- *
- * 11-01 第二次改形：点开会话的弹窗（旧 `TranscriptSheet`）已删——用户点名不要弹窗，
- * 那条会话现在由主区的对话卡片（`app/console/chat/conversation-pane.tsx`）显示，
- * 和正常对话同一套气泡、同一个输入框。所以这一档只剩两样东西：取数钩子、一行会话。
+ * 行面在静止与悬停态都保持极简（仅「置顶图标 + 标题 + 时间」），所有会话管理动作
+ * （置顶 / 改名 / 分叉续聊 / 归档 / 标有关或无关）收敛到右键菜单中。
  */
 
-/** 这一格每 5 秒重读：首席在聊天里标完/改了名，左栏自己收窄——不用再点一次。 */
 const REFRESH_MS = 5000
 
 export function useExternalSessions(agentId: string): { data: null | ExternalSessionsData, reload: () => void } {
@@ -69,7 +63,14 @@ export function useExternalSessions(agentId: string): { data: null | ExternalSes
   return { data, reload: () => setReloadKey(value => value + 1) }
 }
 
-/** 一条会话在组里的一行：标题 + 时间，点开在主区读。 */
+function buildForkContextSummary(session: ExternalSession): string {
+  const label = titleOf(session)
+  const loc = session.project ? `，目录：${session.project}` : ''
+
+  return `分叉自 ${session.vendor} 会话「${label}」（${session.id}${loc}）`
+}
+
+/** 一条会话在组里的一行：极简「标题 + 时间」，右键打开完整操作菜单。 */
 export function ExternalSessionRow({
   agentId,
   muted = false,
@@ -79,32 +80,51 @@ export function ExternalSessionRow({
   session,
   trailing
 }: {
-  /**
-   * 传了才给人工判「有关/无关」的那枚勾/叉（用户 11-04：目录相同的已经自动算有关，
-   * 剩下的首席判，人也能直接改）。归档那几条不传——它们已经不在活列表里。
-   */
   agentId?: string
-  /** 归档的那几条压暗一档（它们仍在同一张表里，只是不再当活会话读）。 */
   muted?: boolean
   onMarked?: () => void
   onOpen: () => void
-  /**
-   * 「还没判断跟这个 Agent 有没有关系」的那一批：**整行压暗一档**表达它还没定性
-   * （用户 11-09：状态用形状表达，不写「待判断」三个字上屏）。
-   */
   pending?: boolean
   session: ExternalSession
-  /** 右侧那格默认是时间；归档列表里换成那家软件的名字。 */
   trailing?: string
 }) {
   const { t } = useI18n()
   const [editing, setEditing] = useState(false)
   const [draftTitle, setDraftTitle] = useState(() => titleOf(session))
+  const [menuOpen, setMenuOpen] = useState(false)
+  const menuRef = useRef<HTMLDivElement | null>(null)
+
+  useEffect(() => {
+    if (!menuOpen) {
+      return
+    }
+
+    const onMouseDown = (event: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
+        setMenuOpen(false)
+      }
+    }
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setMenuOpen(false)
+      }
+    }
+
+    window.addEventListener('mousedown', onMouseDown)
+    window.addEventListener('keydown', onKeyDown)
+
+    return () => {
+      window.removeEventListener('mousedown', onMouseDown)
+      window.removeEventListener('keydown', onKeyDown)
+    }
+  }, [menuOpen])
 
   const markLabel =
     session.related === true ? t.console.externalSessionsMarkUnrelated : t.console.externalSessionsMarkRelated
 
   const mark = (related: boolean) => {
+    setMenuOpen(false)
     if (!agentId) {
       return
     }
@@ -125,6 +145,7 @@ export function ExternalSessionRow({
   }
 
   const togglePin = () => {
+    setMenuOpen(false)
     if (!agentId) {
       return
     }
@@ -133,6 +154,7 @@ export function ExternalSessionRow({
   }
 
   const toggleArchive = () => {
+    setMenuOpen(false)
     if (!agentId) {
       return
     }
@@ -141,11 +163,13 @@ export function ExternalSessionRow({
   }
 
   const forkSession = () => {
+    setMenuOpen(false)
     if (!agentId) {
       return
     }
 
     void offloadResume(agentId, session.id, {
+      contextSummary: buildForkContextSummary(session),
       cwd: session.project,
       mode: 'fork',
       title: `${titleOf(session)} (fork)`,
@@ -184,9 +208,17 @@ export function ExternalSessionRow({
   return (
     <div
       className={cn(
-        'group/row flex h-7 w-full items-center gap-0.5 rounded-md pr-1 transition-colors duration-100 ease-out hover:bg-(--ui-control-hover-background) hover:transition-none',
+        'group/row relative flex h-7 w-full items-center rounded-md pr-1 transition-colors duration-100 ease-out hover:bg-(--ui-control-hover-background) hover:transition-none',
         pending && 'opacity-70'
       )}
+      onContextMenu={event => {
+        if (!agentId) {
+          return
+        }
+
+        event.preventDefault()
+        setMenuOpen(prev => !prev)
+      }}
     >
       <button
         className={cn(
@@ -205,55 +237,61 @@ export function ExternalSessionRow({
           {trailing ?? whenText(session.updated_at)}
         </span>
       </button>
-      {agentId ? (
-        <div className="flex shrink-0 items-center opacity-0 transition-opacity duration-100 ease-out focus-within:opacity-100 group-hover/row:opacity-100">
+
+      {menuOpen && agentId ? (
+        <div
+          className="absolute right-1 top-full z-40 mt-0.5 flex min-w-36 flex-col gap-0.5 rounded-lg border border-(--dl-card-line) bg-popover p-1 text-xs shadow-lg"
+          ref={menuRef}
+          role="menu"
+        >
           <button
-            aria-label={session.pinned ? '取消置顶客席会话' : '置顶客席会话'}
-            className="grid size-5 shrink-0 place-items-center rounded text-(--ui-text-quaternary) hover:text-foreground"
+            className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-foreground hover:bg-(--ui-control-hover-background)"
             onClick={togglePin}
-            title={session.pinned ? '取消置顶' : '置顶'}
+            role="menuitem"
             type="button"
           >
-            <Codicon name={session.pinned ? 'pinned' : 'pin'} size="0.7rem" />
+            <Codicon name={session.pinned ? 'pinned' : 'pin'} size="0.75rem" />
+            <span>{session.pinned ? '取消置顶' : '置顶'}</span>
           </button>
           <button
-            aria-label="改名客席会话"
-            className="grid size-5 shrink-0 place-items-center rounded text-(--ui-text-quaternary) hover:text-foreground"
+            className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-foreground hover:bg-(--ui-control-hover-background)"
             onClick={() => {
+              setMenuOpen(false)
               setDraftTitle(titleOf(session))
               setEditing(true)
             }}
-            title="改名"
+            role="menuitem"
             type="button"
           >
-            <Codicon name="edit" size="0.7rem" />
+            <Codicon name="edit" size="0.75rem" />
+            <span>改名</span>
           </button>
           <button
-            aria-label="分叉客席会话"
-            className="grid size-5 shrink-0 place-items-center rounded text-(--ui-text-quaternary) hover:text-foreground"
+            className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-foreground hover:bg-(--ui-control-hover-background)"
             onClick={forkSession}
-            title="分叉续聊"
+            role="menuitem"
             type="button"
           >
-            <Codicon name="repo-forked" size="0.7rem" />
+            <Codicon name="repo-forked" size="0.75rem" />
+            <span>分叉续聊（带摘要）</span>
           </button>
           <button
-            aria-label={session.archived ? '恢复客席会话' : '归档客席会话'}
-            className="grid size-5 shrink-0 place-items-center rounded text-(--ui-text-quaternary) hover:text-foreground"
+            className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-foreground hover:bg-(--ui-control-hover-background)"
             onClick={toggleArchive}
-            title={session.archived ? '恢复' : '归档'}
+            role="menuitem"
             type="button"
           >
-            <Codicon name="archive" size="0.7rem" />
+            <Codicon name="archive" size="0.75rem" />
+            <span>{session.archived ? '恢复' : '归档'}</span>
           </button>
           <button
-            aria-label={markLabel}
-            className="grid size-5 shrink-0 place-items-center rounded text-(--ui-text-quaternary) hover:text-foreground"
+            className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-foreground hover:bg-(--ui-control-hover-background)"
             onClick={() => mark(session.related !== true)}
-            title={markLabel}
+            role="menuitem"
             type="button"
           >
             <Codicon name={session.related === true ? 'close' : 'check'} size="0.75rem" />
+            <span>{markLabel}</span>
           </button>
         </div>
       ) : null}
