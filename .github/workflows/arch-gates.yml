@@ -24,15 +24,11 @@ jobs:
         with:
           python-version: "3.11"
 
-      # 版本必须跟 pyproject 的 dev extra 对齐，且 pytest-timeout 不能漏：
-      # pyproject 的 addopts 里写着 `--timeout=300`，没装插件时 pytest 会以
-      # 「unrecognized arguments: --timeout=300」exit 4 —— 闸不是输在架构上，
-      # 是输在缺一个插件，日志读起来却像真违规。2026-12-06 前的红就是这么来的。
-      - name: Install Python test deps
-        run: pip install pytest==9.0.3 pytest-timeout==2.4.0
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
 
-      - name: Backend arch guard
-        run: python -m pytest tests/plobi/test_console_arch_guard.py -q --basetemp=.pytest-run
+      - name: Backend arch guard (Rust)
+        run: cargo test -p plobi-gateway --test arch_guards
 
       # Windows 上跑的脚本那把闸，两条：
       # ① **带中文就必须带 UTF-8 BOM**。没有 BOM 时 Windows PowerShell 5.1 按 ANSI 码页解文件

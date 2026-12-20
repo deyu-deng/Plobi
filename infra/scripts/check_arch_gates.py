@@ -253,35 +253,13 @@ def main() -> int:
             print("  -", line)
         return 1
 
-    basetemp = _reset_basetemp()
+    cargo = shutil.which("cargo") or "cargo"
     be = _run(
-        [
-            py,
-            "-m",
-            "pytest",
-            "tests/plobi/test_console_arch_guard.py",
-            # 概念退役那两道牙（WP-PROFILE-CANCEL 第六轮＋11-06 收尾）：命令行那句说明书
-            # 不许再教「profile」，人读面与两个建家入口必须关着。原来它们只在常规套件里
-            # 跑（跑套件就咬），但 pre-commit 是**最后一道**——今天这一笔不该是绕过牙的那
-            # 一步（2026-11-06 用户令接手这刀时补上；那格原属 WP-REPO-MAP，见登记册那一行）。
-            "tests/plobi_cli/test_cli_help_says_agent_not_profile.py",
-            "tests/plobi/test_identity_surfaces_readable.py",
-            "-q",
-            # basetemp **搬出仓根**（11-14）：仓根里那一档（11-13 起是 `.pytest-arch-gate`）
-            # 在这台机器上被 pytest 用 `mkdir(mode=0o700)` 造出来之后，**连创建者自己都读不到**
-            # （WinError 5；`icacls` 与 `takeown` 都回 Access is denied）⇒ pytest 在 setup 阶段
-            # 就 22 条 ERROR ⇒ 这道门必红 ⇒ pre-commit 挡住**全仓所有** Code 提交（不止这一刀）。
-            # 同一档在**系统临时区**里造得出来（仓内测试跑的 scratch 就在那儿）⇒ 落到
-            # `tempfile.gettempdir()`（裁定 48.1：不许写死盘符；TMPDIR/TEMP/TMP 谁在算就用谁）。
-            # 仓根那一档的残留（`.pytest-*/` 在 `.gitignore` 第 175 行）**没有管理员权限清不掉**，
-            # 它不进仓、不碍事 —— 别再拿 `rm --` 去清它（11-13 那次正是那样把 ACL 改坏的）。
-            f"--basetemp={basetemp}",
-        ],
+        [cargo, "test", "-p", "plobi-gateway", "--test", "arch_guards"],
         ROOT,
     )
-    _drop_tree(basetemp)
     if be != 0:
-        print("\nArchitecture gate FAILED (backend). Restore plobi/console to __init__.py + router.py only.")
+        print("\nArchitecture gate FAILED (backend Rust arch_guards).")
         return be
 
     # 依赖装在哪取决于**安装器怎么提升**（npm workspace 提升布局通常落在仓库根的
