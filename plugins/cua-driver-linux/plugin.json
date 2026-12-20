@@ -1,0 +1,22 @@
+{
+  "name": "cua-driver-linux",
+  "display_name": "pluginNames.cua-driver-linux",
+  "origin": "official",
+  "category": "core",
+  "runtime": "ui-only",
+  "kind": "backend",
+  "version": "0.1.0",
+  "developer": "Plobi",
+  "platform": "linux",
+  "description": "Linux 平台 Computer-Use 桌面控制官方插件（自动识别 Wayland/X11，支持 AT-SPI、xdg-desktop-portal RemoteDesktop、wtype、ydotool、xdotool 与 CDP WebSocket）。",
+  "toolsets": [
+    {
+      "key": "computer_use_linux",
+      "label": "Linux 桌面控制",
+      "description": "基于 Wayland/X11 与 CDP 的 Linux 桌面操作工具。"
+    }
+  ],
+  "skills": [
+    "skills"
+  ]
+}

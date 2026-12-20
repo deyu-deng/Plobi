@@ -1,0 +1,17 @@
+name: cua-driver-windows
+display_name: pluginNames.cua-driver-windows
+version: "0.1.0"
+kind: backend
+description: "Windows 平台 Computer-Use 桌面控制官方插件（自带 bin/cua-driver-windows，支持 CDP WebSocket、pywinauto UI Automation 与 PowerShell UIA / SendKeys 多通道），为 Agent 提供 Windows 桌面操作与纯 GUI 客席驱动能力。"
+developer: Plobi
+author: Plobi
+platform: win32
+binary: bin/cua-driver-windows
+skills:
+  - name: cua-driver-windows
+    path: skills/cua-driver-windows/SKILL.md
+    description: 规范 Agent 在 Windows 上通过 UI Automation、pywinauto 或 CDP 操控桌面应用的工作流。
+toolsets:
+  - key: computer_use_windows
+    label: Windows 桌面控制
+    description: 基于 UI Automation / pywinauto / CDP 的 Windows 桌面操作工具。

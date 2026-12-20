@@ -1,0 +1,22 @@
+{
+  "name": "cua-driver-windows",
+  "display_name": "pluginNames.cua-driver-windows",
+  "origin": "official",
+  "category": "core",
+  "runtime": "ui-only",
+  "kind": "backend",
+  "version": "0.1.0",
+  "developer": "Plobi",
+  "platform": "win32",
+  "description": "Windows 平台 Computer-Use 桌面控制官方插件（支持 CDP WebSocket、pywinauto UI Automation 与 PowerShell UIA / SendKeys 多通道）。",
+  "toolsets": [
+    {
+      "key": "computer_use_windows",
+      "label": "Windows 桌面控制",
+      "description": "基于 UI Automation / pywinauto / CDP 的 Windows 桌面操作工具。"
+    }
+  ],
+  "skills": [
+    "skills"
+  ]
+}

@@ -1,0 +1,17 @@
+name: cua-driver-linux
+display_name: pluginNames.cua-driver-linux
+version: "0.1.0"
+kind: backend
+description: "Linux 平台 Computer-Use 桌面控制官方插件（自带 bin/cua-driver-linux，自动识别 Wayland/X11，探测 AT-SPI、xdg-desktop-portal RemoteDesktop、wtype、ydotool、xdotool 与剪贴板工具，并支持 CDP WebSocket）。"
+developer: Plobi
+author: Plobi
+platform: linux
+binary: bin/cua-driver-linux
+skills:
+  - name: cua-driver-linux
+    path: skills/cua-driver-linux/SKILL.md
+    description: 规范 Agent 在 Linux（Wayland / X11）上通过 AT-SPI、RemoteDesktop Portal、wtype/ydotool/xdotool 或 CDP 操控桌面应用的工作流。
+toolsets:
+  - key: computer_use_linux
+    label: Linux 桌面控制
+    description: 基于 Wayland/X11 (AT-SPI / Portal / wtype / ydotool / xdotool) 与 CDP 的 Linux 桌面操作工具。

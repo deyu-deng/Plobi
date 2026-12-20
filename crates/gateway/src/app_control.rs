@@ -12,6 +12,9 @@ use crate::settings_routes::{
     deep_merge_json, load_structured_config, plobi_home_for_state, save_structured_config,
 };
 use crate::skills_routes::{list_skills_json, set_skill_enabled};
+use crate::system_routes::{
+    peer_devices_list_json, peer_devices_pair, peer_devices_set_scopes, peer_devices_sync,
+};
 use crate::virtuoso_routes::{list_virtuosos_json, update_virtuoso_role};
 use plobi_acp::AcpAgentEntry;
 use plobi_mcp::McpServerConfig;
@@ -434,6 +437,29 @@ impl AppControlHandler for GatewayAppControl {
                     let _ = sync_guest_tool(&state);
                     publish_change(&state, &action, json!({ "id": id, "removed": removed }));
                     Ok(json!({ "ok": true, "removed": removed }))
+                }
+
+                "devices.list" => Ok(peer_devices_list_json(&state)),
+                "devices.pair" => {
+                    let res = peer_devices_pair(&state, &params)
+                        .map_err(|(_, body)| ToolError::Execution(body.to_string()))?;
+                    let device_id = res["device"]["device_id"].clone();
+                    publish_change(&state, &action, json!({ "device_id": device_id }));
+                    Ok(res)
+                }
+                "devices.set_scopes" => {
+                    let res = peer_devices_set_scopes(&state, &params)
+                        .map_err(|(_, body)| ToolError::Execution(body.to_string()))?;
+                    let device_id = res["device"]["device_id"].clone();
+                    publish_change(&state, &action, json!({ "device_id": device_id }));
+                    Ok(res)
+                }
+                "devices.sync" => {
+                    let res = peer_devices_sync(&state, &params)
+                        .map_err(|(_, body)| ToolError::Execution(body.to_string()))?;
+                    let device_id = res["peer"]["device_id"].clone();
+                    publish_change(&state, &action, json!({ "device_id": device_id }));
+                    Ok(res)
                 }
 
                 other => Err(ToolError::InvalidArguments(format!(

@@ -1,0 +1,402 @@
+#!/usr/bin/env python3
+"""Self-contained Linux Computer-Use driver bundled with `cua-driver-linux`.
+
+Supports:
+  cua-driver-linux doctor
+  cua-driver-linux send --app <name> --text <message> [--cdp-port <port>] [--session-id <id>] [--timeout <sec>]
+
+Pure Python 3 standard library. Detects Wayland vs X11 and probes:
+  - CDP (localhost RFC6455 WebSocket) for Chromium / Electron desktop apps
+  - Wayland: org.freedesktop.portal.RemoteDesktop, AT-SPI (gi.repository.Atspi), wtype, ydotool, wl-copy
+  - X11: xdotool, xclip / xsel
+"""
+
+from __future__ import annotations
+
+import argparse
+import base64
+import json
+import os
+import shutil
+import socket
+import struct
+import subprocess
+import sys
+import urllib.parse
+import urllib.request
+from typing import Any
+
+
+def _json_out(payload: dict[str, Any], code: int = 0) -> int:
+    sys.stdout.write(json.dumps(payload, ensure_ascii=False) + "\n")
+    sys.stdout.flush()
+    return code
+
+
+def _detect_session_type() -> str:
+    st = os.environ.get("XDG_SESSION_TYPE", "").strip().lower()
+    if st in ("wayland", "x11"):
+        return st
+    if os.environ.get("WAYLAND_DISPLAY"):
+        return "wayland"
+    if os.environ.get("DISPLAY"):
+        return "x11"
+    return "headless"
+
+
+def _has_atspi() -> bool:
+    try:
+        import importlib.util
+
+        return importlib.util.find_spec("pyatspi") is not None or importlib.util.find_spec("gi") is not None
+    except Exception:
+        return False
+
+
+def _has_xdg_portal() -> bool:
+    return bool(shutil.which("gdbus") or shutil.which("busctl"))
+
+
+def _cdp_list_targets(port: int, timeout: float = 1.5) -> list[dict[str, Any]]:
+    conn_url = urllib.parse.urlunparse(("http", f"127.0.0.1:{port}", "/json/list", "", "", ""))
+    with urllib.request.urlopen(conn_url, timeout=timeout) as resp:
+        raw = resp.read().decode("utf-8", errors="replace")
+    data = json.loads(raw)
+    return data if isinstance(data, list) else []
+
+
+def _ws_send_json(ws_url: str, payload: dict[str, Any], timeout: float = 5.0) -> dict[str, Any]:
+    parsed = urllib.parse.urlparse(ws_url)
+    host = parsed.hostname or "127.0.0.1"
+    port = parsed.port or 80
+    path = parsed.path or "/"
+    if parsed.query:
+        path = f"{path}?{parsed.query}"
+
+    key = base64.b64encode(os.urandom(16)).decode("ascii")
+    handshake = (
+        f"GET {path} HTTP/1.1\r\n"
+        f"Host: {host}:{port}\r\n"
+        "Upgrade: websocket\r\n"
+        "Connection: Upgrade\r\n"
+        f"Sec-WebSocket-Key: {key}\r\n"
+        "Sec-WebSocket-Version: 13\r\n\r\n"
+    ).encode("ascii")
+
+    with socket.create_connection((host, port), timeout=timeout) as sock:
+        sock.settimeout(timeout)
+        sock.sendall(handshake)
+        buf = b""
+        while b"\r\n\r\n" not in buf:
+            chunk = sock.recv(4096)
+            if not chunk:
+                raise RuntimeError("CDP WebSocket 握手被提前关闭")
+            buf += chunk
+        header, leftover = buf.split(b"\r\n\r\n", 1)
+        if b"101" not in header.splitlines()[0]:
+            raise RuntimeError(f"CDP WebSocket 握手失败：{header.splitlines()[0].decode('utf-8', 'replace')}")
+
+        body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        mask = os.urandom(4)
+        frame = bytearray([0x81])
+        length = len(body)
+        if length < 126:
+            frame.append(0x80 | length)
+        elif length < 65536:
+            frame.append(0x80 | 126)
+            frame.extend(struct.pack("!H", length))
+        else:
+            frame.append(0x80 | 127)
+            frame.extend(struct.pack("!Q", length))
+        frame.extend(mask)
+        frame.extend(bytes(b ^ mask[i % 4] for i, b in enumerate(body)))
+        sock.sendall(bytes(frame))
+
+        target_id = payload.get("id")
+        recv_buf = bytearray(leftover)
+
+        def read_exact(n: int) -> bytes:
+            while len(recv_buf) < n:
+                chunk = sock.recv(4096)
+                if not chunk:
+                    raise RuntimeError("CDP WebSocket 读取超时或中断")
+                recv_buf.extend(chunk)
+            out = bytes(recv_buf[:n])
+            del recv_buf[:n]
+            return out
+
+        for _ in range(32):
+            hdr = read_exact(2)
+            opcode = hdr[0] & 0x0F
+            masked = (hdr[1] & 0x80) != 0
+            plen = hdr[1] & 0x7F
+            if plen == 126:
+                plen = struct.unpack("!H", read_exact(2))[0]
+            elif plen == 127:
+                plen = struct.unpack("!Q", read_exact(8))[0]
+            mkey = read_exact(4) if masked else b""
+            raw_payload = read_exact(plen)
+            if masked:
+                raw_payload = bytes(b ^ mkey[i % 4] for i, b in enumerate(raw_payload))
+            if opcode == 0x8:
+                raise RuntimeError("CDP WebSocket 连接已关闭")
+            if opcode != 0x1:
+                continue
+            msg = json.loads(raw_payload.decode("utf-8", errors="replace"))
+            if target_id is None or msg.get("id") == target_id:
+                return msg
+        raise RuntimeError("CDP WebSocket 未收到对应响应")
+
+
+def _send_via_cdp(port: int, text: str, timeout: float) -> tuple[bool, dict[str, Any]]:
+    try:
+        targets = _cdp_list_targets(port, timeout=min(timeout, 2.0))
+    except Exception as exc:
+        return False, {"ok": False, "leg": "cdp", "error": f"CDP 端口 127.0.0.1:{port} 无法连接：{exc}"}
+
+    page = next(
+        (t for t in targets if t.get("type") == "page" and t.get("webSocketDebuggerUrl")),
+        None,
+    )
+    if not page:
+        return False, {"ok": False, "leg": "cdp", "error": f"CDP 端口 127.0.0.1:{port} 未找到可用 page 目标"}
+
+    ws_url = str(page["webSocketDebuggerUrl"])
+    escaped = json.dumps(text, ensure_ascii=False)
+    js_expr = f"""(() => {{
+        const msg = {escaped};
+        const candidates = Array.from(document.querySelectorAll('textarea, [contenteditable="true"], input[type="text"]'))
+            .filter(el => {{
+                const r = el.getBoundingClientRect();
+                return r.width > 40 && r.height > 16;
+            }});
+        if (!candidates.length) return {{ ok: false, error: "未在当前页面找到输入框" }};
+        const el = candidates[candidates.length - 1];
+        el.focus();
+        if (el.tagName === 'TEXTAREA' || el.tagName === 'INPUT') {{
+            const setter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value')?.set;
+            if (setter) setter.call(el, msg); else el.value = msg;
+            el.dispatchEvent(new Event('input', {{ bubbles: true }}));
+        }} else {{
+            document.execCommand('insertText', false, msg);
+        }}
+        const ev = new KeyboardEvent('keydown', {{ key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true }});
+        el.dispatchEvent(ev);
+        return {{ ok: true, target: el.tagName.toLowerCase() }};
+    }})()"""
+
+    try:
+        resp = _ws_send_json(
+            ws_url,
+            {
+                "id": 1,
+                "method": "Runtime.evaluate",
+                "params": {"expression": js_expr, "returnByValue": True},
+            },
+            timeout=timeout,
+        )
+        val = (resp.get("result") or {}).get("result", {}).get("value") or {}
+        if val.get("ok"):
+            return True, {
+                "ok": True,
+                "leg": "cdp",
+                "reply": f"已通过 CDP（127.0.0.1:{port}）发送到「{page.get('title') or 'Linux 应用'}」。",
+                "target": val.get("target", ""),
+            }
+        return False, {"ok": False, "leg": "cdp", "error": val.get("error") or "CDP 页面注入失败"}
+    except Exception as exc:
+        return False, {"ok": False, "leg": "cdp", "error": f"CDP 发送失败：{exc}"}
+
+
+def _send_via_wayland(text: str, timeout: float) -> tuple[bool, dict[str, Any]]:
+    wtype = shutil.which("wtype")
+    if wtype:
+        try:
+            subprocess.run([wtype, text], check=True, timeout=timeout)
+            subprocess.run([wtype, "-k", "Return"], check=True, timeout=timeout)
+            return True, {
+                "ok": True,
+                "leg": "wtype",
+                "reply": "已通过 Wayland wtype 发送文本并回车。",
+            }
+        except Exception as exc:
+            return False, {"ok": False, "leg": "wtype", "error": f"wtype 发送失败：{exc}"}
+
+    ydotool = shutil.which("ydotool")
+    if ydotool:
+        try:
+            subprocess.run([ydotool, "type", text], check=True, timeout=timeout)
+            subprocess.run([ydotool, "key", "28:1", "28:0"], check=True, timeout=timeout)
+            return True, {
+                "ok": True,
+                "leg": "ydotool",
+                "reply": "已通过 Wayland ydotool (/dev/uinput) 发送文本并回车。",
+            }
+        except Exception as exc:
+            return False, {"ok": False, "leg": "ydotool", "error": f"ydotool 发送失败：{exc}"}
+
+    return False, {
+        "ok": False,
+        "leg": "wayland",
+        "error": "未找到 Wayland 输入工具（请安装 wtype 或 ydotool，或使用 --cdp-port）。",
+    }
+
+
+def _send_via_x11(app_names: list[str], text: str, timeout: float) -> tuple[bool, dict[str, Any]]:
+    xdotool = shutil.which("xdotool")
+    if not xdotool:
+        return False, {
+            "ok": False,
+            "leg": "x11",
+            "error": "未找到 xdotool（请安装 xdotool 与 xclip/xsel，或使用 --cdp-port）。",
+        }
+
+    wid = ""
+    matched_app = ""
+    for candidate in app_names:
+        c = candidate.strip()
+        if not c:
+            continue
+        proc = subprocess.run(
+            [xdotool, "search", "--onlyvisible", "--name", c],
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+        if proc.returncode == 0 and proc.stdout.strip():
+            wid = proc.stdout.strip().splitlines()[-1]
+            matched_app = c
+            break
+
+    if not wid:
+        return False, {"ok": False, "leg": "x11", "error": "xdotool 未找到匹配的可见 X11 窗口"}
+
+    try:
+        subprocess.run([xdotool, "windowactivate", "--sync", wid], check=True, timeout=timeout)
+        xclip = shutil.which("xclip")
+        if xclip:
+            subprocess.run([xclip, "-selection", "clipboard"], input=text, text=True, check=True, timeout=3)
+            subprocess.run([xdotool, "key", "--clearmodifiers", "ctrl+v"], check=True, timeout=timeout)
+        else:
+            subprocess.run([xdotool, "type", "--clearmodifiers", text], check=True, timeout=timeout)
+        subprocess.run([xdotool, "key", "Return"], check=True, timeout=timeout)
+        return True, {
+            "ok": True,
+            "leg": "xdotool",
+            "reply": f"已通过 X11 xdotool 发送到「{matched_app}」。",
+            "app": matched_app,
+        }
+    except Exception as exc:
+        return False, {"ok": False, "leg": "xdotool", "error": f"xdotool 发送失败：{exc}"}
+
+
+def _send_via_linux_gui(app_names: list[str], text: str, timeout: float) -> tuple[bool, dict[str, Any]]:
+    if not sys.platform.startswith("linux"):
+        return False, {
+            "ok": False,
+            "leg": "gui",
+            "error": f"当前系统是 {sys.platform}，Linux Wayland/X11 原生通道仅在 Linux 上可用（可改用 --cdp-port）。",
+        }
+    session_type = _detect_session_type()
+    if session_type == "wayland":
+        return _send_via_wayland(text, timeout)
+    if session_type == "x11":
+        return _send_via_x11(app_names, text, timeout)
+    return False, {
+        "ok": False,
+        "leg": "gui",
+        "error": "未检测到 Wayland 或 X11 桌面会话（可改用 --cdp-port 或在桌面会话下运行）。",
+    }
+
+
+def cmd_doctor() -> int:
+    is_linux = sys.platform.startswith("linux")
+    session_type = _detect_session_type() if is_linux else "non-linux"
+    tools = {
+        "wtype": bool(shutil.which("wtype")),
+        "ydotool": bool(shutil.which("ydotool")),
+        "xdotool": bool(shutil.which("xdotool")),
+        "wl_copy": bool(shutil.which("wl-copy")),
+        "xclip": bool(shutil.which("xclip")),
+        "xsel": bool(shutil.which("xsel")),
+        "atspi_python": _has_atspi(),
+        "xdg_portal_dbus": _has_xdg_portal(),
+    }
+    backends = ["cdp"]
+    if is_linux and tools["wtype"]:
+        backends.append("wtype")
+    if is_linux and tools["ydotool"]:
+        backends.append("ydotool")
+    if is_linux and tools["xdotool"]:
+        backends.append("xdotool")
+    if is_linux and tools["atspi_python"]:
+        backends.append("atspi")
+    if is_linux and tools["xdg_portal_dbus"]:
+        backends.append("xdg_desktop_portal")
+    return _json_out(
+        {
+            "ok": True,
+            "driver": "plobi-cua-driver-linux",
+            "platform": sys.platform,
+            "native_supported": is_linux,
+            "session_type": session_type,
+            "tools": tools,
+            "cdp_supported": True,
+            "available_backends": backends,
+            "hint": ""
+            if is_linux
+            else "当前不是 Linux 系统；仅 CDP 通道可用。Linux Wayland 推荐安装 wtype/ydotool，X11 推荐安装 xdotool。",
+        },
+        0,
+    )
+
+
+def cmd_send(args: argparse.Namespace) -> int:
+    text = (args.text or "").strip()
+    if not text:
+        return _json_out({"ok": False, "error": "消息内容不能为空"}, 1)
+    apps = [a for a in (args.app or []) if a and a.strip()]
+    if args.cdp_port:
+        ok, payload = _send_via_cdp(int(args.cdp_port), text, args.timeout)
+        if ok:
+            return _json_out(payload, 0)
+        if not apps:
+            return _json_out(payload, 1)
+        gui_ok, gui_payload = _send_via_linux_gui(apps, text, args.timeout)
+        if gui_ok:
+            gui_payload["fallback_from"] = payload.get("error", "")
+            return _json_out(gui_payload, 0)
+        return _json_out(
+            {
+                "ok": False,
+                "leg": "gui",
+                "error": f"{payload.get('error', '')}；回退 Linux GUI 失败：{gui_payload.get('error', '')}",
+            },
+            1,
+        )
+    ok, payload = _send_via_linux_gui(apps, text, args.timeout)
+    return _json_out(payload, 0 if ok else 1)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(prog="cua-driver-linux")
+    sub = parser.add_subparsers(dest="command", required=True)
+    sub.add_parser("doctor")
+
+    send_p = sub.add_parser("send")
+    send_p.add_argument("--app", action="append", default=[], help="Target Linux window title or class")
+    send_p.add_argument("--text", required=True, help="Message text to send")
+    send_p.add_argument("--cdp-port", type=int, default=0, help="Optional localhost CDP port")
+    send_p.add_argument("--session-id", default="", help="Optional external session id")
+    send_p.add_argument("--timeout", type=float, default=10.0)
+
+    args = parser.parse_args()
+    if args.command == "doctor":
+        return cmd_doctor()
+    if args.command == "send":
+        return cmd_send(args)
+    return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

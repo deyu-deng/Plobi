@@ -1,0 +1,383 @@
+#!/usr/bin/env python3
+"""Self-contained Windows Computer-Use driver bundled with `cua-driver-windows`.
+
+Supports:
+  cua-driver-windows doctor
+  cua-driver-windows send --app <name> --text <message> [--cdp-port <port>] [--session-id <id>] [--timeout <sec>]
+
+Pure Python 3 standard library (optional fast path when `pywinauto` is installed).
+Backends:
+  1. CDP (localhost RFC6455 WebSocket) for Chromium / Electron desktop apps
+  2. pywinauto (UI Automation backend="uia") when installed
+  3. PowerShell (WScript.Shell AppActivate + Set-Clipboard + SendKeys ^v / {ENTER})
+"""
+
+from __future__ import annotations
+
+import argparse
+import base64
+import json
+import os
+import shutil
+import socket
+import struct
+import subprocess
+import sys
+import urllib.parse
+import urllib.request
+from typing import Any
+
+
+def _json_out(payload: dict[str, Any], code: int = 0) -> int:
+    sys.stdout.write(json.dumps(payload, ensure_ascii=False) + "\n")
+    sys.stdout.flush()
+    return code
+
+
+def _has_pywinauto() -> bool:
+    try:
+        import importlib.util
+
+        return importlib.util.find_spec("pywinauto") is not None
+    except Exception:
+        return False
+
+
+def _find_powershell() -> str | None:
+    for candidate in ("pwsh", "powershell", "powershell.exe"):
+        found = shutil.which(candidate)
+        if found:
+            return found
+    return None
+
+
+def _cdp_list_targets(port: int, timeout: float = 1.5) -> list[dict[str, Any]]:
+    conn_url = urllib.parse.urlunparse(("http", f"127.0.0.1:{port}", "/json/list", "", "", ""))
+    with urllib.request.urlopen(conn_url, timeout=timeout) as resp:
+        raw = resp.read().decode("utf-8", errors="replace")
+    data = json.loads(raw)
+    return data if isinstance(data, list) else []
+
+
+def _ws_send_json(ws_url: str, payload: dict[str, Any], timeout: float = 5.0) -> dict[str, Any]:
+    parsed = urllib.parse.urlparse(ws_url)
+    host = parsed.hostname or "127.0.0.1"
+    port = parsed.port or 80
+    path = parsed.path or "/"
+    if parsed.query:
+        path = f"{path}?{parsed.query}"
+
+    key = base64.b64encode(os.urandom(16)).decode("ascii")
+    handshake = (
+        f"GET {path} HTTP/1.1\r\n"
+        f"Host: {host}:{port}\r\n"
+        "Upgrade: websocket\r\n"
+        "Connection: Upgrade\r\n"
+        f"Sec-WebSocket-Key: {key}\r\n"
+        "Sec-WebSocket-Version: 13\r\n\r\n"
+    ).encode("ascii")
+
+    with socket.create_connection((host, port), timeout=timeout) as sock:
+        sock.settimeout(timeout)
+        sock.sendall(handshake)
+        buf = b""
+        while b"\r\n\r\n" not in buf:
+            chunk = sock.recv(4096)
+            if not chunk:
+                raise RuntimeError("CDP WebSocket 握手被提前关闭")
+            buf += chunk
+        header, leftover = buf.split(b"\r\n\r\n", 1)
+        if b"101" not in header.splitlines()[0]:
+            raise RuntimeError(f"CDP WebSocket 握手失败：{header.splitlines()[0].decode('utf-8', 'replace')}")
+
+        body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        mask = os.urandom(4)
+        frame = bytearray([0x81])
+        length = len(body)
+        if length < 126:
+            frame.append(0x80 | length)
+        elif length < 65536:
+            frame.append(0x80 | 126)
+            frame.extend(struct.pack("!H", length))
+        else:
+            frame.append(0x80 | 127)
+            frame.extend(struct.pack("!Q", length))
+        frame.extend(mask)
+        frame.extend(bytes(b ^ mask[i % 4] for i, b in enumerate(body)))
+        sock.sendall(bytes(frame))
+
+        target_id = payload.get("id")
+        recv_buf = bytearray(leftover)
+
+        def read_exact(n: int) -> bytes:
+            while len(recv_buf) < n:
+                chunk = sock.recv(4096)
+                if not chunk:
+                    raise RuntimeError("CDP WebSocket 读取超时或中断")
+                recv_buf.extend(chunk)
+            out = bytes(recv_buf[:n])
+            del recv_buf[:n]
+            return out
+
+        for _ in range(32):
+            hdr = read_exact(2)
+            opcode = hdr[0] & 0x0F
+            masked = (hdr[1] & 0x80) != 0
+            plen = hdr[1] & 0x7F
+            if plen == 126:
+                plen = struct.unpack("!H", read_exact(2))[0]
+            elif plen == 127:
+                plen = struct.unpack("!Q", read_exact(8))[0]
+            mkey = read_exact(4) if masked else b""
+            raw_payload = read_exact(plen)
+            if masked:
+                raw_payload = bytes(b ^ mkey[i % 4] for i, b in enumerate(raw_payload))
+            if opcode == 0x8:
+                raise RuntimeError("CDP WebSocket 连接已关闭")
+            if opcode != 0x1:
+                continue
+            msg = json.loads(raw_payload.decode("utf-8", errors="replace"))
+            if target_id is None or msg.get("id") == target_id:
+                return msg
+        raise RuntimeError("CDP WebSocket 未收到对应响应")
+
+
+def _send_via_cdp(port: int, text: str, timeout: float) -> tuple[bool, dict[str, Any]]:
+    try:
+        targets = _cdp_list_targets(port, timeout=min(timeout, 2.0))
+    except Exception as exc:
+        return False, {"ok": False, "leg": "cdp", "error": f"CDP 端口 127.0.0.1:{port} 无法连接：{exc}"}
+
+    page = next(
+        (t for t in targets if t.get("type") == "page" and t.get("webSocketDebuggerUrl")),
+        None,
+    )
+    if not page:
+        return False, {"ok": False, "leg": "cdp", "error": f"CDP 端口 127.0.0.1:{port} 未找到可用 page 目标"}
+
+    ws_url = str(page["webSocketDebuggerUrl"])
+    escaped = json.dumps(text, ensure_ascii=False)
+    js_expr = f"""(() => {{
+        const msg = {escaped};
+        const candidates = Array.from(document.querySelectorAll('textarea, [contenteditable="true"], input[type="text"]'))
+            .filter(el => {{
+                const r = el.getBoundingClientRect();
+                return r.width > 40 && r.height > 16;
+            }});
+        if (!candidates.length) return {{ ok: false, error: "未在当前页面找到输入框" }};
+        const el = candidates[candidates.length - 1];
+        el.focus();
+        if (el.tagName === 'TEXTAREA' || el.tagName === 'INPUT') {{
+            const setter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value')?.set;
+            if (setter) setter.call(el, msg); else el.value = msg;
+            el.dispatchEvent(new Event('input', {{ bubbles: true }}));
+        }} else {{
+            document.execCommand('insertText', false, msg);
+        }}
+        const ev = new KeyboardEvent('keydown', {{ key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true }});
+        el.dispatchEvent(ev);
+        return {{ ok: true, target: el.tagName.toLowerCase() }};
+    }})()"""
+
+    try:
+        resp = _ws_send_json(
+            ws_url,
+            {
+                "id": 1,
+                "method": "Runtime.evaluate",
+                "params": {"expression": js_expr, "returnByValue": True},
+            },
+            timeout=timeout,
+        )
+        val = (resp.get("result") or {}).get("result", {}).get("value") or {}
+        if val.get("ok"):
+            return True, {
+                "ok": True,
+                "leg": "cdp",
+                "reply": f"已通过 CDP（127.0.0.1:{port}）发送到「{page.get('title') or 'Windows 应用'}」。",
+                "target": val.get("target", ""),
+            }
+        return False, {"ok": False, "leg": "cdp", "error": val.get("error") or "CDP 页面注入失败"}
+    except Exception as exc:
+        return False, {"ok": False, "leg": "cdp", "error": f"CDP 发送失败：{exc}"}
+
+
+def _send_via_pywinauto(app_names: list[str], text: str) -> tuple[bool, dict[str, Any]]:
+    try:
+        from pywinauto import Desktop, keyboard  # type: ignore
+    except Exception as exc:
+        return False, {"ok": False, "leg": "pywinauto", "error": f"pywinauto 不可用：{exc}"}
+
+    desktop = Desktop(backend="uia")
+    for candidate in app_names:
+        c = candidate.strip()
+        if not c:
+            continue
+        try:
+            win = desktop.window(title_re=f".*{c}.*")
+            if not win.exists(timeout=0.5):
+                continue
+            win.set_focus()
+            keyboard.send_keys(text, with_spaces=True, pause=0.01)
+            keyboard.send_keys("{ENTER}")
+            return True, {
+                "ok": True,
+                "leg": "pywinauto",
+                "reply": f"已通过 pywinauto (UI Automation) 发送到「{win.window_text() or c}」。",
+                "app": win.window_text() or c,
+            }
+        except Exception as exc:
+            return False, {"ok": False, "leg": "pywinauto", "error": f"pywinauto 发送失败：{exc}"}
+    return False, {"ok": False, "leg": "pywinauto", "error": "未找到匹配的 Windows 窗口"}
+
+
+def _send_via_powershell(app_names: list[str], text: str, timeout: float) -> tuple[bool, dict[str, Any]]:
+    ps = _find_powershell()
+    if not ps:
+        return False, {"ok": False, "leg": "powershell", "error": "未找到 PowerShell / pwsh"}
+
+    app_b64 = base64.b64encode(json.dumps(app_names, ensure_ascii=False).encode("utf-8")).decode("ascii")
+    msg_b64 = base64.b64encode(text.encode("utf-8")).decode("ascii")
+    script = f"""
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.Windows.Forms
+$apps = [System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('{app_b64}')) | ConvertFrom-Json
+$msg = [System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('{msg_b64}'))
+$wshell = New-Object -ComObject WScript.Shell
+$matched = $null
+foreach ($name in $apps) {{
+    if ([string]::IsNullOrWhiteSpace($name)) {{ continue }}
+    if ($wshell.AppActivate($name)) {{ $matched = $name; break }}
+}}
+if (-not $matched) {{
+    Write-Output (@{{ ok = $false; error = '未找到可激活的 Windows 目标窗口' }} | ConvertTo-Json -Compress)
+    exit 1
+}}
+$prev = $null
+try {{ $prev = Get-Clipboard -Raw }} catch {{}}
+try {{
+    Set-Clipboard -Value $msg
+    Start-Sleep -Milliseconds 180
+    [System.Windows.Forms.SendKeys]::SendWait('^v')
+    Start-Sleep -Milliseconds 120
+    [System.Windows.Forms.SendKeys]::SendWait('{{ENTER}}')
+    Write-Output (@{{ ok = $true; app = $matched }} | ConvertTo-Json -Compress)
+}} finally {{
+    if ($null -ne $prev) {{ try {{ Set-Clipboard -Value $prev }} catch {{}} }}
+}}
+"""
+    try:
+        proc = subprocess.run(
+            [ps, "-NoProfile", "-NonInteractive", "-Command", script],
+            capture_output=True,
+            text=True,
+            timeout=max(timeout, 10.0),
+        )
+        out = (proc.stdout or "").strip()
+        if proc.returncode == 0 and out:
+            parsed = json.loads(out.splitlines()[-1])
+            if parsed.get("ok"):
+                return True, {
+                    "ok": True,
+                    "leg": "powershell_uia",
+                    "reply": f"已通过 PowerShell UIA / SendKeys 发送到「{parsed.get('app')}」。",
+                    "app": parsed.get("app", ""),
+                }
+        err = (proc.stderr or out).strip()
+        return False, {"ok": False, "leg": "powershell_uia", "error": err or "PowerShell 发送失败"}
+    except Exception as exc:
+        return False, {"ok": False, "leg": "powershell_uia", "error": f"PowerShell 发送异常：{exc}"}
+
+
+def _send_via_windows_gui(app_names: list[str], text: str, timeout: float) -> tuple[bool, dict[str, Any]]:
+    if sys.platform != "win32":
+        return False, {
+            "ok": False,
+            "leg": "gui",
+            "error": f"当前系统是 {sys.platform}，Windows 原生 UI Automation / SendKeys 通道仅在 Windows 上可用（可改用 --cdp-port）。",
+        }
+    if not app_names:
+        return False, {"ok": False, "leg": "gui", "error": "该客席插件未声明 gui_app / gui_apps"}
+    if _has_pywinauto():
+        ok, payload = _send_via_pywinauto(app_names, text)
+        if ok:
+            return True, payload
+    return _send_via_powershell(app_names, text, timeout)
+
+
+def cmd_doctor() -> int:
+    is_win = sys.platform == "win32"
+    pywinauto_ok = _has_pywinauto()
+    ps_bin = _find_powershell()
+    backends = ["cdp"]
+    if is_win and pywinauto_ok:
+        backends.append("pywinauto_uia")
+    if is_win and ps_bin:
+        backends.append("powershell_uia")
+    return _json_out(
+        {
+            "ok": True,
+            "driver": "plobi-cua-driver-windows",
+            "platform": sys.platform,
+            "native_supported": is_win,
+            "pywinauto_installed": pywinauto_ok,
+            "powershell_available": bool(ps_bin),
+            "cdp_supported": True,
+            "available_backends": backends,
+            "hint": ""
+            if is_win
+            else "当前不是 Windows 系统；仅 CDP 通道可用。Windows 上建议安装 pywinauto 以获得完整 UI Automation 元素级控制。",
+        },
+        0,
+    )
+
+
+def cmd_send(args: argparse.Namespace) -> int:
+    text = (args.text or "").strip()
+    if not text:
+        return _json_out({"ok": False, "error": "消息内容不能为空"}, 1)
+    apps = [a for a in (args.app or []) if a and a.strip()]
+    if args.cdp_port:
+        ok, payload = _send_via_cdp(int(args.cdp_port), text, args.timeout)
+        if ok:
+            return _json_out(payload, 0)
+        if not apps:
+            return _json_out(payload, 1)
+        gui_ok, gui_payload = _send_via_windows_gui(apps, text, args.timeout)
+        if gui_ok:
+            gui_payload["fallback_from"] = payload.get("error", "")
+            return _json_out(gui_payload, 0)
+        return _json_out(
+            {
+                "ok": False,
+                "leg": "gui",
+                "error": f"{payload.get('error', '')}；回退 Windows GUI 失败：{gui_payload.get('error', '')}",
+            },
+            1,
+        )
+    ok, payload = _send_via_windows_gui(apps, text, args.timeout)
+    return _json_out(payload, 0 if ok else 1)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(prog="cua-driver-windows")
+    sub = parser.add_subparsers(dest="command", required=True)
+    sub.add_parser("doctor")
+
+    send_p = sub.add_parser("send")
+    send_p.add_argument("--app", action="append", default=[], help="Target Windows window title or process name")
+    send_p.add_argument("--text", required=True, help="Message text to send")
+    send_p.add_argument("--cdp-port", type=int, default=0, help="Optional localhost CDP port")
+    send_p.add_argument("--session-id", default="", help="Optional external session id")
+    send_p.add_argument("--timeout", type=float, default=10.0)
+
+    args = parser.parse_args()
+    if args.command == "doctor":
+        return cmd_doctor()
+    if args.command == "send":
+        return cmd_send(args)
+    return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
