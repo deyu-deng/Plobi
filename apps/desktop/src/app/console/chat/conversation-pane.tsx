@@ -320,7 +320,7 @@ function ConversationTopBar({ conversation, detail }: { conversation: OpenConver
       {external ? (
         // 第一格是**品牌方块**：与左栏分组行、设置屏 Providers 那一屏同一颗
         // （品牌字形优先，没有字形落中性底＋首字母）——不再拿一枚中性图标替它认领身份。
-        <VendorBrandBlock size="md" vendor={external.vendor} />
+        <VendorBrandBlock size="sm" vendor={external.vendor} />
       ) : (
         <span className="grid size-4 shrink-0 place-items-center text-(--ui-text-tertiary)">
           <Codicon name="person" size="0.875rem" />
@@ -470,12 +470,19 @@ function ConversationComposer({ disabled, onSend }: { disabled: boolean, onSend:
       }}
     >
       <div className="mx-auto w-full max-w-[var(--composer-width,46rem)]">
-        <div className="rounded-2xl border border-(--ui-stroke-tertiary) bg-(--ui-chat-surface-background) p-2">
+        <div
+          className="rounded-(--radius-lg,1rem) border border-(--ui-stroke-tertiary) bg-(--ui-chat-surface-background) px-3 pt-2.5 pb-2 shadow-xs transition-[border-color,box-shadow] focus-within:border-(--ui-stroke-secondary) focus-within:ring-2 focus-within:ring-ring/15"
+          data-slot="composer-shell"
+        >
           <textarea
-            className="max-h-40 min-h-9 w-full resize-none bg-transparent px-1 py-1 text-[0.8125rem] leading-snug text-foreground outline-none placeholder:text-(--ui-text-quaternary)"
-            onChange={event => setDraft(event.target.value)}
+            className="max-h-48 min-h-11 w-full resize-none bg-transparent px-0.5 py-0.5 text-[0.875rem] leading-relaxed text-foreground outline-none placeholder:text-(--ui-text-quaternary)"
+            onChange={event => {
+              setDraft(event.target.value)
+              event.currentTarget.style.height = 'auto'
+              event.currentTarget.style.height = `${Math.min(event.currentTarget.scrollHeight, 192)}px`
+            }}
             onKeyDown={event => {
-              if (event.key === 'Enter' && !event.shiftKey) {
+              if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
                 event.preventDefault()
                 submit()
               }
@@ -484,9 +491,13 @@ function ConversationComposer({ disabled, onSend }: { disabled: boolean, onSend:
             rows={2}
             value={draft}
           />
-          <div className="flex items-center justify-end pt-1">
+          <div className="flex items-center justify-between gap-2 pt-1.5">
+            <span className="text-[0.68rem] text-(--ui-text-quaternary)">
+              Enter 发送 · Shift+Enter 换行
+            </span>
             <Button
               aria-label={c.externalSessionsSend}
+              className="rounded-full"
               disabled={disabled || !draft.trim()}
               size="icon-sm"
               type="submit"

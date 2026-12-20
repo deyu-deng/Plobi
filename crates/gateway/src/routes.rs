@@ -110,6 +110,12 @@ impl GatewayState {
         self.tools.register_source(Arc::new(
             crate::sources_routes::SourcesToolSource::new(home.clone()),
         ));
+        self.tools.register_source(Arc::new(
+            crate::offload_resume::ExternalSessionsToolSource::new(
+                home.clone(),
+                self.repo_plugins_dir.clone(),
+            ),
+        ));
         self.plobi_home = Some(home);
         self
     }

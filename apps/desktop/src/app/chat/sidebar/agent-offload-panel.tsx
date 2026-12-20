@@ -59,7 +59,7 @@ export function AgentOffloadPanel({ agentId }: { agentId: string }) {
   const [showUnknown, setShowUnknown] = useState(true)
   const [showArchived, setShowArchived] = useState(false)
   const virtuosos = useAgentVirtuosos(agentId)
-  const { data, reload: reloadExternal } = useExternalSessions(agentId)
+  const { data, reload: reloadExternal } = useExternalSessions(agentId, { showAll: showUnknown })
 
   useEffect(() => {
     let cancelled = false
@@ -471,7 +471,7 @@ export function GuestsPanel({ agentId }: { agentId: string }) {
   const [openVendor, setOpenVendor] = useState<null | string>(null)
   const [showUnknown, setShowUnknown] = useState(true)
   const [showArchived, setShowArchived] = useState(false)
-  const { data, reload: reloadExternal } = useExternalSessions(agentId)
+  const { data, reload: reloadExternal } = useExternalSessions(agentId, { showAll: showUnknown })
 
   useEffect(() => {
     let cancelled = false

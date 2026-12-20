@@ -3020,6 +3020,7 @@ dependencies = [
  "plobi-runtime",
  "plobi-state",
  "plobi-tools",
+ "rusqlite",
  "serde",
  "serde_json",
  "serde_yaml",

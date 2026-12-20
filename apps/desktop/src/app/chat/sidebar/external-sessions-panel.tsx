@@ -23,9 +23,13 @@ import type { ExternalSession, ExternalSessionsData } from './external-sessions'
 
 const REFRESH_MS = 5000
 
-export function useExternalSessions(agentId: string): { data: null | ExternalSessionsData, reload: () => void } {
+export function useExternalSessions(
+  agentId: string,
+  options?: { showAll?: boolean }
+): { data: null | ExternalSessionsData, reload: () => void } {
   const { t } = useI18n()
   const c = t.console
+  const showAll = Boolean(options?.showAll)
   const [data, setData] = useState<null | ExternalSessionsData>(null)
   const [reloadKey, setReloadKey] = useState(0)
 
@@ -37,7 +41,7 @@ export function useExternalSessions(agentId: string): { data: null | ExternalSes
     let cancelled = false
 
     const load = (first: boolean) => {
-      getAgentExternalSessions(agentId)
+      getAgentExternalSessions(agentId, { showAll })
         .then(body => {
           if (!cancelled) {
             setData(body?.data ?? { projects: [], reason: '', sessions: [] })
@@ -58,7 +62,7 @@ export function useExternalSessions(agentId: string): { data: null | ExternalSes
       cancelled = true
       clearInterval(timer)
     }
-  }, [agentId, c.externalSessionsLoadFailed, reloadKey])
+  }, [agentId, c.externalSessionsLoadFailed, reloadKey, showAll])
 
   return { data, reload: () => setReloadKey(value => value + 1) }
 }

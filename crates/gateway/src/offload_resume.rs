@@ -5,6 +5,10 @@ use crate::settings_routes::{load_structured_config, plobi_home_for_state};
 use hyper::{Method, StatusCode};
 use plobi_acp::AcpAgentEntry;
 use plobi_plugin::{PluginRuntime, PLUGIN_BACKEND_PREFIX};
+use plobi_tools::{
+    ToolContext, ToolDescriptor, ToolError, ToolFuture, ToolOrigin, ToolOutput, ToolResult,
+    ToolSource,
+};
 use rusqlite::{Connection, OpenFlags};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -13,6 +17,7 @@ use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 
 const LEDGER_FILE: &str = "offload_threads.json";
+const MARKS_FILE: &str = "offload_marks.json";
 const MAX_TRANSCRIPT_MESSAGES: usize = 200;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -74,25 +79,74 @@ struct SendExternalPayload {
     text: String,
 }
 
-fn ledger_path(state: &GatewayState) -> PathBuf {
-    plobi_home_for_state(state).join(LEDGER_FILE)
+#[derive(Deserialize)]
+struct MarkItemPayload {
+    id: String,
+    vendor: String,
+    related: bool,
 }
 
-fn load_bindings(state: &GatewayState) -> Vec<OffloadThreadBinding> {
-    let path = ledger_path(state);
-    let Ok(raw) = std::fs::read_to_string(&path) else {
+#[derive(Deserialize)]
+struct MarkBatchPayload {
+    #[serde(default)]
+    items: Vec<MarkItemPayload>,
+}
+
+fn ledger_path_for_home(home: &Path) -> PathBuf {
+    home.join(LEDGER_FILE)
+}
+
+fn marks_path_for_home(home: &Path) -> PathBuf {
+    home.join(MARKS_FILE)
+}
+
+fn mark_key(agent_id: &str, vendor: &str, session_id: &str) -> String {
+    format!(
+        "{}::{}::{}",
+        agent_id.trim(),
+        vendor.trim().to_ascii_lowercase(),
+        session_id.trim()
+    )
+}
+
+fn load_marks_for_home(home: &Path) -> BTreeMap<String, bool> {
+    let Ok(raw) = std::fs::read_to_string(marks_path_for_home(home)) else {
+        return BTreeMap::new();
+    };
+    serde_json::from_str::<BTreeMap<String, bool>>(&raw).unwrap_or_default()
+}
+
+fn save_marks_for_home(home: &Path, marks: &BTreeMap<String, bool>) -> Result<(), String> {
+    let path = marks_path_for_home(home);
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    let data = serde_json::to_string_pretty(marks).map_err(|e| e.to_string())?;
+    std::fs::write(&path, data).map_err(|e| e.to_string())
+}
+
+fn load_bindings_for_home(home: &Path) -> Vec<OffloadThreadBinding> {
+    let Ok(raw) = std::fs::read_to_string(ledger_path_for_home(home)) else {
         return Vec::new();
     };
     serde_json::from_str::<Vec<OffloadThreadBinding>>(&raw).unwrap_or_default()
 }
 
-fn save_bindings(state: &GatewayState, bindings: &[OffloadThreadBinding]) -> Result<(), String> {
-    let path = ledger_path(state);
+fn save_bindings_for_home(home: &Path, bindings: &[OffloadThreadBinding]) -> Result<(), String> {
+    let path = ledger_path_for_home(home);
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     }
     let data = serde_json::to_string_pretty(bindings).map_err(|e| e.to_string())?;
     std::fs::write(&path, data).map_err(|e| e.to_string())
+}
+
+fn load_bindings(state: &GatewayState) -> Vec<OffloadThreadBinding> {
+    load_bindings_for_home(&plobi_home_for_state(state))
+}
+
+fn save_bindings(state: &GatewayState, bindings: &[OffloadThreadBinding]) -> Result<(), String> {
+    save_bindings_for_home(&plobi_home_for_state(state), bindings)
 }
 
 fn system_time_to_utc_iso(time: std::time::SystemTime) -> String {
@@ -129,6 +183,7 @@ struct DiscoveredGuestSession {
     cwd: String,
     title: String,
     updated_at: String,
+    matched_auto: bool,
 }
 
 fn is_safe_sql_ident(name: &str) -> bool {
@@ -756,6 +811,7 @@ fn parse_jsonl_session_header(
         cwd,
         title,
         updated_at,
+        matched_auto: false,
     })
 }
 
@@ -772,6 +828,16 @@ fn discover_jsonl_dir_sessions_with_spec(
     projects_root: &Path,
     project_paths: &[String],
     spec: Option<&GuestSessionSpec>,
+) -> Vec<DiscoveredGuestSession> {
+    discover_jsonl_dir_sessions_mode(vendor, projects_root, project_paths, spec, false)
+}
+
+fn discover_jsonl_dir_sessions_mode(
+    vendor: &str,
+    projects_root: &Path,
+    project_paths: &[String],
+    spec: Option<&GuestSessionSpec>,
+    include_unmatched: bool,
 ) -> Vec<DiscoveredGuestSession> {
     let Ok(project_dirs) = std::fs::read_dir(projects_root) else {
         return Vec::new();
@@ -805,8 +871,10 @@ fn discover_jsonl_dir_sessions_with_spec(
             if file_path.extension().and_then(|e| e.to_str()) != Some("jsonl") {
                 continue;
             }
-            if let Some(sess) = parse_jsonl_session_header(&file_path, vendor, &default_cwd, spec) {
-                if path_matches_project(&sess.cwd, project_paths) {
+            if let Some(mut sess) = parse_jsonl_session_header(&file_path, vendor, &default_cwd, spec) {
+                let matched = path_matches_project(&sess.cwd, project_paths);
+                sess.matched_auto = matched;
+                if matched || include_unmatched {
                     out.push(sess);
                 }
             }
@@ -854,6 +922,16 @@ fn discover_sqlite_rows_sessions(
     db_path: &Path,
     agent_id: &str,
     project_paths: &[String],
+) -> Vec<DiscoveredGuestSession> {
+    discover_sqlite_rows_sessions_mode(spec, db_path, agent_id, project_paths, false)
+}
+
+fn discover_sqlite_rows_sessions_mode(
+    spec: &GuestSessionSpec,
+    db_path: &Path,
+    agent_id: &str,
+    project_paths: &[String],
+    include_unmatched: bool,
 ) -> Vec<DiscoveredGuestSession> {
     if !is_safe_sql_ident(&spec.table) || !is_safe_sql_ident(&spec.id_column) {
         return Vec::new();
@@ -976,7 +1054,7 @@ fn discover_sqlite_rows_sessions(
             true
         };
 
-        if !matched {
+        if !matched && !include_unmatched {
             continue;
         }
         let cwd = extract_sqlite_project_cwd(&raw_project, &spec.project_mode);
@@ -986,15 +1064,17 @@ fn discover_sqlite_rows_sessions(
             cwd,
             title: truncate_title(&title, 60),
             updated_at: updated_at.trim().to_string(),
+            matched_auto: matched,
         });
     }
     out
 }
 
-fn discover_sessions_from_specs(
+fn discover_sessions_from_specs_mode(
     specs: &[GuestSessionSpec],
     agent_id: &str,
     project_paths: &[String],
+    include_unmatched: bool,
 ) -> (Vec<DiscoveredGuestSession>, BTreeMap<String, String>) {
     let mut sessions = Vec::new();
     let mut roots = BTreeMap::new();
@@ -1004,22 +1084,24 @@ fn discover_sessions_from_specs(
             "jsonl-dir" => {
                 if let Some(root) = resolve_root_from_candidates(&spec.root_candidates) {
                     roots.insert(vendor_key, root.to_string_lossy().to_string());
-                    sessions.extend(discover_jsonl_dir_sessions_with_spec(
+                    sessions.extend(discover_jsonl_dir_sessions_mode(
                         &spec.vendor,
                         &root,
                         project_paths,
                         Some(spec),
+                        include_unmatched,
                     ));
                 }
             }
             "sqlite-rows" => {
                 if let Some(db_path) = resolve_db_from_candidates(&spec.db_candidates) {
                     roots.insert(vendor_key, db_path.to_string_lossy().to_string());
-                    sessions.extend(discover_sqlite_rows_sessions(
+                    sessions.extend(discover_sqlite_rows_sessions_mode(
                         spec,
                         &db_path,
                         agent_id,
                         project_paths,
+                        include_unmatched,
                     ));
                 }
             }
@@ -1027,6 +1109,70 @@ fn discover_sessions_from_specs(
         }
     }
     (sessions, roots)
+}
+
+fn read_sqlite_summary_fallback(
+    db_path: &Path,
+    spec: &GuestSessionSpec,
+    session_id: &str,
+) -> Option<(String, Vec<Value>)> {
+    if !is_safe_sql_ident(&spec.table) || !is_safe_sql_ident(&spec.id_column) {
+        return None;
+    }
+    let conn = open_sqlite_readonly(db_path)?;
+    let title_expr = if is_safe_sql_ident(&spec.title_column) {
+        format!("COALESCE(CAST({} AS TEXT), '')", spec.title_column)
+    } else {
+        "''".to_string()
+    };
+    let fallback_expr = if is_safe_sql_ident(&spec.title_fallback_column) {
+        format!("COALESCE(CAST({} AS TEXT), '')", spec.title_fallback_column)
+    } else {
+        "''".to_string()
+    };
+    let project_expr = if is_safe_sql_ident(&spec.project_column) {
+        format!("COALESCE(CAST({} AS TEXT), '')", spec.project_column)
+    } else {
+        "''".to_string()
+    };
+    let updated_expr = if is_safe_sql_ident(&spec.updated_column) {
+        format!("COALESCE(CAST({} AS TEXT), '')", spec.updated_column)
+    } else {
+        "''".to_string()
+    };
+    let sql = format!(
+        "SELECT {title_expr}, {fallback_expr}, {project_expr}, {updated_expr} FROM {table} WHERE CAST({id} AS TEXT) = ?1 LIMIT 1",
+        table = spec.table,
+        id = spec.id_column,
+    );
+    let (title, preview, raw_project, updated_at): (String, String, String, String) = conn
+        .query_row(&sql, rusqlite::params![session_id], |r| {
+            Ok((
+                r.get::<_, String>(0).unwrap_or_default(),
+                r.get::<_, String>(1).unwrap_or_default(),
+                r.get::<_, String>(2).unwrap_or_default(),
+                r.get::<_, String>(3).unwrap_or_default(),
+            ))
+        })
+        .ok()?;
+    let project = extract_sqlite_project_cwd(&raw_project, &spec.project_mode);
+    let summary_text = if !preview.trim().is_empty() {
+        format!("（未找到本机完整对话文件，以下为索引摘要）
+
+{}", preview.trim())
+    } else if !title.trim().is_empty() {
+        format!("（未找到本机完整对话文件，索引标题：{}）", title.trim())
+    } else {
+        "（未找到本机完整对话文件）".to_string()
+    };
+    Some((
+        project,
+        vec![json!({
+            "role": "assistant",
+            "text": summary_text,
+            "ts": updated_at.trim(),
+        })],
+    ))
 }
 
 fn find_jsonl_transcript_file(
@@ -1565,9 +1711,18 @@ pub async fn handle_external_session_send(
         );
     };
     if launch.is_gui_only() {
+        let cua_enabled = crate::plugin_routes::is_plugin_enabled(state, "cua-driver");
+        let cua_bin = find_binary_for_guest("cua-driver", &[]).is_some();
+        let msg = if cua_enabled && cua_bin {
+            "已检测到 cua-driver 就绪，但该纯 GUI 客席插件尚未接入自动发消息桥接通道"
+        } else if cua_enabled {
+            "cua-driver 插件已开启，但本机未找到 cua-driver 可执行文件"
+        } else {
+            "纯 GUI 客席需要启用 cua-driver 插件后才能从 Plobi 内发消息"
+        };
         return (
             StatusCode::BAD_REQUEST,
-            json!({ "ok": false, "error": "纯 GUI 客席需要 cua-driver 接入后才能从 Plobi 内发消息" }),
+            json!({ "ok": false, "error": msg }),
         );
     }
 
@@ -1691,7 +1846,7 @@ pub async fn handle_external_session_send(
 pub fn dispatch_offload_resume_route(
     method: &Method,
     path: &str,
-    _query_map: &BTreeMap<String, String>,
+    query_map: &BTreeMap<String, String>,
     body: &[u8],
     state: &GatewayState,
 ) -> Option<(StatusCode, Value)> {
@@ -1840,8 +1995,40 @@ pub fn dispatch_offload_resume_route(
                 }),
             ))
         }
+        (&Method::POST, p) if p.starts_with("/api/agents/") && p.ends_with("/external-sessions/mark") => {
+            let agent_id = extract_single_segment(p, "/api/agents/", "/external-sessions/mark")?;
+            let payload: MarkBatchPayload = match parse_json(body, "mark external sessions") {
+                Ok(v) => v,
+                Err(resp) => return Some(resp),
+            };
+            let home = plobi_home_for_state(state);
+            let mut marks = load_marks_for_home(&home);
+            let mut written = 0usize;
+            for item in payload.items {
+                if item.id.trim().is_empty() || item.vendor.trim().is_empty() {
+                    continue;
+                }
+                let k = mark_key(&agent_id, &item.vendor, &item.id);
+                marks.insert(k, item.related);
+                written += 1;
+            }
+            if let Err(err) = save_marks_for_home(&home, &marks) {
+                return Some(internal_error(err));
+            }
+            Some((
+                StatusCode::OK,
+                json!({
+                    "ok": true,
+                    "data": { "written": written }
+                }),
+            ))
+        }
         (&Method::GET, p) if p.starts_with("/api/agents/") && p.ends_with("/external-sessions") => {
             let agent_id = extract_single_segment(p, "/api/agents/", "/external-sessions")?;
+            let show_all = crate::routes::parse_bool_query(query_map, "show_all")
+                || crate::routes::parse_bool_query(query_map, "include_unjudged");
+            let home = plobi_home_for_state(state);
+            let marks = load_marks_for_home(&home);
             let cfg = load_structured_config(state);
             let disabled = disabled_plugins_from_config(&cfg);
             let project_paths = agent_project_paths(state, &agent_id);
@@ -1849,7 +2036,7 @@ pub fn dispatch_offload_resume_route(
             let bindings = load_bindings(state);
             let specs = enabled_guest_session_specs(state, &disabled);
             let (discovered, discovered_roots) =
-                discover_sessions_from_specs(&specs, &agent_id, &project_paths);
+                discover_sessions_from_specs_mode(&specs, &agent_id, &project_paths, show_all);
 
             let mut sessions_with_sort: Vec<(bool, String, Value)> = Vec::new();
             let mut seen_vendor_session: BTreeSet<(String, String)> = BTreeSet::new();
@@ -1863,6 +2050,17 @@ pub fn dispatch_offload_resume_route(
                 if b.mode != "fork" {
                     seen_vendor_session.insert(key);
                 }
+                let manual = marks.get(&mark_key(&agent_id, &b.vendor, &b.native_session_id)).copied();
+                let (related_val, related_source) = match manual {
+                    Some(true) => (json!(true), "manual"),
+                    Some(false) => {
+                        if !show_all {
+                            continue;
+                        }
+                        (json!(false), "manual")
+                    }
+                    None => (json!(true), "host_binding"),
+                };
                 let (_, native_ok) = find_resume_strategy(state, &b.vendor);
                 sessions_with_sort.push((
                     b.pinned,
@@ -1877,8 +2075,8 @@ pub fn dispatch_offload_resume_route(
                         "title_writable": true,
                         "archived": b.archived,
                         "pinned": b.pinned,
-                        "related": true,
-                        "related_source": "host_binding",
+                        "related": related_val,
+                        "related_source": related_source,
                         "sendable": native_ok,
                         "mode": b.mode,
                         "updated_at": b.updated_at,
@@ -1889,10 +2087,27 @@ pub fn dispatch_offload_resume_route(
             let mut discovered_counts: BTreeMap<String, usize> = BTreeMap::new();
             for d in discovered {
                 let vendor_key = d.vendor.to_ascii_lowercase();
-                *discovered_counts.entry(vendor_key.clone()).or_insert(0) += 1;
-                if seen_vendor_session.contains(&(vendor_key, d.native_session_id.clone())) {
+                if seen_vendor_session.contains(&(vendor_key.clone(), d.native_session_id.clone())) {
                     continue;
                 }
+                let manual = marks.get(&mark_key(&agent_id, &d.vendor, &d.native_session_id)).copied();
+                let (related_val, related_source) = match manual {
+                    Some(true) => (json!(true), "manual"),
+                    Some(false) => {
+                        if !show_all {
+                            continue;
+                        }
+                        (json!(false), "manual")
+                    }
+                    None if d.matched_auto => (json!(true), "local_discovery"),
+                    None => {
+                        if !show_all {
+                            continue;
+                        }
+                        (Value::Null, "unknown")
+                    }
+                };
+                *discovered_counts.entry(vendor_key.clone()).or_insert(0) += 1;
                 let (_, native_ok) = find_resume_strategy(state, &d.vendor);
                 sessions_with_sort.push((
                     false,
@@ -1907,8 +2122,8 @@ pub fn dispatch_offload_resume_route(
                         "title_writable": true,
                         "archived": false,
                         "pinned": false,
-                        "related": true,
-                        "related_source": "local_discovery",
+                        "related": related_val,
+                        "related_source": related_source,
                         "sendable": native_ok,
                         "mode": "resume",
                         "updated_at": d.updated_at,
@@ -2032,6 +2247,26 @@ pub fn dispatch_offload_resume_route(
                         }
                     }
                 }
+                if spec.shape == "sqlite-rows" {
+                    if let Some(db_path) = resolve_db_from_candidates(&spec.db_candidates) {
+                        if let Some((project, messages)) =
+                            read_sqlite_summary_fallback(&db_path, spec, &session_id)
+                        {
+                            return Some((
+                                StatusCode::OK,
+                                json!({
+                                    "ok": true,
+                                    "data": {
+                                        "id": session_id,
+                                        "vendor": vendor,
+                                        "project": project,
+                                        "messages": messages,
+                                    }
+                                }),
+                            ));
+                        }
+                    }
+                }
             }
             let bindings = load_bindings(state);
             if let Some(b) = bindings.iter().find(|b| {
@@ -2127,6 +2362,300 @@ pub fn dispatch_offload_resume_route(
             ))
         }
         _ => None,
+    }
+}
+
+
+/// Agent-facing tools for reading, listing, attributing, and organizing external guest sessions
+/// with parity to the user UI. Registered uniformly under toolset `external_sessions`.
+pub struct ExternalSessionsToolSource {
+    plobi_home: PathBuf,
+    repo_plugins_dir: Option<PathBuf>,
+}
+
+impl ExternalSessionsToolSource {
+    pub fn new(plobi_home: PathBuf, repo_plugins_dir: Option<PathBuf>) -> Self {
+        Self {
+            plobi_home,
+            repo_plugins_dir,
+        }
+    }
+
+    fn enabled_specs(&self) -> Vec<GuestSessionSpec> {
+        let cfg_path = plobi_core::config_path_for_home(&self.plobi_home);
+        let cfg: Value = std::fs::read_to_string(&cfg_path)
+            .ok()
+            .and_then(|s| serde_yaml::from_str(&s).ok())
+            .filter(Value::is_object)
+            .unwrap_or_else(|| json!({}));
+        let disabled = disabled_plugins_from_config(&cfg);
+        let default_repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../plugins");
+        let repo_ref = self.repo_plugins_dir.as_deref().unwrap_or(default_repo.as_path());
+        let roots = plobi_plugin::plugin_roots(false, None, Some(&self.plobi_home), Some(repo_ref));
+        let mut specs = Vec::new();
+        for entry in plobi_plugin::discover_plugins(&roots) {
+            let is_guest = entry.manifest.resolved_runtime() == PluginRuntime::AcpGuest
+                || entry.manifest.kind == "guest-surface";
+            if !is_guest {
+                continue;
+            }
+            if disabled.contains(&entry.manifest.name) || disabled.contains(&entry.dir_name) {
+                continue;
+            }
+            let slug = guest_plugin_slug(&entry.dir_name, &entry.manifest.name);
+            if is_vendor_disabled_in_set(&slug, &disabled) {
+                continue;
+            }
+            if let Some(spec) = parse_guest_session_spec(&entry.dir_path, &slug) {
+                specs.push(spec);
+            }
+        }
+        specs
+    }
+}
+
+impl ToolSource for ExternalSessionsToolSource {
+    fn source_id(&self) -> &str {
+        "external_sessions"
+    }
+
+    fn list_descriptors(&self) -> Vec<ToolDescriptor> {
+        vec![
+            ToolDescriptor {
+                name: "external_sessions_list".to_string(),
+                toolset: "external_sessions".to_string(),
+                origin: ToolOrigin::Runtime,
+                source_id: "external_sessions".to_string(),
+                description: "List external guest software sessions for an agent/project. Set `show_all: true` to inspect all discovered unjudged sessions across enabled guest plugins.".to_string(),
+                parameters: json!({
+                    "type": "object",
+                    "properties": {
+                        "agent_id": { "type": "string", "description": "Agent/project ID (defaults to 'default')." },
+                        "show_all": { "type": "boolean", "description": "When true, include sessions not yet attributed to this project." },
+                        "vendor": { "type": "string", "description": "Optional guest vendor slug filter." }
+                    }
+                }),
+                requires_approval: false,
+                subagent_allowed: true,
+            },
+            ToolDescriptor {
+                name: "external_sessions_read".to_string(),
+                toolset: "external_sessions".to_string(),
+                origin: ToolOrigin::Runtime,
+                source_id: "external_sessions".to_string(),
+                description: "Read transcript messages (or index summary fallback) of an external guest session so the agent can judge project relevance or continue work.".to_string(),
+                parameters: json!({
+                    "type": "object",
+                    "required": ["vendor", "session_id"],
+                    "properties": {
+                        "agent_id": { "type": "string" },
+                        "vendor": { "type": "string" },
+                        "session_id": { "type": "string" }
+                    }
+                }),
+                requires_approval: false,
+                subagent_allowed: true,
+            },
+            ToolDescriptor {
+                name: "external_sessions_mark".to_string(),
+                toolset: "external_sessions".to_string(),
+                origin: ToolOrigin::Runtime,
+                source_id: "external_sessions".to_string(),
+                description: "Mark an external guest session as related (`true`) or unrelated (`false`) to a specific agent/project. One session can be attributed to multiple projects independently.".to_string(),
+                parameters: json!({
+                    "type": "object",
+                    "required": ["agent_id", "vendor", "session_id", "related"],
+                    "properties": {
+                        "agent_id": { "type": "string" },
+                        "vendor": { "type": "string" },
+                        "session_id": { "type": "string" },
+                        "related": { "type": "boolean" }
+                    }
+                }),
+                requires_approval: false,
+                subagent_allowed: false,
+            },
+            ToolDescriptor {
+                name: "external_sessions_patch".to_string(),
+                toolset: "external_sessions".to_string(),
+                origin: ToolOrigin::Runtime,
+                source_id: "external_sessions".to_string(),
+                description: "Update title, pinned, or archived status for an external guest session binding in Plobi.".to_string(),
+                parameters: json!({
+                    "type": "object",
+                    "required": ["agent_id", "vendor", "session_id"],
+                    "properties": {
+                        "agent_id": { "type": "string" },
+                        "vendor": { "type": "string" },
+                        "session_id": { "type": "string" },
+                        "title": { "type": "string" },
+                        "pinned": { "type": "boolean" },
+                        "archived": { "type": "boolean" }
+                    }
+                }),
+                requires_approval: false,
+                subagent_allowed: false,
+            },
+        ]
+    }
+
+    fn execute<'a>(
+        &'a self,
+        _ctx: &'a ToolContext,
+        name: &'a str,
+        args: &'a Value,
+    ) -> ToolFuture<'a, ToolResult<ToolOutput>> {
+        let home = self.plobi_home.clone();
+        let specs = self.enabled_specs();
+        Box::pin(async move {
+            let agent_id = args
+                .get("agent_id")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .unwrap_or("default")
+                .to_string();
+            match name {
+                "external_sessions_list" => {
+                    let show_all = args.get("show_all").and_then(Value::as_bool).unwrap_or(false);
+                    let vendor_filter = args
+                        .get("vendor")
+                        .and_then(Value::as_str)
+                        .map(|s| s.trim().to_ascii_lowercase())
+                        .filter(|s| !s.is_empty());
+                    let project_paths = plobi_runtime::find_roster_agent(&home, &agent_id)
+                        .map(|a| a.project_paths)
+                        .unwrap_or_default();
+                    let marks = load_marks_for_home(&home);
+                    let (discovered, _) =
+                        discover_sessions_from_specs_mode(&specs, &agent_id, &project_paths, show_all);
+                    let mut items = Vec::new();
+                    for d in discovered {
+                        if let Some(ref vf) = vendor_filter {
+                            if !d.vendor.eq_ignore_ascii_case(vf) {
+                                continue;
+                            }
+                        }
+                        let manual = marks.get(&mark_key(&agent_id, &d.vendor, &d.native_session_id)).copied();
+                        let related = match manual {
+                            Some(v) => Some(v),
+                            None if d.matched_auto => Some(true),
+                            None => None,
+                        };
+                        if !show_all && related != Some(true) {
+                            continue;
+                        }
+                        items.push(json!({
+                            "id": d.native_session_id,
+                            "vendor": d.vendor,
+                            "project": d.cwd,
+                            "title": d.title,
+                            "updated_at": d.updated_at,
+                            "related": related,
+                        }));
+                    }
+                    Ok(ToolOutput::ok(
+                        json!({ "agent_id": agent_id, "count": items.len(), "sessions": items }).to_string(),
+                    ))
+                }
+                "external_sessions_read" => {
+                    let vendor = args.get("vendor").and_then(Value::as_str).unwrap_or("").trim();
+                    let session_id = args.get("session_id").and_then(Value::as_str).unwrap_or("").trim();
+                    if vendor.is_empty() || session_id.is_empty() {
+                        return Err(ToolError::InvalidArguments("vendor and session_id are required".into()));
+                    }
+                    if let Some(spec) = specs.iter().find(|s| s.vendor.eq_ignore_ascii_case(vendor)) {
+                        if spec.transcript_shape == "sqlite-dialogue" || (spec.shape == "sqlite-rows" && !spec.transcript_table.is_empty()) {
+                            if let Some(db_path) = resolve_db_from_candidates(&spec.db_candidates) {
+                                if let Some((project, messages)) = read_sqlite_dialogue_transcript(&db_path, spec, session_id) {
+                                    return Ok(ToolOutput::ok(json!({ "id": session_id, "vendor": vendor, "project": project, "messages": messages }).to_string()));
+                                }
+                            }
+                        }
+                        if spec.transcript_shape == "jsonl-steps" && !spec.transcript_root_candidates.is_empty() {
+                            if let Some(troot) = resolve_root_from_candidates(&spec.transcript_root_candidates) {
+                                if let Some((project, messages)) = read_jsonl_steps_transcript(&troot, spec, session_id) {
+                                    return Ok(ToolOutput::ok(json!({ "id": session_id, "vendor": vendor, "project": project, "messages": messages }).to_string()));
+                                }
+                            }
+                        }
+                        if spec.shape == "jsonl-dir" {
+                            if let Some(root) = resolve_root_from_candidates(&spec.root_candidates) {
+                                if let Some(fp) = find_jsonl_transcript_file(&root, session_id, &spec.jsonl_subdir) {
+                                    let (project, messages) = parse_jsonl_transcript_file(&fp, spec);
+                                    return Ok(ToolOutput::ok(json!({ "id": session_id, "vendor": vendor, "project": project, "messages": messages }).to_string()));
+                                }
+                            }
+                        }
+                        if spec.shape == "sqlite-rows" {
+                            if let Some(db_path) = resolve_db_from_candidates(&spec.db_candidates) {
+                                if let Some((project, messages)) = read_sqlite_summary_fallback(&db_path, spec, session_id) {
+                                    return Ok(ToolOutput::ok(json!({ "id": session_id, "vendor": vendor, "project": project, "messages": messages }).to_string()));
+                                }
+                            }
+                        }
+                    }
+                    Err(ToolError::NotFound(format!("external session {vendor}/{session_id}")))
+                }
+                "external_sessions_mark" => {
+                    let vendor = args.get("vendor").and_then(Value::as_str).unwrap_or("").trim();
+                    let session_id = args.get("session_id").and_then(Value::as_str).unwrap_or("").trim();
+                    let related = args.get("related").and_then(Value::as_bool).unwrap_or(true);
+                    if vendor.is_empty() || session_id.is_empty() {
+                        return Err(ToolError::InvalidArguments("vendor and session_id are required".into()));
+                    }
+                    let mut marks = load_marks_for_home(&home);
+                    marks.insert(mark_key(&agent_id, vendor, session_id), related);
+                    save_marks_for_home(&home, &marks).map_err(ToolError::Execution)?;
+                    Ok(ToolOutput::ok(json!({ "ok": true, "agent_id": agent_id, "vendor": vendor, "session_id": session_id, "related": related }).to_string()))
+                }
+                "external_sessions_patch" => {
+                    let vendor = args.get("vendor").and_then(Value::as_str).unwrap_or("").trim();
+                    let session_id = args.get("session_id").and_then(Value::as_str).unwrap_or("").trim();
+                    if vendor.is_empty() || session_id.is_empty() {
+                        return Err(ToolError::InvalidArguments("vendor and session_id are required".into()));
+                    }
+                    let mut bindings = load_bindings_for_home(&home);
+                    let now = now_utc_iso();
+                    let entry = if let Some(existing) = bindings.iter_mut().find(|b| {
+                        (b.agent_id.is_empty() || b.agent_id == agent_id)
+                            && b.vendor.eq_ignore_ascii_case(vendor)
+                            && b.native_session_id == session_id
+                    }) {
+                        existing
+                    } else {
+                        bindings.push(OffloadThreadBinding {
+                            thread_id: format!("thr_{}_{}", vendor.to_ascii_lowercase(), session_id),
+                            agent_id: agent_id.clone(),
+                            vendor: vendor.to_string(),
+                            native_session_id: session_id.to_string(),
+                            cwd: String::new(),
+                            title: String::new(),
+                            context_summary: String::new(),
+                            archived: false,
+                            pinned: false,
+                            mode: "resume".to_string(),
+                            updated_at: now.clone(),
+                        });
+                        bindings.last_mut().unwrap()
+                    };
+                    if let Some(title) = args.get("title").and_then(Value::as_str) {
+                        entry.title = title.trim().to_string();
+                    }
+                    if let Some(pinned) = args.get("pinned").and_then(Value::as_bool) {
+                        entry.pinned = pinned;
+                    }
+                    if let Some(archived) = args.get("archived").and_then(Value::as_bool) {
+                        entry.archived = archived;
+                    }
+                    entry.updated_at = now;
+                    let snapshot = entry.clone();
+                    save_bindings_for_home(&home, &bindings).map_err(ToolError::Execution)?;
+                    Ok(ToolOutput::ok(json!({ "ok": true, "entry": snapshot }).to_string()))
+                }
+                _ => Err(ToolError::NotFound(name.to_string())),
+            }
+        })
     }
 }
 
@@ -2445,6 +2974,122 @@ mod tests {
         assert_eq!(found[0].native_session_id, "abcd1234-5678");
         assert_eq!(found[0].cwd, "/Users/ciel/Projects/Plobi");
         assert_eq!(found[0].title, "列出当前任务");
+
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn multi_project_marks_and_toolset_registration_work() {
+        let tmp = std::env::temp_dir().join(format!("plobi-marks-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        std::fs::create_dir_all(&tmp).unwrap();
+
+        let state = GatewayState::new(
+            Arc::new(SessionDb::open_in_memory().unwrap()),
+            Arc::new(ToolRegistry::with_builtins()),
+            Arc::new(Mutex::new(CronScheduler::new())),
+        )
+        .with_plobi_home(tmp.clone());
+
+        // Toolset descriptors must be registered on GatewayState::with_plobi_home
+        let desc_names: Vec<String> = state
+            .tools
+            .list_descriptors(None)
+            .into_iter()
+            .map(|d| d.name)
+            .collect();
+        assert!(desc_names.contains(&"external_sessions_list".to_string()));
+        assert!(desc_names.contains(&"external_sessions_read".to_string()));
+        assert!(desc_names.contains(&"external_sessions_mark".to_string()));
+        assert!(desc_names.contains(&"external_sessions_patch".to_string()));
+
+        // Same external session attributed to two different projects independently
+        let empty = BTreeMap::new();
+        let mark_a = serde_json::to_vec(&json!({
+            "items": [{ "id": "shared-1", "vendor": "sample-v", "related": true }]
+        }))
+        .unwrap();
+        let (st, res_a) = dispatch_offload_resume_route(
+            &Method::POST,
+            "/api/agents/proj-a/external-sessions/mark",
+            &empty,
+            &mark_a,
+            &state,
+        )
+        .unwrap();
+        assert_eq!(st, StatusCode::OK);
+        assert_eq!(res_a["data"]["written"], 1);
+
+        let mark_b = serde_json::to_vec(&json!({
+            "items": [{ "id": "shared-1", "vendor": "sample-v", "related": true }]
+        }))
+        .unwrap();
+        let (st, res_b) = dispatch_offload_resume_route(
+            &Method::POST,
+            "/api/agents/proj-b/external-sessions/mark",
+            &empty,
+            &mark_b,
+            &state,
+        )
+        .unwrap();
+        assert_eq!(st, StatusCode::OK);
+        assert_eq!(res_b["data"]["written"], 1);
+
+        let marks = load_marks_for_home(&tmp);
+        assert_eq!(marks.get(&mark_key("proj-a", "sample-v", "shared-1")), Some(&true));
+        assert_eq!(marks.get(&mark_key("proj-b", "sample-v", "shared-1")), Some(&true));
+
+        // Flipping proj-a to false must not affect proj-b
+        let unmark_a = serde_json::to_vec(&json!({
+            "items": [{ "id": "shared-1", "vendor": "sample-v", "related": false }]
+        }))
+        .unwrap();
+        dispatch_offload_resume_route(
+            &Method::POST,
+            "/api/agents/proj-a/external-sessions/mark",
+            &empty,
+            &unmark_a,
+            &state,
+        )
+        .unwrap();
+        let marks = load_marks_for_home(&tmp);
+        assert_eq!(marks.get(&mark_key("proj-a", "sample-v", "shared-1")), Some(&false));
+        assert_eq!(marks.get(&mark_key("proj-b", "sample-v", "shared-1")), Some(&true));
+
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn sqlite_summary_fallback_avoids_not_found() {
+        let tmp = std::env::temp_dir().join(format!("plobi-summary-fb-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        std::fs::create_dir_all(&tmp).unwrap();
+        let db_path = tmp.join("summaries.db");
+        let conn = Connection::open(&db_path).unwrap();
+        conn.execute_batch(
+            "CREATE TABLE conversation_summaries (conversation_id TEXT PRIMARY KEY, title TEXT, preview TEXT, workspace_uris TEXT, last_modified_time TEXT);
+             INSERT INTO conversation_summaries VALUES ('s-missing', '动画工作流讨论', '先确认导出帧率', '[\"file:///Users/ciel/Projects/Plobi\"]', '2026-12-20T01:30:00Z');",
+        )
+        .unwrap();
+        drop(conn);
+
+        let spec = GuestSessionSpec {
+            vendor: "sample-uri".into(),
+            shape: "sqlite-rows".into(),
+            table: "conversation_summaries".into(),
+            id_column: "conversation_id".into(),
+            title_column: "title".into(),
+            title_fallback_column: "preview".into(),
+            project_column: "workspace_uris".into(),
+            project_mode: "json-uri-list".into(),
+            updated_column: "last_modified_time".into(),
+            ..Default::default()
+        };
+
+        let (project, msgs) = read_sqlite_summary_fallback(&db_path, &spec, "s-missing").unwrap();
+        assert_eq!(project, "/Users/ciel/Projects/Plobi");
+        assert_eq!(msgs.len(), 1);
+        assert!(msgs[0]["text"].as_str().unwrap_or("").contains("先确认导出帧率"));
 
         let _ = std::fs::remove_dir_all(&tmp);
     }

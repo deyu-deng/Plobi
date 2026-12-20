@@ -62,8 +62,13 @@ function api<T>(path: string, init?: { body?: unknown, method?: string, timeoutM
   return window.plobiDesktop.api<T>({ ...init, path })
 }
 
-export function getAgentExternalSessions(agentId: string): Promise<{ data: ExternalSessionsData, ok: boolean }> {
-  return api(`/api/agents/${encodeURIComponent(agentId)}/external-sessions`)
+export function getAgentExternalSessions(
+  agentId: string,
+  options?: { showAll?: boolean }
+): Promise<{ data: ExternalSessionsData, ok: boolean }> {
+  const qs = options?.showAll ? '?show_all=1' : ''
+
+  return api(`/api/agents/${encodeURIComponent(agentId)}/external-sessions${qs}`)
 }
 
 export function getSessionSources(): Promise<{ data: { sources: ExternalSessionSource[] }, ok: boolean }> {

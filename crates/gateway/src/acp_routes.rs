@@ -293,6 +293,8 @@ fn guest_plugin_to_offload_agent(
     description: &str,
     enabled: bool,
     has_acp_backend: bool,
+    cua_driver_enabled: bool,
+    cua_driver_bin: bool,
     meta: &GuestPluginMeta,
 ) -> Value {
     let binary_path = meta
@@ -302,16 +304,23 @@ fn guest_plugin_to_offload_agent(
     let gui_bundle = find_macos_app_bundle(&meta.gui_apps);
     let installed = binary_path.is_some();
     let gui_installed = gui_bundle.is_some();
+    let gui_driver_ready = cua_driver_enabled && cua_driver_bin;
     let ready = if meta.gui_only && !has_acp_backend {
-        false
+        gui_installed && gui_driver_ready
     } else {
         installed || has_acp_backend
     };
     let detail = if meta.gui_only && !has_acp_backend {
-        if gui_installed {
-            "已检测到桌面应用；纯 GUI 客席待 cua-driver 就绪（暂不支持 ACP 直连）"
+        if gui_installed && gui_driver_ready {
+            "已检测到桌面应用与 cua-driver 驱动，可经后台桌面通道协作"
+        } else if gui_installed && cua_driver_enabled {
+            "已检测到桌面应用；cua-driver 插件已开启，但本机未找到 cua-driver 可执行文件"
+        } else if gui_installed {
+            "已检测到桌面应用；纯 GUI 客席需先在插件页开启 cua-driver"
+        } else if cua_driver_enabled {
+            "纯 GUI 客席：未检测到桌面应用"
         } else {
-            "纯 GUI 客席：待 cua-driver 就绪（暂不支持 ACP 直连）"
+            "纯 GUI 客席：需先在插件页开启 cua-driver"
         }
     } else if !installed && gui_installed {
         "已检测到桌面应用，但未找到 CLI 入口"
@@ -319,7 +328,17 @@ fn guest_plugin_to_offload_agent(
         description
     };
     let why_not = if meta.gui_only && !has_acp_backend {
-        "gui_only_pending_cua_driver"
+        if !gui_installed {
+            "not_installed"
+        } else if !cua_driver_enabled {
+            "gui_only_pending_cua_driver"
+        } else if !cua_driver_bin {
+            "cua_driver_binary_missing"
+        } else if !enabled {
+            "disabled"
+        } else {
+            ""
+        }
     } else if !installed && !has_acp_backend {
         if gui_installed {
             "gui_only_no_cli"
@@ -340,7 +359,13 @@ fn guest_plugin_to_offload_agent(
         "gui_bundle": gui_bundle.map(|p| p.display().to_string()).unwrap_or_default(),
         "version": "",
         "logged_in": {
-            "value": if meta.gui_only && !has_acp_backend { Value::Null } else if installed { json!(true) } else { Value::Null },
+            "value": if meta.gui_only && !has_acp_backend {
+                if gui_installed && gui_driver_ready { json!(true) } else { Value::Null }
+            } else if installed {
+                json!(true)
+            } else {
+                Value::Null
+            },
             "source": if meta.gui_only && !has_acp_backend { "gui" } else if installed { "local" } else { "unknown" },
             "detail": detail
         },
@@ -414,12 +439,16 @@ pub fn dispatch_acp_route(
                     continue;
                 }
                 seen.insert(slug.to_ascii_lowercase());
+                let cua_driver_enabled = crate::plugin_routes::is_plugin_enabled(state, "cua-driver");
+                let cua_driver_bin = find_binary_on_path("cua-driver").is_some();
                 let meta = read_guest_plugin_meta(&entry.dir_path, &slug);
                 agents.push(guest_plugin_to_offload_agent(
                     &slug,
                     &entry.manifest.description,
                     true,
                     entry.manifest.acp.is_some(),
+                    cua_driver_enabled,
+                    cua_driver_bin,
                     &meta,
                 ));
             }
