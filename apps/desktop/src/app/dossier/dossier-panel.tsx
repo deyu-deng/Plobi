@@ -129,21 +129,20 @@ export function DossierFace({ agentId, mode = 'card' }: { agentId: string; mode?
   const doneTasksCount = activeItems.filter(item => item.done).length
 
   if (mode === 'board') {
+    const taskPct = activeItems.length > 0 ? Math.round((doneTasksCount / activeItems.length) * 100) : 0
+
     return (
-      <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden" data-testid="dossier-board">
-        {/* 看板顶栏：首席名称 + 状态徽章 + 阶段进度汇总 + 刷新 */}
-        <div className="flex h-9 shrink-0 items-center gap-2 border-b border-border/60 px-3">
-          <Codicon className="shrink-0 text-emerald-600/80" name="git-branch" size="0.85rem" />
+      <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-background" data-testid="dossier-board">
+        {/* 控制台顶栏 */}
+        <div className="flex h-10 shrink-0 items-center gap-2 border-b border-border/60 bg-card/30 px-3">
+          <div className="flex size-6 shrink-0 items-center justify-center rounded-md bg-emerald-500/12 text-emerald-600">
+            <Codicon name="dashboard" size="0.82rem" />
+          </div>
           <span className="min-w-0 truncate text-xs font-semibold text-foreground">{agent.displayName}</span>
           {agent.status ? (
-            <Badge className="h-4 px-1.5 text-[0.62rem] font-normal" variant="outline">
+            <Badge className="h-4.5 px-1.5 text-[0.62rem] font-normal" variant="outline">
               {agent.status}
             </Badge>
-          ) : null}
-          {totalStages > 0 ? (
-            <span className="shrink-0 rounded-full bg-(--ui-control-hover-background) px-1.5 py-0.5 text-[0.65rem] tabular-nums text-(--ui-text-secondary)">
-              {doneStages}/{totalStages} · {stagePct}%
-            </span>
           ) : null}
           <span className="ml-auto shrink-0 text-[0.66rem] tabular-nums text-(--ui-text-tertiary)">
             {agent.updated ? v.dossierUpdatedAt(agent.updated) : v.dossierUpdatedAtUnknown}
@@ -164,20 +163,60 @@ export function DossierFace({ agentId, mode = 'card' }: { agentId: string; mode?
           </Button>
         </div>
 
-        {/* 看板主体：按项目进度卡片分区 */}
+        {/* 控制台主体 */}
         <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3 [scrollbar-gutter:stable]">
+          {/* KPI 概览条 */}
+          <div className="grid grid-cols-3 gap-2">
+            <div className="rounded-lg border border-border/60 bg-card/50 px-2.5 py-2">
+              <div className="flex items-center gap-1 text-[0.65rem] text-(--ui-text-tertiary)">
+                <Codicon className="text-emerald-500" name="milestone" size="0.72rem" />
+                <span className="truncate">{v.dossierStagesSection}</span>
+              </div>
+              <div className="mt-1 flex items-baseline gap-1">
+                <span className="text-sm font-semibold tabular-nums text-foreground">{stagePct}%</span>
+                <span className="text-[0.64rem] tabular-nums text-(--ui-text-tertiary)">
+                  {doneStages}/{totalStages}
+                </span>
+              </div>
+            </div>
+            <div className="rounded-lg border border-border/60 bg-card/50 px-2.5 py-2">
+              <div className="flex items-center gap-1 text-[0.65rem] text-(--ui-text-tertiary)">
+                <Codicon className="text-sky-500" name="checklist" size="0.72rem" />
+                <span className="truncate">{v.dossierProgressSection}</span>
+              </div>
+              <div className="mt-1 flex items-baseline gap-1">
+                <span className="text-sm font-semibold tabular-nums text-foreground">
+                  {activeItems.length > 0 ? `${taskPct}%` : '—'}
+                </span>
+                <span className="text-[0.64rem] tabular-nums text-(--ui-text-tertiary)">
+                  {doneTasksCount}/{activeItems.length}
+                </span>
+              </div>
+            </div>
+            <div className="rounded-lg border border-border/60 bg-card/50 px-2.5 py-2">
+              <div className="flex items-center gap-1 text-[0.65rem] text-(--ui-text-tertiary)">
+                <Codicon className="text-violet-500" name="files" size="0.72rem" />
+                <span className="truncate">关键产物</span>
+              </div>
+              <div className="mt-1 flex items-baseline gap-1">
+                <span className="text-sm font-semibold tabular-nums text-foreground">{existingDocs.length}</span>
+                <span className="text-[0.64rem] text-(--ui-text-tertiary)">份</span>
+              </div>
+            </div>
+          </div>
+
           {/* ① 当前状态（STATUS 同步）+ 目标 */}
-          <section className="rounded-xl border border-border/60 bg-(--ui-control-hover-background)/35 p-3">
+          <section className="rounded-xl border border-border/60 bg-(--ui-control-hover-background)/30 p-3">
             <div className="flex items-center gap-1.5 text-[0.7rem] font-medium text-(--ui-text-tertiary)">
-              <Codicon name="pulse" size="0.8rem" />
+              <Codicon className="text-emerald-500/80" name="pulse" size="0.8rem" />
               <span>当前进展</span>
             </div>
             <p className="mt-1.5 text-xs leading-relaxed text-foreground/90" data-testid="dossier-summary">
               {agent.profileError ? v.dossierProfileLoadFailed : agent.summary || v.dossierStatusEmpty}
             </p>
             {agent.goal ? (
-              <div className="mt-2.5 flex items-start gap-1.5 rounded-lg bg-background/60 px-2.5 py-2 text-[0.72rem] text-(--ui-text-secondary)">
-                <Codicon className="mt-0.5 shrink-0 text-amber-500/80" name="target" size="0.8rem" />
+              <div className="mt-2.5 flex items-start gap-1.5 rounded-lg border border-border/40 bg-background/70 px-2.5 py-2 text-[0.72rem] text-(--ui-text-secondary)">
+                <Codicon className="mt-0.5 shrink-0 text-amber-500/85" name="target" size="0.8rem" />
                 <span className="leading-relaxed">{agent.goal}</span>
               </div>
             ) : null}

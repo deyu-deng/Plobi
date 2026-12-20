@@ -719,6 +719,7 @@ export const zhHant = defineLocale({
       sources: '信源',
       offload: '託管任務',
       guestSeat: '客席',
+      collaborationManage: '管理',
       about: '版本資訊',
       notifications: '通知',
       network: '代理',

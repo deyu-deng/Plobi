@@ -806,6 +806,7 @@ export const en: Translations = {
       sources: 'Sources',
       offload: 'Managed tasks',
       guestSeat: 'Guest seat',
+      collaborationManage: 'Manage',
       about: 'Version info',
       notifications: 'Notifications',
       network: 'Proxy',

@@ -1,6 +1,8 @@
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useState } from 'react'
 
+import { AgentAppearanceFields } from '@/app/chat/sidebar/agent-form-fields'
+import { AgentIcon } from '@/app/chat/sidebar/agent-icon'
 import {
   createVirtuosoRole,
   deleteVirtuosoRole,
@@ -63,16 +65,113 @@ import { getGlobalModelOptions } from '@/plobi'
 import { notify, notifyError } from '@/store/notifications'
 import type { ModelOptionProvider } from '@/types/plobi'
 
-/**
- * 「名手」设置页（统一 SettingsContent + SettingsGroup + ListRow + 点击进详情页模式）。
- *
- * - 列表页：每个名手一张标准卡片行（品牌字标 + 名字 + 职责摘要 + 模型与能力数 + 右箭头）；
- *   顶栏提供「+」创建自定义名手与批量恢复默认开关。
- * - 详情页：点击卡片进入，顶部面包屑返回，支持模型路由、全局能力池（Toolsets / MCP / Skills）
- *   开关，以及自定义名手的资料编辑与删除。
- */
-
 const VIRTUOSOS_ROLES_KEY = ['virtuosos-roles'] as const
+const APPEARANCE_STORAGE_KEY = 'plobi:virtuoso-appearances'
+
+type VirtuosoAppearance = { color?: string; icon?: string }
+
+const BUILTIN_VIRTUOSO_DEFAULTS: Record<
+  string,
+  { color: string; dutyEn: string; icon: string; labelEn: string }
+> = {
+  file: {
+    color: '#3B82F6',
+    icon: 'tabler:file-text',
+    labelEn: 'Files',
+    dutyEn:
+      'File & document specialist: read, organize, convert, and archive local files. No shell commands or web access; return output paths and a concise summary.'
+  },
+  browser: {
+    color: '#0EA5E9',
+    icon: 'tabler:globe',
+    labelEn: 'Browser',
+    dutyEn:
+      'Web browser specialist: open pages, interact, and extract verified facts with source URLs and timestamps. No local file edits or shell commands.'
+  },
+  software: {
+    color: '#10B981',
+    icon: 'tabler:code',
+    labelEn: 'Software',
+    dutyEn:
+      'Software & scripting specialist: install, run, and debug local tools and scripts, returning exact commands, exit codes, and raw output.'
+  },
+  computer: {
+    color: '#8B5CF6',
+    icon: 'tabler:desktop',
+    labelEn: 'Computer',
+    dutyEn:
+      'Desktop operations specialist: manage system settings, processes, and windows; announce actions beforehand and always confirm destructive steps.'
+  }
+}
+
+function readStoredAppearances(): Record<string, VirtuosoAppearance> {
+  try {
+    const raw = window.localStorage.getItem(APPEARANCE_STORAGE_KEY)
+
+    if (!raw) {
+      return {}
+    }
+
+    const parsed = JSON.parse(raw)
+
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, VirtuosoAppearance>) : {}
+  } catch {
+    return {}
+  }
+}
+
+function saveStoredAppearance(roleKey: string, appearance: VirtuosoAppearance): void {
+  try {
+    const all = readStoredAppearances()
+
+    if (!appearance.icon && !appearance.color) {
+      delete all[roleKey]
+    } else {
+      all[roleKey] = appearance
+    }
+
+    window.localStorage.setItem(APPEARANCE_STORAGE_KEY, JSON.stringify(all))
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+function localizedRoleLabel(role: VirtuosoRoleInfo, isZh: boolean): string {
+  if (!isZh && !role.custom) {
+    const builtin = BUILTIN_VIRTUOSO_DEFAULTS[role.key]
+
+    if (builtin) {
+      return builtin.labelEn
+    }
+  }
+
+  return role.label
+}
+
+function localizedRoleDuty(role: VirtuosoRoleInfo, isZh: boolean): string {
+  if (!isZh && !role.custom) {
+    const builtin = BUILTIN_VIRTUOSO_DEFAULTS[role.key]
+
+    if (builtin) {
+      return builtin.dutyEn
+    }
+  }
+
+  return role.duty
+}
+
+function roleAppearance(
+  role: VirtuosoRoleInfo,
+  appearances: Record<string, VirtuosoAppearance>
+): { color: string; icon: string } {
+  const custom = appearances[role.key]
+  const builtin = BUILTIN_VIRTUOSO_DEFAULTS[role.key]
+
+  return {
+    color: custom?.color || builtin?.color || '',
+    icon: custom?.icon || builtin?.icon || 'tabler:sparkles'
+  }
+}
 
 const setRoles = writeCache<VirtuosoRolesResponse>(VIRTUOSOS_ROLES_KEY)
 
@@ -139,11 +238,14 @@ export function VirtuososTab() {
   const [capQuery, setCapQuery] = useState('')
 
   // 新建 / 编辑自定义名手弹窗状态
+  const [appearances, setAppearances] = useState<Record<string, VirtuosoAppearance>>(() => readStoredAppearances())
   const [createOpen, setCreateOpen] = useState(false)
   const [editingCustom, setEditingCustom] = useState<VirtuosoRoleInfo | null>(null)
   const [draftLabel, setDraftLabel] = useState('')
   const [draftMark, setDraftMark] = useState('')
   const [draftDuty, setDraftDuty] = useState('')
+  const [draftIcon, setDraftIcon] = useState('tabler:sparkles')
+  const [draftColor, setDraftColor] = useState('')
   const [draftSaving, setDraftSaving] = useState(false)
   const [armingDelete, setArmingDelete] = useState(false)
 
@@ -178,14 +280,19 @@ export function VirtuososTab() {
     setDraftLabel('')
     setDraftMark('')
     setDraftDuty('')
+    setDraftIcon('tabler:sparkles')
+    setDraftColor('#6366F1')
     setCreateOpen(true)
   }
 
   const openEditDialog = (role: VirtuosoRoleInfo) => {
+    const currentAppearance = roleAppearance(role, appearances)
     setEditingCustom(role)
     setDraftLabel(role.label)
     setDraftMark(role.mark)
     setDraftDuty(role.duty)
+    setDraftIcon(currentAppearance.icon)
+    setDraftColor(currentAppearance.color)
     setCreateOpen(true)
   }
 
@@ -199,12 +306,19 @@ export function VirtuososTab() {
     setDraftSaving(true)
 
     try {
+      const nextAppearance: VirtuosoAppearance = {
+        color: draftColor.trim() || undefined,
+        icon: draftIcon.trim() || undefined
+      }
+
       if (editingCustom) {
         await updateVirtuosoRoleProfile(editingCustom.key, {
           duty: draftDuty.trim(),
           label,
           mark: draftMark.trim() || label.slice(0, 1)
         })
+        saveStoredAppearance(editingCustom.key, nextAppearance)
+        setAppearances(readStoredAppearances())
         await refetch()
         notify({ kind: 'success', message: '', title: isZh ? '名手已更新' : 'Virtuoso updated' })
       } else {
@@ -213,12 +327,15 @@ export function VirtuososTab() {
           label,
           mark: draftMark.trim() || label.slice(0, 1)
         })
-        await refetch()
+        const createdKey = res?.data?.role?.key
 
-        if (res?.data?.role?.key) {
-          setSelectedRoleKey(res.data.role.key)
+        if (createdKey) {
+          saveStoredAppearance(createdKey, nextAppearance)
+          setAppearances(readStoredAppearances())
+          setSelectedRoleKey(createdKey)
         }
 
+        await refetch()
         notify({ kind: 'success', message: '', title: isZh ? '已创建自定义名手' : 'Custom virtuoso created' })
       }
 
@@ -392,7 +509,7 @@ export function VirtuososTab() {
 
   const customDialog = (
     <Dialog onOpenChange={open => !draftSaving && setCreateOpen(open)} open={createOpen}>
-      <DialogContent className="max-w-md">
+      <DialogContent className="max-w-lg">
         <DialogHeader>
           <DialogTitle>
             {editingCustom
@@ -405,27 +522,48 @@ export function VirtuososTab() {
           </DialogTitle>
         </DialogHeader>
         <div className="space-y-3 py-1">
-          <div className="grid grid-cols-[1fr_5.5rem] gap-2.5">
-            <div className="space-y-1">
-              <label className="text-xs text-(--ui-text-secondary)">
-                {isZh ? '名称' : 'Name'}
-              </label>
-              <Input
-                onChange={ev => setDraftLabel(ev.target.value)}
-                placeholder={isZh ? '例如：论文审稿' : 'e.g. Code Reviewer'}
-                value={draftLabel}
-              />
+          <div className="flex items-center gap-3">
+            <div
+              aria-hidden="true"
+              className="flex size-11 shrink-0 items-center justify-center rounded-xl border transition-colors"
+              style={
+                draftColor.trim()
+                  ? {
+                      backgroundColor: `color-mix(in srgb, ${draftColor.trim()} 14%, transparent)`,
+                      borderColor: `color-mix(in srgb, ${draftColor.trim()} 34%, transparent)`,
+                      color: draftColor.trim()
+                    }
+                  : {
+                      backgroundColor: 'var(--ui-bg-secondary)',
+                      borderColor: 'var(--ui-stroke-tertiary)',
+                      color: 'var(--ui-text-secondary)'
+                    }
+              }
+            >
+              <AgentIcon icon={draftIcon || 'tabler:sparkles'} size={22} />
             </div>
-            <div className="space-y-1">
-              <label className="text-xs text-(--ui-text-secondary)">
-                {isZh ? '字标' : 'Mark'}
-              </label>
-              <Input
-                maxLength={2}
-                onChange={ev => setDraftMark(ev.target.value)}
-                placeholder={draftLabel.slice(0, 1) || (isZh ? '审' : 'CR')}
-                value={draftMark}
-              />
+            <div className="grid min-w-0 flex-1 grid-cols-[1fr_5.5rem] gap-2.5">
+              <div className="space-y-1">
+                <label className="text-xs text-(--ui-text-secondary)">
+                  {isZh ? '名称' : 'Name'}
+                </label>
+                <Input
+                  onChange={ev => setDraftLabel(ev.target.value)}
+                  placeholder={isZh ? '例如：论文审稿' : 'e.g. Code Reviewer'}
+                  value={draftLabel}
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="text-xs text-(--ui-text-secondary)">
+                  {isZh ? '字标' : 'Mark'}
+                </label>
+                <Input
+                  maxLength={2}
+                  onChange={ev => setDraftMark(ev.target.value)}
+                  placeholder={draftLabel.slice(0, 1) || (isZh ? '审' : 'CR')}
+                  value={draftMark}
+                />
+              </div>
             </div>
           </div>
           <div className="space-y-1">
@@ -433,7 +571,7 @@ export function VirtuososTab() {
               {isZh ? '职责提示词' : 'Duty & Boundaries'}
             </label>
             <textarea
-              className="min-h-24 w-full rounded-md border border-(--ui-stroke-secondary) bg-transparent px-3 py-2 text-[13px] leading-relaxed text-foreground outline-none placeholder:text-(--ui-text-tertiary) focus:border-primary"
+              className="min-h-20 w-full rounded-md border border-(--ui-stroke-secondary) bg-transparent px-3 py-2 text-[13px] leading-relaxed text-foreground outline-none placeholder:text-(--ui-text-tertiary) focus:border-primary"
               onChange={ev => setDraftDuty(ev.target.value)}
               placeholder={
                 isZh
@@ -443,6 +581,22 @@ export function VirtuososTab() {
               value={draftDuty}
             />
           </div>
+          <AgentAppearanceFields
+            clearLabel={isZh ? '恢复默认' : 'Reset'}
+            color={draftColor}
+            customColorLabel={isZh ? '自定义颜色' : 'Custom color'}
+            icon={draftIcon}
+            iconEmptyText={isZh ? '没有匹配的图标' : 'No matching icons'}
+            iconSearchPlaceholder={isZh ? '搜索图标（如：代码、音乐、物理、日程…）' : 'Search icons (code, music, science...)'}
+            label={isZh ? '图标与颜色' : 'Icon & Color'}
+            moreIconsLabel={isZh ? '更多图标' : 'More icons'}
+            onChangeColor={setDraftColor}
+            onChangeIcon={setDraftIcon}
+            onClear={() => {
+              setDraftColor('')
+              setDraftIcon('tabler:sparkles')
+            }}
+          />
         </div>
         <DialogFooter>
           <Button disabled={draftSaving} onClick={() => setCreateOpen(false)} size="sm" type="button" variant="ghost">
@@ -508,6 +662,9 @@ export function VirtuososTab() {
     const defaults = roleDefaultKeys(activeRole)
     const legacyCaps = defaultCapabilities(activeRole, pool)
     const legacyDisabled = new Set(activeRole.disabled_capabilities)
+    const activeLabel = localizedRoleLabel(activeRole, isZh)
+    const activeDuty = localizedRoleDuty(activeRole, isZh)
+    const activeAppearance = roleAppearance(activeRole, appearances)
 
     return (
       <div className="flex h-full min-h-0 flex-col bg-transparent">
@@ -523,7 +680,7 @@ export function VirtuososTab() {
                 <span>{t.skills.tabVirtuosos}</span>
               </button>
               <ChevronRight aria-hidden className="text-(--ui-text-tertiary)" size={13} stroke={1.75} />
-              <span className="truncate font-medium text-(--ui-text-primary)">{activeRole.label}</span>
+              <span className="truncate font-medium text-(--ui-text-primary)">{activeLabel}</span>
             </nav>
           }
           right={
@@ -575,11 +732,29 @@ export function VirtuososTab() {
 
         <SettingsContent>
           <SettingsPageHeader
-            description={activeRole.duty || undefined}
+            description={activeDuty || undefined}
             title={
               <span className="flex items-center gap-2.5">
-                <EntityAvatar monogram={activeRole.mark || activeRole.label.slice(0, 1)} />
-                <span className="truncate">{activeRole.label}</span>
+                <div
+                  aria-hidden="true"
+                  className="flex size-9 shrink-0 items-center justify-center rounded-lg border"
+                  style={
+                    activeAppearance.color
+                      ? {
+                          backgroundColor: `color-mix(in srgb, ${activeAppearance.color} 14%, transparent)`,
+                          borderColor: `color-mix(in srgb, ${activeAppearance.color} 32%, transparent)`,
+                          color: activeAppearance.color
+                        }
+                      : {
+                          backgroundColor: 'var(--ui-bg-secondary)',
+                          borderColor: 'var(--ui-stroke-tertiary)',
+                          color: 'var(--ui-text-secondary)'
+                        }
+                  }
+                >
+                  <AgentIcon icon={activeAppearance.icon} size={18} />
+                </div>
+                <span className="truncate">{activeLabel}</span>
                 {activeRole.custom ? (
                   <span
                     className="inline-flex size-6 items-center justify-center rounded-full border border-(--ui-stroke-secondary) bg-(--ui-control-background) text-(--ui-text-secondary)"
@@ -738,6 +913,9 @@ export function VirtuososTab() {
                 : defaultCapabilities(role, pool).filter(cap => !role.disabled_capabilities.includes(cap.key)).length
             const totalCount = globalPool.length > 0 ? globalPool.length : defaultCapabilities(role, pool).length
             const modelText = role.model ? displayModelName(role.model) : t.console.virtuosoModelFollow
+            const roleLabel = localizedRoleLabel(role, isZh)
+            const roleDuty = localizedRoleDuty(role, isZh)
+            const appearance = roleAppearance(role, appearances)
 
             return (
               <ListRow
@@ -755,13 +933,33 @@ export function VirtuososTab() {
                     <ChevronRight aria-hidden className="text-(--ui-text-tertiary)" size={15} stroke={1.75} />
                   </div>
                 }
-                description={role.duty ? <span className="line-clamp-1">{role.duty}</span> : undefined}
-                icon={<EntityAvatar monogram={role.mark || role.label.slice(0, 1)} />}
+                description={roleDuty ? <span className="line-clamp-1">{roleDuty}</span> : undefined}
+                icon={
+                  <div
+                    aria-hidden="true"
+                    className="flex size-8 shrink-0 items-center justify-center rounded-lg border"
+                    style={
+                      appearance.color
+                        ? {
+                            backgroundColor: `color-mix(in srgb, ${appearance.color} 14%, transparent)`,
+                            borderColor: `color-mix(in srgb, ${appearance.color} 32%, transparent)`,
+                            color: appearance.color
+                          }
+                        : {
+                            backgroundColor: 'var(--ui-bg-secondary)',
+                            borderColor: 'var(--ui-stroke-tertiary)',
+                            color: 'var(--ui-text-secondary)'
+                          }
+                    }
+                  >
+                    <AgentIcon icon={appearance.icon} size={16} />
+                  </div>
+                }
                 key={role.key}
                 onActivate={() => setSelectedRoleKey(role.key)}
                 title={
                   <span className="flex items-center gap-1.5">
-                    <span className="truncate">{role.label}</span>
+                    <span className="truncate">{roleLabel}</span>
                     {role.custom ? (
                       <span
                         className="inline-flex size-4 items-center justify-center text-(--ui-text-tertiary)"

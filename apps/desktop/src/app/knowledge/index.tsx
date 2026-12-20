@@ -238,6 +238,9 @@ export function KnowledgePanel() {
 
   // 多标签页：开着哪几篇笔记。关掉最后一个时回到「无标签」态（空态）。
   const [openTabs, setOpenTabs] = useState<string[]>([])
+  // Obsidian 式可收起左右侧栏
+  const [leftCollapsed, setLeftCollapsed] = useState(false)
+  const [rightCollapsed, setRightCollapsed] = useState(false)
   // 快速切换器（mod+o）
   const [switcherOpen, setSwitcherOpen] = useState(false)
   // 悬浮预览：卡片看的是哪一篇（hoverNote）、指针在哪（hoverPos）、
@@ -695,12 +698,21 @@ export function KnowledgePanel() {
             onClick={() => toggleFolder(node.key)}
             type="button"
           >
-            <span className="w-2 shrink-0 text-[0.6rem] text-muted-foreground/60">{open ? '▾' : '▸'}</span>
+            <Codicon
+              className="shrink-0 text-muted-foreground/60"
+              name={open ? 'chevron-down' : 'chevron-right'}
+              size="0.72rem"
+            />
+            <Codicon
+              className="shrink-0 text-muted-foreground/65"
+              name={open ? 'folder-opened' : 'folder'}
+              size="0.78rem"
+            />
             <span className="truncate text-[0.72rem] font-medium">{node.name}</span>
           </button>
           <button
             aria-label={v.newNote}
-            className="shrink-0 rounded px-1 text-[0.7rem] text-muted-foreground/50 opacity-0 hover:text-foreground group-hover:opacity-100 focus:opacity-100"
+            className="shrink-0 rounded p-0.5 text-muted-foreground/50 opacity-0 hover:bg-(--ui-control-hover-background) hover:text-foreground group-hover:opacity-100 focus:opacity-100"
             onClick={() => {
               setNewParent(node.key)
               setNewName('')
@@ -708,7 +720,7 @@ export function KnowledgePanel() {
             title={v.newNote}
             type="button"
           >
-            +
+            <Codicon name="add" size="0.72rem" />
           </button>
         </div>
         {open && (
@@ -800,16 +812,16 @@ export function KnowledgePanel() {
                   aria-label={bookmarks.includes(selected) ? v.unbookmark : v.bookmark}
                   aria-pressed={bookmarks.includes(selected)}
                   className={cn(
-                    'rounded px-1 py-0.5 text-[0.8rem] leading-none transition-colors',
+                    'rounded p-1 transition-colors hover:bg-(--ui-control-hover-background)',
                     bookmarks.includes(selected)
-                      ? 'text-(--ui-text-tertiary) hover:text-foreground'
-                      : 'text-(--ui-text-tertiary)/50 hover:text-(--ui-text-secondary)'
+                      ? 'text-amber-500 hover:text-amber-600'
+                      : 'text-(--ui-text-tertiary)/55 hover:text-(--ui-text-secondary)'
                   )}
                   onClick={toggleCurrentBookmark}
                   title={bookmarks.includes(selected) ? v.unbookmark : v.bookmark}
                   type="button"
                 >
-                  {bookmarks.includes(selected) ? '★' : '☆'}
+                  <Codicon name={bookmarks.includes(selected) ? 'star-full' : 'star-empty'} size="0.82rem" />
                 </button>
               </div>
             )}
@@ -847,6 +859,7 @@ export function KnowledgePanel() {
     // 用的是 app 通用的 PaneShell（pointer capture + 宽度持久化 + 双击复位），
     // 不是自己写的栅格——之前走 MasterDetail 的固定比例，宽度根本没法调。
     <PaneShell className="h-full min-h-0">
+      {!leftCollapsed && (
       <Pane id="notes-tree" minWidth={160} resizable side="left" width="15rem">
         <aside className="flex h-full min-h-0 flex-col p-2" data-testid="note-tree">
           <div className="mb-1.5 flex shrink-0 items-center gap-1 px-1">
@@ -916,10 +929,35 @@ export function KnowledgePanel() {
           </div>
         </aside>
       </Pane>
+      )}
 
       <PaneMain>
         <main className="flex h-full min-h-0 flex-col overflow-hidden">
-          <NoteTabs active={selected} onClose={closeTab} onSelect={selectNote} tabs={tabs} />
+          <div className="flex shrink-0 items-center border-b border-border/35 px-1.5">
+            <button
+              aria-label={leftCollapsed ? '展开目录栏' : '收起目录栏'}
+              aria-pressed={!leftCollapsed}
+              className="mr-1 inline-flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground/70 transition-colors hover:bg-(--ui-control-hover-background) hover:text-foreground"
+              onClick={() => setLeftCollapsed(prev => !prev)}
+              title={leftCollapsed ? '展开目录栏' : '收起目录栏'}
+              type="button"
+            >
+              <Codicon name={leftCollapsed ? 'layout-sidebar-left-off' : 'layout-sidebar-left'} size="0.82rem" />
+            </button>
+            <div className="min-w-0 flex-1">
+              <NoteTabs active={selected} onClose={closeTab} onSelect={selectNote} tabs={tabs} />
+            </div>
+            <button
+              aria-label={rightCollapsed ? '展开大纲栏' : '收起大纲栏'}
+              aria-pressed={!rightCollapsed}
+              className="ml-1 inline-flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground/70 transition-colors hover:bg-(--ui-control-hover-background) hover:text-foreground"
+              onClick={() => setRightCollapsed(prev => !prev)}
+              title={rightCollapsed ? '展开大纲栏' : '收起大纲栏'}
+              type="button"
+            >
+              <Codicon name={rightCollapsed ? 'layout-sidebar-right-off' : 'layout-sidebar-right'} size="0.82rem" />
+            </button>
+          </div>
 
           <div
             className={cn('min-h-0 flex-1 px-8 py-6 [scrollbar-gutter:stable]', editing && view === 'source' ? 'flex overflow-hidden' : 'overflow-y-auto overscroll-contain')}
@@ -936,44 +974,37 @@ export function KnowledgePanel() {
             </div>
           </div>
 
-          <footer className="shrink-0 border-t border-border/35 bg-transparent px-8 py-2">
-            <div className="mx-auto flex max-w-2xl items-center gap-2">
-              {editing ? (
-                <>
-                  <Button aria-pressed={view === 'source'} onClick={() => setView('source')} variant="ghost">
-                    {v.source}
-                  </Button>
-                  <Button aria-pressed={view === 'preview'} onClick={() => setView('preview')} variant="ghost">
-                    {v.preview}
-                  </Button>
-                  {dirty && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500" title={v.unsaved} />}
-                  {error && (
-                    <span className="min-w-0 truncate text-[0.65rem] text-destructive" title={error}>
-                      {v.saveFailed}
-                    </span>
-                  )}
-                  <span className="ml-auto" />
-                  <Button onClick={cancelEdit} variant="ghost">
-                    {v.cancel}
-                  </Button>
-                  <Button disabled={saving} onClick={() => void save()} variant="ghost">
-                    {saving ? v.saving : v.save}
-                  </Button>
-                </>
-              ) : (
-                <>
-                  <span className="ml-auto" />
-                  <Button onClick={startEdit} variant="ghost">
-                    <Codicon name="edit" size="0.85rem" />
-                    {v.edit}
-                  </Button>
-                </>
-              )}
-            </div>
-          </footer>
+          {editing && (
+            <footer className="shrink-0 border-t border-border/35 bg-transparent px-8 py-2">
+              <div className="mx-auto flex max-w-2xl items-center gap-2">
+                <Button aria-pressed={view === 'source'} onClick={() => setView('source')} size="sm" variant={view === 'source' ? 'secondary' : 'ghost'}>
+                  <Codicon name="code" size="0.78rem" />
+                  {v.source}
+                </Button>
+                <Button aria-pressed={view === 'preview'} onClick={() => setView('preview')} size="sm" variant={view === 'preview' ? 'secondary' : 'ghost'}>
+                  <Codicon name="open-preview" size="0.78rem" />
+                  {v.preview}
+                </Button>
+                {dirty && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500" title={v.unsaved} />}
+                {error && (
+                  <span className="min-w-0 truncate text-[0.65rem] text-destructive" title={error}>
+                    {v.saveFailed}
+                  </span>
+                )}
+                <span className="ml-auto" />
+                <Button onClick={cancelEdit} size="sm" variant="ghost">
+                  {v.cancel}
+                </Button>
+                <Button disabled={saving} onClick={() => void save()} size="sm" variant="default">
+                  {saving ? v.saving : v.save}
+                </Button>
+              </div>
+            </footer>
+          )}
         </main>
       </PaneMain>
 
+      {!rightCollapsed && (
       <Pane id="notes-outline" minWidth={140} resizable side="right" width="13rem">
         <aside className="h-full overflow-y-auto px-2 py-3" data-testid="note-outline">
           <NotePanels
@@ -1010,6 +1041,7 @@ export function KnowledgePanel() {
               )}
         </aside>
       </Pane>
+      )}
     </PaneShell>
   )
 

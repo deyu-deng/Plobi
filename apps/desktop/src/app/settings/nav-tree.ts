@@ -195,21 +195,16 @@ export const CHAPTERS: readonly NavChapter[] = [
       }
     ],
   },
-  // 8 协作（**三屏**）：名手 / 子代理 / 客席。原先「自动化」自成一章是理解错——
-  // 自动化就是客席，跟名手并排，同属协作。
-  //
-  // 12-08 曾把这章收成两屏，把委派底盘（`delegation` 那 14 项子智能体参数）当客席屏的
-  // 屏内第二段；12-09 用户拍回三屏（A 方案）：「协作不是还有一屏应该是子代理的吗？」
-  // ——委派底盘说的是**被派出去的那一支怎么跑**（派几层、同时几个、每个多久、换不换模型），
-  // 它既不是「谁能接活」，也不是名手，**自己就是一屏**，屏名就叫「子代理」。
-  // 客席那一屏因此回到单段：只说派活。
+  // 8 协作（四屏）：子代理 / 名手 / 客席 / 管理。
+  // 普通子代理排在最上面，管理页收在最底部（控制名手与客席的调用比例及协作参数）。
   {
     id: 'agents',
     labelKey: 'nav.chapterAgents',
     icon: GitBranch,
     nodes: [
+      // 子代理＝委派底盘本身（`delegation` 那 14 项）：派出去以后那一支怎么跑。
+      { icon: Sitemap, id: 'delegation', labelKey: 'section.delegation', view: 'config:delegation' },
       // 名手＝这台机器自带的那几位（原在扩展章里借住）。
-      // 用户 12-08：「名手和客席都放到协作下面的两个屏里面」——两个屏，不是两格。
       {
         icon: PawPrint,
         id: 'cview:virtuosos',
@@ -217,11 +212,10 @@ export const CHAPTERS: readonly NavChapter[] = [
         sub: { fallback: 'skills', param: 'cview', value: 'virtuosos' },
         view: 'capabilities'
       },
-      // 子代理＝委派底盘本身（`delegation` 那 14 项）：派出去以后那一支怎么跑。
-      // 屏名与这一段的名字同一个词（`settings.sections.delegation`），左栏与抬头不打架。
-      { icon: Sitemap, id: 'delegation', labelKey: 'section.delegation', view: 'config:delegation' },
       // 客席＝派出去的那一套（定时、外包）；一屏一段，只回答「谁可以接活」。
-      { icon: ListCheck, id: 'offload', labelKey: 'nav.guestSeat', view: 'offload' }
+      { icon: ListCheck, id: 'offload', labelKey: 'nav.guestSeat', view: 'offload' },
+      // 管理＝协作全局策略（名手与客席调用比例、默认派活偏好、并发与超时上限）。
+      { icon: SlidersHorizontal, id: 'collaboration-manage', labelKey: 'nav.collaborationManage', view: 'collaboration-manage' }
     ]
   },
   // 9 记忆（三组三格）：组声明就是导航格，不再套 tab。
@@ -235,33 +229,15 @@ export const CHAPTERS: readonly NavChapter[] = [
     nodes: [],
     splitByGroups: ['memory']
   },
-  // 9 连接（41 项 / 4 子 tab）：网关、设备、代理、外部凭据、服务端变量、信源——对外既是出向通道，也是入向信源。
+  // 9 连接：网关、设备、代理、信源（外部凭据与服务端变量已移出连接章，归入各自插件设置）。
   {
     id: 'connections',
     labelKey: 'nav.chapterConnections',
     icon: Route,
     nodes: [
       { icon: Send, id: 'gateway', labelKey: 'nav.gateway', view: 'gateway' },
-      // 「设备」是这一章唯一**对着另一台机器**的一格（用户 12-07：「连接下面加设备，用来
-      // 配对、统一管理连接的设备」）：它不讲本机怎么出去，讲谁跟这台机器配了对。
-      // 设备那格用 Plug 而不是 Monitor：Monitor 在图标库里就是 DeviceDesktop 的别名，
-      // 显示章已占着它，两个格子摆同一个图标会让人以为点错。
       { icon: Plug, id: 'devices', labelKey: 'nav.devices', view: 'devices' },
       { icon: Wifi, id: 'network', labelKey: 'nav.network', view: 'network' },
-      {
-        icon: Hash,
-        id: 'kview:tools',
-        labelKey: 'nav.keysTools',
-        sub: { fallback: 'tools', param: 'kview', value: 'tools' },
-        view: 'keys'
-      },
-      {
-        icon: Settings2,
-        id: 'kview:settings',
-        labelKey: 'nav.keysSettings',
-        sub: { fallback: 'tools', param: 'kview', value: 'settings' },
-        view: 'keys'
-      },
       { icon: Rss, id: 'sources', labelKey: 'nav.sources', view: 'sources' }
     ],
   },

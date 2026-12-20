@@ -786,6 +786,7 @@ export const zh: Translations = {
       sources: '信源',
       offload: '托管任务',
       guestSeat: '客席',
+      collaborationManage: '管理',
       about: '版本信息',
       notifications: '通知',
       network: '代理',

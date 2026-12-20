@@ -27,6 +27,7 @@ import { PLUGINS_ROUTE } from '../routes'
 import { AboutSettings } from './about-settings'
 import { AppearanceSettings } from './appearance-settings'
 import { CapabilitiesSettings } from './capabilities-settings'
+import { CollaborationManageSettings } from './collaboration-manage-settings'
 import { ConfigSettings } from './config-settings'
 import { DevicesSettings } from './devices-settings'
 import { GatewaySettings } from './gateway-settings'
@@ -57,6 +58,7 @@ const HOST_SETTINGS_VIEWS: readonly SettingsViewId[] = [
   'notifications',
   'sessions',
   'offload',
+  'collaboration-manage',
   'sources',
   'capabilities',
   'about'
@@ -352,9 +354,11 @@ export function SettingsView({ onClose, onConfigSaved, onMainModelChanged }: Set
                       ? t.settings.nav.sources
                       : activeView === 'offload'
                         ? t.settings.nav.guestSeat
-                        : activeView === 'capabilities'
-                          ? t.skills.tabVirtuosos
-                          : t.settings.nav.archivedChats
+                        : activeView === 'collaboration-manage'
+                          ? t.settings.nav.collaborationManage
+                          : activeView === 'capabilities'
+                            ? t.skills.tabVirtuosos
+                            : t.settings.nav.archivedChats
 
     return <span className="truncate text-[13px] font-medium text-foreground">{activeTitle}</span>
   }, [
@@ -444,6 +448,8 @@ export function SettingsView({ onClose, onConfigSaved, onMainModelChanged }: Set
             // 协作 › 客席：一屏一段（派活），见 `seat-settings.tsx`。
             // 委派底盘 12-09 起是隔壁那屏（`config:delegation`，协作 › 子代理）。
             <SeatSettings />
+          ) : activeView === 'collaboration-manage' ? (
+            <CollaborationManageSettings onConfigSaved={onConfigSaved} />
           ) : activeView === 'capabilities' ? (
             <CapabilitiesSettings mode={capabilitiesView} onCountsChange={setCapabilityCounts} />
           ) : (

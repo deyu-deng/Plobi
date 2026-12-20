@@ -349,6 +349,7 @@ export interface Translations {
       offload: string
       /** 协作 › 客席（12-08：自动化＝客席，与名手并排两屏）。 */
       guestSeat: string
+      collaborationManage: string
       capabilities: string
       plugins: string
       /** 十五章章名（规格 `settings-taxonomy.md` v2.0：单概念、不带「与」）。 */

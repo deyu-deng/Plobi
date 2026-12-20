@@ -733,6 +733,7 @@ export const ja = defineLocale({
       sources: 'ソース',
       offload: '定期タスク',
       guestSeat: '客席',
+      collaborationManage: '管理',
       about: 'バージョン情報',
       notifications: '通知',
       network: 'プロキシ',
