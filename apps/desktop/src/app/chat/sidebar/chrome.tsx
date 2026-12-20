@@ -133,16 +133,16 @@ export function SidebarDrawerRow({
 
 // ── Row geometry (session row is canonical — everything composes these) ─────
 //
-// Height lives ONLY on SidebarRowShell (min-h-[1.625rem]). Inset children
+// Height lives ONLY on SidebarRowShell (min-h-[1.75rem]). Inset children
 // stretch to fill the cell and center content internally — never items-center
 // on the shell grid, or short clusters (projects) float 1–2px off sessions.
 
-const rowMinH = 'min-h-[1.625rem]'
+const rowMinH = 'min-h-[1.75rem]'
 const rowPadX = 'pl-2 pr-1'
 const rowGap = 'gap-1.5'
 const rowLead = 'grid size-3.5 shrink-0 place-items-center'
 const rowInset = cn(rowPadX, rowGap, 'flex h-full min-w-0 items-center self-stretch py-0.5')
-const rowLabel = 'min-w-0 truncate text-[0.8125rem] leading-none text-(--ui-text-secondary)'
+const rowLabel = 'min-w-0 truncate text-[0.8125rem] leading-[1.35] text-(--ui-text-secondary)'
 
 /** Codicon size in sidebar row leads — matches the file tree (`tree.tsx`). */
 export const SIDEBAR_LEAD_ICON_SIZE = '0.875rem' as const
