@@ -11,6 +11,7 @@ import { queryClient } from '@/lib/query-client'
 import { getMcpCatalog } from '@/plobi'
 
 import { ListRow, SettingsContent, SettingsGroup, SettingsPageHeader } from './primitives'
+import { ProjectionDriftBoard } from './projection-drift-board'
 
 const MCP_SOURCES = [
   {
@@ -212,6 +213,8 @@ export function McpDiscoverView({
             }}
           />
         </SettingsGroup>
+
+        <ProjectionDriftBoard />
 
         <SettingsGroup title={isZh ? '外部 MCP 来源与注册表' : 'External MCP Registries'}>
           {MCP_SOURCES.map(source => (

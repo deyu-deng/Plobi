@@ -12,5 +12,13 @@
     "id": "guest-surfaces",
     "name": "pluginNames.collections.guest-surfaces",
     "order": 40
+  },
+  "projection": {
+    "skills_dir": "~/.codex/skills",
+    "skills_strategy": "symlink",
+    "mcp_config_path": "~/.codex/config.toml",
+    "mcp_format": "toml",
+    "mcp_root_key": "mcp_servers",
+    "instructions_path": "~/.codex/AGENTS.md"
   }
 }

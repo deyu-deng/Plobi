@@ -12,5 +12,12 @@
     "id": "guest-surfaces",
     "name": "pluginNames.collections.guest-surfaces",
     "order": 40
+  },
+  "projection": {
+    "skills_dir": "~/.cursor/skills",
+    "skills_strategy": "copy",
+    "mcp_config_path": "~/.cursor/mcp.json",
+    "mcp_format": "json",
+    "mcp_root_key": "mcpServers"
   }
 }

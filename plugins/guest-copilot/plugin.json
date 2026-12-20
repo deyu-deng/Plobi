@@ -12,5 +12,12 @@
     "id": "guest-surfaces",
     "name": "pluginNames.collections.guest-surfaces",
     "order": 40
+  },
+  "projection": {
+    "skills_dir": "~/.copilot/skills",
+    "skills_strategy": "symlink",
+    "mcp_config_path": "~/.copilot/mcp-config.json",
+    "mcp_format": "json",
+    "mcp_root_key": "mcpServers"
   }
 }
