@@ -113,10 +113,10 @@ describe('档案入口：对话界面右上角那一枚图标', () => {
     // 11-18 按 Qoder 实况去掉了这条左边线，列靠背景分区 ⇒ 这里认「固定宽度的一列」，
     // 不再认 border，否则测试会和实现对着干。
     // 11-19 16:0x 统一容器那一刀：**列宽不再由控制器写**（那把尺归
-    // `shell/monitor-panel.tsx` 那个件管，Qoder `w-[280px]`），控制器只给这一列
+    // `shell/monitor-panel.tsx` 那个件管，对齐 Gemini 概览卡 `w-[300px]`），控制器只给这一列
     // 「不收缩 ＋ 别把对话挤没」两件事。
     expect(controller).toMatch(/DOSSIER_PINNED\s*=\s*'[^']*shrink-0'/)
-    expect(monitorPanel()).toMatch(/MONITOR_COLUMN_SHAPE\s*=\s*'[^']*w-\[280px\]/)
+    expect(monitorPanel()).toMatch(/MONITOR_COLUMN_SHAPE\s*=\s*'[^']*w-\[300px\]/)
     expect(controller).toMatch(/monitorVisible && monitorPinned[^?]*\? 'flex-row' : 'flex-col'/)
 
     // 浮层是**用户切出来**的另一种形态：抬起来的一层（圆角 ＋ 淡边框 ＋ 投影）。
@@ -126,9 +126,9 @@ describe('档案入口：对话界面右上角那一枚图标', () => {
       monitorPanel().indexOf('export const MONITOR_COLUMN_SHAPE')
     )
 
-    expect(floatBlock).toContain('rounded-lg')
-    expect(floatBlock).toContain('shadow-lg')
-    expect(floatBlock).toContain('w-[280px]')
+    expect(floatBlock).toContain('rounded-2xl')
+    expect(floatBlock).toContain('shadow-[0_6px_28px_rgba(0,0,0,0.08)]')
+    expect(floatBlock).toContain('w-[300px]')
     expect(controller).not.toContain('DOSSIER_FLOATING_SHAPE')
     // 11-19 22:0x：浮层**挂到 body**（portal ＋ `fixed` 壳）—— 原来挂在对话卡里
     // （`absolute`），祖先的 `overflow-hidden` 会把它裁掉 ⇒ 拖到工作区卡上就看不见
@@ -144,9 +144,9 @@ describe('档案入口：对话界面右上角那一枚图标', () => {
     // 压上去就点不到了（11-09：档案卡一露脸就把自己的开关盖住了）。
     // 11-19 22:0x 起这一条不写在类名里，写成**从顶栏那一行的下沿算**（同一个数）。
     expect(region).toContain('[data-chat-topbar]')
-    // 高度上限是**一个数**（Qoder `max-h-[560px]`）：不许再写「按百分比算」那种
+    // 高度上限是**一个数**（对齐 Gemini 概览卡 `max-h-[600px]`）：不许再写「按百分比算」那种
     // 减号两边留空格的非法 calc。
-    expect(floatBlock).toContain('max-h-[560px]')
+    expect(floatBlock).toContain('max-h-[600px]')
     expect(floatBlock).not.toMatch(/calc\(100%-[0-9]/)
     // 对话容器仍然是 relative（拖放落点在那儿）。
     expect(controller).toContain("'relative flex h-full min-h-0'")
@@ -273,9 +273,9 @@ describe('只有两张卡：预览轨的实现删掉了，笔记落工作区卡�
     expect(layout).toMatch(/focus === 'chat'/)
     // 形态：默认并排（对话右侧占一列）⇒ 对话从不被它盖住。
     expect(layout).toMatch(/\$monitorPinned\s*=\s*atom\(true\)/)
-    // 列宽归统一容器那个件（Qoder `w-[280px]`），控制器只给「不收缩」。
+    // 列宽归统一容器那个件（对齐 Gemini 概览卡 `w-[300px]`），控制器只给「不收缩」。
     expect(controller).toMatch(/DOSSIER_PINNED\s*=\s*'[^']*shrink-0'/)
-    expect(monitorPanel()).toMatch(/MONITOR_COLUMN_SHAPE\s*=\s*'[^']*w-\[280px\]/)
+    expect(monitorPanel()).toMatch(/MONITOR_COLUMN_SHAPE\s*=\s*'[^']*w-\[300px\]/)
     // 对话容器在钉住时是并排（`flex-row`），浮层那档才用 absolute。
     expect(controller).toMatch(/monitorVisible && monitorPinned[^?]*\? 'flex-row' : 'flex-col'/)
   })
