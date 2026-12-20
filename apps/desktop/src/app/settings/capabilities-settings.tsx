@@ -1,9 +1,11 @@
 import { useStore } from '@nanostores/react'
 import { useQuery } from '@tanstack/react-query'
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 
 import { ArchiveSkillConfirmDialog } from '@/app/learning/archive-skill-confirm-dialog'
 import { OverlayTopBar } from '@/app/overlays/overlay-split-layout'
+import { PLUGINS_ROUTE } from '@/app/routes'
 import type { SkillsCounts, SkillsMode } from '@/app/skills'
 import { SkillsHub } from '@/app/skills/hub'
 import { McpTab } from '@/app/skills/mcp-tab'
@@ -28,10 +30,12 @@ import { normalize } from '@/lib/text'
 import {
   editLearningNode,
   getLearningNode,
+  getPlobiPluginHub,
   getSkills,
   getToolsets,
   getUsageAnalytics,
   type PlobiGateway,
+  type PluginHubRow,
   toggleSkill,
   toggleToolset
 } from '@/plobi'
@@ -47,6 +51,7 @@ import { SkillDetailView, ToolsetDetailView } from './capability-detail-view'
 import { ConfigCard } from './config-card'
 import { asText, includesQuery, prettyName, toolNames, toolsetDisplayLabel } from './helpers'
 import { PluginBrandAvatar } from './plugin-brand-icon'
+import type { PluginGroupId } from './plugins-list-model'
 import { EmptyState, LoadingState, SettingsContent, SettingsGroup, SettingsPageHeader } from './primitives'
 
 const SKILLS_QUERY_KEY = ['skills-list'] as const
@@ -104,6 +109,7 @@ export function CapabilitiesSettings({
 }: CapabilitiesSettingsProps) {
   const { locale, t } = useI18n()
   const isZh = locale.startsWith('zh')
+  const navigate = useNavigate()
   const gateway = useStore($gateway) as PlobiGateway | null
   const [query, setQuery] = useState('')
   const [selectedId, setSelectedId] = useState('')
@@ -135,6 +141,36 @@ export function CapabilitiesSettings({
     queryKey: TOOLSETS_QUERY_KEY,
     staleTime: 0
   })
+
+  const { data: pluginsHub } = useQuery({
+    queryFn: getPlobiPluginHub,
+    queryKey: ['plobi-plugins-hub'],
+    staleTime: 30_000
+  })
+
+  const pluginsById = useMemo(() => {
+    const map = new Map<string, PluginHubRow>()
+
+    for (const row of pluginsHub?.plugins ?? []) {
+      if (row.key) {
+        map.set(row.key, row)
+      }
+
+      if (row.name) {
+        map.set(row.name, row)
+      }
+    }
+
+    return map
+  }, [pluginsHub])
+
+  const handleOpenPlugin = useCallback(
+    (pluginId: string, group?: PluginGroupId) => {
+      const tab = group ? `group:${group}` : 'group:builtin'
+      navigate(`${PLUGINS_ROUTE}?tab=${encodeURIComponent(tab)}&plugin=${encodeURIComponent(pluginId)}`)
+    },
+    [navigate]
+  )
 
   const skillsCount = skills?.length ?? null
   const toolsetCount = toolsets ? visibleToolsetCount(toolsets) : null
@@ -673,8 +709,10 @@ export function CapabilitiesSettings({
             onArchive={editable ? () => setArchiveTarget(selectedSkill.name) : undefined}
             onBack={() => setSelectedId('')}
             onEdit={editable ? () => void openSkillEditor(selectedSkill.name) : undefined}
+            onOpenPlugin={handleOpenPlugin}
             onRefresh={() => void refreshCapabilities()}
             onToggle={enabled => void handleToggleSkill(selectedSkill, enabled)}
+            pluginsById={pluginsById}
             skill={selectedSkill}
           />
           {skillDialogs}
@@ -761,8 +799,10 @@ export function CapabilitiesSettings({
         busy={bulkBusy}
         onBack={() => setSelectedId('')}
         onConfiguredChange={refreshToolsets}
+        onOpenPlugin={handleOpenPlugin}
         onRefresh={() => void refreshCapabilities()}
         onToggle={enabled => void handleToggleToolset(selectedToolset, enabled)}
+        pluginsById={pluginsById}
         toolCalls={toolCalls}
         toolset={selectedToolset}
       />
