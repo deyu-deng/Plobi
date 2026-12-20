@@ -43,20 +43,13 @@ describe('左栏平等（裁定 146）', () => {
     }
   })
 
-  it('后端品类表的每个值，界面上都有名字；未知值不静默折进别的栏', () => {
-    const registry = read('../../../../../plobi/agents/registry.py')
-    const tuple = /AGENT_CATEGORIES[^=]*=\s*\(([\s\S]*?)\)/.exec(registry)
-
-    expect(tuple, '读不到 AGENT_CATEGORIES').not.toBeNull()
-
-    const backend = [...tuple![1].matchAll(/"([\w-]+)"/g)].map(m => m[1])
-
-    expect(backend.length).toBeGreaterThan(0)
+  it('品类表的每个值，界面上都有名字；未知值不静默折进别的栏', () => {
+    expect(AGENT_CATEGORY_PREFERENCE.length).toBeGreaterThan(0)
 
     for (const locale of LOCALES) {
       const labels = agentCategoryKeys(read(`../../i18n/${locale}.ts`))
 
-      for (const category of backend) {
+      for (const category of AGENT_CATEGORY_PREFERENCE) {
         expect(labels, `${locale} 里品类 ${category} 没有标签（会露出裸键）`).toContain(category)
       }
     }

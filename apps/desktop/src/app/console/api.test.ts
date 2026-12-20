@@ -143,15 +143,29 @@ describe('createAgent (WP-L2-FE)', () => {
   })
 })
 
-describe('S2 mock endpoints (U4)', () => {
-  it('returns the mocked work log for a known sub-agent', async () => {
-    const log = await getAgentSubagentLog('agenda-secretary', 'sub-extractor')
+describe('S2 agent subagent log & outsourced target endpoints (U4)', () => {
+  it('returns the work log from the live backend envelope', async () => {
+    const api = vi.fn().mockResolvedValue({ data: { lines: ['step 1'] }, ok: true })
+    const restore = stubPlobiDesktop(api)
 
-    expect(log.lines.length).toBeGreaterThan(0)
+    try {
+      const log = await getAgentSubagentLog('agenda-secretary', 'sub-extractor')
+
+      expect(api).toHaveBeenCalledWith({ path: '/api/agents/agenda-secretary/subagents/sub-extractor/log' })
+      expect(log.lines).toEqual(['step 1'])
+    } finally {
+      restore()
+    }
   })
 
-  it('rejects an unknown sub-agent so the dialog can show its error state', async () => {
-    await expect(getAgentSubagentLog('agenda-secretary', 'nope')).rejects.toThrow(/not found/)
+  it('rejects when the backend reports sub-agent not found', async () => {
+    const restore = stubPlobiDesktop(vi.fn().mockResolvedValue({ error: 'subagent not found', ok: false }))
+
+    try {
+      await expect(getAgentSubagentLog('agenda-secretary', 'nope')).rejects.toThrow(/not found/)
+    } finally {
+      restore()
+    }
   })
 
   it('returns a deep-link target for an outsourced conversation', async () => {
@@ -190,15 +204,12 @@ describe('getAgentOverview projectPath (WP-R013-FE)', () => {
     }
   })
 
-  it('keeps the butler mock fallback free of a bound folder', async () => {
+  it('rejects when the backend overview endpoint is offline', async () => {
     const api = vi.fn().mockRejectedValue(new Error('offline'))
     const restore = stubPlobiDesktop(api)
 
     try {
-      const overview = await getAgentOverview('agenda-secretary')
-
-      expect(overview.projectPath).toBeUndefined()
-      expect(overview.agent.id).toBe('agenda-secretary')
+      await expect(getAgentOverview('agenda-secretary')).rejects.toThrow('offline')
     } finally {
       restore()
     }

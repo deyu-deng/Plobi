@@ -86,13 +86,9 @@ the current drive, `c:\...` is not absolute in Git Bash; use `tempfile`/`pathlib
 day, a subfolder per task, nothing loose in `D:\Temp`, only rebuildable junk, delete it
 when done.
 
-**Tests.** The single entry point is `scripts/run_tests.sh`; direct `pytest`
-calls are forbidden (the wrapper unsets credential vars, forces UTC/C.UTF-8,
-and creates a throwaway `HOME`/`PLOBI_HOME`). This machine has a registered red
-baseline for POSIX-shaped tests — `scripts/plobi/test_baseline_windows.json`
-(protocol: `Plobi-Internal/runbooks/environment.md`). Re-measure before and after a
-change with `python scripts/plobi/check_test_baseline.py --from-log <log>` and
-only count newly red files. Never write into the real `~/.plobi/` from a test.
+**Tests.** Rust backend/host tests run via `cargo test --workspace`.
+Frontend tests run via `npm run test` and `npm run test:arch` in `apps/desktop`.
+Never write into the real `~/.plobi/` from a test.
 
 ---
 
@@ -114,7 +110,7 @@ gate). Entry points worth knowing:
 | `apps/tui/`, `apps/web/`, `apps/website/` | Terminal Ink UI, web UI, documentation site |
 | `plugins/`, `skills/` | Bundled multi-language plugins (`plugin.json` + MCP/ACP/UI) and built-in/optional skills |
 | `legacy/`, `infra/` | Read-only Python runtime reference (`legacy/`) and CI/Docker/Nix/scripts (`infra/`) |
-| `tests/` | Legacy Python pytest suite & contract tests (`cargo test --workspace` owns Rust tests) |
+| `crates/*/tests/` | Rust integration & architecture guard tests (`cargo test --workspace`) |
 
 ---
 

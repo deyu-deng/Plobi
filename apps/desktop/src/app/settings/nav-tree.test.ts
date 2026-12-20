@@ -165,28 +165,24 @@ describe('settings nav tree', () => {
    * 12-08 之后连接章不再用分段条收拢——网关 / 设备 / 网络 / 服务端变量 / 信源
    * 就是左栏里的五屏，点哪屏进哪屏。
    */
-  it('lists all six panes of the connections chapter', () => {
+  it('lists all four panes of the connections chapter', () => {
     const connections = CHAPTERS.find(chapter => chapter.id === 'connections')
 
     expect(connections?.nodes?.map(node => node.id)).toEqual([
       'gateway',
       'devices',
       'network',
-      'kview:tools',
-      'kview:settings',
       'sources'
     ])
 
     const nav = buildSettingsNav(makeContext({ activeView: 'sources' as SettingsView }))
     const group = nav.find(item => item.id === 'connections')
 
-    // 六屏 ⇒ 章是父节点，孩子列**六屏全在**，不随当前视图缩成一张。
+    // 四屏（网关 / 设备 / 网络 / 信源），外部凭据与服务端变量已移出连接章。
     expect(group?.children?.map(child => child.id)).toEqual([
       'gateway',
       'devices',
       'network',
-      'kview:tools',
-      'kview:settings',
       'sources'
     ])
   })
@@ -289,7 +285,7 @@ describe('settings nav tree', () => {
     const nav = buildSettingsNav(makeContext({ hasSection: id => id !== 'delegation' }))
     const agents = nav.find(group => group.id === 'agents')
 
-    expect(agents?.children?.map(child => child.id)).toEqual(['cview:virtuosos', 'offload'])
+    expect(agents?.children?.map(child => child.id)).toEqual(['cview:virtuosos', 'offload', 'collaboration-manage'])
   })
 
   /**

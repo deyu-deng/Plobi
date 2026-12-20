@@ -3,8 +3,7 @@
 # 本文件管两道闸，都不许红着进门：
 #   1. ruff PLW1514（Python 侧：open 必须写明编码）
 #   2. eslint error 档 + tsc --noEmit（渲染层与主进程两套 tsconfig 都跑）
-# 两道闸的共同前提是「干净基线上本来就绿」。带存量债的检查不放这里 —— 那种检查
-# 要的是基线比对（见 test-suite.yml 与 ci/known-test-failures.yml），而不是硬闸。
+# 两道闸的共同前提是「干净基线上本来就绿」。带存量债的检查不放这里。
 #
 # Currently the gate is PLW1514 (unspecified-encoding): the whole test suite
 # enforces "UTF-8-explicit opens" and this job is what stops a Windows-only

@@ -15,13 +15,13 @@ const REPO_ROOT = join(process.cwd(), '..', '..')
  */
 describe('brand glyph table', () => {
   it('is the same turtle as brand/plobi-mark-mono.svg', () => {
-    const svg = readFileSync(join(REPO_ROOT, 'brand/plobi-mark-mono.svg'), 'utf8')
+    const svg = readFileSync(join(REPO_ROOT, 'assets/brand/plobi-mark-mono.svg'), 'utf8')
 
     expect(svg).toContain(PLOBI_MARK_PATH)
   })
 
-  it('is the same wordmark as brand/plobi-wordmark-mono.svg', () => {
-    const svg = readFileSync(join(REPO_ROOT, 'brand/plobi-wordmark-mono.svg'), 'utf8')
+  it('is the same wordmark as assets/brand/plobi-wordmark-mono.svg', () => {
+    const svg = readFileSync(join(REPO_ROOT, 'assets/brand/plobi-wordmark-mono.svg'), 'utf8')
 
     expect(svg).toContain(PLOBI_WORDMARK.tittle.path)
 
@@ -43,7 +43,7 @@ describe('brand glyph table', () => {
   })
 
   it('the wordmark carries no baked color — it must follow the theme', () => {
-    const svg = readFileSync(join(REPO_ROOT, 'brand/plobi-wordmark-mono.svg'), 'utf8')
+    const svg = readFileSync(join(REPO_ROOT, 'assets/brand/plobi-wordmark-mono.svg'), 'utf8')
 
     expect(svg).toContain('currentColor')
     expect(svg).not.toMatch(/#[0-9a-fA-F]{3,8}\b/)

@@ -982,6 +982,7 @@ fn parse_jsonl_session_header(
     })
 }
 
+#[cfg(test)]
 fn discover_jsonl_dir_sessions(
     vendor: &str,
     projects_root: &Path,
@@ -990,6 +991,7 @@ fn discover_jsonl_dir_sessions(
     discover_jsonl_dir_sessions_with_spec(vendor, projects_root, project_paths, None)
 }
 
+#[cfg(test)]
 fn discover_jsonl_dir_sessions_with_spec(
     vendor: &str,
     projects_root: &Path,
@@ -1084,6 +1086,7 @@ fn project_uri_list_matches(raw: &str, project_paths: &[String]) -> bool {
     false
 }
 
+#[cfg(test)]
 fn discover_sqlite_rows_sessions(
     spec: &GuestSessionSpec,
     db_path: &Path,

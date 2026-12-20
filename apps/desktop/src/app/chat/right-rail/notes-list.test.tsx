@@ -15,8 +15,15 @@ vi.mock('@/app/console/api', () => ({
 }))
 
 vi.mock('@/app/knowledge/api', () => ({
+  deleteNote: vi.fn(),
   fetchNote: (...args: unknown[]) => fetchNote(...args),
-  saveNote: (...args: unknown[]) => saveNote(...args)
+  fetchNoteLinks: vi.fn().mockResolvedValue({ backlinks: {}, links: {}, titles: {} }),
+  fetchNotes: vi.fn().mockResolvedValue({ notes: [] }),
+  fetchTrashNotes: vi.fn().mockResolvedValue([]),
+  purgeTrashNote: vi.fn(),
+  restoreTrashNote: vi.fn(),
+  saveNote: (...args: unknown[]) => saveNote(...args),
+  searchNotes: vi.fn().mockResolvedValue({ notes: [] })
 }))
 
 vi.mock('@/app/knowledge/note-markdown', () => ({
@@ -41,6 +48,10 @@ vi.mock('@/i18n', () => ({
           truncated: (n: number) => `只列前 ${n} 条`,
           unknownBelongs: (names: string) => `对不上名字：${names}`
         }
+      },
+      selectionToolbar: {
+        copy: '复制',
+        quote: '引用'
       }
     }
   })

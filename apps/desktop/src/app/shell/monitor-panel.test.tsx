@@ -18,27 +18,26 @@ afterEach(() => {
 })
 
 describe('统一容器 —— 两个形态', () => {
-  it('固定列：280px 宽、占位兄弟列、**本体没有描边**（Qoder aside 本体无 border）', () => {
+  it('固定列：300px 宽、占位兄弟列、**本体没有描边**（Qoder aside 本体无 border）', () => {
     const { container } = render(<MonitorPanel mode="column">内容</MonitorPanel>)
     const panel = container.querySelector('[data-monitor-panel]') as HTMLElement
 
-    expect(panel.className).toContain('w-[280px]')
+    expect(panel.className).toContain('w-[300px]')
     expect(panel.className).toContain('shrink-0')
     // 描边：Qoder 那边靠字色与留白分层，浮层壳才有边框
     expect(panel.className).not.toMatch(/(^|\s)border(-[trblxy])?(\s|$)/)
     expect(panel.className).not.toContain('border-l')
   })
 
-  it('浮层：280px 宽、圆角、淡边框、投影（Qoder `w-[280px] rounded-lg border-border-tertiary shadow-lg`）', () => {
+  it('浮层：300px 宽、圆角、淡边框、投影', () => {
     const { container } = render(<MonitorPanel mode="float">内容</MonitorPanel>)
     const panel = container.querySelector('[data-monitor-panel]') as HTMLElement
 
-    expect(panel.className).toContain('w-[280px]')
-    expect(panel.className).toContain('rounded-lg')
-    expect(panel.className).toContain('shadow-lg')
+    expect(panel.className).toContain('w-[300px]')
+    expect(panel.className).toContain('rounded-2xl')
+    expect(panel.className).toContain('shadow-[0_6px_28px_rgba(0,0,0,0.08)]')
     expect(panel.className).toMatch(/(^|\s)border(-[trblxy])?(\s|$)/)
-    // 高度上限是**一个数**（Qoder `max-h-[560px]`）—— 这一族不许各写各的。
-    expect(panel.className).toContain('max-h-[560px]')
+    expect(panel.className).toContain('max-h-[600px]')
     // 定位归使用方（贴着对话卡走还是钉在视口上，是用法不是长相）
     expect(panel.className).not.toContain('fixed')
   })
@@ -139,12 +138,12 @@ describe('分区（Qoder：13 个分区各能单独收起，标题就是一行 1
     expect(onToggle).toHaveBeenCalled()
   })
 
-  it('标题是 12px 一档、四级字色（Qoder `text-xs text-text-quaternary`）', () => {
+  it('标题是 12.5px 主层级字色', () => {
     const { container } = render(<MonitorSection title="进度">内容</MonitorSection>)
     const title = screen.getByText('进度')
 
-    expect(title.className).toContain('text-xs')
-    expect(title.className).toContain('text-(--ui-text-quaternary)')
+    expect(title.className).toContain('text-[12.5px]')
+    expect(title.className).toContain('text-(--ui-text-primary)')
     expect(container.querySelector('[data-monitor-section]')).toBeTruthy()
   })
 })

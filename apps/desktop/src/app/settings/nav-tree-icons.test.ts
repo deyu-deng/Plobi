@@ -224,7 +224,7 @@ describe('设置导航的图标与命名', () => {
    * 于是信源排到第 5 格；插件章自 v2.4 起分成「已安装 / 市场」两格（两个子 tab），
    * 每个图标位各占一个图标。
    */
-  it('把信源并进连接章当第 6 格，且插件与能力章已从设置迁出', () => {
+  it('把信源并进连接章当第 4 格，且插件与能力章已从设置迁出', () => {
     const connections = CHAPTERS.find(chapter => chapter.id === 'connections')!
     const plugins = CHAPTERS.find(chapter => chapter.id === 'plugins')
 
@@ -232,16 +232,12 @@ describe('设置导航的图标与命名', () => {
       'gateway',
       'devices',
       'network',
-      'kview:tools',
-      'kview:settings',
       'sources'
     ])
     expect((connections.nodes ?? []).map(node => nodeIconOf(node, connections))).toEqual([
       'Send',
-      'Plug',
+      'DeviceWatch',
       'Wifi',
-      'Hash',
-      'Settings2',
       'Rss'
     ])
     expect(
@@ -249,7 +245,7 @@ describe('设置导航的图标与命名', () => {
         chapterIconOf(connections) ?? 'Route',
         ...(connections.nodes ?? []).map(node => nodeIconOf(node, connections) ?? '')
       ]).size
-    ).toBe(7)
+    ).toBe(5)
 
     expect(plugins).toBeUndefined()
   })

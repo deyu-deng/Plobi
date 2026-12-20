@@ -20,9 +20,9 @@ const real = (p: string): string | null => {
 const fsAllow = [
   ...new Set(
     [
-      path.resolve(__dirname, '../..'),
-      real(path.resolve(__dirname, 'node_modules')),
-      real(path.resolve(__dirname, '../../node_modules'))
+      path.resolve(import.meta.dirname, '../..'),
+      real(path.resolve(import.meta.dirname, 'node_modules')),
+      real(path.resolve(import.meta.dirname, '../../node_modules'))
     ].filter((p): p is string => p !== null)
   )
 ]
@@ -59,15 +59,15 @@ export default defineConfig({
   },
   resolve: {
     alias: {
-      '@': path.resolve(__dirname, './src'),
-      '@plobi/shared': path.resolve(__dirname, '../shared/src'),
-      react: path.resolve(__dirname, '../../node_modules/react'),
+      '@': path.resolve(import.meta.dirname, './src'),
+      '@plobi/shared': path.resolve(import.meta.dirname, '../shared/src'),
+      react: path.resolve(import.meta.dirname, '../../node_modules/react'),
       // The whole repo dedupes to a single root copy (react-dom 19.3.0,
       // matching react 19.3.0); the desktop tree has no local react-dom
       // copy, so alias to the same root copy as `react` above.
-      'react-dom': path.resolve(__dirname, '../../node_modules/react-dom'),
-      'react/jsx-dev-runtime': path.resolve(__dirname, '../../node_modules/react/jsx-dev-runtime.js'),
-      'react/jsx-runtime': path.resolve(__dirname, '../../node_modules/react/jsx-runtime.js')
+      'react-dom': path.resolve(import.meta.dirname, '../../node_modules/react-dom'),
+      'react/jsx-dev-runtime': path.resolve(import.meta.dirname, '../../node_modules/react/jsx-dev-runtime.js'),
+      'react/jsx-runtime': path.resolve(import.meta.dirname, '../../node_modules/react/jsx-runtime.js')
     },
     dedupe: ['react', 'react-dom']
   },

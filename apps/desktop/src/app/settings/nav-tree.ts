@@ -35,7 +35,9 @@ import {
   Cloud,
   Command,
   Cpu,
+  DeviceWatch,
   FileText,
+  Gauge,
   GitBranch,
   History,
   Info,
@@ -214,7 +216,7 @@ export const CHAPTERS: readonly NavChapter[] = [
       // 客席＝派出去的那一套（定时、外包）；一屏一段，只回答「谁可以接活」。
       { icon: ListCheck, id: 'offload', labelKey: 'nav.guestSeat', view: 'offload' },
       // 管理＝协作全局策略（名手与客席调用比例、默认派活偏好、并发与超时上限）。
-      { icon: SlidersHorizontal, id: 'collaboration-manage', labelKey: 'nav.collaborationManage', view: 'collaboration-manage' }
+      { icon: Gauge, id: 'collaboration-manage', labelKey: 'nav.collaborationManage', view: 'collaboration-manage' }
     ]
   },
   // 9 记忆（三组三格）：组声明就是导航格，不再套 tab。
@@ -235,7 +237,7 @@ export const CHAPTERS: readonly NavChapter[] = [
     icon: Route,
     nodes: [
       { icon: Send, id: 'gateway', labelKey: 'nav.gateway', view: 'gateway' },
-      { icon: Plug, id: 'devices', labelKey: 'nav.devices', view: 'devices' },
+      { icon: DeviceWatch, id: 'devices', labelKey: 'nav.devices', view: 'devices' },
       { icon: Wifi, id: 'network', labelKey: 'nav.network', view: 'network' },
       { icon: Rss, id: 'sources', labelKey: 'nav.sources', view: 'sources' }
     ],
