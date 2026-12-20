@@ -19,6 +19,7 @@ hid_surface: cursor
 hid_adapter: cursor:CursorAdapter
 guest:
   id: cursor
+  blurb: Cursor 编辑器：支持读取本地 state.vscdb 会话，命令行派活需单独安装 agent CLI。
   binary_name: cursor
   gui_app: Cursor
   cli_dirs:

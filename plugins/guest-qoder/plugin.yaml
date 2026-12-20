@@ -12,6 +12,7 @@ software_id: qoder
 order: 9
 guest:
   id: qoder
+  blurb: 阿里编程 IDE Qoder：主要接代码类活，支持 CLI（qodercli）与 ACP 续聊。
   binary_name: qodercli
   gui_app: Qoder
   cli_dirs:

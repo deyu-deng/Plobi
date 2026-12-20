@@ -104,7 +104,7 @@ function Tip({ label, shortcut, children, delayDuration = 0, ...props }: TipProp
  * 断言「还是可滚、还是能选中」——有人把它改回单行标签样式时那两条要红。
  */
 const LONG_TIP_SURFACE =
-  'border-(--ui-stroke-tertiary) bg-popover text-popover-foreground z-[200] max-h-[min(60vh,520px)] w-[min(560px,80vw)] overflow-auto rounded-md border p-2 text-xs leading-relaxed break-words whitespace-pre-wrap shadow-md select-text outline-none'
+  'border-(--ui-stroke-tertiary) bg-[color-mix(in_srgb,var(--ui-bg-elevated)_96%,transparent)] backdrop-blur-md text-popover-foreground z-[200] max-h-[min(60vh,520px)] w-[min(560px,80vw)] overflow-auto rounded-md border p-2 text-xs leading-relaxed break-words whitespace-pre-wrap shadow-md select-text outline-none'
 
 interface LongTipProps {
   /** 全文，可带换行。为空时原样渲染 children，不挂浮层。 */

@@ -12,6 +12,7 @@ software_id: copilot
 order: 13
 guest:
   id: copilot
+  blurb: GitHub Copilot CLI：支持命令行与 ACP 接入及本地会话索引读取。
   binary_name: copilot
   command_env: PLOBI_OFFLOAD_COPILOT_COMMAND
   extra_args_env: PLOBI_OFFLOAD_COPILOT_EXTRA_ARGS

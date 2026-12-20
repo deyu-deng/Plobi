@@ -12,6 +12,7 @@ software_id: kiro
 order: 11
 guest:
   id: kiro
+  blurb: Kiro 编程 IDE：支持 CLI 与 ACP 接入及本地会话历史读取。
   binary_name: kiro-cli
   command_env: PLOBI_OFFLOAD_KIRO_COMMAND
   extra_args_env: PLOBI_OFFLOAD_KIRO_EXTRA_ARGS

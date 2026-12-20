@@ -12,6 +12,7 @@ software_id: qoder-cn
 order: 10
 guest:
   id: qoder-cn
+  blurb: Qoder 中国版：支持读取本地历史会话记录，续聊通道待独立配置。
   binary_name: qodercn
   gui_app: Qoder CN
   command_env: ''

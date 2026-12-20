@@ -272,7 +272,7 @@ export function RightRailWorkbench({
               </button>
               {menuOpen ? (
                 <div
-                  className="absolute top-8 right-0 z-20 w-48 rounded-lg border border-border bg-popover p-1 shadow-xl"
+                  className="absolute top-8 right-0 z-20 w-48 rounded-lg border border-(--ui-stroke-secondary) bg-[color-mix(in_srgb,var(--ui-bg-elevated)_96%,transparent)] backdrop-blur-md p-1 shadow-xl"
                   role="menu"
                 >
                   {availableTabs.map(tab => (

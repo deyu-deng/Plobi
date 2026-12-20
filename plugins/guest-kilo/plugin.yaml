@@ -12,6 +12,7 @@ software_id: kilo
 order: 14
 guest:
   id: kilo
+  blurb: Kilo Code 编码助手：支持 CLI 与 ACP 接入及本地 SQLite 会话读取。
   binary_name: kilo
   command_env: PLOBI_OFFLOAD_KILO_COMMAND
   extra_args_env: PLOBI_OFFLOAD_KILO_EXTRA_ARGS

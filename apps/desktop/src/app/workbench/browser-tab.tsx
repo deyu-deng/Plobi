@@ -752,7 +752,7 @@ export function BrowserTabPanel({ labels }: { labels: BrowserTabLabels }) {
             </button>
             {engineMenuOpen ? (
               <div
-                className="absolute top-7 left-0 z-30 w-40 rounded-xl border border-border bg-popover p-1 shadow-xl"
+                className="absolute top-7 left-0 z-30 w-40 rounded-xl border border-(--ui-stroke-secondary) bg-[color-mix(in_srgb,var(--ui-bg-elevated)_96%,transparent)] backdrop-blur-md p-1 shadow-xl"
                 role="menu"
               >
                 {SEARCH_ENGINES.map(engine => (

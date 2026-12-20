@@ -12,6 +12,7 @@ software_id: opencode
 order: 6
 guest:
   id: opencode
+  blurb: OpenCode 开源编码 Agent：支持 CLI 与 ACP 派活及本地 SQLite 会话读取。
   binary_name: opencode
   command_env: PLOBI_OFFLOAD_OPENCODE_COMMAND
   extra_args_env: PLOBI_OFFLOAD_OPENCODE_EXTRA_ARGS

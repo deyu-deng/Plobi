@@ -153,7 +153,7 @@ export function MindPendingFace() {
                     </Button>
                     {commentFor === item.id ? (
                       <div
-                        className="border-border bg-popover absolute top-full right-0 z-20 mt-1 w-64 rounded-md border p-2 shadow-md"
+                        className="border-(--ui-stroke-secondary) bg-[color-mix(in_srgb,var(--ui-bg-elevated)_96%,transparent)] backdrop-blur-md absolute top-full right-0 z-20 mt-1 w-64 rounded-md border p-2 shadow-md"
                         data-testid="mind-pending-comment-box"
                       >
                         <input

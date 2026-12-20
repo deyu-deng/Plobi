@@ -12,6 +12,7 @@ software_id: agy
 order: 1
 guest:
   id: agy
+  blurb: Google Antigravity 命令行与桌面 Agent：支持代码读写、命令执行及本地会话索引。
   binary_name: agy
   gui_app: Antigravity
   cli_dirs:

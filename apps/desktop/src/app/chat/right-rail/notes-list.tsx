@@ -779,7 +779,7 @@ export function AgentNotesList({ agentId, variant = 'rail' }: AgentNotesListProp
               />
               {wikiTrigger && wikiSuggestions.length > 0 ? (
                 <div
-                  className="absolute inset-x-3 bottom-3 z-20 rounded-xl border border-border/60 bg-popover p-1.5 shadow-lg"
+                  className="absolute inset-x-3 bottom-3 z-20 rounded-xl border border-border/60 bg-[color-mix(in_srgb,var(--ui-bg-elevated)_96%,transparent)] backdrop-blur-md p-1.5 shadow-lg"
                   data-testid="note-wikilink-menu"
                   role="listbox"
                 >

@@ -339,6 +339,23 @@ struct GuestSessionSpec {
     kind_roles: Vec<(String, String)>,
     strip_wrapper: String,
     skip_contents: Vec<String>,
+    // json-session-dir / json-messages fields
+    meta_id_field: String,
+    meta_title_field: String,
+    meta_project_field: String,
+    meta_updated_field: String,
+    meta_updated_fallback_field: String,
+    messages_field: String,
+    message_role_field: String,
+    message_content_field: String,
+    message_ts_field: String,
+    // sqlite-kv-json fields
+    kv_table: String,
+    kv_key_prefix: String,
+    kv_order_key: String,
+    kv_map_key: String,
+    kv_role_types: Vec<(String, String)>,
+    kv_text_keys: Vec<String>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -497,6 +514,29 @@ fn parse_guest_session_spec(plugin_dir: &Path, fallback_vendor: &str) -> Option<
         })
         .unwrap_or_default();
 
+    let kv_role_types = session
+        .get("kv_role_types")
+        .and_then(serde_yaml::Value::as_sequence)
+        .map(|seq| {
+            seq.iter()
+                .filter_map(|item| {
+                    let pair = item.as_sequence()?;
+                    let k = match pair.first()? {
+                        serde_yaml::Value::String(s) => s.trim().to_string(),
+                        serde_yaml::Value::Number(n) => n.to_string(),
+                        _ => return None,
+                    };
+                    let r = pair.get(1)?.as_str()?.trim().to_string();
+                    if k.is_empty() || r.is_empty() {
+                        None
+                    } else {
+                        Some((k, r))
+                    }
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+
     Some(GuestSessionSpec {
         vendor,
         shape,
@@ -529,6 +569,21 @@ fn parse_guest_session_spec(plugin_dir: &Path, fallback_vendor: &str) -> Option<
         kind_roles,
         strip_wrapper: yaml_str(session, "strip_wrapper"),
         skip_contents: yaml_str_list(session, "skip_contents"),
+        meta_id_field: yaml_str(session, "meta_id_field"),
+        meta_title_field: yaml_str(session, "meta_title_field"),
+        meta_project_field: yaml_str(session, "meta_project_field"),
+        meta_updated_field: yaml_str(session, "meta_updated_field"),
+        meta_updated_fallback_field: yaml_str(session, "meta_updated_fallback_field"),
+        messages_field: yaml_str(session, "messages_field"),
+        message_role_field: yaml_str(session, "message_role_field"),
+        message_content_field: yaml_str(session, "message_content_field"),
+        message_ts_field: yaml_str(session, "message_ts_field"),
+        kv_table: yaml_str(session, "kv_table"),
+        kv_key_prefix: yaml_str(session, "kv_key_prefix"),
+        kv_order_key: yaml_str(session, "kv_order_key"),
+        kv_map_key: yaml_str(session, "kv_map_key"),
+        kv_role_types,
+        kv_text_keys: yaml_str_list(session, "kv_text_keys"),
     })
 }
 
@@ -1085,6 +1140,334 @@ fn discover_sqlite_rows_sessions_mode(
     out
 }
 
+fn epoch_ms_or_str_to_iso(val: &Value) -> String {
+    if let Some(s) = val.as_str() {
+        let t = s.trim();
+        if !t.is_empty() {
+            return t.to_string();
+        }
+    }
+    if let Some(ms) = val.as_i64().or_else(|| val.as_u64().map(|v| v as i64)) {
+        if ms > 0 {
+            let secs = if ms > 10_000_000_000 { ms / 1000 } else { ms };
+            return system_time_to_utc_iso(
+                std::time::UNIX_EPOCH + std::time::Duration::from_secs(secs.max(0) as u64),
+            );
+        }
+    }
+    String::new()
+}
+
+fn discover_json_session_dir_mode(
+    spec: &GuestSessionSpec,
+    root: &Path,
+    agent_id: &str,
+    project_paths: &[String],
+    include_unmatched: bool,
+) -> Vec<DiscoveredGuestSession> {
+    let Ok(entries) = std::fs::read_dir(root) else {
+        return Vec::new();
+    };
+    let id_field = if spec.meta_id_field.is_empty() { "session_id" } else { spec.meta_id_field.as_str() };
+    let title_field = if spec.meta_title_field.is_empty() { "prompt" } else { spec.meta_title_field.as_str() };
+    let project_field = if spec.meta_project_field.is_empty() { "cwd" } else { spec.meta_project_field.as_str() };
+    let updated_field = if spec.meta_updated_field.is_empty() { "ended_at" } else { spec.meta_updated_field.as_str() };
+    let fallback_field = if spec.meta_updated_fallback_field.is_empty() { "started_at" } else { spec.meta_updated_fallback_field.as_str() };
+    let keywords = project_keywords_for_agent(agent_id, project_paths);
+
+    let mut out = Vec::new();
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.extension().and_then(|e| e.to_str()) != Some("json") {
+            continue;
+        }
+        let fname = path.file_name().and_then(|s| s.to_str()).unwrap_or("");
+        if fname.ends_with(".messages.json") {
+            continue;
+        }
+        let Ok(raw) = std::fs::read_to_string(&path) else {
+            continue;
+        };
+        let Ok(val) = serde_json::from_str::<Value>(&raw) else {
+            continue;
+        };
+        let sid = val
+            .get(id_field)
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string)
+            .unwrap_or_else(|| path.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default());
+        if sid.is_empty() {
+            continue;
+        }
+        let cwd = val.get(project_field).and_then(Value::as_str).unwrap_or("").trim().to_string();
+        let raw_title = val.get(title_field).and_then(Value::as_str).unwrap_or("");
+        let title = truncate_title(&strip_wrapper_tag(raw_title, &spec.strip_wrapper), 60);
+        let updated_at = val
+            .get(updated_field)
+            .map(epoch_ms_or_str_to_iso)
+            .filter(|s| !s.is_empty())
+            .or_else(|| val.get(fallback_field).map(epoch_ms_or_str_to_iso).filter(|s| !s.is_empty()))
+            .unwrap_or_else(|| {
+                std::fs::metadata(&path)
+                    .and_then(|m| m.modified())
+                    .map(system_time_to_utc_iso)
+                    .unwrap_or_default()
+            });
+        let matched = if !cwd.is_empty() {
+            path_matches_project(&cwd, project_paths) || text_matches_keywords(&title, &keywords)
+        } else if !project_paths.is_empty() {
+            text_matches_keywords(&title, &keywords)
+        } else {
+            true
+        };
+        if !matched && !include_unmatched {
+            continue;
+        }
+        out.push(DiscoveredGuestSession {
+            vendor: spec.vendor.clone(),
+            native_session_id: sid,
+            cwd,
+            title,
+            updated_at,
+            matched_auto: matched,
+        });
+    }
+    out
+}
+
+fn read_json_messages_transcript(
+    root: &Path,
+    spec: &GuestSessionSpec,
+    session_id: &str,
+) -> Option<(String, Vec<Value>)> {
+    let candidate = root.join(format!("{session_id}.messages.json"));
+    let path = if candidate.is_file() {
+        candidate
+    } else {
+        let entries = std::fs::read_dir(root).ok()?;
+        entries.flatten().map(|e| e.path()).find(|p| {
+            let fname = p.file_name().and_then(|s| s.to_str()).unwrap_or("");
+            fname.ends_with(".messages.json") && fname.contains(session_id)
+        })?
+    };
+    let raw = std::fs::read_to_string(&path).ok()?;
+    let val: Value = serde_json::from_str(&raw).ok()?;
+    let msg_field = if spec.messages_field.is_empty() { "messages" } else { spec.messages_field.as_str() };
+    let role_field = if spec.message_role_field.is_empty() { "role" } else { spec.message_role_field.as_str() };
+    let content_field = if spec.message_content_field.is_empty() { "content" } else { spec.message_content_field.as_str() };
+    let ts_field = if spec.message_ts_field.is_empty() { "ts" } else { spec.message_ts_field.as_str() };
+    let arr = val.get(msg_field).and_then(Value::as_array).or_else(|| val.as_array())?;
+    let mut messages = Vec::new();
+    for item in arr {
+        let raw_role = item.get(role_field).and_then(Value::as_str).unwrap_or("assistant");
+        let role = if raw_role.eq_ignore_ascii_case("user") || raw_role.eq_ignore_ascii_case("human") {
+            "user"
+        } else {
+            "assistant"
+        };
+        let raw_text = item
+            .get(content_field)
+            .map(|c| {
+                if let Some(s) = c.as_str() {
+                    s.trim().to_string()
+                } else if let Some(blocks) = c.as_array() {
+                    blocks
+                        .iter()
+                        .filter_map(|b| {
+                            if let Some(s) = b.as_str() {
+                                Some(s.trim().to_string())
+                            } else if b.get("type").and_then(Value::as_str) == Some("text") {
+                                b.get("text").and_then(Value::as_str).map(|s| s.trim().to_string())
+                            } else {
+                                None
+                            }
+                        })
+                        .filter(|s| !s.is_empty())
+                        .collect::<Vec<_>>()
+                        .join("
+
+")
+                } else {
+                    String::new()
+                }
+            })
+            .unwrap_or_default();
+        let text = strip_wrapper_tag(&raw_text, &spec.strip_wrapper);
+        if text.is_empty() || is_synthetic_system_prompt(&text) {
+            continue;
+        }
+        let ts = item.get(ts_field).map(epoch_ms_or_str_to_iso).unwrap_or_default();
+        messages.push(json!({
+            "role": role,
+            "text": text,
+            "ts": ts,
+        }));
+    }
+    if messages.len() > MAX_TRANSCRIPT_MESSAGES {
+        let drop_count = messages.len() - MAX_TRANSCRIPT_MESSAGES;
+        messages.drain(0..drop_count);
+    }
+    Some((String::new(), messages))
+}
+
+fn discover_sqlite_kv_json_mode(
+    spec: &GuestSessionSpec,
+    db_path: &Path,
+    agent_id: &str,
+    project_paths: &[String],
+    include_unmatched: bool,
+) -> Vec<DiscoveredGuestSession> {
+    if !is_safe_sql_ident(&spec.kv_table) || spec.kv_key_prefix.trim().is_empty() {
+        return Vec::new();
+    }
+    let Some(conn) = open_sqlite_readonly(db_path) else {
+        return Vec::new();
+    };
+    let like_pattern = format!("{}%", spec.kv_key_prefix);
+    let sql = format!(
+        "SELECT key, CAST(value AS TEXT) FROM {table} WHERE key LIKE ?1 LIMIT 200",
+        table = spec.kv_table,
+    );
+    let Ok(mut stmt) = conn.prepare(&sql) else {
+        return Vec::new();
+    };
+    let rows = stmt.query_map(rusqlite::params![like_pattern], |r| {
+        Ok((
+            r.get::<_, String>(0).unwrap_or_default(),
+            r.get::<_, String>(1).unwrap_or_default(),
+        ))
+    });
+    let Ok(iter) = rows else {
+        return Vec::new();
+    };
+    let keywords = project_keywords_for_agent(agent_id, project_paths);
+    let mut out = Vec::new();
+    for item in iter.flatten() {
+        let (key, raw_json) = item;
+        let sid = key.strip_prefix(&spec.kv_key_prefix).unwrap_or(&key).trim().to_string();
+        if sid.is_empty() || sid.starts_with("draft-") || sid == "empty-state-draft" {
+            continue;
+        }
+        let Ok(val) = serde_json::from_str::<Value>(&raw_json) else {
+            continue;
+        };
+        let title = val
+            .get("name")
+            .or_else(|| val.get("title"))
+            .and_then(Value::as_str)
+            .map(|s| truncate_title(s, 60))
+            .unwrap_or_else(|| sid.chars().take(8).collect());
+        let updated_at = val
+            .get("lastUpdatedAt")
+            .or_else(|| val.get("createdAt"))
+            .map(epoch_ms_or_str_to_iso)
+            .unwrap_or_default();
+        let matched = if project_paths.is_empty() {
+            true
+        } else {
+            text_matches_keywords(&title, &keywords)
+        };
+        if !matched && !include_unmatched {
+            continue;
+        }
+        out.push(DiscoveredGuestSession {
+            vendor: spec.vendor.clone(),
+            native_session_id: sid,
+            cwd: String::new(),
+            title,
+            updated_at,
+            matched_auto: matched,
+        });
+    }
+    out
+}
+
+fn read_sqlite_kv_json_transcript(
+    db_path: &Path,
+    spec: &GuestSessionSpec,
+    session_id: &str,
+) -> Option<(String, Vec<Value>)> {
+    if !is_safe_sql_ident(&spec.kv_table) || spec.kv_key_prefix.trim().is_empty() {
+        return None;
+    }
+    let conn = open_sqlite_readonly(db_path)?;
+    let full_key = format!("{}{}", spec.kv_key_prefix, session_id);
+    let sql = format!(
+        "SELECT CAST(value AS TEXT) FROM {table} WHERE key = ?1 LIMIT 1",
+        table = spec.kv_table,
+    );
+    let raw_json: String = conn.query_row(&sql, rusqlite::params![full_key], |r| r.get(0)).ok()?;
+    let val: Value = serde_json::from_str(&raw_json).ok()?;
+    let map_key = if spec.kv_map_key.is_empty() { "conversationMap" } else { spec.kv_map_key.as_str() };
+    let order_key = if spec.kv_order_key.is_empty() { "fullConversationHeadersOnly" } else { spec.kv_order_key.as_str() };
+    let text_keys: Vec<&str> = if spec.kv_text_keys.is_empty() {
+        vec!["text", "richText"]
+    } else {
+        spec.kv_text_keys.iter().map(String::as_str).collect()
+    };
+
+    let map = val.get(map_key).and_then(Value::as_object);
+    let headers = val.get(order_key).and_then(Value::as_array);
+    let mut messages = Vec::new();
+    let resolve_role = |item: &Value| -> &'static str {
+        let raw_t = item
+            .get("type")
+            .or_else(|| item.get("role"))
+            .map(|v| match v {
+                Value::String(s) => s.trim().to_string(),
+                Value::Number(n) => n.to_string(),
+                _ => String::new(),
+            })
+            .unwrap_or_default();
+        if let Some((_, mapped)) = spec.kv_role_types.iter().find(|(k, _)| k.eq_ignore_ascii_case(&raw_t)) {
+            if mapped.eq_ignore_ascii_case("user") { "user" } else { "assistant" }
+        } else if raw_t == "1" || raw_t.eq_ignore_ascii_case("user") {
+            "user"
+        } else {
+            "assistant"
+        }
+    };
+    let resolve_text = |item: &Value| -> String {
+        for k in &text_keys {
+            if let Some(s) = item.get(*k).and_then(Value::as_str) {
+                let t = s.trim();
+                if !t.is_empty() {
+                    return t.to_string();
+                }
+            }
+        }
+        String::new()
+    };
+
+    if let (Some(hdrs), Some(m)) = (headers, map) {
+        for h in hdrs {
+            let bid = h.get("bubbleId").and_then(Value::as_str).unwrap_or("");
+            if let Some(item) = m.get(bid) {
+                let text = resolve_text(item);
+                if text.is_empty() {
+                    continue;
+                }
+                messages.push(json!({ "role": resolve_role(item), "text": text, "ts": "" }));
+            }
+        }
+    } else if let Some(arr) = val.get("conversation").and_then(Value::as_array) {
+        for item in arr {
+            let text = resolve_text(item);
+            if text.is_empty() {
+                continue;
+            }
+            messages.push(json!({ "role": resolve_role(item), "text": text, "ts": "" }));
+        }
+    }
+    if messages.len() > MAX_TRANSCRIPT_MESSAGES {
+        let drop_count = messages.len() - MAX_TRANSCRIPT_MESSAGES;
+        messages.drain(0..drop_count);
+    }
+    Some((String::new(), messages))
+}
+
 fn discover_sessions_from_specs_mode(
     specs: &[GuestSessionSpec],
     agent_id: &str,
@@ -1112,6 +1495,30 @@ fn discover_sessions_from_specs_mode(
                 if let Some(db_path) = resolve_db_from_candidates(&spec.db_candidates) {
                     roots.insert(vendor_key, db_path.to_string_lossy().to_string());
                     sessions.extend(discover_sqlite_rows_sessions_mode(
+                        spec,
+                        &db_path,
+                        agent_id,
+                        project_paths,
+                        include_unmatched,
+                    ));
+                }
+            }
+            "json-session-dir" => {
+                if let Some(root) = resolve_root_from_candidates(&spec.root_candidates) {
+                    roots.insert(vendor_key, root.to_string_lossy().to_string());
+                    sessions.extend(discover_json_session_dir_mode(
+                        spec,
+                        &root,
+                        agent_id,
+                        project_paths,
+                        include_unmatched,
+                    ));
+                }
+            }
+            "sqlite-kv-json" => {
+                if let Some(db_path) = resolve_db_from_candidates(&spec.db_candidates) {
+                    roots.insert(vendor_key, db_path.to_string_lossy().to_string());
+                    sessions.extend(discover_sqlite_kv_json_mode(
                         spec,
                         &db_path,
                         agent_id,
@@ -2269,6 +2676,46 @@ pub fn dispatch_offload_resume_route(
                         }
                     }
                 }
+                if spec.transcript_shape == "json-messages" || spec.shape == "json-session-dir" {
+                    if let Some(root) = resolve_root_from_candidates(&spec.root_candidates) {
+                        if let Some((project, messages)) =
+                            read_json_messages_transcript(&root, spec, &session_id)
+                        {
+                            return Some((
+                                StatusCode::OK,
+                                json!({
+                                    "ok": true,
+                                    "data": {
+                                        "id": session_id,
+                                        "vendor": vendor,
+                                        "project": project,
+                                        "messages": messages,
+                                    }
+                                }),
+                            ));
+                        }
+                    }
+                }
+                if spec.transcript_shape == "sqlite-kv-json" || spec.shape == "sqlite-kv-json" {
+                    if let Some(db_path) = resolve_db_from_candidates(&spec.db_candidates) {
+                        if let Some((project, messages)) =
+                            read_sqlite_kv_json_transcript(&db_path, spec, &session_id)
+                        {
+                            return Some((
+                                StatusCode::OK,
+                                json!({
+                                    "ok": true,
+                                    "data": {
+                                        "id": session_id,
+                                        "vendor": vendor,
+                                        "project": project,
+                                        "messages": messages,
+                                    }
+                                }),
+                            ));
+                        }
+                    }
+                }
                 if spec.shape == "jsonl-dir" {
                     if let Some(root) = resolve_root_from_candidates(&spec.root_candidates) {
                         if let Some(file_path) =
@@ -2618,6 +3065,20 @@ impl ToolSource for ExternalSessionsToolSource {
                         if spec.transcript_shape == "jsonl-steps" && !spec.transcript_root_candidates.is_empty() {
                             if let Some(troot) = resolve_root_from_candidates(&spec.transcript_root_candidates) {
                                 if let Some((project, messages)) = read_jsonl_steps_transcript(&troot, spec, session_id) {
+                                    return Ok(ToolOutput::ok(json!({ "id": session_id, "vendor": vendor, "project": project, "messages": messages }).to_string()));
+                                }
+                            }
+                        }
+                        if spec.transcript_shape == "json-messages" || spec.shape == "json-session-dir" {
+                            if let Some(root) = resolve_root_from_candidates(&spec.root_candidates) {
+                                if let Some((project, messages)) = read_json_messages_transcript(&root, spec, session_id) {
+                                    return Ok(ToolOutput::ok(json!({ "id": session_id, "vendor": vendor, "project": project, "messages": messages }).to_string()));
+                                }
+                            }
+                        }
+                        if spec.transcript_shape == "sqlite-kv-json" || spec.shape == "sqlite-kv-json" {
+                            if let Some(db_path) = resolve_db_from_candidates(&spec.db_candidates) {
+                                if let Some((project, messages)) = read_sqlite_kv_json_transcript(&db_path, spec, session_id) {
                                     return Ok(ToolOutput::ok(json!({ "id": session_id, "vendor": vendor, "project": project, "messages": messages }).to_string()));
                                 }
                             }
@@ -3134,6 +3595,69 @@ mod tests {
         assert_eq!(msgs.len(), 1);
         assert!(msgs[0]["text"].as_str().unwrap_or("").contains("先确认导出帧率"));
 
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn discovers_json_session_dir_and_reads_messages() {
+        let tmp = std::env::temp_dir().join(format!("plobi-json-sess-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        std::fs::create_dir_all(&tmp).unwrap();
+        std::fs::write(
+            tmp.join("s1.json"),
+            r#"{"session_id":"s1","prompt":"<user_input>重构网关</user_input>","cwd":"/Users/ciel/Projects/Plobi","ended_at":1766000000000}"#,
+        ).unwrap();
+        std::fs::write(
+            tmp.join("s1.messages.json"),
+            r#"{"messages":[{"role":"user","content":[{"type":"text","text":"<user_input>重构网关</user_input>"}],"ts":1766000000000},{"role":"assistant","content":"好的，先整理模块。","ts":1766000005000}]}"#,
+        ).unwrap();
+        let spec = GuestSessionSpec {
+            vendor: "sample-json".into(),
+            shape: "json-session-dir".into(),
+            transcript_shape: "json-messages".into(),
+            strip_wrapper: "user_input".into(),
+            ..Default::default()
+        };
+        let found = discover_json_session_dir_mode(&spec, &tmp, "Plobi", &["/Users/ciel/Projects/Plobi".into()], false);
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].title, "重构网关");
+        let (_, msgs) = read_json_messages_transcript(&tmp, &spec, "s1").unwrap();
+        assert_eq!(msgs.len(), 2);
+        assert_eq!(msgs[0]["text"], "重构网关");
+        assert_eq!(msgs[1]["role"], "assistant");
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn discovers_sqlite_kv_json_and_reads_transcript() {
+        let tmp = std::env::temp_dir().join(format!("plobi-kv-json-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        std::fs::create_dir_all(&tmp).unwrap();
+        let db_path = tmp.join("state.vscdb");
+        let conn = Connection::open(&db_path).unwrap();
+        conn.execute_batch(
+            r#"CREATE TABLE kvTable (key TEXT PRIMARY KEY, value TEXT);
+             INSERT INTO kvTable VALUES ('item:c1', '{"name":"Plobi 布局修复","lastUpdatedAt":1766000000000,"fullConversationHeadersOnly":[{"bubbleId":"b1"},{"bubbleId":"b2"}],"conversationMap":{"b1":{"type":1,"text":"修一下菜单"},"b2":{"type":2,"text":"已修好"}}}');"#,
+        ).unwrap();
+        drop(conn);
+        let spec = GuestSessionSpec {
+            vendor: "sample-kv".into(),
+            shape: "sqlite-kv-json".into(),
+            transcript_shape: "sqlite-kv-json".into(),
+            kv_table: "kvTable".into(),
+            kv_key_prefix: "item:".into(),
+            kv_role_types: vec![("1".into(), "user".into()), ("2".into(), "assistant".into())],
+            kv_text_keys: vec!["text".into()],
+            ..Default::default()
+        };
+        let found = discover_sqlite_kv_json_mode(&spec, &db_path, "Plobi", &["/Users/ciel/Projects/Plobi".into()], false);
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].native_session_id, "c1");
+        let (_, msgs) = read_sqlite_kv_json_transcript(&db_path, &spec, "c1").unwrap();
+        assert_eq!(msgs.len(), 2);
+        assert_eq!(msgs[0]["role"], "user");
+        assert_eq!(msgs[0]["text"], "修一下菜单");
+        assert_eq!(msgs[1]["role"], "assistant");
         let _ = std::fs::remove_dir_all(&tmp);
     }
 }
