@@ -391,7 +391,12 @@ export function OffloadSettings({ embedded = false }: { embedded?: boolean } = {
                    表里没有这一族事实的那几家 ⇒ 照旧那句泛泛的话，**不编一条命令**。 */
                 guide === agent.name ? (
                   <p className={CAPTION} role="note">
-                    {!agent.installed || !agent.dispatch_ready ? (
+                    {!agent.installed && agent.gui_installed ? (
+                      <>
+                        {s.guiOnly(agent.gui_bundle || vendorLabelFor(agent.name))}
+                        {agent.logged_in.detail ? <span className="ml-1">· {agent.logged_in.detail}</span> : null}
+                      </>
+                    ) : !agent.installed || !agent.dispatch_ready ? (
                       agent.install ? (
                         <>
                           {agent.install.command ? (
@@ -426,7 +431,7 @@ export function OffloadSettings({ embedded = false }: { embedded?: boolean } = {
                   </p>
                 ) : null
               }
-              description={s.intro[agent.name] ?? s.introFallback}
+              description={agent.description?.trim() || s.intro[agent.name] || s.introFallback}
               icon={<OffloadVendorAvatar name={agent.name} />}
               key={agent.name}
               title={

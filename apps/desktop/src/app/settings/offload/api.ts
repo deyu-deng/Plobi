@@ -47,6 +47,8 @@ export interface OffloadAccount {
 
 export interface OffloadAgent {
   name: string
+  /** 插件清单自带的一句话简介（宿主不再维护硬编码厂商简介表）。 */
+  description?: string
   installed: boolean
   binary: string
   /**

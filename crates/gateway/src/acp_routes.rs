@@ -244,6 +244,7 @@ fn acp_entry_to_offload_agent(entry: &AcpAgentEntry) -> Value {
     let installed = bin_found.is_some() || !entry.command.trim().is_empty();
     json!({
         "name": entry.id,
+        "description": "",
         "installed": installed,
         "binary": bin_found.map(|p| p.display().to_string()).unwrap_or_else(|| entry.command.clone()),
         "version": "",
@@ -332,6 +333,7 @@ fn guest_plugin_to_offload_agent(
     };
     json!({
         "name": slug,
+        "description": description,
         "installed": installed,
         "binary": binary_path.map(|p| p.display().to_string()).unwrap_or_default(),
         "gui_installed": gui_installed,
