@@ -14,7 +14,7 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
-const RESERVED_AGENT_NAMES: &[&str] = &["roster", "sessions", "suggest-name"];
+const RESERVED_AGENT_NAMES: &[&str] = &["roster", "sessions", "suggest-name", "active"];
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -223,6 +223,10 @@ pub fn dispatch_agent_route(
             let agents = user_roster_json(state);
             Some((StatusCode::OK, json!({ "ok": true, "data": agents })))
         }
+        (&Method::GET, "/api/agents/active") => Some((
+            StatusCode::OK,
+            json!({ "active": "default", "current": "default" }),
+        )),
         (&Method::GET, "/api/agents/roster") | (&Method::GET, "/api/profiles") => {
             let agents = user_roster_json(state);
             let profiles = merged_roster_json(state);

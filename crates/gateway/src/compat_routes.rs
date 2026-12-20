@@ -1,17 +1,154 @@
 use crate::http_util::{bad_request, extract_single_segment, internal_error, parse_json};
 use crate::routes::GatewayState;
-use crate::settings_routes::{deep_merge_json, load_structured_config, save_structured_config};
+use crate::settings_routes::{
+    deep_merge_json, load_structured_config, plobi_home_for_state, save_structured_config,
+};
 use hyper::{Method, StatusCode};
 use serde::Deserialize;
 use serde_json::{json, Value};
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
 
 #[derive(Deserialize)]
 struct MemoryProviderConfigPayload {
     values: Value,
 }
 
+#[derive(Deserialize)]
+struct MemoryForgetPayload {
+    scope: String,
+    index: usize,
+}
+
+#[derive(Deserialize)]
+struct DiarySavePayload {
+    text: String,
+}
+
+#[derive(Deserialize)]
+struct DiaryCapturePayload {
+    line: String,
+}
+
+#[derive(Deserialize)]
+struct FsWriteTextPayload {
+    path: String,
+    content: String,
+}
+
 fn is_safe_provider_name(raw: &str) -> bool {
     !raw.is_empty() && !raw.contains("..") && raw.len() <= 64
+}
+
+fn is_valid_diary_date(raw: &str) -> bool {
+    let bytes = raw.as_bytes();
+    bytes.len() == 10
+        && bytes[4] == b'-'
+        && bytes[7] == b'-'
+        && bytes
+            .iter()
+            .enumerate()
+            .all(|(i, b)| i == 4 || i == 7 || b.is_ascii_digit())
+}
+
+fn diary_root(state: &GatewayState) -> PathBuf {
+    plobi_home_for_state(state).join("diary")
+}
+
+fn diary_file_path(state: &GatewayState, date: &str) -> PathBuf {
+    diary_root(state).join(format!("{date}.md"))
+}
+
+fn file_mtime_iso(path: &Path) -> String {
+    std::fs::metadata(path)
+        .and_then(|m| m.modified())
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| d.as_secs().to_string())
+        .unwrap_or_default()
+}
+
+fn today_date_iso() -> String {
+    let secs = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0);
+    let days = secs.div_euclid(86_400);
+    let z = days + 719_468;
+    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+    let doe = (z - era * 146_097) as u64;
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146_096) / 365;
+    let y = (yoe as i64) + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = if m <= 2 { y + 1 } else { y };
+    format!("{y:04}-{m:02}-{d:02}")
+}
+
+fn memory_scope_path(state: &GatewayState, scope: &str) -> Option<(PathBuf, &'static str, usize)> {
+    let home = plobi_home_for_state(state);
+    let mem_dir = home.join("memories");
+    match scope {
+        "global" => Some((mem_dir.join("GLOBAL.md"), "全局记忆", 4000)),
+        "user" => Some((mem_dir.join("USER.md"), "用户画像", 4000)),
+        "memory" => Some((mem_dir.join("MEMORY.md"), "记忆", 8000)),
+        "status" => Some((mem_dir.join("STATUS.md"), "各首席近况摘要", 4000)),
+        _ => None,
+    }
+}
+
+fn split_memory_entries(content: &str) -> Vec<String> {
+    content
+        .split("\n---\n")
+        .flat_map(|block| {
+            let trimmed = block.trim();
+            if trimmed.is_empty() {
+                Vec::new()
+            } else {
+                vec![trimmed.to_string()]
+            }
+        })
+        .collect()
+}
+
+fn build_memory_ledgers_payload(state: &GatewayState) -> Value {
+    let mut scopes = Vec::new();
+    for (key, label, limit) in [
+        ("global", "全局记忆", 4000usize),
+        ("user", "用户画像", 4000usize),
+        ("memory", "记忆", 8000usize),
+        ("status", "各首席近况摘要", 4000usize),
+    ] {
+        let Some((path, _, _)) = memory_scope_path(state, key) else {
+            continue;
+        };
+        let content = std::fs::read_to_string(&path).unwrap_or_default();
+        let present = path.is_file();
+        let entries: Vec<Value> = split_memory_entries(&content)
+            .into_iter()
+            .enumerate()
+            .map(|(idx, text)| json!({ "index": idx, "text": text }))
+            .collect();
+        let mut obj = json!({
+            "key": key,
+            "label": label,
+            "present": present,
+            "chars": content.chars().count(),
+            "limit": limit,
+            "entries": entries,
+        });
+        if key == "global" || key == "memory" {
+            obj["streak"] = json!(0);
+            obj["threshold"] = json!(8);
+        }
+        scopes.push(obj);
+    }
+    json!({
+        "agent": "l1",
+        "scopes": scopes,
+    })
 }
 
 fn extract_memory_provider_segment(path: &str, suffix: &str) -> Option<String> {
@@ -170,19 +307,296 @@ fn probe_computer_use_status(state: &GatewayState) -> Value {
     }
 }
 
-/// Handles remaining peripheral compatibility routes with honest local responses:
-/// `/api/memory/providers/{name}/{config,oauth/*}`, `/api/providers/oauth`,
-/// `/api/providers/oauth/sessions/{id}`, `/api/curator/run`, `/api/tools/computer-use/*`,
-/// `/api/network/egress/{subscription,import-pool,import-subscription}`,
-/// `/api/dashboard/agent-plugins/install`,
-/// `/api/audio/{transcribe,speak}`, and `/api/actions/{name}/status`.
+/// Handles remaining compatibility, diary, memory ledger, remote fs/git, and probe routes.
 pub fn dispatch_compat_route(
     method: &Method,
     path: &str,
+    query_map: &BTreeMap<String, String>,
     body: &[u8],
     state: &GatewayState,
 ) -> Option<(StatusCode, Value)> {
     match (method, path) {
+        // --- Surface Diary (real local Markdown storage) ---
+        (&Method::GET, "/api/surface/diary") => {
+            let root = diary_root(state);
+            let mut entries = Vec::new();
+            if let Ok(rd) = std::fs::read_dir(&root) {
+                for entry in rd.flatten() {
+                    let p = entry.path();
+                    if p.extension().and_then(|e| e.to_str()) != Some("md") {
+                        continue;
+                    }
+                    let stem = p
+                        .file_stem()
+                        .and_then(|s| s.to_str())
+                        .unwrap_or("")
+                        .to_string();
+                    if !is_valid_diary_date(&stem) {
+                        continue;
+                    }
+                    let chars = std::fs::read_to_string(&p)
+                        .map(|s| s.chars().count())
+                        .unwrap_or(0);
+                    entries.push(json!({
+                        "date": stem,
+                        "weekday": "",
+                        "filename": format!("{stem}.md"),
+                        "chars": chars,
+                        "updated": file_mtime_iso(&p),
+                    }));
+                }
+            }
+            entries.sort_by(|a, b| {
+                b["date"]
+                    .as_str()
+                    .unwrap_or("")
+                    .cmp(a["date"].as_str().unwrap_or(""))
+            });
+            Some((
+                StatusCode::OK,
+                json!({
+                    "ok": true,
+                    "data": {
+                        "root": root.to_string_lossy(),
+                        "entries": entries,
+                        "today": today_date_iso(),
+                    }
+                }),
+            ))
+        }
+        (&Method::GET, p) if p.starts_with("/api/surface/diary/") => {
+            let date = extract_single_segment(p, "/api/surface/diary/", "")?;
+            if !is_valid_diary_date(&date) {
+                return Some(bad_request("invalid diary date"));
+            }
+            let fp = diary_file_path(state, &date);
+            let exists = fp.is_file();
+            let text = if exists {
+                std::fs::read_to_string(&fp).unwrap_or_default()
+            } else {
+                String::new()
+            };
+            Some((
+                StatusCode::OK,
+                json!({
+                    "ok": true,
+                    "data": {
+                        "date": date,
+                        "weekday": "",
+                        "filename": format!("{date}.md"),
+                        "exists": exists,
+                        "text": text,
+                        "updated": if exists { file_mtime_iso(&fp) } else { String::new() },
+                    }
+                }),
+            ))
+        }
+        (&Method::PUT, p) if p.starts_with("/api/surface/diary/") => {
+            let date = extract_single_segment(p, "/api/surface/diary/", "")?;
+            if !is_valid_diary_date(&date) {
+                return Some(bad_request("invalid diary date"));
+            }
+            let payload: DiarySavePayload = match parse_json(body, "diary save") {
+                Ok(v) => v,
+                Err(resp) => return Some(resp),
+            };
+            let fp = diary_file_path(state, &date);
+            if let Some(parent) = fp.parent() {
+                let _ = std::fs::create_dir_all(parent);
+            }
+            if let Err(err) = std::fs::write(&fp, &payload.text) {
+                return Some(internal_error(err.to_string()));
+            }
+            Some((
+                StatusCode::OK,
+                json!({
+                    "ok": true,
+                    "data": {
+                        "date": date,
+                        "weekday": "",
+                        "filename": format!("{date}.md"),
+                        "fsPath": fp.to_string_lossy(),
+                        "bytes": payload.text.len(),
+                        "merged": 0,
+                        "committed": false,
+                        "commit": "",
+                        "detail": "saved",
+                    }
+                }),
+            ))
+        }
+        (&Method::POST, p) if p.starts_with("/api/surface/diary/") && p.ends_with("/capture") => {
+            let date = extract_single_segment(p, "/api/surface/diary/", "/capture")?;
+            if !is_valid_diary_date(&date) {
+                return Some(bad_request("invalid diary date"));
+            }
+            let payload: DiaryCapturePayload = match parse_json(body, "diary capture") {
+                Ok(v) => v,
+                Err(resp) => return Some(resp),
+            };
+            let line = payload.line.trim();
+            if line.is_empty() {
+                return Some(bad_request("capture line must not be empty"));
+            }
+            let fp = diary_file_path(state, &date);
+            if let Some(parent) = fp.parent() {
+                let _ = std::fs::create_dir_all(parent);
+            }
+            let mut content = std::fs::read_to_string(&fp).unwrap_or_default();
+            if !content.is_empty() && !content.ends_with('\n') {
+                content.push('\n');
+            }
+            content.push_str("- ");
+            content.push_str(line);
+            content.push('\n');
+            if let Err(err) = std::fs::write(&fp, &content) {
+                return Some(internal_error(err.to_string()));
+            }
+            Some((
+                StatusCode::OK,
+                json!({
+                    "ok": true,
+                    "data": {
+                        "date": date,
+                        "weekday": "",
+                        "filename": format!("{date}.md"),
+                        "fsPath": fp.to_string_lossy(),
+                        "bytes": content.len(),
+                        "merged": 1,
+                        "committed": false,
+                        "commit": "",
+                        "detail": "captured",
+                        "line": line,
+                    }
+                }),
+            ))
+        }
+
+        // --- Memory Ledgers / Forget / Boundary ---
+        (&Method::GET, "/api/memory/ledgers") => {
+            Some((StatusCode::OK, build_memory_ledgers_payload(state)))
+        }
+        (&Method::POST, "/api/memory/forget") => {
+            let payload: MemoryForgetPayload = match parse_json(body, "memory forget") {
+                Ok(v) => v,
+                Err(resp) => return Some(resp),
+            };
+            let Some((path, _, _)) = memory_scope_path(state, payload.scope.trim()) else {
+                let mut resp = build_memory_ledgers_payload(state);
+                resp["ok"] = json!(false);
+                return Some((StatusCode::BAD_REQUEST, resp));
+            };
+            let raw = std::fs::read_to_string(&path).unwrap_or_default();
+            let mut entries = split_memory_entries(&raw);
+            if payload.index >= entries.len() {
+                let mut resp = build_memory_ledgers_payload(state);
+                resp["ok"] = json!(false);
+                return Some((StatusCode::BAD_REQUEST, resp));
+            }
+            let removed = entries.remove(payload.index);
+            if let Some(parent) = path.parent() {
+                let _ = std::fs::create_dir_all(parent);
+            }
+            let next_content = if entries.is_empty() {
+                String::new()
+            } else {
+                format!("{}\n", entries.join("\n---\n"))
+            };
+            if let Err(err) = std::fs::write(&path, &next_content) {
+                return Some(internal_error(err.to_string()));
+            }
+            let receipt_path = plobi_home_for_state(state)
+                .join("memories")
+                .join("forget_receipts.jsonl");
+            let receipt = json!({
+                "scope": payload.scope,
+                "index": payload.index,
+                "removed": removed,
+                "at": today_date_iso(),
+            });
+            if let Ok(mut f) = std::fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(&receipt_path)
+            {
+                use std::io::Write;
+                let _ = writeln!(f, "{}", receipt);
+            }
+            let mut resp = build_memory_ledgers_payload(state);
+            resp["ok"] = json!(true);
+            Some((StatusCode::OK, resp))
+        }
+        (&Method::GET, "/api/memory/boundary") => {
+            let mem_dir = plobi_home_for_state(state).join("memories");
+            Some((
+                StatusCode::OK,
+                json!({
+                    "categories": {},
+                    "breaker": { "tripped": false, "count": 0, "threshold": 3, "window_days": 7 },
+                    "policies": [],
+                    "traces": [],
+                    "thresholds": { "n_adopt": 5, "k_reject": 3, "window_days": 7 },
+                    "canon": mem_dir.join("MEMORY.md").to_string_lossy(),
+                    "db": mem_dir.join("consent.db").to_string_lossy(),
+                }),
+            ))
+        }
+
+        // --- Remote FS & Git Diff helpers ---
+        (&Method::GET, "/api/fs/default-cwd") => {
+            let cwd = std::env::current_dir()
+                .unwrap_or_else(|_| plobi_home_for_state(state))
+                .to_string_lossy()
+                .to_string();
+            let branch = std::process::Command::new("git")
+                .args(["rev-parse", "--abbrev-ref", "HEAD"])
+                .current_dir(&cwd)
+                .output()
+                .ok()
+                .filter(|o| o.status.success())
+                .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+                .unwrap_or_default();
+            Some((StatusCode::OK, json!({ "branch": branch, "cwd": cwd })))
+        }
+        (&Method::POST, "/api/fs/write-text") => {
+            let payload: FsWriteTextPayload = match parse_json(body, "fs write-text") {
+                Ok(v) => v,
+                Err(resp) => return Some(resp),
+            };
+            let target = PathBuf::from(payload.path.trim());
+            if target.as_os_str().is_empty() || !target.is_absolute() {
+                return Some(bad_request("path must be absolute"));
+            }
+            if let Some(parent) = target.parent() {
+                if let Err(err) = std::fs::create_dir_all(parent) {
+                    return Some(internal_error(err.to_string()));
+                }
+            }
+            Some(match std::fs::write(&target, &payload.content) {
+                Ok(()) => (
+                    StatusCode::OK,
+                    json!({ "ok": true, "path": target.to_string_lossy() }),
+                ),
+                Err(err) => internal_error(err.to_string()),
+            })
+        }
+        (&Method::GET, "/api/git/file-diff") => {
+            let repo = query_map.get("path").map(|s| s.trim()).unwrap_or("");
+            let file = query_map.get("file").map(|s| s.trim()).unwrap_or("");
+            if repo.is_empty() || file.is_empty() || file.contains("..") {
+                return Some(bad_request("path and file are required"));
+            }
+            let diff = std::process::Command::new("git")
+                .args(["diff", "--", file])
+                .current_dir(repo)
+                .output()
+                .ok()
+                .map(|o| String::from_utf8_lossy(&o.stdout).to_string())
+                .unwrap_or_default();
+            Some((StatusCode::OK, json!({ "ok": true, "diff": diff })))
+        }
+
+        // --- Existing compat routes ---
         (&Method::GET, p) if p.starts_with("/api/memory/providers/") => {
             if let Some(provider) = extract_memory_provider_segment(p, "/config") {
                 let cfg = load_structured_config(state);
@@ -216,10 +630,11 @@ pub fn dispatch_compat_route(
         }
         (&Method::PUT, p) if p.starts_with("/api/memory/providers/") => {
             let provider = extract_memory_provider_segment(p, "/config")?;
-            let payload: MemoryProviderConfigPayload = match parse_json(body, "memory provider config") {
-                Ok(p) => p,
-                Err(resp) => return Some(resp),
-            };
+            let payload: MemoryProviderConfigPayload =
+                match parse_json(body, "memory provider config") {
+                    Ok(p) => p,
+                    Err(resp) => return Some(resp),
+                };
             if !payload.values.is_object() {
                 return Some(bad_request("values must be a JSON object"));
             }
@@ -295,10 +710,9 @@ pub fn dispatch_compat_route(
                 "message": "Curator background runner is not yet enabled in Rust engine.",
             }),
         )),
-        (&Method::GET, "/api/tools/computer-use/status") => Some((
-            StatusCode::OK,
-            probe_computer_use_status(state),
-        )),
+        (&Method::GET, "/api/tools/computer-use/status") => {
+            Some((StatusCode::OK, probe_computer_use_status(state)))
+        }
         (&Method::POST, "/api/tools/computer-use/permissions/grant") => Some((
             StatusCode::OK,
             json!({
@@ -354,12 +768,14 @@ mod tests {
             Arc::new(Mutex::new(CronScheduler::new())),
         )
         .with_plobi_home(tmp.clone());
+        let empty = BTreeMap::new();
 
         let put_body = serde_json::to_vec(&json!({ "values": { "endpoint": "https://mem.local" } }))
             .unwrap();
         let (st, _) = dispatch_compat_route(
             &Method::PUT,
             "/api/memory/providers/mem0/config",
+            &empty,
             &put_body,
             &state,
         )
@@ -369,6 +785,7 @@ mod tests {
         let (st, cfg) = dispatch_compat_route(
             &Method::GET,
             "/api/memory/providers/mem0/config",
+            &empty,
             &[],
             &state,
         )
@@ -377,15 +794,15 @@ mod tests {
         assert_eq!(cfg["values"]["endpoint"], "https://mem.local");
 
         let (st, oauth) =
-            dispatch_compat_route(&Method::GET, "/api/providers/oauth", &[], &state).unwrap();
+            dispatch_compat_route(&Method::GET, "/api/providers/oauth", &empty, &[], &state)
+                .unwrap();
         assert_eq!(st, StatusCode::OK);
-        // Providers are derived from plugin manifests now, so this state (an empty
-        // temp home with no plugin roots) is the empty-list case, not a hardcoded [].
         assert!(oauth["providers"].is_array());
 
         let (st, oauth_del) = dispatch_compat_route(
             &Method::DELETE,
             "/api/providers/oauth/sessions/sess-1",
+            &empty,
             &[],
             &state,
         )
@@ -401,7 +818,7 @@ mod tests {
             "/api/network/egress/import-subscription",
         ] {
             let (st, body) =
-                dispatch_compat_route(&Method::POST, not_impl_path, &[], &state).unwrap();
+                dispatch_compat_route(&Method::POST, not_impl_path, &empty, &[], &state).unwrap();
             assert_eq!(st, StatusCode::NOT_IMPLEMENTED, "{not_impl_path}");
             assert_eq!(body["supported"], false, "{not_impl_path}");
         }
@@ -409,6 +826,7 @@ mod tests {
         let (st, cu) = dispatch_compat_route(
             &Method::GET,
             "/api/tools/computer-use/status",
+            &empty,
             &[],
             &state,
         )
@@ -422,6 +840,7 @@ mod tests {
         let (st, action) = dispatch_compat_route(
             &Method::GET,
             "/api/actions/update-check/status",
+            &empty,
             &[],
             &state,
         )
@@ -430,9 +849,103 @@ mod tests {
         assert_eq!(action["status"], "idle");
 
         let (st, cur) =
-            dispatch_compat_route(&Method::POST, "/api/curator/run", &[], &state).unwrap();
+            dispatch_compat_route(&Method::POST, "/api/curator/run", &empty, &[], &state).unwrap();
         assert_eq!(st, StatusCode::OK);
         assert_eq!(cur["ok"], false);
+
+        // Diary CRUD + capture
+        let save_body = serde_json::to_vec(&json!({ "text": "# Day 1\nStarted closeout." })).unwrap();
+        let (st, saved) = dispatch_compat_route(
+            &Method::PUT,
+            "/api/surface/diary/2026-12-20",
+            &empty,
+            &save_body,
+            &state,
+        )
+        .unwrap();
+        assert_eq!(st, StatusCode::OK);
+        assert_eq!(saved["data"]["date"], "2026-12-20");
+
+        let cap_body = serde_json::to_vec(&json!({ "line": "Finished routes." })).unwrap();
+        let (st, capped) = dispatch_compat_route(
+            &Method::POST,
+            "/api/surface/diary/2026-12-20/capture",
+            &empty,
+            &cap_body,
+            &state,
+        )
+        .unwrap();
+        assert_eq!(st, StatusCode::OK);
+        assert_eq!(capped["data"]["line"], "Finished routes.");
+
+        let (st, idx) =
+            dispatch_compat_route(&Method::GET, "/api/surface/diary", &empty, &[], &state).unwrap();
+        assert_eq!(st, StatusCode::OK);
+        assert_eq!(idx["data"]["entries"].as_array().unwrap().len(), 1);
+
+        // Memory ledgers + forget + boundary
+        let mem_dir = tmp.join("memories");
+        std::fs::create_dir_all(&mem_dir).unwrap();
+        std::fs::write(mem_dir.join("MEMORY.md"), "first\n---\nsecond\n").unwrap();
+        let (st, ledgers) =
+            dispatch_compat_route(&Method::GET, "/api/memory/ledgers", &empty, &[], &state)
+                .unwrap();
+        assert_eq!(st, StatusCode::OK);
+        let mem_scope = ledgers["scopes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|s| s["key"] == "memory")
+            .unwrap();
+        assert_eq!(mem_scope["entries"].as_array().unwrap().len(), 2);
+
+        let forget_body = serde_json::to_vec(&json!({ "scope": "memory", "index": 0 })).unwrap();
+        let (st, after_forget) = dispatch_compat_route(
+            &Method::POST,
+            "/api/memory/forget",
+            &empty,
+            &forget_body,
+            &state,
+        )
+        .unwrap();
+        assert_eq!(st, StatusCode::OK);
+        assert_eq!(after_forget["ok"], true);
+        let mem_after = after_forget["scopes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|s| s["key"] == "memory")
+            .unwrap();
+        assert_eq!(mem_after["entries"].as_array().unwrap().len(), 1);
+
+        let (st, boundary) =
+            dispatch_compat_route(&Method::GET, "/api/memory/boundary", &empty, &[], &state)
+                .unwrap();
+        assert_eq!(st, StatusCode::OK);
+        assert_eq!(boundary["breaker"]["tripped"], false);
+
+        // Remote FS default-cwd + write-text
+        let (st, cwd_res) =
+            dispatch_compat_route(&Method::GET, "/api/fs/default-cwd", &empty, &[], &state)
+                .unwrap();
+        assert_eq!(st, StatusCode::OK);
+        assert!(cwd_res["cwd"].as_str().is_some_and(|s| !s.is_empty()));
+
+        let write_target = tmp.join("note.txt");
+        let write_body =
+            serde_json::to_vec(&json!({ "path": write_target.to_string_lossy(), "content": "hi" }))
+                .unwrap();
+        let (st, written) = dispatch_compat_route(
+            &Method::POST,
+            "/api/fs/write-text",
+            &empty,
+            &write_body,
+            &state,
+        )
+        .unwrap();
+        assert_eq!(st, StatusCode::OK);
+        assert_eq!(written["ok"], true);
+        assert_eq!(std::fs::read_to_string(&write_target).unwrap(), "hi");
 
         let _ = std::fs::remove_dir_all(&tmp);
     }

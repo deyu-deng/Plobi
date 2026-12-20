@@ -368,7 +368,7 @@ pub fn dispatch_route(
     if let Some(resp) = dispatch_learning_route(method, path, query_map, body, state) {
         return resp;
     }
-    if let Some(resp) = dispatch_compat_route(method, path, body, state) {
+    if let Some(resp) = dispatch_compat_route(method, path, query_map, body, state) {
         return resp;
     }
     if let Some(resp) = dispatch_hub_route(method, path, query_map, body, state) {
@@ -383,7 +383,7 @@ pub fn dispatch_route(
     if let Some(resp) = dispatch_system_route(method, path, body, state) {
         return resp;
     }
-    if let Some(resp) = dispatch_agenda_route(method, path, body, state) {
+    if let Some(resp) = dispatch_agenda_route(method, path, query_map, body, state) {
         return resp;
     }
     if let Some(resp) = dispatch_dossier_route(method, path, body, state) {

@@ -91,6 +91,7 @@ fn is_valid_status(status: &str) -> bool {
 pub fn dispatch_agenda_route(
     method: &Method,
     path: &str,
+    query_map: &std::collections::BTreeMap<String, String>,
     body: &[u8],
     state: &GatewayState,
 ) -> Option<(StatusCode, Value)> {
@@ -98,6 +99,57 @@ pub fn dispatch_agenda_route(
         (&Method::GET, "/api/agenda") => {
             let items: Vec<AgendaItem> = read_json_or_default(&agenda_path(state));
             Some((StatusCode::OK, json!(items)))
+        }
+        (&Method::GET, "/api/agenda/day") | (&Method::GET, "/api/handset/agenda/day") => {
+            let date = query_map
+                .get("date")
+                .map(|s| s.trim())
+                .filter(|s| !s.is_empty())
+                .unwrap_or("");
+            let items: Vec<AgendaItem> = read_json_or_default(&agenda_path(state));
+            let events: Vec<Value> = items
+                .into_iter()
+                .filter(|it| {
+                    if date.is_empty() {
+                        true
+                    } else {
+                        it.due_at
+                            .as_deref()
+                            .is_some_and(|d| d.starts_with(date))
+                    }
+                })
+                .map(|it| {
+                    let start_at = it.due_at.clone().unwrap_or_else(|| {
+                        if !date.is_empty() {
+                            format!("{date}T09:00:00")
+                        } else {
+                            String::new()
+                        }
+                    });
+                    json!({
+                        "id": it.id,
+                        "title": it.title,
+                        "notes": it.notes,
+                        "status": it.status,
+                        "kind": "task",
+                        "source": "manual",
+                        "start_at": start_at,
+                        "end_at": Value::Null,
+                        "created_at": it.created_at.to_string(),
+                        "updated_at": it.updated_at.to_string(),
+                        "overlaps": []
+                    })
+                })
+                .collect();
+            Some((
+                StatusCode::OK,
+                json!({
+                    "date": date,
+                    "events": events,
+                    "conflicts": [],
+                    "avoid_windows": [],
+                }),
+            ))
         }
         (&Method::GET, "/api/agenda/pending") => {
             let items: Vec<AgendaItem> =
@@ -236,49 +288,60 @@ mod tests {
         )
         .with_plobi_home(tmp.clone());
 
+        let empty = std::collections::BTreeMap::new();
         let create = serde_json::to_vec(&json!({
             "id": "a1",
             "title": "Finish Rust gateway smoke test",
-            "notes": "Verify live HTTP responses"
+            "notes": "Verify live HTTP responses",
+            "due_at": "2026-12-20T14:00:00"
         }))
         .unwrap();
         let (st, created) =
-            dispatch_agenda_route(&Method::POST, "/api/agenda", &create, &state).unwrap();
+            dispatch_agenda_route(&Method::POST, "/api/agenda", &empty, &create, &state).unwrap();
         assert_eq!(st, StatusCode::CREATED);
         assert_eq!(created["id"], "a1");
 
         let (st, all) =
-            dispatch_agenda_route(&Method::GET, "/api/agenda", &[], &state).unwrap();
+            dispatch_agenda_route(&Method::GET, "/api/agenda", &empty, &[], &state).unwrap();
         assert_eq!(st, StatusCode::OK);
         assert_eq!(all.as_array().unwrap().len(), 1);
 
+        let mut day_q = std::collections::BTreeMap::new();
+        day_q.insert("date".to_string(), "2026-12-20".to_string());
+        let (st, day) =
+            dispatch_agenda_route(&Method::GET, "/api/agenda/day", &day_q, &[], &state).unwrap();
+        assert_eq!(st, StatusCode::OK);
+        assert_eq!(day["date"], "2026-12-20");
+        assert_eq!(day["events"].as_array().unwrap().len(), 1);
+        assert_eq!(day["conflicts"].as_array().unwrap().len(), 0);
+
         let (st, pending) =
-            dispatch_agenda_route(&Method::GET, "/api/agenda/pending", &[], &state).unwrap();
+            dispatch_agenda_route(&Method::GET, "/api/agenda/pending", &empty, &[], &state).unwrap();
         assert_eq!(st, StatusCode::OK);
         assert_eq!(pending.as_array().unwrap().len(), 1);
 
         // Rejects invalid status
         let bad = serde_json::to_vec(&json!({ "status": "bogus" })).unwrap();
         let (st, _) =
-            dispatch_agenda_route(&Method::PATCH, "/api/agenda/a1", &bad, &state).unwrap();
+            dispatch_agenda_route(&Method::PATCH, "/api/agenda/a1", &empty, &bad, &state).unwrap();
         assert_eq!(st, StatusCode::BAD_REQUEST);
 
         // Complete action -> pending drops to 0
         let (st, completed) =
-            dispatch_agenda_route(&Method::POST, "/api/agenda/a1/complete", &[], &state).unwrap();
+            dispatch_agenda_route(&Method::POST, "/api/agenda/a1/complete", &empty, &[], &state).unwrap();
         assert_eq!(st, StatusCode::OK);
         assert_eq!(completed["status"], "done");
         let (st, pending_after) =
-            dispatch_agenda_route(&Method::GET, "/api/agenda/pending", &[], &state).unwrap();
+            dispatch_agenda_route(&Method::GET, "/api/agenda/pending", &empty, &[], &state).unwrap();
         assert_eq!(st, StatusCode::OK);
         assert_eq!(pending_after.as_array().unwrap().len(), 0);
 
         // Delete removes item
         let (st, _) =
-            dispatch_agenda_route(&Method::DELETE, "/api/agenda/a1", &[], &state).unwrap();
+            dispatch_agenda_route(&Method::DELETE, "/api/agenda/a1", &empty, &[], &state).unwrap();
         assert_eq!(st, StatusCode::OK);
         let (st, _) =
-            dispatch_agenda_route(&Method::DELETE, "/api/agenda/a1", &[], &state).unwrap();
+            dispatch_agenda_route(&Method::DELETE, "/api/agenda/a1", &empty, &[], &state).unwrap();
         assert_eq!(st, StatusCode::NOT_FOUND);
 
         let _ = std::fs::remove_dir_all(&tmp);

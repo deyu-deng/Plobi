@@ -249,24 +249,71 @@ fn app_bundle_exists(path: &str) -> bool {
 }
 
 fn known_apps() -> Vec<(&'static str, &'static str, &'static str, &'static str)> {
-    vec![
-        ("editor", "vscode", "Visual Studio Code", "/Applications/Visual Studio Code.app"),
-        ("editor", "cursor", "Cursor", "/Applications/Cursor.app"),
-        ("editor", "zed", "Zed", "/Applications/Zed.app"),
-        ("editor", "windsurf", "Windsurf", "/Applications/Windsurf.app"),
-        ("terminal", "terminal", "Terminal", "/System/Applications/Utilities/Terminal.app"),
-        ("terminal", "iterm", "iTerm", "/Applications/iTerm.app"),
-        ("terminal", "ghostty", "Ghostty", "/Applications/Ghostty.app"),
-        ("terminal", "warp", "Warp", "/Applications/Warp.app"),
-        ("location", "finder", "Finder", "/System/Library/CoreServices/Finder.app"),
-    ]
+    #[cfg(target_os = "macos")]
+    {
+        vec![
+            ("editor", "vscode", "Visual Studio Code", "/Applications/Visual Studio Code.app"),
+            ("editor", "cursor", "Cursor", "/Applications/Cursor.app"),
+            ("editor", "zed", "Zed", "/Applications/Zed.app"),
+            ("editor", "windsurf", "Windsurf", "/Applications/Windsurf.app"),
+            ("terminal", "terminal", "Terminal", "/System/Applications/Utilities/Terminal.app"),
+            ("terminal", "iterm", "iTerm", "/Applications/iTerm.app"),
+            ("terminal", "ghostty", "Ghostty", "/Applications/Ghostty.app"),
+            ("terminal", "warp", "Warp", "/Applications/Warp.app"),
+            ("location", "finder", "Finder", "/System/Library/CoreServices/Finder.app"),
+        ]
+    }
+    #[cfg(target_os = "windows")]
+    {
+        vec![
+            ("editor", "vscode", "Visual Studio Code", "code"),
+            ("editor", "cursor", "Cursor", "cursor"),
+            ("terminal", "terminal", "Windows Terminal", "wt"),
+            ("terminal", "powershell", "PowerShell", "powershell"),
+            ("location", "explorer", "Explorer", "explorer"),
+        ]
+    }
+    #[cfg(target_os = "linux")]
+    {
+        vec![
+            ("editor", "vscode", "Visual Studio Code", "code"),
+            ("editor", "cursor", "Cursor", "cursor"),
+            ("editor", "zed", "Zed", "zed"),
+            ("terminal", "terminal", "Terminal", "x-terminal-emulator"),
+            ("location", "files", "Files", "xdg-open"),
+        ]
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
+    {
+        Vec::new()
+    }
+}
+
+fn app_available(app_path: &str) -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        app_bundle_exists(app_path)
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        if Path::new(app_path).is_absolute() {
+            return app_bundle_exists(app_path);
+        }
+        std::env::var_os("PATH").is_some_and(|paths| {
+            std::env::split_paths(&paths).any(|dir| {
+                dir.join(app_path).is_file()
+                    || (cfg!(target_os = "windows") && dir.join(format!("{app_path}.exe")).is_file())
+                    || (cfg!(target_os = "windows") && dir.join(format!("{app_path}.cmd")).is_file())
+            })
+        })
+    }
 }
 
 #[tauri::command]
 pub fn plobi_list_workspace_applications() -> Vec<WorkspaceApplication> {
     known_apps()
         .into_iter()
-        .filter(|(_, _, _, path)| app_bundle_exists(path))
+        .filter(|(_, _, _, path)| app_available(path))
         .map(|(group, id, name, _)| WorkspaceApplication {
             group,
             id: id.to_string(),
@@ -290,16 +337,26 @@ pub fn plobi_open_workspace_with_application(root: String, app_id: String) -> Op
             error: Some(format!("unknown application id: {app_id}")),
         };
     };
-    if !app_bundle_exists(app_path) {
+    if !app_available(app_path) {
         return OpenWithResult {
             ok: false,
             error: Some("application not installed".to_string()),
         };
     }
+    #[cfg(target_os = "macos")]
     let status = if app_id == "finder" {
         Command::new("open").arg(&target).status()
     } else {
         Command::new("open").arg("-a").arg(app_path).arg(&target).status()
+    };
+    #[cfg(not(target_os = "macos"))]
+    let status = if app_id == "explorer" || app_id == "files" {
+        return match open::that(&target) {
+            Ok(()) => OpenWithResult { ok: true, error: None },
+            Err(err) => OpenWithResult { ok: false, error: Some(err.to_string()) },
+        };
+    } else {
+        Command::new(app_path).arg(&target).status()
     };
     match status {
         Ok(s) if s.success() => OpenWithResult {
@@ -322,17 +379,24 @@ pub fn plobi_list_file_applications(file_path: String) -> Vec<FileApplication> {
     if file_path.trim().is_empty() {
         return Vec::new();
     }
-    let candidates = [
+    #[cfg(target_os = "macos")]
+    let candidates: &[(&str, &str, &str)] = &[
         ("preview", "Preview", "/System/Applications/Preview.app"),
         ("textedit", "TextEdit", "/System/Applications/TextEdit.app"),
         ("vscode", "Visual Studio Code", "/Applications/Visual Studio Code.app"),
         ("cursor", "Cursor", "/Applications/Cursor.app"),
         ("zed", "Zed", "/Applications/Zed.app"),
     ];
+    #[cfg(not(target_os = "macos"))]
+    let candidates: &[(&str, &str, &str)] = &[
+        ("vscode", "Visual Studio Code", "code"),
+        ("cursor", "Cursor", "cursor"),
+        ("zed", "Zed", "zed"),
+    ];
     candidates
-        .into_iter()
+        .iter()
         .enumerate()
-        .filter(|(_, (_, _, path))| app_bundle_exists(path))
+        .filter(|(_, (_, _, path))| app_available(path))
         .map(|(idx, (id, name, path))| FileApplication {
             id: id.to_string(),
             is_default: idx == 0,
@@ -352,7 +416,16 @@ pub fn plobi_open_file_with_application(file_path: String, app_path: Option<Stri
         };
     }
     let status = match app_path.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
-        Some(app) if app_bundle_exists(app) => Command::new("open").arg("-a").arg(app).arg(&target).status(),
+        Some(app) if app_available(app) => {
+            #[cfg(target_os = "macos")]
+            {
+                Command::new("open").arg("-a").arg(app).arg(&target).status()
+            }
+            #[cfg(not(target_os = "macos"))]
+            {
+                Command::new(app).arg(&target).status()
+            }
+        }
         Some(_) => {
             return OpenWithResult {
                 ok: false,
