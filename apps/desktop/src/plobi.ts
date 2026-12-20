@@ -342,7 +342,10 @@ export function getSessionMessages(
 ): Promise<SessionMessagesResponse> {
   const params = new URLSearchParams()
 
-  if (profile) {params.set('profile', profile)}
+  if (profile) {
+    params.set('agent', profile)
+    params.set('profile', profile)
+  }
 
   if (options?.limit != null) {params.set('limit', String(options.limit))}
 

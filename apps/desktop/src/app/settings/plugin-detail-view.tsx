@@ -573,7 +573,7 @@ export function PluginDetailView({
                 {originMeta ? (
                   <span
                     aria-label={`${isZh ? '来源' : 'Origin'}: ${isZh ? originMeta.zh : originMeta.en}`}
-                    className="inline-flex size-6 items-center justify-center rounded-full border border-(--ui-stroke-secondary) bg-(--ui-control-background) text-(--ui-text-secondary)"
+                    className="inline-flex size-6 items-center justify-center rounded-full border border-(--ui-stroke-secondary) bg-(--ui-bg-secondary) text-(--ui-text-secondary)"
                     title={`${isZh ? '来源' : 'Origin'} · ${isZh ? originMeta.zh : originMeta.en}`}
                   >
                     <Codicon name={originMeta.icon} size="0.8rem" />
@@ -582,7 +582,7 @@ export function PluginDetailView({
                 {categoryMeta ? (
                   <span
                     aria-label={`${isZh ? '分类' : 'Category'}: ${isZh ? categoryMeta.zh : categoryMeta.en}`}
-                    className="inline-flex size-6 items-center justify-center rounded-full border border-(--ui-stroke-secondary) bg-(--ui-control-background) text-(--ui-text-secondary)"
+                    className="inline-flex size-6 items-center justify-center rounded-full border border-(--ui-stroke-secondary) bg-(--ui-bg-secondary) text-(--ui-text-secondary)"
                     title={`${isZh ? '分类' : 'Category'} · ${isZh ? categoryMeta.zh : categoryMeta.en}`}
                   >
                     <Codicon name={categoryMeta.icon} size="0.8rem" />
@@ -591,7 +591,7 @@ export function PluginDetailView({
                 {runtimeMeta ? (
                   <span
                     aria-label={`${isZh ? '运行形态' : 'Runtime'}: ${isZh ? runtimeMeta.zh : runtimeMeta.en}`}
-                    className="inline-flex size-6 items-center justify-center rounded-full border border-(--ui-stroke-secondary) bg-(--ui-control-background) text-(--ui-text-secondary)"
+                    className="inline-flex size-6 items-center justify-center rounded-full border border-(--ui-stroke-secondary) bg-(--ui-bg-secondary) text-(--ui-text-secondary)"
                     title={`${isZh ? '运行形态' : 'Runtime'} · ${isZh ? runtimeMeta.zh : runtimeMeta.en}`}
                   >
                     <Codicon name={runtimeMeta.icon} size="0.8rem" />

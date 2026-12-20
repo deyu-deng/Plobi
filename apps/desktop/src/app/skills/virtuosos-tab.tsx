@@ -759,7 +759,7 @@ export function VirtuososTab() {
                 <span className="truncate">{activeLabel}</span>
                 {activeRole.custom ? (
                   <span
-                    className="inline-flex size-6 items-center justify-center rounded-full border border-(--ui-stroke-secondary) bg-(--ui-control-background) text-(--ui-text-secondary)"
+                    className="inline-flex size-6 items-center justify-center rounded-full border border-(--ui-stroke-secondary) bg-(--ui-bg-secondary) text-(--ui-text-secondary)"
                     title={isZh ? '自定义名手' : 'Custom Virtuoso'}
                   >
                     <Codicon name="sparkle" size="0.8rem" />
