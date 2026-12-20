@@ -35,11 +35,11 @@ export interface DossierTasks {
 
 export async function fetchDossierTasks(agentId: string): Promise<DossierTasks> {
   const payload = await window.plobiDesktop.api<unknown>({
-    path: `/api/surface/agents/${encodeURIComponent(agentId)}/tasks`,
+    path: `/api/dossier/agents/${encodeURIComponent(agentId)}/tasks`,
     timeoutMs: TIMEOUT_MS
   })
 
-  return unwrapEnvelope<DossierTasks>(payload, 'surface')
+  return unwrapEnvelope<DossierTasks>(payload, 'dossier')
 }
 
 /** 勾一条／取消勾一条。`done` 是**目标状态**，不是翻转（翻转在并发下会打架）。 */
@@ -52,9 +52,9 @@ export async function setDossierTaskDone(
   const payload = await window.plobiDesktop.api<unknown>({
     body: { date, done, id },
     method: 'POST',
-    path: `/api/surface/agents/${encodeURIComponent(agentId)}/tasks/toggle`,
+    path: `/api/dossier/agents/${encodeURIComponent(agentId)}/tasks/toggle`,
     timeoutMs: TIMEOUT_MS
   })
 
-  return unwrapEnvelope<DossierTasks>(payload, 'surface')
+  return unwrapEnvelope<DossierTasks>(payload, 'dossier')
 }

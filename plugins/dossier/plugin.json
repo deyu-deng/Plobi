@@ -27,24 +27,6 @@
       "shells": [
         "l2"
       ]
-    },
-    {
-      "slot": "workspace/tabs/dossier",
-      "id": "dossier",
-      "position": "workspace",
-      "region": "tabs",
-      "kind": "entry-row",
-      "order": 55,
-      "shape": {
-        "icon": true,
-        "label": true
-      },
-      "icon": "checklist",
-      "labelKey": "surface.agentDossier",
-      "view": "dossier-tab",
-      "shells": [
-        "l2"
-      ]
     }
   ],
   "toolsets": [

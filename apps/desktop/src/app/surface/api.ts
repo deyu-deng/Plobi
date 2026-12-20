@@ -5,16 +5,16 @@ import type { SurfaceAgentPage, SurfaceIndex } from './types'
 const TIMEOUT_MS = 20_000
 
 export async function fetchVaultIndex(): Promise<SurfaceIndex> {
-  const payload = await window.plobiDesktop.api<unknown>({ path: '/api/surface/agents', timeoutMs: TIMEOUT_MS })
+  const payload = await window.plobiDesktop.api<unknown>({ path: '/api/dossier/agents', timeoutMs: TIMEOUT_MS })
 
-  return unwrapEnvelope<SurfaceIndex>(payload, 'surface')
+  return unwrapEnvelope<SurfaceIndex>(payload, 'dossier')
 }
 
 export async function fetchVaultAgent(name: string): Promise<SurfaceAgentPage> {
   const payload = await window.plobiDesktop.api<unknown>({
-    path: `/api/surface/agents/${encodeURIComponent(name)}`,
+    path: `/api/dossier/agents/${encodeURIComponent(name)}`,
     timeoutMs: TIMEOUT_MS
   })
 
-  return unwrapEnvelope<SurfaceAgentPage>(payload, 'surface')
+  return unwrapEnvelope<SurfaceAgentPage>(payload, 'dossier')
 }

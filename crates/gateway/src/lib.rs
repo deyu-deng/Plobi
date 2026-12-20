@@ -4,6 +4,7 @@ pub mod agenda_routes;
 pub mod app_control;
 pub mod compat_routes;
 pub mod cron_routes;
+pub mod dossier_routes;
 pub mod env_routes;
 pub mod feature_routes;
 pub(crate) mod http_util;

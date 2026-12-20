@@ -42,7 +42,7 @@ export function TopBarIconButton({ className, count, icon, label, pressed, ...re
         {...rest}
         aria-label={label}
         aria-pressed={pressed}
-        className={cn(TOP_BAR_BUTTON, 'relative', className)}
+        className={cn(TOP_BAR_BUTTON, 'relative overflow-visible', className)}
         data-top-bar-icon=""
         size="icon-xs"
         type="button"
@@ -50,7 +50,10 @@ export function TopBarIconButton({ className, count, icon, label, pressed, ...re
       >
         <Codicon name={icon} size="0.8125rem" />
         {count && count > 0 ? (
-          <span className="absolute -top-0.5 -right-0.5 grid min-w-3 place-items-center rounded-full bg-(--ui-accent) px-0.5 text-[0.5rem] leading-3 text-(--ui-text-primary)">
+          <span
+            className="pointer-events-none absolute right-0 top-0 grid min-w-3.5 translate-x-0.5 -translate-y-0.5 place-items-center rounded-full bg-(--ui-red) px-1 text-[0.5625rem] font-medium leading-3.5 text-white ring-2 ring-(--ui-chat-surface-background)"
+            data-top-bar-badge=""
+          >
             {count > 9 ? '9+' : count}
           </span>
         ) : null}

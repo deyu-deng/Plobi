@@ -118,7 +118,7 @@ export function ChatTopBar({
         >
           <span className="min-w-0 truncate text-[0.8125rem] font-medium text-foreground">{name}</span>
         </div>
-        <div className="ml-auto flex shrink-0 items-center" data-chat-topbar-actions="">
+        <div className="ml-auto flex shrink-0 items-center gap-0.5 overflow-visible" data-chat-topbar-actions="">
           {entries.map(entry => (
             <Fragment key={entry.id}>{entry.render()}</Fragment>
           ))}

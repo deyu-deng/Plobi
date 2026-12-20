@@ -3,6 +3,7 @@ use crate::agent_routes::dispatch_agent_route;
 use crate::agenda_routes::dispatch_agenda_route;
 use crate::compat_routes::dispatch_compat_route;
 use crate::cron_routes::dispatch_cron_route;
+use crate::dossier_routes::dispatch_dossier_route;
 use crate::env_routes::dispatch_env_route;
 use crate::feature_routes::dispatch_feature_route;
 use crate::hub::EventHub;
@@ -374,6 +375,9 @@ pub fn dispatch_route(
         return resp;
     }
     if let Some(resp) = dispatch_agenda_route(method, path, body, state) {
+        return resp;
+    }
+    if let Some(resp) = dispatch_dossier_route(method, path, body, state) {
         return resp;
     }
     if let Some(resp) = dispatch_notes_route(method, path, query_map, body, state) {

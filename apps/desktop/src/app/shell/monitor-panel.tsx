@@ -31,47 +31,38 @@ import { cn } from '@/lib/utils'
  * 写脑待批又是个 Dialog），这一刀把它们收到这里；内容只写分区与行，壳不动。
  */
 
-/** 列宽（Qoder `w-[280px]`）。 */
-export const MONITOR_WIDTH = 280
-/** 浮层最大高（Qoder `max-h-[560px]`）。 */
-export const MONITOR_MAX_HEIGHT = 560
-/** 浮层与窗口的最小间距（Qoder `MARGIN = 16`）。 */
+/** 列宽（对齐 Gemini 概览浮卡比例）。 */
+export const MONITOR_WIDTH = 300
+/** 浮层最大高。 */
+export const MONITOR_MAX_HEIGHT = 600
+/** 浮层与窗口的最小间距。 */
 export const MONITOR_MARGIN = 16
-/** 拖动时至少留这么多可见（Qoder `MIN_VISIBLE_HEIGHT = 96`）。 */
+/** 拖动时至少留这么多可见。 */
 export const MONITOR_MIN_VISIBLE = 96
 
 /**
- * 浮层壳（Qoder：`fixed z-[1000] w-[280px] max-w-[calc(100vw-16px)] rounded-lg border border-border-tertiary bg-bg-container shadow-lg`）。
- *
- * **定位不在这里**：`fixed`（相对视口）与 `absolute`（贴着对话卡）是两种用法，
- * 由使用方通过 `className` 给 —— 这一件只管**长相**（圆角、那道淡边框、投影、280px 宽）。
- *
- * **高度上限也在这里**（Qoder `max-h-[560px]`）：这一族所有浮层的上限是**同一个数**，
- * 不许每处自己写一个（写脑待批那个模态也用它那个 `MONITOR_MAX_HEIGHT`）。
+ * 浮层壳 —— 对齐 Gemini 右侧「概览」浮卡质感：大圆角、轻盈淡边框、柔和扩散投影、干净白底。
  */
 export const MONITOR_FLOAT_SHAPE = cn(
-  'z-[1000] flex max-h-[560px] w-[280px] max-w-[calc(100vw-16px)] flex-col overflow-hidden rounded-lg',
-  'border border-(--ui-stroke-tertiary) bg-(--ui-bg-elevated) shadow-lg'
+  'z-[1000] flex max-h-[600px] w-[300px] max-w-[calc(100vw-16px)] flex-col overflow-hidden rounded-2xl',
+  'border border-black/[0.06] bg-(--ui-bg-elevated) shadow-[0_6px_28px_rgba(0,0,0,0.08)] dark:border-white/[0.08]'
 )
 
-/** 固定列（Qoder：`relative h-full min-h-0 shrink-0 overflow-hidden` —— **本体无 border**）。 */
-export const MONITOR_COLUMN_SHAPE = 'relative flex h-full min-h-0 w-[280px] shrink-0 flex-col overflow-hidden'
+/** 固定列（占位兄弟列，保持清爽无厚重描边）。 */
+export const MONITOR_COLUMN_SHAPE = 'relative flex h-full min-h-0 w-[300px] shrink-0 flex-col overflow-hidden'
 
-/** 头（Qoder：`flex h-9 shrink-0 items-center gap-2 px-3`）。 */
-const HEADER = 'flex h-9 shrink-0 items-center gap-2 px-3'
+/** 头（宽敞轻盈，对齐「概览」标题高度）。 */
+const HEADER = 'flex h-11 shrink-0 items-center gap-2 px-4 pt-1'
 
-/** 图标托（Qoder：`flex size-6 shrink-0 items-center justify-center squircle-lg bg-fill-secondary text-text-secondary`，内 svg `size-3`）。 */
+/** 图标托：24px 圆角底染，内 svg 14px。 */
 const ICON_CONTAINER =
-  'flex size-6 shrink-0 items-center justify-center rounded-md bg-(--ui-bg-secondary) text-(--ui-text-secondary) [&>svg]:size-3 [&>svg]:shrink-0'
+  'flex size-6 shrink-0 items-center justify-center rounded-lg bg-(--ui-bg-secondary) text-(--ui-text-secondary) [&>svg]:size-3.5 [&>svg]:shrink-0'
 
-/** 标题（Qoder：`text-xs text-text-quaternary` —— 12px、不大写、无字距）。 */
-const SECTION_TITLE = 'text-xs font-normal normal-case tracking-normal text-(--ui-text-quaternary)'
+/** 分区标题：清晰的主层级语义（对齐 Gemini 概览）。 */
+const SECTION_TITLE = 'text-[12.5px] font-medium normal-case tracking-normal text-(--ui-text-primary)'
 
-/** 容器体：分区之间 16px（Qoder `gap-4`），到底上下渐隐（Qoder `scroll-fade-y scroll-fade-4`）。 */
-const BODY = cn(
-  'flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-3',
-  '[mask-image:linear-gradient(to_bottom,transparent,black_10px,black_calc(100%-10px),transparent)]'
-)
+/** 容器体：舒朗分区间距，去掉生硬滚动遮罩。 */
+const BODY = 'flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-4 pb-4 pt-2'
 
 export type MonitorPanelMode = 'column' | 'float'
 
@@ -171,7 +162,7 @@ export function MonitorDragHandle({
 /** 头里的标题（Qoder 的头也是 12px 一档，不放大字）。 */
 export function MonitorHeaderTitle({ children, className }: { children: ReactNode; className?: string }) {
   return (
-    <span className={cn('min-w-0 truncate text-xs text-(--ui-text-secondary)', className)} data-monitor-title="">
+    <span className={cn('min-w-0 truncate text-[13.5px] font-medium text-(--ui-text-primary)', className)} data-monitor-title="">
       {children}
     </span>
   )
