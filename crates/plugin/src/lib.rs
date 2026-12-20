@@ -491,7 +491,7 @@ mod tests {
         assert!(names.contains("diary"));
         assert!(names.contains("kanban"));
         assert!(names.contains("dossier"));
-        assert!(names.contains("vpn"));
+        assert!(names.contains("egress-driver"));
         assert!(names.contains("magpie"));
         assert!(names.contains("pending"));
         assert!(names.contains("security-guidance"));
