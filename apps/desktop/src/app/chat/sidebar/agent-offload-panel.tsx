@@ -238,21 +238,19 @@ export function AgentOffloadPanel({ agentId }: { agentId: string }) {
               </div>
             ))}
 
-            {unknown.length > 0 && (
-              <button
-                aria-label={showUnknown ? c.externalSessionsHideUnknown : c.externalSessionsShowUnknown}
-                className={cn(
-                  'flex items-center gap-1 rounded-md px-2 py-0.5 text-left text-[0.68rem] hover:bg-(--ui-control-hover-background)',
-                  showUnknown ? 'text-(--ui-text-secondary)' : 'text-(--ui-text-quaternary)'
-                )}
-                onClick={() => setShowUnknown(value => !value)}
-                title={showUnknown ? c.externalSessionsHideUnknown : c.externalSessionsShowUnknown}
-                type="button"
-              >
-                <Codicon name={showUnknown ? 'eye' : 'eye-closed'} size="0.75rem" />
-                {unknown.length}
-              </button>
-            )}
+            <button
+              aria-label={showUnknown ? c.externalSessionsHideUnknown : c.externalSessionsShowUnknown}
+              className={cn(
+                'flex items-center gap-1 rounded-md px-2 py-0.5 text-left text-[0.68rem] hover:bg-(--ui-control-hover-background)',
+                showUnknown ? 'text-(--ui-text-secondary)' : 'text-(--ui-text-quaternary)'
+              )}
+              onClick={() => setShowUnknown(value => !value)}
+              title={showUnknown ? c.externalSessionsHideUnknown : c.externalSessionsShowUnknown}
+              type="button"
+            >
+              <Codicon name={showUnknown ? 'eye' : 'eye-closed'} size="0.75rem" />
+              {showUnknown ? (unknown.length > 0 ? unknown.length : null) : null}
+            </button>
 
             {archived.length > 0 && (
               <div className="flex flex-col gap-px">
@@ -521,8 +519,22 @@ export function GuestsPanel({ agentId }: { agentId: string }) {
 
   if (groups.length === 0 && unreadable.length === 0 && archived.length === 0) {
     return (
-      <div className="px-2 py-3 text-xs text-(--ui-text-tertiary)">
-        {c.externalSessionsEmpty}
+      <div className="flex flex-col gap-1">
+        <div className="px-2 py-3 text-xs text-(--ui-text-tertiary)">
+          {c.externalSessionsEmpty}
+        </div>
+        <button
+          aria-label={showUnknown ? c.externalSessionsHideUnknown : c.externalSessionsShowUnknown}
+          className={cn(
+            'flex items-center gap-1 rounded-md px-2 py-0.5 text-left text-[0.68rem] hover:bg-(--ui-control-hover-background)',
+            showUnknown ? 'text-(--ui-text-secondary)' : 'text-(--ui-text-quaternary)'
+          )}
+          onClick={() => setShowUnknown(value => !value)}
+          title={showUnknown ? c.externalSessionsHideUnknown : c.externalSessionsShowUnknown}
+          type="button"
+        >
+          <Codicon name={showUnknown ? 'eye' : 'eye-closed'} size="0.75rem" />
+        </button>
       </div>
     )
   }
@@ -597,21 +609,19 @@ export function GuestsPanel({ agentId }: { agentId: string }) {
         </div>
       ))}
 
-      {unknown.length > 0 && (
-        <button
-          aria-label={showUnknown ? c.externalSessionsHideUnknown : c.externalSessionsShowUnknown}
-          className={cn(
-            'flex items-center gap-1 rounded-md px-2 py-0.5 text-left text-[0.68rem] hover:bg-(--ui-control-hover-background)',
-            showUnknown ? 'text-(--ui-text-secondary)' : 'text-(--ui-text-quaternary)'
-          )}
-          onClick={() => setShowUnknown(value => !value)}
-          title={showUnknown ? c.externalSessionsHideUnknown : c.externalSessionsShowUnknown}
-          type="button"
-        >
-          <Codicon name={showUnknown ? 'eye' : 'eye-closed'} size="0.75rem" />
-          {unknown.length}
-        </button>
-      )}
+      <button
+        aria-label={showUnknown ? c.externalSessionsHideUnknown : c.externalSessionsShowUnknown}
+        className={cn(
+          'flex items-center gap-1 rounded-md px-2 py-0.5 text-left text-[0.68rem] hover:bg-(--ui-control-hover-background)',
+          showUnknown ? 'text-(--ui-text-secondary)' : 'text-(--ui-text-quaternary)'
+        )}
+        onClick={() => setShowUnknown(value => !value)}
+        title={showUnknown ? c.externalSessionsHideUnknown : c.externalSessionsShowUnknown}
+        type="button"
+      >
+        <Codicon name={showUnknown ? 'eye' : 'eye-closed'} size="0.75rem" />
+        {showUnknown ? (unknown.length > 0 ? unknown.length : null) : null}
+      </button>
 
       {archived.length > 0 && (
         <div className="flex flex-col gap-px">
