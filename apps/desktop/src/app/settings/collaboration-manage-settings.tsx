@@ -203,7 +203,7 @@ export function CollaborationManageSettings({ onConfigSaved }: { onConfigSaved?:
           action={
             <select
               aria-label={isZh ? '默认优先派发' : 'Default routing preference'}
-              className="h-8 rounded-md border border-(--ui-stroke-secondary) bg-(--ui-control-background) px-2.5 text-[13px] text-foreground outline-none focus:border-primary"
+              className="h-8 rounded-md border border-(--ui-stroke-secondary) bg-transparent px-2.5 text-[13px] text-foreground outline-none focus:border-primary"
               disabled={saving}
               onChange={event => void persist({ ...policy, preferTarget: event.target.value as PreferTarget })}
               value={policy.preferTarget}

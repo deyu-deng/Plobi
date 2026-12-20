@@ -763,7 +763,7 @@ export function BrowserTabPanel({ labels }: { labels: BrowserTabLabels }) {
             </button>
             {engineMenuOpen ? (
               <div
-                className="absolute top-7 left-0 z-30 w-40 rounded-xl border border-(--ui-stroke-secondary) bg-[color-mix(in_srgb,var(--ui-bg-elevated)_96%,transparent)] backdrop-blur-md p-1 shadow-xl"
+                className="absolute top-7 left-0 z-30 w-40 rounded-xl bg-[color-mix(in_srgb,var(--ui-bg-elevated)_96%,transparent)] p-1 shadow-xl ring-1 ring-(--ui-stroke-secondary) backdrop-blur-md"
                 role="menu"
               >
                 {SEARCH_ENGINES.map(engine => (
@@ -871,7 +871,7 @@ export function BrowserTabPanel({ labels }: { labels: BrowserTabLabels }) {
               ) : (
                 <div className="absolute inset-0 flex flex-col items-center justify-center gap-5 overflow-y-auto px-6 py-8 text-center">
                   <div className="flex flex-col items-center gap-2">
-                    <div className="grid size-11 place-items-center rounded-2xl border border-(--ui-stroke-secondary) bg-(--dl-card-bg) shadow-xs">
+                    <div className="grid size-11 place-items-center rounded-2xl bg-(--dl-card-bg) shadow-xs ring-1 ring-(--ui-stroke-secondary)">
                       <SearchEngineIcon engineId={activeEngine.id} size={22} />
                     </div>
                     <p className="text-[0.9rem] font-medium text-foreground">{labels.newTabTitle}</p>
@@ -880,7 +880,7 @@ export function BrowserTabPanel({ labels }: { labels: BrowserTabLabels }) {
                   <div className="grid w-full max-w-sm grid-cols-3 gap-2.5">
                     {QUICK_BOOKMARKS.map(item => (
                       <button
-                        className="dl-card dl-card-interactive flex flex-col items-center justify-center gap-2 px-2 py-3 text-[0.72rem] font-medium text-foreground"
+                        className="flex flex-col items-center justify-center gap-2 rounded-xl bg-(--ui-bg-tertiary)/70 px-2 py-3 text-[0.72rem] font-medium text-foreground ring-1 ring-(--ui-stroke-secondary) transition-colors hover:bg-(--ui-control-hover-background)"
                         key={item.target}
                         onClick={() => navigate(item.target)}
                         type="button"

@@ -250,7 +250,7 @@ export function ExternalSessionRow({
 
       {menuOpen && agentId ? (
         <div
-          className="absolute right-1 top-full z-50 mt-0.5 flex min-w-40 flex-col gap-0.5 rounded-lg border border-(--ui-stroke-secondary) bg-[color-mix(in_srgb,var(--ui-bg-elevated)_96%,transparent)] p-1 text-xs text-popover-foreground shadow-md backdrop-blur-md"
+          className="absolute right-1 top-full z-50 mt-0.5 flex min-w-40 flex-col gap-0.5 rounded-lg bg-[color-mix(in_srgb,var(--ui-bg-elevated)_96%,transparent)] p-1 text-xs text-popover-foreground shadow-md ring-1 ring-(--ui-stroke-secondary) backdrop-blur-md"
           ref={menuRef}
           role="menu"
         >

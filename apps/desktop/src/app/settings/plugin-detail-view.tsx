@@ -693,7 +693,7 @@ export function PluginDetailView({
                         ) : null}
                         <select
                           aria-label={fieldLabel}
-                          className="h-8 rounded-md border border-(--ui-stroke-secondary) bg-(--ui-control-background) px-2 text-[13px] text-(--ui-text-primary) outline-none focus:border-primary"
+                          className="h-8 rounded-md border border-(--ui-stroke-secondary) bg-transparent px-2 text-[13px] text-(--ui-text-primary) outline-none focus:border-primary"
                           disabled={isSaving}
                           onChange={event => commitPluginSetting(field.key, event.target.value)}
                           value={typeof rawVal === 'string' ? rawVal : String(rawVal ?? '')}

@@ -151,7 +151,7 @@ export function GroupManagerDialog({
           {/* 新建 / 编辑分组 */}
           <div className="flex flex-col gap-2 rounded-md bg-(--ui-bg-secondary) p-2.5">
             <div className="flex items-center gap-2">
-              <span className="grid size-7 shrink-0 place-items-center rounded-md border border-(--ui-stroke-tertiary) bg-(--ui-bg-elevated)">
+              <span className="grid size-7 shrink-0 place-items-center rounded-md bg-(--ui-bg-elevated) ring-1 ring-(--ui-stroke-tertiary)">
                 <Codicon name={icon} size="0.875rem" />
               </span>
               <Input

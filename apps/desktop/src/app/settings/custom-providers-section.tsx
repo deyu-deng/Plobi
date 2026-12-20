@@ -285,7 +285,7 @@ export function CustomProvidersSection({ query }: CustomProvidersSectionProps) {
             <label className="grid gap-1 text-[length:var(--conversation-caption-font-size)]">
               <span className="text-muted-foreground">{copy.customProtocol}</span>
               <select
-                className="h-9 rounded-md border border-input bg-background px-2.5 text-[length:var(--conversation-body-font-size)]"
+                className="h-9 rounded-md border border-input bg-transparent px-2.5 text-[length:var(--conversation-body-font-size)]"
                 onChange={e =>
                   setDraft(prev => ({
                     ...prev,

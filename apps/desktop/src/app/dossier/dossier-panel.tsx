@@ -168,7 +168,7 @@ export function DossierFace({ agentId, mode = 'card' }: { agentId: string; mode?
         <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3 [scrollbar-gutter:stable]">
           {/* KPI 概览条 */}
           <div className="grid grid-cols-3 gap-2">
-            <div className="rounded-lg border border-border/60 bg-card/50 px-2.5 py-2">
+            <div className="rounded-lg bg-card/50 px-2.5 py-2 ring-1 ring-(--ui-stroke-secondary)">
               <div className="flex items-center gap-1 text-[0.65rem] text-(--ui-text-tertiary)">
                 <Codicon className="text-emerald-500" name="milestone" size="0.72rem" />
                 <span className="truncate">{v.dossierStagesSection}</span>
@@ -180,7 +180,7 @@ export function DossierFace({ agentId, mode = 'card' }: { agentId: string; mode?
                 </span>
               </div>
             </div>
-            <div className="rounded-lg border border-border/60 bg-card/50 px-2.5 py-2">
+            <div className="rounded-lg bg-card/50 px-2.5 py-2 ring-1 ring-(--ui-stroke-secondary)">
               <div className="flex items-center gap-1 text-[0.65rem] text-(--ui-text-tertiary)">
                 <Codicon className="text-sky-500" name="checklist" size="0.72rem" />
                 <span className="truncate">{v.dossierProgressSection}</span>
@@ -194,7 +194,7 @@ export function DossierFace({ agentId, mode = 'card' }: { agentId: string; mode?
                 </span>
               </div>
             </div>
-            <div className="rounded-lg border border-border/60 bg-card/50 px-2.5 py-2">
+            <div className="rounded-lg bg-card/50 px-2.5 py-2 ring-1 ring-(--ui-stroke-secondary)">
               <div className="flex items-center gap-1 text-[0.65rem] text-(--ui-text-tertiary)">
                 <Codicon className="text-violet-500" name="files" size="0.72rem" />
                 <span className="truncate">关键产物</span>
@@ -207,7 +207,7 @@ export function DossierFace({ agentId, mode = 'card' }: { agentId: string; mode?
           </div>
 
           {/* ① 当前状态（STATUS 同步）+ 目标 */}
-          <section className="rounded-xl border border-border/60 bg-(--ui-control-hover-background)/30 p-3">
+          <section className="rounded-xl bg-(--ui-control-hover-background)/30 p-3 ring-1 ring-(--ui-stroke-secondary)">
             <div className="flex items-center gap-1.5 text-[0.7rem] font-medium text-(--ui-text-tertiary)">
               <Codicon className="text-emerald-500/80" name="pulse" size="0.8rem" />
               <span>当前进展</span>
@@ -216,7 +216,7 @@ export function DossierFace({ agentId, mode = 'card' }: { agentId: string; mode?
               {agent.profileError ? v.dossierProfileLoadFailed : agent.summary || v.dossierStatusEmpty}
             </p>
             {agent.goal ? (
-              <div className="mt-2.5 flex items-start gap-1.5 rounded-lg border border-border/40 bg-background/70 px-2.5 py-2 text-[0.72rem] text-(--ui-text-secondary)">
+              <div className="mt-2.5 flex items-start gap-1.5 rounded-lg bg-background/70 px-2.5 py-2 text-[0.72rem] text-(--ui-text-secondary) ring-1 ring-(--ui-stroke-tertiary)">
                 <Codicon className="mt-0.5 shrink-0 text-amber-500/85" name="target" size="0.8rem" />
                 <span className="leading-relaxed">{agent.goal}</span>
               </div>
@@ -224,7 +224,7 @@ export function DossierFace({ agentId, mode = 'card' }: { agentId: string; mode?
           </section>
 
           {/* ② 阶段里程碑 */}
-          <section className="rounded-xl border border-border/60 bg-card/40 p-3">
+          <section className="rounded-xl bg-card/40 p-3 ring-1 ring-(--ui-stroke-secondary)">
             <div className="mb-2 flex items-center gap-2">
               <Codicon className="text-(--ui-text-tertiary)" name="milestone" size="0.8rem" />
               <h3 className="text-xs font-medium text-foreground">{v.dossierStagesSection}</h3>
@@ -288,7 +288,7 @@ export function DossierFace({ agentId, mode = 'card' }: { agentId: string; mode?
 
           {/* ③ 关键产物 / 档案文件（若有） */}
           {existingDocs.length > 0 ? (
-            <section className="rounded-xl border border-border/60 bg-card/40 p-3">
+            <section className="rounded-xl bg-card/40 p-3 ring-1 ring-(--ui-stroke-secondary)">
               <div className="mb-2 flex items-center gap-2">
                 <Codicon className="text-(--ui-text-tertiary)" name="files" size="0.8rem" />
                 <h3 className="text-xs font-medium text-foreground">关键产物</h3>
@@ -323,7 +323,7 @@ export function DossierFace({ agentId, mode = 'card' }: { agentId: string; mode?
           ) : null}
 
           {/* ④ 每日任务清单 */}
-          <section className="rounded-xl border border-border/60 bg-card/40 p-3">
+          <section className="rounded-xl bg-card/40 p-3 ring-1 ring-(--ui-stroke-secondary)">
             <div className="mb-2 flex items-center gap-2">
               <Codicon className="text-(--ui-text-tertiary)" name="checklist" size="0.8rem" />
               <h3 className="text-xs font-medium text-foreground">{v.dossierProgressSection}</h3>
@@ -418,7 +418,7 @@ export function DossierFace({ agentId, mode = 'card' }: { agentId: string; mode?
 
           {/* ⑤ 相关笔记（通过宿主能力注册表与笔记插件联动，停用时优雅隐藏） */}
           {AgentNotesList ? (
-            <section className="rounded-xl border border-border/60 bg-card/40 p-3">
+            <section className="rounded-xl bg-card/40 p-3 ring-1 ring-(--ui-stroke-secondary)">
               <div className="mb-2 flex items-center gap-2">
                 <Codicon className="text-(--ui-text-tertiary)" name="notebook" size="0.8rem" />
                 <h3 className="text-xs font-medium text-foreground">{v.dossierNotesSection}</h3>

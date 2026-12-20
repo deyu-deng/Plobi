@@ -217,7 +217,7 @@ function InlineFileAttachmentCard({ label, path }: { label?: string; path: strin
 
   return (
     <button
-      className="my-0.5 inline-flex max-w-full cursor-pointer items-center gap-1.5 rounded-lg border border-border/70 bg-muted/40 px-2 py-0.5 align-middle text-[0.78rem] font-medium text-foreground transition-colors hover:border-border hover:bg-accent/70"
+      className="my-0.5 inline-flex max-w-full cursor-pointer items-center gap-1.5 rounded-full border border-border/70 bg-muted/40 px-2 py-0.5 align-middle text-[0.78rem] font-medium text-foreground transition-colors hover:border-border hover:bg-accent/70"
       data-testid="inline-file-attachment"
       onClick={event => {
         event.preventDefault()

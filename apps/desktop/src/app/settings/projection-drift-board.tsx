@@ -111,15 +111,15 @@ export function ProjectionDriftBoard() {
     >
       <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs">
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="rounded-md border border-emerald-500/25 bg-emerald-500/10 px-2 py-0.5 tabular-nums text-emerald-600 dark:text-emerald-400">
+          <span className="rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2 py-0.5 tabular-nums text-emerald-600 dark:text-emerald-400">
             {isZh ? `已同步 ${summary.in_sync}` : `${summary.in_sync} in sync`}
           </span>
-          <span className="rounded-md border border-(--dl-card-line) bg-(--ui-bg-secondary) px-2 py-0.5 tabular-nums text-(--ui-text-secondary)">
+          <span className="rounded-full border border-(--dl-card-line) bg-(--ui-bg-secondary) px-2 py-0.5 tabular-nums text-(--ui-text-secondary)">
             {isZh ? `缺失 ${summary.missing}` : `${summary.missing} missing`}
           </span>
           <span
             className={cn(
-              'rounded-md border px-2 py-0.5 tabular-nums',
+              'rounded-full border px-2 py-0.5 tabular-nums',
               summary.conflict > 0
                 ? 'border-amber-500/40 bg-amber-500/10 text-amber-600 dark:text-amber-400'
                 : 'border-(--dl-card-line) bg-transparent text-(--ui-text-tertiary)'

@@ -332,7 +332,7 @@ export function DispatchGovernancePanel() {
             </Badge>
             <select
               aria-label={isZh ? '推断事件接单模式' : 'Accept mode for inferred triggers'}
-              className="h-8 rounded-md border border-(--ui-stroke-secondary) bg-(--ui-control-background) px-2.5 text-[13px] text-foreground outline-none focus:border-primary"
+              className="h-8 rounded-md border border-(--ui-stroke-secondary) bg-transparent px-2.5 text-[13px] text-foreground outline-none focus:border-primary"
               disabled={busy}
               onChange={event => void updatePolicy({ accept_mode: event.target.value as AcceptMode })}
               value={policy.accept_mode}
@@ -623,7 +623,7 @@ export function DispatchGovernancePanel() {
         {tab === 'lessons' ? (
           <div className="space-y-2">
             {addingRule ? (
-              <div className="flex flex-col gap-2 rounded-lg border border-border/60 bg-card/40 p-2.5">
+              <div className="flex flex-col gap-2 rounded-lg bg-(--ui-control-hover-background)/40 p-2.5 ring-1 ring-(--ui-stroke-secondary)">
                 <input
                   className="h-8 rounded-md border border-(--ui-stroke-secondary) bg-transparent px-2.5 text-xs text-foreground outline-none focus:border-primary"
                   onChange={event => setNewRuleScope(event.target.value)}
