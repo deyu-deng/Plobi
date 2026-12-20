@@ -54,17 +54,14 @@ fn extra_cli_dirs() -> Vec<PathBuf> {
         dirs.push(h.join(".volta/bin"));
         dirs.push(h.join(".bun/bin"));
     }
-    #[cfg(target_os = "macos")]
-    {
-        dirs.push(PathBuf::from("/Applications/Cursor.app/Contents/Resources/app/bin"));
-        dirs.push(PathBuf::from("/Applications/Visual Studio Code.app/Contents/Resources/app/bin"));
-        dirs.push(PathBuf::from("/Applications/Antigravity.app/Contents/Resources/app/bin"));
-        dirs.push(PathBuf::from("/Applications/Qoder.app/Contents/Resources/app/bin"));
-    }
     dirs
 }
 
 fn find_binary_on_path(binary_name: &str) -> Option<PathBuf> {
+    find_binary_on_path_with_extras(binary_name, &[])
+}
+
+fn find_binary_on_path_with_extras(binary_name: &str, plugin_cli_dirs: &[String]) -> Option<PathBuf> {
     let clean = binary_name.trim();
     if clean.is_empty() {
         return None;
@@ -76,6 +73,15 @@ fn find_binary_on_path(binary_name: &str) -> Option<PathBuf> {
     if let Some(path_var) = std::env::var_os("PATH") {
         for dir in std::env::split_paths(&path_var) {
             let full = dir.join(clean);
+            if full.is_file() {
+                return Some(full);
+            }
+        }
+    }
+    for dir in plugin_cli_dirs {
+        let trimmed = dir.trim();
+        if !trimmed.is_empty() {
+            let full = PathBuf::from(trimmed).join(clean);
             if full.is_file() {
                 return Some(full);
             }
@@ -121,6 +127,7 @@ fn find_macos_app_bundle(candidates: &[String]) -> Option<PathBuf> {
 #[derive(Default)]
 struct GuestPluginMeta {
     binaries: Vec<String>,
+    cli_dirs: Vec<String>,
     gui_apps: Vec<String>,
     gui_only: bool,
 }
@@ -141,10 +148,42 @@ fn read_guest_plugin_meta(plugin_dir: &std::path::Path, slug: &str) -> GuestPlug
     let text = std::fs::read_to_string(&yaml_path).unwrap_or_default();
     let mut prefers_gui = false;
     let mut has_acp_or_cli_leg = false;
+    let mut in_cli_dirs = false;
+    let mut in_gui_apps = false;
 
     for line in text.lines() {
         let t = line.trim();
-        if t.starts_with("binary_name:") || t.starts_with("binary:") {
+        if t.is_empty() || t.starts_with('#') {
+            continue;
+        }
+        if in_cli_dirs {
+            if let Some(item) = t.strip_prefix("- ") {
+                let val = item.trim().trim_matches('\'').trim_matches('"').trim();
+                if !val.is_empty() && !meta.cli_dirs.iter().any(|d| d == val) {
+                    meta.cli_dirs.push(val.to_string());
+                }
+                continue;
+            } else {
+                in_cli_dirs = false;
+            }
+        }
+        if in_gui_apps {
+            if let Some(item) = t.strip_prefix("- ") {
+                let val = item.trim().trim_matches('\'').trim_matches('"').trim();
+                if !val.is_empty() && !meta.gui_apps.iter().any(|a| a.eq_ignore_ascii_case(val)) {
+                    meta.gui_apps.push(val.to_string());
+                }
+                continue;
+            } else {
+                in_gui_apps = false;
+            }
+        }
+
+        if t == "cli_dirs:" {
+            in_cli_dirs = true;
+        } else if t == "gui_apps:" {
+            in_gui_apps = true;
+        } else if t.starts_with("binary_name:") || t.starts_with("binary:") {
             if let Some(val) = parse_yaml_scalar_value(t) {
                 if !meta.binaries.iter().any(|b| b.eq_ignore_ascii_case(&val)) {
                     meta.binaries.push(val);
@@ -167,25 +206,6 @@ fn read_guest_plugin_meta(plugin_dir: &std::path::Path, slug: &str) -> GuestPlug
         meta.binaries.push(slug.trim().to_string());
     }
     meta.gui_only = prefers_gui && !has_acp_or_cli_leg;
-
-    // Infer well-known macOS .app bundle names when plugin.yaml didn't declare gui_app.
-    let lower = slug.trim().to_ascii_lowercase();
-    let extras: &[&str] = match lower.as_str() {
-        "qoder" => &["Qoder"],
-        "qoder-cn" => &["Qoder CN", "QoderCN"],
-        "cursor" => &["Cursor"],
-        "marvis" => &["Marvis"],
-        "agy" => &["Antigravity"],
-        "codebuddy" => &["CodeBuddy", "WorkBuddy"],
-        "doubao" => &["Doubao", "豆包"],
-        "tabbit" => &["Tabbit", "Tabbit Browser"],
-        _ => &[],
-    };
-    for app in extras {
-        if !meta.gui_apps.iter().any(|a| a.eq_ignore_ascii_case(app)) {
-            meta.gui_apps.push((*app).to_string());
-        }
-    }
     meta
 }
 
@@ -277,7 +297,7 @@ fn guest_plugin_to_offload_agent(
     let binary_path = meta
         .binaries
         .iter()
-        .find_map(|name| find_binary_on_path(name));
+        .find_map(|name| find_binary_on_path_with_extras(name, &meta.cli_dirs));
     let gui_bundle = find_macos_app_bundle(&meta.gui_apps);
     let installed = binary_path.is_some();
     let gui_installed = gui_bundle.is_some();

@@ -13,6 +13,9 @@ order: 1
 guest:
   id: agy
   binary_name: agy
+  gui_app: Antigravity
+  cli_dirs:
+  - /Applications/Antigravity.app/Contents/Resources/app/bin
   command_env: PLOBI_OFFLOAD_AGY_COMMAND
   extra_args_env: PLOBI_OFFLOAD_AGY_EXTRA_ARGS
   install:

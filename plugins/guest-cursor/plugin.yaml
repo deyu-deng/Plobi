@@ -20,6 +20,9 @@ hid_adapter: cursor:CursorAdapter
 guest:
   id: cursor
   binary_name: cursor
+  gui_app: Cursor
+  cli_dirs:
+  - /Applications/Cursor.app/Contents/Resources/app/bin
   command_env: ''
   extra_args_env: ''
   offloadable: false

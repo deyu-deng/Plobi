@@ -13,6 +13,9 @@ order: 9
 guest:
   id: qoder
   binary_name: qodercli
+  gui_app: Qoder
+  cli_dirs:
+  - /Applications/Qoder.app/Contents/Resources/app/bin
   command_env: PLOBI_OFFLOAD_QODER_COMMAND
   extra_args_env: PLOBI_OFFLOAD_QODER_EXTRA_ARGS
   install:

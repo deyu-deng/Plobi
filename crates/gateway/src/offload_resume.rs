@@ -161,29 +161,215 @@ fn truncate_title(raw: &str, max_chars: usize) -> String {
     }
 }
 
-fn extract_qoder_user_text(val: &Value) -> Option<String> {
+#[derive(Debug, Clone)]
+struct GuestSessionSpec {
+    vendor: String,
+    shape: String,
+    root_candidates: Vec<String>,
+    accept_types: Vec<String>,
+    ts_field: String,
+}
+
+fn resolve_root_candidate(raw: &str) -> Option<PathBuf> {
+    let trimmed = raw.trim().trim_matches('\'').trim_matches('"');
+    if let Some(rest) = trimmed.strip_prefix("env:") {
+        let (var, sub) = rest.split_once('|').unwrap_or((rest, ""));
+        let base = std::env::var_os(var.trim())?;
+        let mut p = PathBuf::from(base);
+        if !sub.trim().is_empty() {
+            p = p.join(sub.trim());
+        }
+        return p.is_dir().then_some(p);
+    }
+    if let Some(rest) = trimmed.strip_prefix("home:") {
+        let (rel, sub) = rest.split_once('|').unwrap_or((rest, ""));
+        let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE"))?;
+        let mut p = PathBuf::from(home).join(rel.trim());
+        if !sub.trim().is_empty() {
+            p = p.join(sub.trim());
+        }
+        return p.is_dir().then_some(p);
+    }
+    if let Some(rest) = trimmed.strip_prefix("literal:") {
+        let (abs, sub) = rest.split_once('|').unwrap_or((rest, ""));
+        let mut p = PathBuf::from(abs.trim());
+        if !sub.trim().is_empty() {
+            p = p.join(sub.trim());
+        }
+        return p.is_dir().then_some(p);
+    }
+    let p = PathBuf::from(trimmed);
+    p.is_dir().then_some(p)
+}
+
+fn resolve_root_from_candidates(candidates: &[String]) -> Option<PathBuf> {
+    candidates.iter().find_map(|c| resolve_root_candidate(c))
+}
+
+/// Parses the declarative `guest.session` contract owned by each guest plugin's `plugin.yaml`.
+/// The host never hardcodes vendor directories, filenames, or message types.
+fn parse_guest_session_spec(plugin_dir: &Path, fallback_vendor: &str) -> Option<GuestSessionSpec> {
+    let text = std::fs::read_to_string(plugin_dir.join("plugin.yaml")).ok()?;
+    let mut in_session = false;
+    let mut session_indent = 0usize;
+    let mut in_root_rule = false;
+    let mut in_candidates = false;
+    let mut in_accept_types = false;
+
+    let mut vendor = fallback_vendor.trim().to_string();
+    let mut shape = String::new();
+    let mut root_candidates = Vec::new();
+    let mut accept_types = Vec::new();
+    let mut ts_field = "timestamp".to_string();
+
+    for raw_line in text.lines() {
+        let t = raw_line.trim();
+        if t.is_empty() || t.starts_with('#') {
+            continue;
+        }
+        let indent = raw_line.len() - raw_line.trim_start().len();
+        if !in_session {
+            if t == "session:" {
+                in_session = true;
+                session_indent = indent;
+            }
+            continue;
+        }
+        if indent <= session_indent {
+            break;
+        }
+        if in_candidates {
+            if let Some(item) = t.strip_prefix("- ") {
+                root_candidates.push(item.trim().trim_matches('\'').trim_matches('"').to_string());
+                continue;
+            }
+            in_candidates = false;
+        }
+        if in_accept_types {
+            if let Some(item) = t.strip_prefix("- ") {
+                accept_types.push(item.trim().trim_matches('\'').trim_matches('"').to_string());
+                continue;
+            }
+            in_accept_types = false;
+        }
+        if t == "root_rule:" {
+            in_root_rule = true;
+            continue;
+        }
+        if in_root_rule && t == "candidates:" {
+            in_candidates = true;
+            continue;
+        }
+        if t == "accept_types:" {
+            in_accept_types = true;
+            continue;
+        }
+        if let Some((k, v)) = t.split_once(':') {
+            let val = v.trim().trim_matches('\'').trim_matches('"').trim();
+            match k.trim() {
+                "vendor" if !val.is_empty() => vendor = val.to_string(),
+                "shape" => shape = val.to_string(),
+                "ts_field" if !val.is_empty() => ts_field = val.to_string(),
+                _ => {}
+            }
+        }
+    }
+
+    if shape.is_empty() || root_candidates.is_empty() {
+        return None;
+    }
+    if accept_types.is_empty() {
+        accept_types = vec!["user".to_string(), "assistant".to_string()];
+    }
+    Some(GuestSessionSpec {
+        vendor,
+        shape,
+        root_candidates,
+        accept_types,
+        ts_field,
+    })
+}
+
+fn is_vendor_disabled_in_set(vendor: &str, disabled: &BTreeSet<String>) -> bool {
+    let lower = vendor.trim().to_ascii_lowercase();
+    if lower.is_empty() {
+        return false;
+    }
+    disabled.iter().any(|entry| {
+        let e = entry.trim().to_ascii_lowercase();
+        e == lower || e == format!("{lower}-guest") || e == format!("guest-{lower}")
+    })
+}
+
+fn enabled_guest_session_specs(
+    state: &GatewayState,
+    disabled_plugins: &BTreeSet<String>,
+) -> Vec<GuestSessionSpec> {
+    let mut specs = Vec::new();
+    for entry in discover_for_state(state) {
+        let is_guest = entry.manifest.resolved_runtime() == PluginRuntime::AcpGuest
+            || entry.manifest.kind == "guest-surface";
+        if !is_guest {
+            continue;
+        }
+        if disabled_plugins.contains(&entry.manifest.name)
+            || disabled_plugins.contains(&entry.dir_name)
+        {
+            continue;
+        }
+        let slug = guest_plugin_slug(&entry.dir_name, &entry.manifest.name);
+        if is_vendor_disabled_in_set(&slug, disabled_plugins) {
+            continue;
+        }
+        if let Some(spec) = parse_guest_session_spec(&entry.dir_path, &slug) {
+            specs.push(spec);
+        }
+    }
+    specs
+}
+
+fn extract_message_text_from_value(val: &Value) -> String {
     if let Some(text) = val.pointer("/humanInput/text").and_then(Value::as_str) {
         let t = text.trim();
         if !t.is_empty() {
-            return Some(t.to_string());
+            return t.to_string();
         }
     }
-    if let Some(arr) = val.pointer("/message/content").and_then(Value::as_array) {
-        for item in arr {
-            if item.get("type").and_then(Value::as_str) == Some("text") {
-                if let Some(text) = item.get("text").and_then(Value::as_str) {
-                    let t = text.trim();
-                    if !t.is_empty() {
-                        return Some(t.to_string());
+    for pointer in ["/message/content", "/content"] {
+        if let Some(field) = val.pointer(pointer) {
+            if let Some(s) = field.as_str() {
+                let t = s.trim();
+                if !t.is_empty() {
+                    return t.to_string();
+                }
+            }
+            if let Some(arr) = field.as_array() {
+                let mut parts = Vec::new();
+                for item in arr {
+                    if let Some(s) = item.as_str() {
+                        let t = s.trim();
+                        if !t.is_empty() {
+                            parts.push(t.to_string());
+                        }
+                    } else if item.get("type").and_then(Value::as_str) == Some("text") {
+                        if let Some(s) = item.get("text").and_then(Value::as_str) {
+                            let t = s.trim();
+                            if !t.is_empty() {
+                                parts.push(t.to_string());
+                            }
+                        }
                     }
+                }
+                if !parts.is_empty() {
+                    return parts.join("\n\n");
                 }
             }
         }
     }
-    None
+    String::new()
 }
 
-fn parse_qoder_session_file(path: &Path) -> Option<DiscoveredGuestSession> {
+fn parse_jsonl_session_header(path: &Path, vendor: &str) -> Option<DiscoveredGuestSession> {
     let file = std::fs::File::open(path).ok()?;
     let reader = BufReader::new(file);
     let mut session_id = path
@@ -228,7 +414,8 @@ fn parse_qoder_session_file(path: &Path) -> Option<DiscoveredGuestSession> {
                 if origin_kind.eq_ignore_ascii_case("system") {
                     continue;
                 }
-                if let Some(text) = extract_qoder_user_text(&val) {
+                let text = extract_message_text_from_value(&val);
+                if !text.is_empty() {
                     title = truncate_title(&text, 60);
                 }
                 if first_ts.is_empty() {
@@ -252,7 +439,7 @@ fn parse_qoder_session_file(path: &Path) -> Option<DiscoveredGuestSession> {
         .map(system_time_to_utc_iso)
         .unwrap_or_else(|_| first_ts.clone());
     Some(DiscoveredGuestSession {
-        vendor: "qoder".to_string(),
+        vendor: vendor.to_string(),
         native_session_id: session_id,
         cwd,
         title,
@@ -260,7 +447,8 @@ fn parse_qoder_session_file(path: &Path) -> Option<DiscoveredGuestSession> {
     })
 }
 
-fn discover_qoder_sessions_under(
+fn discover_jsonl_dir_sessions(
+    vendor: &str,
     projects_root: &Path,
     project_paths: &[String],
 ) -> Vec<DiscoveredGuestSession> {
@@ -281,7 +469,7 @@ fn discover_qoder_sessions_under(
             if file_path.extension().and_then(|e| e.to_str()) != Some("jsonl") {
                 continue;
             }
-            if let Some(sess) = parse_qoder_session_file(&file_path) {
+            if let Some(sess) = parse_jsonl_session_header(&file_path, vendor) {
                 if path_matches_project(&sess.cwd, project_paths) {
                     out.push(sess);
                 }
@@ -291,103 +479,28 @@ fn discover_qoder_sessions_under(
     out
 }
 
-fn user_qoder_projects_root() -> Option<PathBuf> {
-    user_guest_projects_root(".qoder")
-}
-
-fn user_guest_projects_root(dir_name: &str) -> Option<PathBuf> {
-    let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE"))?;
-    let root = PathBuf::from(home).join(dir_name).join("projects");
-    if root.is_dir() {
-        Some(root)
-    } else {
-        None
-    }
-}
-
-fn is_vendor_disabled_in_set(vendor: &str, disabled: &BTreeSet<String>) -> bool {
-    let lower = vendor.trim().to_ascii_lowercase();
-    if lower.is_empty() {
-        return false;
-    }
-    disabled.iter().any(|entry| {
-        let e = entry.trim().to_ascii_lowercase();
-        e == lower || e == format!("{lower}-guest") || e == format!("guest-{lower}")
-    })
-}
-
-fn discover_qoder_vendor_sessions_under(
-    vendor: &str,
-    projects_root: &Path,
+fn discover_sessions_from_specs(
+    specs: &[GuestSessionSpec],
     project_paths: &[String],
-) -> Vec<DiscoveredGuestSession> {
-    let mut out = discover_qoder_sessions_under(projects_root, project_paths);
-    for s in &mut out {
-        s.vendor = vendor.to_string();
+) -> (Vec<DiscoveredGuestSession>, BTreeMap<String, String>) {
+    let mut sessions = Vec::new();
+    let mut roots = BTreeMap::new();
+    for spec in specs {
+        if spec.shape != "jsonl-dir" {
+            continue;
+        }
+        if let Some(root) = resolve_root_from_candidates(&spec.root_candidates) {
+            roots.insert(
+                spec.vendor.to_ascii_lowercase(),
+                root.to_string_lossy().to_string(),
+            );
+            sessions.extend(discover_jsonl_dir_sessions(&spec.vendor, &root, project_paths));
+        }
     }
-    out
+    (sessions, roots)
 }
 
-fn discover_local_guest_sessions(
-    project_paths: &[String],
-    disabled_plugins: &BTreeSet<String>,
-) -> Vec<DiscoveredGuestSession> {
-    let mut out = Vec::new();
-    if !is_vendor_disabled_in_set("qoder", disabled_plugins) {
-        if let Some(root) = user_guest_projects_root(".qoder") {
-            out.extend(discover_qoder_vendor_sessions_under("qoder", &root, project_paths));
-        }
-    }
-    if !is_vendor_disabled_in_set("qoder-cn", disabled_plugins) {
-        if let Some(root) = user_guest_projects_root(".qoder-cn") {
-            out.extend(discover_qoder_vendor_sessions_under("qoder-cn", &root, project_paths));
-        }
-    }
-    out
-}
-
-fn extract_message_text_from_value(val: &Value) -> String {
-    if let Some(text) = val.pointer("/humanInput/text").and_then(Value::as_str) {
-        let t = text.trim();
-        if !t.is_empty() {
-            return t.to_string();
-        }
-    }
-    for pointer in ["/message/content", "/content"] {
-        if let Some(field) = val.pointer(pointer) {
-            if let Some(s) = field.as_str() {
-                let t = s.trim();
-                if !t.is_empty() {
-                    return t.to_string();
-                }
-            }
-            if let Some(arr) = field.as_array() {
-                let mut parts = Vec::new();
-                for item in arr {
-                    if let Some(s) = item.as_str() {
-                        let t = s.trim();
-                        if !t.is_empty() {
-                            parts.push(t.to_string());
-                        }
-                    } else if item.get("type").and_then(Value::as_str) == Some("text") {
-                        if let Some(s) = item.get("text").and_then(Value::as_str) {
-                            let t = s.trim();
-                            if !t.is_empty() {
-                                parts.push(t.to_string());
-                            }
-                        }
-                    }
-                }
-                if !parts.is_empty() {
-                    return parts.join("\n\n");
-                }
-            }
-        }
-    }
-    String::new()
-}
-
-fn find_qoder_session_file(projects_root: &Path, session_id: &str) -> Option<PathBuf> {
+fn find_jsonl_transcript_file(projects_root: &Path, session_id: &str) -> Option<PathBuf> {
     let target_name = format!("{session_id}.jsonl");
     let project_dirs = std::fs::read_dir(projects_root).ok()?;
     for entry in project_dirs.flatten() {
@@ -405,7 +518,7 @@ fn find_qoder_session_file(projects_root: &Path, session_id: &str) -> Option<Pat
 
 const MAX_TRANSCRIPT_MESSAGES: usize = 200;
 
-fn parse_qoder_transcript_file(path: &Path) -> (String, Vec<Value>) {
+fn parse_jsonl_transcript_file(path: &Path, spec: &GuestSessionSpec) -> (String, Vec<Value>) {
     let Ok(file) = std::fs::File::open(path) else {
         return (String::new(), Vec::new());
     };
@@ -433,7 +546,7 @@ fn parse_qoder_transcript_file(path: &Path) -> (String, Vec<Value>) {
             }
             continue;
         }
-        if kind != "user" && kind != "assistant" {
+        if !spec.accept_types.iter().any(|t| t == kind) {
             continue;
         }
         if kind == "user" {
@@ -450,7 +563,7 @@ fn parse_qoder_transcript_file(path: &Path) -> (String, Vec<Value>) {
             continue;
         }
         let ts = val
-            .get("timestamp")
+            .get(&spec.ts_field)
             .and_then(Value::as_str)
             .unwrap_or("")
             .trim()
@@ -773,7 +886,8 @@ pub fn dispatch_offload_resume_route(
             let project_paths = agent_project_paths(state, &agent_id);
             let mut sources = external_sources_for_state(state);
             let bindings = load_bindings(state);
-            let discovered = discover_local_guest_sessions(&project_paths, &disabled);
+            let specs = enabled_guest_session_specs(state, &disabled);
+            let (discovered, discovered_roots) = discover_sessions_from_specs(&specs, &project_paths);
 
             // Track bindings already emitted so discovered sessions merge host overrides cleanly.
             let mut sessions_with_sort: Vec<(bool, String, Value)> = Vec::new();
@@ -859,9 +973,7 @@ pub fn dispatch_offload_resume_route(
                         "readable": true,
                         "sendable": false,
                         "sessions": count,
-                        "root": user_qoder_projects_root()
-                            .map(|p| p.to_string_lossy().to_string())
-                            .unwrap_or_default(),
+                        "root": discovered_roots.get(&vendor_key).cloned().unwrap_or_default(),
                         "reason": ""
                     }));
                 }
@@ -893,18 +1005,14 @@ pub fn dispatch_offload_resume_route(
                     json!({ "ok": false, "error": format!("客席插件 {vendor} 已停用") }),
                 ));
             }
-            let lower_vendor = vendor.to_ascii_lowercase();
-            let qoder_dir = if lower_vendor == "qoder" {
-                Some(".qoder")
-            } else if lower_vendor == "qoder-cn" {
-                Some(".qoder-cn")
-            } else {
-                None
-            };
-            if let Some(dir_name) = qoder_dir {
-                if let Some(root) = user_guest_projects_root(dir_name) {
-                    if let Some(file_path) = find_qoder_session_file(&root, &session_id) {
-                        let (project, messages) = parse_qoder_transcript_file(&file_path);
+            let specs = enabled_guest_session_specs(state, &disabled);
+            if let Some(spec) = specs
+                .iter()
+                .find(|s| s.vendor.eq_ignore_ascii_case(&vendor) && s.shape == "jsonl-dir")
+            {
+                if let Some(root) = resolve_root_from_candidates(&spec.root_candidates) {
+                    if let Some(file_path) = find_jsonl_transcript_file(&root, &session_id) {
+                        let (project, messages) = parse_jsonl_transcript_file(&file_path, spec);
                         return Some((
                             StatusCode::OK,
                             json!({
@@ -1155,13 +1263,14 @@ mod tests {
         .join("\n");
         std::fs::write(other_dir.join("qoder-s2.jsonl"), other_jsonl).unwrap();
 
-        // Child path (/Users/ciel/Projects/Plobi/Plobi-Agent) should match parent Qoder workspace.
-        let found = discover_qoder_sessions_under(
+        // Child path (/Users/ciel/Projects/Plobi/Plobi-Agent) should match parent workspace.
+        let found = discover_jsonl_dir_sessions(
+            "sample-guest",
             &tmp,
             &["/Users/ciel/Projects/Plobi/Plobi-Agent".to_string()],
         );
         assert_eq!(found.len(), 1);
-        assert_eq!(found[0].vendor, "qoder");
+        assert_eq!(found[0].vendor, "sample-guest");
         assert_eq!(found[0].native_session_id, "qoder-s1");
         assert_eq!(found[0].title, "我们这个项目的完整需求文档你能全部列出来吗？");
 
