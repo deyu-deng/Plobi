@@ -4,7 +4,7 @@ name: doubao-guest
 display_name: pluginNames.guests-doubao
 kind: guest-surface
 version: 1.0.0
-description: 在客席设置里挂上豆包（纯 GUI 桌面应用，待 cua-driver 接入）。
+description: 在客席设置里挂上豆包（支持可选 CDP 端口接入，回退 cua-driver GUI 通道）。
 developer: Plobi
 author: Plobi
 software_id: doubao
@@ -19,11 +19,14 @@ guest:
   command_env: ''
   extra_args_env: ''
   offloadable: false
-  blurb: 字节跳动豆包桌面 AI 助手（纯 GUI 软件，暂不支持 ACP 直连，待 cua-driver 就绪）。
+  blurb: 字节跳动豆包桌面 AI 助手（可选 CDP --remote-debugging-port=9225 接入，未开时回退 cua-driver GUI 通道）。
   legs:
+  - cdp
   - gui
-  prefer_leg: gui
+  prefer_leg: cdp
+  cdp_port: 9225
+  cdp_note: 参考 doubao-cli / opencli，可通过 --remote-debugging-port=9225 走 CDP；未开启时回退到 cua-driver GUI 通道。
   resume_note: 这一家还没有实测过的回跳旗标
   install:
     binary: doubao
-    note: 桌面版纯 GUI 软件，暂不提供 CLI 入口
+    note: 桌面版软件，支持可选 CDP 端口或通过 cua-driver 走 GUI 通道

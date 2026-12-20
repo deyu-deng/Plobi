@@ -164,9 +164,41 @@ export function AgentOffloadPanel({ agentId }: { agentId: string }) {
           open={outsourcedOpen}
         >
           <div className="flex flex-col gap-px pl-4">
-            {summary ? (
-              <p className="px-2 py-0.5 text-[0.68rem] text-(--ui-text-tertiary)">{summary}</p>
-            ) : null}
+            <div className="flex items-center gap-1 px-2 py-0.5">
+              {summary ? (
+                <p className="min-w-0 flex-1 truncate text-[0.68rem] text-(--ui-text-tertiary)">{summary}</p>
+              ) : (
+                <span className="min-w-0 flex-1" />
+              )}
+              <button
+                aria-label={showUnknown ? c.externalSessionsHideUnknown : c.externalSessionsShowUnknown}
+                className={cn(
+                  'flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-[0.68rem] hover:bg-(--ui-control-hover-background)',
+                  showUnknown ? 'text-(--ui-text-secondary)' : 'text-(--ui-text-quaternary)'
+                )}
+                onClick={() => setShowUnknown(value => !value)}
+                title={showUnknown ? c.externalSessionsHideUnknown : c.externalSessionsShowUnknown}
+                type="button"
+              >
+                <Codicon name={showUnknown ? 'eye' : 'eye-closed'} size="0.75rem" />
+                {showUnknown ? (unknown.length > 0 ? unknown.length : null) : null}
+              </button>
+              {archived.length > 0 && (
+                <button
+                  aria-label={c.externalSessionsArchived}
+                  className={cn(
+                    'flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-[0.68rem] hover:bg-(--ui-control-hover-background)',
+                    showArchived ? 'text-(--ui-text-secondary)' : 'text-(--ui-text-quaternary)'
+                  )}
+                  onClick={() => setShowArchived(value => !value)}
+                  title={c.externalSessionsArchived}
+                  type="button"
+                >
+                  <Codicon name="archive" size="0.75rem" />
+                  {archived.length}
+                </button>
+              )}
+            </div>
             {groups.map(group => {
               const expanded = openVendor === group.vendor
 
@@ -238,55 +270,27 @@ export function AgentOffloadPanel({ agentId }: { agentId: string }) {
               </div>
             ))}
 
-            <button
-              aria-label={showUnknown ? c.externalSessionsHideUnknown : c.externalSessionsShowUnknown}
-              className={cn(
-                'flex items-center gap-1 rounded-md px-2 py-0.5 text-left text-[0.68rem] hover:bg-(--ui-control-hover-background)',
-                showUnknown ? 'text-(--ui-text-secondary)' : 'text-(--ui-text-quaternary)'
-              )}
-              onClick={() => setShowUnknown(value => !value)}
-              title={showUnknown ? c.externalSessionsHideUnknown : c.externalSessionsShowUnknown}
-              type="button"
-            >
-              <Codicon name={showUnknown ? 'eye' : 'eye-closed'} size="0.75rem" />
-              {showUnknown ? (unknown.length > 0 ? unknown.length : null) : null}
-            </button>
-
-            {archived.length > 0 && (
+            {archived.length > 0 && showArchived && (
               <div className="flex flex-col gap-px">
-                <button
-                  aria-label={c.externalSessionsArchived}
-                  className={cn(
-                    'flex items-center gap-1 rounded-md px-2 py-0.5 text-left text-[0.68rem] hover:bg-(--ui-control-hover-background)',
-                    showArchived ? 'text-(--ui-text-secondary)' : 'text-(--ui-text-quaternary)'
-                  )}
-                  onClick={() => setShowArchived(value => !value)}
-                  title={c.externalSessionsArchived}
-                  type="button"
-                >
-                  <Codicon name="archive" size="0.75rem" />
-                  {archived.length}
-                </button>
-                {showArchived &&
-                  archived.map(session => (
-                    <ExternalSessionRow
-                      key={`archived-${session.vendor}-${session.id}`}
-                      muted
-                      onOpen={() =>
-                        openConversation({
-                          agentId,
-                          kind: 'external',
-                          sendable: session.sendable,
-                          sessionId: session.id,
-                          title: session.title || session.id.slice(0, 8),
-                          titleWritable: session.title_writable,
-                          updatedAt: session.updated_at,
-                          vendor: session.vendor
-                        })}
-                      session={session}
-                      trailing={vendorLabel(session.vendor)}
-                    />
-                  ))}
+                {archived.map(session => (
+                  <ExternalSessionRow
+                    key={`archived-${session.vendor}-${session.id}`}
+                    muted
+                    onOpen={() =>
+                      openConversation({
+                        agentId,
+                        kind: 'external',
+                        sendable: session.sendable,
+                        sessionId: session.id,
+                        title: session.title || session.id.slice(0, 8),
+                        titleWritable: session.title_writable,
+                        updatedAt: session.updated_at,
+                        vendor: session.vendor
+                      })}
+                    session={session}
+                    trailing={vendorLabel(session.vendor)}
+                  />
+                ))}
               </div>
             )}
           </div>
@@ -520,13 +524,40 @@ export function GuestsPanel({ agentId }: { agentId: string }) {
   if (groups.length === 0 && unreadable.length === 0 && archived.length === 0) {
     return (
       <div className="flex flex-col gap-1">
-        <div className="px-2 py-3 text-xs text-(--ui-text-tertiary)">
+        <div className="flex items-center gap-1 px-2 py-0.5">
+          <span className="min-w-0 flex-1" />
+          <button
+            aria-label={showUnknown ? c.externalSessionsHideUnknown : c.externalSessionsShowUnknown}
+            className={cn(
+              'flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-[0.68rem] hover:bg-(--ui-control-hover-background)',
+              showUnknown ? 'text-(--ui-text-secondary)' : 'text-(--ui-text-quaternary)'
+            )}
+            onClick={() => setShowUnknown(value => !value)}
+            title={showUnknown ? c.externalSessionsHideUnknown : c.externalSessionsShowUnknown}
+            type="button"
+          >
+            <Codicon name={showUnknown ? 'eye' : 'eye-closed'} size="0.75rem" />
+          </button>
+        </div>
+        <div className="px-2 py-2 text-xs text-(--ui-text-tertiary)">
           {c.externalSessionsEmpty}
         </div>
+      </div>
+    )
+  }
+
+  return (
+    <div className="flex flex-col gap-px">
+      <div className="flex items-center gap-1 px-2 py-0.5">
+        {summary ? (
+          <p className="min-w-0 flex-1 truncate text-[0.68rem] text-(--ui-text-tertiary)">{summary}</p>
+        ) : (
+          <span className="min-w-0 flex-1" />
+        )}
         <button
           aria-label={showUnknown ? c.externalSessionsHideUnknown : c.externalSessionsShowUnknown}
           className={cn(
-            'flex items-center gap-1 rounded-md px-2 py-0.5 text-left text-[0.68rem] hover:bg-(--ui-control-hover-background)',
+            'flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-[0.68rem] hover:bg-(--ui-control-hover-background)',
             showUnknown ? 'text-(--ui-text-secondary)' : 'text-(--ui-text-quaternary)'
           )}
           onClick={() => setShowUnknown(value => !value)}
@@ -534,16 +565,24 @@ export function GuestsPanel({ agentId }: { agentId: string }) {
           type="button"
         >
           <Codicon name={showUnknown ? 'eye' : 'eye-closed'} size="0.75rem" />
+          {showUnknown ? (unknown.length > 0 ? unknown.length : null) : null}
         </button>
+        {archived.length > 0 && (
+          <button
+            aria-label={c.externalSessionsArchived}
+            className={cn(
+              'flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-[0.68rem] hover:bg-(--ui-control-hover-background)',
+              showArchived ? 'text-(--ui-text-secondary)' : 'text-(--ui-text-quaternary)'
+            )}
+            onClick={() => setShowArchived(value => !value)}
+            title={c.externalSessionsArchived}
+            type="button"
+          >
+            <Codicon name="archive" size="0.75rem" />
+            {archived.length}
+          </button>
+        )}
       </div>
-    )
-  }
-
-  return (
-    <div className="flex flex-col gap-px">
-      {summary ? (
-        <p className="px-2 py-0.5 text-[0.68rem] text-(--ui-text-tertiary)">{summary}</p>
-      ) : null}
       {groups.map(group => {
         const expanded = openVendor === group.vendor
 
@@ -609,37 +648,9 @@ export function GuestsPanel({ agentId }: { agentId: string }) {
         </div>
       ))}
 
-      <button
-        aria-label={showUnknown ? c.externalSessionsHideUnknown : c.externalSessionsShowUnknown}
-        className={cn(
-          'flex items-center gap-1 rounded-md px-2 py-0.5 text-left text-[0.68rem] hover:bg-(--ui-control-hover-background)',
-          showUnknown ? 'text-(--ui-text-secondary)' : 'text-(--ui-text-quaternary)'
-        )}
-        onClick={() => setShowUnknown(value => !value)}
-        title={showUnknown ? c.externalSessionsHideUnknown : c.externalSessionsShowUnknown}
-        type="button"
-      >
-        <Codicon name={showUnknown ? 'eye' : 'eye-closed'} size="0.75rem" />
-        {showUnknown ? (unknown.length > 0 ? unknown.length : null) : null}
-      </button>
-
-      {archived.length > 0 && (
+      {archived.length > 0 && showArchived && (
         <div className="flex flex-col gap-px">
-          <button
-            aria-label={c.externalSessionsArchived}
-            className={cn(
-              'flex items-center gap-1 rounded-md px-2 py-0.5 text-left text-[0.68rem] hover:bg-(--ui-control-hover-background)',
-              showArchived ? 'text-(--ui-text-secondary)' : 'text-(--ui-text-quaternary)'
-            )}
-            onClick={() => setShowArchived(value => !value)}
-            title={c.externalSessionsArchived}
-            type="button"
-          >
-            <Codicon name="archive" size="0.75rem" />
-            {archived.length}
-          </button>
-          {showArchived &&
-            archived.map(session => (
+          {archived.map(session => (
               <ExternalSessionRow
                 key={`archived-${session.vendor}-${session.id}`}
                 muted

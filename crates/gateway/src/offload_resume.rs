@@ -352,18 +352,26 @@ struct GuestLaunchSpec {
     skip_flag: Vec<String>,
     legs: Vec<String>,
     prefer_leg: String,
+    cdp_port: Option<u16>,
 }
 
 impl GuestLaunchSpec {
+    fn has_leg(&self, name: &str) -> bool {
+        self.legs.iter().any(|l| l.eq_ignore_ascii_case(name))
+    }
+
+    fn has_cdp_leg(&self) -> bool {
+        self.has_leg("cdp") || self.cdp_port.is_some()
+    }
+
     fn is_gui_only(&self) -> bool {
-        let has_cli_or_acp = self
-            .legs
-            .iter()
-            .any(|l| l.eq_ignore_ascii_case("cli") || l.eq_ignore_ascii_case("acp"))
+        let has_non_gui = self.has_leg("cli")
+            || self.has_leg("acp")
+            || self.has_cdp_leg()
             || !self.acp_command.is_empty()
             || !self.acp_args.is_empty()
             || !self.resume_argv.is_empty();
-        self.prefer_leg.eq_ignore_ascii_case("gui") && !has_cli_or_acp
+        self.prefer_leg.eq_ignore_ascii_case("gui") && !has_non_gui
     }
 
     fn has_send_channel(&self) -> bool {
@@ -372,6 +380,12 @@ impl GuestLaunchSpec {
                 || !self.acp_command.is_empty()
                 || !self.acp_args.is_empty())
     }
+}
+
+fn yaml_u16(val: &serde_yaml::Value, key: &str) -> Option<u16> {
+    val.get(key)
+        .and_then(serde_yaml::Value::as_u64)
+        .and_then(|v| u16::try_from(v).ok())
 }
 
 fn yaml_str(val: &serde_yaml::Value, key: &str) -> String {
@@ -414,6 +428,7 @@ fn parse_guest_launch_spec(plugin_dir: &Path) -> Option<GuestLaunchSpec> {
         skip_flag: yaml_str_list(guest, "skip_flag"),
         legs: yaml_str_list(guest, "legs"),
         prefer_leg: yaml_str(guest, "prefer_leg"),
+        cdp_port: yaml_u16(guest, "cdp_port"),
     })
 }
 
@@ -1710,6 +1725,34 @@ pub async fn handle_external_session_send(
             json!({ "ok": false, "error": format!("未找到客席插件 {vendor}") }),
         );
     };
+    if launch.has_cdp_leg() && launch.resume_argv.is_empty() && launch.acp_command.is_empty() && launch.acp_args.is_empty() {
+        let cua_enabled = crate::plugin_routes::is_plugin_enabled(state, "cua-driver");
+        let cua_bin = find_binary_for_guest("cua-driver", &[]).is_some();
+        let cdp_listening = launch.cdp_port.is_some_and(|port| {
+            std::net::TcpStream::connect_timeout(
+                &std::net::SocketAddr::from(([127, 0, 0, 1], port)),
+                std::time::Duration::from_millis(120),
+            )
+            .is_ok()
+        });
+        let port_label = launch
+            .cdp_port
+            .map(|p| format!("127.0.0.1:{p}"))
+            .unwrap_or_else(|| "CDP".to_string());
+        let msg = if cdp_listening {
+            format!("检测到 {port_label} 调试端口已监听，但该客席插件尚未接入自动 CDP 发消息桥接")
+        } else if cua_enabled && cua_bin {
+            format!("未检测到 {port_label} 监听；已检测到 cua-driver 就绪，但 GUI 自动发消息桥接尚未接入")
+        } else if cua_enabled {
+            format!("未检测到 {port_label} 监听；cua-driver 插件已开启，但本机未找到 cua-driver 可执行文件")
+        } else {
+            format!("未检测到 {port_label} 监听；如需回退 GUI 发送请先启用 cua-driver 插件")
+        };
+        return (
+            StatusCode::BAD_REQUEST,
+            json!({ "ok": false, "error": msg }),
+        );
+    }
     if launch.is_gui_only() {
         let cua_enabled = crate::plugin_routes::is_plugin_enabled(state, "cua-driver");
         let cua_bin = find_binary_for_guest("cua-driver", &[]).is_some();
