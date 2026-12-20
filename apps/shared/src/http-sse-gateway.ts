@@ -690,9 +690,13 @@ export class HttpSseGatewayClient {
       case 'clarify.respond':
         return (await httpCall('/api/clarify/respond', { body: params, method: 'POST' })) as T
       case 'devices.list':
-        return await httpCall<T>('/api/pairing/devices')
+        return await httpCall<T>('/api/devices')
       case 'devices.pair':
-        return (await httpCall('/api/pairing/device/start', { body: params, method: 'POST' })) as T
+        return (await httpCall('/api/devices/pair', { body: params, method: 'POST' })) as T
+      case 'devices.set_scopes':
+        return (await httpCall('/api/devices/scopes', { body: params, method: 'POST' })) as T
+      case 'devices.sync':
+        return (await httpCall('/api/devices/sync', { body: params, method: 'POST' })) as T
       default:
         throw new Error(`Method not yet migrated to Rust HTTP gateway: ${method}`)
     }

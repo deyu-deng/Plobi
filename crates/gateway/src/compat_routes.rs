@@ -29,6 +29,147 @@ fn extract_oauth_session_id(path: &str) -> Option<String> {
     is_safe_provider_name(&decoded).then_some(decoded)
 }
 
+fn sys_platform_name() -> &'static str {
+    match std::env::consts::OS {
+        "macos" => "darwin",
+        "windows" => "win32",
+        other => other,
+    }
+}
+
+fn probe_computer_use_status(state: &GatewayState) -> Value {
+    let platform = sys_platform_name();
+    let platform_supported = matches!(platform, "darwin" | "win32" | "linux");
+    let plugin_name = crate::offload_resume::active_cua_plugin_name();
+    let plugin_enabled = crate::offload_resume::is_cua_plugin_enabled(state);
+    let bin = crate::offload_resume::find_cua_driver_binary(state);
+    let can_grant = platform == "darwin";
+
+    let Some(driver_path) = bin else {
+        return json!({
+            "platform": platform,
+            "platform_supported": platform_supported,
+            "plugin": plugin_name,
+            "plugin_enabled": plugin_enabled,
+            "installed": false,
+            "available": false,
+            "granted": false,
+            "version": Value::Null,
+            "ready": Value::Null,
+            "can_grant": can_grant,
+            "checks": [],
+            "accessibility": Value::Null,
+            "screen_recording": Value::Null,
+            "screen_recording_capturable": Value::Null,
+            "source": Value::Null,
+            "error": format!("未找到可执行驱动 {plugin_name}"),
+        });
+    };
+
+    match std::process::Command::new(&driver_path).arg("doctor").output() {
+        Ok(out) => {
+            let stdout = String::from_utf8_lossy(&out.stdout);
+            let parsed = serde_json::from_str::<Value>(stdout.trim()).ok();
+            let version = parsed
+                .as_ref()
+                .and_then(|v| v.get("driver"))
+                .and_then(Value::as_str)
+                .map(ToString::to_string);
+            let ax_ok = parsed
+                .as_ref()
+                .and_then(|v| v.get("accessibility_ok"))
+                .and_then(Value::as_bool);
+            let ax_err = parsed
+                .as_ref()
+                .and_then(|v| v.get("accessibility_error"))
+                .and_then(Value::as_str)
+                .unwrap_or("");
+            let native_supported = parsed
+                .as_ref()
+                .and_then(|v| v.get("native_supported"))
+                .and_then(Value::as_bool);
+            let cdp_supported = parsed
+                .as_ref()
+                .and_then(|v| v.get("cdp_supported"))
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
+            let backends = parsed
+                .as_ref()
+                .and_then(|v| v.get("available_backends"))
+                .cloned()
+                .unwrap_or_else(|| json!([]));
+
+            let ready = if platform == "darwin" {
+                ax_ok
+            } else {
+                Some(native_supported.unwrap_or(false) || cdp_supported)
+            };
+            let mut checks: Vec<Value> = vec![json!({
+                "label": "driver",
+                "status": if out.status.success() { "ok" } else { "error" },
+                "message": driver_path.to_string_lossy(),
+            })];
+            if let Some(ok) = ax_ok {
+                checks.push(json!({
+                    "label": "accessibility",
+                    "status": if ok { "ok" } else { "warn" },
+                    "message": if ok { "已授予辅助功能权限" } else { ax_err },
+                }));
+            }
+            if cdp_supported {
+                checks.push(json!({
+                    "label": "cdp",
+                    "status": "ok",
+                    "message": "CDP localhost WebSocket 可用",
+                }));
+            }
+            let err_val = if out.status.success() {
+                Value::Null
+            } else {
+                json!(String::from_utf8_lossy(&out.stderr).trim().to_string())
+            };
+
+            json!({
+                "platform": platform,
+                "platform_supported": platform_supported,
+                "plugin": plugin_name,
+                "plugin_enabled": plugin_enabled,
+                "installed": true,
+                "available": plugin_enabled && ready.unwrap_or(false),
+                "granted": ax_ok.unwrap_or(false),
+                "version": version,
+                "ready": ready,
+                "can_grant": can_grant,
+                "available_backends": backends,
+                "checks": checks,
+                "accessibility": ax_ok,
+                "screen_recording": Value::Null,
+                "screen_recording_capturable": Value::Null,
+                "source": { "executable": driver_path.to_string_lossy() },
+                "error": err_val,
+            })
+        }
+        Err(err) => json!({
+            "platform": platform,
+            "platform_supported": platform_supported,
+            "plugin": plugin_name,
+            "plugin_enabled": plugin_enabled,
+            "installed": true,
+            "available": false,
+            "granted": false,
+            "version": Value::Null,
+            "ready": false,
+            "can_grant": can_grant,
+            "checks": [],
+            "accessibility": Value::Null,
+            "screen_recording": Value::Null,
+            "screen_recording_capturable": Value::Null,
+            "source": { "executable": driver_path.to_string_lossy() },
+            "error": format!("执行 doctor 失败：{err}"),
+        }),
+    }
+}
+
 /// Handles remaining peripheral compatibility routes with honest local responses:
 /// `/api/memory/providers/{name}/{config,oauth/*}`, `/api/providers/oauth`,
 /// `/api/providers/oauth/sessions/{id}`, `/api/curator/run`, `/api/tools/computer-use/*`,
@@ -156,18 +297,19 @@ pub fn dispatch_compat_route(
         )),
         (&Method::GET, "/api/tools/computer-use/status") => Some((
             StatusCode::OK,
-            json!({
-                "available": false,
-                "granted": false,
-                "platform": std::env::consts::OS,
-                "message": "Computer-use driver is not enabled in Rust engine.",
-            }),
+            probe_computer_use_status(state),
         )),
         (&Method::POST, "/api/tools/computer-use/permissions/grant") => Some((
             StatusCode::OK,
             json!({
                 "ok": false,
-                "message": "Computer-use permission grant is not enabled in Rust engine.",
+                "platform": sys_platform_name(),
+                "can_grant": sys_platform_name() == "darwin",
+                "message": if sys_platform_name() == "darwin" {
+                    "请在「系统设置 → 隐私与安全性 → 辅助功能」中授予 Plobi / Terminal 权限。"
+                } else {
+                    "当前平台无需 macOS TCC 授权，请运行对应平台的 CUA 驱动 doctor 检查依赖。"
+                },
             }),
         )),
         (&Method::GET, "/api/network/egress/subscription") => {
@@ -272,7 +414,10 @@ mod tests {
         )
         .unwrap();
         assert_eq!(st, StatusCode::OK);
-        assert_eq!(cu["available"], false);
+        assert_eq!(cu["platform_supported"], true);
+        assert!(cu["plugin"].is_string());
+        assert!(cu["checks"].is_array());
+        assert!(cu["installed"].is_boolean());
 
         let (st, action) = dispatch_compat_route(
             &Method::GET,

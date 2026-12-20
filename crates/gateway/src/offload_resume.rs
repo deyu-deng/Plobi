@@ -783,17 +783,49 @@ fn find_binary_for_guest(binary_name: &str, cli_dirs: &[String]) -> Option<PathB
     None
 }
 
-/// Resolves the `cua-driver` executable: prefers `PATH` / standard CLI dirs,
-/// then falls back to the bundled executable inside the discovered `cua-driver` plugin.
-pub(crate) fn find_cua_driver_binary(state: &GatewayState) -> Option<PathBuf> {
-    if let Some(found) = find_binary_for_guest("cua-driver", &[]) {
-        return Some(found);
+/// Returns the platform-native Computer-Use driver plugin name for `os`.
+pub(crate) fn cua_plugin_name_for_os(os: &str) -> &'static str {
+    match os {
+        "windows" => "cua-driver-windows",
+        "linux" => "cua-driver-linux",
+        _ => "cua-driver",
     }
-    for entry in discover_for_state(state) {
-        if entry.manifest.name == "cua-driver" || entry.dir_name == "cua-driver" {
-            let bundled = entry.dir_path.join("bin").join("cua-driver");
-            if bundled.is_file() {
-                return Some(bundled);
+}
+
+/// Returns the active OS Computer-Use driver plugin name.
+pub(crate) fn active_cua_plugin_name() -> &'static str {
+    cua_plugin_name_for_os(std::env::consts::OS)
+}
+
+/// Returns whether the platform CUA driver plugin (or fallback `cua-driver`) is enabled.
+pub(crate) fn is_cua_plugin_enabled(state: &GatewayState) -> bool {
+    let primary = active_cua_plugin_name();
+    crate::plugin_routes::is_plugin_enabled(state, primary)
+        || (primary != "cua-driver" && crate::plugin_routes::is_plugin_enabled(state, "cua-driver"))
+}
+
+/// Resolves the active platform's `cua-driver` executable: prefers `PATH` / standard CLI dirs,
+/// then falls back to the bundled executable inside the discovered platform plugin.
+pub(crate) fn find_cua_driver_binary(state: &GatewayState) -> Option<PathBuf> {
+    let primary = active_cua_plugin_name();
+    let candidates: &[&str] = if primary == "cua-driver" {
+        &["cua-driver"]
+    } else {
+        &[primary, "cua-driver"]
+    };
+    for name in candidates {
+        if let Some(found) = find_binary_for_guest(name, &[]) {
+            return Some(found);
+        }
+    }
+    let discovered = discover_for_state(state);
+    for name in candidates {
+        for entry in &discovered {
+            if entry.manifest.name == *name || entry.dir_name == *name {
+                let bundled = entry.dir_path.join("bin").join(name);
+                if bundled.is_file() {
+                    return Some(bundled);
+                }
             }
         }
     }
@@ -2136,7 +2168,7 @@ pub fn external_sources_for_state(state: &GatewayState) -> Vec<Value> {
 
     let cfg = load_structured_config(state);
     let disabled = disabled_plugins_from_config(&cfg);
-    let cua_ready = crate::plugin_routes::is_plugin_enabled(state, "cua-driver")
+    let cua_ready = is_cua_plugin_enabled(state)
         && find_cua_driver_binary(state).is_some();
     for entry in discover_for_state(state) {
         let is_guest = entry.manifest.resolved_runtime() == PluginRuntime::AcpGuest
@@ -2195,7 +2227,7 @@ fn find_resume_strategy(state: &GatewayState, vendor: &str) -> (&'static str, bo
             }
         }
     }
-    let cua_ready = crate::plugin_routes::is_plugin_enabled(state, "cua-driver")
+    let cua_ready = is_cua_plugin_enabled(state)
         && find_cua_driver_binary(state).is_some();
     for entry in discover_for_state(state) {
         let is_guest = entry.manifest.resolved_runtime() == PluginRuntime::AcpGuest
@@ -2466,7 +2498,8 @@ pub async fn handle_external_session_send(
             json!({ "ok": false, "error": format!("未找到客席插件 {vendor}") }),
         );
     };
-    let cua_enabled = crate::plugin_routes::is_plugin_enabled(state, "cua-driver");
+    let cua_name = active_cua_plugin_name();
+    let cua_enabled = is_cua_plugin_enabled(state);
     let cua_bin = if cua_enabled {
         find_cua_driver_binary(state)
     } else {
@@ -2478,9 +2511,9 @@ pub async fn handle_external_session_send(
             return send_via_cua_driver(bin, &launch, session_id, text, started).await;
         }
         let msg = if cua_enabled {
-            "cua-driver 插件已开启，但未找到可用的 cua-driver 可执行文件"
+            format!("{cua_name} 插件已开启，但未找到可用的 {cua_name} 可执行文件")
         } else {
-            "桌面 CDP/GUI 发送需要启用 cua-driver 插件后才能从 Plobi 内发消息"
+            format!("桌面 CDP/GUI 发送需要启用 {cua_name} 插件后才能从 Plobi 内发消息")
         };
         return (StatusCode::BAD_REQUEST, json!({ "ok": false, "error": msg }));
     }
@@ -2489,9 +2522,9 @@ pub async fn handle_external_session_send(
             return send_via_cua_driver(bin, &launch, session_id, text, started).await;
         }
         let msg = if cua_enabled {
-            "cua-driver 插件已开启，但未找到可用的 cua-driver 可执行文件"
+            format!("{cua_name} 插件已开启，但未找到可用的 {cua_name} 可执行文件")
         } else {
-            "纯 GUI 客席需要启用 cua-driver 插件后才能从 Plobi 内发消息"
+            format!("纯 GUI 客席需要启用 {cua_name} 插件后才能从 Plobi 内发消息")
         };
         return (StatusCode::BAD_REQUEST, json!({ "ok": false, "error": msg }));
     }
@@ -4112,5 +4145,12 @@ mod tests {
         assert_eq!(pt_msgs[1]["text"], "构建已通过");
 
         let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn cua_plugin_routing_matches_os() {
+        assert_eq!(cua_plugin_name_for_os("macos"), "cua-driver");
+        assert_eq!(cua_plugin_name_for_os("windows"), "cua-driver-windows");
+        assert_eq!(cua_plugin_name_for_os("linux"), "cua-driver-linux");
     }
 }

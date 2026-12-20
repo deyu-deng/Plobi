@@ -157,6 +157,15 @@ describe('HttpSseGatewayClient', () => {
     const modelSetCall = calls.find(c => c.url.endsWith('/api/model/set'))
     expect(modelSetCall?.body).toBe(JSON.stringify({ model: 'deepseek-v4.1-flash', provider: 'custom:magpie' }))
 
+    await client.request('devices.list')
+    await client.request('devices.pair', { name: 'MacBook', host: '127.0.0.1' })
+    await client.request('devices.set_scopes', { device_id: 'd1', scopes: { agent_config: true } })
+    await client.request('devices.sync', { device_id: 'd1' })
+    expect(calls.some(c => c.method === 'GET' && c.url.endsWith('/api/devices'))).toBe(true)
+    expect(calls.some(c => c.method === 'POST' && c.url.endsWith('/api/devices/pair'))).toBe(true)
+    expect(calls.some(c => c.method === 'POST' && c.url.endsWith('/api/devices/scopes'))).toBe(true)
+    expect(calls.some(c => c.method === 'POST' && c.url.endsWith('/api/devices/sync'))).toBe(true)
+
     // Read-only unmigrated RPCs degrade cleanly without throwing
     await expect(client.request('process.list')).resolves.toEqual({ processes: [] })
     await expect(client.request('unknown.mutating.method')).rejects.toThrow(/not yet migrated/i)
