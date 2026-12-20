@@ -135,7 +135,7 @@ describe('ProvidersSettings', () => {
 
     await renderProvidersSettings()
 
-    expect(await screen.findByText('Qwen Code')).toBeTruthy()
+    expect(await screen.findByText('Qwen (via Qwen CLI)')).toBeTruthy()
     expect(screen.queryByRole('switch')).toBeNull()
     expect(screen.getByText(/managed by its own CLI/)).toBeTruthy()
   })

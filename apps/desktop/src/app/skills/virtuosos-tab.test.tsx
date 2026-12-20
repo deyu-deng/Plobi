@@ -146,7 +146,7 @@ describe('名手那一格', () => {
   it('列表页展示每类名手卡片，点击进入详情页后能力项写人话标签——能力项键不上屏', async () => {
     renderTab()
 
-    await openRoleDetail('软件')
+    await openRoleDetail('Software')
     await screen.findByRole('switch', { name: 'Toggle 跑命令 for 软件' })
 
     expect(screen.queryByText('run_commands')).toBeNull()
@@ -156,7 +156,7 @@ describe('名手那一格', () => {
   it('默认没有的能力项不画开关——后端只认黑名单，画了也存不进去', async () => {
     renderTab()
 
-    await openRoleDetail('软件')
+    await openRoleDetail('Software')
     await screen.findByRole('switch', { name: 'Toggle 跑命令 for 软件' })
 
     expect(screen.queryByRole('switch', { name: /看图/ })).toBeNull()
@@ -166,7 +166,7 @@ describe('名手那一格', () => {
   it('关掉一项能力，写的是它自己的黑名单', async () => {
     renderTab()
 
-    await openRoleDetail('软件')
+    await openRoleDetail('Software')
     const toggle = await screen.findByRole('switch', { name: 'Toggle 跑命令 for 软件' })
 
     expect(toggle.getAttribute('aria-checked')).toBe('true')
@@ -199,7 +199,7 @@ describe('名手那一格', () => {
 
     renderTab()
 
-    await openRoleDetail('软件')
+    await openRoleDetail('Software')
     const toggle = await screen.findByRole('switch', { name: 'Toggle 跑命令 for 软件' })
 
     fireEvent.click(toggle)
@@ -236,7 +236,7 @@ describe('名手那一格', () => {
 
     renderTab()
 
-    await openRoleDetail('软件')
+    await openRoleDetail('Software')
     fireEvent.pointerDown(
       await screen.findByRole('button', { name: /Model used when dispatching it · Deepseek V4\.1 Flash/ }),
       {
@@ -266,7 +266,7 @@ describe('名手那一格', () => {
 
     renderTab()
 
-    await openRoleDetail('软件')
+    await openRoleDetail('Software')
     fireEvent.pointerDown(
       await screen.findByRole('button', { name: /Model used when dispatching it · Deepseek V4\.1 Flash/ }),
       {

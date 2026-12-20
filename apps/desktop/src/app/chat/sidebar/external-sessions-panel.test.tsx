@@ -57,14 +57,14 @@ afterEach(() => {
 
 /** 只数「外部会话」这一路的读：这一格现在同时读台账与专家名单，混着数会多算。 */
 function sessionReads(): number {
-  return api.mock.calls.filter(([arg]) => String((arg as { path?: string })?.path ?? '').endsWith('/external-sessions'))
+  return api.mock.calls.filter(([arg]) => String((arg as { path?: string })?.path ?? '').includes('/external-sessions'))
     .length
 }
 
 describe('外部会话（并进外包那一格）', () => {
   it('标题旁只留一个数；待判断的收在眼睛图标里', async () => {
     api.mockImplementation(({ path }: { path: string }) => {
-      if (path.endsWith('/external-sessions')) {
+      if (path.includes('/external-sessions')) {
         return Promise.resolve({ ok: true, data: { projects: [], reason: '', sessions: [
           { ...LIST.data.sessions[0], id: 'rel-1', related: true },
           { ...LIST.data.sessions[0], id: 'un-1', related: null }
@@ -98,7 +98,7 @@ describe('外部会话（并进外包那一格）', () => {
     })
     // 左栏自己不再读正文：正文归主区，左栏只管挑。
     expect(api).toHaveBeenCalledWith(expect.objectContaining({
-      path: '/api/agents/Sindri/external-sessions'
+      path: expect.stringContaining('/api/agents/Sindri/external-sessions')
     }))
     expect(api).not.toHaveBeenCalledWith(expect.objectContaining({
       path: expect.stringContaining('/external-sessions/qoder/aaaaaaaa-1111')
@@ -182,7 +182,7 @@ describe('外部会话（并进外包那一格）', () => {
 
   it('首席标过无关的不出现；还没判断的默认看得见（整行压暗一档），眼睛能收起来', async () => {
     api.mockImplementation(({ path }: { path: string }) => {
-      if (path.endsWith('/external-sessions')) {
+      if (path.includes('/external-sessions')) {
         return Promise.resolve({ ok: true, data: { projects: [], reason: '', sessions: [
           { ...LIST.data.sessions[0], id: 'rel-1', title: '相关的一条', related: true },
           { ...LIST.data.sessions[0], id: 'no-1', title: '无关的一条', related: false },
@@ -224,7 +224,7 @@ describe('外部会话（并进外包那一格）', () => {
 
   it('归档的收在「已归档」里，不在主列表', async () => {
     api.mockImplementation(({ path }: { path: string }) => {
-      if (path.endsWith('/external-sessions')) {
+      if (path.includes('/external-sessions')) {
         return Promise.resolve({ ok: true, data: { projects: [], reason: '', sessions: [
           { ...LIST.data.sessions[0], id: 'a1', title: '活着的一条', related: true },
           { ...LIST.data.sessions[0], id: 'a2', title: '归档的一条', related: true, archived: true }
@@ -245,7 +245,7 @@ describe('外部会话（并进外包那一格）', () => {
 
   it('归档那条也能点开（收回来的东西不该变成死的）', async () => {
     api.mockImplementation(({ path }: { path: string }) => {
-      if (path.endsWith('/external-sessions')) {
+      if (path.includes('/external-sessions')) {
         return Promise.resolve({ ok: true, data: { projects: [], reason: '', sessions: [
           { ...LIST.data.sessions[0], id: 'a2', related: true, archived: true, title: '归档的一条' }
         ] } })

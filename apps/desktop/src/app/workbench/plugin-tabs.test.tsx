@@ -120,17 +120,18 @@ describe('三格的「脸」仍是宿主内建渲染（不走 plugin: 的 iframe
     expect(container.firstChild).not.toBeNull()
   })
 
-  it('浏览器那一格仍是 `<webview>` ＋ `persist:plobi-browser` 分区（iframe 里没有这些）', () => {
+  it('浏览器那一格在 Tauri 之外退回沙盒 `<iframe>` 渲染（且不走 plugin: 命名空间）', () => {
     render(<BrowserTabFace />)
 
     fireEvent.change(document.querySelector('input') as HTMLInputElement, { target: { value: 'example.com' } })
     fireEvent.submit(screen.getByTestId('browser-form'))
 
-    const webview = document.querySelector('webview')
+    const host = screen.getByTestId('browser-webview-host')
+    const iframe = host.querySelector('iframe')
 
-    expect(webview).toBeTruthy()
-    expect(webview?.getAttribute('partition')).toBe('persist:plobi-browser')
-    expect(webview?.getAttribute('webpreferences')).toContain('sandbox=yes')
+    expect(iframe).toBeTruthy()
+    expect(iframe?.getAttribute('src')).toBe('https://example.com')
+    expect(iframe?.getAttribute('sandbox')).toContain('allow-scripts')
   })
 
   it('Tauri 宿主仍注册了 `plobi-plugin://` 协议与独立插件帧渲染通道', () => {

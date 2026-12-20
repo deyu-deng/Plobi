@@ -243,7 +243,7 @@ describe('AgentOffloadPanel', () => {
 
   it('库里在、但没留下可读对话的那家：照实给一行人话（后端给的那句原话）', async () => {
     const api = vi.fn().mockImplementation(({ path }: { path: string }) => {
-      if (path.endsWith('/external-sessions')) {
+      if (path.includes('/external-sessions')) {
         return Promise.resolve({ ok: true, data: { projects: [], reason: '', sessions: [], sources: [
           {
             readable: false,

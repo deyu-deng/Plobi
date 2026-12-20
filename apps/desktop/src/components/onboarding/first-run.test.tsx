@@ -101,7 +101,7 @@ describe('首装那几步（WP-ONBOARDING-WELCOME-FLOW）', () => {
     // 三张大卡片（名字直接读设置页那三栏）。
     expect(screen.getAllByText(/^Accounts$|^账号$/).length).toBeGreaterThan(0)
     expect(screen.getAllByText(/API keys|API 密钥/).length).toBeGreaterThan(0)
-    expect(screen.getAllByText(/^Subscriptions$|订阅额度/).length).toBeGreaterThan(0)
+    expect(screen.getAllByText(/^Quota Relays$|^Subscriptions$|订阅额度/).length).toBeGreaterThan(0)
 
     // 点「密钥」那一张 ⇒ 变成一屏滚动列表，每张卡就是设置页那一张（名字 ＋ ＋）。
     fireEvent.click(screen.getByText(/API keys|API 密钥/))

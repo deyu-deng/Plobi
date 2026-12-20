@@ -211,7 +211,7 @@ describe('KnowledgeView', () => {
   it('edits the raw markdown source and saves the whole text', async () => {
     renderView()
     await screen.findByTestId('markdown')
-    fireEvent.click(screen.getByText('Edit'))
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
 
     const view = await findEditor()
     expect(view.state.doc.toString()).toContain('## 第1章 极限')
@@ -232,7 +232,7 @@ describe('KnowledgeView', () => {
   it('offers a preview of the draft while editing', async () => {
     renderView()
     await screen.findByTestId('markdown')
-    fireEvent.click(screen.getByText('Edit'))
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
     const view = await findEditor()
     act(() => {
       view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: '## 新章节\n\n预览内容' } })
