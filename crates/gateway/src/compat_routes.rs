@@ -355,6 +355,151 @@ fn encode_base64(input: &[u8]) -> String {
     out
 }
 
+fn decode_base64(input: &str) -> Result<Vec<u8>, String> {
+    let raw = match input.find(',') {
+        Some(idx) if input[..idx].contains("base64") => &input[idx + 1..],
+        _ => input,
+    };
+    let filtered: Vec<u8> = raw.bytes().filter(|b| !b.is_ascii_whitespace()).collect();
+    if filtered.is_empty() {
+        return Err("base64 audio data is empty".to_string());
+    }
+    let val = |b: u8| -> Result<u8, String> {
+        match b {
+            b'A'..=b'Z' => Ok(b - b'A'),
+            b'a'..=b'z' => Ok(b - b'a' + 26),
+            b'0'..=b'9' => Ok(b - b'0' + 52),
+            b'+' => Ok(62),
+            b'/' => Ok(63),
+            _ => Err(format!("invalid base64 character: {b}")),
+        }
+    };
+    let mut out = Vec::with_capacity(filtered.len() / 4 * 3);
+    for chunk in filtered.chunks(4) {
+        if chunk.len() < 2 {
+            return Err("truncated base64 input".to_string());
+        }
+        let b0 = val(chunk[0])?;
+        let b1 = val(chunk[1])?;
+        out.push((b0 << 2) | (b1 >> 4));
+        if chunk.len() > 2 && chunk[2] != b'=' {
+            let b2 = val(chunk[2])?;
+            out.push((b1 << 4) | (b2 >> 2));
+            if chunk.len() > 3 && chunk[3] != b'=' {
+                let b3 = val(chunk[3])?;
+                out.push((b2 << 6) | b3);
+            }
+        }
+    }
+    Ok(out)
+}
+
+fn find_executable_on_path(candidates: &[&'static str]) -> Option<(PathBuf, &'static str)> {
+    let path_var = std::env::var_os("PATH")?;
+    for dir in std::env::split_paths(&path_var) {
+        for &name in candidates {
+            let candidate = dir.join(name);
+            if candidate.is_file() {
+                return Some((candidate, name));
+            }
+            #[cfg(windows)]
+            {
+                let exe = dir.join(format!("{name}.exe"));
+                if exe.is_file() {
+                    return Some((exe, name));
+                }
+            }
+        }
+    }
+    None
+}
+
+fn transcribe_audio_local(
+    audio_path: &Path,
+    language: Option<&str>,
+    model: Option<&str>,
+) -> Result<(String, &'static str), String> {
+    let bin = std::env::var("WHISPER_CLI")
+        .ok()
+        .map(PathBuf::from)
+        .filter(|p| p.is_file())
+        .map(|p| (p, "whisper-cli"))
+        .or_else(|| find_executable_on_path(&["whisper-cli", "whisper", "whisper.cpp"]));
+
+    let Some((exe, provider)) = bin else {
+        return Err(
+            "No local speech-to-text engine found (install whisper-cli or configure a speech plugin)."
+                .to_string(),
+        );
+    };
+
+    let mut cmd = std::process::Command::new(&exe);
+    if provider == "whisper" {
+        let out_dir = std::env::temp_dir().join(format!(
+            "plobi-stt-out-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        ));
+        let _ = std::fs::create_dir_all(&out_dir);
+        cmd.arg(audio_path)
+            .args(["--output_format", "txt", "--output_dir"])
+            .arg(&out_dir);
+        if let Some(lang) = language.map(str::trim).filter(|s| !s.is_empty()) {
+            cmd.args(["--language", lang]);
+        }
+        if let Some(m) = model.map(str::trim).filter(|s| !s.is_empty()) {
+            cmd.args(["--model", m]);
+        }
+        let out = cmd
+            .output()
+            .map_err(|e| format!("failed to run {provider}: {e}"))?;
+        let stem = audio_path
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("audio");
+        let txt_path = out_dir.join(format!("{stem}.txt"));
+        let text = std::fs::read_to_string(&txt_path)
+            .unwrap_or_else(|_| String::from_utf8_lossy(&out.stdout).to_string())
+            .trim()
+            .to_string();
+        let _ = std::fs::remove_dir_all(&out_dir);
+        if !out.status.success() && text.is_empty() {
+            let stderr = String::from_utf8_lossy(&out.stderr).trim().to_string();
+            return Err(if stderr.is_empty() {
+                format!("{provider} exited with status {}", out.status)
+            } else {
+                stderr
+            });
+        }
+        return Ok((text, provider));
+    }
+
+    // whisper.cpp / whisper-cli interface
+    if let Some(m) = model.map(str::trim).filter(|s| !s.is_empty()) {
+        cmd.args(["-m", m]);
+    }
+    if let Some(lang) = language.map(str::trim).filter(|s| !s.is_empty()) {
+        cmd.args(["-l", lang]);
+    }
+    cmd.arg("-nt").arg("-f").arg(audio_path);
+    let out = cmd
+        .output()
+        .map_err(|e| format!("failed to run {provider}: {e}"))?;
+    if !out.status.success() {
+        let stderr = String::from_utf8_lossy(&out.stderr).trim().to_string();
+        return Err(if stderr.is_empty() {
+            format!("{provider} exited with status {}", out.status)
+        } else {
+            stderr
+        });
+    }
+    let text = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    Ok((text, provider))
+}
+
 fn synthesize_speech_local(text: &str) -> Result<(Vec<u8>, &'static str, &'static str), String> {
     let trimmed = text.trim();
     if trimmed.is_empty() {
@@ -807,14 +952,88 @@ pub fn dispatch_compat_route(
                 json!({ "ok": true, "session_id": session_id }),
             ))
         }
-        (&Method::POST, "/api/audio/transcribe") => Some((
-            StatusCode::NOT_IMPLEMENTED,
-            json!({
-                "ok": false,
-                "supported": false,
-                "error": "No local speech-to-text engine found (install whisper-cli or configure a speech plugin).",
-            }),
-        )),
+        (&Method::POST, "/api/audio/transcribe") => {
+            if body.is_empty() {
+                return Some((
+                    StatusCode::NOT_IMPLEMENTED,
+                    json!({
+                        "ok": false,
+                        "supported": false,
+                        "error": "Audio transcription requires a JSON body with 'audio_base64', 'data_url', or 'path'.",
+                    }),
+                ));
+            }
+            let parsed_body: Value = match parse_json(body, "audio transcribe") {
+                Ok(v) => v,
+                Err(resp) => return Some(resp),
+            };
+            let language = parsed_body.get("language").and_then(Value::as_str);
+            let model = parsed_body.get("model").and_then(Value::as_str);
+
+            let (audio_path, cleanup_path) = if let Some(raw_path) = parsed_body
+                .get("path")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+            {
+                let p = PathBuf::from(raw_path);
+                if !p.is_file() {
+                    return Some(bad_request(format!("audio file not found: '{raw_path}'")));
+                }
+                (p, None)
+            } else if let Some(b64) = parsed_body
+                .get("audio_base64")
+                .or_else(|| parsed_body.get("data_url"))
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+            {
+                let bytes = match decode_base64(b64) {
+                    Ok(b) => b,
+                    Err(err) => return Some(bad_request(err)),
+                };
+                let tmp_audio = std::env::temp_dir().join(format!(
+                    "plobi-stt-{}-{}.wav",
+                    std::process::id(),
+                    std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .map(|d| d.as_nanos())
+                        .unwrap_or(0)
+                ));
+                if let Err(err) = std::fs::write(&tmp_audio, &bytes) {
+                    return Some(internal_error(err.to_string()));
+                }
+                (tmp_audio.clone(), Some(tmp_audio))
+            } else {
+                return Some(bad_request(
+                    "audio transcribe requires 'path', 'audio_base64', or 'data_url'",
+                ));
+            };
+
+            let result = transcribe_audio_local(&audio_path, language, model);
+            if let Some(tmp) = cleanup_path {
+                let _ = std::fs::remove_file(tmp);
+            }
+            match result {
+                Ok((text, provider)) => Some((
+                    StatusCode::OK,
+                    json!({
+                        "ok": true,
+                        "supported": true,
+                        "text": text,
+                        "provider": provider,
+                    }),
+                )),
+                Err(err) => Some((
+                    StatusCode::NOT_IMPLEMENTED,
+                    json!({
+                        "ok": false,
+                        "supported": false,
+                        "error": err,
+                    }),
+                )),
+            }
+        }
         (&Method::POST, "/api/audio/speak") => {
             if body.is_empty() {
                 return Some((

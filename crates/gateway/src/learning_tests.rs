@@ -97,5 +97,39 @@ fn learning_node_crud_and_local_skill_hub_routes_work() {
     assert_eq!(st, StatusCode::OK);
     assert!(!tmp.join("memories").join("notes.md").exists());
 
+    // Local skill directory install copies SKILL.md + assets
+    let local_skill = tmp.join("external_skills").join("sample-local");
+    std::fs::create_dir_all(local_skill.join("refs")).unwrap();
+    std::fs::write(local_skill.join("SKILL.md"), "# Sample Local Skill\n").unwrap();
+    std::fs::write(local_skill.join("refs").join("note.txt"), "ref").unwrap();
+    let (st, installed) = dispatch_learning_route(
+        &Method::POST,
+        "/api/skills/hub/install",
+        &BTreeMap::new(),
+        &serde_json::to_vec(&json!({ "path": local_skill.display().to_string() })).unwrap(),
+        &state,
+    )
+    .unwrap();
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(installed["ok"], true);
+    assert_eq!(installed["name"], "sample-local");
+    assert_eq!(installed["source"], "local");
+    assert!(tmp.join("skills").join("sample-local").join("SKILL.md").is_file());
+    assert!(tmp.join("skills").join("sample-local").join("refs").join("note.txt").is_file());
+
+    // Remote hub identifier & URL stay honest 501
+    for remote in ["owner/remote-skill", "https://example.com/skill.zip"] {
+        let (st, res) = dispatch_learning_route(
+            &Method::POST,
+            "/api/skills/hub/install",
+            &BTreeMap::new(),
+            &serde_json::to_vec(&json!({ "identifier": remote })).unwrap(),
+            &state,
+        )
+        .unwrap();
+        assert_eq!(st, StatusCode::NOT_IMPLEMENTED, "{remote}");
+        assert_eq!(res["supported"], false, "{remote}");
+    }
+
     let _ = std::fs::remove_dir_all(&tmp);
 }

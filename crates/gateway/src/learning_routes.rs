@@ -25,7 +25,14 @@ struct SkillUninstallPayload {
 
 #[derive(Deserialize)]
 struct SkillInstallPayload {
+    #[serde(default)]
     identifier: String,
+    #[serde(default)]
+    path: String,
+    #[serde(default)]
+    source: String,
+    #[serde(default)]
+    name: String,
 }
 
 fn is_safe_segment(raw: &str) -> bool {
@@ -85,6 +92,26 @@ fn scan_skill_text(content: &str) -> Vec<Value> {
         }
     }
     findings
+}
+
+fn copy_skill_dir_recursive(src: &std::path::Path, dst: &std::path::Path) -> Result<(), String> {
+    std::fs::create_dir_all(dst).map_err(|e| e.to_string())?;
+    let entries = std::fs::read_dir(src).map_err(|e| e.to_string())?;
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let name_str = name.to_string_lossy();
+        if matches!(name_str.as_ref(), "__pycache__" | ".git" | "node_modules") {
+            continue;
+        }
+        let child_src = entry.path();
+        let child_dst = dst.join(&name);
+        if child_src.is_dir() {
+            copy_skill_dir_recursive(&child_src, &child_dst)?;
+        } else if child_src.is_file() {
+            std::fs::copy(&child_src, &child_dst).map_err(|e| e.to_string())?;
+        }
+    }
+    Ok(())
 }
 
 /// Handles `/api/learning/node` CRUD and local `/api/skills/hub/{preview,scan,install,uninstall,update}`.
@@ -272,14 +299,107 @@ pub fn dispatch_learning_route(
             })
         }
         (&Method::POST, "/api/skills/hub/install") => {
-            let identifier = serde_json::from_slice::<SkillInstallPayload>(body)
-                .map(|p| p.identifier)
-                .unwrap_or_default();
+            let payload: SkillInstallPayload = match parse_json(body, "skill install") {
+                Ok(p) => p,
+                Err(resp) => return Some(resp),
+            };
+            let raw_src = if !payload.path.trim().is_empty() {
+                payload.path.trim()
+            } else if !payload.source.trim().is_empty() {
+                payload.source.trim()
+            } else {
+                payload.identifier.trim()
+            };
+            if raw_src.is_empty() {
+                return Some(bad_request(
+                    "missing local skill directory 'path' or 'identifier'",
+                ));
+            }
+            if raw_src.starts_with("http://") || raw_src.starts_with("https://") {
+                return Some((
+                    StatusCode::NOT_IMPLEMENTED,
+                    json!({
+                        "ok": false,
+                        "supported": false,
+                        "message": format!("Remote hub install for '{raw_src}' is not yet enabled in Rust engine."),
+                    }),
+                ));
+            }
+
+            let src_dir = PathBuf::from(raw_src);
+            if src_dir.is_dir() {
+                if !src_dir.join("SKILL.md").is_file() {
+                    return Some(bad_request(
+                        "local skill directory must contain SKILL.md",
+                    ));
+                }
+                let fallback_name = src_dir
+                    .file_name()
+                    .and_then(|s| s.to_str())
+                    .unwrap_or("")
+                    .trim();
+                let target_name = if !payload.name.trim().is_empty() {
+                    payload.name.trim()
+                } else {
+                    fallback_name
+                };
+                if !is_safe_segment(target_name) {
+                    return Some(bad_request("invalid skill name"));
+                }
+                let dest_dir = plobi_home_for_state(state).join("skills").join(target_name);
+                if let (Ok(canon_src), Ok(canon_dst)) = (
+                    std::fs::canonicalize(&src_dir),
+                    std::fs::canonicalize(&dest_dir),
+                ) {
+                    if canon_src == canon_dst {
+                        return Some((
+                            StatusCode::OK,
+                            json!({
+                                "ok": true,
+                                "name": target_name,
+                                "installed_path": dest_dir.display().to_string(),
+                                "source": "local",
+                                "message": format!("Skill '{target_name}' is already installed."),
+                            }),
+                        ));
+                    }
+                }
+                if dest_dir.exists() {
+                    if let Err(err) = std::fs::remove_dir_all(&dest_dir) {
+                        return Some(internal_error(err.to_string()));
+                    }
+                }
+                if let Err(err) = copy_skill_dir_recursive(&src_dir, &dest_dir) {
+                    return Some(internal_error(err));
+                }
+                return Some((
+                    StatusCode::OK,
+                    json!({
+                        "ok": true,
+                        "name": target_name,
+                        "installed_path": dest_dir.display().to_string(),
+                        "source": "local",
+                        "message": format!("Installed local skill '{target_name}'."),
+                    }),
+                ));
+            }
+
+            if raw_src.starts_with('/')
+                || raw_src.starts_with("./")
+                || raw_src.starts_with("../")
+                || raw_src.starts_with("~/")
+            {
+                return Some(bad_request(format!(
+                    "local skill directory not found: '{raw_src}'"
+                )));
+            }
+
             Some((
                 StatusCode::NOT_IMPLEMENTED,
                 json!({
                     "ok": false,
-                    "message": format!("Remote hub install for '{identifier}' is not yet enabled in Rust engine."),
+                    "supported": false,
+                    "message": format!("Remote hub install for '{raw_src}' is not yet enabled in Rust engine."),
                 }),
             ))
         }
