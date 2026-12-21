@@ -538,6 +538,14 @@ export class HttpSseGatewayClient {
           body: { session_id: str(params.session_id) },
           method: 'POST'
         })) as T
+      case 'session.steer':
+        return (await httpCall('/api/chat/steer', {
+          body: {
+            session_id: str(params.session_id),
+            text: str(params.text) || str(params.message)
+          },
+          method: 'POST'
+        })) as T
       case 'session.create': {
         const id = str(params.session_id).trim() || mintClientSessionId()
         const agentId = str(params.profile).trim() || str(params.agent_id).trim() || 'default'

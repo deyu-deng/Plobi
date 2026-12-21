@@ -87,11 +87,20 @@ struct ChatPayload {
     approval_mode: Option<String>,
     max_iterations: Option<usize>,
     compact_budget_tokens: Option<usize>,
+    #[serde(default)]
+    interrupt: bool,
 }
 
 #[derive(Deserialize)]
 struct InterruptPayload {
     session_id: String,
+}
+
+#[derive(Deserialize)]
+struct SteerPayload {
+    session_id: String,
+    #[serde(alias = "message")]
+    text: String,
 }
 
 fn default_agent_id() -> String {
@@ -419,9 +428,15 @@ async fn handle_request(
     if method == Method::POST && path == "/api/chat/interrupt" {
         return handle_chat_interrupt(&body, &state);
     }
+    if method == Method::POST && path == "/api/chat/steer" {
+        return handle_chat_steer(&body, &state);
+    }
     if method == Method::POST {
         if let Some(session_id) = extract_session_interrupt_id(&path) {
             return interrupt_session(&session_id, &state);
+        }
+        if let Some(session_id) = extract_session_steer_id(&path) {
+            return handle_session_steer_body(&session_id, &body, &state);
         }
         if let Some(name) = settings_routes::extract_mcp_test_server(&path) {
             return handle_mcp_test(&name, &state).await;
@@ -572,10 +587,19 @@ fn extract_session_interrupt_id(path: &str) -> Option<String> {
     Some(percent_decode_segment(raw))
 }
 
+fn extract_session_steer_id(path: &str) -> Option<String> {
+    let rest = path.strip_prefix("/api/sessions/")?;
+    let raw = rest.strip_suffix("/steer")?.trim_end_matches('/');
+    if raw.is_empty() || raw.contains('/') {
+        return None;
+    }
+    Some(percent_decode_segment(raw))
+}
+
 fn prepare_chat_turn(
     body: &[u8],
     state: &GatewayState,
-) -> Result<(Arc<plobi_runtime::AgentRuntime>, TurnConfig, String), Response<GatewayBody>> {
+) -> Result<(Arc<plobi_runtime::AgentRuntime>, TurnConfig, String, bool), Response<GatewayBody>> {
     let Some(runtime) = state.runtime.clone() else {
         return Err(json_error(
             StatusCode::SERVICE_UNAVAILABLE,
@@ -591,25 +615,60 @@ fn prepare_chat_turn(
     let Ok(payload) = serde_json::from_slice::<ChatPayload>(body) else {
         return Err(json_error(StatusCode::BAD_REQUEST, "invalid chat json"));
     };
+    let interrupt = payload.interrupt;
     let (cfg, user_message) = payload
         .into_turn_config(state)
         .map_err(|err| json_error(StatusCode::INTERNAL_SERVER_ERROR, err))?;
-    Ok((runtime, cfg, user_message))
+    Ok((runtime, cfg, user_message, interrupt))
 }
 
-fn register_active_turn(state: &Arc<GatewayState>, session_id: &str) -> (u64, watch::Receiver<bool>) {
+fn register_active_turn(
+    state: &Arc<GatewayState>,
+    session_id: &str,
+) -> (u64, watch::Receiver<bool>, plobi_runtime::SteerQueue) {
     let turn_id = state.next_turn_id.fetch_add(1, Ordering::Relaxed) + 1;
     let (cancel_tx, cancel_rx) = watch::channel(false);
+    let steer_queue = plobi_runtime::new_steer_queue();
     let prev = state.active_turns.lock().ok().and_then(|mut guard| {
         guard.insert(
             session_id.to_string(),
-            ActiveTurnHandle { turn_id, cancel_tx },
+            ActiveTurnHandle {
+                turn_id,
+                cancel_tx,
+                steer_queue: steer_queue.clone(),
+            },
         )
     });
     if let Some(old) = prev {
         let _ = old.cancel_tx.send(true);
     }
-    (turn_id, cancel_rx)
+    (turn_id, cancel_rx, steer_queue)
+}
+
+fn enqueue_steer(state: &GatewayState, session_id: &str, text: &str) -> Option<usize> {
+    let trimmed_sid = session_id.trim();
+    let trimmed_text = text.trim();
+    if trimmed_sid.is_empty() || trimmed_text.is_empty() {
+        return None;
+    }
+    let pending = state.active_turns.lock().ok().and_then(|guard| {
+        let handle = guard.get(trimmed_sid)?;
+        let mut q = handle.steer_queue.lock().ok()?;
+        q.push_back(trimmed_text.to_string());
+        Some(q.len())
+    })?;
+    state.hub.publish(
+        trimmed_sid.to_string(),
+        RuntimeEvent::SessionInfo {
+            payload: json!({
+                "event": "steer_queued",
+                "session_id": trimmed_sid,
+                "text": trimmed_text,
+                "pending": pending,
+            }),
+        },
+    );
+    Some(pending)
 }
 
 fn spawn_turn_task(
@@ -620,7 +679,7 @@ fn spawn_turn_task(
     sse_tx: Option<mpsc::Sender<Bytes>>,
 ) {
     let session_id = cfg.session_id.clone();
-    let (turn_id, cancel_rx) = register_active_turn(&state, &session_id);
+    let (turn_id, cancel_rx, steer_queue) = register_active_turn(&state, &session_id);
 
     tokio::spawn(async move {
         let _guard = ActiveTurnGuard {
@@ -633,7 +692,7 @@ fn spawn_turn_task(
         let sid_ev = session_id.clone();
 
         let res = runtime
-            .run_turn_stream_cancellable(&cfg, &user_message, cancel_rx, &move |ev| {
+            .run_turn_stream_steerable(&cfg, &user_message, cancel_rx, steer_queue, &move |ev| {
                 hub_ev.publish(sid_ev.clone(), ev.clone());
                 if let Some(ref tx) = tx_ev {
                     let _ = tx.try_send(format_sse_event(&ev));
@@ -696,12 +755,83 @@ fn handle_chat_interrupt(body: &[u8], state: &GatewayState) -> Response<GatewayB
     interrupt_session(&payload.session_id, state)
 }
 
+fn steer_session(session_id: &str, text: &str, state: &GatewayState) -> Response<GatewayBody> {
+    let trimmed_sid = session_id.trim();
+    let trimmed_text = text.trim();
+    if trimmed_sid.is_empty() {
+        return json_error(StatusCode::BAD_REQUEST, "session_id must not be empty");
+    }
+    if trimmed_text.is_empty() {
+        return json_error(StatusCode::BAD_REQUEST, "text must not be empty");
+    }
+    match enqueue_steer(state, trimmed_sid, trimmed_text) {
+        Some(pending) => json_response(
+            StatusCode::OK,
+            json!({
+                "ok": true,
+                "status": "queued",
+                "mode": "steer",
+                "session_id": trimmed_sid,
+                "pending": pending,
+            }),
+        ),
+        None => json_response(
+            StatusCode::OK,
+            json!({
+                "ok": false,
+                "status": "idle",
+                "session_id": trimmed_sid,
+            }),
+        ),
+    }
+}
+
+fn handle_chat_steer(body: &[u8], state: &GatewayState) -> Response<GatewayBody> {
+    let Ok(payload) = serde_json::from_slice::<SteerPayload>(body) else {
+        return json_error(StatusCode::BAD_REQUEST, "invalid steer json");
+    };
+    steer_session(&payload.session_id, &payload.text, state)
+}
+
+fn handle_session_steer_body(
+    session_id: &str,
+    body: &[u8],
+    state: &GatewayState,
+) -> Response<GatewayBody> {
+    let Ok(value) = serde_json::from_slice::<Value>(body) else {
+        return json_error(StatusCode::BAD_REQUEST, "invalid steer json");
+    };
+    let text = value
+        .get("text")
+        .or_else(|| value.get("message"))
+        .and_then(Value::as_str)
+        .unwrap_or("");
+    steer_session(session_id, text, state)
+}
+
 fn handle_chat_submit(body: &[u8], state: &Arc<GatewayState>) -> Response<GatewayBody> {
-    let (runtime, cfg, user_message) = match prepare_chat_turn(body, state) {
-        Ok(triple) => triple,
+    let (runtime, cfg, user_message, interrupt) = match prepare_chat_turn(body, state) {
+        Ok(quad) => quad,
         Err(resp) => return resp,
     };
     let session_id = cfg.session_id.clone();
+    // When a turn is already active and the caller did not explicitly request an
+    // interrupt, steer the message into the smallest safe boundary instead of
+    // cancelling the active task.
+    if !interrupt {
+        if let Some(pending) = enqueue_steer(state, &session_id, &user_message) {
+            return json_response(
+                StatusCode::ACCEPTED,
+                json!({
+                    "status": "queued",
+                    "mode": "steer",
+                    "steered": true,
+                    "pending": pending,
+                    "session_id": session_id,
+                }),
+            );
+        }
+    }
     spawn_turn_task(runtime, cfg, user_message, state.clone(), None);
     json_response(
         StatusCode::ACCEPTED,
@@ -710,8 +840,8 @@ fn handle_chat_submit(body: &[u8], state: &Arc<GatewayState>) -> Response<Gatewa
 }
 
 async fn handle_chat(body: &[u8], state: &GatewayState) -> Response<GatewayBody> {
-    let (runtime, cfg, user_message) = match prepare_chat_turn(body, state) {
-        Ok(triple) => triple,
+    let (runtime, cfg, user_message, _interrupt) = match prepare_chat_turn(body, state) {
+        Ok(quad) => quad,
         Err(resp) => return resp,
     };
     match runtime.run_turn(&cfg, &user_message).await {
@@ -724,8 +854,8 @@ async fn handle_chat(body: &[u8], state: &GatewayState) -> Response<GatewayBody>
 }
 
 fn handle_chat_stream(body: &[u8], state: &Arc<GatewayState>) -> Response<GatewayBody> {
-    let (runtime, cfg, user_message) = match prepare_chat_turn(body, state) {
-        Ok(triple) => triple,
+    let (runtime, cfg, user_message, _interrupt) = match prepare_chat_turn(body, state) {
+        Ok(quad) => quad,
         Err(resp) => return resp,
     };
     let (tx, rx) = mpsc::channel::<Bytes>(SSE_CHANNEL_CAPACITY);

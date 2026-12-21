@@ -149,6 +149,11 @@ describe('HttpSseGatewayClient', () => {
     const cwdRes = await client.request<{ ok: boolean }>('session.cwd.set', { session_id: 's1', cwd: '/tmp/ws' })
     expect(cwdRes.ok).toBe(true)
 
+    await client.request('session.steer', { session_id: 's1', text: 'nudge gently' })
+    const steerCall = calls.find(c => c.url.endsWith('/api/chat/steer'))
+    expect(steerCall?.method).toBe('POST')
+    expect(steerCall?.body).toBe(JSON.stringify({ session_id: 's1', text: 'nudge gently' }))
+
     await client.request('config.set', {
       key: 'model',
       session_id: 's1',

@@ -47,6 +47,7 @@ use tokio::sync::watch;
 pub struct ActiveTurnHandle {
     pub turn_id: u64,
     pub cancel_tx: watch::Sender<bool>,
+    pub steer_queue: plobi_runtime::SteerQueue,
 }
 
 /// Desktop <-> gateway contract version reported by `/health` and `/api/status`.

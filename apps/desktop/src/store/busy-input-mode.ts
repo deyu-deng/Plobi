@@ -22,16 +22,14 @@ import { atom } from 'nanostores'
 export type BusyInputMode = 'interrupt' | 'queue' | 'steer'
 
 /**
- * 缺省：`queue`（2026-12-03 改口径）。
+ * 缺省：`steer`（忙时发送不打断当前任务，而是在最小的安全边界插入）。
  *
- * 以前这里跟着底座抄 `interrupt`，结果用户按 Enter 想的是「排上」，
- * 屏幕上发生的却是「打断当前这一轮、立刻发」——他说的那句「不是说了
- * 会话正忙的时候点击 Enter 应该是排队呀，怎么变成发送了」就是这一条。
- * 忙时按 Enter 属于**追加**动作，默认行为必须是排队：不打断、不抢跑、
- * 在那条面板上看得见，这一场一闲就发出去。想打断的人自己去设置里选
- * `interrupt`。
+ * 后端会在当前工具调用批次完成、下一轮模型调用前，或 TurnDone 返回前把
+ * 消息插入同一轮对话历史中，不中止正在进行的工具调用或任务。
+ * 如果没有可转向的活会话（或附带了附件），前端会自动回落到 `queue`。
+ * 想打断或纯排队的人可在设置里切换 `display.busy_input_mode`。
  */
-export const DEFAULT_BUSY_INPUT_MODE: BusyInputMode = 'queue'
+export const DEFAULT_BUSY_INPUT_MODE: BusyInputMode = 'steer'
 
 export const $busyInputMode = atom<BusyInputMode>(DEFAULT_BUSY_INPUT_MODE)
 

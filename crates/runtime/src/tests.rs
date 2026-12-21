@@ -553,3 +553,150 @@ async fn runtime_manual_approval_honors_allow_session_and_clarify_returns_answer
 
     let _ = std::fs::remove_dir_all(&tmp);
 }
+
+struct SteerBoundaryProvider {
+    calls: AtomicUsize,
+    steer_queue: SteerQueue,
+}
+
+impl LlmProvider for SteerBoundaryProvider {
+    fn id(&self) -> &str {
+        "steer-mock"
+    }
+
+    fn kind(&self) -> ProviderKind {
+        ProviderKind::OpenAiCompatible
+    }
+
+    fn complete<'a>(
+        &'a self,
+        request: &'a ChatRequest,
+    ) -> BoxFuture<'a, ProviderResult<ChatResponse>> {
+        Box::pin(async move {
+            let n = self.calls.fetch_add(1, Ordering::SeqCst);
+            if n == 0 {
+                // Simulate user sending a steering message while the tool batch is pending.
+                self.steer_queue
+                    .lock()
+                    .unwrap()
+                    .push_back("also check footer".into());
+                Ok(ChatResponse {
+                    model: "steer-mock".into(),
+                    content: None,
+                    tool_calls: vec![ToolCall {
+                        id: "tc_1".into(),
+                        name: "read_file".into(),
+                        arguments: json!({"path": "header.txt"}),
+                    }],
+                    finish_reason: FinishReason::ToolCalls,
+                    usage: TokenUsage::default(),
+                })
+            } else if n == 1 {
+                // Verify the tool result came BEFORE the injected user steer message.
+                let roles: Vec<&str> = request.messages.iter().map(|m| m.role.as_str()).collect();
+                assert_eq!(roles, vec!["user", "assistant", "tool", "user"]);
+                assert_eq!(
+                    request.messages.last().and_then(|m| m.content.as_deref()),
+                    Some("also check footer")
+                );
+                // Enqueue another steer before TurnDone to ensure the turn continues cleanly.
+                self.steer_queue
+                    .lock()
+                    .unwrap()
+                    .push_back("one last note".into());
+                Ok(ChatResponse {
+                    model: "steer-mock".into(),
+                    content: Some("checked header and footer".into()),
+                    tool_calls: Vec::new(),
+                    finish_reason: FinishReason::Stop,
+                    usage: TokenUsage::default(),
+                })
+            } else {
+                let last_user = request
+                    .messages
+                    .last()
+                    .and_then(|m| m.content.as_deref())
+                    .unwrap_or("");
+                assert_eq!(last_user, "one last note");
+                Ok(ChatResponse {
+                    model: "steer-mock".into(),
+                    content: Some("all done with note".into()),
+                    tool_calls: Vec::new(),
+                    finish_reason: FinishReason::Stop,
+                    usage: TokenUsage::default(),
+                })
+            }
+        })
+    }
+}
+
+#[tokio::test]
+async fn steerable_turn_injects_at_smallest_safe_boundaries_without_interrupting() {
+    let tmp = std::env::temp_dir().join(format!("plobi-rt-steer-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&tmp);
+    std::fs::create_dir_all(&tmp).unwrap();
+    std::fs::write(tmp.join("header.txt"), "top banner").unwrap();
+
+    let db = Arc::new(SessionDb::open_in_memory().unwrap());
+    db.create_session(&CreateSessionParams {
+        id: "sess-steer".into(),
+        source: "desktop".into(),
+        agent_id: "default".into(),
+        ..Default::default()
+    })
+    .unwrap();
+
+    let steer_queue = new_steer_queue();
+    let mut providers = ProviderRegistry::new();
+    providers.register(Arc::new(SteerBoundaryProvider {
+        calls: AtomicUsize::new(0),
+        steer_queue: steer_queue.clone(),
+    }));
+
+    let rt = AgentRuntime::new(
+        db.clone(),
+        Arc::new(providers),
+        Arc::new(ToolRegistry::with_builtins()),
+    );
+    let (_cancel_tx, cancel_rx) = tokio::sync::watch::channel(false);
+    let events: Mutex<Vec<RuntimeEvent>> = Mutex::new(Vec::new());
+
+    let outcome = rt
+        .run_turn_stream_steerable(
+            &TurnConfig {
+                session_id: "sess-steer".into(),
+                workspace_root: tmp.clone(),
+                model: "steer-mock".into(),
+                ..Default::default()
+            },
+            "check header",
+            cancel_rx,
+            steer_queue,
+            &|ev| events.lock().unwrap().push(ev),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(outcome.iterations, 3);
+    assert_eq!(outcome.tool_calls_executed, 1);
+    assert_eq!(outcome.final_text, "all done with note");
+
+    let evs = events.into_inner().unwrap();
+    let boundaries: Vec<String> = evs
+        .iter()
+        .filter_map(|e| match e {
+            RuntimeEvent::SessionInfo { payload }
+                if payload.get("event").and_then(Value::as_str) == Some("steer_injected") =>
+            {
+                payload
+                    .get("boundary")
+                    .and_then(Value::as_str)
+                    .map(ToString::to_string)
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(boundaries, vec!["before_llm_call", "before_turn_done"]);
+
+    let _ = std::fs::remove_dir_all(&tmp);
+}

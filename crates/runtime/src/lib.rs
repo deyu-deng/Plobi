@@ -46,11 +46,32 @@ pub use prompt::{
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, VecDeque};
 use std::future::Future;
 use std::path::PathBuf;
-use std::sync::{Arc, RwLock};
+use std::sync::{Arc, Mutex, RwLock};
 use thiserror::Error;
+
+/// Thread-safe FIFO queue for steering messages injected at the smallest safe turn boundary.
+pub type SteerQueue = Arc<Mutex<VecDeque<String>>>;
+
+pub fn new_steer_queue() -> SteerQueue {
+    Arc::new(Mutex::new(VecDeque::new()))
+}
+
+fn drain_steer_messages(queue: &Option<SteerQueue>) -> Vec<String> {
+    let Some(q) = queue else {
+        return Vec::new();
+    };
+    let Ok(mut guard) = q.lock() else {
+        return Vec::new();
+    };
+    guard
+        .drain(..)
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .collect()
+}
 
 #[derive(Debug, Error)]
 pub enum RuntimeError {
@@ -250,7 +271,7 @@ impl AgentRuntime {
     }
 
     pub async fn run_turn(&self, cfg: &TurnConfig, user_input: &str) -> RuntimeResult<TurnOutcome> {
-        self.run_turn_inner(cfg, user_input, None, None).await
+        self.run_turn_inner(cfg, user_input, None, None, None).await
     }
 
     /// Runs a full ReAct turn while streaming normalized `RuntimeEvent`s to `on_event`.
@@ -260,7 +281,7 @@ impl AgentRuntime {
         user_input: &str,
         on_event: &(dyn Fn(RuntimeEvent) + Send + Sync),
     ) -> RuntimeResult<TurnOutcome> {
-        self.run_turn_inner(cfg, user_input, None, Some(on_event))
+        self.run_turn_inner(cfg, user_input, None, None, Some(on_event))
             .await
     }
 
@@ -272,8 +293,29 @@ impl AgentRuntime {
         cancel_rx: tokio::sync::watch::Receiver<bool>,
         on_event: &(dyn Fn(RuntimeEvent) + Send + Sync),
     ) -> RuntimeResult<TurnOutcome> {
-        self.run_turn_inner(cfg, user_input, Some(cancel_rx), Some(on_event))
+        self.run_turn_inner(cfg, user_input, Some(cancel_rx), None, Some(on_event))
             .await
+    }
+
+    /// Runs a cancellable, steerable ReAct turn that injects queued user messages at the
+    /// smallest safe boundary (after completed tool batches or before TurnDone) without
+    /// aborting the active run.
+    pub async fn run_turn_stream_steerable(
+        &self,
+        cfg: &TurnConfig,
+        user_input: &str,
+        cancel_rx: tokio::sync::watch::Receiver<bool>,
+        steer_queue: SteerQueue,
+        on_event: &(dyn Fn(RuntimeEvent) + Send + Sync),
+    ) -> RuntimeResult<TurnOutcome> {
+        self.run_turn_inner(
+            cfg,
+            user_input,
+            Some(cancel_rx),
+            Some(steer_queue),
+            Some(on_event),
+        )
+        .await
     }
 
     fn resolve_provider(&self, provider_id: Option<&str>) -> RuntimeResult<Arc<dyn LlmProvider>> {
@@ -316,11 +358,41 @@ impl AgentRuntime {
         }
     }
 
+    fn inject_pending_steers(
+        &self,
+        session_id: &str,
+        steer_queue: &Option<SteerQueue>,
+        boundary: &str,
+        on_event: Option<&(dyn Fn(RuntimeEvent) + Send + Sync)>,
+    ) -> RuntimeResult<usize> {
+        let pending = drain_steer_messages(steer_queue);
+        for text in &pending {
+            self.db.append_message(&AppendMessageParams {
+                session_id: session_id.to_string(),
+                role: "user".to_string(),
+                content: Some(json!(text)),
+                ..Default::default()
+            })?;
+            if let Some(sink) = on_event {
+                sink(RuntimeEvent::SessionInfo {
+                    payload: json!({
+                        "event": "steer_injected",
+                        "session_id": session_id,
+                        "text": text,
+                        "boundary": boundary,
+                    }),
+                });
+            }
+        }
+        Ok(pending.len())
+    }
+
     async fn run_turn_inner(
         &self,
         cfg: &TurnConfig,
         user_input: &str,
         mut cancel_rx: Option<tokio::sync::watch::Receiver<bool>>,
+        steer_queue: Option<SteerQueue>,
         on_event: Option<&(dyn Fn(RuntimeEvent) + Send + Sync)>,
     ) -> RuntimeResult<TurnOutcome> {
         if is_cancelled(&cancel_rx) {
@@ -409,6 +481,12 @@ impl AgentRuntime {
             if is_cancelled(&cancel_rx) {
                 return Err(RuntimeError::Cancelled);
             }
+            let _ = self.inject_pending_steers(
+                &cfg.session_id,
+                &steer_queue,
+                "before_llm_call",
+                on_event,
+            )?;
             let history = self.db.get_messages(&cfg.session_id, false, None, false)?;
             let messages = project_messages(effective_system_prompt.as_deref(), history);
             let req = ChatRequest {
@@ -471,6 +549,17 @@ impl AgentRuntime {
 
             // Execute requested tool calls even if a provider erroneously sets finish_reason="stop".
             if resp.tool_calls.is_empty() {
+                if iter < max_iters {
+                    let injected = self.inject_pending_steers(
+                        &cfg.session_id,
+                        &steer_queue,
+                        "before_turn_done",
+                        on_event,
+                    )?;
+                    if injected > 0 {
+                        continue;
+                    }
+                }
                 let outcome = TurnOutcome {
                     session_id: cfg.session_id.clone(),
                     final_text: resp.content.unwrap_or_default(),
