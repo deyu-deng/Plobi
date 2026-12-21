@@ -27,12 +27,11 @@ import sys
 import time
 from pathlib import Path
 
-# 2026-12-15 仓库根上移：本脚本位于 <repo>/scripts/，parents[1] 即原 Code/ 的全部内容。
-# 文档仓不再是同级目录，而是根内的 Plobi-Internal/；归档仍落在根下 bundles/（已 gitignore）。
+# 2026-12-21 Plobi-Internal 移回顶层工作区目录，与 Plobi-Agent / Plobi-Plugins 并列。
 CODE = Path(__file__).resolve().parents[1]
 DESKTOP = CODE.parent
 WORKSPACE = DESKTOP.parent
-INTERNAL = CODE / "Plobi-Internal"
+INTERNAL = DESKTOP / "Plobi-Internal"
 BUNDLE_DEST = CODE / "bundles" / "keep"
 
 MIN_ENV_VAR = "MIND_ROOT"
