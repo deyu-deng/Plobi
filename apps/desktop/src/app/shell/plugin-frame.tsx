@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
+import { openExternalLink } from '@/lib/external-link'
+import { mediaExternalUrl } from '@/lib/media'
+
 import { useI18n } from '@/i18n'
 import { tauriListen } from '@/lib/bridge/runtime'
 
@@ -177,6 +180,18 @@ export function PluginFrame({
       const frame = frameRef.current
 
       if (!frame || event.source !== frame.contentWindow) {
+        return
+      }
+
+      const raw = event.data as { payload?: { path?: unknown }; type?: unknown } | null | undefined
+
+      if (raw && raw.type === 'plobi:open-external' && typeof raw.payload?.path === 'string') {
+        const target = raw.payload.path.trim()
+
+        if (target) {
+          void openExternalLink(mediaExternalUrl(target))
+        }
+
         return
       }
 

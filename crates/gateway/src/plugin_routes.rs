@@ -1147,6 +1147,20 @@ pub fn dispatch_plugin_route(
     state: &GatewayState,
 ) -> Option<(StatusCode, Value)> {
     match (method, path) {
+        (&Method::POST, "/api/plugins/reload") => {
+            let sync = sync_plugin_backends(state);
+            let count = discover_for_state(state).len();
+            return Some((
+                StatusCode::OK,
+                json!({
+                    "ok": true,
+                    "data": {
+                        "count": count,
+                        "sync": sync,
+                    }
+                }),
+            ));
+        }
         (&Method::GET, p) if p.starts_with("/api/plugins/") && p.ends_with("/settings") => {
             let plugin_name = parse_plugin_settings_route(p)?;
             let Some(entry) = find_plugin_by_name(state, &plugin_name) else {
