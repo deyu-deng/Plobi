@@ -15,11 +15,29 @@ pub struct AgendaItem {
     pub id: String,
     pub title: String,
     #[serde(default)]
-    pub notes: String,
+    pub notes: Option<String>,
+    #[serde(default)]
+    pub location: Option<String>,
+    #[serde(default = "default_kind")]
+    pub kind: String,
+    #[serde(default = "default_source")]
+    pub source: String,
     #[serde(default = "default_status")]
     pub status: String,
     #[serde(default)]
+    pub start_at: Option<String>,
+    #[serde(default)]
+    pub end_at: Option<String>,
+    #[serde(default)]
     pub due_at: Option<String>,
+    #[serde(default)]
+    pub details: Vec<Value>,
+    #[serde(default)]
+    pub recurrence: Option<String>,
+    #[serde(default)]
+    pub recurrence_until: Option<String>,
+    #[serde(default)]
+    pub event_type: Option<String>,
     pub created_at: u64,
     pub updated_at: u64,
 }
@@ -28,23 +46,57 @@ fn default_status() -> String {
     "pending".to_string()
 }
 
+fn default_kind() -> String {
+    "task".to_string()
+}
+
+fn default_source() -> String {
+    "manual".to_string()
+}
+
 #[derive(Deserialize)]
 struct CreateAgendaPayload {
     #[serde(default)]
     id: Option<String>,
     title: String,
     #[serde(default)]
-    notes: String,
+    notes: Option<String>,
+    #[serde(default)]
+    location: Option<String>,
+    #[serde(default)]
+    kind: Option<String>,
+    #[serde(default)]
+    source: Option<String>,
+    #[serde(default)]
+    start_at: Option<String>,
+    #[serde(default)]
+    end_at: Option<String>,
     #[serde(default)]
     due_at: Option<String>,
+    #[serde(default)]
+    details: Vec<Value>,
+    #[serde(default)]
+    recurrence: Option<String>,
+    #[serde(default)]
+    recurrence_until: Option<String>,
+    #[serde(default)]
+    event_type: Option<String>,
 }
 
 #[derive(Deserialize)]
 struct PatchAgendaPayload {
     title: Option<String>,
-    notes: Option<String>,
+    notes: Option<Option<String>>,
+    location: Option<Option<String>>,
+    kind: Option<String>,
     status: Option<String>,
-    due_at: Option<String>,
+    start_at: Option<String>,
+    end_at: Option<Option<String>>,
+    due_at: Option<Option<String>>,
+    details: Option<Vec<Value>>,
+    recurrence: Option<Option<String>>,
+    recurrence_until: Option<Option<String>>,
+    event_type: Option<Option<String>>,
 }
 
 fn now_secs() -> u64 {
@@ -60,7 +112,7 @@ fn agenda_path(state: &GatewayState) -> PathBuf {
 
 fn extract_agenda_id(path: &str) -> Option<String> {
     let seg = extract_single_segment(path, "/api/agenda/", "")?;
-    (seg != "pending").then_some(seg)
+    (seg != "pending" && seg != "day").then_some(seg)
 }
 
 fn extract_agenda_action(path: &str) -> Option<(String, &str)> {
@@ -82,12 +134,113 @@ fn is_valid_status(status: &str) -> bool {
     )
 }
 
-/// Handles `/api/agenda`, `/api/agenda/pending`, `/api/agenda/{id}`, and
+fn parse_ymd(s: &str) -> Option<(i32, u32, u32)> {
+    let date_part = s.get(..10)?;
+    let mut parts = date_part.split('-');
+    let y = parts.next()?.parse::<i32>().ok()?;
+    let m = parts.next()?.parse::<u32>().ok()?;
+    let d = parts.next()?.parse::<u32>().ok()?;
+    if !(1..=12).contains(&m) || !(1..=31).contains(&d) {
+        return None;
+    }
+    Some((y, m, d))
+}
+
+/// Howard Hinnant's civil-from-days inverse: days since Unix epoch (1970-01-01).
+fn days_from_civil(y: i32, m: u32, d: u32) -> i64 {
+    let y = y as i64 - if m <= 2 { 1 } else { 0 };
+    let era = if y >= 0 { y } else { y - 399 } / 400;
+    let yoe = y - era * 400;
+    let m = m as i64;
+    let d = d as i64;
+    let doy = (153 * (m + if m > 2 { -3 } else { 9 }) + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    era * 146_097 + doe - 719_468
+}
+
+fn item_anchor_start(it: &AgendaItem) -> Option<&str> {
+    it.start_at
+        .as_deref()
+        .filter(|s| !s.trim().is_empty())
+        .or_else(|| it.due_at.as_deref().filter(|s| !s.trim().is_empty()))
+}
+
+fn item_matches_date(it: &AgendaItem, target_date: &str) -> bool {
+    if target_date.is_empty() {
+        return true;
+    }
+    let Some(anchor) = item_anchor_start(it) else {
+        return false;
+    };
+    if anchor.starts_with(target_date) {
+        return true;
+    }
+    let Some(freq) = it.recurrence.as_deref().map(|s| s.trim().to_ascii_lowercase()) else {
+        return false;
+    };
+    if freq.is_empty() || freq == "none" {
+        return false;
+    }
+    let Some((sy, sm, sd)) = parse_ymd(anchor) else {
+        return false;
+    };
+    let Some((ty, tm, td)) = parse_ymd(target_date) else {
+        return false;
+    };
+    let s_days = days_from_civil(sy, sm, sd);
+    let t_days = days_from_civil(ty, tm, td);
+    if t_days < s_days {
+        return false;
+    }
+    if let Some(until) = it.recurrence_until.as_deref().filter(|s| !s.trim().is_empty()) {
+        if let Some((uy, um, ud)) = parse_ymd(until) {
+            if t_days > days_from_civil(uy, um, ud) {
+                return false;
+            }
+        }
+    }
+    match freq.as_str() {
+        "daily" => true,
+        "weekly" => (t_days - s_days) % 7 == 0,
+        "monthly" => td == sd,
+        _ => false,
+    }
+}
+
+fn to_response_json(it: &AgendaItem) -> Value {
+    let start_at = item_anchor_start(it).unwrap_or("").to_string();
+    let event_type = it
+        .event_type
+        .clone()
+        .unwrap_or_else(|| {
+            if it.end_at.as_deref().is_some_and(|e| !e.trim().is_empty()) {
+                "range".to_string()
+            } else {
+                "deadline".to_string()
+            }
+        });
+    json!({
+        "id": it.id,
+        "title": it.title,
+        "notes": it.notes,
+        "location": it.location,
+        "kind": it.kind,
+        "source": it.source,
+        "status": it.status,
+        "start_at": start_at,
+        "end_at": it.end_at,
+        "due_at": it.due_at,
+        "details": it.details,
+        "recurrence": it.recurrence,
+        "recurrence_until": it.recurrence_until,
+        "event_type": event_type,
+        "created_at": it.created_at.to_string(),
+        "updated_at": it.updated_at.to_string(),
+    })
+}
+
+/// Handles `/api/agenda`, `/api/agenda/day`, `/api/agenda/pending`, `/api/agenda/{id}`, and
 /// `/api/agenda/{id}/{confirm,dismiss,complete}`.
-///
-/// Desktop contract (`apps/desktop/src/plobi.ts::getAgenda` / `getPendingAgenda`)
-/// expects bare JSON arrays `AgendaEvent[]` on list endpoints and direct event objects
-/// on create/update/action endpoints.
 pub fn dispatch_agenda_route(
     method: &Method,
     path: &str,
@@ -98,7 +251,8 @@ pub fn dispatch_agenda_route(
     match (method, path) {
         (&Method::GET, "/api/agenda") => {
             let items: Vec<AgendaItem> = read_json_or_default(&agenda_path(state));
-            Some((StatusCode::OK, json!(items)))
+            let out: Vec<Value> = items.iter().map(to_response_json).collect();
+            Some((StatusCode::OK, json!(out)))
         }
         (&Method::GET, "/api/agenda/day") | (&Method::GET, "/api/handset/agenda/day") => {
             let date = query_map
@@ -109,36 +263,25 @@ pub fn dispatch_agenda_route(
             let items: Vec<AgendaItem> = read_json_or_default(&agenda_path(state));
             let events: Vec<Value> = items
                 .into_iter()
-                .filter(|it| {
-                    if date.is_empty() {
-                        true
-                    } else {
-                        it.due_at
-                            .as_deref()
-                            .is_some_and(|d| d.starts_with(date))
-                    }
-                })
+                .filter(|it| item_matches_date(it, date))
                 .map(|it| {
-                    let start_at = it.due_at.clone().unwrap_or_else(|| {
-                        if !date.is_empty() {
-                            format!("{date}T09:00:00")
-                        } else {
-                            String::new()
+                    let mut val = to_response_json(&it);
+                    if !date.is_empty() {
+                        if let Some(orig_start) = val.get("start_at").and_then(Value::as_str) {
+                            if let Some(time_part) = orig_start.get(10..) {
+                                if !orig_start.starts_with(date) {
+                                    val["start_at"] = json!(format!("{date}{time_part}"));
+                                    if let Some(orig_end) = val.get("end_at").and_then(Value::as_str) {
+                                        if let Some(end_time) = orig_end.get(10..) {
+                                            val["end_at"] = json!(format!("{date}{end_time}"));
+                                        }
+                                    }
+                                }
+                            }
                         }
-                    });
-                    json!({
-                        "id": it.id,
-                        "title": it.title,
-                        "notes": it.notes,
-                        "status": it.status,
-                        "kind": "task",
-                        "source": "manual",
-                        "start_at": start_at,
-                        "end_at": Value::Null,
-                        "created_at": it.created_at.to_string(),
-                        "updated_at": it.updated_at.to_string(),
-                        "overlaps": []
-                    })
+                    }
+                    val["overlaps"] = json!([]);
+                    val
                 })
                 .collect();
             Some((
@@ -152,10 +295,11 @@ pub fn dispatch_agenda_route(
             ))
         }
         (&Method::GET, "/api/agenda/pending") => {
-            let items: Vec<AgendaItem> =
+            let items: Vec<Value> =
                 read_json_or_default::<Vec<AgendaItem>>(&agenda_path(state))
                     .into_iter()
                     .filter(|it| it.status == "pending" || it.status == "in_progress")
+                    .map(|it| to_response_json(&it))
                     .collect();
             Some((StatusCode::OK, json!(items)))
         }
@@ -176,19 +320,40 @@ pub fn dispatch_agenda_route(
                 .map(|s| s.trim().to_string())
                 .filter(|s| !s.is_empty())
                 .unwrap_or_else(|| format!("ag-{now}-{}", items.len() + 1));
+            let start_at = payload
+                .start_at
+                .filter(|s| !s.trim().is_empty())
+                .or_else(|| payload.due_at.clone().filter(|s| !s.trim().is_empty()));
+            let due_at = payload
+                .due_at
+                .filter(|s| !s.trim().is_empty())
+                .or_else(|| start_at.clone());
+            let end_at = payload.end_at.filter(|s| !s.trim().is_empty());
+            let event_type = payload.event_type.filter(|s| !s.trim().is_empty()).or_else(|| {
+                Some(if end_at.is_some() { "range" } else { "deadline" }.to_string())
+            });
             let item = AgendaItem {
                 id,
                 title: title.to_string(),
                 notes: payload.notes,
+                location: payload.location,
+                kind: payload.kind.unwrap_or_else(default_kind),
+                source: payload.source.unwrap_or_else(default_source),
                 status: default_status(),
-                due_at: payload.due_at,
+                start_at,
+                end_at,
+                due_at,
+                details: payload.details,
+                recurrence: payload.recurrence.filter(|s| !s.trim().is_empty()),
+                recurrence_until: payload.recurrence_until.filter(|s| !s.trim().is_empty()),
+                event_type,
                 created_at: now,
                 updated_at: now,
             };
             items.retain(|it| it.id != item.id);
             items.push(item.clone());
             match save_json_atomic(&path, &items) {
-                Ok(()) => Some((StatusCode::CREATED, json!(item))),
+                Ok(()) => Some((StatusCode::CREATED, to_response_json(&item))),
                 Err(err) => Some(internal_error(err)),
             }
         }
@@ -209,7 +374,7 @@ pub fn dispatch_agenda_route(
             item.updated_at = now_secs();
             let updated = item.clone();
             match save_json_atomic(&path, &items) {
-                Ok(()) => Some((StatusCode::OK, json!(updated))),
+                Ok(()) => Some((StatusCode::OK, to_response_json(&updated))),
                 Err(err) => Some(internal_error(err)),
             }
         }
@@ -238,16 +403,45 @@ pub fn dispatch_agenda_route(
             if let Some(n) = payload.notes {
                 item.notes = n;
             }
+            if let Some(loc) = payload.location {
+                item.location = loc;
+            }
+            if let Some(k) = payload.kind {
+                if !k.trim().is_empty() {
+                    item.kind = k;
+                }
+            }
             if let Some(st) = payload.status {
                 item.status = st;
             }
-            if payload.due_at.is_some() {
-                item.due_at = payload.due_at;
+            if let Some(sa) = payload.start_at {
+                item.start_at = (!sa.trim().is_empty()).then_some(sa.clone());
+                if item.due_at.is_none() {
+                    item.due_at = (!sa.trim().is_empty()).then_some(sa);
+                }
+            }
+            if let Some(ea) = payload.end_at {
+                item.end_at = ea;
+            }
+            if let Some(da) = payload.due_at {
+                item.due_at = da;
+            }
+            if let Some(d) = payload.details {
+                item.details = d;
+            }
+            if let Some(rec) = payload.recurrence {
+                item.recurrence = rec;
+            }
+            if let Some(ru) = payload.recurrence_until {
+                item.recurrence_until = ru;
+            }
+            if let Some(et) = payload.event_type {
+                item.event_type = et;
             }
             item.updated_at = now_secs();
             let updated = item.clone();
             match save_json_atomic(&path, &items) {
-                Ok(()) => Some((StatusCode::OK, json!(updated))),
+                Ok(()) => Some((StatusCode::OK, to_response_json(&updated))),
                 Err(err) => Some(internal_error(err)),
             }
         }
@@ -277,17 +471,23 @@ mod tests {
     use plobi_tools::ToolRegistry;
     use std::sync::{Arc, Mutex};
 
-    #[test]
-    fn agenda_crud_and_pending_filter_work() {
-        let tmp = std::env::temp_dir().join(format!("plobi-agenda-gw-test-{}", std::process::id()));
+    fn test_state(tag: &str) -> (GatewayState, PathBuf) {
+        let tmp = std::env::temp_dir().join(format!("plobi-agenda-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&tmp);
+        std::fs::create_dir_all(&tmp).unwrap();
+        let db = Arc::new(SessionDb::open_in_memory().unwrap());
         let state = GatewayState::new(
-            Arc::new(SessionDb::open_in_memory().unwrap()),
-            Arc::new(ToolRegistry::with_builtins()),
+            db,
+            Arc::new(ToolRegistry::new()),
             Arc::new(Mutex::new(CronScheduler::new())),
         )
         .with_plobi_home(tmp.clone());
+        (state, tmp)
+    }
 
+    #[test]
+    fn agenda_crud_and_pending_filter_work() {
+        let (state, tmp) = test_state("crud");
         let empty = std::collections::BTreeMap::new();
         let create = serde_json::to_vec(&json!({
             "id": "a1",
@@ -328,7 +528,8 @@ mod tests {
 
         // Complete action -> pending drops to 0
         let (st, completed) =
-            dispatch_agenda_route(&Method::POST, "/api/agenda/a1/complete", &empty, &[], &state).unwrap();
+            dispatch_agenda_route(&Method::POST, "/api/agenda/a1/complete", &empty, &[], &state)
+                .unwrap();
         assert_eq!(st, StatusCode::OK);
         assert_eq!(completed["status"], "done");
         let (st, pending_after) =
@@ -343,6 +544,44 @@ mod tests {
         let (st, _) =
             dispatch_agenda_route(&Method::DELETE, "/api/agenda/a1", &empty, &[], &state).unwrap();
         assert_eq!(st, StatusCode::NOT_FOUND);
+
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn agenda_accepts_desktop_null_notes_and_weekly_recurrence() {
+        let (state, tmp) = test_state("desktop-shape");
+        let empty = std::collections::BTreeMap::new();
+        let payload = serde_json::to_vec(&json!({
+            "title": "马克思主义基本原理",
+            "start_at": "2026-12-21T13:25",
+            "end_at": "2026-12-21T15:50",
+            "location": "西2-303",
+            "notes": null,
+            "kind": "course",
+            "details": [],
+            "recurrence": "weekly",
+            "event_type": "range"
+        }))
+        .unwrap();
+        let (st, created) =
+            dispatch_agenda_route(&Method::POST, "/api/agenda", &empty, &payload, &state).unwrap();
+        assert_eq!(st, StatusCode::CREATED);
+        assert_eq!(created["location"], "西2-303");
+        assert_eq!(created["kind"], "course");
+        assert_eq!(created["recurrence"], "weekly");
+        assert_eq!(created["event_type"], "range");
+
+        // Next week's Monday should include the weekly recurring class
+        let mut next_week = std::collections::BTreeMap::new();
+        next_week.insert("date".to_string(), "2026-12-28".to_string());
+        let (st, day) =
+            dispatch_agenda_route(&Method::GET, "/api/agenda/day", &next_week, &[], &state)
+                .unwrap();
+        assert_eq!(st, StatusCode::OK);
+        assert_eq!(day["events"].as_array().unwrap().len(), 1);
+        assert_eq!(day["events"][0]["start_at"], "2026-12-28T13:25");
+        assert_eq!(day["events"][0]["end_at"], "2026-12-28T15:50");
 
         let _ = std::fs::remove_dir_all(&tmp);
     }

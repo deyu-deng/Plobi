@@ -26,7 +26,16 @@ import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { type Translations, useI18n } from '@/i18n'
 import { fileUrl } from '@/lib/file-url'
-import type { AgendaAttachment, AgendaDetailItem, AgendaEvent, AgendaKind } from '@/types/plobi'
+import type {
+  AgendaAttachment,
+  AgendaDetailItem,
+  AgendaEvent,
+  AgendaEventType,
+  AgendaKind,
+  AgendaRecurrence
+} from '@/types/plobi'
+
+import { downloadAgendaIcs } from './ics'
 
 export { fileUrl }
 
@@ -41,6 +50,13 @@ import {
 } from '../overlays/panel'
 
 export const KINDS: readonly AgendaKind[] = ['meeting', 'ddl', 'class', 'task']
+
+const RECURRENCE_LABELS: Record<AgendaRecurrence, string> = {
+  daily: '每天',
+  monthly: '每月',
+  none: '不重复',
+  weekly: '每周'
+}
 
 const STATUS_TONE: Record<string, PanelPillTone> = {
   cancelled: 'muted',
@@ -169,6 +185,13 @@ export function AgendaDetail({
                 {a.edit}
               </PanelAction>
             )}
+            <PanelAction
+              disabled={busy}
+              icon="calendar"
+              onClick={() => downloadAgendaIcs([event], `${event.title || 'plobi-agenda'}.ics`)}
+            >
+              导入系统日历
+            </PanelAction>
             <PanelAction disabled={busy} icon="trash" onClick={onDelete}>
               {t.common.delete}
             </PanelAction>
@@ -180,6 +203,16 @@ export function AgendaDetail({
             { label: a.startLabel, value: event.start_at.replace('T', ' ') },
             { label: a.endLabel, value: event.end_at ? event.end_at.replace('T', ' ') : a.noEnd },
             { label: a.kindLabel, value: a.kinds[event.kind] },
+            ...(event.recurrence && event.recurrence !== 'none'
+              ? [
+                  {
+                    label: '重复',
+                    value: event.recurrence_until
+                      ? `${RECURRENCE_LABELS[event.recurrence] ?? event.recurrence}（至 ${event.recurrence_until}）`
+                      : (RECURRENCE_LABELS[event.recurrence] ?? event.recurrence)
+                  }
+                ]
+              : []),
             { label: a.sourceLabel, value: a.sources[event.source] },
             { label: a.senderLabel, value: senderLabel(event, a) },
             ...(event.location?.trim() ? [{ label: a.locationLabel, value: event.location.trim() }] : [])
@@ -304,12 +337,17 @@ export function AgendaDetail({
 export interface AgendaEditorValues {
   details: AgendaDetailItem[]
   endAt: null | string
+  eventType: AgendaEventType
   kind: AgendaKind
   location: null | string
   notes: null | string
+  recurrence: AgendaRecurrence
+  recurrenceUntil: null | string
   startAt: string
   title: string
 }
+
+const RECURRENCE_OPTIONS: readonly AgendaRecurrence[] = ['none', 'daily', 'weekly', 'monthly']
 
 export function AgendaEditorDialog({
   a,
@@ -327,12 +365,15 @@ export function AgendaEditorDialog({
   const initial = editor.mode === 'edit' ? editor.event : undefined
 
   const [title, setTitle] = useState('')
+  const [eventType, setEventType] = useState<AgendaEventType>('range')
   const [startAt, setStartAt] = useState('')
   const [endAt, setEndAt] = useState('')
   const [location, setLocation] = useState('')
   const [notes, setNotes] = useState('')
   const [details, setDetails] = useState<AgendaDetailItem[]>([])
   const [kind, setKind] = useState<AgendaKind>('task')
+  const [recurrence, setRecurrence] = useState<AgendaRecurrence>('none')
+  const [recurrenceUntil, setRecurrenceUntil] = useState('')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<null | string>(null)
 
@@ -347,6 +388,7 @@ export function AgendaEditorDialog({
     fallback.setHours(fallback.getHours() + 1)
 
     setTitle(initial?.title ?? '')
+    setEventType(initial?.event_type ?? (initial?.kind === 'ddl' ? 'deadline' : 'range'))
     setStartAt(toInputValue(initial?.start_at ?? toLocalIso(fallback)))
     // End is intentionally empty when the existing record is open-ended — we
     // must NOT fabricate a start+1h default (that's exactly what the ruling
@@ -356,6 +398,8 @@ export function AgendaEditorDialog({
     setNotes(initial?.notes?.trim() ?? '')
     setDetails((initial?.details ?? []).map(row => ({ ...row })))
     setKind(initial?.kind ?? 'task')
+    setRecurrence(initial?.recurrence ?? 'none')
+    setRecurrenceUntil(initial?.recurrence_until?.slice(0, 10) ?? '')
     setError(null)
     setSaving(false)
   }, [initial, open])
@@ -372,7 +416,7 @@ export function AgendaEditorDialog({
     const startIso = fromInputValue(startAt)
     let endIso: null | string = null
 
-    if (endAt) {
+    if (eventType === 'range' && endAt) {
       const candidate = fromInputValue(endAt)
 
       if (candidate <= startIso) {
@@ -393,9 +437,12 @@ export function AgendaEditorDialog({
           .map(row => ({ ...row, text: row.text.trim() }))
           .filter(row => row.text.length > 0),
         endAt: endIso,
+        eventType,
         kind,
         location: location.trim() || null,
         notes: notes.trim() || null,
+        recurrence,
+        recurrenceUntil: recurrence === 'none' ? null : (recurrenceUntil.trim() || null),
         startAt: startIso,
         title: title.trim()
       })
@@ -419,19 +466,44 @@ export function AgendaEditorDialog({
             placeholder={a.titlePlaceholder}
             value={title}
           />
+          <div aria-label="日程形式" className="flex gap-1.5" role="group">
+            <Button
+              className="flex-1"
+              onClick={() => setEventType('range')}
+              size="sm"
+              type="button"
+              variant={eventType === 'range' ? 'default' : 'outline'}
+            >
+              时间区间
+            </Button>
+            <Button
+              className="flex-1"
+              onClick={() => {
+                setEventType('deadline')
+                setEndAt('')
+              }}
+              size="sm"
+              type="button"
+              variant={eventType === 'deadline' ? 'default' : 'outline'}
+            >
+              截止时间
+            </Button>
+          </div>
           <Input
             aria-label={a.startLabel}
             onChange={changeEvent => setStartAt(changeEvent.target.value)}
             type="datetime-local"
             value={startAt}
           />
-          <Input
-            aria-label={a.endLabel}
-            onChange={changeEvent => setEndAt(changeEvent.target.value)}
-            placeholder={a.noEnd}
-            type="datetime-local"
-            value={endAt}
-          />
+          {eventType === 'range' ? (
+            <Input
+              aria-label={a.endLabel}
+              onChange={changeEvent => setEndAt(changeEvent.target.value)}
+              placeholder={a.noEnd}
+              type="datetime-local"
+              value={endAt}
+            />
+          ) : null}
           <Input
             aria-label={a.locationLabel}
             onChange={changeEvent => setLocation(changeEvent.target.value)}
@@ -486,18 +558,41 @@ export function AgendaEditorDialog({
               </div>
             ))}
           </div>
-          <Select onValueChange={value => setKind(value as AgendaKind)} value={kind}>
-            <SelectTrigger aria-label={a.kindLabel}>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {KINDS.map(value => (
-                <SelectItem key={value} value={value}>
-                  {a.kinds[value]}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <div className="grid grid-cols-2 gap-2">
+            <Select onValueChange={value => setKind(value as AgendaKind)} value={kind}>
+              <SelectTrigger aria-label={a.kindLabel}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {KINDS.map(value => (
+                  <SelectItem key={value} value={value}>
+                    {a.kinds[value]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Select onValueChange={value => setRecurrence(value as AgendaRecurrence)} value={recurrence}>
+              <SelectTrigger aria-label="重复">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {RECURRENCE_OPTIONS.map(value => (
+                  <SelectItem key={value} value={value}>
+                    {RECURRENCE_LABELS[value]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          {recurrence !== 'none' ? (
+            <Input
+              aria-label="重复截止日期"
+              onChange={changeEvent => setRecurrenceUntil(changeEvent.target.value)}
+              placeholder="重复截止日期（可选）"
+              type="date"
+              value={recurrenceUntil}
+            />
+          ) : null}
 
           {error ? <p className="text-xs text-destructive">{error}</p> : null}
 

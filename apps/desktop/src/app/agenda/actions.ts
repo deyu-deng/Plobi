@@ -45,9 +45,12 @@ export async function saveAgendaEditorValues(
     const patch = {
       details: values.details,
       end_at: values.endAt,
+      event_type: values.eventType,
       kind: values.kind,
       location: values.location,
       notes: values.notes,
+      recurrence: values.recurrence === 'none' ? null : values.recurrence,
+      recurrence_until: values.recurrence === 'none' ? null : values.recurrenceUntil,
       start_at: values.startAt,
       title: values.title
     }
@@ -60,9 +63,12 @@ export async function saveAgendaEditorValues(
   const created = await createAgendaEvent({
     details: values.details,
     end_at: values.endAt ?? undefined,
+    event_type: values.eventType,
     kind: values.kind,
     location: values.location,
     notes: values.notes,
+    recurrence: values.recurrence === 'none' ? null : values.recurrence,
+    recurrence_until: values.recurrence === 'none' ? null : values.recurrenceUntil,
     start_at: values.startAt,
     title: values.title
   })

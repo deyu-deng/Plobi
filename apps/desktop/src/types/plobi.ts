@@ -771,12 +771,17 @@ export interface AgendaAttachment {
   size: number
 }
 
+export type AgendaEventType = 'deadline' | 'range'
+export type AgendaRecurrence = 'daily' | 'monthly' | 'none' | 'weekly'
+
 export interface AgendaEvent {
   attachments?: AgendaAttachment[]
   confirm_seq?: null | number
   confirm_seq_at?: null | string
   created_at: string
   end_at?: null | string
+  /** `range` = time block with start/end; `deadline` = point/line marker. */
+  event_type?: AgendaEventType
   evidence?: AgendaEvidence | null
   id: string
   kind: AgendaKind
@@ -795,6 +800,8 @@ export interface AgendaEvent {
    */
   overlaps?: null | string[]
   prev_value?: AgendaPrevValue | null
+  recurrence?: AgendaRecurrence | null
+  recurrence_until?: null | string
   source: AgendaSource
   start_at: string
   status: AgendaStatus
@@ -805,11 +812,14 @@ export interface AgendaEvent {
 export interface AgendaEventCreate {
   details?: AgendaDetailItem[]
   end_at?: string
+  event_type?: AgendaEventType
   kind?: AgendaKind
   /** WP-DAY-FACE: optional venue. The server treats null / missing identically. */
   location?: null | string
   /** WP-DAY-FACE: optional free-form notes. */
   notes?: null | string
+  recurrence?: AgendaRecurrence | null
+  recurrence_until?: null | string
   start_at: string
   title: string
 }
@@ -817,9 +827,12 @@ export interface AgendaEventCreate {
 export interface AgendaEventPatch {
   details?: AgendaDetailItem[]
   end_at?: null | string
+  event_type?: AgendaEventType | null
   kind?: AgendaKind
   location?: null | string
   notes?: null | string
+  recurrence?: AgendaRecurrence | null
+  recurrence_until?: null | string
   start_at?: string
   title?: string
 }
