@@ -36,9 +36,6 @@ jobs:
       - name: Release readiness gate
         run: python3 infra/scripts/plobi/release_readiness.py
 
-      - name: Windows script gate (encoding + param first)
-        run: python3 infra/scripts/plobi/check_script_encoding.py
-
   rust-workspace:
     name: Rust workspace tests & binaries
     runs-on: ubuntu-latest
@@ -69,6 +66,9 @@ jobs:
 
       - name: Build native Rust binaries
         run: cargo build --bin plobi --bin plobi-shell
+
+      - name: Windows script gate (native Rust)
+        run: ./target/debug/plobi check-scripts
 
   desktop-gates:
     name: Desktop typecheck, lint, arch & plugin gates
@@ -107,9 +107,43 @@ jobs:
         working-directory: apps/desktop
         run: npm run test:arch
 
+      - name: MCP stdio smoke tests
+        run: node infra/scripts/plobi/check_mcp_smoke.mjs
+
       - name: Office plugin & SDK tests
         run: node --test plugins/office/server.test.mjs plugins/office/officesdk/runtime-client.test.mjs
 
       - name: Build desktop renderer
         working-directory: apps/desktop
         run: npm run build:renderer
+
+  officesdk-smoke:
+    name: OfficeSDK bundle smoke (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020  # v4.4.0
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1  # stable
+
+      - name: Bundle & verify OfficeSDK runtime
+        shell: bash
+        env:
+          TAR_OPTIONS: ${{ runner.os == 'Windows' && '--force-local' || '' }}
+        run: |
+          set -euo pipefail
+          triple="$(rustc -vV | awk '/^host:/ {print $2}')"
+          node plugins/office/officesdk/setup.mjs --target "$triple"
+          node plugins/office/officesdk/setup.mjs --check --target "$triple"

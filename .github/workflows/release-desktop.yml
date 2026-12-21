@@ -54,18 +54,24 @@ jobs:
       - name: Run critical Rust tests
         run: cargo test -p plobi-runtime -p plobi-plugin --lib
 
+      - name: Run MCP stdio smoke tests
+        run: node infra/scripts/plobi/check_mcp_smoke.mjs
+
       - name: Run Office plugin & SDK tests
         run: node --test plugins/office/server.test.mjs plugins/office/officesdk/runtime-client.test.mjs
 
-      - name: Run desktop typecheck & release-critical tests
+      - name: Run desktop typecheck, lint, arch & release-critical tests
         working-directory: apps/desktop
         run: |
           set -euo pipefail
           npx tsc -p . --noEmit
+          npm run lint -- --quiet
+          npx vitest run --environment node src/app/card-surface.guard.test.ts
+          npm run test:arch
+          npx vitest run src/i18n/
           npx vitest run \
             src/lib/http-sse-gateway.test.ts \
             src/app/workbench/office-ooxml-bridge.test.ts \
-            src/i18n/plugin-names.test.ts \
             src/app/chat/composer/composer-send-refusal.test.tsx \
             src/app/session/hooks/use-prompt-actions/index.test.tsx
 
@@ -183,6 +189,24 @@ jobs:
           npx --yes @tauri-apps/cli@2 build \
             --bundles "${{ matrix.bundles }}" \
             --config '{"bundle":{"externalBin":["bin/plobi"],"resources":{"../../plugins":"plugins","../../skills":"skills"}}}'
+
+      - name: Verify packaged resources
+        shell: bash
+        run: |
+          set -euo pipefail
+          triple="$(rustc -vV | awk '/^host:/ {print $2}')"
+          if [ "${{ runner.os }}" = "Windows" ]; then
+            test -f "crates/shell/bin/plobi-${triple}.exe"
+          else
+            test -f "crates/shell/bin/plobi-${triple}"
+          fi
+          test -f plugins/note/plugin.json
+          test -f plugins/office/server.mjs
+          test -d skills && test -n "$(ls -A skills)"
+          if [ "${{ matrix.platform }}" = "mac" ] || [ "${{ matrix.platform }}" = "win" ]; then
+            test -d plugins/office/.officesdk && test -n "$(ls -A plugins/office/.officesdk)"
+          fi
+          echo "OK: packaged resources verified for ${{ matrix.platform }} (${triple})"
 
       - name: Collect canonical release installers
         shell: bash

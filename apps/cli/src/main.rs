@@ -1,3 +1,5 @@
+mod check_scripts;
+
 use clap::{Parser, Subcommand};
 use plobi_cron::CronScheduler;
 use plobi_gateway::{
@@ -39,6 +41,11 @@ enum Commands {
     Gateway {
         #[arg(long, default_value = "127.0.0.1:8765")]
         addr: SocketAddr,
+    },
+    /// Verify Windows scripts (.ps1/.cmd/.bat) have UTF-8 BOM when non-ASCII and param() first
+    CheckScripts {
+        #[arg(value_name = "PATH")]
+        paths: Vec<PathBuf>,
     },
 }
 
@@ -101,6 +108,10 @@ async fn main() {
         return;
     }
 
+    if let Commands::CheckScripts { ref paths } = cli.command {
+        std::process::exit(check_scripts::run(paths));
+    }
+
     let db = match SessionDb::open(cli.db.as_deref()) {
         Ok(db) => Arc::new(db),
         Err(err) => {
@@ -110,7 +121,7 @@ async fn main() {
     };
 
     match cli.command {
-        Commands::Tools => unreachable!(),
+        Commands::Tools | Commands::CheckScripts { .. } => unreachable!(),
         Commands::Status => {
             let sessions = db
                 .list_sessions(&ListSessionsQuery {
