@@ -604,6 +604,235 @@ struct InstallPluginPayload {
     source: String,
     #[serde(default)]
     url: String,
+    #[serde(default)]
+    sha256: String,
+    #[serde(default)]
+    name: String,
+}
+
+const MAX_REMOTE_PLUGIN_BYTES: u64 = 50 * 1024 * 1024;
+
+fn is_safe_archive_entry(entry: &str) -> bool {
+    let trimmed = entry.trim();
+    if trimmed.is_empty() {
+        return true;
+    }
+    if trimmed.starts_with('/') || trimmed.starts_with('\\') {
+        return false;
+    }
+    if trimmed.len() >= 2 && trimmed.as_bytes()[1] == b':' {
+        return false;
+    }
+    !trimmed
+        .split(['/', '\\'])
+        .any(|part| part == "..")
+}
+
+fn locate_extracted_plugin_root(extract_dir: &Path) -> Option<PathBuf> {
+    if MANIFEST_FILENAMES
+        .iter()
+        .any(|fname| extract_dir.join(fname).is_file())
+    {
+        return Some(extract_dir.to_path_buf());
+    }
+    let rd = std::fs::read_dir(extract_dir).ok()?;
+    let mut dirs = Vec::new();
+    for entry in rd.flatten() {
+        let p = entry.path();
+        if p.is_dir() {
+            dirs.push(p);
+        }
+    }
+    for dir in dirs {
+        if MANIFEST_FILENAMES
+            .iter()
+            .any(|fname| dir.join(fname).is_file())
+        {
+            return Some(dir);
+        }
+    }
+    None
+}
+
+fn install_plugin_from_archive(
+    state: &GatewayState,
+    archive_path: &Path,
+    expected_sha256: &str,
+    preferred_name: &str,
+    source_label: &str,
+) -> (StatusCode, Value) {
+    let bytes = match std::fs::read(archive_path) {
+        Ok(b) => b,
+        Err(err) => return internal_error(format!("failed to read downloaded archive: {err}")),
+    };
+    if bytes.len() as u64 > MAX_REMOTE_PLUGIN_BYTES {
+        return bad_request("plugin archive exceeds 50 MiB limit");
+    }
+    let actual_sha256 = sha256_hex(&bytes);
+    let expected = expected_sha256.trim().to_ascii_lowercase();
+    if !expected.is_empty() && actual_sha256 != expected {
+        return bad_request(format!(
+            "sha256 mismatch: expected {expected}, got {actual_sha256}"
+        ));
+    }
+
+    // Pre-scan archive entries before extracting to block path traversal (Zip Slip).
+    let list_out = match std::process::Command::new("tar")
+        .arg("-tzf")
+        .arg(archive_path)
+        .output()
+    {
+        Ok(o) => o,
+        Err(err) => return internal_error(format!("failed to inspect archive with tar: {err}")),
+    };
+    if !list_out.status.success() {
+        let stderr = String::from_utf8_lossy(&list_out.stderr).trim().to_string();
+        return bad_request(format!("invalid tar.gz plugin archive: {stderr}"));
+    }
+    let listing = String::from_utf8_lossy(&list_out.stdout);
+    for entry in listing.lines() {
+        if !is_safe_archive_entry(entry) {
+            return bad_request(format!("unsafe archive entry rejected: '{entry}'"));
+        }
+    }
+
+    let tmp_extract = std::env::temp_dir().join(format!(
+        "plobi-plugin-extract-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0)
+    ));
+    if let Err(err) = std::fs::create_dir_all(&tmp_extract) {
+        return internal_error(err.to_string());
+    }
+    let extract_out = std::process::Command::new("tar")
+        .arg("-xzf")
+        .arg(archive_path)
+        .arg("-C")
+        .arg(&tmp_extract)
+        .output();
+    let extract_ok = match extract_out {
+        Ok(o) if o.status.success() => Ok(()),
+        Ok(o) => Err(format!(
+            "failed to extract plugin archive: {}",
+            String::from_utf8_lossy(&o.stderr).trim()
+        )),
+        Err(err) => Err(format!("failed to run tar: {err}")),
+    };
+    if let Err(err) = extract_ok {
+        let _ = std::fs::remove_dir_all(&tmp_extract);
+        return bad_request(err);
+    }
+
+    let Some(plugin_root) = locate_extracted_plugin_root(&tmp_extract) else {
+        let _ = std::fs::remove_dir_all(&tmp_extract);
+        return bad_request("plugin archive must contain plugin.json or manifest.json");
+    };
+
+    let fallback_name = if !preferred_name.trim().is_empty() {
+        preferred_name.trim().to_string()
+    } else {
+        plugin_root
+            .file_name()
+            .and_then(|s| s.to_str())
+            .unwrap_or("")
+            .trim()
+            .to_string()
+    };
+    let (manifest, _) = load_manifest(&plugin_root, &fallback_name);
+    let target_name = if is_safe_plugin_name(&manifest.name) {
+        manifest.name.clone()
+    } else if is_safe_plugin_name(&fallback_name) {
+        fallback_name
+    } else {
+        let _ = std::fs::remove_dir_all(&tmp_extract);
+        return bad_request("invalid plugin name in manifest/archive");
+    };
+
+    let dest_dir = plobi_home_for_state(state).join("plugins").join(&target_name);
+    if dest_dir.exists() {
+        if let Err(err) = std::fs::remove_dir_all(&dest_dir) {
+            let _ = std::fs::remove_dir_all(&tmp_extract);
+            return internal_error(err.to_string());
+        }
+    }
+    if let Err(err) = copy_plugin_dir_recursive(&plugin_root, &dest_dir) {
+        let _ = std::fs::remove_dir_all(&tmp_extract);
+        return internal_error(err);
+    }
+    let _ = std::fs::remove_dir_all(&tmp_extract);
+
+    if let Err(err) = set_plugin_enabled(state, &target_name, true) {
+        return internal_error(err);
+    }
+    let sync = sync_plugin_backends(state);
+    (
+        StatusCode::OK,
+        json!({
+            "ok": true,
+            "name": target_name,
+            "source": source_label,
+            "sha256": actual_sha256,
+            "installed_path": dest_dir.display().to_string(),
+            "backend_sync": sync,
+        }),
+    )
+}
+
+fn install_remote_plugin(
+    state: &GatewayState,
+    url: &str,
+    expected_sha256: &str,
+    preferred_name: &str,
+) -> (StatusCode, Value) {
+    let tmp_archive = std::env::temp_dir().join(format!(
+        "plobi-plugin-dl-{}-{}.tar.gz",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0)
+    ));
+    let dl = std::process::Command::new("curl")
+        .args([
+            "-fsSL",
+            "--max-time",
+            "60",
+            "--max-filesize",
+            &MAX_REMOTE_PLUGIN_BYTES.to_string(),
+            "--output",
+        ])
+        .arg(&tmp_archive)
+        .arg(url)
+        .output();
+    match dl {
+        Ok(o) if o.status.success() && tmp_archive.is_file() => {
+            let res = install_plugin_from_archive(
+                state,
+                &tmp_archive,
+                expected_sha256,
+                preferred_name,
+                "remote",
+            );
+            let _ = std::fs::remove_file(&tmp_archive);
+            res
+        }
+        Ok(o) => {
+            let _ = std::fs::remove_file(&tmp_archive);
+            let stderr = String::from_utf8_lossy(&o.stderr).trim().to_string();
+            bad_request(if stderr.is_empty() {
+                format!("failed to download plugin archive from '{url}'")
+            } else {
+                format!("failed to download plugin archive: {stderr}")
+            })
+        }
+        Err(err) => {
+            let _ = std::fs::remove_file(&tmp_archive);
+            internal_error(format!("curl is required for remote plugin install: {err}"))
+        }
+    }
 }
 
 fn copy_plugin_dir_recursive(src: &Path, dst: &Path) -> Result<(), String> {
@@ -639,20 +868,26 @@ fn install_local_plugin(state: &GatewayState, body: &[u8]) -> (StatusCode, Value
         payload.url.trim()
     };
     if raw_src.is_empty() {
-        return bad_request("missing local plugin directory 'path'");
+        return bad_request("missing local plugin directory 'path' or archive 'url'");
     }
     if raw_src.starts_with("http://") || raw_src.starts_with("https://") {
-        return (
-            StatusCode::NOT_IMPLEMENTED,
-            json!({
-                "ok": false,
-                "supported": false,
-                "error": "Remote URL plugin installation is not yet enabled; pass a local directory path.",
-            }),
+        return install_remote_plugin(state, raw_src, &payload.sha256, &payload.name);
+    }
+
+    let src_path = PathBuf::from(raw_src);
+    if src_path.is_file()
+        && (raw_src.ends_with(".tar.gz") || raw_src.ends_with(".tgz"))
+    {
+        return install_plugin_from_archive(
+            state,
+            &src_path,
+            &payload.sha256,
+            &payload.name,
+            "local-archive",
         );
     }
 
-    let src_dir = PathBuf::from(raw_src);
+    let src_dir = src_path;
     if !src_dir.is_dir() {
         return bad_request(format!("plugin directory not found: '{raw_src}'"));
     }
@@ -663,12 +898,16 @@ fn install_local_plugin(state: &GatewayState, body: &[u8]) -> (StatusCode, Value
         return bad_request("local plugin directory must contain plugin.json or manifest.json");
     }
 
-    let fallback_name = src_dir
-        .file_name()
-        .and_then(|s| s.to_str())
-        .unwrap_or("")
-        .trim()
-        .to_string();
+    let fallback_name = if !payload.name.trim().is_empty() {
+        payload.name.trim().to_string()
+    } else {
+        src_dir
+            .file_name()
+            .and_then(|s| s.to_str())
+            .unwrap_or("")
+            .trim()
+            .to_string()
+    };
     let (manifest, _) = load_manifest(&src_dir, &fallback_name);
     let target_name = if is_safe_plugin_name(&manifest.name) {
         manifest.name.clone()
@@ -1625,6 +1864,90 @@ print(json.dumps({
         let (_, relays_after) =
             dispatch_plugin_route(&Method::GET, "/api/quota-relays", &[], &state).unwrap();
         assert!(relays_after["cards"].as_array().unwrap().is_empty());
+
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn installs_plugin_tar_gz_with_sha256_and_blocks_zip_slip() {
+        assert!(is_safe_archive_entry("demo/plugin.json"));
+        assert!(!is_safe_archive_entry("../escape.txt"));
+        assert!(!is_safe_archive_entry("demo/../../escape.txt"));
+        assert!(!is_safe_archive_entry("/etc/passwd"));
+        assert!(!is_safe_archive_entry("C:\\Windows\\system32"));
+
+        let tmp = std::env::temp_dir().join(format!("plobi-plugin-arc-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        let src_dir = tmp.join("pkg").join("arc-demo");
+        std::fs::create_dir_all(&src_dir).unwrap();
+        std::fs::write(
+            src_dir.join("plugin.json"),
+            serde_json::to_string(&json!({
+                "name": "arc-demo",
+                "version": "1.2.3",
+                "description": "Archive install test"
+            }))
+            .unwrap(),
+        )
+        .unwrap();
+
+        let archive = tmp.join("arc-demo-1.2.3.tar.gz");
+        let tar_status = std::process::Command::new("tar")
+            .args(["-czf"])
+            .arg(&archive)
+            .args(["-C"])
+            .arg(tmp.join("pkg"))
+            .arg("arc-demo")
+            .status()
+            .unwrap();
+        assert!(tar_status.success());
+
+        let good_sha = sha256_hex(&std::fs::read(&archive).unwrap());
+        let state = GatewayState::new(
+            Arc::new(SessionDb::open_in_memory().unwrap()),
+            Arc::new(ToolRegistry::with_builtins()),
+            Arc::new(Mutex::new(CronScheduler::new())),
+        )
+        .with_plobi_home(tmp.join("home"));
+
+        // Mismatched sha256 must fail with 400
+        let bad_body = serde_json::to_vec(&json!({
+            "path": archive.display().to_string(),
+            "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+        }))
+        .unwrap();
+        let (st, _) = dispatch_plugin_route(
+            &Method::POST,
+            "/api/dashboard/agent-plugins/install",
+            &bad_body,
+            &state,
+        )
+        .unwrap();
+        assert_eq!(st, StatusCode::BAD_REQUEST);
+
+        // Matching sha256 installs cleanly
+        let ok_body = serde_json::to_vec(&json!({
+            "path": archive.display().to_string(),
+            "sha256": good_sha
+        }))
+        .unwrap();
+        let (st, res) = dispatch_plugin_route(
+            &Method::POST,
+            "/api/dashboard/agent-plugins/install",
+            &ok_body,
+            &state,
+        )
+        .unwrap();
+        assert_eq!(st, StatusCode::OK, "res={res}");
+        assert_eq!(res["ok"], true);
+        assert_eq!(res["name"], "arc-demo");
+        assert_eq!(res["sha256"], good_sha);
+        assert!(tmp
+            .join("home")
+            .join("plugins")
+            .join("arc-demo")
+            .join("plugin.json")
+            .is_file());
 
         let _ = std::fs::remove_dir_all(&tmp);
     }
