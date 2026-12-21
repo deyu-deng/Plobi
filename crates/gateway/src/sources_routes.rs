@@ -121,6 +121,181 @@ fn discover_source_plugins(
     out
 }
 
+/// Spawns a source plugin's stdio MCP server once, discovers its `*_collect` tool,
+/// and invokes it with the saved `setup` parameters.
+fn invoke_source_mcp_collect(
+    home: &Path,
+    plugin: &plobi_plugin::DiscoveredPlugin,
+    setup_args: &Value,
+) -> (bool, String, String) {
+    use std::io::{BufRead, BufReader, Write};
+    use std::process::{Command, Stdio};
+
+    let Some(plobi_plugin::PluginMcpBackend::Stdio { command, args, env }) =
+        plugin.manifest.mcp.as_ref()
+    else {
+        return (
+            false,
+            "error".to_string(),
+            format!("信源插件 '{}' 未声明可用的本地采集后端（mcp stdio）。", plugin.manifest.name),
+        );
+    };
+
+    let resolved_cmd = plobi_plugin::resolve_command_path(&plugin.dir_path, command);
+    let resolved_args = plobi_plugin::resolve_plugin_args(&plugin.dir_path, args);
+    let plugin_env = plobi_plugin::build_plugin_env(&plugin.dir_path, Some(home), env);
+
+    let mut child = match Command::new(&resolved_cmd)
+        .args(&resolved_args)
+        .current_dir(&plugin.dir_path)
+        .envs(plugin_env)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+    {
+        Ok(c) => c,
+        Err(err) => {
+            return (
+                false,
+                "error".to_string(),
+                format!("启动采集插件 '{}' 失败：{err}", plugin.manifest.name),
+            );
+        }
+    };
+
+    let Some(mut stdin) = child.stdin.take() else {
+        let _ = child.kill();
+        let _ = child.wait();
+        return (false, "error".to_string(), "无法打开插件 stdin 通道。".to_string());
+    };
+    let Some(stdout) = child.stdout.take() else {
+        let _ = child.kill();
+        let _ = child.wait();
+        return (false, "error".to_string(), "无法打开插件 stdout 通道。".to_string());
+    };
+    let mut reader = BufReader::new(stdout);
+
+    let mut send_rpc = |req: &Value| -> Option<Value> {
+        let line = serde_json::to_string(req).ok()?;
+        stdin.write_all(line.as_bytes()).ok()?;
+        stdin.write_all(b"\n").ok()?;
+        stdin.flush().ok()?;
+        let mut resp_line = String::new();
+        loop {
+            resp_line.clear();
+            let n = reader.read_line(&mut resp_line).ok()?;
+            if n == 0 {
+                return None;
+            }
+            let trimmed = resp_line.trim();
+            if trimmed.is_empty() {
+                continue;
+            }
+            if let Ok(val) = serde_json::from_str::<Value>(trimmed) {
+                return Some(val);
+            }
+        }
+    };
+
+    let _ = send_rpc(&json!({
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "initialize",
+        "params": {
+            "protocolVersion": "2024-11-05",
+            "capabilities": {},
+            "clientInfo": { "name": "plobi-sources", "version": "0.1.0" }
+        }
+    }));
+
+    let tools_resp = send_rpc(&json!({
+        "jsonrpc": "2.0",
+        "id": 2,
+        "method": "tools/list",
+        "params": {}
+    }));
+    let collect_tool = tools_resp
+        .as_ref()
+        .and_then(|v| v.pointer("/result/tools"))
+        .and_then(Value::as_array)
+        .and_then(|arr| {
+            arr.iter()
+                .filter_map(|t| t.get("name").and_then(Value::as_str))
+                .find(|name| *name == "collect" || name.ends_with("_collect"))
+                .map(ToString::to_string)
+        });
+
+    let Some(tool_name) = collect_tool else {
+        drop(stdin);
+        let _ = child.kill();
+        let _ = child.wait();
+        return (
+            false,
+            "error".to_string(),
+            format!("信源插件 '{}' 未提供 *_collect 采集工具。", plugin.manifest.name),
+        );
+    };
+
+    let call_resp = send_rpc(&json!({
+        "jsonrpc": "2.0",
+        "id": 3,
+        "method": "tools/call",
+        "params": {
+            "name": tool_name,
+            "arguments": setup_args,
+        }
+    }));
+    drop(stdin);
+    let _ = child.wait();
+
+    let Some(resp) = call_resp else {
+        return (
+            false,
+            "error".to_string(),
+            format!("信源插件 '{}' 采集无响应。", plugin.manifest.name),
+        );
+    };
+
+    if let Some(err_msg) = resp.pointer("/error/message").and_then(Value::as_str) {
+        return (false, "error".to_string(), err_msg.to_string());
+    }
+
+    let is_err = resp
+        .pointer("/result/isError")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    let text = resp
+        .pointer("/result/content/0/text")
+        .and_then(Value::as_str)
+        .unwrap_or("");
+    if let Ok(parsed) = serde_json::from_str::<Value>(text) {
+        let ok = parsed.get("ok").and_then(Value::as_bool).unwrap_or(!is_err);
+        let state_label = parsed
+            .get("state")
+            .and_then(Value::as_str)
+            .unwrap_or(if ok { "ok" } else { "error" })
+            .to_string();
+        let detail = parsed
+            .get("detail")
+            .and_then(Value::as_str)
+            .or_else(|| parsed.get("error").and_then(Value::as_str))
+            .unwrap_or(text)
+            .to_string();
+        return (ok, state_label, detail);
+    }
+
+    (
+        !is_err,
+        if is_err { "error" } else { "ok" }.to_string(),
+        if text.is_empty() {
+            "采集完成。".to_string()
+        } else {
+            text.to_string()
+        },
+    )
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct RosterEntry {
     id: String,
@@ -656,21 +831,35 @@ pub fn dispatch_sources_route(
             }
             if let Some(id) = extract_source_subpath(p, "/try") {
                 let mut cfg = load_sources_config(&home);
+                let setup_args = cfg
+                    .sources
+                    .get(&id)
+                    .map(|e| serde_json::to_value(&e.setup).unwrap_or_else(|_| json!({})))
+                    .unwrap_or_else(|| json!({}));
+                let plugins = discover_source_plugins(&home, state.repo_plugins_dir.as_deref());
+                let plugin = plugins.into_iter().find(|pl| pl.manifest.name == id);
+                let (ok, state_label, detail) = match plugin {
+                    Some(pl) => invoke_source_mcp_collect(&home, &pl, &setup_args),
+                    None => (
+                        false,
+                        "error".to_string(),
+                        format!("未找到信源插件 '{id}'。"),
+                    ),
+                };
+
                 let entry = cfg.sources.entry(id.clone()).or_default();
                 entry.last_run_at = now_iso_approx();
-                entry.last_state = "ok".to_string();
-                entry.last_detail =
-                    format!("Triggered generic collection check for '{id}'. Configure collector backend inside the plugin itself.");
-                let detail = entry.last_detail.clone();
+                entry.last_state = state_label.clone();
+                entry.last_detail = detail.clone();
                 let _ = save_sources_config(&home, &cfg);
                 return Some((
                     StatusCode::OK,
                     json!({
                         "ok": true,
                         "data": {
-                            "ok": true,
+                            "ok": ok,
                             "source": id,
-                            "state": "ok",
+                            "state": state_label,
                             "detail": detail
                         }
                     }),
