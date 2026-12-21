@@ -55,17 +55,30 @@ def _save_json(path: Path, data: Any) -> None:
 
 
 def _configured_setup() -> dict[str, Any]:
+    merged: dict[str, Any] = {}
+    plugin_dir_name = Path(os.environ.get("PLOBI_PLUGIN_DIR", "")).name
+
+    # 1. Read plugin settings saved from the Plugin Details page (config.json / config.yaml)
+    host_cfg = _load_json(_plobi_home() / "config.json", {})
+    if isinstance(host_cfg, dict):
+        plugins_node = host_cfg.get("plugins")
+        if isinstance(plugins_node, dict):
+            settings_map = plugins_node.get("settings")
+            if isinstance(settings_map, dict):
+                for key in (SOURCE_ID, plugin_dir_name):
+                    if key and isinstance(settings_map.get(key), dict):
+                        merged.update(settings_map[key])
+
+    # 2. Overlay sources.json setup (saved from the Sources page)
     cfg = _load_json(_plobi_home() / "sources.json", {})
-    if not isinstance(cfg, dict):
-        return {}
-    sources = cfg.get("sources")
-    if not isinstance(sources, dict):
-        return {}
-    entry = sources.get(SOURCE_ID)
-    if not isinstance(entry, dict):
-        return {}
-    setup = entry.get("setup")
-    return setup if isinstance(setup, dict) else {}
+    if isinstance(cfg, dict):
+        sources = cfg.get("sources")
+        if isinstance(sources, dict):
+            entry = sources.get(SOURCE_ID)
+            if isinstance(entry, dict) and isinstance(entry.get("setup"), dict):
+                merged.update(entry["setup"])
+
+    return merged
 
 
 def _append_to_pool(items: list[dict[str, Any]]) -> int:
@@ -142,6 +155,12 @@ def _handle_tool_call(name: str, args: dict[str, Any]) -> dict[str, Any]:
         or os.environ.get(f"{ENV_PREFIX}_USERNAME")
         or ""
     ).strip()
+    password = str(
+        args.get("password")
+        or setup.get("password")
+        or os.environ.get(f"{ENV_PREFIX}_PASSWORD")
+        or ""
+    ).strip()
     cookie = str(
         args.get("cookie")
         or setup.get("cookie")
@@ -157,7 +176,7 @@ def _handle_tool_call(name: str, args: dict[str, Any]) -> dict[str, Any]:
             "source": SOURCE_ID,
             "data_dir": str(_data_dir()),
             "cache_dir": str(cache_dir),
-            "configured": bool(username or cookie),
+            "configured": bool((username and password) or username or cookie),
             "declared_dirs": DATA_DIRS,
             "pool_count": pool_count,
         })
@@ -173,12 +192,12 @@ def _handle_tool_call(name: str, args: dict[str, Any]) -> dict[str, Any]:
                 "added": added,
                 "detail": f"已从 {LABEL} 缓存扫描 {scanned} 个文件，新增 {added} 条到信源池。",
             })
-        if not username and not cookie:
+        if not username and not password and not cookie:
             return _text_result({
                 "ok": False,
                 "source": SOURCE_ID,
                 "state": "needs_config",
-                "detail": f"请在 {LABEL} 插件详情页填写学号（username）和登录凭证 / Cookie（cookie），或将导出文件放入 {cache_dir}。",
+                "detail": f"请在 {LABEL} 插件详情页填写统一身份认证学号和密码，或将导出文件放入 {cache_dir}。",
             })
         return _text_result({
             "ok": False,

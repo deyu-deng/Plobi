@@ -113,8 +113,12 @@ pub(crate) fn build_toolsets_list(state: &GatewayState) -> Vec<Value> {
 
     // Merge toolsets declared by enabled plugins (`plugin.json` -> `toolsets[]`).
     let home = plobi_home_for_state(state);
-    let repo_plugins = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../plugins");
-    let roots = plobi_plugin::plugin_roots(false, None, Some(&home), Some(&repo_plugins));
+    let fallback_repo = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../plugins");
+    let repo_plugins = state
+        .repo_plugins_dir
+        .clone()
+        .unwrap_or(fallback_repo);
+    let roots = plobi_plugin::plugin_roots(state.repo_plugins_dir.is_some(), None, Some(&home), Some(&repo_plugins));
     for plugin in plobi_plugin::discover_plugins(&roots) {
         if disabled_plugins.contains(&plugin.manifest.name)
             || disabled_plugins.contains(&plugin.dir_name)
@@ -177,6 +181,7 @@ pub(crate) fn build_toolsets_list(state: &GatewayState) -> Vec<Value> {
 
     grouped
         .into_iter()
+        .filter(|(name, acc)| !(acc.source == "mcp" && name.starts_with("mcp:plugin:") && acc.tools.is_empty()))
         .map(|(name, acc)| {
             json!({
                 "name": name,
