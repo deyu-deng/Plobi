@@ -35,9 +35,10 @@
     },
     {
       "key": "password",
-      "label": "应用密码 / 令牌",
+      "label": "密码 / 应用专用密码",
       "type": "password",
-      "required": true
+      "required": true,
+      "description": "若账号开启了两步验证，请填写 Microsoft 账号安全设置中生成的应用专用密码。"
     },
     {
       "key": "folder",

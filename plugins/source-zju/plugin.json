@@ -34,10 +34,10 @@
       "required": true
     },
     {
-      "key": "cookie",
-      "label": "登录凭证 / Cookie",
+      "key": "password",
+      "label": "统一身份认证密码",
       "type": "password",
-      "description": "用于按需同步作业与截止日期。"
+      "description": "登录凭证（Cookie）由插件自动获取与续期，无需手动抓包填写。"
     }
   ],
   "mcp": {

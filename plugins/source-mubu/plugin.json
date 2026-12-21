@@ -31,13 +31,7 @@
       "key": "data_dir",
       "label": "幕布导出目录",
       "type": "directory",
-      "description": "本地幕布导出文件所在目录（可选）。"
-    },
-    {
-      "key": "token",
-      "label": "访问凭证 / Cookie",
-      "type": "password",
-      "description": "仅用于按需拉取个人大纲数据。"
+      "description": "选择本地幕布导出的 .md / .opml 文件夹即可自动导入（无需手动复制 Token 或 Cookie）。"
     }
   ],
   "mcp": {
