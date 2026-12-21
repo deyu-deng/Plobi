@@ -18,7 +18,10 @@ PROTOCOL_VERSION = "2024-11-05"
 SERVER_NAME = "plobi-zju-source"
 SERVER_VERSION = "0.1.0"
 SOURCE_ID = "zju-source"
-DATA_DIRS = ['cache']
+DATA_DIRS = ["cache"]
+ENV_PREFIX = "ZJU"
+LABEL = "学在浙大"
+SUPPORTED_CACHE_EXTS = {".json", ".ics", ".csv", ".md", ".txt"}
 
 
 def _plobi_home() -> Path:
@@ -51,6 +54,20 @@ def _save_json(path: Path, data: Any) -> None:
     tmp.replace(path)
 
 
+def _configured_setup() -> dict[str, Any]:
+    cfg = _load_json(_plobi_home() / "sources.json", {})
+    if not isinstance(cfg, dict):
+        return {}
+    sources = cfg.get("sources")
+    if not isinstance(sources, dict):
+        return {}
+    entry = sources.get(SOURCE_ID)
+    if not isinstance(entry, dict):
+        return {}
+    setup = entry.get("setup")
+    return setup if isinstance(setup, dict) else {}
+
+
 def _append_to_pool(items: list[dict[str, Any]]) -> int:
     pool_file = _pool_path()
     pool = _load_json(pool_file, [])
@@ -67,6 +84,34 @@ def _append_to_pool(items: list[dict[str, Any]]) -> int:
     return added
 
 
+def _collect_cached_files(cache_dir: Path) -> tuple[int, int]:
+    if not cache_dir.is_dir():
+        return 0, 0
+    items: list[dict[str, Any]] = []
+    scanned = 0
+    for file_path in sorted(cache_dir.rglob("*")):
+        if not file_path.is_file() or file_path.suffix.lower() not in SUPPORTED_CACHE_EXTS:
+            continue
+        scanned += 1
+        try:
+            content = file_path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+        rel = str(file_path.relative_to(cache_dir))
+        stat = file_path.stat()
+        items.append({
+            "id": f"{SOURCE_ID}:{rel}:{int(stat.st_mtime)}",
+            "source": SOURCE_ID,
+            "kind": "assignment",
+            "title": file_path.stem,
+            "content": content,
+            "path": str(file_path),
+            "imported_at": int(time.time()),
+        })
+    added = _append_to_pool(items) if items else 0
+    return scanned, added
+
+
 def _text_result(payload: Any, is_error: bool = False) -> dict[str, Any]:
     return {
         "content": [{"type": "text", "text": json.dumps(payload, ensure_ascii=False)}],
@@ -77,44 +122,71 @@ def _text_result(payload: Any, is_error: bool = False) -> dict[str, Any]:
 TOOLS = [
     {
         "name": "zju_status",
-        "description": "Check Learning in ZJU plugin data directory, cache state, and readiness.",
+        "description": "检查 学在浙大 插件数据目录、缓存状态与配置完整性。",
         "inputSchema": {"type": "object", "properties": {}},
     },
     {
         "name": "zju_collect",
-        "description": "Trigger on-demand collection for Learning in ZJU into the unified Plobi source pool.",
+        "description": "按需同步 学在浙大 的本地缓存数据到统一信源池。",
         "inputSchema": {"type": "object", "properties": {}},
     },
 ]
 
 
 def _handle_tool_call(name: str, args: dict[str, Any]) -> dict[str, Any]:
+    cache_dir = _data_dir() / "cache"
+    setup = _configured_setup()
+    username = str(
+        args.get("username")
+        or setup.get("username")
+        or os.environ.get(f"{ENV_PREFIX}_USERNAME")
+        or ""
+    ).strip()
+    cookie = str(
+        args.get("cookie")
+        or setup.get("cookie")
+        or os.environ.get(f"{ENV_PREFIX}_COOKIE")
+        or os.environ.get("SOURCE_TOKEN")
+        or ""
+    ).strip()
+
     if name == "zju_status":
-        data_dir = _data_dir()
         pool = _load_json(_pool_path(), [])
         pool_count = sum(1 for it in (pool if isinstance(pool, list) else []) if isinstance(it, dict) and it.get("source") == SOURCE_ID)
         return _text_result({
             "source": SOURCE_ID,
-            "data_dir": str(data_dir),
+            "data_dir": str(_data_dir()),
+            "cache_dir": str(cache_dir),
+            "configured": bool(username or cookie),
             "declared_dirs": DATA_DIRS,
             "pool_count": pool_count,
         })
+
     if name == "zju_collect":
-        endpoint = str(args.get("endpoint") or os.environ.get("SOURCE_ENDPOINT") or "").strip()
-        token = str(args.get("token") or os.environ.get("SOURCE_TOKEN") or "").strip()
-        if not endpoint and not token:
+        scanned, added = _collect_cached_files(cache_dir)
+        if scanned > 0:
+            return _text_result({
+                "ok": True,
+                "source": SOURCE_ID,
+                "state": "ok",
+                "scanned": scanned,
+                "added": added,
+                "detail": f"已从 {LABEL} 缓存扫描 {scanned} 个文件，新增 {added} 条到信源池。",
+            })
+        if not username and not cookie:
             return _text_result({
                 "ok": False,
                 "source": SOURCE_ID,
                 "state": "needs_config",
-                "detail": "Configure SOURCE_ENDPOINT / SOURCE_TOKEN (or session cookies) inside this plugin before collecting."
+                "detail": f"请在 {LABEL} 插件详情页填写学号（username）和登录凭证 / Cookie（cookie），或将导出文件放入 {cache_dir}。",
             })
         return _text_result({
-            "ok": True,
+            "ok": False,
             "source": SOURCE_ID,
-            "state": "configured",
-            "detail": "Plugin configuration detected and ready for collection into the unified source pool."
+            "state": "needs_cache",
+            "detail": f"已检测到 {LABEL} 配置，但 {cache_dir} 中暂无可导入的缓存/导出文件。",
         })
+
     return _text_result({"error": f"unknown tool '{name}'"}, is_error=True)
 
 

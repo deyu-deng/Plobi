@@ -1,93 +1,125 @@
-:root {
-  color-scheme: light dark;
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-}
-
 * {
   box-sizing: border-box;
 }
 
-html,
 body {
   margin: 0;
-  padding: 0;
-  height: 100%;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   background: #fafafa;
   color: #18181b;
-}
-
-@media (prefers-color-scheme: dark) {
-  html,
-  body {
-    background: #141416;
-    color: #f4f4f5;
-  }
-
-  .office-bar {
-    border-bottom-color: rgba(255, 255, 255, 0.08);
-    background: rgba(255, 255, 255, 0.03);
-  }
-
-  .office-desc {
-    color: #a1a1aa;
-  }
 }
 
 .office-shell {
   display: flex;
   flex-direction: column;
-  height: 100%;
+  min-height: 100vh;
 }
 
 .office-bar {
   display: flex;
   align-items: center;
   gap: 8px;
-  height: 34px;
-  padding: 0 12px;
-  border-bottom: 1px solid rgba(0, 0, 0, 0.08);
-  background: rgba(0, 0, 0, 0.02);
+  padding: 8px 12px;
+  border-bottom: 1px solid #e4e4e7;
+  background: #fff;
   font-size: 12px;
 }
 
 .office-badge {
   padding: 2px 6px;
   border-radius: 4px;
-  background: #6366f1;
-  color: #fff;
-  font-size: 10px;
+  background: #e4e4e7;
+  color: #27272a;
   font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  font-size: 10px;
 }
 
 .office-path {
+  flex: 1;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  opacity: 0.8;
+  color: #71717a;
+}
+
+.office-btn {
+  padding: 4px 10px;
+  border: 1px solid #d4d4d8;
+  border-radius: 6px;
+  background: #fff;
+  color: #18181b;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.office-btn:hover {
+  background: #f4f4f5;
 }
 
 .office-body {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: 24px;
-  text-align: center;
+  padding: 20px;
 }
 
 .office-title {
   margin: 0 0 8px;
-  font-size: 15px;
+  font-size: 18px;
   font-weight: 600;
 }
 
 .office-desc {
-  max-width: 420px;
   margin: 0;
+  font-size: 13px;
+  color: #71717a;
+  line-height: 1.5;
+}
+
+.office-content {
+  margin-top: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.office-slide {
+  padding: 14px 16px;
+  border: 1px solid #e4e4e7;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.office-slide-num {
+  font-size: 11px;
+  font-weight: 600;
+  color: #71717a;
+  margin-bottom: 6px;
+}
+
+.office-slide-text {
+  font-size: 13px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+}
+
+.office-table {
+  width: 100%;
+  border-collapse: collapse;
+  background: #fff;
+  font-size: 12px;
+}
+
+.office-table td {
+  border: 1px solid #e4e4e7;
+  padding: 6px 8px;
+}
+
+.office-pre {
+  margin: 0;
+  padding: 12px;
+  border: 1px solid #e4e4e7;
+  border-radius: 8px;
+  background: #fff;
   font-size: 12px;
   line-height: 1.6;
-  color: #52525b;
+  white-space: pre-wrap;
 }

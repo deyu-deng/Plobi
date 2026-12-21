@@ -193,9 +193,14 @@ pub fn plugin_roots(
     repo_plugins_dir: Option<&Path>,
 ) -> Vec<PathBuf> {
     if packaged {
-        return resources_dir
-            .map(|dir| vec![dir.join("plugins")])
-            .unwrap_or_default();
+        let mut roots = Vec::new();
+        if let Some(home) = plobi_home {
+            roots.push(home.join("plugins"));
+        }
+        if let Some(dir) = resources_dir {
+            roots.push(dir.join("plugins"));
+        }
+        return roots;
     }
 
     let mut roots = Vec::new();
@@ -374,7 +379,7 @@ mod tests {
 
         let res = Path::new("/app/Resources");
         let packed = plugin_roots(true, Some(res), Some(home), Some(repo));
-        assert_eq!(packed, vec![res.join("plugins")]);
+        assert_eq!(packed, vec![home.join("plugins"), res.join("plugins")]);
     }
 
     #[test]
