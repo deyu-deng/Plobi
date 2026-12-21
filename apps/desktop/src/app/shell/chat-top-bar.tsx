@@ -107,18 +107,27 @@ export function ChatTopBar({
        * `MonitorTopBarRow`）⇒ 顶栏看着横跨整卡；这一刀把**内容**也接过去。
        */}
       <div
-        className="absolute inset-x-0 top-0 z-20 flex h-(--titlebar-height) shrink-0 select-none items-center gap-2 px-2.5 [-webkit-app-region:no-drag]"
+        className="absolute inset-x-0 top-0 z-20 flex h-(--titlebar-height) shrink-0 select-none items-center gap-2 px-2.5 [-webkit-app-region:drag]"
         data-chat-topbar-row=""
+        data-tauri-drag-region=""
       >
         <div
-          className={cn('flex h-full min-w-0 flex-1 cursor-grab items-center gap-2 active:cursor-grabbing')}
+          className={cn('flex h-full min-w-0 flex-1 items-center gap-2')}
           data-chat-topbar=""
+          data-tauri-drag-region=""
           title={name}
-          {...cardDragProps('chat')}
         >
-          <span className="min-w-0 truncate text-[0.8125rem] font-medium text-foreground">{name}</span>
+          <span
+            className="min-w-0 cursor-grab truncate text-[0.8125rem] font-medium text-foreground active:cursor-grabbing [-webkit-app-region:no-drag]"
+            {...cardDragProps('chat')}
+          >
+            {name}
+          </span>
         </div>
-        <div className="ml-auto flex shrink-0 items-center gap-0.5 overflow-visible" data-chat-topbar-actions="">
+        <div
+          className="ml-auto flex shrink-0 items-center gap-0.5 overflow-visible [-webkit-app-region:no-drag]"
+          data-chat-topbar-actions=""
+        >
           {entries.map(entry => (
             <Fragment key={entry.id}>{entry.render()}</Fragment>
           ))}

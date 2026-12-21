@@ -1,6 +1,5 @@
 use crate::http_util::{
-    bad_request, extract_single_segment, internal_error, not_found, parse_json,
-    read_json_or_default, save_json_atomic,
+    bad_request, extract_single_segment, internal_error, not_found, parse_json, save_json_atomic,
 };
 use crate::routes::GatewayState;
 use crate::settings_routes::plobi_home_for_state;
@@ -107,7 +106,16 @@ fn now_secs() -> u64 {
 }
 
 fn agenda_path(state: &GatewayState) -> PathBuf {
+    crate::plugin_data_routes::plugin_collection_path(state, "agenda", "items")
+}
+
+fn legacy_agenda_path(state: &GatewayState) -> PathBuf {
     plobi_home_for_state(state).join("agenda").join("items.json")
+}
+
+fn load_agenda_items(state: &GatewayState) -> Vec<AgendaItem> {
+    let legacy = legacy_agenda_path(state);
+    crate::plugin_data_routes::read_plugin_collection_or_legacy(state, "agenda", "items", &legacy)
 }
 
 fn extract_agenda_id(path: &str) -> Option<String> {
@@ -250,7 +258,7 @@ pub fn dispatch_agenda_route(
 ) -> Option<(StatusCode, Value)> {
     match (method, path) {
         (&Method::GET, "/api/agenda") => {
-            let items: Vec<AgendaItem> = read_json_or_default(&agenda_path(state));
+            let items: Vec<AgendaItem> = load_agenda_items(state);
             let out: Vec<Value> = items.iter().map(to_response_json).collect();
             Some((StatusCode::OK, json!(out)))
         }
@@ -260,7 +268,7 @@ pub fn dispatch_agenda_route(
                 .map(|s| s.trim())
                 .filter(|s| !s.is_empty())
                 .unwrap_or("");
-            let items: Vec<AgendaItem> = read_json_or_default(&agenda_path(state));
+            let items: Vec<AgendaItem> = load_agenda_items(state);
             let events: Vec<Value> = items
                 .into_iter()
                 .filter(|it| item_matches_date(it, date))
@@ -295,12 +303,11 @@ pub fn dispatch_agenda_route(
             ))
         }
         (&Method::GET, "/api/agenda/pending") => {
-            let items: Vec<Value> =
-                read_json_or_default::<Vec<AgendaItem>>(&agenda_path(state))
-                    .into_iter()
-                    .filter(|it| it.status == "pending" || it.status == "in_progress")
-                    .map(|it| to_response_json(&it))
-                    .collect();
+            let items: Vec<Value> = load_agenda_items(state)
+                .into_iter()
+                .filter(|it| it.status == "pending" || it.status == "in_progress")
+                .map(|it| to_response_json(&it))
+                .collect();
             Some((StatusCode::OK, json!(items)))
         }
         (&Method::POST, "/api/agenda") => {
@@ -313,7 +320,7 @@ pub fn dispatch_agenda_route(
                 return Some(bad_request("agenda title must not be empty"));
             }
             let path = agenda_path(state);
-            let mut items: Vec<AgendaItem> = read_json_or_default(&path);
+            let mut items: Vec<AgendaItem> = load_agenda_items(state);
             let now = now_secs();
             let id = payload
                 .id
@@ -372,7 +379,7 @@ pub fn dispatch_agenda_route(
                 _ => return None,
             };
             let path = agenda_path(state);
-            let mut items: Vec<AgendaItem> = read_json_or_default(&path);
+            let mut items: Vec<AgendaItem> = load_agenda_items(state);
             let Some(item) = items.iter_mut().find(|it| it.id == id) else {
                 return Some(not_found(format!("agenda item '{id}' not found")));
             };
@@ -396,7 +403,7 @@ pub fn dispatch_agenda_route(
                 }
             }
             let path = agenda_path(state);
-            let mut items: Vec<AgendaItem> = read_json_or_default(&path);
+            let mut items: Vec<AgendaItem> = load_agenda_items(state);
             let Some(item) = items.iter_mut().find(|it| it.id == id) else {
                 return Some(not_found(format!("agenda item '{id}' not found")));
             };
@@ -454,7 +461,7 @@ pub fn dispatch_agenda_route(
         (&Method::DELETE, p) if p.starts_with("/api/agenda/") => {
             let id = extract_agenda_id(p)?;
             let path = agenda_path(state);
-            let mut items: Vec<AgendaItem> = read_json_or_default(&path);
+            let mut items: Vec<AgendaItem> = load_agenda_items(state);
             let before = items.len();
             items.retain(|it| it.id != id);
             if items.len() == before {

@@ -172,17 +172,17 @@ export function RightRailWorkbench({
       {hasTabs || edgeControls?.collapse || edgeControls?.maximize || dragHandleProps ? (
         <div
           className={cn(
-            'relative z-20 flex h-(--titlebar-height) shrink-0 items-center gap-1 px-1 [-webkit-app-region:no-drag]',
-            dragHandleProps && 'cursor-grab select-none active:cursor-grabbing'
+            'relative z-20 flex h-(--titlebar-height) shrink-0 select-none items-center gap-1 px-1 [-webkit-app-region:drag]'
           )}
+          data-tauri-drag-region=""
           data-workbench-topbar-row=""
           ref={menuRef}
-          {...dragHandleProps}
         >
           {hasTabs ? (
           <div
             aria-label={labels.aria}
-            className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            className="flex h-full min-w-0 flex-1 items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            data-tauri-drag-region=""
             role="tablist"
           >
             {tabs.map(tab => {
@@ -191,7 +191,7 @@ export function RightRailWorkbench({
               return (
                 <div
                   className={cn(
-                    'group/tab flex h-7 max-w-44 min-w-24 shrink-0 items-center rounded-full border text-xs transition-all duration-150',
+                    'group/tab flex h-7 max-w-44 min-w-24 shrink-0 items-center rounded-full border text-xs transition-all duration-150 [-webkit-app-region:no-drag]',
                     active
                       ? 'border-(--ui-stroke-secondary) bg-(--dl-card-bg) text-foreground shadow-[0_1px_3px_rgba(16,24,40,0.12),0_1px_1px_rgba(16,24,40,0.06)] dark:shadow-[0_2px_6px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.08)]'
                       : 'border-(--ui-stroke-quaternary) bg-foreground/[0.04] text-muted-foreground hover:border-(--ui-stroke-tertiary) hover:bg-foreground/[0.075] hover:text-foreground'
@@ -252,13 +252,13 @@ export function RightRailWorkbench({
             })}
           </div>
           ) : (
-            <div className="min-w-0 flex-1" />
+            <div className="h-full min-w-0 flex-1" data-tauri-drag-region="" />
           )}
 
-          {trailing}
+          {trailing ? <div className="flex shrink-0 items-center [-webkit-app-region:no-drag]">{trailing}</div> : null}
 
           {hasActions && hasTabs ? (
-            <div className="relative shrink-0">
+            <div className="relative shrink-0 [-webkit-app-region:no-drag]">
               <button
                 aria-expanded={menuOpen}
                 aria-haspopup="menu"
@@ -295,7 +295,9 @@ export function RightRailWorkbench({
             </div>
           ) : null}
 
-          <CardEdgeControlButtons controls={edgeControls ?? {}} />
+          <div className="flex shrink-0 items-center [-webkit-app-region:no-drag]">
+            <CardEdgeControlButtons controls={edgeControls ?? {}} />
+          </div>
         </div>
       ) : null}
 
