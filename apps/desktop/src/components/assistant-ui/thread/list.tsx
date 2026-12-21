@@ -310,7 +310,7 @@ const ThreadMessageListInner: FC<ThreadMessageListProps> = ({
       className="relative min-h-0 max-w-full overflow-hidden contain-[layout_paint]"
       style={
         {
-          height: clampToComposer ? 'var(--thread-viewport-height)' : '100%',
+          height: !renderEmpty && clampToComposer ? 'var(--thread-viewport-height)' : '100%',
           ...(secondaryWindow ? { '--sticky-human-top': secondaryTitlebarGap } : {})
         } as CSSProperties
       }
