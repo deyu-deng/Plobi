@@ -10,10 +10,13 @@
     "name": "pluginNames.collections.file-handlers",
     "order": 25
   },
-  "version": "0.1.0",
+  "version": "0.2.0",
   "developer": "Plobi",
-  "description": "预览与编辑 Office 文档、电子表格、演示文稿及分隔文本表（.docx、.xlsx、.xls、.pptx、.doc、.ppt、.csv、.tsv）。",
+  "description": "预览 Office 文档、电子表格、演示文稿及分隔文本表（.docx、.xlsx、.xls、.pptx、.doc、.ppt、.csv、.tsv），并声明 office-cli 技能。",
   "ui_entry": "index.html",
+  "skills": [
+    "skills/office-cli"
+  ],
   "capabilities": [
     "fs:read",
     "fs:write"

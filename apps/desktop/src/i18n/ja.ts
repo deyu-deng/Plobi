@@ -4385,7 +4385,7 @@ export const ja = defineLocale({
       saveFailed: '表を保存できませんでした',
       review: 'レビュー',
       reload: '再読み込み',
-      hint: 'GenOffice エディターが起動していません。Plobi を再起動するか、エディターを再ビルドしてください。',
+      hint: '現在の Office プレビューは読み取り専用です。編集するにはシステムアプリで開くか officecli をインストールしてください。',
       diskChanged: 'ファイルがディスク上で更新されました。再読み込みすると、エディター内の未保存の変更は失われます。',
       dismiss: '後で',
       convertToXlsx: '.xlsx に変換して編集',

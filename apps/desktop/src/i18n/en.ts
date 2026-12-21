@@ -4529,7 +4529,7 @@ export const en: Translations = {
       saveFailed: 'Could not save the spreadsheet',
       review: 'Review',
       reload: 'Reload',
-      hint: 'The GenOffice editor is not running. Restart Plobi or rebuild the editor.',
+      hint: 'Office preview is currently read-only; open in a system app or install officecli for full editing.',
       diskChanged: 'The file changed on disk. Reloading discards unsaved edits in the editor.',
       dismiss: 'Later',
       convertToXlsx: 'Convert to .xlsx',

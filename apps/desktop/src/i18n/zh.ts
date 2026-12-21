@@ -4635,7 +4635,7 @@ export const zh: Translations = {
       saveFailed: '表格保存失败',
       review: '审阅',
       reload: '重新加载',
-      hint: 'GenOffice 编辑器没有启动；重启 Plobi 或重新构建编辑器。',
+      hint: '当前 Office 预览为只读模式；如需完整编辑，请使用系统应用打开或安装 officecli。',
       diskChanged: '文件已在磁盘更新；重新加载会丢弃编辑器里未保存的内容。',
       dismiss: '稍后处理',
       convertToXlsx: '转换为 .xlsx 编辑',

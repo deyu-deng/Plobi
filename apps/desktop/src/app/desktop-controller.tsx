@@ -261,7 +261,7 @@ type OpenFileTabs = Record<string, { def: RightRailTabDef; target: PreviewTarget
 const FILE_TABS_STORAGE = 'desktop.workbench.fileTabs'
 
 function fileTabsKey(workspace: string): string {
-  return `${storageKey(FILE_TABS_STORAGE)}.${workspace || 'l1'}`
+  return `${storageKey(FILE_TABS_STORAGE)}.${workspace || 'conductor'}`
 }
 
 function persistFileTabs(workspace: string, files: OpenFileTabs) {
@@ -280,7 +280,13 @@ function persistFileTabs(workspace: string, files: OpenFileTabs) {
 
 function loadFileTabs(workspace: string): OpenFileTabs {
   try {
-    const raw = readKey(fileTabsKey(workspace))
+    let raw = readKey(fileTabsKey(workspace))
+
+    // 兼容旧的 'l1' 存储键（迁移到 'conductor' 后不丢已有页签）
+    if (!raw && workspace.startsWith('conductor::')) {
+      const legacyKey = `${storageKey(FILE_TABS_STORAGE)}.l1::${workspace.slice('conductor::'.length)}`
+      raw = readKey(legacyKey)
+    }
 
     if (!raw) {
       return {}
@@ -940,7 +946,7 @@ export function DesktopController() {
   const fileTabsByWorkspace = useRef<Record<string, OpenFileTabs>>({})
   const openFilesRef = useRef(openFiles)
   openFilesRef.current = openFiles
-  const fileTabsScope = isL1Workbench ? 'l1' : activeAgentId || 'l2'
+  const fileTabsScope = isL1Workbench ? 'conductor' : activeAgentId || 'agent'
   const fileTabsScopeKey = `${fileTabsScope}::${agentCwd}`
   // 起点是空串：第一次进入某个作用域也要走「恢复」那一支，否则重启后明明存过也回不来。
   const previousWorkspaceRef = useRef<string>('')
