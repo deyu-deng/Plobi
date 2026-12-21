@@ -60,6 +60,24 @@ const isWin = process.platform === 'win32'
 const npmCmd = isWin ? 'npm.cmd' : 'npm'
 const npxCmd = isWin ? 'npx.cmd' : 'npx'
 
+// Windows 上 `tar` 解析到谁，决定 OfficeSDK 离线包能不能解出来：
+//   - Git Bash 的 GNU tar 1.35：把 `D:\a\...` 里的反斜杠当转义吃掉，
+//     TAR_OPTIONS=--force-local 只救得了「盘符被当成 rsh 远端主机」这一层，
+//     救不了反斜杠，最终报 "content: Cannot open: No such file or directory"；
+//   - Windows 自带的 bsdtar（System32\tar.exe）：按 Windows 路径语义解析，正常。
+// offline-kit 内部是 spawnSync('tar', ...)，没法指定绝对路径，所以这里把
+// System32 前置到子进程 PATH，让 `tar` 稳定命中 bsdtar。
+const childEnv = (() => {
+  if (!isWin) return process.env
+  const system32 = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32')
+  const searchPath = process.env.Path || process.env.PATH || ''
+  return {
+    ...process.env,
+    PATH: `${system32};${searchPath}`,
+    Path: `${system32};${searchPath}`
+  }
+})()
+
 console.log(`Installing @officesdk/officesdk-core-editor@${version} into ${sdkDir}...`)
 execFileSync(npmCmd, ['install', '--no-audit', '--no-fund', `@officesdk/officesdk-core-editor@${version}`], {
   cwd: sdkDir,
@@ -73,7 +91,8 @@ console.log(`Fetching OfficeSDK runtime for target ${target}...`)
 execFileSync(npxCmd, ['offline-kit', 'fetch', '--target', target, '--out', outDir], {
   cwd: sdkDir,
   stdio: 'inherit',
-  shell: isWin
+  shell: isWin,
+  env: childEnv
 })
 
 const finalStatus = resolveInstalledOfficeSdk(sdkDir)

@@ -147,15 +147,20 @@ jobs:
         if: matrix.platform == 'mac' || matrix.platform == 'win'
         shell: bash
         env:
-          # Windows 上 offline-kit 用 spawnSync('tar', ['-tzf', 'C:\\...tgz']) 解压，
-          # Git Bash 的 GNU tar 会把 "C:" 当成 rsh 远端主机，报
-          # "tar (child): Cannot connect to C: resolve failed" 并 exit 1。
-          # --force-local 让 tar 把冒号当普通路径字符；macOS 的 bsdtar 不读取该变量。
+          # 兜底用：Windows 上若仍回退到 Git Bash 的 GNU tar，--force-local 能让它
+          # 不把 "C:" 当成 rsh 远端主机。真正的解法是 setup.mjs 里把 System32 前置到
+          # 子进程 PATH，让 `tar` 命中 bsdtar（它按 Windows 路径语义解析反斜杠）。
+          # bsdtar 与 macOS 的 bsdtar 都会忽略该变量。
           TAR_OPTIONS: ${{ matrix.platform == 'win' && '--force-local' || '' }}
         run: |
           set -euo pipefail
           triple="$(rustc -vV | awk '/^host:/ {print $2}')"
-          tar --version | head -1
+          # 诊断：Windows 上必须让 setup.mjs 内部的 `tar` 命中 bsdtar，GNU tar 解不了
+          # 反斜杠绝对路径（详见 plugins/office/officesdk/setup.mjs 的 childEnv 注释）。
+          echo "tar -> $(command -v tar || echo none)"; tar --version | head -1
+          if [ "${RUNNER_OS}" = "Windows" ]; then
+            ls -l /c/Windows/System32/tar.exe || echo "WARN: bsdtar 不存在，将回退 GNU tar"
+          fi
           node plugins/office/officesdk/setup.mjs --target "$triple"
 
       - name: Build Tauri v2 installers (${{ matrix.platform }})
