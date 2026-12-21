@@ -7,7 +7,7 @@
   "kind": "ui",
   "version": "0.1.0",
   "developer": "Plobi",
-  "description": "示例插件：往工作区加一枚演示页签，默认不开启。",
+  "description": "pluginDescriptions.hello",
   "slots": [
     {
       "id": "hello",

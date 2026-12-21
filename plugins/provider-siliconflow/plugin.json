@@ -12,7 +12,7 @@
   },
   "version": "1.0.0",
   "developer": "Plobi",
-  "description": "硅基流动（SiliconFlow）API 模型供应商插件。",
+  "description": "pluginDescriptions.provider-siliconflow",
   "env_vars": [
     {
       "key": "SILICONFLOW_API_KEY",

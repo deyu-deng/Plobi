@@ -12,7 +12,7 @@
   },
   "version": "0.1.0",
   "developer": "Plobi",
-  "description": "CAD 工程图与三维实体模型查看及外部软件启动器（.step、.stp、.iges、.igs、.dxf、.dwg）。",
+  "description": "pluginDescriptions.file-handler-cad",
   "extensions": [
     ".step",
     ".stp",

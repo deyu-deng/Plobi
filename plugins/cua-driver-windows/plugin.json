@@ -8,7 +8,7 @@
   "version": "0.1.0",
   "developer": "Plobi",
   "platform": "win32",
-  "description": "Windows 平台 Computer-Use 桌面控制官方插件（支持 CDP WebSocket、pywinauto UI Automation 与 PowerShell UIA / SendKeys 多通道）。",
+  "description": "pluginDescriptions.cua-driver-windows",
   "toolsets": [
     {
       "key": "computer_use_windows",

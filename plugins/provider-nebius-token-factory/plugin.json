@@ -7,7 +7,7 @@
   "kind": "model-provider",
   "version": "1.0.0",
   "developer": "Nous Research",
-  "description": "Nebius Token Factory 模型接入。",
+  "description": "pluginDescriptions.provider-nebius-token-factory",
   "collection": {
     "id": "provider-api-keys",
     "name": "pluginNames.collections.provider-api-keys",

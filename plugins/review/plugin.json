@@ -7,7 +7,7 @@
   "kind": "ui",
   "version": "0.1.0",
   "developer": "Plobi",
-  "description": "给工作区加上代码评审页签，不想要可以关掉。",
+  "description": "pluginDescriptions.review",
   "slots": [
     {
       "slot": "workspace/tabs/review",

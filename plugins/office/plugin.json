@@ -11,7 +11,7 @@
   },
   "version": "0.4.0",
   "developer": "Plobi",
-  "description": "预览与编辑 Office 文档、电子表格、演示文稿及分隔文本表（.docx、.xlsx、.xls、.pptx、.doc、.ppt、.csv、.tsv），内置自包含编辑界面、office-cli MCP 工具集与技能。",
+  "description": "pluginDescriptions.office",
   "ui_entry": "index.html",
   "mcp": {
     "transport": "stdio",
@@ -60,5 +60,6 @@
         "pptx"
       ]
     }
-  ]
+  ],
+  "runtime": "mcp-stdio"
 }

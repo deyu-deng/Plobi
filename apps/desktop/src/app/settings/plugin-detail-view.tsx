@@ -47,6 +47,7 @@ import {
   capabilityAccessOf,
   declaredCapabilitiesOf,
   displayNameOf,
+  localizedDescription,
   localizedLabel,
   pluginGroupOf
 } from './plugins-list-model'
@@ -558,7 +559,7 @@ export function PluginDetailView({
               ) : null}
             </div>
           }
-          description={row.description || undefined}
+          description={localizedDescription(row.description, t.pluginDescriptions) || undefined}
           title={
             <span className="flex items-center gap-2.5">
               <PluginBrandAvatar

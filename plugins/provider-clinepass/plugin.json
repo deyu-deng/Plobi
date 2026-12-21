@@ -15,7 +15,7 @@
   },
   "version": "1.0.0",
   "developer": "Plobi",
-  "description": "ClinePass 订阅套餐的模型接入。",
+  "description": "pluginDescriptions.provider-clinepass",
   "collection": {
     "id": "provider-subscriptions",
     "name": "pluginNames.collections.provider-subscriptions",

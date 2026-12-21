@@ -7,7 +7,7 @@
   "kind": "model-provider",
   "version": "1.0.0",
   "developer": "Plobi",
-  "description": "智谱 GLM（中国大陆 BigModel 账号）模型接入。",
+  "description": "pluginDescriptions.provider-zai-cn",
   "collection": {
     "id": "provider-api-keys",
     "name": "pluginNames.collections.provider-api-keys",

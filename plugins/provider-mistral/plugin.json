@@ -12,7 +12,7 @@
   },
   "version": "1.0.0",
   "developer": "Plobi",
-  "description": "Mistral API 模型供应商插件。",
+  "description": "pluginDescriptions.provider-mistral",
   "env_vars": [
     {
       "key": "MISTRAL_API_KEY",

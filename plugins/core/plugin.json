@@ -7,5 +7,5 @@
   "kind": "backend",
   "version": "0.1.0",
   "developer": "Plobi",
-  "description": "Plobi 的运行时底座：任务队列、算力调度与手机遥控。"
+  "description": "pluginDescriptions.core"
 }

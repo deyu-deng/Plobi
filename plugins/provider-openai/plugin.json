@@ -12,7 +12,7 @@
   },
   "version": "1.0.0",
   "developer": "Plobi",
-  "description": "OpenAI GPT 与 o 系列模型供应商插件。",
+  "description": "pluginDescriptions.provider-openai",
   "env_vars": [
     {
       "key": "OPENAI_API_KEY",

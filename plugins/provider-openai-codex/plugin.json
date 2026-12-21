@@ -15,7 +15,7 @@
   },
   "version": "1.0.0",
   "developer": "Nous Research",
-  "description": "用 ChatGPT 账号登录后调用 OpenAI Codex 模型。",
+  "description": "pluginDescriptions.provider-openai-codex",
   "collection": {
     "id": "provider-accounts",
     "name": "pluginNames.collections.provider-accounts",

@@ -351,7 +351,7 @@ pub(crate) fn scan_plugins(state: &GatewayState, disabled: &BTreeSet<String>) ->
                 }
             }
         }
-        plugins.push(json!({
+        let mut plugin_json = json!({
             "key": entry.manifest.name,
             "name": entry.manifest.name,
             "display_name": entry.manifest.display_name,
@@ -392,7 +392,16 @@ pub(crate) fn scan_plugins(state: &GatewayState, disabled: &BTreeSet<String>) ->
             "enabled": enabled,
             "runtime_status": if enabled { "enabled" } else { "disabled" },
             "has_manifest": entry.has_manifest,
-        }));
+        });
+        if let Some(map) = plugin_json.as_object_mut() {
+            map.insert("slots".to_string(), json!(entry.manifest.slots));
+            map.insert("host_tools".to_string(), json!(entry.manifest.host_tools));
+            map.insert("env_vars".to_string(), json!(entry.manifest.env_vars));
+            map.insert("provider".to_string(), json!(entry.manifest.provider));
+            map.insert("projection".to_string(), json!(entry.manifest.projection));
+            map.insert("catalog".to_string(), json!(entry.manifest.catalog));
+        }
+        plugins.push(plugin_json);
     }
     (plugins, slots)
 }
@@ -556,6 +565,7 @@ pub fn sync_plugin_backends(state: &GatewayState) -> Value {
         "mcp_plugins": desired_mcp.len(),
         "acp_plugins": desired_acp.len(),
         "virtuoso_roles": collected_roles.len(),
+        "host_tools": enabled_host_tools.into_iter().collect::<Vec<_>>(),
         "delegate_enabled": delegate_enabled,
         "virtuosos_enabled": virtuosos_active,
         "guest_agents": guest_count,

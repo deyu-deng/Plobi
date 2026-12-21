@@ -15,7 +15,7 @@
   },
   "version": "1.0.0",
   "developer": "Nous Research",
-  "description": "通义千问门户账号登录后使用模型。",
+  "description": "pluginDescriptions.provider-qwen-oauth",
   "collection": {
     "id": "provider-accounts",
     "name": "pluginNames.collections.provider-accounts",

@@ -7,7 +7,7 @@
   "kind": "model-provider",
   "version": "1.0.0",
   "developer": "Plobi",
-  "description": "腾讯 TokenPlan 订阅模型接入。",
+  "description": "pluginDescriptions.provider-tencent-tokenplan",
   "collection": {
     "id": "provider-api-keys",
     "name": "pluginNames.collections.provider-api-keys",

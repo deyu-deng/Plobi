@@ -12,7 +12,7 @@
   },
   "version": "1.0.0",
   "developer": "Plobi",
-  "description": "Groq 高速推理模型供应商插件。",
+  "description": "pluginDescriptions.provider-groq",
   "env_vars": [
     {
       "key": "GROQ_API_KEY",

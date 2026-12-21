@@ -15,7 +15,7 @@
   },
   "version": "1.0.0",
   "developer": "Nous Research",
-  "description": "借本机 GitHub Copilot 进程用它的模型。",
+  "description": "pluginDescriptions.provider-copilot-acp",
   "collection": {
     "id": "provider-subscriptions",
     "name": "pluginNames.collections.provider-subscriptions",

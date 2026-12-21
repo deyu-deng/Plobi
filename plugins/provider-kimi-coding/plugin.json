@@ -15,7 +15,7 @@
   },
   "version": "1.0.0",
   "developer": "Nous Research",
-  "description": "Moonshot Kimi 编码套餐模型，国内国际均可。",
+  "description": "pluginDescriptions.provider-kimi-coding",
   "collection": {
     "id": "provider-subscriptions",
     "name": "pluginNames.collections.provider-subscriptions",

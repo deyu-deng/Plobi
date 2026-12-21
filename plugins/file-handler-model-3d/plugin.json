@@ -12,7 +12,7 @@
   },
   "version": "0.1.0",
   "developer": "Plobi",
-  "description": "交互式 3D 模型预览（.glb、.gltf、.obj、.stl、.fbx）。",
+  "description": "pluginDescriptions.file-handler-model-3d",
   "extensions": [
     ".glb",
     ".gltf",

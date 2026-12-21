@@ -15,7 +15,7 @@
   },
   "version": "1.0.0",
   "developer": "Steve Lawton (@slawt), Plobi Agent",
-  "description": "Google Vertex AI 上的 Gemini 模型接入。",
+  "description": "pluginDescriptions.provider-vertex",
   "collection": {
     "id": "provider-accounts",
     "name": "pluginNames.collections.provider-accounts",

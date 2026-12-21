@@ -7,7 +7,7 @@
   "kind": "model-provider",
   "version": "1.0.0",
   "developer": "Nous Research",
-  "description": "Kilo Code 提供的模型接入。",
+  "description": "pluginDescriptions.provider-kilocode",
   "collection": {
     "id": "provider-api-keys",
     "name": "pluginNames.collections.provider-api-keys",

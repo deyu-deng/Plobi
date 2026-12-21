@@ -7,7 +7,7 @@
   "kind": "model-provider",
   "version": "1.0.0",
   "developer": "Nous Research",
-  "description": "Hugging Face 推理服务上的模型接入。",
+  "description": "pluginDescriptions.provider-huggingface",
   "collection": {
     "id": "provider-api-keys",
     "name": "pluginNames.collections.provider-api-keys",

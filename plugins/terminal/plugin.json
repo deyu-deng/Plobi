@@ -7,7 +7,7 @@
   "kind": "ui",
   "version": "0.1.0",
   "developer": "Plobi",
-  "description": "给工作区加上终端页签，不想要可以关掉。",
+  "description": "pluginDescriptions.terminal",
   "slots": [
     {
       "slot": "workspace/tabs/terminal",

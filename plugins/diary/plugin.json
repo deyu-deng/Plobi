@@ -7,7 +7,7 @@
   "kind": "ui",
   "version": "0.1.0",
   "developer": "Plobi",
-  "description": "按天记一页的日记，侧栏一键打开。",
+  "description": "pluginDescriptions.diary",
   "slots": [
     {
       "slot": "sidebar/top/diary",

@@ -12,7 +12,7 @@
   },
   "version": "0.1.0",
   "developer": "Plobi",
-  "description": "预览 Jupyter Notebook 并查看压缩包内容（.ipynb、.zip、.tar、.gz）。",
+  "description": "pluginDescriptions.file-handler-notebook-archive",
   "extensions": [
     ".ipynb",
     ".zip",

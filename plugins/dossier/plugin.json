@@ -7,7 +7,7 @@
   "kind": "ui",
   "version": "0.1.0",
   "developer": "Plobi",
-  "description": "每个助手做过什么、现在怎样，一页看完。",
+  "description": "pluginDescriptions.dossier",
   "slots": [
     {
       "slot": "chat-card/top-right/dossier",

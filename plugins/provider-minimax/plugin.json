@@ -7,7 +7,7 @@
   "kind": "model-provider",
   "version": "1.0.0",
   "developer": "Nous Research",
-  "description": "MiniMax M 系列模型，支持账号登录。",
+  "description": "pluginDescriptions.provider-minimax",
   "collection": {
     "id": "provider-api-keys",
     "name": "pluginNames.collections.provider-api-keys",

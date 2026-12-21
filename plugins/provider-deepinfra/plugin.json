@@ -7,7 +7,7 @@
   "kind": "model-provider",
   "version": "1.0.0",
   "developer": "Nous Research",
-  "description": "DeepInfra 开源模型接入。",
+  "description": "pluginDescriptions.provider-deepinfra",
   "collection": {
     "id": "provider-api-keys",
     "name": "pluginNames.collections.provider-api-keys",

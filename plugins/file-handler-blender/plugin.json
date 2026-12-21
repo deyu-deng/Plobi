@@ -12,7 +12,7 @@
   },
   "version": "0.1.0",
   "developer": "Plobi",
-  "description": "Blender 工程文件（.blend）元信息查看与启动器。",
+  "description": "pluginDescriptions.file-handler-blender",
   "extensions": [
     ".blend"
   ]

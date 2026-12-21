@@ -59,6 +59,12 @@ export interface Translations {
    * 中文叫法（「钉钉」「飞书」「工作区文件」）才翻。
    */
   pluginNames: Record<string, string>
+  /**
+   * 插件一句话简介：键＝插件目录名（如 `agenda`、`provider-deepseek`）。
+   * 各插件目录下的 `plugin.json` 顶层 `description` 写 `pluginDescriptions.<键>`，
+   * 界面按当前语言查这张表；第三方明文描述原样显示。
+   */
+  pluginDescriptions: Record<string, string>
   common: {
     apply: string
     back: string

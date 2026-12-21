@@ -7,7 +7,7 @@
   "kind": "ui",
   "version": "0.2.0",
   "developer": "Plobi",
-  "description": "在聊天里回一句确认，就能批掉待办，不必等模型。",
+  "description": "pluginDescriptions.agenda",
   "slots": [
     {
       "slot": "agenda",

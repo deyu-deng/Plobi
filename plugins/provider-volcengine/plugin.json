@@ -12,7 +12,7 @@
   },
   "version": "1.0.0",
   "developer": "Plobi",
-  "description": "火山方舟（Volcengine Ark）模型供应商插件。",
+  "description": "pluginDescriptions.provider-volcengine",
   "env_vars": [
     {
       "key": "ARK_API_KEY",

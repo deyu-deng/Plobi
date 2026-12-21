@@ -15,7 +15,7 @@
   },
   "version": "1.0.0",
   "developer": "Plobi",
-  "description": "借本机 Qwen Code 用它的免费登录额度。",
+  "description": "pluginDescriptions.provider-qwen-acp",
   "collection": {
     "id": "provider-subscriptions",
     "name": "pluginNames.collections.provider-subscriptions",

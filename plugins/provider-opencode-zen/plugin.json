@@ -15,7 +15,7 @@
   },
   "version": "1.0.0",
   "developer": "Nous Research",
-  "description": "OpenCode Zen 与 Go 套餐的模型接入。",
+  "description": "pluginDescriptions.provider-opencode-zen",
   "collection": {
     "id": "provider-subscriptions",
     "name": "pluginNames.collections.provider-subscriptions",

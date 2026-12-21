@@ -7,7 +7,7 @@
   "kind": "orchestrator",
   "version": "0.1.0",
   "developer": "Plobi",
-  "description": "领域专职名手团队（文件 / 浏览器 / 软件 / 电脑）：各配最小默认工具面、独立模型路由与主区工作日志。",
+  "description": "pluginDescriptions.virtuosos",
   "slots": [
     {
       "slot": "settings/collaboration/virtuosos",

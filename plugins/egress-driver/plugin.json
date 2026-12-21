@@ -7,7 +7,7 @@
   "kind": "backend",
   "version": "0.2.0",
   "developer": "Plobi",
-  "description": "官方网络出口与分流驱动（自带 bin/egress-driver）：提供代理内核探测、订阅链接/节点池解析、校网直连预设、PAC 自动分流生成与左下底栏控制面板；关闭后宿主仅保留轻量代理配置。",
+  "description": "pluginDescriptions.egress-driver",
   "capabilities": [
     "network:proxy",
     "network:egress"

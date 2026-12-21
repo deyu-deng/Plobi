@@ -12,7 +12,7 @@
   },
   "version": "1.0.0",
   "developer": "Plobi",
-  "description": "由 magpie-community 注册表驱动的实时额度中继与多账号网关插件。",
+  "description": "pluginDescriptions.magpie",
   "catalog": {
     "command": "python3",
     "args": [

@@ -7,7 +7,7 @@
   "kind": "model-provider",
   "version": "1.0.0",
   "developer": "Alex Jestin Taylor (@alex-fireworks) + Plobi Agent",
-  "description": "Fireworks AI 上的开源与商用模型接入。",
+  "description": "pluginDescriptions.provider-fireworks",
   "collection": {
     "id": "provider-api-keys",
     "name": "pluginNames.collections.provider-api-keys",

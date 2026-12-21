@@ -65,6 +65,7 @@ import {
   collectionBucketsOf,
   displayNameOf,
   hasCollections,
+  localizedDescription,
   localizedLabel,
   PLUGIN_GROUPS,
   type PluginGroupId,
@@ -278,10 +279,10 @@ function MarketPanel({
         label.includes(q) ||
         entry.name.toLowerCase().includes(q) ||
         entry.key.toLowerCase().includes(q) ||
-        (entry.description || '').toLowerCase().includes(q)
+        localizedDescription(entry.description, t.pluginDescriptions).toLowerCase().includes(q)
       )
     })
-  }, [catalog, catalogQuery, onlyUninstalled, t.pluginNames])
+  }, [catalog, catalogQuery, onlyUninstalled, t.pluginDescriptions, t.pluginNames])
 
   const uninstalledCount = useMemo(() => catalog.filter(entry => !entry.installed).length, [catalog])
 
@@ -377,7 +378,7 @@ function MarketPanel({
                 <ConfigCard
                   busy={isInstalling}
                   configureLabel={t.settings.plugins.install}
-                  description={entry.description}
+                  description={localizedDescription(entry.description, t.pluginDescriptions)}
                   glyph={entry.icon ? <Codicon name={entry.icon} size="0.9rem" /> : undefined}
                   hint={entry.developer ? `${entry.developer}${entry.version ? ` · v${entry.version}` : ''}` : entry.version ? `v${entry.version}` : undefined}
                   key={entry.key}

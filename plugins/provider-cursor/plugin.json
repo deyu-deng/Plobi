@@ -15,7 +15,7 @@
   },
   "version": "1.0.0",
   "developer": "Nous Research",
-  "description": "用本机 Cursor 订阅额度里的模型，额度网关记账。",
+  "description": "pluginDescriptions.provider-cursor",
   "collection": {
     "id": "provider-subscriptions",
     "name": "pluginNames.collections.provider-subscriptions",

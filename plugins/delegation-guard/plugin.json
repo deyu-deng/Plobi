@@ -7,5 +7,5 @@
   "kind": "backend",
   "version": "0.1.0",
   "developer": "Plobi",
-  "description": "限制同时派出的子代理数量，避免一次跑爆额度。"
+  "description": "pluginDescriptions.delegation-guard"
 }

@@ -22,6 +22,7 @@ import {
   collectionBucketsOf,
   displayNameOf,
   hasCollections,
+  localizedDescription,
   localizedLabel,
   monogramOf,
   type PluginGroupId,
@@ -89,7 +90,7 @@ function PluginConfigCard({
   const name = row.key ?? row.name
   const displayName = displayNameOf(row, t.pluginNames)
   const on = row.runtime_status === 'enabled'
-  const description = row.description || (row.source ? t.settings.plugins.sourceLabels[row.source] : '')
+  const description = localizedDescription(row.description, t.pluginDescriptions) || (row.source ? t.settings.plugins.sourceLabels[row.source] : '')
 
   return (
     <ConfigCard
@@ -585,10 +586,10 @@ export function PluginsMarketView({
         label.includes(q) ||
         entry.name.toLowerCase().includes(q) ||
         entry.key.toLowerCase().includes(q) ||
-        (entry.description || '').toLowerCase().includes(q)
+        localizedDescription(entry.description, t.pluginDescriptions).toLowerCase().includes(q)
       )
     })
-  }, [catalog, query, selectedCategory, t.pluginNames])
+  }, [catalog, query, selectedCategory, t.pluginDescriptions, t.pluginNames])
 
   const uninstalledCount = useMemo(() => catalog.filter(entry => !entry.installed).length, [catalog])
 
@@ -726,7 +727,7 @@ export function PluginsMarketView({
                   }
                   busy={isInstalling}
                   configureLabel={t.settings.plugins.install}
-                  description={entry.description || (entry.developer ? `@${entry.developer}` : '')}
+                  description={localizedDescription(entry.description, t.pluginDescriptions) || (entry.developer ? `@${entry.developer}` : '')}
                   hint={entry.developer ? `@${entry.developer}` : undefined}
                   key={entry.key}
                   mode={entry.installed ? 'none' : isInstalling ? 'pending' : 'configure'}

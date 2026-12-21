@@ -15,7 +15,7 @@
   },
   "version": "1.0.0",
   "developer": "Plobi",
-  "description": "借本机 OpenCode 进程用它的免费模型。",
+  "description": "pluginDescriptions.provider-opencode-acp",
   "collection": {
     "id": "provider-subscriptions",
     "name": "pluginNames.collections.provider-subscriptions",

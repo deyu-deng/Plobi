@@ -195,6 +195,9 @@ export function hasCollections(rows: readonly PluginHubRow[]): boolean {
 /** 清单 `display_name` 里写的是 i18n 键时用的前缀（值形如 `pluginNames.plobi-agenda`）。 */
 export const PLUGIN_NAME_KEY_PREFIX = 'pluginNames.'
 
+/** 清单 `description` 里写的是 i18n 键时用的前缀（值形如 `pluginDescriptions.agenda`）。 */
+export const PLUGIN_DESCRIPTION_KEY_PREFIX = 'pluginDescriptions.'
+
 /** 名字表的形状（＝ `t.pluginNames`）；给纯函数用，不把整个 `t` 传进去。 */
 export type PluginNameLookup = Record<string, string> | undefined
 
@@ -218,6 +221,26 @@ export function localizedLabel(
 
   if (shown.startsWith(PLUGIN_NAME_KEY_PREFIX)) {
     const translated = (names?.[shown.slice(PLUGIN_NAME_KEY_PREFIX.length)] ?? '').trim()
+
+    return translated.length > 0 ? translated : fallback
+  }
+
+  return shown.length > 0 ? shown : fallback
+}
+
+/**
+ * 清单里的 `description` 既支持 `pluginDescriptions.<键>`，也兼容第三方明文简介。
+ * 解不开键时退回 `fallback`，绝不把生键印上屏。
+ */
+export function localizedDescription(
+  raw: string | null | undefined,
+  descriptions: PluginNameLookup | undefined,
+  fallback = ''
+): string {
+  const shown = (raw ?? '').trim()
+
+  if (shown.startsWith(PLUGIN_DESCRIPTION_KEY_PREFIX)) {
+    const translated = (descriptions?.[shown.slice(PLUGIN_DESCRIPTION_KEY_PREFIX.length)] ?? '').trim()
 
     return translated.length > 0 ? translated : fallback
   }
@@ -253,7 +276,12 @@ export function pluginStatusOf(row: PluginHubRow): PluginStatus {
 }
 
 /** 搜索：名字（给人看的）、技术标识、简介三个字段，不区分大小写，空串即全部。 */
-export function filterPlugins(rows: readonly PluginHubRow[], query: string, names?: PluginNameLookup): PluginHubRow[] {
+export function filterPlugins(
+  rows: readonly PluginHubRow[],
+  query: string,
+  names?: PluginNameLookup,
+  descriptions?: PluginNameLookup
+): PluginHubRow[] {
   const needle = query.trim().toLowerCase()
 
   if (needle === '') {
@@ -261,7 +289,9 @@ export function filterPlugins(rows: readonly PluginHubRow[], query: string, name
   }
 
   return rows.filter(row =>
-    [displayNameOf(row, names), row.name, row.description ?? ''].some(field => field.toLowerCase().includes(needle))
+    [displayNameOf(row, names), row.name, localizedDescription(row.description, descriptions)].some(field =>
+      field.toLowerCase().includes(needle)
+    )
   )
 }
 

@@ -12,7 +12,7 @@
   },
   "version": "0.1.0",
   "developer": "Plobi",
-  "description": "预览、搜索、高亮和批注 PDF 文档（.pdf）。",
+  "description": "pluginDescriptions.file-handler-pdf",
   "extensions": [
     ".pdf"
   ]

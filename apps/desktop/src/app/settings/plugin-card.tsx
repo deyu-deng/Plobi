@@ -26,6 +26,7 @@ import {
   capabilityAccessOf,
   declaredCapabilitiesOf,
   displayNameOf,
+  localizedDescription,
   monogramOf,
   pluginStatusOf
 } from './plugins-list-model'
@@ -403,7 +404,7 @@ export function PluginCard({
         <span className="flex flex-col gap-1">
           <span className="flex items-center gap-1.5">
             <span className="min-w-0">
-              {row.description || (row.source ? t.settings.plugins.sourceLabels[row.source] : '')}
+              {localizedDescription(row.description, t.pluginDescriptions) || (row.source ? t.settings.plugins.sourceLabels[row.source] : '')}
             </span>
             {experimental ? <Badge variant="default">{t.settings.plugins.experimentalBadge}</Badge> : null}
             {row.auth_required ? <Badge variant="muted">{t.settings.plugins.authNeeded}</Badge> : null}

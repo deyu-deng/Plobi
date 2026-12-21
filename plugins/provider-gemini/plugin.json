@@ -7,7 +7,7 @@
   "kind": "model-provider",
   "version": "1.0.0",
   "developer": "Nous Research",
-  "description": "Google Gemini 系列模型，密钥或谷歌账号均可。",
+  "description": "pluginDescriptions.provider-gemini",
   "collection": {
     "id": "provider-api-keys",
     "name": "pluginNames.collections.provider-api-keys",

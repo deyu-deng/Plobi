@@ -7,7 +7,7 @@
   "kind": "orchestrator",
   "version": "0.1.0",
   "developer": "Plobi",
-  "description": "子代理管理入口与委派参数设置，按需开关通用 leaf 子代理协作能力（delegate_task）。",
+  "description": "pluginDescriptions.agents",
   "slots": [
     {
       "slot": "sidebar/bottom/agents",

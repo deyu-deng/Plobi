@@ -15,7 +15,7 @@
   },
   "version": "1.0.0",
   "developer": "Nous Research",
-  "description": "AWS Bedrock 上的各家模型接入。",
+  "description": "pluginDescriptions.provider-bedrock",
   "collection": {
     "id": "provider-accounts",
     "name": "pluginNames.collections.provider-accounts",

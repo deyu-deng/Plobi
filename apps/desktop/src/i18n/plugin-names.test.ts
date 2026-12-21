@@ -282,11 +282,19 @@ describe('插件显示名：清单与字典对齐', () => {
     expect({ missing, empty: keys.size === 0 }).toEqual({ missing: [], empty: false })
   })
 
-  it.skipIf(!root)('每份 plugin.json 的 display_name / collection.name 也在四份字典里对齐，且 description 含中文', () => {
+  it.skipIf(!root)('每份 plugin.json 的 display_name / description / collection.name 也在四份字典里对齐', () => {
+    const descPrefix = 'pluginDescriptions.'
+    const descLocales: readonly { id: string; descriptions: Record<string, string> }[] = [
+      { id: 'zh', descriptions: zh.pluginDescriptions },
+      { id: 'en', descriptions: en.pluginDescriptions },
+      { id: 'ja', descriptions: ja.pluginDescriptions },
+      { id: 'zh-hant', descriptions: zhHant.pluginDescriptions }
+    ]
     const jsonMissingKey: string[] = []
     const jsonMissingValue: string[] = []
     const jsonMissingCol: string[] = []
-    const jsonEnglishDesc: string[] = []
+    const jsonMissingDescKey: string[] = []
+    const jsonMissingDescValue: string[] = []
     let count = 0
 
     for (const entry of readdirSync(root!)) {
@@ -338,17 +346,30 @@ describe('插件显示名：清单与字典对齐', () => {
 
       const desc = (data.description ?? '').trim()
 
-      if (desc && !/[\u4e00-\u9fff]/.test(desc)) {
-        jsonEnglishDesc.push(`${entry}: ${desc.slice(0, 60)}`)
+      if (!desc.startsWith(descPrefix)) {
+        jsonMissingDescKey.push(`${entry} → ${desc || '(empty)'}`)
+      } else {
+        const dKey = desc.slice(descPrefix.length)
+
+        if (dKey !== entry) {
+          jsonMissingDescKey.push(`${entry} → ${dKey}`)
+        }
+
+        for (const locale of descLocales) {
+          if (!locale.descriptions[dKey]?.trim()) {
+            jsonMissingDescValue.push(`${locale.id}:${dKey}`)
+          }
+        }
       }
     }
 
     expect(count).toBeGreaterThan(0)
-    expect({ jsonMissingKey, jsonMissingValue, jsonMissingCol, jsonEnglishDesc }).toEqual({
+    expect({ jsonMissingKey, jsonMissingValue, jsonMissingCol, jsonMissingDescKey, jsonMissingDescValue }).toEqual({
       jsonMissingKey: [],
       jsonMissingValue: [],
       jsonMissingCol: [],
-      jsonEnglishDesc: []
+      jsonMissingDescKey: [],
+      jsonMissingDescValue: []
     })
   })
 })

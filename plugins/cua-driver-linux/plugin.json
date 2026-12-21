@@ -8,7 +8,7 @@
   "version": "0.1.0",
   "developer": "Plobi",
   "platform": "linux",
-  "description": "Linux 平台 Computer-Use 桌面控制官方插件（自动识别 Wayland/X11，支持 AT-SPI、xdg-desktop-portal RemoteDesktop、wtype、ydotool、xdotool 与 CDP WebSocket）。",
+  "description": "pluginDescriptions.cua-driver-linux",
   "toolsets": [
     {
       "key": "computer_use_linux",
