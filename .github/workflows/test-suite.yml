@@ -1,5 +1,4 @@
-# Native Rust workspace & desktop verification suite.
-# release-one-click.yml waits for this workflow to go green on the named commit.
+# Native Rust workspace & desktop verification suite (single CI gate on push/PR).
 
 name: Test suite
 
@@ -23,7 +22,7 @@ concurrency:
 
 jobs:
   readiness:
-    name: Release readiness gate
+    name: Release readiness & script gates
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -36,6 +35,9 @@ jobs:
 
       - name: Release readiness gate
         run: python3 infra/scripts/plobi/release_readiness.py
+
+      - name: Windows script gate (encoding + param first)
+        run: python3 infra/scripts/plobi/check_script_encoding.py
 
   rust-workspace:
     name: Rust workspace tests & binaries
@@ -62,14 +64,14 @@ jobs:
       - name: Rust cache
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0  # v2
 
-      - name: Run Rust workspace test suite
+      - name: Run Rust workspace test suite (includes arch_guards)
         run: cargo test --workspace
 
       - name: Build native Rust binaries
         run: cargo build --bin plobi --bin plobi-shell
 
   desktop-gates:
-    name: Desktop typecheck, lint & arch gates
+    name: Desktop typecheck, lint, arch & plugin gates
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -89,13 +91,24 @@ jobs:
         working-directory: apps/desktop
         run: npm run typecheck
 
+      - name: Typecheck web
+        working-directory: apps/web
+        run: npm run typecheck
+
       - name: ESLint desktop
         working-directory: apps/desktop
         run: npm run lint -- --quiet
 
+      - name: Card surface gate (ruling 242)
+        working-directory: apps/desktop
+        run: npx vitest run --environment node src/app/card-surface.guard.test.ts
+
       - name: Architecture guards
         working-directory: apps/desktop
         run: npm run test:arch
+
+      - name: Office plugin & SDK tests
+        run: node --test plugins/office/server.test.mjs plugins/office/officesdk/runtime-client.test.mjs
 
       - name: Build desktop renderer
         working-directory: apps/desktop
