@@ -107,9 +107,13 @@ fn resolve_plobi_home() -> PathBuf {
 fn resolve_release_api_url() -> Option<String> {
     std::env::var("PLOBI_RELEASE_API_URL")
         .ok()
-        .or_else(|| option_env!("PLOBI_RELEASE_API_URL").map(ToString::to_string))
         .map(|s| s.trim().to_string())
         .filter(|s| is_allowed_http_url(s))
+        .or_else(|| {
+            option_env!("PLOBI_RELEASE_API_URL")
+                .map(|s| s.trim().to_string())
+                .filter(|s| is_allowed_http_url(s))
+        })
 }
 
 fn pick_platform_asset(body: &Value) -> (Option<String>, Option<String>, u64) {

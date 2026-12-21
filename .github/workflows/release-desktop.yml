@@ -68,6 +68,7 @@ jobs:
       - name: Build native Rust backend binary (plobi)
         shell: bash
         env:
+          PLOBI_RELEASE_API_URL: ${{ vars.PLOBI_RELEASE_API_URL }}
           PLOBI_PLUGIN_REGISTRY_URL: ${{ vars.PLOBI_PLUGIN_REGISTRY_URL }}
         run: |
           set -euo pipefail
