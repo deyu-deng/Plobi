@@ -164,7 +164,7 @@ export function AgentOffloadPanel({ agentId }: { agentId: string }) {
           open={outsourcedOpen}
         >
           <div className="flex flex-col gap-px pl-4">
-            <div className="flex items-center gap-1 px-2 py-0.5">
+            <div className="flex items-center gap-1 pl-2 pr-0.5 py-0.5">
               {summary ? (
                 <p className="min-w-0 flex-1 truncate text-[0.68rem] text-(--ui-text-tertiary)">{summary}</p>
               ) : (
@@ -173,7 +173,7 @@ export function AgentOffloadPanel({ agentId }: { agentId: string }) {
               <button
                 aria-label={showUnknown ? c.externalSessionsHideUnknown : c.externalSessionsShowUnknown}
                 className={cn(
-                  'flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-[0.68rem] hover:bg-(--ui-control-hover-background)',
+                  'ml-auto flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-[0.68rem] hover:bg-(--ui-control-hover-background)',
                   showUnknown ? 'text-(--ui-text-secondary)' : 'text-(--ui-text-quaternary)'
                 )}
                 onClick={() => setShowUnknown(value => !value)}
@@ -525,12 +525,12 @@ export function GuestsPanel({ agentId }: { agentId: string }) {
   if (groups.length === 0 && unreadable.length === 0 && archived.length === 0) {
     return (
       <div className="flex flex-col gap-1">
-        <div className="flex items-center gap-1 px-2 py-0.5">
+        <div className="flex items-center gap-1 pl-2 pr-0.5 py-0.5">
           <span className="min-w-0 flex-1" />
           <button
             aria-label={showUnknown ? c.externalSessionsHideUnknown : c.externalSessionsShowUnknown}
             className={cn(
-              'flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-[0.68rem] hover:bg-(--ui-control-hover-background)',
+              'ml-auto flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-[0.68rem] hover:bg-(--ui-control-hover-background)',
               showUnknown ? 'text-(--ui-text-secondary)' : 'text-(--ui-text-quaternary)'
             )}
             onClick={() => setShowUnknown(value => !value)}
@@ -549,7 +549,7 @@ export function GuestsPanel({ agentId }: { agentId: string }) {
 
   return (
     <div className="flex flex-col gap-px">
-      <div className="flex items-center gap-1 px-2 py-0.5">
+      <div className="flex items-center gap-1 pl-2 pr-0.5 py-0.5">
         {summary ? (
           <p className="min-w-0 flex-1 truncate text-[0.68rem] text-(--ui-text-tertiary)">{summary}</p>
         ) : (
@@ -558,7 +558,7 @@ export function GuestsPanel({ agentId }: { agentId: string }) {
         <button
           aria-label={showUnknown ? c.externalSessionsHideUnknown : c.externalSessionsShowUnknown}
           className={cn(
-            'flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-[0.68rem] hover:bg-(--ui-control-hover-background)',
+            'ml-auto flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-[0.68rem] hover:bg-(--ui-control-hover-background)',
             showUnknown ? 'text-(--ui-text-secondary)' : 'text-(--ui-text-quaternary)'
           )}
           onClick={() => setShowUnknown(value => !value)}

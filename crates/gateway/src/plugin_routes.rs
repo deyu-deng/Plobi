@@ -385,6 +385,8 @@ pub(crate) fn scan_plugins(state: &GatewayState, disabled: &BTreeSet<String>) ->
             "has_catalog": entry.manifest.catalog.is_some(),
             "mcp": entry.manifest.mcp,
             "acp": entry.manifest.acp,
+            "upstream": entry.manifest.upstream,
+            "updatable": entry.manifest.upstream.as_ref().is_some_and(|u| u.has_repo()),
             "source": if bundled { "bundled" } else { "user" },
             "official": bundled,
             "enabled": enabled,

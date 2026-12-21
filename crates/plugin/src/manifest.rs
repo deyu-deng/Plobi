@@ -42,6 +42,38 @@ pub enum PluginMcpBackend {
     },
 }
 
+/// Optional upstream release source declaration for independently released plugins.
+/// Allows the host and Plobi Agent to check, fork, release, and update a plugin
+/// independently of the main desktop application.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub struct PluginUpstreamManifest {
+    /// Repository URL or `owner/repo` slug.
+    #[serde(default)]
+    pub repo: String,
+    /// Default branch for inspecting or patching plugin source.
+    #[serde(default)]
+    pub branch: Option<String>,
+    /// Optional release API URL returning latest release metadata.
+    #[serde(default)]
+    pub release_api: Option<String>,
+    /// Optional glob/suffix pattern matching downloadable archive assets (e.g. `*.tar.gz`).
+    #[serde(default)]
+    pub asset_pattern: Option<String>,
+    /// Optional relative path to `plugin.json` inside the upstream repository (for multi-plugin repos).
+    #[serde(default)]
+    pub manifest_path: Option<String>,
+    /// Optional checksum URL or sidecar asset URL for archive verification.
+    #[serde(default)]
+    pub sha256_url: Option<String>,
+}
+
+impl PluginUpstreamManifest {
+    /// Returns `true` if a non-empty repository identifier is configured.
+    pub fn has_repo(&self) -> bool {
+        !self.repo.trim().is_empty()
+    }
+}
+
 /// Optional ACP external-agent backend declaration over `stdio` JSON-RPC 2.0.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct PluginAcpBackend {
@@ -425,6 +457,8 @@ pub struct PluginManifest {
     pub catalog: Option<PluginCatalogBackend>,
     #[serde(default)]
     pub settings_schema: Vec<PluginSettingFieldManifest>,
+    #[serde(default)]
+    pub upstream: Option<PluginUpstreamManifest>,
 }
 
 fn default_version() -> String {
@@ -469,6 +503,7 @@ impl PluginManifest {
             projection: None,
             catalog: None,
             settings_schema: Vec::new(),
+            upstream: None,
         }
     }
 
@@ -571,6 +606,33 @@ impl PluginManifest {
                 );
             }
             _ => {}
+        }
+        if let Some(ref upstream) = self.upstream {
+            if !upstream.has_repo() {
+                warnings.push("upstream declaration is missing required 'repo' field".to_string());
+            }
+            if let Some(ref api) = upstream.release_api {
+                let trimmed = api.trim();
+                if !trimmed.is_empty()
+                    && !trimmed.starts_with("http://")
+                    && !trimmed.starts_with("https://")
+                {
+                    warnings.push(format!(
+                        "upstream.release_api must be an http(s) URL: '{trimmed}'"
+                    ));
+                }
+            }
+            if let Some(ref sha_url) = upstream.sha256_url {
+                let trimmed = sha_url.trim();
+                if !trimmed.is_empty()
+                    && !trimmed.starts_with("http://")
+                    && !trimmed.starts_with("https://")
+                {
+                    warnings.push(format!(
+                        "upstream.sha256_url must be an http(s) URL: '{trimmed}'"
+                    ));
+                }
+            }
         }
         warnings
     }
@@ -688,5 +750,51 @@ mod tests {
         assert!(!is_safe_plugin_name("a/b"));
         assert!(!is_safe_plugin_name(".hidden"));
         assert!(!is_safe_plugin_name(""));
+    }
+
+    #[test]
+    fn parses_and_validates_upstream_manifest_metadata() {
+        let https = "https";
+        let ftp = "ftp";
+        let raw = json!({
+            "name": "source-zju",
+            "origin": "official",
+            "category": "sources",
+            "runtime": "mcp-stdio",
+            "mcp": { "transport": "stdio", "command": "python3", "args": ["mcp_server.py"] },
+            "upstream": {
+                "repo": "org/plobi-plugins",
+                "branch": "main",
+                "release_api": format!("{https}://example.invalid/releases/latest"),
+                "asset_pattern": "source-zju-*.tar.gz",
+                "manifest_path": "source-zju/plugin.json",
+                "sha256_url": format!("{https}://example.invalid/plugins/source-zju/latest.sha256")
+            }
+        })
+        .to_string();
+
+        let m = PluginManifest::parse_json(&raw, "source-zju").unwrap();
+        let u = m.upstream.as_ref().expect("upstream should parse");
+        assert!(u.has_repo());
+        assert_eq!(u.branch.as_deref(), Some("main"));
+        assert_eq!(u.asset_pattern.as_deref(), Some("source-zju-*.tar.gz"));
+        assert_eq!(u.manifest_path.as_deref(), Some("source-zju/plugin.json"));
+        assert!(m.validate().is_empty());
+
+        let bad_raw = json!({
+            "name": "bad-upstream",
+            "origin": "community",
+            "category": "sources",
+            "runtime": "skill-only",
+            "upstream": {
+                "repo": "",
+                "release_api": format!("{ftp}://example.invalid/release")
+            }
+        })
+        .to_string();
+        let bad = PluginManifest::parse_json(&bad_raw, "bad-upstream").unwrap();
+        let warnings = bad.validate();
+        assert!(warnings.iter().any(|w| w.contains("missing required 'repo'")));
+        assert!(warnings.iter().any(|w| w.contains("upstream.release_api")));
     }
 }

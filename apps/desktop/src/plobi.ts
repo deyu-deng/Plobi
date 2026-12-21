@@ -760,6 +760,17 @@ export interface PluginHubRow {
   acp?: Record<string, unknown> | null
   /** 插件声明的私有设置项（在插件详情页通用渲染，不污染宿主设置页）。 */
   settings_schema?: PluginSettingField[]
+  /** 插件声明的独立远端仓与发版配置（支持单独改码、发版与更新）。 */
+  upstream?: PluginUpstream | null
+}
+
+export interface PluginUpstream {
+  repo: string
+  branch?: string | null
+  release_api?: string | null
+  asset_pattern?: string | null
+  manifest_path?: string | null
+  sha256_url?: string | null
 }
 
 export interface PluginSettingOption {
