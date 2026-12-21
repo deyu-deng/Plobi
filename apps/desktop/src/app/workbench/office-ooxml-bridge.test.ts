@@ -1,4 +1,4 @@
-import { unzipSync, zipSync, strToU8, strFromU8 } from 'fflate'
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate'
 import { describe, expect, it } from 'vitest'
 
 import { isEditableOfficeExtension, parseOfficePayload, serializeOfficePayload } from './office-ooxml-bridge'
@@ -26,6 +26,7 @@ describe('office-ooxml-bridge', () => {
     const updated = serializeOfficePayload('/tmp/test.csv', initial, {
       sheets: [{ name: 'test', rows: [['name', 'note'], ['Bob', 'updated, ok']] }]
     })
+
     expect(strFromU8(updated)).toBe('name,note\nBob,"updated, ok"')
   })
 

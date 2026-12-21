@@ -59,6 +59,7 @@ export function buildAgendaIcs(
       const untilPart = event.recurrence_until?.trim()
         ? `;UNTIL=${formatIcsDateTime(event.recurrence_until)}`
         : ''
+
       lines.push(`RRULE:FREQ=${freq}${untilPart}`)
     }
 

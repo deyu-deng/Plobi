@@ -22,9 +22,9 @@ import { useFileBytes } from './file-bytes'
 import { FileHandlerFallback } from './file-handler-fallback'
 import { resolveFileHandler, useDisabledPluginIds } from './file-handler-registry'
 import { fileKindForPath } from './file-kind'
-import { bakePdfMarks, markColor, markId, type PdfMark, type PdfMarkRect } from './pdf-marks'
 import { isEditableOfficeExtension } from './office-ooxml-bridge'
 import { OfficePluginFrame } from './office-plugin-frame'
+import { bakePdfMarks, markColor, markId, type PdfMark, type PdfMarkRect } from './pdf-marks'
 import { readSheetModel, SHEET_MAX_BYTES, SHEET_MAX_COLS, SHEET_MAX_ROWS } from './sheet-model'
 import { useFileRevision } from './use-file-revision'
 import { useOfficeScrollMemory } from './use-office-scroll-memory'
@@ -322,15 +322,19 @@ function PdfPreview({ labels, path }: { labels: OfficePreviewLabels; path: strin
   const [saved, setSaved] = useState(false)
   const [copied, setCopied] = useState(false)
   const [pdfScale, setPdfScale] = useState(PDF_SCALE)
+
   const zoomOut = useCallback(() => {
     setPdfScale(value => Math.max(0.5, Math.round((value - 0.2) * 10) / 10))
   }, [])
+
   const zoomIn = useCallback(() => {
     setPdfScale(value => Math.min(3.0, Math.round((value + 0.2) * 10) / 10))
   }, [])
+
   const zoomReset = useCallback(() => {
     setPdfScale(PDF_SCALE)
   }, [])
+
   const { t } = useI18n()
   const pdfScrollRef = useOfficeScrollMemory({ kind: 'pdf', path })
 
@@ -1293,6 +1297,7 @@ function extractXmlParagraphs(xml: string): string[] {
 
 function parsePptxSlides(bytes: Uint8Array): PptxSlide[] {
   const entries = unzipSync(bytes)
+
   const slideEntries = Object.keys(entries)
     .map(key => {
       const match = /^ppt\/slides\/slide(\d+)\.xml$/iu.exec(key)
@@ -1336,6 +1341,7 @@ function parseDocxBlocks(bytes: Uint8Array): DocxBlock[] {
   for (let i = 0; i < all.length; i += 1) {
     if (all[i]?.localName === 'body') {
       body = all[i] ?? null
+
       break
     }
   }

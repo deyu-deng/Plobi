@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 
+import { SidebarSegment } from '@/app/chat/sidebar/sidebar-segment'
+import { PluginsView } from '@/app/plugins'
 import { SKILLS_MODES, type SkillsCounts, type SkillsMode } from '@/app/skills'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { SearchField } from '@/components/ui/search-field'
@@ -11,8 +13,6 @@ import { Download, RefreshCw, Upload } from '@/lib/icons'
 import { getPlobiConfigDefaults, getPlobiConfigRecord, savePlobiConfig } from '@/plobi'
 import { notifyError } from '@/store/notifications'
 
-import { SidebarSegment } from '@/app/chat/sidebar/sidebar-segment'
-import { PluginsView } from '@/app/plugins'
 import { useRouteEnumParam } from '../hooks/use-route-enum-param'
 import { OverlayIconButton } from '../overlays/overlay-chrome'
 import {
@@ -306,11 +306,13 @@ export function SettingsView({ onClose, onConfigSaved, onMainModelChanged }: Set
 
   const { locale } = useI18n()
   const isZh = typeof locale === 'string' ? locale.startsWith('zh') : true
+
   const [topMode, setTopMode] = useState<'manage' | 'extensions'>(() => {
     const mode = new URLSearchParams(search).get('mode')
 
     return mode === 'extensions' ? 'extensions' : 'manage'
   })
+
   const [deviceView, setDeviceView] = useState<'all' | 'handsets' | 'peers'>('all')
   const [providerQuery, setProviderQuery] = useState('')
 

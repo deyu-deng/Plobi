@@ -230,6 +230,7 @@ function readDocxBlocksFromEntries(entries: Record<string, Uint8Array>): OfficeD
   for (let i = 0; i < all.length; i += 1) {
     if (all[i]?.localName === 'body') {
       body = all[i] ?? null
+
       break
     }
   }
@@ -361,6 +362,7 @@ function readPptxSlidesFromEntries(entries: Record<string, Uint8Array>): OfficeP
 function readXlsxSheetsFromEntries(entries: Record<string, Uint8Array>): OfficeSheetData[] {
   const shared = readSharedStrings(entries)
   const names = readSheetNames(entries)
+
   const sheetKeys = Object.keys(entries)
     .map(key => {
       const match = /^xl\/worksheets\/sheet(\d+)\.xml$/iu.exec(key)
@@ -559,6 +561,7 @@ function buildSlideXml(slide: OfficePptxSlide): Uint8Array {
 
 function buildNotesXml(notes: string): Uint8Array {
   const lines = String(notes ?? '').split(/\r?\n/u)
+
   const pXml = (lines.length > 0 ? lines : [''])
     .map(line => `<a:p><a:r><a:t>${escapeXml(line)}</a:t></a:r></a:p>`)
     .join('')
@@ -641,6 +644,7 @@ function buildXlsxEntries(
           `<sheet name="${escapeXml(s.name || `Sheet${idx + 1}`)}" sheetId="${idx + 1}" r:id="rId${idx + 1}"/>`
       )
       .join('')
+
     next['xl/workbook.xml'] = strToU8(
       '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
         '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" ' +

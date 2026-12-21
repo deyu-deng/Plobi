@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
-import { openExternalLink } from '@/lib/external-link'
-import { mediaExternalUrl } from '@/lib/media'
-
 import { useI18n } from '@/i18n'
 import { tauriListen } from '@/lib/bridge/runtime'
+import { openExternalLink } from '@/lib/external-link'
+import { mediaExternalUrl } from '@/lib/media'
 
 import {
   decidePluginRequest,

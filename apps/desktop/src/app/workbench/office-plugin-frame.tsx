@@ -65,6 +65,7 @@ export function OfficePluginFrame({
   }, [bytes, path])
 
   const kind = payload?.kind ?? 'office'
+
   const src = useMemo(() => {
     const query = new URLSearchParams({ kind, path }).toString()
 
@@ -165,7 +166,6 @@ export function OfficePluginFrame({
 
           return
         }
-
         void (async () => {
           try {
             const nextBytes = serializeOfficePayload(path, latestBytesRef.current, data)

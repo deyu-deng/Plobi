@@ -4,8 +4,8 @@ import {
   AGENTS_ROUTE,
   CRON_ROUTE,
   isOverlayView,
-  NOTE_ROUTE,
   MESSAGING_ROUTE,
+  NOTE_ROUTE,
   SETTINGS_ROUTE,
   viewForRoute
 } from '../routes'

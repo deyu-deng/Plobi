@@ -5,10 +5,10 @@ import { Codicon } from '@/components/ui/codicon'
 import { currentI18nLocale } from '@/i18n'
 import type { Translations } from '@/i18n'
 import { cn } from '@/lib/utils'
-import type { AgendaEvent } from '@/types/plobi'
-
 import { setAgendaEventCompleted } from '@/plobi'
 import { upsertAgendaEvent } from '@/store/agenda'
+import type { AgendaEvent } from '@/types/plobi'
+
 import { NowLine, nowMinutesOfDay } from '../timeline/now-line'
 import {
   emptyDay,
@@ -306,6 +306,7 @@ function TimeBlock({
 
   if (block.openEnded) {
     const isDone = event.status === 'done'
+
     const handleToggle = (clickEvent: React.MouseEvent) => {
       clickEvent.stopPropagation()
 

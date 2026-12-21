@@ -245,9 +245,11 @@ describe('插件显示名：清单与字典对齐', () => {
         }
 
         declared.add(entry)
+
         const data = JSON.parse(readFileSync(full, 'utf8')) as {
           collection?: { name?: string }
         }
+
         const cn = data.collection?.name ?? ''
 
         if (cn.startsWith(KEY_PREFIX)) {
@@ -284,12 +286,14 @@ describe('插件显示名：清单与字典对齐', () => {
 
   it.skipIf(!root)('每份 plugin.json 的 display_name / description / collection.name 也在四份字典里对齐', () => {
     const descPrefix = 'pluginDescriptions.'
+
     const descLocales: readonly { id: string; descriptions: Record<string, string> }[] = [
       { id: 'zh', descriptions: zh.pluginDescriptions },
       { id: 'en', descriptions: en.pluginDescriptions },
       { id: 'ja', descriptions: ja.pluginDescriptions },
       { id: 'zh-hant', descriptions: zhHant.pluginDescriptions }
     ]
+
     const jsonMissingKey: string[] = []
     const jsonMissingValue: string[] = []
     const jsonMissingCol: string[] = []
@@ -309,11 +313,13 @@ describe('插件显示名：清单与字典对齐', () => {
       }
 
       count += 1
+
       const data = JSON.parse(readFileSync(full, 'utf8')) as {
         display_name?: string
         description?: string
         collection?: { name?: string }
       }
+
       const dn = data.display_name ?? ''
 
       if (!dn.startsWith(KEY_PREFIX)) {

@@ -17,10 +17,10 @@
 import { type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, useEffect, useMemo, useRef, useState } from 'react'
 
 import { PanelSectionLabel } from '@/app/overlays/panel'
-import { setAgendaEventCompleted } from '@/plobi'
-import { upsertAgendaEvent } from '@/store/agenda'
 import { currentI18nLocale, useI18n } from '@/i18n'
 import { cn } from '@/lib/utils'
+import { setAgendaEventCompleted } from '@/plobi'
+import { upsertAgendaEvent } from '@/store/agenda'
 import type { AgendaAvoidWindow, AgendaEvent } from '@/types/plobi'
 
 import { NowLine, nowMinutesOfDay } from '../../agenda/timeline/now-line'
@@ -219,6 +219,7 @@ function DayAxis({
           if (block.openEnded) {
             const isDone = block.status === 'done'
             const eventSource = block.source
+
             const handleToggleDone = (clickEvent: ReactMouseEvent) => {
               clickEvent.stopPropagation()
 
