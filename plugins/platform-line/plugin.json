@@ -1,13 +1,13 @@
 {
   "name": "line-platform",
-  "display_name": "pluginNames.platforms-line",
+  "display_name": "pluginNames.platform-line",
   "origin": "official",
   "category": "comms",
   "runtime": "ui-only",
   "kind": "platform",
   "version": "1.0.0",
   "developer": "Plobi Agent contributors",
-  "description": "Seconds before the slow-LLM postback button fires (default: 45; set 0 to disable and always Push-fallback)",
+  "description": "LINE 消息渠道适配器（支持慢响应回退与 Push 投递）。",
   "collection": {
     "id": "platforms",
     "name": "pluginNames.collections.platforms",

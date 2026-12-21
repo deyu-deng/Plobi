@@ -1,6 +1,6 @@
 {
   "name": "auggie-guest",
-  "display_name": "pluginNames.guests-auggie",
+  "display_name": "pluginNames.guest-auggie",
   "origin": "official",
   "category": "agents",
   "runtime": "acp-guest",

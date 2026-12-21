@@ -1,6 +1,6 @@
 {
   "name": "qoder-cn-guest",
-  "display_name": "pluginNames.guests-qoder-cn",
+  "display_name": "pluginNames.guest-qoder-cn",
   "origin": "official",
   "category": "agents",
   "runtime": "acp-guest",

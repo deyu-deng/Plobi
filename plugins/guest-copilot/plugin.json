@@ -1,6 +1,6 @@
 {
   "name": "copilot-guest",
-  "display_name": "pluginNames.guests-copilot",
+  "display_name": "pluginNames.guest-copilot",
   "origin": "official",
   "category": "agents",
   "runtime": "acp-guest",

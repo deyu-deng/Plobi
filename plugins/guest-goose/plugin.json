@@ -1,6 +1,6 @@
 {
   "name": "goose-guest",
-  "display_name": "pluginNames.guests-goose",
+  "display_name": "pluginNames.guest-goose",
   "origin": "official",
   "category": "agents",
   "runtime": "acp-guest",

@@ -1,6 +1,6 @@
 {
   "name": "devin-guest",
-  "display_name": "pluginNames.guests-devin",
+  "display_name": "pluginNames.guest-devin",
   "origin": "official",
   "category": "agents",
   "runtime": "acp-guest",

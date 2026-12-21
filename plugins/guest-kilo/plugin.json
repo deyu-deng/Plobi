@@ -1,6 +1,6 @@
 {
   "name": "kilo-guest",
-  "display_name": "pluginNames.guests-kilo",
+  "display_name": "pluginNames.guest-kilo",
   "origin": "official",
   "category": "agents",
   "runtime": "acp-guest",

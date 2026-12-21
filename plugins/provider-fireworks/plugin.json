@@ -1,6 +1,6 @@
 {
   "name": "fireworks-provider",
-  "display_name": "pluginNames.model-providers-fireworks",
+  "display_name": "pluginNames.provider-fireworks",
   "origin": "official",
   "category": "models",
   "runtime": "provider",

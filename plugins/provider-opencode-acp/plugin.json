@@ -1,6 +1,6 @@
 {
   "name": "opencode-acp-provider",
-  "display_name": "pluginNames.model-providers-opencode-acp",
+  "display_name": "pluginNames.provider-opencode-acp",
   "origin": "official",
   "category": "models",
   "runtime": "provider",

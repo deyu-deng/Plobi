@@ -1,6 +1,6 @@
 {
   "name": "agents",
-  "display_name": "pluginNames.plobi-agents",
+  "display_name": "pluginNames.agents",
   "origin": "official",
   "category": "agents",
   "runtime": "ui-only",

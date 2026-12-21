@@ -1,6 +1,6 @@
 {
   "name": "kiro-guest",
-  "display_name": "pluginNames.guests-kiro",
+  "display_name": "pluginNames.guest-kiro",
   "origin": "official",
   "category": "agents",
   "runtime": "acp-guest",

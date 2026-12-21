@@ -1,6 +1,6 @@
 {
   "name": "minion-code-guest",
-  "display_name": "pluginNames.guests-minion-code",
+  "display_name": "pluginNames.guest-minion-code",
   "origin": "official",
   "category": "agents",
   "runtime": "acp-guest",

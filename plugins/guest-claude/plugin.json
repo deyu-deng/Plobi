@@ -1,6 +1,6 @@
 {
   "name": "claude-guest",
-  "display_name": "pluginNames.guests-claude",
+  "display_name": "pluginNames.guest-claude",
   "origin": "official",
   "category": "agents",
   "runtime": "acp-guest",

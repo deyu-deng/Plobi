@@ -1,6 +1,6 @@
 {
   "name": "browser-browser-use",
-  "display_name": "pluginNames.browser-browser_use",
+  "display_name": "pluginNames.browser-browser-use",
   "origin": "official",
   "category": "workspace",
   "runtime": "ui-only",

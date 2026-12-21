@@ -1,6 +1,6 @@
 {
   "name": "tencent-tokenplan-provider",
-  "display_name": "pluginNames.model-providers-tencent-tokenplan",
+  "display_name": "pluginNames.provider-tencent-tokenplan",
   "origin": "official",
   "category": "models",
   "runtime": "provider",

@@ -1,6 +1,6 @@
 {
   "name": "terminal",
-  "display_name": "pluginNames.plobi-terminal",
+  "display_name": "pluginNames.terminal",
   "origin": "official",
   "category": "workspace",
   "runtime": "host-enhanced",

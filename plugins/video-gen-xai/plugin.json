@@ -1,6 +1,6 @@
 {
   "name": "video-gen-xai",
-  "display_name": "pluginNames.video_gen-xai",
+  "display_name": "pluginNames.video-gen-xai",
   "origin": "official",
   "category": "media",
   "runtime": "ui-only",

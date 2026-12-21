@@ -1,6 +1,6 @@
 {
   "name": "openai-provider",
-  "display_name": "pluginNames.model-providers-openai",
+  "display_name": "pluginNames.provider-openai",
   "origin": "official",
   "category": "models",
   "runtime": "provider",
@@ -12,7 +12,7 @@
   },
   "version": "1.0.0",
   "developer": "Plobi",
-  "description": "OpenAI GPT and o-series API provider plugin.",
+  "description": "OpenAI GPT 与 o 系列模型供应商插件。",
   "env_vars": [
     {
       "key": "OPENAI_API_KEY",

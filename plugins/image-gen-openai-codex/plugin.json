@@ -1,6 +1,6 @@
 {
   "name": "openai-codex",
-  "display_name": "pluginNames.image_gen-openai-codex",
+  "display_name": "pluginNames.image-gen-openai-codex",
   "origin": "official",
   "category": "media",
   "runtime": "ui-only",

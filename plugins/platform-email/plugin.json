@@ -1,13 +1,13 @@
 {
   "name": "email-platform",
-  "display_name": "pluginNames.platforms-email",
+  "display_name": "pluginNames.platform-email",
   "origin": "official",
   "category": "comms",
   "runtime": "ui-only",
   "kind": "platform",
   "version": "1.0.0",
   "developer": "NousResearch",
-  "description": "Default address for cron / notification delivery",
+  "description": "邮件消息渠道适配器（支持定时任务与通知默认收件地址）。",
   "collection": {
     "id": "platforms",
     "name": "pluginNames.collections.platforms",

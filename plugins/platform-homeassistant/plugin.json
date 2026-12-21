@@ -1,13 +1,13 @@
 {
   "name": "homeassistant-platform",
-  "display_name": "pluginNames.platforms-homeassistant",
+  "display_name": "pluginNames.platform-homeassistant",
   "origin": "official",
   "category": "comms",
   "runtime": "ui-only",
   "kind": "platform",
   "version": "1.0.0",
   "developer": "NousResearch",
-  "description": "Home Assistant base URL (default: http://homeassistant.local:8123)",
+  "description": "Home Assistant 智能家居渠道适配器（默认 http://homeassistant.local:8123）。",
   "collection": {
     "id": "platforms",
     "name": "pluginNames.collections.platforms",

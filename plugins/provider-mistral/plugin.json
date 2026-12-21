@@ -1,6 +1,6 @@
 {
   "name": "mistral-provider",
-  "display_name": "pluginNames.model-providers-mistral",
+  "display_name": "pluginNames.provider-mistral",
   "origin": "official",
   "category": "models",
   "runtime": "provider",
@@ -12,7 +12,7 @@
   },
   "version": "1.0.0",
   "developer": "Plobi",
-  "description": "Mistral API provider plugin.",
+  "description": "Mistral API 模型供应商插件。",
   "env_vars": [
     {
       "key": "MISTRAL_API_KEY",

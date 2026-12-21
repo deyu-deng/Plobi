@@ -1,6 +1,6 @@
 {
   "name": "sigit-guest",
-  "display_name": "pluginNames.guests-sigit",
+  "display_name": "pluginNames.guest-sigit",
   "origin": "official",
   "category": "agents",
   "runtime": "acp-guest",

@@ -1,6 +1,6 @@
 {
   "name": "agenda",
-  "display_name": "pluginNames.plobi-agenda",
+  "display_name": "pluginNames.agenda",
   "origin": "official",
   "category": "productivity",
   "runtime": "mcp-stdio",

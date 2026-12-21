@@ -1,6 +1,6 @@
 {
   "name": "poolside-guest",
-  "display_name": "pluginNames.guests-poolside",
+  "display_name": "pluginNames.guest-poolside",
   "origin": "official",
   "category": "agents",
   "runtime": "acp-guest",

@@ -7,7 +7,7 @@
   "kind": "standalone",
   "version": "1.0.0",
   "developer": "Plobi",
-  "description": "Multi-agent collaboration board — drag-drop cards across columns, read comment threads, and track profile runs.",
+  "description": "多智能体协作看板——支持拖拽卡片、查看评论线程和追踪运行记录。",
   "toolsets": [
     {
       "key": "kanban",

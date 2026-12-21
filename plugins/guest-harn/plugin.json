@@ -1,6 +1,6 @@
 {
   "name": "harn-guest",
-  "display_name": "pluginNames.guests-harn",
+  "display_name": "pluginNames.guest-harn",
   "origin": "official",
   "category": "agents",
   "runtime": "acp-guest",

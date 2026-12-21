@@ -12,7 +12,7 @@
   },
   "version": "1.0.0",
   "developer": "Plobi",
-  "description": "Live quota relay & multi-account gateway plugin backed by the magpie-community registry.",
+  "description": "由 magpie-community 注册表驱动的实时额度中继与多账号网关插件。",
   "catalog": {
     "command": "python3",
     "args": [

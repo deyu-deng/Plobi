@@ -1,6 +1,6 @@
 {
   "name": "minimax-provider",
-  "display_name": "pluginNames.model-providers-minimax",
+  "display_name": "pluginNames.provider-minimax",
   "origin": "official",
   "category": "models",
   "runtime": "provider",

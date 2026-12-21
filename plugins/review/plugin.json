@@ -1,6 +1,6 @@
 {
   "name": "review",
-  "display_name": "pluginNames.plobi-review",
+  "display_name": "pluginNames.review",
   "origin": "official",
   "category": "productivity",
   "runtime": "ui-only",

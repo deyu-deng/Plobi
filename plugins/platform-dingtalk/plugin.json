@@ -1,13 +1,13 @@
 {
   "name": "dingtalk-platform",
-  "display_name": "pluginNames.platforms-dingtalk",
+  "display_name": "pluginNames.platform-dingtalk",
   "origin": "official",
   "category": "comms",
   "runtime": "ui-only",
   "kind": "platform",
   "version": "1.0.0",
   "developer": "NousResearch",
-  "description": "Display name for the DingTalk home channel",
+  "description": "钉钉消息渠道适配器（支持默认主页频道与通知投递）。",
   "collection": {
     "id": "platforms",
     "name": "pluginNames.collections.platforms",

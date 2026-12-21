@@ -1,6 +1,6 @@
 {
   "name": "drain",
-  "display_name": "pluginNames.dashboard_auth-drain",
+  "display_name": "pluginNames.auth-drain",
   "origin": "official",
   "category": "core",
   "runtime": "ui-only",

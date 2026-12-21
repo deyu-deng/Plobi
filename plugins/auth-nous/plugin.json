@@ -1,6 +1,6 @@
 {
   "name": "nous",
-  "display_name": "pluginNames.dashboard_auth-nous",
+  "display_name": "pluginNames.auth-nous",
   "origin": "official",
   "category": "core",
   "runtime": "ui-only",

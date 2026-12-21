@@ -1,6 +1,6 @@
 {
   "name": "xiaomi-provider",
-  "display_name": "pluginNames.model-providers-xiaomi",
+  "display_name": "pluginNames.provider-xiaomi",
   "origin": "official",
   "category": "models",
   "runtime": "provider",

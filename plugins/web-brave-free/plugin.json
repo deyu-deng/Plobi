@@ -1,6 +1,6 @@
 {
   "name": "web-brave-free",
-  "display_name": "pluginNames.web-brave_free",
+  "display_name": "pluginNames.web-brave-free",
   "origin": "official",
   "category": "sources",
   "runtime": "ui-only",

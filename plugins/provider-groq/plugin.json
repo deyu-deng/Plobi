@@ -1,6 +1,6 @@
 {
   "name": "groq-provider",
-  "display_name": "pluginNames.model-providers-groq",
+  "display_name": "pluginNames.provider-groq",
   "origin": "official",
   "category": "models",
   "runtime": "provider",
@@ -12,7 +12,7 @@
   },
   "version": "1.0.0",
   "developer": "Plobi",
-  "description": "Groq fast inference provider plugin.",
+  "description": "Groq 高速推理模型供应商插件。",
   "env_vars": [
     {
       "key": "GROQ_API_KEY",

@@ -1,6 +1,6 @@
 {
   "name": "upstage-provider",
-  "display_name": "pluginNames.model-providers-upstage",
+  "display_name": "pluginNames.provider-upstage",
   "origin": "official",
   "category": "models",
   "runtime": "provider",

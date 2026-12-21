@@ -1,6 +1,6 @@
 {
   "name": "openrouter",
-  "display_name": "pluginNames.image_gen-openrouter",
+  "display_name": "pluginNames.image-gen-openrouter",
   "origin": "official",
   "category": "media",
   "runtime": "ui-only",

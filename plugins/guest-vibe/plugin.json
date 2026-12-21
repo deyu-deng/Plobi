@@ -1,6 +1,6 @@
 {
   "name": "vibe-guest",
-  "display_name": "pluginNames.guests-vibe",
+  "display_name": "pluginNames.guest-vibe",
   "origin": "official",
   "category": "agents",
   "runtime": "acp-guest",

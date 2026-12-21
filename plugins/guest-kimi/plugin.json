@@ -1,6 +1,6 @@
 {
   "name": "kimi-guest",
-  "display_name": "pluginNames.guests-kimi",
+  "display_name": "pluginNames.guest-kimi",
   "origin": "official",
   "category": "agents",
   "runtime": "acp-guest",

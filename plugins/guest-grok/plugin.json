@@ -1,6 +1,6 @@
 {
   "name": "grok-guest",
-  "display_name": "pluginNames.guests-grok",
+  "display_name": "pluginNames.guest-grok",
   "origin": "official",
   "category": "agents",
   "runtime": "acp-guest",

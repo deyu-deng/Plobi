@@ -1,6 +1,6 @@
 {
   "name": "cline-acp-provider",
-  "display_name": "pluginNames.model-providers-cline-acp",
+  "display_name": "pluginNames.provider-cline-acp",
   "origin": "official",
   "category": "models",
   "runtime": "provider",

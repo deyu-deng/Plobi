@@ -1,6 +1,6 @@
 {
   "name": "diary",
-  "display_name": "pluginNames.plobi-diary",
+  "display_name": "pluginNames.diary",
   "origin": "official",
   "category": "productivity",
   "runtime": "ui-only",

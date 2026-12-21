@@ -1,6 +1,6 @@
 {
   "name": "codex-guest",
-  "display_name": "pluginNames.guests-codex",
+  "display_name": "pluginNames.guest-codex",
   "origin": "official",
   "category": "agents",
   "runtime": "acp-guest",

@@ -1,6 +1,6 @@
 {
   "name": "crush-guest",
-  "display_name": "pluginNames.guests-crush",
+  "display_name": "pluginNames.guest-crush",
   "origin": "official",
   "category": "agents",
   "runtime": "acp-guest",

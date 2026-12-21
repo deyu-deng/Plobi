@@ -1,6 +1,6 @@
 {
   "name": "deepinfra-provider",
-  "display_name": "pluginNames.model-providers-deepinfra",
+  "display_name": "pluginNames.provider-deepinfra",
   "origin": "official",
   "category": "models",
   "runtime": "provider",

@@ -1,6 +1,6 @@
 {
   "name": "muse-code-guest",
-  "display_name": "pluginNames.guests-muse-code",
+  "display_name": "pluginNames.guest-muse-code",
   "origin": "official",
   "category": "agents",
   "runtime": "acp-guest",

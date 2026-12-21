@@ -1,6 +1,6 @@
 {
   "name": "tabbit-guest",
-  "display_name": "pluginNames.guests-tabbit",
+  "display_name": "pluginNames.guest-tabbit",
   "origin": "official",
   "category": "agents",
   "runtime": "acp-guest",

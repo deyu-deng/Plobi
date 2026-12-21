@@ -1,6 +1,6 @@
 {
   "name": "marvis-guest",
-  "display_name": "pluginNames.guests-marvis",
+  "display_name": "pluginNames.guest-marvis",
   "origin": "official",
   "category": "agents",
   "runtime": "acp-guest",

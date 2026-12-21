@@ -1,13 +1,13 @@
 {
   "name": "teams-platform",
-  "display_name": "pluginNames.platforms-teams",
+  "display_name": "pluginNames.platform-teams",
   "origin": "official",
   "category": "comms",
   "runtime": "ui-only",
   "kind": "platform",
   "version": "1.0.0",
   "developer": "Aamir Jawaid",
-  "description": "Display name for the Teams home channel",
+  "description": "Microsoft Teams 消息渠道适配器（支持默认主页频道与通知投递）。",
   "collection": {
     "id": "platforms",
     "name": "pluginNames.collections.platforms",

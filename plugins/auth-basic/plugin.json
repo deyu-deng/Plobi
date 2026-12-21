@@ -1,6 +1,6 @@
 {
   "name": "basic",
-  "display_name": "pluginNames.dashboard_auth-basic",
+  "display_name": "pluginNames.auth-basic",
   "origin": "official",
   "category": "core",
   "runtime": "ui-only",

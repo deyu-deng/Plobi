@@ -1,6 +1,6 @@
 {
   "name": "file-handler-notebook-archive",
-  "display_name": "pluginNames.file-handlers-notebook-archive",
+  "display_name": "pluginNames.file-handler-notebook-archive",
   "origin": "official",
   "category": "workspace",
   "runtime": "ui-only",
@@ -12,7 +12,7 @@
   },
   "version": "0.1.0",
   "developer": "Plobi",
-  "description": "Preview Jupyter notebooks and inspect archive packages (.ipynb, .zip, .tar, .gz).",
+  "description": "预览 Jupyter Notebook 并查看压缩包内容（.ipynb、.zip、.tar、.gz）。",
   "extensions": [
     ".ipynb",
     ".zip",

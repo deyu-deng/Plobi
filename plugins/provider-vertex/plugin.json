@@ -1,6 +1,6 @@
 {
   "name": "vertex-provider",
-  "display_name": "pluginNames.model-providers-vertex",
+  "display_name": "pluginNames.provider-vertex",
   "origin": "official",
   "category": "models",
   "runtime": "provider",

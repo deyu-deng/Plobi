@@ -1,6 +1,6 @@
 {
   "name": "hello",
-  "display_name": "pluginNames.plobi-hello",
+  "display_name": "pluginNames.hello",
   "origin": "system",
   "category": "core",
   "runtime": "ui-only",

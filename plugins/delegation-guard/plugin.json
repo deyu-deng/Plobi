@@ -1,6 +1,6 @@
 {
   "name": "delegation-guard",
-  "display_name": "pluginNames.plobi-delegation-guard",
+  "display_name": "pluginNames.delegation-guard",
   "origin": "system",
   "category": "core",
   "runtime": "ui-only",

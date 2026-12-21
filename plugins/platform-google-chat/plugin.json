@@ -1,13 +1,13 @@
 {
   "name": "google_chat-platform",
-  "display_name": "pluginNames.platforms-google_chat",
+  "display_name": "pluginNames.platform-google-chat",
   "origin": "official",
   "category": "comms",
   "runtime": "ui-only",
   "kind": "platform",
   "version": "1.0.0",
   "developer": "Ramón Fernández",
-  "description": "Default space for cron / notification delivery (e.g. spaces/AAAA...).",
+  "description": "Google Chat 消息渠道适配器（支持默认空间与通知投递）。",
   "collection": {
     "id": "platforms",
     "name": "pluginNames.collections.platforms",

@@ -1,6 +1,6 @@
 {
   "name": "dimcode-guest",
-  "display_name": "pluginNames.guests-dimcode",
+  "display_name": "pluginNames.guest-dimcode",
   "origin": "official",
   "category": "agents",
   "runtime": "acp-guest",

@@ -1,6 +1,6 @@
 {
   "name": "amp-guest",
-  "display_name": "pluginNames.guests-amp",
+  "display_name": "pluginNames.guest-amp",
   "origin": "official",
   "category": "agents",
   "runtime": "acp-guest",

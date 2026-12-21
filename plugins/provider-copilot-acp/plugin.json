@@ -1,6 +1,6 @@
 {
   "name": "copilot-acp-provider",
-  "display_name": "pluginNames.model-providers-copilot-acp",
+  "display_name": "pluginNames.provider-copilot-acp",
   "origin": "official",
   "category": "models",
   "runtime": "provider",

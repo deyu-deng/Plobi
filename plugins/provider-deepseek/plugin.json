@@ -1,6 +1,6 @@
 {
   "name": "deepseek-provider",
-  "display_name": "pluginNames.model-providers-deepseek",
+  "display_name": "pluginNames.provider-deepseek",
   "origin": "official",
   "category": "models",
   "runtime": "provider",

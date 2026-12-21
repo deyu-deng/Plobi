@@ -1,6 +1,6 @@
 {
   "name": "kimchi-guest",
-  "display_name": "pluginNames.guests-kimchi",
+  "display_name": "pluginNames.guest-kimchi",
   "origin": "official",
   "category": "agents",
   "runtime": "acp-guest",

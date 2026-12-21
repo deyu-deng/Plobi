@@ -1,6 +1,6 @@
 {
   "name": "kimi-coding-provider",
-  "display_name": "pluginNames.model-providers-kimi-coding",
+  "display_name": "pluginNames.provider-kimi-coding",
   "origin": "official",
   "category": "models",
   "runtime": "provider",

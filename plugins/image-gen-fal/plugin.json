@@ -1,6 +1,6 @@
 {
   "name": "fal",
-  "display_name": "pluginNames.image_gen-fal",
+  "display_name": "pluginNames.image-gen-fal",
   "origin": "official",
   "category": "media",
   "runtime": "ui-only",

@@ -1,6 +1,6 @@
 {
   "name": "self-hosted",
-  "display_name": "pluginNames.dashboard_auth-self_hosted",
+  "display_name": "pluginNames.auth-self-hosted",
   "origin": "official",
   "category": "core",
   "runtime": "ui-only",

@@ -1,6 +1,6 @@
 {
   "name": "nemo_relay",
-  "display_name": "pluginNames.observability-nemo_relay",
+  "display_name": "pluginNames.observability-nemo-relay",
   "origin": "official",
   "category": "core",
   "runtime": "ui-only",

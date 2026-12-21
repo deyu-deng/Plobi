@@ -1,13 +1,13 @@
 {
   "name": "raft-platform",
-  "display_name": "pluginNames.platforms-raft",
+  "display_name": "pluginNames.platform-raft",
   "origin": "official",
   "category": "comms",
   "runtime": "ui-only",
   "kind": "platform",
   "version": "1.0.0",
   "developer": "botiverse",
-  "description": "Raft agent profile slug — auto-enables the adapter when set",
+  "description": "Raft 消息渠道适配器（设置代理配置标识后自动启用）。",
   "collection": {
     "id": "platforms",
     "name": "pluginNames.collections.platforms",

@@ -1,6 +1,6 @@
 {
   "name": "pending",
-  "display_name": "pluginNames.plobi-pending",
+  "display_name": "pluginNames.pending",
   "origin": "official",
   "category": "productivity",
   "runtime": "ui-only",

@@ -1,6 +1,6 @@
 {
   "name": "openai",
-  "display_name": "pluginNames.image_gen-openai",
+  "display_name": "pluginNames.image-gen-openai",
   "origin": "official",
   "category": "media",
   "runtime": "ui-only",

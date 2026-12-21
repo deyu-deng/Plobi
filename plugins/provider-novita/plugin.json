@@ -1,6 +1,6 @@
 {
   "name": "novita-provider",
-  "display_name": "pluginNames.model-providers-novita",
+  "display_name": "pluginNames.provider-novita",
   "origin": "official",
   "category": "models",
   "runtime": "provider",

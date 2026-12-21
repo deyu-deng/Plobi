@@ -1,6 +1,6 @@
 {
   "name": "siliconflow-provider",
-  "display_name": "pluginNames.model-providers-siliconflow",
+  "display_name": "pluginNames.provider-siliconflow",
   "origin": "official",
   "category": "models",
   "runtime": "provider",
@@ -12,7 +12,7 @@
   },
   "version": "1.0.0",
   "developer": "Plobi",
-  "description": "SiliconFlow API provider plugin.",
+  "description": "硅基流动（SiliconFlow）API 模型供应商插件。",
   "env_vars": [
     {
       "key": "SILICONFLOW_API_KEY",

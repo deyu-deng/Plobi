@@ -1,6 +1,6 @@
 {
   "name": "vscode-guest",
-  "display_name": "pluginNames.guests-vscode",
+  "display_name": "pluginNames.guest-vscode",
   "origin": "official",
   "category": "agents",
   "runtime": "acp-guest",

@@ -1,6 +1,6 @@
 {
   "name": "clinepass-provider",
-  "display_name": "pluginNames.model-providers-clinepass",
+  "display_name": "pluginNames.provider-clinepass",
   "origin": "official",
   "category": "models",
   "runtime": "provider",

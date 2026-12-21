@@ -1,6 +1,6 @@
 {
   "name": "deveco-guest",
-  "display_name": "pluginNames.guests-deveco",
+  "display_name": "pluginNames.guest-deveco",
   "origin": "official",
   "category": "agents",
   "runtime": "acp-guest",

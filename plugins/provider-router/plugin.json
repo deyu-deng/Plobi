@@ -1,6 +1,6 @@
 {
   "name": "router-provider",
-  "display_name": "pluginNames.model-providers-router",
+  "display_name": "pluginNames.provider-router",
   "origin": "official",
   "category": "models",
   "runtime": "provider",

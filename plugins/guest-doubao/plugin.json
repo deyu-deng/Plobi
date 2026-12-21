@@ -1,6 +1,6 @@
 {
   "name": "doubao-guest",
-  "display_name": "pluginNames.guests-doubao",
+  "display_name": "pluginNames.guest-doubao",
   "origin": "official",
   "category": "agents",
   "runtime": "acp-guest",

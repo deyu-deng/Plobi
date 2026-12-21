@@ -1,6 +1,6 @@
 {
   "name": "knowledge",
-  "display_name": "pluginNames.plobi-knowledge",
+  "display_name": "pluginNames.knowledge",
   "origin": "official",
   "category": "knowledge",
   "runtime": "mcp-stdio",

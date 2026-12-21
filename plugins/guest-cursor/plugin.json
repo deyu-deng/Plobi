@@ -1,6 +1,6 @@
 {
   "name": "cursor-guest",
-  "display_name": "pluginNames.guests-cursor",
+  "display_name": "pluginNames.guest-cursor",
   "origin": "official",
   "category": "agents",
   "runtime": "acp-guest",

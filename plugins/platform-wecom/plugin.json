@@ -1,13 +1,13 @@
 {
   "name": "wecom-platform",
-  "display_name": "pluginNames.platforms-wecom",
+  "display_name": "pluginNames.platform-wecom",
   "origin": "official",
   "category": "comms",
   "runtime": "ui-only",
   "kind": "platform",
   "version": "1.0.0",
   "developer": "NousResearch",
-  "description": "WeCom callback EncodingAESKey for message crypto",
+  "description": "企业微信消息渠道适配器（支持回调消息加解密配置）。",
   "collection": {
     "id": "platforms",
     "name": "pluginNames.collections.platforms",

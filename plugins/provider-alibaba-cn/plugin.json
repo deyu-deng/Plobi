@@ -1,6 +1,6 @@
 {
   "name": "alibaba-cn-provider",
-  "display_name": "pluginNames.model-providers-alibaba-cn",
+  "display_name": "pluginNames.provider-alibaba-cn",
   "origin": "official",
   "category": "models",
   "runtime": "provider",

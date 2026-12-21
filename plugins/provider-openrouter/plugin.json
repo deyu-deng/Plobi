@@ -1,6 +1,6 @@
 {
   "name": "openrouter-provider",
-  "display_name": "pluginNames.model-providers-openrouter",
+  "display_name": "pluginNames.provider-openrouter",
   "origin": "official",
   "category": "models",
   "runtime": "provider",

@@ -1,6 +1,6 @@
 {
   "name": "droid-guest",
-  "display_name": "pluginNames.guests-droid",
+  "display_name": "pluginNames.guest-droid",
   "origin": "official",
   "category": "agents",
   "runtime": "acp-guest",

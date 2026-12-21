@@ -1,6 +1,6 @@
 {
   "name": "xai",
-  "display_name": "pluginNames.image_gen-xai",
+  "display_name": "pluginNames.image-gen-xai",
   "origin": "official",
   "category": "media",
   "runtime": "ui-only",

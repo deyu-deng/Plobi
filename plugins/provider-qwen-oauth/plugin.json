@@ -1,6 +1,6 @@
 {
   "name": "qwen-oauth-provider",
-  "display_name": "pluginNames.model-providers-qwen-oauth",
+  "display_name": "pluginNames.provider-qwen-oauth",
   "origin": "official",
   "category": "models",
   "runtime": "provider",

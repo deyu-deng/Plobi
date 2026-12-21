@@ -1,6 +1,6 @@
 {
   "name": "agy-guest",
-  "display_name": "pluginNames.guests-agy",
+  "display_name": "pluginNames.guest-agy",
   "origin": "official",
   "category": "agents",
   "runtime": "acp-guest",

@@ -1,13 +1,13 @@
 {
   "name": "photon-platform",
-  "display_name": "pluginNames.platforms-photon",
+  "display_name": "pluginNames.platform-photon",
   "origin": "official",
   "category": "comms",
   "runtime": "ui-only",
   "kind": "platform",
   "version": "0.3.0",
   "developer": "NousResearch",
-  "description": "Tapback 👀/👍/👎 on messages as processing status and route tapbacks on bot messages to the agent (true/false, default false)",
+  "description": "Photon 消息渠道适配器（支持表情回应状态反馈与指令路由）。",
   "collection": {
     "id": "platforms",
     "name": "pluginNames.collections.platforms",

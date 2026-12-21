@@ -1,6 +1,6 @@
 {
   "name": "iflow-guest",
-  "display_name": "pluginNames.guests-iflow",
+  "display_name": "pluginNames.guest-iflow",
   "origin": "official",
   "category": "agents",
   "runtime": "acp-guest",

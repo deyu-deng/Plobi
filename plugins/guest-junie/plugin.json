@@ -1,6 +1,6 @@
 {
   "name": "junie-guest",
-  "display_name": "pluginNames.guests-junie",
+  "display_name": "pluginNames.guest-junie",
   "origin": "official",
   "category": "agents",
   "runtime": "acp-guest",

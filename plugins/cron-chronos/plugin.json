@@ -1,6 +1,6 @@
 {
   "name": "chronos",
-  "display_name": "pluginNames.cron_providers-chronos",
+  "display_name": "pluginNames.cron-chronos",
   "origin": "official",
   "category": "core",
   "runtime": "ui-only",

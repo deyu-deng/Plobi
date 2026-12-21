@@ -1,6 +1,6 @@
 {
   "name": "file-handler-pdf",
-  "display_name": "pluginNames.file-handlers-pdf",
+  "display_name": "pluginNames.file-handler-pdf",
   "origin": "official",
   "category": "workspace",
   "runtime": "ui-only",
@@ -12,7 +12,7 @@
   },
   "version": "0.1.0",
   "developer": "Plobi",
-  "description": "Preview, search, highlight, and annotate PDF documents (.pdf).",
+  "description": "预览、搜索、高亮和批注 PDF 文档（.pdf）。",
   "extensions": [
     ".pdf"
   ]

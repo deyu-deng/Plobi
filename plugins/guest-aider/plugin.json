@@ -1,6 +1,6 @@
 {
   "name": "aider-guest",
-  "display_name": "pluginNames.guests-aider",
+  "display_name": "pluginNames.guest-aider",
   "origin": "official",
   "category": "agents",
   "runtime": "acp-guest",

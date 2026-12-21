@@ -1,6 +1,6 @@
 {
   "name": "anthropic-provider",
-  "display_name": "pluginNames.model-providers-anthropic",
+  "display_name": "pluginNames.provider-anthropic",
   "origin": "official",
   "category": "models",
   "runtime": "provider",

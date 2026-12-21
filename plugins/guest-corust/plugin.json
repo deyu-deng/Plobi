@@ -1,6 +1,6 @@
 {
   "name": "corust-guest",
-  "display_name": "pluginNames.guests-corust",
+  "display_name": "pluginNames.guest-corust",
   "origin": "official",
   "category": "agents",
   "runtime": "acp-guest",

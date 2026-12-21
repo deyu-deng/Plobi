@@ -1,6 +1,6 @@
 {
   "name": "dossier",
-  "display_name": "pluginNames.plobi-dossier",
+  "display_name": "pluginNames.dossier",
   "origin": "official",
   "category": "knowledge",
   "runtime": "ui-only",

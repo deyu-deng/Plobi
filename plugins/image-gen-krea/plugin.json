@@ -1,6 +1,6 @@
 {
   "name": "krea",
-  "display_name": "pluginNames.image_gen-krea",
+  "display_name": "pluginNames.image-gen-krea",
   "origin": "official",
   "category": "media",
   "runtime": "ui-only",

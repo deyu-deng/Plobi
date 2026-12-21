@@ -1,6 +1,6 @@
 {
   "name": "zai-provider",
-  "display_name": "pluginNames.model-providers-zai",
+  "display_name": "pluginNames.provider-zai",
   "origin": "official",
   "category": "models",
   "runtime": "provider",

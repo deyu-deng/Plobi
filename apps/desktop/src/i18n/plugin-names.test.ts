@@ -227,6 +227,29 @@ describe('插件显示名：清单与字典对齐', () => {
       }
     }
 
+    // `plugin.json` 是 Rust 网关优先读取的清单，它声明的键与集名同样属于合法键。
+    for (const entry of readdirSync(root!)) {
+      if (entry === 'node_modules' || entry.startsWith('.')) {
+        continue
+      }
+
+      const full = join(root!, entry, 'plugin.json')
+
+      if (!existsSync(full)) {
+        continue
+      }
+
+      declared.add(entry)
+      const data = JSON.parse(readFileSync(full, 'utf8')) as {
+        collection?: { name?: string }
+      }
+      const cn = data.collection?.name ?? ''
+
+      if (cn.startsWith(KEY_PREFIX)) {
+        declared.add(cn.slice(KEY_PREFIX.length))
+      }
+    }
+
     expect(Object.keys(zh.pluginNames).filter(key => !declared.has(key))).toEqual([])
   })
 
@@ -247,5 +270,75 @@ describe('插件显示名：清单与字典对齐', () => {
     }
 
     expect({ missing, empty: keys.size === 0 }).toEqual({ missing: [], empty: false })
+  })
+
+  it.skipIf(!root)('每份 plugin.json 的 display_name / collection.name 也在四份字典里对齐，且 description 含中文', () => {
+    const jsonMissingKey: string[] = []
+    const jsonMissingValue: string[] = []
+    const jsonMissingCol: string[] = []
+    const jsonEnglishDesc: string[] = []
+    let count = 0
+
+    for (const entry of readdirSync(root!)) {
+      if (entry === 'node_modules' || entry.startsWith('.')) {
+        continue
+      }
+
+      const full = join(root!, entry, 'plugin.json')
+
+      if (!existsSync(full)) {
+        continue
+      }
+
+      count += 1
+      const data = JSON.parse(readFileSync(full, 'utf8')) as {
+        display_name?: string
+        description?: string
+        collection?: { name?: string }
+      }
+      const dn = data.display_name ?? ''
+
+      if (!dn.startsWith(KEY_PREFIX)) {
+        jsonMissingKey.push(`${entry} → ${dn || '(empty)'}`)
+      } else {
+        const key = dn.slice(KEY_PREFIX.length)
+
+        if (key !== entry) {
+          jsonMissingKey.push(`${entry} → ${key}`)
+        }
+
+        for (const locale of LOCALES) {
+          if (!locale.names[key]) {
+            jsonMissingValue.push(`${locale.id}:${key}`)
+          }
+        }
+      }
+
+      const cn = data.collection?.name ?? ''
+
+      if (cn.startsWith(KEY_PREFIX)) {
+        const ck = cn.slice(KEY_PREFIX.length)
+
+        for (const locale of LOCALES) {
+          if (!locale.names[ck]) {
+            jsonMissingCol.push(`${locale.id}:${ck}`)
+          }
+        }
+      }
+
+      const desc = (data.description ?? '').trim()
+
+      if (desc && !/[\u4e00-\u9fff]/.test(desc)) {
+        jsonEnglishDesc.push(`${entry}: ${desc.slice(0, 60)}`)
+      }
+    }
+
+    expect(count).toBeGreaterThan(0)
+    expect({ jsonMissingKey, jsonMissingValue, jsonMissingCol, jsonEnglishDesc }).toEqual({
+      jsonMissingKey: [],
+      jsonMissingValue: [],
+      jsonMissingCol: [],
+      jsonEnglishDesc: []
+    })
   })
 })

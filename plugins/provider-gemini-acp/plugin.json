@@ -1,6 +1,6 @@
 {
   "name": "gemini-acp-provider",
-  "display_name": "pluginNames.model-providers-gemini-acp",
+  "display_name": "pluginNames.provider-gemini-acp",
   "origin": "official",
   "category": "models",
   "runtime": "provider",

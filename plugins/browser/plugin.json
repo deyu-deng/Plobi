@@ -1,6 +1,6 @@
 {
   "name": "browser",
-  "display_name": "pluginNames.plobi-browser",
+  "display_name": "pluginNames.browser",
   "origin": "official",
   "category": "workspace",
   "runtime": "host-enhanced",

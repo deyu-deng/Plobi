@@ -1,6 +1,6 @@
 {
   "name": "custom-provider",
-  "display_name": "pluginNames.model-providers-custom",
+  "display_name": "pluginNames.provider-custom",
   "origin": "official",
   "category": "models",
   "runtime": "provider",

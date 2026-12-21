@@ -1,6 +1,6 @@
 {
   "name": "core",
-  "display_name": "pluginNames.plobi-core",
+  "display_name": "pluginNames.core",
   "origin": "system",
   "category": "core",
   "runtime": "ui-only",

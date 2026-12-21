@@ -1,6 +1,6 @@
 {
   "name": "video-gen-fal",
-  "display_name": "pluginNames.video_gen-fal",
+  "display_name": "pluginNames.video-gen-fal",
   "origin": "official",
   "category": "media",
   "runtime": "ui-only",

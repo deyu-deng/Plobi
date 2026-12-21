@@ -1,6 +1,6 @@
 {
   "name": "qwen-guest",
-  "display_name": "pluginNames.guests-qwen",
+  "display_name": "pluginNames.guest-qwen",
   "origin": "official",
   "category": "agents",
   "runtime": "acp-guest",

@@ -1,6 +1,6 @@
 {
   "name": "stakpak-guest",
-  "display_name": "pluginNames.guests-stakpak",
+  "display_name": "pluginNames.guest-stakpak",
   "origin": "official",
   "category": "agents",
   "runtime": "acp-guest",

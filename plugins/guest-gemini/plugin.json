@@ -1,6 +1,6 @@
 {
   "name": "gemini-guest",
-  "display_name": "pluginNames.guests-gemini",
+  "display_name": "pluginNames.guest-gemini",
   "origin": "official",
   "category": "agents",
   "runtime": "acp-guest",
