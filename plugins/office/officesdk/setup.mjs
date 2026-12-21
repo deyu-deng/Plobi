@@ -56,18 +56,24 @@ if (!existsSync(pkgJsonPath)) {
   )
 }
 
+const isWin = process.platform === 'win32'
+const npmCmd = isWin ? 'npm.cmd' : 'npm'
+const npxCmd = isWin ? 'npx.cmd' : 'npx'
+
 console.log(`Installing @officesdk/officesdk-core-editor@${version} into ${sdkDir}...`)
-execFileSync('npm', ['install', '--no-audit', '--no-fund', `@officesdk/officesdk-core-editor@${version}`], {
+execFileSync(npmCmd, ['install', '--no-audit', '--no-fund', `@officesdk/officesdk-core-editor@${version}`], {
   cwd: sdkDir,
-  stdio: 'inherit'
+  stdio: 'inherit',
+  shell: isWin
 })
 
 const outDir = path.join(sdkDir, 'vendor', 'kit')
 mkdirSync(outDir, { recursive: true })
 console.log(`Fetching OfficeSDK runtime for target ${target}...`)
-execFileSync('npx', ['offline-kit', 'fetch', '--target', target, '--out', outDir], {
+execFileSync(npxCmd, ['offline-kit', 'fetch', '--target', target, '--out', outDir], {
   cwd: sdkDir,
-  stdio: 'inherit'
+  stdio: 'inherit',
+  shell: isWin
 })
 
 const finalStatus = resolveInstalledOfficeSdk(sdkDir)
