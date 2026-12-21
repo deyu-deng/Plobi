@@ -334,10 +334,13 @@ pub fn plobi_uninstall_summary() -> UninstallSummary {
 
 #[tauri::command]
 pub fn plobi_uninstall_run() -> UninstallResult {
+    let data_dir = resolve_plobi_home().display().to_string();
     UninstallResult {
         ok: false,
         error: Some("manual-uninstall-required".to_string()),
-        message: Some("Quit Plobi first, then remove the app bundle (and optionally ~/.plobi).".to_string()),
+        message: Some(format!(
+            "Quit Plobi first, then remove the app bundle (and optionally {data_dir})."
+        )),
     }
 }
 

@@ -60,6 +60,7 @@ pub(crate) fn providers_oauth_json(state: &GatewayState) -> Vec<Value> {
     let cfg = load_structured_config(state);
     let disabled = disabled_plugins_from_config(&cfg);
     let env_entries = crate::env_routes::env_entries_for_state(state);
+    let env_source_label = plobi_home_for_state(state).join(".env").display().to_string();
     let mut rows: Vec<(i32, String, Value)> = Vec::new();
 
     for entry in discover_for_state(state) {
@@ -109,7 +110,7 @@ pub(crate) fn providers_oauth_json(state: &GatewayState) -> Vec<Value> {
                 "status": {
                     "logged_in": logged_in,
                     "source": if logged_in { json!(group) } else { Value::Null },
-                    "source_label": if logged_in { json!("~/.plobi/.env") } else { Value::Null },
+                    "source_label": if logged_in { json!(env_source_label.as_str()) } else { Value::Null },
                     "token_preview": Value::Null,
                     "expires_at": Value::Null,
                     "has_refresh_token": false,
