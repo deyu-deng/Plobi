@@ -105,7 +105,7 @@ jobs:
           set -euo pipefail
           npx --yes @tauri-apps/cli@2 build \
             --bundles "${{ matrix.bundles }}" \
-            --config '{"bundle":{"externalBin":["bin/plobi"],"resources":{"../../plugins":"plugins"}}}'
+            --config '{"bundle":{"externalBin":["bin/plobi"],"resources":{"../../plugins":"plugins","../../skills":"skills"}}}'
 
       - name: Collect canonical release installers
         shell: bash
