@@ -8,10 +8,22 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, statSync } from 'node:fs'
 import path from 'node:path'
 import readline from 'node:readline'
+import { fileURLToPath } from 'node:url'
+import { resolveInstalledOfficeSdk } from './officesdk/runtime-client.mjs'
 
+const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const PROTOCOL_VERSION = '2024-11-05'
 
 const TOOLS = [
+  {
+    name: 'office_engine_status',
+    description:
+      'Report which Office backends are available locally: builtin (zero-dep OOXML/CSV), libreoffice (soffice PDF export), and officesdk (optional local OfficeSDK runtime).',
+    inputSchema: {
+      type: 'object',
+      properties: {}
+    }
+  },
   {
     name: 'office_info',
     description:
@@ -590,6 +602,28 @@ function runPython(script, args) {
 }
 
 function handleToolCall(name, args = {}) {
+  if (name === 'office_engine_status') {
+    const soffice = findExecutable(['soffice', '/opt/homebrew/bin/soffice', '/usr/local/bin/soffice', 'libreoffice'])
+    const py = findExecutable(['python3', 'python'])
+    const officesdk = resolveInstalledOfficeSdk(path.join(__dirname, '.officesdk'))
+    return {
+      content: [
+        {
+          type: 'text',
+          text: JSON.stringify(
+            {
+              builtin: { available: Boolean(py), python: py },
+              libreoffice: { available: Boolean(soffice), soffice },
+              officesdk
+            },
+            null,
+            2
+          )
+        }
+      ]
+    }
+  }
+
   const rawPath = typeof args.path === 'string' ? args.path.trim() : ''
   const filePath = rawPath ? path.resolve(rawPath) : ''
 

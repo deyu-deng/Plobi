@@ -92,12 +92,22 @@ test('office MCP server handles initialize, tools/list, info, read_text, structu
     const list = await client.request('tools/list')
     const toolNames = list.result.tools.map(t => t.name)
     assert.deepEqual(toolNames, [
+      'office_engine_status',
       'office_info',
       'office_read_text',
       'office_read_structured',
       'office_save_structured',
       'office_convert_pdf'
     ])
+
+    const statusRes = await client.request('tools/call', {
+      name: 'office_engine_status',
+      arguments: {}
+    })
+    const statusJson = JSON.parse(statusRes.result.content[0].text)
+    assert.equal(statusJson.builtin.available, true)
+    assert.equal(typeof statusJson.officesdk.available, 'boolean')
+    assert.equal(typeof statusJson.libreoffice.available, 'boolean')
 
     // CSV round-trip
     const csvPath = path.join(tmpDir, 'sample.csv')
