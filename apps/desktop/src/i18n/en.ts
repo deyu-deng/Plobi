@@ -234,7 +234,7 @@ export const en: Translations = {
     'cua-driver-linux': 'Official Linux Computer-Use desktop control plugin (auto-detects Wayland/X11; supports AT-SPI, xdg-desktop-portal, wtype, ydotool, xdotool, and CDP WebSocket).',
     'cua-driver-windows': 'Official Windows Computer-Use desktop control plugin (supports CDP WebSocket, pywinauto UI Automation, and PowerShell UIA / SendKeys).',
     'delegation-guard': 'Caps concurrent spawned subagents to prevent quota spikes.',
-    'diary': 'One-page-per-day diary, accessible in one click from the sidebar.',
+    'diary': 'Journal writing, one page per day, opened from the sidebar.',
     'disk-cleanup': 'Automatically cleans up temporary files and scripts created during sessions.',
     'dossier': 'See what each assistant has done and its current status on one page.',
     'egress-driver': 'Official network egress and routing driver (bundles bin/egress-driver): proxy detection, subscription/node pool parsing, direct presets, PAC generation, and bottom-bar control.',

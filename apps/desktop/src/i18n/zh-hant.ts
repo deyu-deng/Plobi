@@ -234,7 +234,7 @@ export const zhHant = defineLocale({
     'cua-driver-linux': 'Linux 平台 Computer-Use 桌面控制官方外掛（自動辨識 Wayland/X11，支援 AT-SPI、xdg-desktop-portal RemoteDesktop、wtype、ydotool、xdotool 與 CDP WebSocket）。',
     'cua-driver-windows': 'Windows 平台 Computer-Use 桌面控制官方外掛（支援 CDP WebSocket、pywinauto UI Automation 與 PowerShell UIA / SendKeys 多通道）。',
     'delegation-guard': '限制同時派出的子代理數量，避免一次跑爆額度。',
-    'diary': '按天記一頁的日記，側欄一鍵開啟。',
+    'diary': '按天記一頁的日記，從側欄開啟。',
     'disk-cleanup': '自動清掉工作階段裡產生的暫存檔和指令碼。',
     'dossier': '每個助手做過什麼、現在怎樣，一頁看完。',
     'egress-driver': '官方網路出口與分流驅動（內建 bin/egress-driver）：提供代理核心偵測、訂閱連結/節點池解析、校網直連預設、PAC 自動分流生成與左下底欄控制面板。',

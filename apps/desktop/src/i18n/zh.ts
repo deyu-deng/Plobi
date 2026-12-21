@@ -234,7 +234,7 @@ export const zh: Translations = {
     'cua-driver-linux': 'Linux 平台 Computer-Use 桌面控制官方插件（自动识别 Wayland/X11，支持 AT-SPI、xdg-desktop-portal RemoteDesktop、wtype、ydotool、xdotool 与 CDP WebSocket）。',
     'cua-driver-windows': 'Windows 平台 Computer-Use 桌面控制官方插件（支持 CDP WebSocket、pywinauto UI Automation 与 PowerShell UIA / SendKeys 多通道）。',
     'delegation-guard': '限制同时派出的子代理数量，避免一次跑爆额度。',
-    'diary': '按天记一页的日记，侧栏一键打开。',
+    'diary': '按天记一页的日记，从侧栏打开。',
     'disk-cleanup': '自动清掉会话里产生的临时文件和脚本。',
     'dossier': '每个助手做过什么、现在怎样，一页看完。',
     'egress-driver': '官方网络出口与分流驱动（自带 bin/egress-driver）：提供代理内核探测、订阅链接/节点池解析、校网直连预设、PAC 自动分流生成与左下底栏控制面板；关闭后宿主仅保留轻量代理配置。',

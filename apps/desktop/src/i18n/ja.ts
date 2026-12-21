@@ -234,7 +234,7 @@ export const ja = defineLocale({
     'cua-driver-linux': 'Linux 向け公式 Computer-Use プラグイン（Wayland/X11 自動判定、AT-SPI、xdg-desktop-portal、wtype、ydotool、xdotool、CDP WebSocket 対応）。',
     'cua-driver-windows': 'Windows 向け公式 Computer-Use プラグイン（CDP WebSocket、pywinauto UI Automation、PowerShell UIA / SendKeys 対応）。',
     'delegation-guard': '同時に起動するサブエージェント数を制限し、クォータ消費の急増を防ぎます。',
-    'diary': '1日1ページの日記。サイドバーからワンクリックで開けます。',
+    'diary': '1日1ページの日記。サイドバーから開きます。',
     'disk-cleanup': 'セッション中に生成された一時ファイルやスクリプトを自動削除します。',
     'dossier': '各アシスタントの履歴と現在の状態を1ページで確認できます。',
     'egress-driver': '公式ネットワーク出口・ルーティングドライバー（bin/egress-driver 同梱）：プロキシ検出、ノードプール解析、直接接続プリセット、PAC 自動生成、下部バー操作。',
