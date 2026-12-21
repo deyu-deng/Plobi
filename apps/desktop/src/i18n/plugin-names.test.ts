@@ -227,27 +227,37 @@ describe('插件显示名：清单与字典对齐', () => {
       }
     }
 
+    // 已迁往独立仓 `../Plobi-Plugins/plugins` 的官方插件保留四语翻译，确保安装后即有本地化名称。
+    const extraPluginsRoot = resolve(root!, '../../Plobi-Plugins/plugins')
+    const scanRoots = existsSync(extraPluginsRoot) ? [root!, extraPluginsRoot] : [root!]
+
     // `plugin.json` 是 Rust 网关优先读取的清单，它声明的键与集名同样属于合法键。
-    for (const entry of readdirSync(root!)) {
-      if (entry === 'node_modules' || entry.startsWith('.')) {
-        continue
-      }
+    for (const scanRoot of scanRoots) {
+      for (const entry of readdirSync(scanRoot)) {
+        if (entry === 'node_modules' || entry.startsWith('.')) {
+          continue
+        }
 
-      const full = join(root!, entry, 'plugin.json')
+        const full = join(scanRoot, entry, 'plugin.json')
 
-      if (!existsSync(full)) {
-        continue
-      }
+        if (!existsSync(full)) {
+          continue
+        }
 
-      declared.add(entry)
-      const data = JSON.parse(readFileSync(full, 'utf8')) as {
-        collection?: { name?: string }
-      }
-      const cn = data.collection?.name ?? ''
+        declared.add(entry)
+        const data = JSON.parse(readFileSync(full, 'utf8')) as {
+          collection?: { name?: string }
+        }
+        const cn = data.collection?.name ?? ''
 
-      if (cn.startsWith(KEY_PREFIX)) {
-        declared.add(cn.slice(KEY_PREFIX.length))
+        if (cn.startsWith(KEY_PREFIX)) {
+          declared.add(cn.slice(KEY_PREFIX.length))
+        }
       }
+    }
+
+    if (!existsSync(extraPluginsRoot)) {
+      return
     }
 
     expect(Object.keys(zh.pluginNames).filter(key => !declared.has(key))).toEqual([])

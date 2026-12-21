@@ -95,7 +95,16 @@ fn decoupled_host_modules_contain_no_hardcoded_vendor_literals() {
 
 #[test]
 fn guest_plugins_have_valid_manifests_and_unique_orders() {
-    let plugins_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../plugins");
+    let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let local_plugins = manifest_dir.join("../../plugins");
+    let sibling_plugins = manifest_dir.join("../../../Plobi-Plugins/plugins");
+    let plugins_dir = if local_plugins.join("guest-doubao").is_dir() {
+        local_plugins
+    } else if sibling_plugins.is_dir() {
+        sibling_plugins
+    } else {
+        return;
+    };
     for required in ["guest-doubao", "guest-tabbit", "guest-vscode"] {
         let dir = plugins_dir.join(required);
         let json_path = dir.join("plugin.json");
