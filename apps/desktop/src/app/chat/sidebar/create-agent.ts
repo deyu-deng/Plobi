@@ -3,22 +3,19 @@ import type { AgentCreateRequest, ApiEnvelope } from '../../console/types'
 import { AGENT_CATEGORY_PREFERENCE, orderedCategories } from './agent-groups'
 
 /**
- * The categories the new-agent dialog offers. The authority for which
- * categories exist is the backend registry
- * (`plobi/agents/registry.py::AGENT_CATEGORIES`); this client keeps only a
- * **display order**, never the list itself.
+ * 用户自定义分组下拉候选：只列出现有智能体里已经存在的分组，不再强塞内置预设分类。
  */
 export function creatableCategoryOptions(presentCategories: Iterable<string>): string[] {
-  return orderedCategories([...AGENT_CATEGORY_PREFERENCE, ...presentCategories])
+  return orderedCategories([...presentCategories].filter(cat => cat.trim().length > 0))
 }
 
-/** Declared categories — the literal union the dialog's state is typed against. */
+/** Legacy declared category values kept exported for backward compatibility. */
 export const AGENT_CATEGORY_VALUES = AGENT_CATEGORY_PREFERENCE
 
-export type AgentCategory = (typeof AGENT_CATEGORY_VALUES)[number]
+export type AgentCategory = string
 
-/** Default category for a human-created agent in the new-agent dialog. */
-export const DEFAULT_AGENT_CATEGORY: AgentCategory = 'projects'
+/** Default group for a newly created agent (empty = ungrouped / user enters custom name). */
+export const DEFAULT_AGENT_CATEGORY: AgentCategory = ''
 
 /**
  * 英文名 → 规范化 slug（仅用于向后兼容旧测试或需要派生建议 ID 的场景）。
@@ -80,12 +77,14 @@ export function buildCreateAgentBody(
   const english = englishName.trim()
   const explicitId = customId?.trim()
 
+  const trimmedCategory = category.trim()
+
   const body: AgentCreateRequest = {
     ...(explicitId ? { id: explicitId } : {}),
     name: display,
     ...(english ? { displayNameEn: english } : {}),
     role: 'principal',
-    category
+    ...(trimmedCategory ? { category: trimmedCategory } : {})
   }
 
   const raw: readonly (null | string)[] =

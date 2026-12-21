@@ -2318,10 +2318,8 @@ export interface Translations {
     newAgentMoreIconsLabel: string
     newAgentIconSearchPlaceholder: string
     newAgentIconEmpty: string
-    /** WP-CREATE-CAT: label for the category <select> in the new-agent dialog. */
+    /** Label for the optional user-defined group input in the new-agent dialog. */
     newAgentCategoryLabel: string
-    /** WP-AGENT-CREATE-UPGRADE: per-category one-line help under the <select>. */
-    newAgentCategoryHelp: Record<string, string>
     /** WP-STUDIO (裁定 36.1): workspace folder picker in the new-agent dialog. */
     newAgentFolderLabel: string
     newAgentFolderPick: string

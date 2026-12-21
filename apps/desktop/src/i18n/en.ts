@@ -2842,14 +2842,7 @@ export const en: Translations = {
     newAgentMoreIconsLabel: 'More icons',
     newAgentIconSearchPlaceholder: 'Search icons (e.g. code, physics, music, calendar…)',
     newAgentIconEmpty: 'No matching icons',
-    newAgentCategoryLabel: 'Category',
-    newAgentCategoryHelp: {
-      projects: 'Project: has its own work folder and drives one concrete thing forward.',
-      courses: 'Course: owns one course — its homework, timetable and materials folder.',
-      butler: 'Butler: housekeeping, no folder bound.',
-      events: 'Event: grows out of a schedule item (not directly creatable yet).',
-      research: 'Research: has its own materials folder, looks things up and writes.'
-    },
+    newAgentCategoryLabel: 'Group',
     newAgentFolderLabel: 'Workspace folder',
     newAgentFolderPlaceholder: 'No folder selected yet',
     newAgentFolderPick: 'Choose folder',

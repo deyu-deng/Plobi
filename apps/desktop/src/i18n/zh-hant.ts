@@ -2637,14 +2637,7 @@ export const zhHant = defineLocale({
     newAgentMoreIconsLabel: '更多圖示',
     newAgentIconSearchPlaceholder: '搜尋圖示（如：代碼、物理、音樂、日程…）',
     newAgentIconEmpty: '沒有相符的圖示',
-    newAgentCategoryLabel: '分類',
-    newAgentCategoryHelp: {
-      projects: '專案：有自己的工作資料夾，推進一件具體的事。',
-      courses: '課程：認一門課，管它的作業、課表與資料資料夾。',
-      butler: '管家：家務型，不綁資料夾。',
-      events: '事件：從日程事項長出來（暫不支援直接建）。',
-      research: '研究：有自己的資料資料夾，查與寫。'
-    },
+    newAgentCategoryLabel: '分組',
     newAgentFolderLabel: '工作資料夾',
     newAgentFolderPlaceholder: '還沒有選資料夾',
     newAgentFolderPick: '選擇資料夾',

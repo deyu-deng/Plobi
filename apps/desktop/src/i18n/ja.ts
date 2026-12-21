@@ -2696,14 +2696,7 @@ export const ja = defineLocale({
     newAgentMoreIconsLabel: 'その他のアイコン',
     newAgentIconSearchPlaceholder: 'アイコンを検索（例: code, music, calendar…）',
     newAgentIconEmpty: '一致するアイコンがありません',
-    newAgentCategoryLabel: 'カテゴリ',
-    newAgentCategoryHelp: {
-      projects: 'プロジェクト：作業フォルダを持ち、具体的なことを進めます。',
-      courses: '課程：ある授業を担当し、課題・時間割・資料フォルダを管します。',
-      butler: 'バトラー：家事系。フォルダは紐づきません。',
-      events: 'イベント：スケジュール項目から生まれます（直接作成は未対応）。',
-      research: 'リサーチ：資料フォルダを持ち、調べて書きます。'
-    },
+    newAgentCategoryLabel: 'グループ',
     newAgentFolderLabel: '作業フォルダ',
     newAgentFolderPlaceholder: 'フォルダが未選択です',
     newAgentFolderPick: 'フォルダを選ぶ',

@@ -105,10 +105,10 @@ describe('buildCreateAgentBody (decoupled opaque id + i18n names)', () => {
     expect(body.displayNameEn).toBe('Aura')
   })
 
-  it('keeps the default category when none is overridden', () => {
+  it('omits category when the user leaves the group blank', () => {
     const body = buildCreateAgentBody('Butler Bot', 'Butler Bot', DEFAULT_AGENT_CATEGORY)
 
-    expect(body.category).toBe(DEFAULT_AGENT_CATEGORY)
+    expect(body.category).toBeUndefined()
     expect(body.role).toBe('principal')
   })
 

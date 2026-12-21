@@ -72,15 +72,12 @@ describe('左栏平等（裁定 146）', () => {
     expect(groups.map(group => group.category)).toEqual(['projects', 'courses'])
   })
 
-  it('建册对话框的品类表不许漏类：声明顺序 + 名册里已有的那些', () => {
+  it('建册对话框的分组候选只列出已有分组，不再强塞预设分类', () => {
     const options = creatableCategoryOptions(['projects', 'lab-notes'])
 
-    for (const declared of AGENT_CATEGORY_PREFERENCE) {
-      expect(options, `声明过的品类 ${declared} 在建册里选不到`).toContain(declared)
-    }
-
-    // 后端/名册冒出来的一类，不必有人回来补一行才看得见（courses 就是这么栽的）。
-    expect(options).toContain('lab-notes')
+    expect(options).toEqual(['projects', 'lab-notes'])
+    expect(options).not.toContain('events')
+    expect(options).not.toContain('courses')
   })
 
   it('五种行吃同一套 chrome：分身栏不许自带行样式，状态点不许各挑尺寸', () => {

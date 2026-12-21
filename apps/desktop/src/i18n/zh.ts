@@ -2980,15 +2980,7 @@ export const zh: Translations = {
     newAgentMoreIconsLabel: '更多图标',
     newAgentIconSearchPlaceholder: '搜索图标（如：代码、物理、音乐、日程…）',
     newAgentIconEmpty: '没有匹配的图标',
-    newAgentCategoryLabel: '分类',
-    // 每类一行帮助：选这类是干什么的（原来只有一个裸下拉）。
-    newAgentCategoryHelp: {
-      projects: '项目：有自己的工作文件夹，推进一个具体的事。',
-      courses: '课程：认一门课，管它的作业、课表与资料文件夹。',
-      butler: '管家：家务型，不绑文件夹。',
-      events: '事件：从日程事项长出来（暂不支持直接建）。',
-      research: '研究：有自己的资料文件夹，查与写。'
-    },
+    newAgentCategoryLabel: '分组',
     newAgentFolderLabel: '工作文件夹',
     newAgentFolderPlaceholder: '还没有选文件夹',
     newAgentFolderPick: '选择文件夹',

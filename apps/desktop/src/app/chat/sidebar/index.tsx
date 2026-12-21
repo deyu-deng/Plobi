@@ -8,7 +8,7 @@ import { viewRenderer } from '@/app/views'
 import { BrandMark } from '@/components/brand-mark'
 import { Button } from '@/components/ui/button'
 import { Codicon } from '@/components/ui/codicon'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Input } from '@/components/ui/input'
 import { Sidebar, SidebarContent, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from '@/components/ui/sidebar'
 import { useI18n } from '@/i18n'
 import { cn } from '@/lib/utils'
@@ -436,6 +436,7 @@ export function ChatSidebar({
       setCreateAgentName('')
       setCreateAgentEnglish('')
       setCreateAgentCustomId('')
+      setCreateAgentCategory('')
       setCreateAgentPaths([])
       setCreateAgentIcon('')
       setCreateAgentColor('')
@@ -866,21 +867,21 @@ export function ChatSidebar({
             <label className="text-xs font-medium" htmlFor="new-agent-category">
               {c.newAgentCategoryLabel}
             </label>
-            <Select onValueChange={value => setCreateAgentCategory(value as AgentCategory)} value={createAgentCategory}>
-              <SelectTrigger aria-label={c.newAgentCategoryLabel} id="new-agent-category">
-                <SelectValue placeholder={c.newAgentCategoryLabel} />
-              </SelectTrigger>
-              <SelectContent>
+            <Input
+              aria-label={c.newAgentCategoryLabel}
+              id="new-agent-category"
+              list="new-agent-group-options"
+              onChange={event => setCreateAgentCategory(event.target.value)}
+              placeholder={c.newAgentCategoryLabel}
+              value={createAgentCategory}
+            />
+            {createAgentCategoryOptions.length > 0 ? (
+              <datalist id="new-agent-group-options">
                 {createAgentCategoryOptions.map(cat => (
-                  <SelectItem key={cat} value={cat}>
-                    {c.agentCategories[cat] ?? cat}
-                  </SelectItem>
+                  <option key={cat} value={c.agentCategories[cat] ?? cat} />
                 ))}
-              </SelectContent>
-            </Select>
-            <p className="text-[0.6875rem] text-(--ui-text-tertiary)">
-              {c.newAgentCategoryHelp?.[createAgentCategory] ?? ''}
-            </p>
+              </datalist>
+            ) : null}
           </div>
         }
         folderLabels={{
