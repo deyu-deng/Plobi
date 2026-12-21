@@ -66,7 +66,7 @@ export const KEYBIND_ACTIONS: readonly KeybindActionMeta[] = [
   { id: 'nav.artifacts', category: 'navigation', defaults: [] },
   { id: 'nav.cron', category: 'navigation', defaults: [] },
   { id: 'nav.agents', category: 'navigation', defaults: [] },
-  { id: 'nav.knowledge', category: 'navigation', defaults: [] },
+  { id: 'nav.note', category: 'navigation', defaults: [] },
   { id: 'nav.diary', category: 'navigation', defaults: [] },
   { id: 'diary.capture', category: 'navigation', defaults: ['mod+shift+d'] },
 

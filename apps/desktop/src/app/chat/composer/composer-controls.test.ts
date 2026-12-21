@@ -25,7 +25,7 @@ const PLUGIN_CONTROL: SlotContribution = {
   id: 'my-control',
   icon: 'star',
   label: '我的一枚',
-  route: '/knowledge'
+  route: '/note'
 }
 
 function controls(contributions: SlotContribution[] = [], removed: string[] = []) {
@@ -53,7 +53,7 @@ describe('输入框右下角那一排', () => {
     const mine = items.find(item => item.id === 'my-control')
     expect(mine?.icon).toBe('star')
     expect(mine?.label).toBe('我的一枚')
-    expect(mine?.route).toBe('/knowledge')
+    expect(mine?.route).toBe('/note')
     // 插件那一格没有宿主的控件 id（它自己带内容）。
     expect(mine?.control).toBeUndefined()
   })
@@ -76,7 +76,7 @@ describe('插件加的那一格点开去哪儿', () => {
     id: 'my-view',
     icon: 'star',
     label: '我的一页',
-    view: 'knowledge'
+    view: 'note'
   }
 
   /** 从那一排里**按 id**取一格（出厂那几格排在前面，不能取第一个）。 */
@@ -86,8 +86,8 @@ describe('插件加的那一格点开去哪儿', () => {
   it('声明 `view` ⇒ 落在**应用里那一页**（页名 → 那页的路）', () => {
     const item = pick([VIEW_CONTROL], 'my-view')
 
-    expect(item?.view).toBe('knowledge')
-    expect(composerControlTarget(item!)).toBe('/knowledge')
+    expect(item?.view).toBe('note')
+    expect(composerControlTarget(item!)).toBe('/note')
   })
 
   it('给了 `route` 就走它（**左栏那排也是这条路**）', () => {

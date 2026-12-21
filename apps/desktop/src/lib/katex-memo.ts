@@ -195,7 +195,7 @@ function renderMath(
 
 /**
  * 懒渲染那一档的占位节点：公式源码留在 `data-katex-lazy` 里，
- * 渲染层在它**进视口**时取出来排（见 `app/knowledge/lazy-math.ts`）。
+ * 渲染层在它**进视口**时取出来排（见 `app/note/lazy-math.ts`）。
  */
 function lazyPlaceholder(value: string, displayMode: boolean): ElementContent {
   return {

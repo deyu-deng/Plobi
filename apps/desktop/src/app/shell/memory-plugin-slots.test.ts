@@ -26,7 +26,7 @@ const MEMORY_PLUGIN_SLOTS: RawSlotContribution[] = [
     order: 30,
     icon: 'star',
     label: '待批改动',
-    view: 'knowledge',
+    view: 'note',
     badge: 'mind-pending',
     providedBy: 'memory/memtest'
   },
@@ -56,7 +56,7 @@ describe('记忆插件声明的那一格角标', () => {
     expect(mine).toBeDefined()
     expect(mine?.icon).toBe('star')
     expect(mine?.title).toBe('待批改动')
-    expect(mine?.view).toBe('knowledge')
+    expect(mine?.view).toBe('note')
     // 角标挂哪一摊是声明写的；数由宿主给（宿主铸的角标 id）。
     expect(mine?.badge).toBe('mind-pending')
   })

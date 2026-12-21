@@ -16,7 +16,7 @@ import { useSlotRegistry } from './slot-registry-context'
  */
 export interface PluginCapabilityMap {
   /** 笔记插件提供的 Agent 关联笔记列表视图（用于档案看板/浮卡等跨插件嵌入）。 */
-  'knowledge.agent-notes': ComponentType<{ agentId: string; variant?: 'rail' | 'item' }>
+  'note.agent-notes': ComponentType<{ agentId: string; variant?: 'rail' | 'item' }>
 }
 
 export type PluginCapabilityId = keyof PluginCapabilityMap

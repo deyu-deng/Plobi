@@ -1047,15 +1047,15 @@ export const DEFAULT_SLOT_DECLARATION: readonly SlotDeclaration[] = [
   // 真插件」，加上此前的「review、notes 也要插件化」）——工作区那六格分别归六份
   // 官方插件：`plobi-agenda`（agenda）、`plobi-files`（files）、`plobi-review`
   // （review）、`plobi-browser`（browser）、`plobi-terminal`（terminal）、
-  // `plobi-knowledge`（notes）。插件关掉 ⇒ 那一格随之消失；宿主这侧只留**渲染入口**
+  // `note`（notes）。插件关掉 ⇒ 那一格随之消失；宿主这侧只留**渲染入口**
   // （`views.ts` 的 `VIEW_RENDERERS`）——六格的内容都必须内建渲染，它们读的是
   // `window.plobiDesktop`（readDir / git / terminal / webviewTag）那套 preload 桥，
   // 独立 origin 的 `plugin:` iframe 摸不到。
   //
   // 顺序（10/20/30/40/50/60）仍写在各插件的 `plugin.yaml` 里，注册表按 order 排。
   // 笔记（`notes`）**不再出厂声明**：它与侧栏那枚「知识库」入口同属官方插件
-  // `plugins/plobi-knowledge`（用户 12-06「知识库与 notes 页签都由一个『笔记』插件负责」），
-  // 那一份 `plugin.yaml` 同时声明 `sidebar/top/knowledge` 与 `workspace/tabs/notes`。
+  // `plugins/note`（用户 12-06「知识库与 notes 页签都由一个『笔记』插件负责」），
+  // 那一份 `plugin.yaml` 同时声明 `sidebar/top/note` 与 `workspace/tabs/notes`。
   // 插件关掉 ⇒ 两个入口一起消失；宿主只留渲染入口（`views.ts` 的 `VIEW_RENDERERS.notes`）。
   //
   // 基础文件浏览（目录树、文本/代码/Markdown/图片/音视频）已提升为宿主内置能力，

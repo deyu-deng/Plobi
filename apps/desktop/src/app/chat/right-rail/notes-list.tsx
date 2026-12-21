@@ -17,9 +17,9 @@ import {
   saveNote,
   searchNotes,
   type TrashNoteItem
-} from '@/app/knowledge/api'
-import { NoteMarkdown } from '@/app/knowledge/note-markdown'
-import { noteBaseDir } from '@/app/knowledge/note-media'
+} from '@/app/note/api'
+import { NoteMarkdown } from '@/app/note/note-markdown'
+import { noteBaseDir } from '@/app/note/note-media'
 import { SelectionToolbar, type SelectionToolbarAction } from '@/components/selection-toolbar/selection-toolbar'
 import { Button } from '@/components/ui/button'
 import { Codicon } from '@/components/ui/codicon'
@@ -414,9 +414,9 @@ export function AgentNotesList({ agentId, variant = 'rail' }: AgentNotesListProp
   const openFullScreen = useCallback(
     (notePath?: string) => {
       if (notePath) {
-        navigate(`/knowledge?note=${encodeURIComponent(notePath)}`)
+        navigate(`/note?note=${encodeURIComponent(notePath)}`)
       } else {
-        navigate('/knowledge')
+        navigate('/note')
       }
     },
     [navigate]

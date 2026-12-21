@@ -37,6 +37,6 @@
     }
   ],
   "optional_capabilities": [
-    "knowledge.agent-notes"
+    "note.agent-notes"
   ]
 }

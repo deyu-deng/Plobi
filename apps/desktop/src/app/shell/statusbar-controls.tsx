@@ -386,7 +386,7 @@ const ROUTE_KEYBIND_ACTION: Record<string, string> = {
   '/artifacts': 'nav.artifacts',
   '/cron': 'nav.cron',
   '/diary': 'nav.diary',
-  '/knowledge': 'nav.knowledge',
+  '/note': 'nav.note',
   '/messaging': 'nav.messaging',
   '/settings': 'nav.settings',
   '/skills': 'nav.skills'

@@ -72,7 +72,7 @@ describe('parsePluginView', () => {
   })
 
   it('不是 `plugin:` 开头的一律不碰（那是宿主 view 名）', () => {
-    for (const view of ['', 'diary', 'knowledge', 'plugin', 'plugins:hello']) {
+    for (const view of ['', 'diary', 'note', 'plugin', 'plugins:hello']) {
       expect(parsePluginView(view), view).toBeNull()
     }
   })
@@ -80,7 +80,7 @@ describe('parsePluginView', () => {
 
 describe('viewRenderer', () => {
   it('宿主那几页的渲染器一个都没挪（6 枚页签靠的就是它们）', () => {
-    for (const view of ['diary', 'knowledge', 'dossier', 'pending', 'mind-pending']) {
+    for (const view of ['diary', 'note', 'dossier', 'pending', 'mind-pending']) {
       expect(viewRenderer(view), view).toBeTruthy()
     }
 
@@ -89,7 +89,7 @@ describe('viewRenderer', () => {
 
   it('评审／笔记两页补进宿主表：插件只写名字，画由宿主的组件画（不走 iframe）', () => {
     // 用户 12-06：「review、notes 也要插件化」。这两页的**声明**都进了插件那一侧
-    // （`plobi-review` 与「笔记」`plobi-knowledge`），但 `view` 仍是宿主表里的名字 ⇒
+    // （`plobi-review` 与「笔记」`note`），但 `view` 仍是宿主表里的名字 ⇒
     // 渲染器必须在这儿，否则插件写 `view: review` / `view: notes` 会查到 `undefined`，
     // 页签点开是一片空白。
     for (const view of ['review', 'notes']) {
@@ -121,15 +121,15 @@ describe('viewRenderer', () => {
   it('`plugin:` 前缀但形状写错 ⇒ 没有渲染器，也不回落到宿主表里同名的那页', () => {
     expect(viewRenderer('plugin:')).toBeUndefined()
     expect(viewRenderer('plugin:#/board')).toBeUndefined()
-    expect(viewRenderer('plugin:../knowledge')).toBeUndefined()
+    expect(viewRenderer('plugin:../note')).toBeUndefined()
     expect(viewRenderer('plugin:plobi hello')).toBeUndefined()
   })
 
   it('插件写了个跟宿主同名的 view ⇒ 渲染的是**宿主那一页**（两个命名空间互斥）', () => {
     // 不带前缀 ⇒ 走宿主表（`knowledge` 是宿主自己的懒加载页）；
     // 加前缀 ⇒ 走插件目录。两边**不是同一份渲染器**，插件没法把宿主那一页顶掉。
-    expect(viewRenderer('knowledge')).toBeTruthy()
-    expect(viewRenderer('plugin:knowledge')).toBeTruthy()
-    expect(viewRenderer('plugin:knowledge')).not.toBe(viewRenderer('knowledge'))
+    expect(viewRenderer('note')).toBeTruthy()
+    expect(viewRenderer('plugin:note')).toBeTruthy()
+    expect(viewRenderer('plugin:note')).not.toBe(viewRenderer('note'))
   })
 })

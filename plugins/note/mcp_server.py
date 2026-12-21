@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Self-contained MCP stdio server for Plobi's knowledge (notes) plugin."""
+"""Self-contained MCP stdio server for Plobi's note plugin."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 
 PROTOCOL_VERSION = "2024-11-05"
-SERVER_INFO = {"name": "plobi-knowledge", "version": "0.4.0"}
+SERVER_INFO = {"name": "plobi-note", "version": "0.4.0"}
 WIKILINK_RE = re.compile(r"\[\[([^\]|#]+)(?:[|#][^\]]*)?\]\]")
 
 
@@ -23,7 +23,7 @@ def _notes_root() -> Path:
         base = Path(data_dir)
     else:
         home = Path(os.environ.get("PLOBI_HOME", str(Path.home() / ".plobi")))
-        base = home / "data" / "knowledge"
+        base = home / "data" / "note"
     notes = base / "notes"
     notes.mkdir(parents=True, exist_ok=True)
     return notes

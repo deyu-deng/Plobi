@@ -23,8 +23,8 @@ import { PluginFrame } from './shell/plugin-frame'
 import { registerPluginService } from './shell/plugin-services'
 
 // 宿主能力注册：笔记插件向其他插件（如档案）暴露 Agent 关联笔记列表，
-// 消费方通过 `usePluginService('knowledge.agent-notes')` 联动并在笔记插件停用时优雅降级。
-registerPluginService('knowledge.agent-notes', 'knowledge', AgentNotesList)
+// 消费方通过 `usePluginService('note.agent-notes')` 联动并在笔记插件停用时优雅降级。
+registerPluginService('note.agent-notes', 'note', AgentNotesList)
 
 /**
  * 一个 view 的渲染器。
@@ -118,7 +118,7 @@ export function parsePluginView(view: string): PluginViewTarget | null {
  */
 const VIEW_RENDERERS: Record<string, ViewRenderer> = {
   diary: lazy(async () => ({ default: (await import('./diary')).DiaryView })),
-  knowledge: lazy(async () => ({ default: (await import('./knowledge')).KnowledgePanel })),
+  note: lazy(async () => ({ default: (await import('./note')).KnowledgePanel })),
   dossier: DossierFace,
   pending: PendingTicketsFace,
   'mind-pending': MindPendingFace,
@@ -133,7 +133,7 @@ const VIEW_RENDERERS: Record<string, ViewRenderer> = {
   // 那套 preload 桥，`plugin:` 的独立 origin iframe 根本摸不到。
   // 那一层薄壳负责取 cwd 与重挂用的 `key`（见 `workbench/tab-faces.tsx`）。
   review: lazy(async () => ({ default: (await import('./workbench/tab-faces')).ReviewTabFace })),
-  // 笔记页签（`notes`）：官方插件 `plobi-knowledge` 声明的第二格（用户 12-06
+  // 笔记页签（`notes`）：官方插件 `note` 声明的第二格（用户 12-06
   // 「知识库与 notes 页签都由一个『笔记』插件负责」）。同样**只能内建渲染**——
   // 它按当前 Agent 取笔记（`$agentScope`），`plugin:` 的独立 origin iframe
   // 摸不到宿主 store。薄壳见 `workbench/tab-faces.tsx` 的 `NotesTabFace`。

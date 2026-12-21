@@ -514,7 +514,7 @@ export function ChatSidebar({
   const stripGroups = useMemo<StripGroupItem[]>(() => customGroupSections, [customGroupSections])
 
   const sharedItems = useMemo(
-    () => navItems.filter(item => item.id === 'knowledge' || item.id === 'messaging' || item.id === 'diary'),
+    () => navItems.filter(item => item.id === 'note' || item.id === 'messaging' || item.id === 'diary'),
     [navItems]
   )
 
@@ -566,7 +566,7 @@ export function ChatSidebar({
   )
 
   const sharedActive = (id: string) =>
-    (id === 'knowledge' && currentView === 'knowledge') ||
+    (id === 'note' && currentView === 'note') ||
     (id === 'messaging' && currentView === 'messaging') ||
     (id === 'diary' && currentView === 'diary')
 

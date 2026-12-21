@@ -30,21 +30,21 @@ export const registryWithOfficialPlugins = (options: SlotRegistryOptions = {}) =
 export const OFFICIAL_PLUGIN_SLOT_CONTRIBUTIONS: readonly RawSlotContribution[] = [
   // 知识库：侧栏顶区那一枚（原先住在宿主的出厂声明里）
   {
-    slotId: 'sidebar/top/knowledge',
-    id: 'knowledge',
+    slotId: 'sidebar/top/note',
+    id: 'note',
     position: 'sidebar',
     region: 'top',
     kind: 'entry-row',
     order: 40,
     shape: { icon: true, label: true },
     icon: 'book',
-    labelKey: 'sidebar.nav.knowledge',
-    route: '/knowledge',
-    action: 'nav.knowledge',
-    providedBy: 'plobi.official.knowledge'
+    labelKey: 'sidebar.nav.note',
+    route: '/note',
+    action: 'nav.note',
+    providedBy: 'plobi.official.note'
   },
   // 知识库：工作区那一个**笔记**页签（用户 12-07：「知识库和笔记页签应该都以笔记一个
-  // 插件负责的」）。它跟上面那枚侧栏项**同属 `plobi-knowledge`**，所以 `providedBy`
+  // 插件负责的」）。它跟上面那枚侧栏项**同属 `note`**，所以 `providedBy`
   // 一样；`view: notes` 落在宿主的 `VIEW_RENDERERS` 上（内建组件渲染，不走 iframe）。
   {
     slotId: 'workspace/tabs/notes',
@@ -61,7 +61,7 @@ export const OFFICIAL_PLUGIN_SLOT_CONTRIBUTIONS: readonly RawSlotContribution[] 
     view: 'notes',
     shells: ['l2'],
     descriptionKey: 'workbench.actions.notes',
-    providedBy: 'plobi.official.knowledge'
+    providedBy: 'plobi.official.note'
   },
   // 日记：侧栏顶区那一枚
   {

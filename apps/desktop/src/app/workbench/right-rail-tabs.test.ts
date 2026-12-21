@@ -37,7 +37,7 @@ describe('右栏页签：资料页签没了，换成笔记', () => {
   it('页签清单里没有 progress，有 notes（笔记那格 12-07 起由「笔记」插件声明）', () => {
     // 11-25 更新（裁定 239）：页签身份放开了（`RightRailTabId` 是开放的——类型写死
     // 正是"插件加不进页签"的病根），**清单的真源搬到了 slot 声明表** ⇒ 这一条改查声明表。
-    // 12-07：笔记那格也下沉成插件声明（`plugins/plobi-knowledge/plugin.yaml` 的
+    // 12-07：笔记那格也下沉成插件声明（`plugins/note/plugin.yaml` 的
     // `workspace/tabs/notes`）⇒ 问"在不在"要拿**装好官方插件之后**的注册表问，
     // 只问出厂声明等于把它当宿主自己的了。
     const ids = workspaceTabDefsFor(withOfficialPlugins(), 'l2', {}).map(def => def.id)

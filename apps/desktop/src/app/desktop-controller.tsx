@@ -218,7 +218,7 @@ const ThreePreview = lazy(async () => ({
 }))
 
 const SkillsView = lazy(async () => ({ default: (await import('./skills')).SkillsView }))
-const KnowledgeView = lazy(async () => ({ default: (await import('./knowledge')).KnowledgeView }))
+const KnowledgeView = lazy(async () => ({ default: (await import('./note')).KnowledgeView }))
 const DiaryView = lazy(async () => ({ default: (await import('./diary')).DiaryView }))
 
 const DiaryCaptureOverlay = lazy(async () => ({
@@ -2206,7 +2206,7 @@ export function DesktopController() {
   )
 
   // 评审与笔记那两格的内容**都不再在这里给定**：`review` 已下沉到官方插件
-  // `plugins/plobi-review`，`notes` 归 `plugins/plobi-knowledge`（与侧栏那枚
+  // `plugins/plobi-review`，`notes` 归 `plugins/note`（与侧栏那枚
   // 「知识库」同一个插件）。内容由 `pluginTabContents` 按它们声明的
   // `view: review` / `view: notes` 走宿主 `VIEW_RENDERERS`（`workbench/tab-faces.tsx`
   // 的 `ReviewTabFace` / `NotesTabFace`，自己取 cwd、agent 与重挂用的 `key`）。
@@ -2361,7 +2361,7 @@ export function DesktopController() {
             agenda: agendaTabContent,
             // `files` / `terminal` / `browser` / `notes` / `review` 五格**都不在这里给**：
             // 它们已下沉为插件声明（`plobi-files` / `plobi-terminal` / `plobi-browser`
-            // / `plobi-knowledge` / `plobi-review`），内容由下面 `pluginTabContents` 按
+            // / `note` / `plobi-review`），内容由下面 `pluginTabContents` 按
             // 声明的 `view` 取宿主渲染器（`views.ts` 的 `VIEW_RENDERERS`，薄壳在
             // `workbench/tab-faces.tsx`，自己取 cwd / agent / 文案）——插件关掉，
             // 那一格随声明一起消失，这里也就不再牵就。
@@ -2468,7 +2468,7 @@ export function DesktopController() {
             <KnowledgeView />
           </Suspense>
         }
-        path="knowledge"
+        path="note"
       />
       <Route
         element={

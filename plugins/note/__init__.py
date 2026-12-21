@@ -1,8 +1,8 @@
-"""`knowledge` — 笔记（官方预置插件）。
+"""`note` — 笔记（官方预置插件）。
 
 提供：
 1. 两个声明式 UI 位置（`plugin.yaml` 的 `slots:`）：侧栏全屏笔记入口 + 工作区右栏笔记页签；
-2. 随附写作规范 Skill（`knowledge:note-writing`）；
+2. 随附写作规范 Skill（`note:note-writing`）；
 3. 通过宿主统一上下文注入口（`ctx.register_context_provider`）向当前 Agent 注入
    与其相关的笔记标题与路径，并告知可用的 `note_*` 工具集与写作规范 Skill。
 """
@@ -53,7 +53,7 @@ def _build_agent_notes_context(
     except BrainNotConfigured:
         return None
     except Exception as exc:  # noqa: BLE001 — 笔记上下文注入失败绝不阻断对话
-        logger.debug("knowledge context provider skipped for %s: %s", agent_id, exc)
+        logger.debug("note context provider skipped for %s: %s", agent_id, exc)
         return None
 
     if not payload or not isinstance(payload, dict):
@@ -62,7 +62,7 @@ def _build_agent_notes_context(
     notes = payload.get("notes") or []
     lines = [
         "<agent_notes>",
-        "以下笔记归属于你（给人阅读的长期笔记）。可用 `note_read`、`note_write`、`note_search` 工具读写检索；撰写或整理新笔记前建议查看 skill `knowledge:note-writing` 以遵循统一格式：",
+        "以下笔记归属于你（给人阅读的长期笔记）。可用 `note_read`、`note_write`、`note_search` 工具读写检索；撰写或整理新笔记前建议查看 skill `note:note-writing` 以遵循统一格式：",
     ]
     if notes:
         for item in notes[:_MAX_INJECTED_NOTES]:
@@ -88,12 +88,12 @@ def register(ctx) -> None:
                 description="规范长期笔记的 YAML Frontmatter、目录、摘要与双链结构。",
             )
         except Exception as exc:  # noqa: BLE001
-            logger.warning("knowledge failed to register skill note-writing: %s", exc)
+            logger.warning("note failed to register skill note-writing: %s", exc)
 
     fallback_id = getattr(ctx, "agent_id", "")
     ctx.register_context_provider(
         lambda context: _build_agent_notes_context(context, fallback_agent_id=fallback_id),
-        key="knowledge:agent-notes",
+        key="note:agent-notes",
         priority=45,
         scope="turn",
         position="suffix",

@@ -110,7 +110,7 @@ function renderView() {
 
   return render(
     <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={['/knowledge']}>
+      <MemoryRouter initialEntries={['/note']}>
         <KnowledgeView />
       </MemoryRouter>
     </QueryClientProvider>

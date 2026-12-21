@@ -48,7 +48,7 @@ function renderDetail(row: PluginHubRow) {
 describe('PluginDetailView manifest object normalization', () => {
   it('renders object-shaped skills, toolsets, provides_tools, and mcp_servers without crashing', () => {
     const knowledgeRow: PluginHubRow = {
-      name: 'plobi-knowledge',
+      name: 'note',
       display_name: '笔记',
       version: '1.0.0',
       description: '笔记与知识库',
@@ -73,7 +73,7 @@ describe('PluginDetailView manifest object normalization', () => {
         'note_read'
       ],
       mcp_servers: [
-        { name: 'knowledge-mcp', description: '知识库 MCP' }
+        { name: 'note-mcp', description: '知识库 MCP' }
       ]
     }
 
@@ -85,6 +85,6 @@ describe('PluginDetailView manifest object normalization', () => {
     expect(screen.getByText('读写与检索笔记')).toBeTruthy()
     expect(screen.getByText('note_search')).toBeTruthy()
     expect(screen.getByText('note_read')).toBeTruthy()
-    expect(screen.getByText('knowledge-mcp')).toBeTruthy()
+    expect(screen.getByText('note-mcp')).toBeTruthy()
   })
 })

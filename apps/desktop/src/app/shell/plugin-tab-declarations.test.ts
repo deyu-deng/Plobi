@@ -178,6 +178,6 @@ describe('workspace tab declarations', () => {
     expect(unresolvable).toEqual([])
     // 浮层页（`diary` / `knowledge`）不许混进页签脸那一组。
     expect(TAB_FACE_VIEWS).not.toContain('diary')
-    expect(TAB_FACE_VIEWS).not.toContain('knowledge')
+    expect(TAB_FACE_VIEWS).not.toContain('note')
   })
 })

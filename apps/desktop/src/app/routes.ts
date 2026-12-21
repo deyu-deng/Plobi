@@ -18,7 +18,7 @@ export const CRON_ROUTE = '/cron'
 export const AGENTS_ROUTE = '/agents'
 export const CONSOLE_ROUTE = '/console'
 export const STARMAP_ROUTE = '/starmap'
-export const KNOWLEDGE_ROUTE = '/knowledge'
+export const NOTE_ROUTE = '/note'
 export const DIARY_ROUTE = '/diary'
 
 export type AppView =
@@ -34,7 +34,7 @@ export type AppView =
   | 'plugins'
   | 'settings'
   | 'diary'
-  | 'knowledge'
+  | 'note'
   | 'skills'
   | 'starmap'
 
@@ -51,7 +51,7 @@ export type AppRouteId =
   | 'plugins'
   | 'settings'
   | 'diary'
-  | 'knowledge'
+  | 'note'
   | 'skills'
   | 'starmap'
 
@@ -74,7 +74,7 @@ export const APP_ROUTES = [
   { id: 'agents', path: AGENTS_ROUTE, view: 'agents' },
   { id: 'console', path: CONSOLE_ROUTE, view: 'console' },
   { id: 'starmap', path: STARMAP_ROUTE, view: 'starmap' },
-  { id: 'knowledge', path: KNOWLEDGE_ROUTE, view: 'knowledge' },
+  { id: 'note', path: NOTE_ROUTE, view: 'note' },
   { id: 'diary', path: DIARY_ROUTE, view: 'diary' }
 ] as const satisfies readonly AppRoute[]
 
@@ -118,7 +118,7 @@ export function viewForRoute(path: string): AppView | undefined {
 // Plobi always left the left rail mounted on these routes; U6/WP-A gated the
 // sidebar on `chatOpen` / secretary `level`, which hid it on /skills and made
 // the page feel inescapable. Overlays (settings, cron, …) still cover the shell.
-export const SHELL_PAGE_VIEWS: ReadonlySet<AppView> = new Set(['artifacts', 'diary', 'knowledge', 'messaging', 'skills'])
+export const SHELL_PAGE_VIEWS: ReadonlySet<AppView> = new Set(['artifacts', 'diary', 'note', 'messaging', 'skills'])
 
 export function isShellPageView(view: AppView): boolean {
   return SHELL_PAGE_VIEWS.has(view)

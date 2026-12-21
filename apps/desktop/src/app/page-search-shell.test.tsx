@@ -38,7 +38,7 @@ function mountAndFollowBack() {
   }
 
   render(
-    <MemoryRouter initialEntries={['/knowledge']}>
+    <MemoryRouter initialEntries={['/note']}>
       <Probe />
       <PageSearchShell onSearchChange={() => {}} searchPlaceholder="搜索" searchValue="">
         <div />

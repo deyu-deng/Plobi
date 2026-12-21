@@ -74,7 +74,7 @@ fn scan_skills_recursive(
         return;
     }
     // Support paths that point directly at a skill directory containing SKILL.md
-    // (e.g. `plugins/knowledge/skills/notes-workflow`).
+    // (e.g. `plugins/note/skills/notes-workflow`).
     let direct_skill_md = dir.join("SKILL.md");
     if direct_skill_md.is_file() {
         let dir_name = dir

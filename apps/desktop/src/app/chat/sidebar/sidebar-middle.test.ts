@@ -23,7 +23,7 @@ const PLUGIN_TAB: SlotContribution = {
   id: 'my-tab',
   icon: 'star',
   label: '我加的那一格',
-  view: 'knowledge'
+  view: 'note'
 }
 
 function middleOf(contributions: SlotContribution[] = [], removed: string[] = []) {
@@ -49,7 +49,7 @@ describe('左栏中段：清单由声明表说了算', () => {
     const mine = items.find(item => item.id === 'my-tab')
     expect(mine?.label).toBe('我加的那一格')
     // 它显示应用的哪一页也是声明说了算（宿主据此把那一页真的渲染出来）。
-    expect(mine?.view).toBe('knowledge')
+    expect(mine?.view).toBe('note')
   })
 
   it('填一个宿主没声明过的 slot **不算数**', () => {

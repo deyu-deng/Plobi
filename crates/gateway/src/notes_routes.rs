@@ -1,8 +1,8 @@
-//! Generic Markdown vault routes for the self-contained `knowledge` plugin.
+//! Generic Markdown vault routes for the self-contained `note` plugin.
 //!
-//! Stores plain Markdown files under `<PLOBI_HOME>/data/knowledge/notes/` (the
-//! same directory declared in `plugins/knowledge/plugin.json` and used by
-//! `plugins/knowledge/mcp_server.py`). Has zero coupling to any legacy brain or
+//! Stores plain Markdown files under `<PLOBI_HOME>/data/note/notes/` (the
+//! same directory declared in `plugins/note/plugin.json` and used by
+//! `plugins/note/mcp_server.py`). Has zero coupling to any legacy brain or
 //! `MIND_ROOT` service.
 
 use crate::http_util::extract_single_segment;
@@ -29,7 +29,7 @@ fn err_env(status: StatusCode, msg: impl Into<String>) -> (StatusCode, Value) {
 fn notes_root(state: &GatewayState) -> PathBuf {
     plobi_home_for_state(state)
         .join("data")
-        .join("knowledge")
+        .join("note")
         .join("notes")
 }
 

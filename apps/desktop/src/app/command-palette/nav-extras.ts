@@ -28,7 +28,7 @@ export const NAV_ICONS: Record<string, IconComponent> = {
   skills: Wrench,
   messaging: MessageCircle,
   artifacts: Package,
-  knowledge: NotebookTabs,
+  note: NotebookTabs,
   diary: Pencil,
   agenda: Calendar,
   cron: Clock,

@@ -60,7 +60,7 @@ export function DossierFace({ agentId, mode = 'card' }: { agentId: string; mode?
   const queryClient = useQueryClient()
   const [selectedDate, setSelectedDate] = useState<string | null>(null)
   const collapsedSections = useStore($monitorCollapsedSections)
-  const AgentNotesList = usePluginService('knowledge.agent-notes')
+  const AgentNotesList = usePluginService('note.agent-notes')
 
   // **钩子必须在任何提前 return 之前调用**——agentId 一变就换钩子数 ⇒ React 崩。
   const page = useQuery({

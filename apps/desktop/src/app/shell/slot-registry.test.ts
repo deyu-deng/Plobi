@@ -32,7 +32,7 @@ import {
 } from './slot-registry'
 
 /** 今天屏上那几段清单（这是契约，不是快照：少一条就是少一格）。 */
-const SCREEN_SIDEBAR_TOP = ['skills', 'messaging', 'artifacts', 'knowledge', 'diary']
+const SCREEN_SIDEBAR_TOP = ['skills', 'messaging', 'artifacts', 'note', 'diary']
 const SCREEN_SIDEBAR_BOTTOM = ['agents', 'gateway-health', 'egress']
 const SCREEN_CHAT_CARD = ['dossier', 'pending', 'mind-pending']
 const SCREEN_WORKSPACE = ['agenda', 'browser', 'files', 'notes', 'review', 'terminal']
@@ -370,7 +370,7 @@ describe('左栏分层（用户 12-03 起的口径）', () => {
       .filter(slot => slot.kind === 'entry-row')
       .map(slot => slot.id)
 
-    expect(ids).toEqual(expect.arrayContaining(['knowledge', 'command-center', 'starmap']))
+    expect(ids).toEqual(expect.arrayContaining(['note', 'command-center', 'starmap']))
     expect(ids).not.toContain('system:settings')
     expect(ids).not.toContain('agenda')
   })
@@ -596,7 +596,7 @@ describe('工作区页签的 view 承载（P1 承载层）', () => {
     expect(review?.providedBy).toBe('plobi.official.review')
   })
 
-  it('笔记页签由**同一个**「笔记」插件（`plobi-knowledge`）声明，与侧栏那枚同源同开关', () => {
+  it('笔记页签由**同一个**「笔记」插件（`note`）声明，与侧栏那枚同源同开关', () => {
     // 用户 12-07：「知识库和笔记页签应该都以笔记一个插件负责的」。两条入口读的是同一份
     // `Notes/`、同一套后端，拆成两个插件就等于把 toolset `note` 声明两遍、并长出两条
     // 数据路径 ⇒ 这里钉的是"**同一个 providedBy**"，不是两个长得像的 id。
@@ -605,18 +605,18 @@ describe('工作区页签的 view 承载（P1 承载层）', () => {
 
     expect(notes?.view).toBe('notes')
     expect(notes?.view?.startsWith('plugin:')).toBe(false)
-    expect(notes?.providedBy).toBe('plobi.official.knowledge')
+    expect(notes?.providedBy).toBe('plobi.official.note')
 
-    const sidebarKnowledge = withOfficialPlugins().contentFor('sidebar', 'top', 'knowledge')
+    const sidebarKnowledge = withOfficialPlugins().contentFor('sidebar', 'top', 'note')
     expect(sidebarKnowledge?.providedBy).toBe(notes?.providedBy)
   })
 
   it('关掉「笔记」插件 ⇒ 它的两格一起收起，别人那几格不动', () => {
     // 一条 `slots:` 里写着两格（侧栏那枚 + 工作区那格），开关只有一颗。关下去必须是
     // **两处一起走**：只收一处会留下一个点开是空白（`contentFor` 空 ⇒ 渲染空态）的死入口。
-    const off = withOfficialPlugins({ disabledPlugins: ['plobi.official.knowledge'] })
+    const off = withOfficialPlugins({ disabledPlugins: ['plobi.official.note'] })
 
-    expect(off.contentFor('sidebar', 'top', 'knowledge')).toBeUndefined()
+    expect(off.contentFor('sidebar', 'top', 'note')).toBeUndefined()
     expect(off.contentFor('workspace', 'tabs', 'notes')).toBeUndefined()
     expect(workspaceTabDefsFor(off, 'l2', {}).map(def => def.id)).not.toContain('notes')
 

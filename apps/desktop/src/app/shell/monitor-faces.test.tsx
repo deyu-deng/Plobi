@@ -30,7 +30,7 @@ const PLUGIN_FACE: SlotContribution = {
   id: 'my-face',
   icon: 'star',
   label: '我的那一枚',
-  view: 'knowledge',
+  view: 'note',
   shells: ['l1', 'l2']
 }
 
@@ -93,7 +93,7 @@ describe('对话卡那一列：清单由声明表说了算', () => {
     expect(mine?.icon).toBe('star')
     expect(mine?.title).toBe('我的那一枚')
     // 它显示哪一页也是声明说了算。
-    expect(mine?.view).toBe('knowledge')
+    expect(mine?.view).toBe('note')
   })
 
   it('插件**替换**其中一枚也算数（那一枚还是那一枚，图标与名字换了）', () => {

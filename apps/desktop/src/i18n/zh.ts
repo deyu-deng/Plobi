@@ -108,7 +108,7 @@ export const zh: Translations = {
     'image-gen-openrouter': 'OpenRouter Images',
     'image-gen-xai': 'xAI Images',
     'kanban': '协作看板',
-    'knowledge': '笔记',
+    'note': '笔记',
     'magpie': 'Magpie 额度聚合',
     'memory-byterover': 'ByteRover Memory',
     'memory-hindsight': 'Hindsight Memory',
@@ -244,7 +244,7 @@ export const zh: Translations = {
     'file-handler-notebook-archive': '预览 Jupyter Notebook 并查看压缩包内容（.ipynb、.zip、.tar、.gz）。',
     'file-handler-pdf': '预览、搜索、高亮和批注 PDF 文档（.pdf）。',
     'hello': '示例插件：往工作区加一枚演示页签，默认不开启。',
-    'knowledge': '管理与检索你的长期笔记，在侧栏与工作区页签中随时阅读与编辑，并向相关 Agent 提供自包含 MCP 工具与笔记索引。',
+    'note': '管理与检索你的长期笔记，在侧栏与工作区页签中随时阅读与编辑，并向相关 Agent 提供自包含 MCP 工具与笔记索引。',
     'magpie': '由 magpie-community 注册表驱动的实时额度中继与多账号网关插件。',
     'office': '预览与编辑 Office 文档、电子表格、演示文稿及分隔文本表（.docx、.xlsx、.xls、.pptx、.doc、.ppt、.csv、.tsv），内置自包含编辑界面、office-cli MCP 工具集与技能。',
     'pending': 'SuperAgent 调度与裁决台：集中处理委派工单（Ticket）、异常升级（Escalation）、人工裁决与授权规则（Lesson）。',
@@ -553,7 +553,7 @@ export const zh: Translations = {
       'nav.artifacts': '打开制品',
       'nav.cron': '打开定时任务',
       'nav.agents': '打开智能体',
-      'nav.knowledge': '打开笔记',
+      'nav.note': '打开笔记',
       'session.new': '新建会话',
       'session.newWindow': '在新窗口中新建会话',
       'session.next': '下一个会话',
@@ -3385,7 +3385,7 @@ export const zh: Translations = {
 
   sidebar: {
     nav: {
-      knowledge: '笔记',
+      note: '笔记',
       diary: '日记',
       skills: '技能与工具',
       messaging: '消息平台',

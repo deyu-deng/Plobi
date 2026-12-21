@@ -121,14 +121,14 @@ describe('工作区页签：从声明派生', () => {
 
 describe('插件页签的内容：宿主按 view 渲染真的一页', () => {
   it('知识库是这块的样板：浮层页与页签共用同一个面板', async () => {
-    const knowledge = await import('../knowledge')
+    const knowledge = await import('../note')
 
     expect(knowledge.KnowledgePanel).toBeTruthy()
     expect(knowledge.KnowledgeView).toBeTruthy()
   })
 
   it('view 注册表解析得出知识库那个面板；没有的 view 解析不出来', () => {
-    expect(viewRenderer('knowledge')).toBeTruthy()
+    expect(viewRenderer('note')).toBeTruthy()
     expect(viewRenderer('not-a-view')).toBeUndefined()
   })
 })

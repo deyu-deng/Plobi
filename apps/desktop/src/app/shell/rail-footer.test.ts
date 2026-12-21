@@ -4,7 +4,7 @@ import {
   AGENTS_ROUTE,
   CRON_ROUTE,
   isOverlayView,
-  KNOWLEDGE_ROUTE,
+  NOTE_ROUTE,
   MESSAGING_ROUTE,
   SETTINGS_ROUTE,
   viewForRoute
@@ -133,7 +133,7 @@ describe('左栏底栏那一列', () => {
     // 「点开是整屏还是主区那一片」不再往格子上抄一份：谁要问就问路由。
     expect(isOverlayView(viewForRoute(AGENTS_ROUTE)!)).toBe(true)
     expect(isOverlayView(viewForRoute(MESSAGING_ROUTE)!)).toBe(false)
-    expect(isOverlayView(viewForRoute(KNOWLEDGE_ROUTE)!)).toBe(false)
+    expect(isOverlayView(viewForRoute(NOTE_ROUTE)!)).toBe(false)
     expect(isOverlayView(viewForRoute(CRON_ROUTE)!)).toBe(true)
 
     // 没有 route 的那几枚（网关／出口）就到此为止，声明里不许另写一个形态词。

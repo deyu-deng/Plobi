@@ -23,7 +23,7 @@ const PLUGIN_SECTION: SlotContribution = {
   order: 50,
   id: 'my-section',
   label: '我的一段',
-  view: 'knowledge'
+  view: 'note'
 }
 
 function commandCenterSections(contributions: SlotContribution[] = []) {
@@ -52,7 +52,7 @@ describe('命令中心那几段', () => {
     expect(sections.map(item => item.id)).toContain('my-section')
     const mine = sections.find(item => item.id === 'my-section')
     expect(mine?.label).toBe('我的一段')
-    expect(mine?.view).toBe('knowledge')
+    expect(mine?.view).toBe('note')
   })
 
   it('用户关掉的那一段**真的不在**（按 slot 的身份记）', () => {

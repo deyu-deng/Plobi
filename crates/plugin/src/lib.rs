@@ -492,7 +492,7 @@ mod tests {
         assert!(names.contains("browser"));
         assert!(names.contains("terminal"));
         assert!(names.contains("review"));
-        assert!(names.contains("knowledge"));
+        assert!(names.contains("note"));
         assert!(names.contains("diary"));
         assert!(names.contains("dossier"));
         assert!(names.contains("egress-driver"));

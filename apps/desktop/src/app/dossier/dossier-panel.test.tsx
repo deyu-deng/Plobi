@@ -16,7 +16,7 @@ vi.mock('./dossier-api', () => ({
   setDossierTaskDone: (...args: unknown[]) => setDossierTaskDone(...args)
 }))
 
-// 笔记那一条走宿主能力注册表（knowledge.agent-notes），由测试在 beforeEach 注册桩组件。
+// 笔记那一条走宿主能力注册表（note.agent-notes），由测试在 beforeEach 注册桩组件。
 import { registerPluginService, unregisterPluginService } from '@/app/shell/plugin-services'
 
 vi.mock('@/i18n', () => ({
@@ -111,14 +111,14 @@ function renderFace(props: Partial<React.ComponentProps<typeof DossierFace>> = {
 afterEach(() => {
   cleanup()
   vi.clearAllMocks()
-  unregisterPluginService('knowledge.agent-notes')
+  unregisterPluginService('note.agent-notes')
   // 折叠态住在 store 里 ⇒ 每档之后复位，别串到下一档。
   $monitorCollapsedSections.set({})
 })
 
 describe('档案那一面（五段：现状／目标／阶段／进度／相关笔记）', () => {
   it('五段同时在屏上', async () => {
-    registerPluginService('knowledge.agent-notes', 'knowledge', () => <div data-testid="agent-notes" />)
+    registerPluginService('note.agent-notes', 'note', () => <div data-testid="agent-notes" />)
     fetchVaultAgent.mockResolvedValue(agent())
     fetchDossierTasks.mockResolvedValue(days())
 

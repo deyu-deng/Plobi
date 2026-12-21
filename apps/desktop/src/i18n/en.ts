@@ -108,7 +108,7 @@ export const en: Translations = {
     'image-gen-openrouter': 'OpenRouter Images',
     'image-gen-xai': 'xAI Images',
     'kanban': 'Kanban Board',
-    'knowledge': 'Note',
+    'note': 'Note',
     'magpie': 'Magpie Quota Relay',
     'memory-byterover': 'ByteRover Memory',
     'memory-hindsight': 'Hindsight Memory',
@@ -244,7 +244,7 @@ export const en: Translations = {
     'file-handler-notebook-archive': 'Preview Jupyter Notebooks and inspect archive contents (.ipynb, .zip, .tar, .gz).',
     'file-handler-pdf': 'Preview, search, highlight, and annotate PDF documents (.pdf).',
     'hello': 'Sample plugin: adds a demo tab to the workspace (disabled by default).',
-    'knowledge': 'Manage and search your long-term Markdown notes from the sidebar and workspace tabs, with self-contained MCP tools and indexing.',
+    'note': 'Manage and search your long-term Markdown notes from the sidebar and workspace tabs, with self-contained MCP tools and indexing.',
     'magpie': 'Live quota relay and multi-account gateway plugin powered by the magpie-community registry.',
     'office': 'Preview and edit Office documents, spreadsheets, presentations, and delimited tables (.docx, .xlsx, .xls, .pptx, .doc, .ppt, .csv, .tsv) with a self-contained editor UI, office-cli MCP tools, and skill.',
     'pending': 'SuperAgent dispatch and triage desk: handle delegated tickets, escalations, human approvals, and authorization lessons in one place.',
@@ -561,7 +561,7 @@ export const en: Translations = {
       'nav.artifacts': 'Open artifacts',
       'nav.cron': 'Open scheduled jobs',
       'nav.agents': 'Open agents',
-      'nav.knowledge': 'Open notes',
+      'nav.note': 'Open notes',
       'session.new': 'New session',
       'session.newWindow': 'New session in window',
       'session.next': 'Next session',
@@ -3242,7 +3242,7 @@ export const en: Translations = {
 
   sidebar: {
     nav: {
-      knowledge: 'Note',
+      note: 'Note',
       diary: 'Diary',
       skills: 'Capabilities',
       messaging: 'Messaging',

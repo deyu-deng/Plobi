@@ -466,7 +466,7 @@ export function makeLinkIndex(notes: { path: string; title: string }[]): NoteLin
  * 包一层 `memo` 不是洁癖——笔记正文动辄十几万 DOM 节点，父组件那边
  * 一滚动就 `setActiveHeading`，一重渲染就把整棵正文 diff 一遍，滚动
  * 帧耗时直接冲到 45～70ms。这里只认 props 的浅比较：只要调用方把
- * 回调与索引都按住不动（见 `knowledge/index.tsx` 的 `onOpenAnchor`／
+ * 回调与索引都按住不动（见 `note/index.tsx` 的 `onOpenAnchor`／
  * `onOpenNote`），滚动就再也不会碰到正文。
  */
 export const NoteMarkdown = memo(NoteMarkdownImpl)

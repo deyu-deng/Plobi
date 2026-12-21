@@ -46,7 +46,7 @@ import {
   ARTIFACTS_ROUTE,
   CRON_ROUTE,
   DIARY_ROUTE,
-  KNOWLEDGE_ROUTE,
+  NOTE_ROUTE,
   MESSAGING_ROUTE,
   sessionRoute,
   SETTINGS_ROUTE,
@@ -118,7 +118,7 @@ export function useKeybinds(deps: KeybindRuntimeDeps): void {
     'nav.artifacts': () => navigate(ARTIFACTS_ROUTE),
     'nav.cron': () => navigate(CRON_ROUTE),
     'nav.agents': () => navigate(AGENTS_ROUTE),
-    'nav.knowledge': () => navigate(KNOWLEDGE_ROUTE),
+    'nav.note': () => navigate(NOTE_ROUTE),
     'nav.diary': () => navigate(DIARY_ROUTE),
     'diary.capture': () => window.dispatchEvent(new CustomEvent('plobi:diary-capture-toggle')),
 

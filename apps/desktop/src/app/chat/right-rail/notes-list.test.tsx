@@ -14,7 +14,7 @@ vi.mock('@/app/console/api', () => ({
   getAgentNotes: (...args: unknown[]) => getAgentNotes(...args)
 }))
 
-vi.mock('@/app/knowledge/api', () => ({
+vi.mock('@/app/note/api', () => ({
   deleteNote: vi.fn(),
   fetchNote: (...args: unknown[]) => fetchNote(...args),
   fetchNoteLinks: vi.fn().mockResolvedValue({ backlinks: {}, links: {}, titles: {} }),
@@ -26,7 +26,7 @@ vi.mock('@/app/knowledge/api', () => ({
   searchNotes: vi.fn().mockResolvedValue({ notes: [] })
 }))
 
-vi.mock('@/app/knowledge/note-markdown', () => ({
+vi.mock('@/app/note/note-markdown', () => ({
   NoteMarkdown: ({ text }: { text: string }) => <div data-testid="note-markdown">{text}</div>
 }))
 

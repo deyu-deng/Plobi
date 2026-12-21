@@ -49,7 +49,7 @@ describe('命令面板「跳到某一处」：清单由声明表说了算', () =
       'agents',
       'agenda',
       'cron',
-      'knowledge',
+      'note',
       'diary',
       'command-center',
       // 宿主固定件改用 `system:` 前缀，避开与插件 id 撞名。
@@ -83,9 +83,9 @@ describe('命令面板「跳到某一处」：清单由声明表说了算', () =
   })
 
   it('用户关掉的那一格**不在这一列里**', () => {
-    const ids = targets([], ['sidebar/top/knowledge']).map(item => item.id)
+    const ids = targets([], ['sidebar/top/note']).map(item => item.id)
 
-    expect(ids).not.toContain('knowledge')
+    expect(ids).not.toContain('note')
     expect(ids).toContain('diary')
   })
 

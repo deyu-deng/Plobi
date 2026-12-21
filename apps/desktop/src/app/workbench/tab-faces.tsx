@@ -10,7 +10,7 @@
  *
  * 所以这两格各包一层薄壳：**状态从哪儿来由宿主说了算，插件只声明"这一格在
  * 不在"**。声明分别在各插件的 `plugin.yaml` 里（`review` 在 `plugins/plobi-review`，
- * `notes` 与侧栏那枚「知识库」同属 `plugins/plobi-knowledge`，`view: notes`），
+ * `notes` 与侧栏那枚「知识库」同属 `plugins/note`，`view: notes`），
  * 关掉插件那几格就整格消失。
  */
 import { useStore } from '@nanostores/react'

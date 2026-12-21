@@ -11,7 +11,7 @@ import {
   isNewChatRoute,
   isOverlayView,
   isShellPageView,
-  KNOWLEDGE_ROUTE,
+  NOTE_ROUTE,
   NEW_CHAT_ROUTE,
   pathnameFromRouteToken,
   routeSessionId,
@@ -66,12 +66,12 @@ describe('routes (U6 landing inversion)', () => {
     expect(routeSessionId('/diary')).toBeNull()
   })
 
-  it('routes /knowledge to the notes library and keeps the left rail mounted', () => {
-    expect(KNOWLEDGE_ROUTE).toBe('/knowledge')
-    expect(appViewForPath('/knowledge')).toBe('knowledge')
-    expect(isShellPageView('knowledge')).toBe(true)
-    expect(isOverlayView('knowledge')).toBe(false)
-    expect(routeSessionId('/knowledge')).toBeNull()
+  it('routes /note to the notes library and keeps the left rail mounted', () => {
+    expect(NOTE_ROUTE).toBe('/note')
+    expect(appViewForPath('/note')).toBe('note')
+    expect(isShellPageView('note')).toBe(true)
+    expect(isOverlayView('note')).toBe(false)
+    expect(routeSessionId('/note')).toBeNull()
   })
 
   it('treats console and workbench as first-class routes, not overlays', () => {
