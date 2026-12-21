@@ -146,9 +146,16 @@ jobs:
       - name: Bundle OfficeSDK runtime into plugins/office/.officesdk
         if: matrix.platform == 'mac' || matrix.platform == 'win'
         shell: bash
+        env:
+          # Windows 上 offline-kit 用 spawnSync('tar', ['-tzf', 'C:\\...tgz']) 解压，
+          # Git Bash 的 GNU tar 会把 "C:" 当成 rsh 远端主机，报
+          # "tar (child): Cannot connect to C: resolve failed" 并 exit 1。
+          # --force-local 让 tar 把冒号当普通路径字符；macOS 的 bsdtar 不读取该变量。
+          TAR_OPTIONS: ${{ matrix.platform == 'win' && '--force-local' || '' }}
         run: |
           set -euo pipefail
           triple="$(rustc -vV | awk '/^host:/ {print $2}')"
+          tar --version | head -1
           node plugins/office/officesdk/setup.mjs --target "$triple"
 
       - name: Build Tauri v2 installers (${{ matrix.platform }})
