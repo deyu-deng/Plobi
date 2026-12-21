@@ -108,7 +108,7 @@ export const en: Translations = {
     'image-gen-openrouter': 'OpenRouter Images',
     'image-gen-xai': 'xAI Images',
     'kanban': 'Kanban Board',
-    'knowledge': 'Notes',
+    'knowledge': 'Note',
     'magpie': 'Magpie Quota Relay',
     'memory-byterover': 'ByteRover Memory',
     'memory-hindsight': 'Hindsight Memory',
@@ -3242,7 +3242,7 @@ export const en: Translations = {
 
   sidebar: {
     nav: {
-      knowledge: 'Notes',
+      knowledge: 'Note',
       diary: 'Diary',
       skills: 'Capabilities',
       messaging: 'Messaging',
@@ -4543,7 +4543,7 @@ export const en: Translations = {
       agenda: 'Agenda',
       diary: 'Diary',
       files: 'Workspace files',
-      notes: 'Notes',
+      notes: 'Note',
       review: 'Review',
       browser: 'Browser',
       terminal: 'Terminal'
