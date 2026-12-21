@@ -4,15 +4,15 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { requestComposerFocus, requestComposerInsertRefs } from '@/app/chat/composer/focus'
 import { documentLocationRef } from '@/app/chat/composer/inline-refs'
-import { PluginFrame } from '@/app/shell/plugin-frame'
 import { SelectionToolbar, type SelectionToolbarAction } from '@/components/selection-toolbar/selection-toolbar'
 import { Codicon } from '@/components/ui/codicon'
 import { writeClipboardText } from '@/components/ui/copy-button'
 import { useI18n } from '@/i18n'
 import { convertDesktopLegacyOffice, writeDesktopFileBufferAtomic } from '@/lib/desktop-fs'
+import { openExternalLink } from '@/lib/external-link'
 import { Copy, Search } from '@/lib/icons'
 import { legacyOfficeFormat, type LegacyOfficeFormat } from '@/lib/legacy-office'
-import { mediaName } from '@/lib/media'
+import { mediaExternalUrl, mediaName } from '@/lib/media'
 import { cn } from '@/lib/utils'
 import type { PreviewTarget } from '@/store/preview'
 import { $currentCwd } from '@/store/session'
@@ -318,6 +318,16 @@ function PdfPreview({ labels, path }: { labels: OfficePreviewLabels; path: strin
   const [saveError, setSaveError] = useState<string | null>(null)
   const [saved, setSaved] = useState(false)
   const [copied, setCopied] = useState(false)
+  const [pdfScale, setPdfScale] = useState(PDF_SCALE)
+  const zoomOut = useCallback(() => {
+    setPdfScale(value => Math.max(0.5, Math.round((value - 0.2) * 10) / 10))
+  }, [])
+  const zoomIn = useCallback(() => {
+    setPdfScale(value => Math.min(3.0, Math.round((value + 0.2) * 10) / 10))
+  }, [])
+  const zoomReset = useCallback(() => {
+    setPdfScale(PDF_SCALE)
+  }, [])
   const { t } = useI18n()
   const pdfScrollRef = useOfficeScrollMemory({ kind: 'pdf', path })
 
@@ -376,7 +386,7 @@ function PdfPreview({ labels, path }: { labels: OfficePreviewLabels; path: strin
           }
 
           const page = await pdf.getPage(pageNumber)
-          const viewport = page.getViewport({ scale: PDF_SCALE })
+          const viewport = page.getViewport({ scale: pdfScale })
           const wrapper = document.createElement('div')
           wrapper.className = 'plobi-pdf-page'
           wrapper.dataset.pdfPage = String(pageNumber)
@@ -653,7 +663,7 @@ function PdfPreview({ labels, path }: { labels: OfficePreviewLabels; path: strin
       host.replaceChildren()
       void pdf?.destroy()
     }
-  }, [bytes])
+  }, [bytes, pdfScale])
 
   useEffect(() => {
     const registry = (CSS as unknown as { highlights?: HighlightRegistryLike }).highlights
@@ -819,7 +829,7 @@ function PdfPreview({ labels, path }: { labels: OfficePreviewLabels; path: strin
         kind: 'highlight' as const,
         pageIndex: pageIndex - 1,
         rects,
-        scale: PDF_SCALE
+        scale: pdfScale
       }))
     ])
     selection.removeAllRanges()
@@ -911,7 +921,7 @@ function PdfPreview({ labels, path }: { labels: OfficePreviewLabels; path: strin
           kind: 'note',
           pageIndex: noteDraft.pageIndex - 1,
           rects: [{ height: 16, width: 16, x: noteDraft.x, y: noteDraft.y }],
-          scale: PDF_SCALE,
+          scale: pdfScale,
           text
         }
       ])
@@ -1008,6 +1018,37 @@ function PdfPreview({ labels, path }: { labels: OfficePreviewLabels; path: strin
               {matchCount ? `${Math.min(activeMatch + 1, matchCount)}/${matchCount}` : '0/0'}
             </span>
           ) : null}
+        </div>
+        <div className="flex shrink-0 items-center gap-0.5 border-r border-(--ui-stroke-tertiary) pr-2">
+          <button
+            aria-label="Zoom out"
+            className="flex size-5 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-40"
+            disabled={pdfScale <= 0.5}
+            onClick={zoomOut}
+            title="缩小"
+            type="button"
+          >
+            <Codicon name="zoom-out" size="0.72rem" />
+          </button>
+          <button
+            aria-label="Reset zoom"
+            className="min-w-[2.5rem] rounded px-1 text-center text-[0.6rem] tabular-nums text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+            onClick={zoomReset}
+            title="重置缩放"
+            type="button"
+          >
+            {Math.round(pdfScale * 100)}%
+          </button>
+          <button
+            aria-label="Zoom in"
+            className="flex size-5 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-40"
+            disabled={pdfScale >= 3.0}
+            onClick={zoomIn}
+            title="放大"
+            type="button"
+          >
+            <Codicon name="zoom-in" size="0.72rem" />
+          </button>
         </div>
         <button
           className="flex shrink-0 items-center gap-1 rounded px-1 text-[0.6rem] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-40"
@@ -1184,13 +1225,31 @@ function LegacyOfficePreview({
   )
 }
 
-function OfficePluginSurface({ kind, path }: { kind: 'sheets' | 'slides' | 'word'; path: string }) {
+function OfficePluginSurface({ kind, labels, path }: { kind: 'sheets' | 'slides' | 'word'; labels: OfficePreviewLabels; path: string }) {
+  const name = mediaName(path) || path
+  const badge = kind === 'slides' ? 'PPTX' : kind === 'word' ? 'DOCX' : 'XLSX'
+  const openExternal = () => {
+    void openExternalLink(mediaExternalUrl(path))
+  }
+
   return (
-    <PluginFrame
-      dir="office"
-      entry={`index.html?kind=${kind}&path=${encodeURIComponent(path)}`}
-      title={mediaName(path) || path}
-    />
+    <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
+      <div className="rounded border border-(--ui-stroke-tertiary) px-2 py-0.5 text-[0.65rem] font-medium tracking-wide text-muted-foreground">
+        {badge}
+      </div>
+      <div className="max-w-md text-sm font-medium text-foreground break-all">{name}</div>
+      <p className="max-w-sm text-xs leading-relaxed text-muted-foreground">
+        {labels.unavailable}
+      </p>
+      <button
+        className="mt-1 inline-flex items-center gap-1.5 rounded-md border border-(--ui-stroke-secondary) px-3 py-1.5 text-xs text-foreground transition-colors hover:bg-accent"
+        onClick={openExternal}
+        type="button"
+      >
+        <Codicon name="link-external" size="0.8rem" />
+        <span>{labels.openExternal}</span>
+      </button>
+    </div>
   )
 }
 
@@ -1218,13 +1277,7 @@ export function OfficeFilePreview({
   }
 
   if (kind === 'sheet') {
-    const ext = path.split('.').pop()?.toLowerCase()
-
-    return ext === 'xlsx' ? (
-      <OfficePluginSurface kind="sheets" path={path} />
-    ) : (
-      <SheetPreview labels={labels} onOpenFile={onOpenFile} path={path} />
-    )
+    return <SheetPreview labels={labels} onOpenFile={onOpenFile} path={path} />
   }
 
   if (kind === 'pdf') {
@@ -1232,11 +1285,11 @@ export function OfficeFilePreview({
   }
 
   if (kind === 'docx') {
-    return <OfficePluginSurface kind="word" path={path} />
+    return <OfficePluginSurface kind="word" labels={labels} path={path} />
   }
 
   if (kind === 'pptx') {
-    return <OfficePluginSurface kind="slides" path={path} />
+    return <OfficePluginSurface kind="slides" labels={labels} path={path} />
   }
 
   return null

@@ -1,13 +1,13 @@
 {
   "name": "email_163-source",
-  "display_name": "pluginNames.sources-email_163",
+  "display_name": "pluginNames.source-email-163",
   "origin": "official",
   "category": "sources",
   "runtime": "mcp-stdio",
   "kind": "backend",
   "version": "0.1.0",
   "developer": "Plobi",
-  "description": "NetEase 163 Mail IMAP collector.",
+  "description": "通过 IMAP 协议拉取网易 163 邮箱邮件。",
   "collection": {
     "id": "sources",
     "name": "pluginNames.collections.sources",

@@ -1,13 +1,13 @@
 {
   "name": "email_outlook-source",
-  "display_name": "pluginNames.sources-email_outlook",
+  "display_name": "pluginNames.source-email-outlook",
   "origin": "official",
   "category": "sources",
   "runtime": "mcp-stdio",
   "kind": "backend",
   "version": "0.1.0",
   "developer": "Plobi",
-  "description": "Outlook / Microsoft 365 IMAP collector.",
+  "description": "通过 IMAP 协议拉取 Outlook / Microsoft 365 邮件。",
   "collection": {
     "id": "sources",
     "name": "pluginNames.collections.sources",

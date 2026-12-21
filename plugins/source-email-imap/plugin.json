@@ -1,13 +1,13 @@
 {
   "name": "email_imap-source",
-  "display_name": "pluginNames.sources-email_imap",
+  "display_name": "pluginNames.source-email-imap",
   "origin": "official",
   "category": "sources",
   "runtime": "mcp-stdio",
   "kind": "backend",
   "version": "0.1.0",
   "developer": "Plobi",
-  "description": "Custom IMAP mailbox collector.",
+  "description": "通过自定义 IMAP 服务器拉取任意邮箱邮件。",
   "collection": {
     "id": "sources",
     "name": "pluginNames.collections.sources",

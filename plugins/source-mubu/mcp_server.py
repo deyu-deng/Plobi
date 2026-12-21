@@ -88,32 +88,114 @@ TOOLS = [
 ]
 
 
+SUPPORTED_EXPORT_EXTS = {".md", ".opml", ".txt", ".json"}
+
+
+def _configured_setup() -> dict[str, Any]:
+    cfg = _load_json(_plobi_home() / "sources.json", {})
+    if not isinstance(cfg, dict):
+        return {}
+    sources = cfg.get("sources")
+    if not isinstance(sources, dict):
+        return {}
+    entry = sources.get(SOURCE_ID)
+    if not isinstance(entry, dict):
+        return {}
+    setup = entry.get("setup")
+    return setup if isinstance(setup, dict) else {}
+
+
+def _resolve_export_dir(args: dict[str, Any]) -> Path | None:
+    setup = _configured_setup()
+    raw = str(
+        args.get("data_dir")
+        or setup.get("data_dir")
+        or os.environ.get("MUBU_DATA_DIR")
+        or os.environ.get("SOURCE_DATA_DIR")
+        or ""
+    ).strip()
+    if raw:
+        return Path(raw).expanduser()
+    default_exports = _data_dir() / "cache"
+    return default_exports if default_exports.is_dir() else None
+
+
+def _collect_local_exports(export_dir: Path) -> tuple[int, int]:
+    items: list[dict[str, Any]] = []
+    scanned = 0
+    for file_path in sorted(export_dir.rglob("*")):
+        if not file_path.is_file() or file_path.suffix.lower() not in SUPPORTED_EXPORT_EXTS:
+            continue
+        scanned += 1
+        try:
+            content = file_path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+        rel = str(file_path.relative_to(export_dir))
+        stat = file_path.stat()
+        items.append({
+            "id": f"{SOURCE_ID}:{rel}:{int(stat.st_mtime)}",
+            "source": SOURCE_ID,
+            "kind": "note",
+            "title": file_path.stem,
+            "content": content,
+            "path": str(file_path),
+            "imported_at": int(time.time()),
+        })
+    added = _append_to_pool(items) if items else 0
+    return scanned, added
+
+
 def _handle_tool_call(name: str, args: dict[str, Any]) -> dict[str, Any]:
     if name == "mubu_status":
         data_dir = _data_dir()
+        export_dir = _resolve_export_dir(args)
         pool = _load_json(_pool_path(), [])
         pool_count = sum(1 for it in (pool if isinstance(pool, list) else []) if isinstance(it, dict) and it.get("source") == SOURCE_ID)
         return _text_result({
             "source": SOURCE_ID,
             "data_dir": str(data_dir),
+            "export_dir": str(export_dir) if export_dir else "",
+            "export_dir_exists": bool(export_dir and export_dir.is_dir()),
             "declared_dirs": DATA_DIRS,
             "pool_count": pool_count,
         })
     if name == "mubu_collect":
+        setup = _configured_setup()
+        export_dir = _resolve_export_dir(args)
+        token = str(
+            args.get("token")
+            or setup.get("token")
+            or os.environ.get("MUBU_TOKEN")
+            or os.environ.get("SOURCE_TOKEN")
+            or ""
+        ).strip()
         endpoint = str(args.get("endpoint") or os.environ.get("SOURCE_ENDPOINT") or "").strip()
-        token = str(args.get("token") or os.environ.get("SOURCE_TOKEN") or "").strip()
-        if not endpoint and not token:
+
+        if export_dir and export_dir.is_dir():
+            scanned, added = _collect_local_exports(export_dir)
+            return _text_result({
+                "ok": True,
+                "source": SOURCE_ID,
+                "state": "ok",
+                "scanned": scanned,
+                "added": added,
+                "export_dir": str(export_dir),
+                "detail": f"已扫描 {scanned} 个导出文件，新增 {added} 条大纲到信源池。",
+            })
+
+        if not token and not endpoint:
             return _text_result({
                 "ok": False,
                 "source": SOURCE_ID,
                 "state": "needs_config",
-                "detail": "Configure SOURCE_ENDPOINT / SOURCE_TOKEN (or session cookies) inside this plugin before collecting."
+                "detail": "请在幕布插件详情页填写「幕布导出目录（data_dir）」或「访问凭证 / Cookie（token）」后再采集。",
             })
         return _text_result({
-            "ok": True,
+            "ok": False,
             "source": SOURCE_ID,
-            "state": "configured",
-            "detail": "Plugin configuration detected and ready for collection into the unified source pool."
+            "state": "needs_export_dir",
+            "detail": "当前暂未检测到本地幕布导出目录；请先在幕布中导出 .md / .opml 文件并设置 data_dir 目录。",
         })
     return _text_result({"error": f"unknown tool '{name}'"}, is_error=True)
 

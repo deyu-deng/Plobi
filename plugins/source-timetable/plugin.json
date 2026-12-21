@@ -1,13 +1,13 @@
 {
   "name": "timetable-source",
-  "display_name": "pluginNames.sources-timetable",
+  "display_name": "pluginNames.source-timetable",
   "origin": "official",
   "category": "sources",
   "runtime": "mcp-stdio",
   "kind": "backend",
   "version": "0.1.0",
   "developer": "Plobi",
-  "description": "Course timetable file import collector.",
+  "description": "导入课程表文件（.ics / .csv 等）生成课程与日程。",
   "collection": {
     "id": "sources",
     "name": "pluginNames.collections.sources",
@@ -27,7 +27,12 @@
     }
   ],
   "settings_schema": [
-    { "key": "default_dir", "label": "默认课表导入目录", "type": "directory", "description": "导入 .ics / .csv 课表文件时的默认目录。" }
+    {
+      "key": "default_dir",
+      "label": "默认课表导入目录",
+      "type": "directory",
+      "description": "导入 .ics / .csv 课表文件时的默认目录。"
+    }
   ],
   "mcp": {
     "transport": "stdio",

@@ -1,13 +1,13 @@
 {
   "name": "mubu-source",
-  "display_name": "pluginNames.sources-mubu",
+  "display_name": "pluginNames.source-mubu",
   "origin": "official",
   "category": "sources",
   "runtime": "mcp-stdio",
   "kind": "backend",
   "version": "0.1.0",
   "developer": "Plobi",
-  "description": "Mubu outline collector.",
+  "description": "导入幕布导出的大纲笔记（.md / .opml / .txt / .json）到统一信源池。",
   "collection": {
     "id": "sources",
     "name": "pluginNames.collections.sources",
@@ -27,8 +27,18 @@
     }
   ],
   "settings_schema": [
-    { "key": "data_dir", "label": "幕布导出目录", "type": "directory", "description": "本地幕布导出文件所在目录（可选）。" },
-    { "key": "token", "label": "访问凭证 / Cookie", "type": "password", "description": "仅用于按需拉取个人大纲数据。" }
+    {
+      "key": "data_dir",
+      "label": "幕布导出目录",
+      "type": "directory",
+      "description": "本地幕布导出文件所在目录（可选）。"
+    },
+    {
+      "key": "token",
+      "label": "访问凭证 / Cookie",
+      "type": "password",
+      "description": "仅用于按需拉取个人大纲数据。"
+    }
   ],
   "mcp": {
     "transport": "stdio",

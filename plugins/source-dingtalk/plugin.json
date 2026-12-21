@@ -1,13 +1,13 @@
 {
   "name": "dingtalk-source",
-  "display_name": "pluginNames.sources-dingtalk",
+  "display_name": "pluginNames.source-dingtalk",
   "origin": "official",
   "category": "sources",
   "runtime": "mcp-stdio",
   "kind": "backend",
   "version": "0.1.0",
   "developer": "Plobi",
-  "description": "Local DingTalk messages and schedule collector.",
+  "description": "读取本机钉钉消息与日程，按需同步到统一信源池。",
   "collection": {
     "id": "sources",
     "name": "pluginNames.collections.sources",

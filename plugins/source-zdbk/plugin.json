@@ -1,13 +1,13 @@
 {
   "name": "zdbk-source",
-  "display_name": "pluginNames.sources-zdbk",
+  "display_name": "pluginNames.source-zdbk",
   "origin": "official",
   "category": "sources",
   "runtime": "mcp-stdio",
   "kind": "backend",
   "version": "0.1.0",
   "developer": "Plobi",
-  "description": "ZJU undergraduate academic portal (courses, exams, calendar) collector.",
+  "description": "采集浙大本科教学管理信息服务平台的课程、考试与校历。",
   "collection": {
     "id": "sources",
     "name": "pluginNames.collections.sources",
@@ -27,8 +27,18 @@
     }
   ],
   "settings_schema": [
-    { "key": "username", "label": "学号", "type": "string", "required": true },
-    { "key": "cookie", "label": "登录凭证 / Cookie", "type": "password", "description": "用于按需同步课表与考试安排。" }
+    {
+      "key": "username",
+      "label": "学号",
+      "type": "string",
+      "required": true
+    },
+    {
+      "key": "cookie",
+      "label": "登录凭证 / Cookie",
+      "type": "password",
+      "description": "用于按需同步课表与考试安排。"
+    }
   ],
   "mcp": {
     "transport": "stdio",

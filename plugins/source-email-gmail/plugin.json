@@ -1,13 +1,13 @@
 {
   "name": "email_gmail-source",
-  "display_name": "pluginNames.sources-email_gmail",
+  "display_name": "pluginNames.source-email-gmail",
   "origin": "official",
   "category": "sources",
   "runtime": "mcp-stdio",
   "kind": "backend",
   "version": "0.1.0",
   "developer": "Plobi",
-  "description": "Gmail IMAP collector.",
+  "description": "通过 IMAP 协议拉取 Gmail 邮箱邮件。",
   "collection": {
     "id": "sources",
     "name": "pluginNames.collections.sources",

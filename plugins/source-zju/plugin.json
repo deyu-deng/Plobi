@@ -1,13 +1,13 @@
 {
   "name": "zju-source",
-  "display_name": "pluginNames.sources-zju",
+  "display_name": "pluginNames.source-zju",
   "origin": "official",
   "category": "sources",
   "runtime": "mcp-stdio",
   "kind": "backend",
   "version": "0.1.0",
   "developer": "Plobi",
-  "description": "Learning in ZJU (assignments and deadlines) collector.",
+  "description": "采集学在浙大的作业与截止时间提醒。",
   "collection": {
     "id": "sources",
     "name": "pluginNames.collections.sources",
@@ -27,8 +27,18 @@
     }
   ],
   "settings_schema": [
-    { "key": "username", "label": "学号", "type": "string", "required": true },
-    { "key": "cookie", "label": "登录凭证 / Cookie", "type": "password", "description": "用于按需同步作业与截止日期。" }
+    {
+      "key": "username",
+      "label": "学号",
+      "type": "string",
+      "required": true
+    },
+    {
+      "key": "cookie",
+      "label": "登录凭证 / Cookie",
+      "type": "password",
+      "description": "用于按需同步作业与截止日期。"
+    }
   ],
   "mcp": {
     "transport": "stdio",
