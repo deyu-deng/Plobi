@@ -1,22 +1,16 @@
 #!/usr/bin/env python3
-"""把发布版本号改到七处 ＋ 改发布日：一次跑完，跑完自己验一遍。
+"""把发布版本号改到四处真源 ＋ 同步 Cargo.lock：一次跑完，跑完自己验一遍。
 
-为什么要有这个：版本号散在七处（`release_readiness.py` 的 PLACES 是唯一那份表），手改
-就会漂——「发出去的包装的是上一版、说明写的是这一版」这种事只有装到别人机器上才看得见。
-**这一刀把版本号收成一处真源**：改号只跑这一个脚本，跑完由就绪闸自己复核；漂了当场红，
-不留到发版那天。
-
-**不用 `scripts/release.py --bump`**：那是上游 electron-builder 那套脚本的移植，只动
-`package.json`、还自带一套 release notes 生成器，与我们的七处 ＋ 两份手写说明对不上
-（用户 11-07 令：版本号走手工那几处；`--publish` 会与流水线的 `gh release create` 撞车）。
-这里只做「改号」这一件事，别的都不碰。
+版本号落点以 `release_readiness.py` 的 `PLACES` 为唯一真源（`Cargo.toml`、
+`crates/shell/tauri.conf.json`、`apps/desktop/package.json`、`package-lock.json`），
+改号只跑这一个脚本，跑完由就绪闸自己复核并刷新 `Cargo.lock`。
 
 用法：
-    python scripts/plobi/bump_version.py 0.3.3 --date 2026-11-18
-    python scripts/plobi/bump_version.py --check          # 只看现在一致不一致，不改
+    python3 infra/scripts/plobi/bump_version.py 0.4.3 --date 2026-12-21
+    python3 infra/scripts/plobi/bump_version.py --check          # 只看现在一致不一致，不改
 
 退出码：
-    0  改完（或核完）且七处一致
+    0  改完（或核完）且四处一致
     1  改不动（形状对不上／缺文件）或改完仍不一致
     2  用法错
 """
@@ -60,7 +54,7 @@ def _replace_once(path: Path, pattern: str, new_value: str, *, label: str) -> bo
 
 
 def bump(root: Path, version: str, date: str) -> list[str]:
-    """把七处版本号 ＋ 发布日改掉。返回改过的文件清单。"""
+    """把四处版本号 ＋ 发布日改掉。返回改过的文件清单。"""
     if not SEMVER_RE.fullmatch(version):
         raise ValueError(f"版本号 {version!r} 不是 X.Y.Z 或 X.Y.Z-(alpha|beta|rc).N")
     if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", date):
@@ -102,7 +96,7 @@ def verify_lock(root: Path) -> list[str]:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="改发布版本号（七处）＋ 发布日")
+    parser = argparse.ArgumentParser(description="改发布版本号（四处）＋ 发布日")
     parser.add_argument("version", nargs="?", default="", help="新版本号 X.Y.Z")
     parser.add_argument("--date", default="", help="发布日 YYYY-MM-DD（默认：今天）")
     parser.add_argument("--check", action="store_true", help="只核，不改")
@@ -115,7 +109,7 @@ def main(argv: list[str] | None = None) -> int:
             for problem in problems:
                 print(f"  - {problem}", file=sys.stderr)
             return 1
-        print("GREEN — 七处版本号一致")
+        print("GREEN — 四处版本号一致")
         return 0
 
     if not args.version:
@@ -144,7 +138,7 @@ def main(argv: list[str] | None = None) -> int:
     for problem in verify_lock(ROOT):
         print(f"WARN — {problem}", file=sys.stderr)
 
-    print("GREEN — 七处版本号一致")
+    print("GREEN — 四处版本号一致")
     return 0
 
 
