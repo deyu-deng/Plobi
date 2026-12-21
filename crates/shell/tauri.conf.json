@@ -49,6 +49,9 @@
       "nsis": {
         "installerHooks": "windows/hooks.nsh",
         "installMode": "currentUser"
+      },
+      "wix": {
+        "language": "zh-CN"
       }
     }
   }
