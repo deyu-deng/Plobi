@@ -146,10 +146,13 @@ export interface OverlayNavGroup extends OverlayNavLink {
 export function OverlayNav({
   footer,
   groups,
+  header,
   search
 }: {
   footer?: ReactNode
   groups: OverlayNavGroup[]
+  /** 侧栏顶部切换控件（例如设置顶层与扩展/管理共享的胶囊切换器）。 */
+  header?: ReactNode
   /** 导航顶上那格过滤（设置那一屏用，Qoder 就有这一格）。窄条那一行已经排满
    *  了下拉与关闭键，所以这一格只在宽栏上画——不在窄条里塞第三个控件。 */
   search?: ReactNode
@@ -157,6 +160,7 @@ export function OverlayNav({
   return (
     <>
       <OverlaySidebar className={RAIL_HIDDEN}>
+        {header ? <div className="pb-2">{header}</div> : null}
         {search ? <div className="pb-2">{search}</div> : null}
         {groups.map(group => (
           <Fragment key={group.id}>

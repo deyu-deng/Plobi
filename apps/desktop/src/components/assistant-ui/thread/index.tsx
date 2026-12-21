@@ -123,7 +123,7 @@ export const Thread: FC<{
   const emptyPlaceholder = useMemo(
     () =>
       intro ? (
-        <div className="flex min-h-0 w-full flex-col items-center justify-center pt-[var(--composer-measured-height)]">
+        <div className="flex h-full min-h-0 w-full flex-col items-center justify-center">
           <Intro {...intro} />
         </div>
       ) : undefined,

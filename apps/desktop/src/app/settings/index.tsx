@@ -11,6 +11,8 @@ import { Download, RefreshCw, Upload } from '@/lib/icons'
 import { getPlobiConfigDefaults, getPlobiConfigRecord, savePlobiConfig } from '@/plobi'
 import { notifyError } from '@/store/notifications'
 
+import { SidebarSegment } from '@/app/chat/sidebar/sidebar-segment'
+import { PluginsView } from '@/app/plugins'
 import { useRouteEnumParam } from '../hooks/use-route-enum-param'
 import { OverlayIconButton } from '../overlays/overlay-chrome'
 import {
@@ -304,8 +306,27 @@ export function SettingsView({ onClose, onConfigSaved, onMainModelChanged }: Set
 
   const { locale } = useI18n()
   const isZh = typeof locale === 'string' ? locale.startsWith('zh') : true
+  const [topMode, setTopMode] = useState<'manage' | 'extensions'>(() => {
+    const mode = new URLSearchParams(search).get('mode')
+
+    return mode === 'extensions' ? 'extensions' : 'manage'
+  })
   const [deviceView, setDeviceView] = useState<'all' | 'handsets' | 'peers'>('all')
   const [providerQuery, setProviderQuery] = useState('')
+
+  const settingsModeSwitch = useMemo(
+    () => (
+      <SidebarSegment<'manage' | 'extensions'>
+        items={[
+          { icon: 'settings-gear', id: 'manage', label: isZh ? '管理' : 'Manage' },
+          { icon: 'extensions', id: 'extensions', label: isZh ? '扩展' : 'Extensions' }
+        ]}
+        onChange={setTopMode}
+        value={topMode}
+      />
+    ),
+    [isZh, topMode]
+  )
 
   const settingsTopbarLeft = useMemo(() => {
     if (activeView === 'devices') {
@@ -382,13 +403,23 @@ export function SettingsView({ onClose, onConfigSaved, onMainModelChanged }: Set
         open={confirmingReset}
         title={t.settings.resetConfirm}
       />
-      <OverlaySplitLayout>
-        <OverlayNav
-          footer={navFooter}
-          groups={filterNavGroups(navGroups, navQuery)}
+      {topMode === 'extensions' ? (
+        <PluginsView
+          embedded
+          navHeader={settingsModeSwitch}
+          onClose={onClose}
+          onConfigSaved={onConfigSaved}
+          onMainModelChanged={onMainModelChanged}
         />
+      ) : (
+        <OverlaySplitLayout>
+          <OverlayNav
+            footer={navFooter}
+            groups={filterNavGroups(navGroups, navQuery)}
+            header={settingsModeSwitch}
+          />
 
-        <OverlayMain className="px-0 pb-0">
+          <OverlayMain className="px-0 pb-0">
           <OverlayTopBar
             left={settingsTopbarLeft}
             right={
@@ -457,6 +488,7 @@ export function SettingsView({ onClose, onConfigSaved, onMainModelChanged }: Set
           )}
         </OverlayMain>
       </OverlaySplitLayout>
+      )}
     </OverlayView>
   )
 }

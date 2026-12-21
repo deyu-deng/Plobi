@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 
 import { useRouteEnumParam } from '@/app/hooks/use-route-enum-param'
@@ -48,6 +48,10 @@ export interface PluginsViewProps {
   onClose: () => void
   onConfigSaved?: () => void
   onMainModelChanged?: (provider: string, model: string) => void
+  /** When embedded inside the unified Settings overlay, omit outer OverlayView wrapper. */
+  embedded?: boolean
+  /** Shared top-of-sidebar mode switcher (e.g. 管理 / 扩展). */
+  navHeader?: ReactNode
 }
 
 type ExtensionsTabId =
@@ -69,7 +73,7 @@ const LOOSE_COLLECTION_ID = '__loose__'
 /**
  * 统一「扩展」浮层（底栏紧挨「设置」图标）。
  */
-export function PluginsView({ onClose, onConfigSaved, onMainModelChanged }: PluginsViewProps) {
+export function PluginsView({ embedded = false, navHeader, onClose, onConfigSaved, onMainModelChanged }: PluginsViewProps) {
   const { locale, t } = useI18n()
   const isZh = locale.startsWith('zh')
   const navigate = useNavigate()
@@ -406,11 +410,10 @@ export function PluginsView({ onClose, onConfigSaved, onMainModelChanged }: Plug
     toolsetsMeta
   ])
 
-  return (
-    <OverlayView closeLabel={t.common.close} onClose={onClose}>
-      <OverlaySplitLayout>
-        <OverlayNav groups={navGroups} />
-        <OverlayMain className="px-0 pb-0">
+  const body = (
+    <OverlaySplitLayout>
+      <OverlayNav groups={navGroups} header={navHeader} />
+      <OverlayMain className="px-0 pb-0">
           {isDiscoverTab ? (
             discoverKind === 'plugins' ? (
               <PluginsSettings
@@ -496,6 +499,13 @@ export function PluginsView({ onClose, onConfigSaved, onMainModelChanged }: Plug
           )}
         </OverlayMain>
       </OverlaySplitLayout>
+  )
+
+  return embedded ? (
+    body
+  ) : (
+    <OverlayView closeLabel={t.common.close} onClose={onClose}>
+      {body}
     </OverlayView>
   )
 }

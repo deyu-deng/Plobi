@@ -17,6 +17,7 @@
       "kind": "section",
       "icon": "calendar",
       "label": "日程",
+      "labelKey": "sidebar.nav.agenda",
       "order": 60
     },
     {
