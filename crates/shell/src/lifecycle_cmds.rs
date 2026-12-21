@@ -104,6 +104,63 @@ fn resolve_plobi_home() -> PathBuf {
     plobi_core::get_plobi_home()
 }
 
+fn resolve_release_api_url() -> Option<String> {
+    std::env::var("PLOBI_RELEASE_API_URL")
+        .ok()
+        .or_else(|| option_env!("PLOBI_RELEASE_API_URL").map(ToString::to_string))
+        .map(|s| s.trim().to_string())
+        .filter(|s| is_allowed_http_url(s))
+}
+
+fn pick_platform_asset(body: &Value) -> (Option<String>, Option<String>, u64) {
+    let Some(assets) = body.get("assets").and_then(Value::as_array) else {
+        return (None, None, 0);
+    };
+    let os = std::env::consts::OS;
+    let arch = std::env::consts::ARCH;
+
+    let mut fallback: Option<(String, String, u64)> = None;
+    for asset in assets {
+        let Some(name) = asset.get("name").and_then(Value::as_str) else {
+            continue;
+        };
+        let Some(url) = asset
+            .get("browser_download_url")
+            .and_then(Value::as_str)
+            .filter(|u| is_allowed_http_url(u))
+        else {
+            continue;
+        };
+        let size = asset.get("size").and_then(Value::as_u64).unwrap_or(0);
+        let lower = name.to_ascii_lowercase();
+
+        let matches_os = match os {
+            "macos" => lower.ends_with(".dmg") || lower.contains("darwin") || lower.contains("macos"),
+            "windows" => lower.ends_with(".exe") || lower.ends_with(".msi"),
+            "linux" => lower.ends_with(".appimage") || lower.ends_with(".deb"),
+            _ => false,
+        };
+        if !matches_os {
+            continue;
+        }
+        let matches_arch = match arch {
+            "aarch64" => lower.contains("aarch64") || lower.contains("arm64"),
+            "x86_64" => lower.contains("x64") || lower.contains("x86_64") || lower.contains("amd64"),
+            _ => true,
+        };
+        if matches_arch {
+            return (Some(name.to_string()), Some(url.to_string()), size);
+        }
+        if fallback.is_none() {
+            fallback = Some((name.to_string(), url.to_string(), size));
+        }
+    }
+    match fallback {
+        Some((n, u, s)) => (Some(n), Some(u), s),
+        None => (None, None, 0),
+    }
+}
+
 #[tauri::command]
 pub async fn plobi_updates_check_release(
     app: AppHandle,
@@ -111,10 +168,7 @@ pub async fn plobi_updates_check_release(
 ) -> Result<ReleaseInfo, String> {
     let current = app.package_info().version.to_string();
     let checked_at = now_ms();
-    let Some(api_url) = std::env::var("PLOBI_RELEASE_API_URL")
-        .ok()
-        .filter(|s| is_allowed_http_url(s))
-    else {
+    let Some(api_url) = resolve_release_api_url() else {
         return Ok(ReleaseInfo {
             ok: false,
             current,
@@ -193,6 +247,8 @@ pub async fn plobi_updates_check_release(
         .as_deref()
         .map(|l| is_newer_version(&current, l))
         .unwrap_or(false);
+    let (asset_name, asset_url, asset_size) = pick_platform_asset(&body);
+    let can_update = newer && asset_url.is_some();
 
     Ok(ReleaseInfo {
         ok: true,
@@ -201,10 +257,10 @@ pub async fn plobi_updates_check_release(
         tag,
         html_url,
         newer,
-        can_update: false,
-        asset_name: None,
-        asset_url: None,
-        asset_size: 0,
+        can_update,
+        asset_name,
+        asset_url,
+        asset_size,
         reason: None,
         status,
         checked_at,

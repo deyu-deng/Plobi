@@ -81,11 +81,38 @@ fn dev_workspace_data_dir() -> Option<PathBuf> {
     None
 }
 
-/// 打包态数据目录：优先平台数据目录，取不到则回退 `~/.plobi`。
+/// 打包态数据目录：Windows 优先读取安装器写入的 `HKCU\Software\Plobi\DataDir`，
+/// 其次回退平台数据目录，再取不到则回退 `~/.plobi`。
 fn packaged_data_dir() -> PathBuf {
+    #[cfg(target_os = "windows")]
+    if let Some(dir) = read_windows_installer_data_dir() {
+        return dir;
+    }
     dirs::data_dir()
         .map(|d| d.join(PACKAGED_DATA_DIR_NAME))
         .unwrap_or_else(|| home_base().join(".plobi"))
+}
+
+#[cfg(target_os = "windows")]
+fn read_windows_installer_data_dir() -> Option<PathBuf> {
+    let out = std::process::Command::new("reg")
+        .args(["query", r"HKCU\Software\Plobi", "/v", "DataDir"])
+        .output()
+        .ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    for line in stdout.lines() {
+        let trimmed = line.trim();
+        if let Some(idx) = trimmed.find("REG_SZ") {
+            let val = trimmed[idx + "REG_SZ".len()..].trim();
+            if !val.is_empty() {
+                return Some(PathBuf::from(val));
+            }
+        }
+    }
+    None
 }
 
 /// Resolves the session-ledger home (`$PLOBI_STATE_HOME`, falling back to `get_plobi_home()`).

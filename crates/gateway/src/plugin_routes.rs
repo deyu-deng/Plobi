@@ -1066,6 +1066,78 @@ fn plugin_settings_map(cfg: &Value, plugin_name: &str) -> serde_json::Map<String
 /// Handles `/api/slots`, `/api/quota-relays`, `/api/plugins/:name/catalog*`,
 /// `/api/plugins/:name/settings`, `/api/dashboard/plugins*`,
 /// `/api/dashboard/agent-plugins/*`, and `/api/plugin-capabilities*`.
+fn resolve_registry_url(cfg: &Value) -> Option<String> {
+    std::env::var("PLOBI_PLUGIN_REGISTRY_URL")
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| s.starts_with("http://") || s.starts_with("https://"))
+        .or_else(|| {
+            cfg.pointer("/plugins/registry_url")
+                .and_then(Value::as_str)
+                .map(|s| s.trim().to_string())
+                .filter(|s| s.starts_with("http://") || s.starts_with("https://"))
+        })
+}
+
+fn registry_cache_path(state: &GatewayState) -> PathBuf {
+    plobi_home_for_state(state).join("plugins_index_cache.json")
+}
+
+fn read_registry_cache(state: &GatewayState) -> Option<Value> {
+    let raw = std::fs::read_to_string(registry_cache_path(state)).ok()?;
+    let val: Value = serde_json::from_str(&raw).ok()?;
+    val.get("plugins").and_then(Value::as_array)?;
+    Some(val)
+}
+
+fn fetch_and_cache_registry(state: &GatewayState, cfg: &Value) -> (Vec<Value>, &'static str, Value) {
+    let Some(url) = resolve_registry_url(cfg) else {
+        if let Some(cached) = read_registry_cache(state) {
+            let list = cached
+                .get("plugins")
+                .and_then(Value::as_array)
+                .cloned()
+                .unwrap_or_default();
+            return (list, "cache", Value::Null);
+        }
+        return (Vec::new(), "unconfigured", Value::Null);
+    };
+
+    let fetched = std::process::Command::new("curl")
+        .args(["-fsSL", "--max-time", "8", &url])
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .and_then(|o| serde_json::from_slice::<Value>(&o.stdout).ok())
+        .filter(|v| v.get("plugins").and_then(Value::as_array).is_some());
+
+    if let Some(val) = fetched {
+        let cache_file = registry_cache_path(state);
+        if let Some(parent) = cache_file.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        if let Ok(bytes) = serde_json::to_vec_pretty(&val) {
+            let _ = plobi_fs::write_buffer_atomic(cache_file.to_string_lossy().to_string(), &bytes);
+        }
+        let list = val
+            .get("plugins")
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default();
+        return (list, "remote", json!(url));
+    }
+
+    if let Some(cached) = read_registry_cache(state) {
+        let list = cached
+            .get("plugins")
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default();
+        return (list, "cache", json!(url));
+    }
+    (Vec::new(), "unavailable", json!(url))
+}
+
 pub fn dispatch_plugin_route(
     method: &Method,
     path: &str,
@@ -1296,8 +1368,7 @@ pub fn dispatch_plugin_route(
                 }),
             ))
         }
-        (&Method::GET, "/api/dashboard/plugins")
-        | (&Method::GET, "/api/dashboard/plugins/hub") => {
+        (&Method::GET, "/api/dashboard/plugins") => {
             let cfg = load_structured_config(state);
             let disabled = disabled_plugins_from_config(&cfg);
             let (plugins, slots) = scan_plugins(state, &disabled);
@@ -1308,6 +1379,25 @@ pub fn dispatch_plugin_route(
                     "agent_plugins": plugins,
                     "panel_plugins": [],
                     "slots": slots,
+                }),
+            ))
+        }
+        (&Method::GET, "/api/dashboard/plugins/hub") => {
+            let cfg = load_structured_config(state);
+            let disabled = disabled_plugins_from_config(&cfg);
+            let (plugins, slots) = scan_plugins(state, &disabled);
+            let (registry_plugins, registry_source, registry_url) =
+                fetch_and_cache_registry(state, &cfg);
+            Some((
+                StatusCode::OK,
+                json!({
+                    "plugins": plugins,
+                    "agent_plugins": plugins,
+                    "panel_plugins": [],
+                    "slots": slots,
+                    "registry_plugins": registry_plugins,
+                    "registry_source": registry_source,
+                    "registry_url": registry_url,
                 }),
             ))
         }
