@@ -1069,6 +1069,7 @@ fn plugin_settings_map(cfg: &Value, plugin_name: &str) -> serde_json::Map<String
 fn resolve_registry_url(cfg: &Value) -> Option<String> {
     std::env::var("PLOBI_PLUGIN_REGISTRY_URL")
         .ok()
+        .or_else(|| option_env!("PLOBI_PLUGIN_REGISTRY_URL").map(ToString::to_string))
         .map(|s| s.trim().to_string())
         .filter(|s| s.starts_with("http://") || s.starts_with("https://"))
         .or_else(|| {

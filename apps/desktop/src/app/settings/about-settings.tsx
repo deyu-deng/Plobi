@@ -271,12 +271,11 @@ export function AboutSettings() {
 
         <ListRow
           description={a.automaticUpdatesDesc}
-          // 装机版没有检出 ⇒ 「Branch · Commit」那一对是开发态的东西，不许在屏上显示成
-          // 「main · unknown」。
+          // 装机版没有检出，或分支/提交缺失 ⇒ 不显示开发态的「Branch · Commit」（避免出现「Commit unknown」）。
           hint={
-            agentCheckoutMissing
+            agentCheckoutMissing || !status?.branch || !status?.currentSha
               ? undefined
-              : a.branchCommit(status?.branch ?? 'unknown', status?.currentSha?.slice(0, 7) ?? 'unknown')
+              : a.branchCommit(status.branch, status.currentSha.slice(0, 7))
           }
           title={a.automaticUpdates}
         />

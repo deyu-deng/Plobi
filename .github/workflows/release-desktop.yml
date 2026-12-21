@@ -67,6 +67,8 @@ jobs:
 
       - name: Build native Rust backend binary (plobi)
         shell: bash
+        env:
+          PLOBI_PLUGIN_REGISTRY_URL: ${{ vars.PLOBI_PLUGIN_REGISTRY_URL }}
         run: |
           set -euo pipefail
           cargo build --release --bin plobi
@@ -89,6 +91,8 @@ jobs:
         env:
           APPIMAGE_EXTRACT_AND_RUN: "1"
           NO_STRIP: "true"
+          PLOBI_RELEASE_API_URL: ${{ vars.PLOBI_RELEASE_API_URL }}
+          PLOBI_PLUGIN_REGISTRY_URL: ${{ vars.PLOBI_PLUGIN_REGISTRY_URL }}
           PLOBI_WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
           PLOBI_WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
           PLOBI_MAC_CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
