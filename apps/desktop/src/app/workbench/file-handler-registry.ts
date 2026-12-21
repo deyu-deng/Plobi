@@ -4,7 +4,7 @@ import { useMemo } from 'react'
 import { extractDisabledPluginIds, pluginIdOf } from '@/app/shell/slot-registry'
 import { getPlobiPluginHub } from '@/plobi'
 
-export type FileHandlerId = 'office' | 'pdf' | 'model-3d' | 'cad' | 'notebook-archive'
+export type FileHandlerId = 'office' | 'pdf' | 'model-3d' | 'blender' | 'cad' | 'notebook-archive'
 
 export interface FileHandlerSpec {
   id: FileHandlerId
@@ -15,6 +15,7 @@ export interface FileHandlerSpec {
     | 'file-handlers-office'
     | 'file-handlers-pdf'
     | 'file-handlers-model-3d'
+    | 'file-handler-blender'
     | 'file-handlers-cad'
     | 'file-handlers-notebook-archive'
   /** Normalized lowercase extensions without leading dot. */
@@ -53,8 +54,16 @@ export const FILE_HANDLER_SPECS: readonly FileHandlerSpec[] = [
     id: 'model-3d',
     pluginKey: 'file-handler-model-3d',
     pluginNameKey: 'file-handlers-model-3d',
-    extensions: ['glb', 'gltf', 'obj', 'stl', 'fbx', 'blend'],
+    extensions: ['glb', 'gltf', 'obj', 'stl', 'fbx'],
     inlineExtensions: ['glb', 'gltf', 'obj', 'stl'],
+    icon: 'cube'
+  },
+  {
+    id: 'blender',
+    pluginKey: 'file-handler-blender',
+    pluginNameKey: 'file-handler-blender',
+    extensions: ['blend'],
+    inlineExtensions: [],
     icon: 'cube'
   },
   {

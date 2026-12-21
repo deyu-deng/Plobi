@@ -43,6 +43,7 @@ export const ja = defineLocale({
     'egress-driver': '出口ドライバ',
     'file-handler-cad': 'CAD ビューアー',
     'file-handler-model-3d': '3D モデルプレビュー',
+    'file-handler-blender': 'Blender プロジェクト',
     'file-handler-notebook-archive': 'Notebook とアーカイブ',
     'file-handler-pdf': 'PDF ビューアー',
     'google_meet': 'Google Meet 会議',

@@ -43,6 +43,7 @@ export const zh: Translations = {
     'egress-driver': '出口驱动',
     'file-handler-cad': 'CAD 工程图查看',
     'file-handler-model-3d': '3D 模型预览',
+    'file-handler-blender': 'Blender 工程',
     'file-handler-notebook-archive': 'Notebook 与压缩包',
     'file-handler-pdf': 'PDF 阅读器',
     'google_meet': 'Google Meet',

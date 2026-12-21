@@ -254,6 +254,19 @@ pub fn write_open_files_snapshot(plobi_home: &Path, snapshot: &Value) -> HostRes
 }
 
 pub fn resolve_logs_target(plobi_home: &Path) -> PathBuf {
+    resolve_logs_target_with_log_dir(None, plobi_home)
+}
+
+pub fn resolve_logs_target_with_log_dir(log_dir: Option<&Path>, plobi_home: &Path) -> PathBuf {
+    if let Some(dir) = log_dir {
+        let log_file = dir.join("desktop.log");
+        if log_file.is_file() {
+            return log_file;
+        }
+        if dir.is_dir() {
+            return dir.to_path_buf();
+        }
+    }
     let log_file = plobi_home.join("logs").join("desktop.log");
     if log_file.is_file() {
         return log_file;

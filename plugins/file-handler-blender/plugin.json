@@ -1,0 +1,19 @@
+{
+  "name": "file-handler-blender",
+  "display_name": "pluginNames.file-handler-blender",
+  "origin": "official",
+  "category": "workspace",
+  "runtime": "ui-only",
+  "kind": "ui",
+  "collection": {
+    "id": "file-handlers",
+    "name": "pluginNames.collections.file-handlers",
+    "order": 26
+  },
+  "version": "0.1.0",
+  "developer": "Plobi",
+  "description": "Blender 工程文件（.blend）元信息查看与启动器。",
+  "extensions": [
+    ".blend"
+  ]
+}

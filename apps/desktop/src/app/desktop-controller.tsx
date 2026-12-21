@@ -936,45 +936,49 @@ export function DesktopController() {
     setFileBrowserOpen(true)
   }, [isL2])
 
-  // 文件页签属于 Agent 的文件夹：切走时**收起来**（不是丢掉），切回来原样摆回去。
-  // 10-31 用户报：在 A 里开着页签，切去 B 说句话再回 A，页签全没了。
+  // 文件页签按「Agent 作用域 + 工作区」独立记住：避免指挥与其它 Agent 共享同一套页签。
   const fileTabsByWorkspace = useRef<Record<string, OpenFileTabs>>({})
   const openFilesRef = useRef(openFiles)
   openFilesRef.current = openFiles
-  // 起点是空串：第一次进入某个工作区也要走「恢复」那一支，否则重启后明明存过也回不来。
+  const fileTabsScope = isL1Workbench ? 'l1' : activeAgentId || 'l2'
+  const fileTabsScopeKey = `${fileTabsScope}::${agentCwd}`
+  // 起点是空串：第一次进入某个作用域也要走「恢复」那一支，否则重启后明明存过也回不来。
   const previousWorkspaceRef = useRef<string>('')
 
   useEffect(() => {
     const previous = previousWorkspaceRef.current
 
-    if (previous === agentCwd) {
+    if (previous === fileTabsScopeKey) {
       return
     }
 
-    previousWorkspaceRef.current = agentCwd
+    previousWorkspaceRef.current = fileTabsScopeKey
 
     if (previous) {
       fileTabsByWorkspace.current[previous] = openFilesRef.current
     }
 
-    const restored = fileTabsByWorkspace.current[agentCwd] ?? loadFileTabs(agentCwd)
-    fileTabsByWorkspace.current[agentCwd] = restored
+    const restored = fileTabsByWorkspace.current[fileTabsScopeKey] ?? loadFileTabs(fileTabsScopeKey)
+    fileTabsByWorkspace.current[fileTabsScopeKey] = restored
 
     const fileIds = Object.keys(restored).filter(id => id.startsWith('file:')) as RightRailTabId[]
 
     setOpenFiles(restored)
-    // 两条腿的栏都按这个工作区的页签重排：先摘掉 file: 那几条，再把恢复的接回去。
-    // 否则栏里会留一个没有 def 的 `file:` id：标签从栏里消失，active 还指着它。
-    setL1Tabs(tabs => [...tabs.filter(id => !id.startsWith('file:')), ...fileIds])
-    setL2Tabs(tabs => [...tabs.filter(id => !id.startsWith('file:')), ...fileIds])
-    setL1Active(active => (active?.startsWith('file:') ? (fileIds[0] ?? null) : active))
-    setL2Active(active => (active?.startsWith('file:') ? (fileIds[0] ?? l2FallbackTabId) : active))
-  }, [agentCwd, l2FallbackTabId])
+
+    // 只更新当前腿自己的标签栏，不再把指挥打开的页签带进其它 Agent（或反向覆盖）。
+    if (isL1Workbench) {
+      setL1Tabs(tabs => [...tabs.filter(id => !id.startsWith('file:')), ...fileIds])
+      setL1Active(active => (active?.startsWith('file:') ? (fileIds[0] ?? null) : active))
+    } else {
+      setL2Tabs(tabs => [...tabs.filter(id => !id.startsWith('file:')), ...fileIds])
+      setL2Active(active => (active?.startsWith('file:') ? (fileIds[0] ?? l2FallbackTabId) : active))
+    }
+  }, [fileTabsScopeKey, isL1Workbench, l2FallbackTabId])
 
   // 页签一有变化就落盘，重启后还能回到原样。写失败静默（页签只是便利）。
   useEffect(() => {
-    persistFileTabs(agentCwd, openFiles)
-  }, [agentCwd, openFiles])
+    persistFileTabs(fileTabsScopeKey, openFiles)
+  }, [fileTabsScopeKey, openFiles])
 
   // active 指着一条已经不在栏里的 id 时（关标签、清文件页签、附件被移走），
   // 落回第一个还在的标签——否则每个 panel 都是 hidden，整栏一片空白。

@@ -1,9 +1,9 @@
 use plobi_core::{get_plobi_home, HostResult};
 use plobi_fs::workspace::{
-    read_default_project_dir, read_file_bytes, read_file_data_url, resolve_logs_target,
-    save_composer_image, search_workspace_files, write_default_project_dir,
-    write_open_files_snapshot, WorkspaceSearchResult, BYTES_READ_MAX_BYTES,
-    DATA_URL_READ_MAX_BYTES,
+    read_default_project_dir, read_file_bytes, read_file_data_url,
+    resolve_logs_target_with_log_dir, save_composer_image, search_workspace_files,
+    write_default_project_dir, write_open_files_snapshot, WorkspaceSearchResult,
+    BYTES_READ_MAX_BYTES, DATA_URL_READ_MAX_BYTES,
 };
 use serde::Serialize;
 use serde_json::Value;
@@ -64,11 +64,11 @@ pub fn plobi_composer_save_image(
     bytes: Vec<u8>,
     ext: Option<String>,
 ) -> HostResult<String> {
-    let data_dir = app
+    let cache_dir = app
         .path()
-        .app_data_dir()
+        .app_cache_dir()
         .unwrap_or_else(|_| get_plobi_home());
-    save_composer_image(&data_dir, &bytes, ext.as_deref())
+    save_composer_image(&cache_dir, &bytes, ext.as_deref())
 }
 
 #[tauri::command]
@@ -132,8 +132,9 @@ pub async fn plobi_settings_pick_default_project_dir(
 }
 
 #[tauri::command]
-pub fn plobi_reveal_logs() -> RevealLogsResult {
-    let target = resolve_logs_target(&get_plobi_home());
+pub fn plobi_reveal_logs(app: AppHandle) -> RevealLogsResult {
+    let log_dir = app.path().app_log_dir().ok();
+    let target = resolve_logs_target_with_log_dir(log_dir.as_deref(), &get_plobi_home());
     let path_str = target.to_string_lossy().to_string();
     match plobi_fs::reveal_path(path_str.clone()) {
         Ok(()) => RevealLogsResult {

@@ -1,3 +1,4 @@
+import { strFromU8, unzipSync } from 'fflate'
 import * as pdfjsLib from 'pdfjs-dist'
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -1225,30 +1226,368 @@ function LegacyOfficePreview({
   )
 }
 
-function OfficePluginSurface({ kind, labels, path }: { kind: 'sheets' | 'slides' | 'word'; labels: OfficePreviewLabels; path: string }) {
-  const name = mediaName(path) || path
-  const badge = kind === 'slides' ? 'PPTX' : kind === 'word' ? 'DOCX' : 'XLSX'
+interface PptxSlide {
+  index: number
+  notes: string[]
+  paragraphs: string[]
+}
+
+type DocxBlock =
+  | { heading: number; kind: 'paragraph'; text: string }
+  | { kind: 'table'; rows: string[][] }
+
+function parseXmlDoc(xml: string): Document | null {
+  try {
+    const parser = new DOMParser()
+    const doc = parser.parseFromString(xml, 'application/xml')
+
+    return doc.querySelector('parsererror') ? null : doc
+  } catch {
+    return null
+  }
+}
+
+function collectElementText(root: Element, localTag: string): string {
+  const nodes = root.getElementsByTagName('*')
+  let text = ''
+
+  for (let i = 0; i < nodes.length; i += 1) {
+    const el = nodes[i]
+
+    if (el && el.localName === localTag && el.textContent) {
+      text += el.textContent
+    }
+  }
+
+  return text.trim()
+}
+
+function extractXmlParagraphs(xml: string): string[] {
+  const doc = parseXmlDoc(xml)
+
+  if (!doc) {
+    return []
+  }
+
+  const out: string[] = []
+  const elements = doc.getElementsByTagName('*')
+
+  for (let i = 0; i < elements.length; i += 1) {
+    const el = elements[i]
+
+    if (!el || el.localName !== 'p') {
+      continue
+    }
+
+    const line = collectElementText(el, 't')
+
+    if (line) {
+      out.push(line)
+    }
+  }
+
+  return out
+}
+
+function parsePptxSlides(bytes: Uint8Array): PptxSlide[] {
+  const entries = unzipSync(bytes)
+  const slideEntries = Object.keys(entries)
+    .map(key => {
+      const match = /^ppt\/slides\/slide(\d+)\.xml$/iu.exec(key)
+
+      return match ? { index: Number(match[1]), key } : null
+    })
+    .filter((item): item is { index: number; key: string } => item !== null)
+    .sort((a, b) => a.index - b.index)
+
+  return slideEntries.map(({ index, key }) => {
+    const xml = strFromU8(entries[key]!)
+    const notesKey = `ppt/notesSlides/notesSlide${index}.xml`
+    const notesBytes = entries[notesKey]
+    const notes = notesBytes ? extractXmlParagraphs(strFromU8(notesBytes)) : []
+
+    return {
+      index,
+      notes,
+      paragraphs: extractXmlParagraphs(xml)
+    }
+  })
+}
+
+function parseDocxBlocks(bytes: Uint8Array): DocxBlock[] {
+  const entries = unzipSync(bytes)
+  const docBytes = entries['word/document.xml']
+
+  if (!docBytes) {
+    return []
+  }
+
+  const doc = parseXmlDoc(strFromU8(docBytes))
+
+  if (!doc) {
+    return []
+  }
+
+  const all = doc.getElementsByTagName('*')
+  let body: Element | null = null
+
+  for (let i = 0; i < all.length; i += 1) {
+    if (all[i]?.localName === 'body') {
+      body = all[i] ?? null
+      break
+    }
+  }
+
+  if (!body) {
+    return []
+  }
+
+  const blocks: DocxBlock[] = []
+
+  for (let i = 0; i < body.children.length; i += 1) {
+    const child = body.children[i]
+
+    if (!child) {
+      continue
+    }
+
+    if (child.localName === 'p') {
+      const text = collectElementText(child, 't')
+
+      if (!text) {
+        continue
+      }
+
+      let heading = 0
+      const descendants = child.getElementsByTagName('*')
+
+      for (let j = 0; j < descendants.length; j += 1) {
+        const el = descendants[j]
+
+        if (el?.localName === 'pStyle') {
+          const val = el.getAttribute('w:val') ?? el.getAttribute('val') ?? ''
+          const match = /^Heading(\d)$/iu.exec(val)
+
+          if (match) {
+            heading = Math.min(3, Number(match[1]))
+          }
+
+          break
+        }
+      }
+
+      blocks.push({ heading, kind: 'paragraph', text })
+    } else if (child.localName === 'tbl') {
+      const rows: string[][] = []
+
+      for (let r = 0; r < child.children.length; r += 1) {
+        const rowEl = child.children[r]
+
+        if (rowEl?.localName !== 'tr') {
+          continue
+        }
+
+        const cells: string[] = []
+
+        for (let c = 0; c < rowEl.children.length; c += 1) {
+          const cellEl = rowEl.children[c]
+
+          if (cellEl?.localName !== 'tc') {
+            continue
+          }
+
+          cells.push(collectElementText(cellEl, 't'))
+        }
+
+        if (cells.length > 0) {
+          rows.push(cells)
+        }
+      }
+
+      if (rows.length > 0) {
+        blocks.push({ kind: 'table', rows })
+      }
+    }
+  }
+
+  return blocks
+}
+
+function OfficeToolbar({
+  badge,
+  labels,
+  meta,
+  path
+}: {
+  badge: string
+  labels: OfficePreviewLabels
+  meta?: string
+  path: string
+}) {
   const openExternal = () => {
     void openExternalLink(mediaExternalUrl(path))
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
-      <div className="rounded border border-(--ui-stroke-tertiary) px-2 py-0.5 text-[0.65rem] font-medium tracking-wide text-muted-foreground">
+    <div className="flex h-8 shrink-0 items-center gap-2 border-b border-(--ui-stroke-tertiary) px-2">
+      <span className="rounded border border-(--ui-stroke-tertiary) px-1.5 py-0.5 text-[0.58rem] font-medium tracking-wide text-muted-foreground">
         {badge}
-      </div>
-      <div className="max-w-md text-sm font-medium text-foreground break-all">{name}</div>
-      <p className="max-w-sm text-xs leading-relaxed text-muted-foreground">
-        {labels.unavailable}
-      </p>
+      </span>
+      <span className="min-w-0 flex-1 truncate text-[0.68rem] text-foreground">{mediaName(path) || path}</span>
+      {meta ? <span className="shrink-0 text-[0.6rem] tabular-nums text-muted-foreground">{meta}</span> : null}
+      <span className="shrink-0 text-[0.6rem] text-muted-foreground">{labels.readOnly}</span>
       <button
-        className="mt-1 inline-flex items-center gap-1.5 rounded-md border border-(--ui-stroke-secondary) px-3 py-1.5 text-xs text-foreground transition-colors hover:bg-accent"
+        className="inline-flex shrink-0 items-center gap-1 rounded border border-(--ui-stroke-tertiary) px-1.5 py-0.5 text-[0.6rem] text-foreground transition-colors hover:bg-accent"
         onClick={openExternal}
         type="button"
       >
-        <Codicon name="link-external" size="0.8rem" />
+        <Codicon name="link-external" size="0.68rem" />
         <span>{labels.openExternal}</span>
       </button>
+    </div>
+  )
+}
+
+function PptxPreview({ labels, path }: { labels: OfficePreviewLabels; path: string }) {
+  const { change } = useFileRevision(path)
+  const { bytes, error, loading } = useFileBytes(path, change)
+  const scrollRef = useOfficeScrollMemory({ kind: 'pptx', path })
+
+  const parsed = useMemo(() => {
+    if (!bytes) {
+      return { parseError: false, slides: [] as PptxSlide[] }
+    }
+
+    try {
+      return { parseError: false, slides: parsePptxSlides(bytes) }
+    } catch {
+      return { parseError: true, slides: [] as PptxSlide[] }
+    }
+  }, [bytes])
+
+  const meta = parsed.slides.length > 0 ? `${parsed.slides.length} slides` : undefined
+
+  return (
+    <div className="relative flex min-h-0 flex-1 flex-col bg-(--ui-sidebar-surface-background)">
+      <OfficeToolbar badge="PPTX" labels={labels} meta={meta} path={path} />
+      <div className="min-h-0 flex-1 overflow-y-auto p-4" ref={scrollRef}>
+        {parsed.slides.length > 0 ? (
+          <div className="mx-auto flex max-w-3xl flex-col gap-4">
+            {parsed.slides.map((slide, i) => (
+              <section
+                className="rounded-lg border border-(--ui-stroke-tertiary) bg-(--ui-bg-elevated) p-4 shadow-xs"
+                key={slide.index}
+              >
+                <div className="mb-2 flex items-center justify-between border-b border-(--ui-stroke-tertiary) pb-1.5">
+                  <span className="text-[0.66rem] font-medium text-muted-foreground tabular-nums">
+                    {i + 1} / {parsed.slides.length}
+                  </span>
+                </div>
+                {slide.paragraphs.length > 0 ? (
+                  <div className="flex flex-col gap-1.5 text-[0.8rem] leading-relaxed text-foreground">
+                    {slide.paragraphs.map((line, idx) => (
+                      <p className={idx === 0 ? 'font-medium' : undefined} key={idx}>
+                        {line}
+                      </p>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-[0.72rem] italic text-muted-foreground">—</p>
+                )}
+                {slide.notes.length > 0 ? (
+                  <div className="mt-3 rounded-md bg-(--ui-sidebar-surface-background) px-3 py-2 text-[0.7rem] leading-relaxed text-muted-foreground">
+                    {slide.notes.map((line, idx) => (
+                      <p key={idx}>{line}</p>
+                    ))}
+                  </div>
+                ) : null}
+              </section>
+            ))}
+          </div>
+        ) : null}
+      </div>
+      <PreviewStatus error={error || parsed.parseError} labels={labels} loading={loading} />
+    </div>
+  )
+}
+
+function DocxPreview({ labels, path }: { labels: OfficePreviewLabels; path: string }) {
+  const { change } = useFileRevision(path)
+  const { bytes, error, loading } = useFileBytes(path, change)
+  const scrollRef = useOfficeScrollMemory({ kind: 'docx', path })
+
+  const parsed = useMemo(() => {
+    if (!bytes) {
+      return { blocks: [] as DocxBlock[], parseError: false }
+    }
+
+    try {
+      return { blocks: parseDocxBlocks(bytes), parseError: false }
+    } catch {
+      return { blocks: [] as DocxBlock[], parseError: true }
+    }
+  }, [bytes])
+
+  return (
+    <div className="relative flex min-h-0 flex-1 flex-col bg-(--ui-sidebar-surface-background)">
+      <OfficeToolbar badge="DOCX" labels={labels} path={path} />
+      <div className="min-h-0 flex-1 overflow-y-auto p-5" ref={scrollRef}>
+        {parsed.blocks.length > 0 ? (
+          <article className="mx-auto flex max-w-2xl flex-col gap-2.5 text-[0.84rem] leading-relaxed text-foreground">
+            {parsed.blocks.map((block, idx) => {
+              if (block.kind === 'table') {
+                return (
+                  <div className="my-1 overflow-x-auto" key={idx}>
+                    <table className="w-full border-collapse text-[0.74rem]">
+                      <tbody>
+                        {block.rows.map((row, rIdx) => (
+                          <tr key={rIdx}>
+                            {row.map((cell, cIdx) => (
+                              <td
+                                className="border border-(--ui-stroke-tertiary) px-2 py-1 align-top"
+                                key={cIdx}
+                              >
+                                {cell}
+                              </td>
+                            ))}
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )
+              }
+
+              if (block.heading === 1) {
+                return (
+                  <h1 className="mt-2 text-base font-semibold text-foreground" key={idx}>
+                    {block.text}
+                  </h1>
+                )
+              }
+
+              if (block.heading === 2) {
+                return (
+                  <h2 className="mt-1.5 text-[0.95rem] font-semibold text-foreground" key={idx}>
+                    {block.text}
+                  </h2>
+                )
+              }
+
+              if (block.heading === 3) {
+                return (
+                  <h3 className="mt-1 text-[0.86rem] font-medium text-foreground" key={idx}>
+                    {block.text}
+                  </h3>
+                )
+              }
+
+              return <p key={idx}>{block.text}</p>
+            })}
+          </article>
+        ) : null}
+      </div>
+      <PreviewStatus error={error || parsed.parseError} labels={labels} loading={loading} />
     </div>
   )
 }
@@ -1285,11 +1624,11 @@ export function OfficeFilePreview({
   }
 
   if (kind === 'docx') {
-    return <OfficePluginSurface kind="word" labels={labels} path={path} />
+    return <DocxPreview labels={labels} path={path} />
   }
 
   if (kind === 'pptx') {
-    return <OfficePluginSurface kind="slides" labels={labels} path={path} />
+    return <PptxPreview labels={labels} path={path} />
   }
 
   return null

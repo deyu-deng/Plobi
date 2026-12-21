@@ -18,12 +18,12 @@ describe('file-handler-registry', () => {
     }
   })
 
-  it('routes specialized formats to the 5 file-handler plugins', () => {
+  it('routes specialized formats to the 6 file-handler plugins', () => {
     expect(resolveFileHandler('budget.xlsx')?.handler.id).toBe('office')
     expect(resolveFileHandler('data.csv')?.handler.id).toBe('office')
     expect(resolveFileHandler('paper.pdf')?.handler.id).toBe('pdf')
     expect(resolveFileHandler('chassis.glb')?.handler.id).toBe('model-3d')
-    expect(resolveFileHandler('scene.blend')?.handler.id).toBe('model-3d')
+    expect(resolveFileHandler('scene.blend')?.handler.id).toBe('blender')
     expect(resolveFileHandler('bracket.step')?.handler.id).toBe('cad')
     expect(resolveFileHandler('drawing.dwg')?.handler.id).toBe('cad')
     expect(resolveFileHandler('analysis.ipynb')?.handler.id).toBe('notebook-archive')

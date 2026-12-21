@@ -43,6 +43,7 @@ export const en: Translations = {
     'egress-driver': 'Egress Driver',
     'file-handler-cad': 'CAD Viewer',
     'file-handler-model-3d': '3D Model Viewer',
+    'file-handler-blender': 'Blender Project',
     'file-handler-notebook-archive': 'Notebook & Archive',
     'file-handler-pdf': 'PDF Viewer',
     'google_meet': 'Google Meet',

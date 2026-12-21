@@ -43,6 +43,7 @@ export const zhHant = defineLocale({
     'egress-driver': '出口驅動',
     'file-handler-cad': 'CAD 工程圖檢視',
     'file-handler-model-3d': '3D 模型預覽',
+    'file-handler-blender': 'Blender 專案',
     'file-handler-notebook-archive': 'Notebook 與壓縮包',
     'file-handler-pdf': 'PDF 閱讀器',
     'google_meet': 'Google Meet 會議',

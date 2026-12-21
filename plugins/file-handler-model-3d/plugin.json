@@ -12,13 +12,12 @@
   },
   "version": "0.1.0",
   "developer": "Plobi",
-  "description": "交互式 3D 模型预览与 Blender 资产启动器（.glb、.gltf、.obj、.stl、.fbx、.blend）。",
+  "description": "交互式 3D 模型预览（.glb、.gltf、.obj、.stl、.fbx）。",
   "extensions": [
     ".glb",
     ".gltf",
     ".obj",
     ".stl",
-    ".fbx",
-    ".blend"
+    ".fbx"
   ]
 }

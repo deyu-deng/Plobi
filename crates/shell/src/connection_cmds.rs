@@ -216,8 +216,8 @@ pub async fn plobi_save_image_from_url(
         return Ok(false);
     }
 
-    let app_data_dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
-    plobi_fs::workspace::save_composer_image(&app_data_dir, &bytes, Some(ext))?;
+    let app_cache_dir = app.path().app_cache_dir().map_err(|e| e.to_string())?;
+    plobi_fs::workspace::save_composer_image(&app_cache_dir, &bytes, Some(ext))?;
     Ok(true)
 }
 
