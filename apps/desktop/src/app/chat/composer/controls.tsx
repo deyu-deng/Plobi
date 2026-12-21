@@ -125,7 +125,7 @@ export function ComposerControls({
   })()
 
   return (
-    <div className="ml-auto flex shrink-0 items-center gap-(--composer-control-gap)">
+    <div className="ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-(--composer-control-gap)">
       {/* 那一排**从 slot 声明表派生**（用户 11-27 22:0x 点的第②块）：宿主自己的控件由
           宿主按 id 渲染（悬停文案照旧跟着状态变）；插件加的那一格＝**图标＋名字＋去哪**，
           点它跳过去 ⇒ 与左栏那排同一种形状。 */}

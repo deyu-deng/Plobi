@@ -1,5 +1,5 @@
 import { AssistantRuntimeProvider } from '@assistant-ui/react'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import {
   deleteExternalSession,
@@ -449,6 +449,8 @@ function ConversationComposer({ disabled, onSend }: { disabled: boolean, onSend:
   const { t } = useI18n()
   const c = t.console
   const [draft, setDraft] = useState('')
+  const composingRef = useRef(false)
+  const lastCompositionEndAtRef = useRef(0)
 
   const submit = () => {
     const text = draft.trim()
@@ -481,8 +483,22 @@ function ConversationComposer({ disabled, onSend }: { disabled: boolean, onSend:
               event.currentTarget.style.height = 'auto'
               event.currentTarget.style.height = `${Math.min(event.currentTarget.scrollHeight, 192)}px`
             }}
+            onCompositionEnd={() => {
+              composingRef.current = false
+              lastCompositionEndAtRef.current = performance.now()
+            }}
+            onCompositionStart={() => {
+              composingRef.current = true
+            }}
             onKeyDown={event => {
-              if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+              if (
+                event.key === 'Enter' &&
+                !event.shiftKey &&
+                !composingRef.current &&
+                !event.nativeEvent.isComposing &&
+                event.nativeEvent.keyCode !== 229 &&
+                performance.now() - lastCompositionEndAtRef.current >= 80
+              ) {
                 event.preventDefault()
                 submit()
               }

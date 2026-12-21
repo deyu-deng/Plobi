@@ -149,6 +149,7 @@ export function ChatBar() {
   // engine writes it — an explicit shared handle, not a back-reference.
   const queueEditRef = useRef<QueueEditState | null>(null)
   const composingRef = useRef(false) // true during IME composition (CJK input)
+  const lastCompositionEndAtRef = useRef(0) // guards WKWebView trailing Enter after compositionend
 
   const { availableThemes, themeName } = useTheme()
   const at = useAtCompletions({ gateway: gateway ?? null, sessionId: sessionId ?? null, cwd: cwd ?? null })
@@ -223,7 +224,7 @@ export function ChatBar() {
 
   const statusStackVisible = hasQueueStatus || statusPresent
 
-  const { stacked } = useComposerMetrics({ composerRef, composerSurfaceRef, editorRef, poppedOut })
+  const { stacked, tight } = useComposerMetrics({ composerRef, composerSurfaceRef, editorRef, poppedOut })
   // 有没有东西可发＝**正文里有没有东西**（11-19 起待发清单就是正文：附件也是正文里
   // 的 chip，它的线上形态本身就在正文里）。附件表里可能还留着几行用户已经删掉的 chip
   // 的记录——那些不算「有东西可发」。
@@ -466,7 +467,7 @@ export function ChatBar() {
     // across browsers) and nativeEvent.isComposing (Chromium fallback).  Without
     // this guard, pressing Enter to finalise a Korean/Japanese/Chinese IME
     // preedit fires submitDraft() and splits the message mid-word.
-    if (composingRef.current || event.nativeEvent.isComposing) {
+    if (composingRef.current || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) {
       return
     }
 
@@ -679,6 +680,12 @@ export function ChatBar() {
     }
 
     if (event.key === 'Enter' && !event.shiftKey) {
+      // macOS WKWebView can fire keydown Enter immediately after compositionend
+      // when committing English text inside a Chinese IME. Never submit it.
+      if (performance.now() - lastCompositionEndAtRef.current < 80) {
+        return
+      }
+
       event.preventDefault()
 
       // Decide from the DOM, not React state. `hasComposerPayload` is derived
@@ -810,7 +817,7 @@ export function ChatBar() {
       busyAction={busyAction}
       canSteer={canSteer}
       canSubmit={canSubmit}
-      compactModelPill={poppedOut}
+      compactModelPill={poppedOut || tight}
       conversation={{
         active: voiceConversationActive,
         level: conversation.level,
@@ -855,6 +862,7 @@ export function ChatBar() {
         onBlur={() => window.setTimeout(closeTrigger, 80)}
         onCompositionEnd={event => {
           composingRef.current = false
+          lastCompositionEndAtRef.current = performance.now()
 
           // The input events fired *during* composition were skipped (they
           // carried uncommitted preedit text), and Chromium does NOT reliably
@@ -1105,23 +1113,30 @@ export function ChatBar() {
                     按加入顺序排、悬浮出预览、删得掉）——待发清单只有正文一份。 */}
                 <div
                   className={cn(
-                    'grid w-full',
+                    'w-full',
                     stacked
-                      ? 'grid-cols-[auto_1fr] gap-(--composer-row-gap) [grid-template-areas:"input_input"_"menu_controls"]'
-                      : 'grid-cols-[auto_1fr_auto] items-center gap-(--composer-control-gap) [grid-template-areas:"menu_input_controls"]'
+                      ? 'flex flex-wrap items-center justify-between gap-x-2 gap-y-(--composer-row-gap)'
+                      : 'grid grid-cols-[auto_1fr_auto] items-center gap-(--composer-control-gap) [grid-template-areas:"menu_input_controls"]'
                   )}
                 >
                   <div
                     className={cn(
-                      'flex items-center gap-1 [grid-area:menu]',
-                      stacked ? 'self-stretch' : 'translate-y-[3px] self-start'
+                      'flex min-w-0 items-center gap-1',
+                      stacked ? 'order-2 self-stretch' : 'translate-y-[3px] self-start [grid-area:menu]'
                     )}
                   >
                     {contextMenu}
                     <PermissionPill disabled={inputDisabled} />
                   </div>
-                  <div className="min-w-0 [grid-area:input]">{input}</div>
-                  <div className="flex items-center justify-end [grid-area:controls]">{controls}</div>
+                  <div className={cn('min-w-0', stacked ? 'order-1 w-full' : '[grid-area:input]')}>{input}</div>
+                  <div
+                    className={cn(
+                      'flex min-w-0 max-w-full items-center justify-end',
+                      stacked ? 'order-3 ml-auto' : '[grid-area:controls]'
+                    )}
+                  >
+                    {controls}
+                  </div>
                 </div>
               </div>
             </div>

@@ -25,6 +25,7 @@ interface UseComposerMetricsArgs {
  */
 export function useComposerMetrics({ composerRef, composerSurfaceRef, editorRef, poppedOut }: UseComposerMetricsArgs): {
   stacked: boolean
+  tight: boolean
 } {
   const [expanded, setExpanded] = useState(false)
   const [tight, setTight] = useState(false)
@@ -158,5 +159,5 @@ export function useComposerMetrics({ composerRef, composerSurfaceRef, editorRef,
 
   // 用户 10-31（照 Qoder）：停靠的输入框固定两排——上面写，下面那排放 + / 权限 /
   // 模型 / 麦克风 / 发送；只有浮出来的小输入框还保持单排紧凑。
-  return { stacked: expanded || narrow || tight || !poppedOut }
+  return { stacked: expanded || narrow || tight || !poppedOut, tight: tight || narrow }
 }
