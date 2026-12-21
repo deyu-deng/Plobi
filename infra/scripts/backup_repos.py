@@ -27,11 +27,13 @@ import sys
 import time
 from pathlib import Path
 
-# 2026-12-21 Plobi-Internal 移回顶层工作区目录，与 Plobi-Agent / Plobi-Plugins 并列。
-CODE = Path(__file__).resolve().parents[1]
+# 本脚本位于 <workspace>/Plobi-Agent/infra/scripts/：
+# parents[2] = Plobi-Agent，parents[3] = 顶层工作区 Plobi/（兄弟仓并列其下）。
+CODE = Path(__file__).resolve().parents[2]
 DESKTOP = CODE.parent
 WORKSPACE = DESKTOP.parent
 INTERNAL = DESKTOP / "Plobi-Internal"
+PLUGINS = DESKTOP / "Plobi-Plugins"
 BUNDLE_DEST = CODE / "bundles" / "keep"
 
 MIN_ENV_VAR = "MIND_ROOT"
@@ -51,7 +53,8 @@ def repos() -> dict[str, Path | None]:
     return {
         "code": CODE,
         "docs": INTERNAL,
-        # 根上移后 DESKTOP 已是工作区根（原 Plobi-Desktop 的上级），兄弟仓挂在它下面。
+        "plugins": PLUGINS,
+        # 兄弟仓统一挂在顶层 Plobi/ 下。
         "harmony": DESKTOP / "Plobi-Harmony-App",
         # The brain has no fallback path on purpose: guessing where the repo happens
         # to sit is what let it hide inside the code checkout in the first place.

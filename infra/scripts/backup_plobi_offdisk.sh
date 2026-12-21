@@ -24,8 +24,8 @@ set -euo pipefail
 
 # This script lives *inside* the Code repo on purpose: a backup tool that only
 # exists on the disk it protects is the failure mode R-042 is about.
-# 2026-12-21 Plobi-Internal 移回顶层工作区目录，与 Plobi-Agent / Plobi-Plugins 并列。
-REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# 本脚本位于 <workspace>/Plobi-Agent/infra/scripts/：REPO = Plobi-Agent，ROOT = 顶层 Plobi/。
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 ROOT="$(cd "$REPO/.." && pwd)"
 DATA_HOME="${PLOBI_HOME:-$HOME/.plobi}"
 DOCS_REPO="$ROOT/Plobi-Internal"
