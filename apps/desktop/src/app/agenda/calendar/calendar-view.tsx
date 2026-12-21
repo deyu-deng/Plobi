@@ -1,3 +1,4 @@
+import type * as React from 'react'
 import { type ReactNode, useEffect, useMemo, useRef } from 'react'
 
 import { Codicon } from '@/components/ui/codicon'
@@ -6,6 +7,8 @@ import type { Translations } from '@/i18n'
 import { cn } from '@/lib/utils'
 import type { AgendaEvent } from '@/types/plobi'
 
+import { setAgendaEventCompleted } from '@/plobi'
+import { upsertAgendaEvent } from '@/store/agenda'
 import { NowLine, nowMinutesOfDay } from '../timeline/now-line'
 import {
   emptyDay,
@@ -100,6 +103,10 @@ function titleFor(mode: CalendarMode, anchor: string, locale: string): string {
 function eventChipClass(event: AgendaEvent): string {
   if (event.status === 'pending') {
     return 'border-amber-500/50 bg-amber-500/10 text-amber-700 dark:text-amber-300'
+  }
+
+  if (event.status === 'done') {
+    return 'border-emerald-500/60 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
   }
 
   if (event.status === 'cancelled') {
@@ -281,10 +288,12 @@ function MonthView({
 
 function TimeBlock({
   block,
-  onSelect
+  onSelect,
+  onToggleComplete
 }: {
   block: TimelineBlock
   onSelect: (id: string) => void
+  onToggleComplete?: (event: AgendaEvent) => void
 }) {
   const event = block.source
 
@@ -296,22 +305,78 @@ function TimeBlock({
   }
 
   if (block.openEnded) {
+    const isDone = event.status === 'done'
+    const handleToggle = (clickEvent: React.MouseEvent) => {
+      clickEvent.stopPropagation()
+
+      if (onToggleComplete) {
+        onToggleComplete(event)
+
+        return
+      }
+
+      void setAgendaEventCompleted(event.id, !isDone)
+        .then(updated => upsertAgendaEvent(updated))
+        .catch(() => {})
+    }
+
     return (
-      <button
-        className="absolute inset-x-1 z-10 flex items-center gap-1 overflow-hidden text-left"
+      <div
+        className="absolute inset-x-1 z-20 flex -translate-y-1/2 items-center gap-1 overflow-visible text-left"
+        data-done={isDone ? 'true' : 'false'}
         data-testid={`calendar-block-${block.id ?? 'open'}`}
-        onClick={() => block.id && onSelect(block.id)}
         style={{ top: block.topPx }}
-        title={`${clockOf(event.start_at)} ${event.title}`}
-        type="button"
       >
-        <span className="size-1.5 shrink-0 rotate-45 border border-amber-500 bg-amber-500/30" />
-        <span className="shrink-0 text-[0.6rem] tabular-nums text-amber-700 dark:text-amber-300">
-          {clockOf(event.start_at)}
-        </span>
-        <span className="min-w-0 truncate text-[0.66rem] text-foreground">{event.title}</span>
-        <span className="h-px min-w-0 flex-1 bg-amber-500/50" />
-      </button>
+        <button
+          aria-label={isDone ? `取消完成 ${event.title}` : `标记完成 ${event.title}`}
+          aria-pressed={isDone}
+          className={cn(
+            'flex size-3.5 shrink-0 items-center justify-center rounded-full border-2 transition-colors',
+            isDone
+              ? 'border-emerald-500 bg-emerald-500 text-white hover:bg-emerald-600'
+              : 'border-red-500 bg-background hover:bg-red-500/15'
+          )}
+          data-testid={`ddl-toggle-${block.id ?? 'open'}`}
+          onClick={handleToggle}
+          title={isDone ? '点击恢复未完成' : '点击标记完成'}
+          type="button"
+        >
+          {isDone ? (
+            <svg aria-hidden="true" className="size-2.5" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} viewBox="0 0 12 12">
+              <path d="M2 6.5 4.7 9 10 3.5" />
+            </svg>
+          ) : null}
+        </button>
+        <button
+          className="flex min-w-0 flex-1 items-center gap-1 text-left"
+          onClick={() => block.id && onSelect(block.id)}
+          title={`${clockOf(event.start_at)} ${event.title}`}
+          type="button"
+        >
+          <span
+            className={cn(
+              'shrink-0 text-[0.6rem] tabular-nums transition-colors',
+              isDone ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'
+            )}
+          >
+            {clockOf(event.start_at)}
+          </span>
+          <span
+            className={cn(
+              'min-w-0 truncate text-[0.66rem] font-medium transition-colors',
+              isDone ? 'text-emerald-700 dark:text-emerald-300' : 'text-red-700 dark:text-red-300'
+            )}
+          >
+            {event.title}
+          </span>
+          <span
+            className={cn(
+              'h-[1.5px] min-w-0 flex-1 transition-colors',
+              isDone ? 'bg-emerald-500/75' : 'bg-red-500/75'
+            )}
+          />
+        </button>
+      </div>
     )
   }
 
@@ -347,6 +412,7 @@ function TimeAxis({
   now,
   onOpenDay,
   onSelectEvent,
+  onToggleComplete,
   t
 }: {
   anchor: string
@@ -356,6 +422,7 @@ function TimeAxis({
   now: Date
   onOpenDay: (key: string) => void
   onSelectEvent: (id: string) => void
+  onToggleComplete?: (event: AgendaEvent) => void
   t: Translations['agenda']
 }) {
   const locale = currentI18nLocale()
@@ -465,7 +532,7 @@ function TimeAxis({
                       <NowLine testId="calendar-now" topPx={(nowMinutes / 60) * HOUR_HEIGHT} />
                     ) : null}
                     {day.blocks.map(block => (
-                      <TimeBlock block={block} key={block.id ?? `${block.startMinutes}-${block.title}`} onSelect={onSelectEvent} />
+                      <TimeBlock block={block} key={block.id ?? `${block.startMinutes}-${block.title}`} onSelect={onSelectEvent} onToggleComplete={onToggleComplete} />
                     ))}
                     {day.blocks.length === 0 && columns.length > 1 ? (
                       <span className="absolute inset-x-1 top-2 truncate text-center text-[0.58rem] text-(--ui-text-tertiary)/60">
@@ -551,6 +618,7 @@ export function AgendaCalendar({
   onImport,
   onModeChange,
   onSelectEvent,
+  onToggleComplete,
   selectedId,
   t
 }: {
@@ -564,6 +632,7 @@ export function AgendaCalendar({
   onImport: () => void
   onModeChange: (mode: CalendarMode) => void
   onSelectEvent: (id: string) => void
+  onToggleComplete?: (event: AgendaEvent) => void
   selectedId?: null | string
   t: Translations['agenda']
 }) {
@@ -649,6 +718,7 @@ export function AgendaCalendar({
             now={now}
             onOpenDay={openDay}
             onSelectEvent={onSelectEvent}
+            onToggleComplete={onToggleComplete}
             t={t}
           />
         </>

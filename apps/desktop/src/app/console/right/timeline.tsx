@@ -14,9 +14,11 @@
  * renders.
  */
 
-import { type KeyboardEvent as ReactKeyboardEvent, useEffect, useMemo, useRef, useState } from 'react'
+import { type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, useEffect, useMemo, useRef, useState } from 'react'
 
 import { PanelSectionLabel } from '@/app/overlays/panel'
+import { setAgendaEventCompleted } from '@/plobi'
+import { upsertAgendaEvent } from '@/store/agenda'
 import { currentI18nLocale, useI18n } from '@/i18n'
 import { cn } from '@/lib/utils'
 import type { AgendaAvoidWindow, AgendaEvent } from '@/types/plobi'
@@ -215,15 +217,29 @@ function DayAxis({
           }
 
           if (block.openEnded) {
-            // 没有结束时间＝那一刻，不是一段。画成**横贯当天的一条线**、标题挂在线上
-            // （Apple 日历里 deadline 就是这个形状）。它以前是一块 22px 的最小高度矩形，
-            // 于是 13:13 那条直接压在 13:25 的课上——线不参与列切分，也不遮任何人。
+            const isDone = block.status === 'done'
+            const eventSource = block.source
+            const handleToggleDone = (clickEvent: ReactMouseEvent) => {
+              clickEvent.stopPropagation()
+
+              if (!eventSource?.id) {
+                return
+              }
+
+              void setAgendaEventCompleted(eventSource.id, !isDone)
+                .then(updated => upsertAgendaEvent(updated))
+                .catch(() => {})
+            }
+
+            // 没有结束时间＝那一刻，不是一段。画成**横贯当天的一条 DDL 线**：
+            // 左端圆形端点可点击，点击标记完成，由红变绿且不消失。
             return (
               <div
                 className={cn(
-                  'absolute inset-x-0 z-10 flex items-center gap-1.5',
+                  'absolute inset-x-0 z-20 flex -translate-y-1/2 items-center gap-1.5',
                   selectable && 'cursor-pointer rounded-sm hover:bg-(--ui-accent)/8'
                 )}
+                data-done={isDone ? 'true' : 'false'}
                 data-open-ended="true"
                 data-testid={`timeline-block-${block.id ?? `deadline-${index}`}`}
                 key={block.id ?? `deadline-${index}-${block.startMinutes}`}
@@ -233,15 +249,51 @@ function DayAxis({
                 style={{ top: block.topPx }}
                 tabIndex={selectable ? 0 : undefined}
               >
-                <span className="w-9 shrink-0 tabular-nums text-[0.62rem] text-(--ui-accent)">
+                <span
+                  className={cn(
+                    'w-9 shrink-0 tabular-nums text-[0.62rem] transition-colors',
+                    isDone ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'
+                  )}
+                >
                   {clockOf(block.source && 'start_at' in block.source ? block.source.start_at : '')}
                 </span>
-                <span className="size-1.5 shrink-0 rotate-45 border border-(--ui-accent) bg-(--ui-accent)/30" />
-                <span className="min-w-0 max-w-[42%] truncate text-[0.72rem] text-foreground/90">{block.title}</span>
+                <button
+                  aria-label={isDone ? `取消完成 ${block.title}` : `标记完成 ${block.title}`}
+                  aria-pressed={isDone}
+                  className={cn(
+                    'flex size-3.5 shrink-0 items-center justify-center rounded-full border-2 transition-colors',
+                    isDone
+                      ? 'border-emerald-500 bg-emerald-500 text-white hover:bg-emerald-600'
+                      : 'border-red-500 bg-background hover:bg-red-500/15'
+                  )}
+                  data-testid={`timeline-ddl-toggle-${block.id ?? `deadline-${index}`}`}
+                  onClick={handleToggleDone}
+                  title={isDone ? '点击恢复未完成' : '点击标记完成'}
+                  type="button"
+                >
+                  {isDone ? (
+                    <svg aria-hidden="true" className="size-2.5" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} viewBox="0 0 12 12">
+                      <path d="M2 6.5 4.7 9 10 3.5" />
+                    </svg>
+                  ) : null}
+                </button>
+                <span
+                  className={cn(
+                    'min-w-0 max-w-[42%] truncate text-[0.72rem] font-medium transition-colors',
+                    isDone ? 'text-emerald-700 dark:text-emerald-300' : 'text-red-700 dark:text-red-300'
+                  )}
+                >
+                  {block.title}
+                </span>
                 {block.status === 'pending' ? (
                   <span className="shrink-0 text-[0.62rem] text-amber-600/90">{pendingLabel}</span>
                 ) : null}
-                <span className="h-px min-w-0 flex-1 bg-(--ui-accent)/45" />
+                <span
+                  className={cn(
+                    'h-[1.5px] min-w-0 flex-1 transition-colors',
+                    isDone ? 'bg-emerald-500/75' : 'bg-red-500/75'
+                  )}
+                />
               </div>
             )
           }

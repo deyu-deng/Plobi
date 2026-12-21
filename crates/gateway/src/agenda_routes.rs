@@ -362,7 +362,13 @@ pub fn dispatch_agenda_route(
             let next_status = match action {
                 "confirm" => "confirmed",
                 "dismiss" => "dismissed",
-                "complete" => "done",
+                "complete" => {
+                    let completed = serde_json::from_slice::<Value>(body)
+                        .ok()
+                        .and_then(|v| v.get("completed").and_then(Value::as_bool))
+                        .unwrap_or(true);
+                    if completed { "done" } else { "confirmed" }
+                }
                 _ => return None,
             };
             let path = agenda_path(state);
@@ -532,6 +538,17 @@ mod tests {
                 .unwrap();
         assert_eq!(st, StatusCode::OK);
         assert_eq!(completed["status"], "done");
+        // Undo completion -> status flips back to confirmed without deleting
+        let undo = serde_json::to_vec(&json!({ "completed": false })).unwrap();
+        let (st, undone) =
+            dispatch_agenda_route(&Method::POST, "/api/agenda/a1/complete", &empty, &undo, &state)
+                .unwrap();
+        assert_eq!(st, StatusCode::OK);
+        assert_eq!(undone["status"], "confirmed");
+        let (st, _) =
+            dispatch_agenda_route(&Method::POST, "/api/agenda/a1/complete", &empty, &[], &state)
+                .unwrap();
+        assert_eq!(st, StatusCode::OK);
         let (st, pending_after) =
             dispatch_agenda_route(&Method::GET, "/api/agenda/pending", &empty, &[], &state).unwrap();
         assert_eq!(st, StatusCode::OK);

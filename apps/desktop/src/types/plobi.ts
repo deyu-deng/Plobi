@@ -728,7 +728,7 @@ export interface AnalyticsTotals {
 // Agenda (AI-secretary M1). Mirrors plobi/agenda/store.py::Event — keep the
 // two in sync; the board renders `pending` rows against `prev_value`.
 export type AgendaKind = 'class' | 'ddl' | 'meeting' | 'task'
-export type AgendaStatus = 'cancelled' | 'confirmed' | 'pending'
+export type AgendaStatus = 'cancelled' | 'confirmed' | 'done' | 'pending'
 export type AgendaSource = 'dingtalk' | 'manual' | 'timetable' | 'wechat'
 
 export interface AgendaEvidence {

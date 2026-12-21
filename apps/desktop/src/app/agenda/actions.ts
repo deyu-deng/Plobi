@@ -19,6 +19,7 @@ import {
   deleteAgendaEvent,
   dismissAgendaEvent,
   removeAgendaAttachment,
+  setAgendaEventCompleted,
   updateAgendaEvent
 } from '@/plobi'
 import { removeAgendaEvent, setAgendaSelectedId, upsertAgendaEvent } from '@/store/agenda'
@@ -85,6 +86,7 @@ export interface AgendaEventActions {
   dismiss: (event: AgendaEvent) => Promise<void>
   remove: (event: AgendaEvent) => Promise<void>
   removeAttachment: (event: AgendaEvent, attachment: AgendaAttachment) => Promise<void>
+  toggleComplete: (event: AgendaEvent) => Promise<void>
   toggleDetail: (event: AgendaEvent, index: number) => Promise<void>
 }
 
@@ -178,6 +180,19 @@ export function useAgendaEventActions(): AgendaEventActions {
     }
   }
 
+  async function toggleComplete(event: AgendaEvent) {
+    setBusyId(event.id)
+
+    try {
+      const nextDone = event.status !== 'done'
+      upsertAgendaEvent(await setAgendaEventCompleted(event.id, nextDone))
+    } catch (cause) {
+      notifyError(cause, a.actionFailed)
+    } finally {
+      setBusyId(null)
+    }
+  }
+
   async function toggleDetail(event: AgendaEvent, index: number) {
     const details = (event.details ?? []).map((row, position) =>
       position === index ? { ...row, done: !row.done } : row
@@ -190,5 +205,5 @@ export function useAgendaEventActions(): AgendaEventActions {
     }
   }
 
-  return { addAttachments, attachmentBusy, busyId, confirm, dismiss, remove, removeAttachment, toggleDetail }
+  return { addAttachments, attachmentBusy, busyId, confirm, dismiss, remove, removeAttachment, toggleComplete, toggleDetail }
 }

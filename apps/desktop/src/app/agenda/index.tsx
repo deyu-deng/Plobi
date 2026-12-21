@@ -305,6 +305,7 @@ export function AgendaBoard({ layout = 'split', now: pinnedNow }: AgendaBoardPro
                       setAgendaSelectedId(id)
                       setTabDetailOpen(true)
                     }}
+                    onToggleComplete={event => void actions.toggleComplete(event)}
                     selectedId={selected?.id ?? null}
                     t={a}
                   />
@@ -324,6 +325,7 @@ export function AgendaBoard({ layout = 'split', now: pinnedNow }: AgendaBoardPro
                     onImport={() => void handlePickTimetable()}
                     onModeChange={setMode}
                     onSelectEvent={id => setAgendaSelectedId(id)}
+                    onToggleComplete={event => void actions.toggleComplete(event)}
                     selectedId={selected?.id ?? null}
                     t={a}
                   />
