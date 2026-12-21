@@ -117,12 +117,13 @@ export function ChatTopBar({
           data-tauri-drag-region=""
           title={name}
         >
-          <span
-            className="min-w-0 cursor-grab truncate text-[0.8125rem] font-medium text-foreground active:cursor-grabbing [-webkit-app-region:no-drag]"
+          <div
+            className="inline-flex h-7 min-w-0 max-w-full cursor-grab items-center rounded-md px-1.5 transition-colors hover:bg-foreground/5 active:cursor-grabbing [-webkit-app-region:no-drag]"
+            data-chat-drag-handle=""
             {...cardDragProps('chat')}
           >
-            {name}
-          </span>
+            <span className="min-w-0 truncate text-[0.8125rem] font-medium text-foreground">{name}</span>
+          </div>
         </div>
         <div
           className="ml-auto flex shrink-0 items-center gap-0.5 overflow-visible [-webkit-app-region:no-drag]"

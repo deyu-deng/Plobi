@@ -178,6 +178,15 @@ export function RightRailWorkbench({
           data-workbench-topbar-row=""
           ref={menuRef}
         >
+          {dragHandleProps ? (
+            <div
+              className="grid h-7 w-5 shrink-0 cursor-grab place-items-center rounded-md text-(--ui-text-tertiary) transition-colors hover:bg-foreground/5 hover:text-foreground active:cursor-grabbing [-webkit-app-region:no-drag]"
+              data-rail-drag-handle=""
+              {...dragHandleProps}
+            >
+              <Codicon name="gripper" size="0.85rem" />
+            </div>
+          ) : null}
           {hasTabs ? (
           <div
             aria-label={labels.aria}
