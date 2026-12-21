@@ -52,12 +52,23 @@ function discoverStdioServers() {
   return servers
 }
 
+function resolveCommand(command) {
+  if (command !== 'plobi') return command
+  const binName = process.platform === 'win32' ? 'plobi.exe' : 'plobi'
+  for (const profile of ['debug', 'release']) {
+    const candidate = path.join(repoRoot, 'target', profile, binName)
+    if (existsSync(candidate)) return candidate
+  }
+  return command
+}
+
 async function smokeTestServer(server) {
   const tmpHome = mkdtempSync(path.join(os.tmpdir(), `plobi-mcp-smoke-${server.name}-`))
   const tmpData = path.join(tmpHome, 'data', server.name)
   const isWin = process.platform === 'win32'
+  const resolvedCommand = resolveCommand(server.command)
 
-  const child = spawn(server.command, server.args, {
+  const child = spawn(resolvedCommand, server.args, {
     cwd: server.dir,
     stdio: ['pipe', 'pipe', 'pipe'],
     shell: isWin && (server.command === 'node' || server.command === 'npx'),

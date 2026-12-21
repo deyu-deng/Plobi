@@ -12,6 +12,7 @@ path = "src/main.rs"
 
 [dependencies]
 clap.workspace = true
+dirs.workspace = true
 plobi-acp.workspace = true
 plobi-core.workspace = true
 plobi-cron.workspace = true

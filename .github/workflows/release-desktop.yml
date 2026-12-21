@@ -51,8 +51,11 @@ jobs:
       - name: Install workspace deps
         run: npm ci --ignore-scripts
 
-      - name: Run critical Rust tests
-        run: cargo test -p plobi-runtime -p plobi-plugin --lib
+      - name: Run critical Rust tests & build plobi binary
+        run: |
+          set -euo pipefail
+          cargo test -p plobi-runtime -p plobi-plugin --lib
+          cargo build --bin plobi
 
       - name: Run MCP stdio smoke tests
         run: node infra/scripts/plobi/check_mcp_smoke.mjs

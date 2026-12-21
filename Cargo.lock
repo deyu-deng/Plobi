@@ -2956,6 +2956,7 @@ name = "plobi-cli"
 version = "0.4.3"
 dependencies = [
  "clap",
+ "dirs 6.0.0",
  "plobi-acp",
  "plobi-core",
  "plobi-cron",

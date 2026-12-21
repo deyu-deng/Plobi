@@ -64,11 +64,19 @@ jobs:
       - name: Run Rust workspace test suite (includes arch_guards)
         run: cargo test --workspace
 
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020  # v4.4.0
+        with:
+          node-version: "22"
+
       - name: Build native Rust binaries
         run: cargo build --bin plobi --bin plobi-shell
 
       - name: Windows script gate (native Rust)
         run: ./target/debug/plobi check-scripts
+
+      - name: MCP stdio smoke tests
+        run: node infra/scripts/plobi/check_mcp_smoke.mjs
 
   desktop-gates:
     name: Desktop typecheck, lint, arch & plugin gates
@@ -106,9 +114,6 @@ jobs:
       - name: Architecture guards
         working-directory: apps/desktop
         run: npm run test:arch
-
-      - name: MCP stdio smoke tests
-        run: node infra/scripts/plobi/check_mcp_smoke.mjs
 
       - name: Office plugin & SDK tests
         run: node --test plugins/office/server.test.mjs plugins/office/officesdk/runtime-client.test.mjs

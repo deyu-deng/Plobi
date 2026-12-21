@@ -73,9 +73,10 @@
   ],
   "mcp": {
     "transport": "stdio",
-    "command": "python3",
+    "command": "plobi",
     "args": [
-      "mcp_server.py"
+      "mcp",
+      "agenda"
     ]
   }
 }

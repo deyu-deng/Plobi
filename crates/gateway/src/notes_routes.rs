@@ -2,7 +2,7 @@
 //!
 //! Stores plain Markdown files under `<PLOBI_HOME>/data/note/notes/` (the
 //! same directory declared in `plugins/note/plugin.json` and used by
-//! `plugins/note/mcp_server.py`). Has zero coupling to any legacy brain or
+//! `plugins/note` via `plobi mcp note`). Has zero coupling to any legacy brain or
 //! `MIND_ROOT` service.
 
 use crate::http_util::extract_single_segment;

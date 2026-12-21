@@ -68,11 +68,33 @@ pub fn discover_plugins(roots: &[PathBuf]) -> Vec<DiscoveredPlugin> {
     out
 }
 
-/// Resolves relative plugin entry executables (`./...` or files inside `plugin_dir`); keeps PATH commands verbatim.
+/// Resolves relative plugin entry executables (`./...` or files inside `plugin_dir`);
+/// resolves `"plobi"` to the running `plobi` binary (or sibling executable) so bundled
+/// plugins work even when `plobi` is not on `PATH`; keeps other PATH commands verbatim.
 pub fn resolve_command_path(plugin_dir: &Path, command: &str) -> String {
     let trimmed = command.trim();
     if trimmed.is_empty() {
         return String::new();
+    }
+    if trimmed == "plobi" {
+        if let Ok(exe) = std::env::current_exe() {
+            let is_plobi = exe
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .map(|s| s.eq_ignore_ascii_case("plobi"))
+                .unwrap_or(false);
+            if is_plobi {
+                return exe.to_string_lossy().to_string();
+            }
+            if let Some(dir) = exe.parent() {
+                for candidate in ["plobi", "plobi.exe"] {
+                    let sib = dir.join(candidate);
+                    if sib.is_file() {
+                        return sib.to_string_lossy().to_string();
+                    }
+                }
+            }
+        }
     }
     let rel = Path::new(trimmed);
     if !rel.is_absolute()

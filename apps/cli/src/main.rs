@@ -1,4 +1,5 @@
 mod check_scripts;
+mod mcp_servers;
 
 use clap::{Parser, Subcommand};
 use plobi_cron::CronScheduler;
@@ -47,6 +48,19 @@ enum Commands {
         #[arg(value_name = "PATH")]
         paths: Vec<PathBuf>,
     },
+    /// Run a built-in stdio MCP server for an official plugin
+    Mcp {
+        #[command(subcommand)]
+        server: McpServerKind,
+    },
+}
+
+#[derive(Subcommand)]
+enum McpServerKind {
+    /// Official agenda plugin stdio MCP server
+    Agenda,
+    /// Official note plugin stdio MCP server
+    Note,
 }
 
 #[derive(Subcommand)]
@@ -112,6 +126,14 @@ async fn main() {
         std::process::exit(check_scripts::run(paths));
     }
 
+    if let Commands::Mcp { ref server } = cli.command {
+        let code = match server {
+            McpServerKind::Agenda => mcp_servers::run_agenda(),
+            McpServerKind::Note => mcp_servers::run_note(),
+        };
+        std::process::exit(code);
+    }
+
     let db = match SessionDb::open(cli.db.as_deref()) {
         Ok(db) => Arc::new(db),
         Err(err) => {
@@ -121,7 +143,7 @@ async fn main() {
     };
 
     match cli.command {
-        Commands::Tools | Commands::CheckScripts { .. } => unreachable!(),
+        Commands::Tools | Commands::CheckScripts { .. } | Commands::Mcp { .. } => unreachable!(),
         Commands::Status => {
             let sessions = db
                 .list_sessions(&ListSessionsQuery {
