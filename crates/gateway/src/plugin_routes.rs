@@ -356,6 +356,7 @@ pub(crate) fn scan_plugins(state: &GatewayState, disabled: &BTreeSet<String>) ->
             "name": entry.manifest.name,
             "display_name": entry.manifest.display_name,
             "origin": entry.manifest.resolved_origin(bundled).as_str(),
+            "replaceable": entry.manifest.resolved_origin(bundled).is_replaceable(),
             "category": entry.manifest.category,
             "runtime": entry.manifest.resolved_runtime().as_str(),
             "manifest_warnings": entry.manifest.validate(),
@@ -754,6 +755,17 @@ fn install_plugin_from_archive(
 
     let dest_dir = plobi_home_for_state(state).join("plugins").join(&target_name);
     if dest_dir.exists() {
+        let (existing, has_manifest) = load_manifest(&dest_dir, &target_name);
+        if has_manifest {
+            let existing_origin = existing.resolved_origin(false);
+            if !existing_origin.is_replaceable() {
+                let _ = std::fs::remove_dir_all(&tmp_extract);
+                return bad_request(format!(
+                    "plugin '{target_name}' comes from an external source ({}) and cannot be replaced in place; use a different plugin id or fork it as local-created",
+                    existing_origin.as_str()
+                ));
+            }
+        }
         if let Err(err) = std::fs::remove_dir_all(&dest_dir) {
             let _ = std::fs::remove_dir_all(&tmp_extract);
             return internal_error(err.to_string());

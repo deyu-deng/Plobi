@@ -280,6 +280,13 @@ impl PluginOrigin {
             Self::System => "system",
         }
     }
+
+    /// Whether this plugin's files may be edited or replaced in place.
+    /// Plugins from external sources (Plobi or community developers) and system plugins
+    /// are equal and read-only; only user-authored local plugins are replaceable.
+    pub fn is_replaceable(self) -> bool {
+        matches!(self, Self::LocalCreated)
+    }
 }
 
 /// Orthogonal axis 2: functional domain category displayed in the host UI.
