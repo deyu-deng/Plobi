@@ -1483,7 +1483,7 @@ function PptxPreview({ labels, path }: { labels: OfficePreviewLabels; path: stri
           <div className="mx-auto flex max-w-3xl flex-col gap-4">
             {parsed.slides.map((slide, i) => (
               <section
-                className="rounded-lg border border-(--ui-stroke-tertiary) bg-(--ui-bg-elevated) p-4 shadow-xs"
+                className="dl-card p-4"
                 key={slide.index}
               >
                 <div className="mb-2 flex items-center justify-between border-b border-(--ui-stroke-tertiary) pb-1.5">
