@@ -3,17 +3,30 @@
   "display_name": "pluginNames.office",
   "origin": "official",
   "category": "workspace",
-  "runtime": "ui-only",
   "kind": "ui",
   "collection": {
     "id": "file-handlers",
     "name": "pluginNames.collections.file-handlers",
     "order": 25
   },
-  "version": "0.2.0",
+  "version": "0.3.0",
   "developer": "Plobi",
-  "description": "预览 Office 文档、电子表格、演示文稿及分隔文本表（.docx、.xlsx、.xls、.pptx、.doc、.ppt、.csv、.tsv），并声明 office-cli 技能。",
+  "description": "预览与处理 Office 文档、电子表格、演示文稿及分隔文本表（.docx、.xlsx、.xls、.pptx、.doc、.ppt、.csv、.tsv），内置 office-cli 工具集与技能。",
   "ui_entry": "index.html",
+  "mcp": {
+    "transport": "stdio",
+    "command": "node",
+    "args": [
+      "server.mjs"
+    ]
+  },
+  "toolsets": [
+    {
+      "key": "office-cli",
+      "label": "Office CLI",
+      "description": "检查、提取文本与转换 Office 文档（DOCX / XLSX / PPTX / CSV / TSV）。"
+    }
+  ],
   "skills": [
     "skills/office-cli"
   ],
