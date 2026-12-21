@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
@@ -8,6 +8,8 @@ import { fileURLToPath } from 'node:url'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const SERVER_PATH = path.join(__dirname, 'server.mjs')
+const UI_INDEX_PATH = path.join(__dirname, 'ui', 'index.html')
+const UI_JS_PATH = path.join(__dirname, 'ui', 'office.js')
 
 function findExecutable(candidates) {
   for (const bin of candidates) {
@@ -78,137 +80,146 @@ function createMcpClient() {
   return { request, close }
 }
 
-function createFixtures(tmpDir) {
-  const csvPath = path.join(tmpDir, 'sample.csv')
-  writeFileSync(csvPath, 'name,score\nAlice,95\nBob,88\n', 'utf8')
-
-  const tsvPath = path.join(tmpDir, 'sample.tsv')
-  writeFileSync(tsvPath, 'col1\tcol2\nfoo\tbar\n', 'utf8')
-
-  const py = findExecutable(['python3', 'python'])
-  assert.ok(py, 'python3 must be available to generate OOXML fixtures')
-
-  const docxPath = path.join(tmpDir, 'sample.docx')
-  const pptxPath = path.join(tmpDir, 'sample.pptx')
-  const xlsxPath = path.join(tmpDir, 'sample.xlsx')
-
-  execFileSync(
-    py,
-    [
-      '-c',
-      `
-import sys, zipfile
-docx_p, pptx_p, xlsx_p = sys.argv[1:4]
-
-with zipfile.ZipFile(docx_p, 'w') as z:
-    z.writestr('word/document.xml',
-        '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
-        '<w:body>'
-        '<w:p><w:r><w:t>Hello </w:t></w:r><w:r><w:t>Plobi DOCX</w:t></w:r></w:p>'
-        '<w:p><w:r><w:t>Second paragraph</w:t></w:r></w:p>'
-        '</w:body></w:document>')
-
-with zipfile.ZipFile(pptx_p, 'w') as z:
-    z.writestr('ppt/slides/slide1.xml',
-        '<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" '
-        'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">'
-        '<p:cSld><p:spTree><p:sp><p:txBody><a:p><a:r><a:t>Slide One Title</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld>'
-        '</p:sld>')
-    z.writestr('ppt/slides/slide2.xml',
-        '<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" '
-        'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">'
-        '<p:cSld><p:spTree><p:sp><p:txBody><a:p><a:r><a:t>Slide Two Content</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld>'
-        '</p:sld>')
-
-with zipfile.ZipFile(xlsx_p, 'w') as z:
-    z.writestr('xl/sharedStrings.xml',
-        '<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
-        '<si><t>Product</t></si>'
-        '<si><t>Price</t></si>'
-        '<si><t>Widget</t></si>'
-        '</sst>')
-    z.writestr('xl/worksheets/sheet1.xml',
-        '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
-        '<sheetData>'
-        '<row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c></row>'
-        '<row r="2"><c r="A2" t="s"><v>2</v></c><c r="B2"><v>42</v></c></row>'
-        '</sheetData></worksheet>')
-`,
-      docxPath,
-      pptxPath,
-      xlsxPath
-    ],
-    { encoding: 'utf8' }
-  )
-
-  return { csvPath, tsvPath, docxPath, pptxPath, xlsxPath }
-}
-
-test('office MCP server handles initialize, tools/list, info, read_text, and errors', async () => {
+test('office MCP server handles initialize, tools/list, info, read_text, structured round-trips, and errors', async () => {
   const tmpDir = mkdtempSync(path.join(os.tmpdir(), 'plobi-office-test-'))
   const client = createMcpClient()
 
   try {
     const init = await client.request('initialize', { protocolVersion: '2024-11-05' })
     assert.equal(init.result.serverInfo.name, 'plobi-office-cli')
-    assert.equal(init.result.serverInfo.version, '0.3.0')
+    assert.equal(init.result.serverInfo.version, '0.4.0')
 
     const list = await client.request('tools/list')
     const toolNames = list.result.tools.map(t => t.name)
-    assert.deepEqual(toolNames, ['office_info', 'office_read_text', 'office_convert_pdf'])
+    assert.deepEqual(toolNames, [
+      'office_info',
+      'office_read_text',
+      'office_read_structured',
+      'office_save_structured',
+      'office_convert_pdf'
+    ])
 
-    const fixtures = createFixtures(tmpDir)
+    // CSV round-trip
+    const csvPath = path.join(tmpDir, 'sample.csv')
+    const csvSave = await client.request('tools/call', {
+      name: 'office_save_structured',
+      arguments: {
+        path: csvPath,
+        data: { rows: [['name', 'score'], ['Alice', '95'], ['Bob', '88']] }
+      }
+    })
+    assert.equal(JSON.parse(csvSave.result.content[0].text).ok, true)
 
     const csvInfo = await client.request('tools/call', {
       name: 'office_info',
-      arguments: { path: fixtures.csvPath }
+      arguments: { path: csvPath }
     })
     assert.equal(JSON.parse(csvInfo.result.content[0].text).rows, 3)
 
-    const csvText = await client.request('tools/call', {
-      name: 'office_read_text',
-      arguments: { path: fixtures.csvPath }
+    const csvStruct = await client.request('tools/call', {
+      name: 'office_read_structured',
+      arguments: { path: csvPath }
     })
-    assert.match(csvText.result.content[0].text, /Alice,95/)
+    assert.deepEqual(JSON.parse(csvStruct.result.content[0].text).sheets[0].rows[1], ['Alice', '95'])
 
-    const docxInfo = await client.request('tools/call', {
-      name: 'office_info',
-      arguments: { path: fixtures.docxPath }
+    // DOCX round-trip (headings + paragraphs + table)
+    const docxPath = path.join(tmpDir, 'report.docx')
+    const docxSave = await client.request('tools/call', {
+      name: 'office_save_structured',
+      arguments: {
+        path: docxPath,
+        data: {
+          blocks: [
+            { kind: 'paragraph', heading: 1, text: 'Plobi Report' },
+            { kind: 'paragraph', heading: 0, text: 'Body paragraph content.' },
+            { kind: 'table', rows: [['Metric', 'Value'], ['Latency', '12ms']] }
+          ]
+        }
+      }
     })
-    assert.equal(JSON.parse(docxInfo.result.content[0].text).paragraphs, 2)
+    assert.equal(JSON.parse(docxSave.result.content[0].text).ok, true)
 
     const docxText = await client.request('tools/call', {
       name: 'office_read_text',
-      arguments: { path: fixtures.docxPath }
+      arguments: { path: docxPath }
     })
-    assert.match(docxText.result.content[0].text, /Hello Plobi DOCX/)
-    assert.match(docxText.result.content[0].text, /Second paragraph/)
+    assert.match(docxText.result.content[0].text, /Plobi Report/)
+    assert.match(docxText.result.content[0].text, /Body paragraph content\./)
 
-    const pptxInfo = await client.request('tools/call', {
-      name: 'office_info',
-      arguments: { path: fixtures.pptxPath }
+    const docxStruct = JSON.parse(
+      (
+        await client.request('tools/call', {
+          name: 'office_read_structured',
+          arguments: { path: docxPath }
+        })
+      ).result.content[0].text
+    )
+    assert.equal(docxStruct.blocks.length, 3)
+    assert.equal(docxStruct.blocks[0].heading, 1)
+    assert.equal(docxStruct.blocks[2].kind, 'table')
+    assert.deepEqual(docxStruct.blocks[2].rows[1], ['Latency', '12ms'])
+
+    // PPTX round-trip (slides + notes)
+    const pptxPath = path.join(tmpDir, 'deck.pptx')
+    const pptxSave = await client.request('tools/call', {
+      name: 'office_save_structured',
+      arguments: {
+        path: pptxPath,
+        data: {
+          slides: [
+            { title: 'Slide One', body: 'Point A\nPoint B', notes: 'Speaker note 1' },
+            { title: 'Slide Two', body: 'Summary', notes: '' }
+          ]
+        }
+      }
     })
-    assert.equal(JSON.parse(pptxInfo.result.content[0].text).slides, 2)
+    assert.equal(JSON.parse(pptxSave.result.content[0].text).slides, 2)
 
-    const pptxText = await client.request('tools/call', {
-      name: 'office_read_text',
-      arguments: { path: fixtures.pptxPath }
+    const pptxStruct = JSON.parse(
+      (
+        await client.request('tools/call', {
+          name: 'office_read_structured',
+          arguments: { path: pptxPath }
+        })
+      ).result.content[0].text
+    )
+    assert.equal(pptxStruct.slides.length, 2)
+    assert.equal(pptxStruct.slides[0].title, 'Slide One')
+    assert.equal(pptxStruct.slides[0].body, 'Point A\nPoint B')
+    assert.equal(pptxStruct.slides[0].notes, 'Speaker note 1')
+
+    // XLSX round-trip (multi-sheet + sharedStrings + numbers)
+    const xlsxPath = path.join(tmpDir, 'book.xlsx')
+    const xlsxSave = await client.request('tools/call', {
+      name: 'office_save_structured',
+      arguments: {
+        path: xlsxPath,
+        data: {
+          sheets: [
+            { name: 'Sales', rows: [['Product', 'Price'], ['Widget', 42]] },
+            { name: 'Notes', rows: [['Owner'], ['Ciel']] }
+          ]
+        }
+      }
     })
-    assert.match(pptxText.result.content[0].text, /## Slide 1\nSlide One Title/)
-    assert.match(pptxText.result.content[0].text, /## Slide 2\nSlide Two Content/)
+    assert.equal(JSON.parse(xlsxSave.result.content[0].text).sheets, 2)
 
-    const xlsxInfo = await client.request('tools/call', {
-      name: 'office_info',
-      arguments: { path: fixtures.xlsxPath }
-    })
-    assert.equal(JSON.parse(xlsxInfo.result.content[0].text).sheets, 1)
+    const xlsxStruct = JSON.parse(
+      (
+        await client.request('tools/call', {
+          name: 'office_read_structured',
+          arguments: { path: xlsxPath }
+        })
+      ).result.content[0].text
+    )
+    assert.equal(xlsxStruct.sheets.length, 2)
+    assert.equal(xlsxStruct.sheets[0].name, 'Sales')
+    assert.deepEqual(xlsxStruct.sheets[0].rows[0], ['Product', 'Price'])
+    assert.deepEqual(xlsxStruct.sheets[0].rows[1], ['Widget', '42'])
+    assert.equal(xlsxStruct.sheets[1].name, 'Notes')
+    assert.deepEqual(xlsxStruct.sheets[1].rows[1], ['Ciel'])
 
-    const xlsxText = await client.request('tools/call', {
-      name: 'office_read_text',
-      arguments: { path: fixtures.xlsxPath }
-    })
-    assert.match(xlsxText.result.content[0].text, /Product \| Price \| Widget \| 42/)
-
+    // Error paths
     const missing = await client.request('tools/call', {
       name: 'office_info',
       arguments: { path: path.join(tmpDir, 'nope.docx') }
@@ -217,7 +228,7 @@ test('office MCP server handles initialize, tools/list, info, read_text, and err
 
     const unknownTool = await client.request('tools/call', {
       name: 'unknown_tool',
-      arguments: { path: fixtures.csvPath }
+      arguments: { path: csvPath }
     })
     assert.equal(unknownTool.result.isError, true)
 
@@ -261,4 +272,18 @@ test('office_convert_pdf converts CSV to PDF when LibreOffice (soffice) is insta
     client.close()
     rmSync(tmpDir, { recursive: true, force: true })
   }
+})
+
+test('office plugin UI satisfies plobi-plugin:// CSP and syntax constraints', () => {
+  const html = readFileSync(UI_INDEX_PATH, 'utf8')
+  const js = readFileSync(UI_JS_PATH, 'utf8')
+
+  // No inline script bodies or external URLs
+  assert.doesNotMatch(html, /<script(?![^>]*src=)[^>]*>/i)
+  assert.doesNotMatch(html, /https?:\/\//i)
+  assert.doesNotMatch(js, /\beval\s*\(|new\s+Function\s*\(/i)
+  assert.doesNotMatch(js, /https?:\/\//i)
+
+  // Verify JS syntax via node --check
+  execFileSync(process.execPath, ['--check', UI_JS_PATH], { stdio: 'pipe' })
 })

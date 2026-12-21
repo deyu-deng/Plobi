@@ -3,22 +3,49 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Office Viewer</title>
+    <title>Plobi Office</title>
     <link rel="stylesheet" href="office.css" />
   </head>
   <body>
-    <main class="office-shell">
+    <div class="office-shell">
       <header class="office-bar">
         <span class="office-badge" id="office-kind">OFFICE</span>
         <span class="office-path" id="office-path">未打开文档</span>
-        <button class="office-btn" id="office-open-external" type="button" hidden>用系统应用打开</button>
+        <span class="office-dirty" id="office-dirty" hidden>未保存</span>
+        <input
+          class="office-search"
+          id="office-search"
+          type="search"
+          placeholder="搜索内容..."
+          autocomplete="off"
+        />
+        <button class="office-btn" id="office-pdf-btn" type="button" hidden>导出 PDF</button>
+        <button class="office-btn" id="office-open-external" type="button" hidden>系统打开</button>
+        <button class="office-btn office-btn-primary" id="office-save-btn" type="button" hidden>保存</button>
       </header>
-      <section class="office-body" id="office-body">
-        <h1 class="office-title" id="office-title">Office 文档</h1>
-        <p class="office-desc" id="office-desc">等待宿主传入文档内容，或点击右上角使用系统应用打开。</p>
-        <div class="office-content" id="office-content" hidden></div>
-      </section>
-    </main>
+
+      <div class="office-subbar" id="office-subbar" hidden></div>
+
+      <main class="office-workspace" id="office-workspace">
+        <section class="office-empty" id="office-empty">
+          <h1 class="office-title" id="office-title">Plobi Office</h1>
+          <p class="office-desc" id="office-desc">
+            支持在线浏览与编辑 DOCX、PPTX、XLSX、CSV 与 TSV 文档，或拖入本地 CSV/TSV 文件直接编辑。
+          </p>
+          <div class="office-empty-actions">
+            <label class="office-btn" for="office-file-input">打开本地 CSV / TSV</label>
+            <input id="office-file-input" type="file" accept=".csv,.tsv,.txt" hidden />
+          </div>
+        </section>
+
+        <div class="office-editor" id="office-editor" hidden></div>
+      </main>
+
+      <footer class="office-status" id="office-status">
+        <span id="office-status-left">就绪</span>
+        <span id="office-status-right"></span>
+      </footer>
+    </div>
     <script src="office.js"></script>
   </body>
 </html>

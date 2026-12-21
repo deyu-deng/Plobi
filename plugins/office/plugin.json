@@ -9,9 +9,9 @@
     "name": "pluginNames.collections.file-handlers",
     "order": 25
   },
-  "version": "0.3.0",
+  "version": "0.4.0",
   "developer": "Plobi",
-  "description": "预览与处理 Office 文档、电子表格、演示文稿及分隔文本表（.docx、.xlsx、.xls、.pptx、.doc、.ppt、.csv、.tsv），内置 office-cli 工具集与技能。",
+  "description": "预览与编辑 Office 文档、电子表格、演示文稿及分隔文本表（.docx、.xlsx、.xls、.pptx、.doc、.ppt、.csv、.tsv），内置自包含编辑界面、office-cli MCP 工具集与技能。",
   "ui_entry": "index.html",
   "mcp": {
     "transport": "stdio",
@@ -24,7 +24,7 @@
     {
       "key": "office-cli",
       "label": "Office CLI",
-      "description": "检查、提取文本与转换 Office 文档（DOCX / XLSX / PPTX / CSV / TSV）。"
+      "description": "检查、结构化读取、原子编辑保存与转换 Office 文档（DOCX / XLSX / PPTX / CSV / TSV）。"
     }
   ],
   "skills": [
