@@ -202,7 +202,16 @@ function isInstallMethodToastSnoozed(): boolean {
  * doesn't nag on every thread switch.
  */
 export function reportBackendContract(contract: number | undefined): void {
-  if ((contract ?? 0) >= REQUIRED_BACKEND_CONTRACT) {
+  // Single-installer builds bundle the matching backend, and older/minimal
+  // status payloads may omit the field altogether. Only warn on an explicit
+  // numeric contract version that is behind REQUIRED_BACKEND_CONTRACT.
+  if (typeof contract !== 'number' || !Number.isFinite(contract)) {
+    dismissNotification(SKEW_TOAST_ID)
+
+    return
+  }
+
+  if (contract >= REQUIRED_BACKEND_CONTRACT) {
     dismissNotification(SKEW_TOAST_ID)
     // Backend caught up — forget any prior snooze so a future regression warns
     // immediately rather than staying silent for the rest of the window.

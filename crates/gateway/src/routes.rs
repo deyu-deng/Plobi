@@ -48,6 +48,9 @@ pub struct ActiveTurnHandle {
     pub cancel_tx: watch::Sender<bool>,
 }
 
+/// Desktop <-> gateway contract version reported by `/health` and `/api/status`.
+pub const DESKTOP_BACKEND_CONTRACT: u32 = 2;
+
 pub struct GatewayState {
     pub db: Arc<SessionDb>,
     pub tools: Arc<ToolRegistry>,
@@ -55,6 +58,7 @@ pub struct GatewayState {
     pub cron_path: Option<PathBuf>,
     pub plobi_home: Option<PathBuf>,
     pub repo_plugins_dir: Option<PathBuf>,
+    pub(crate) shared_repo_plugins_dir: Arc<RwLock<Option<PathBuf>>>,
     pub mcp: Arc<McpManager>,
     pub mcp_path: Option<PathBuf>,
     pub acp: Arc<Mutex<AcpRegistry>>,
@@ -87,6 +91,7 @@ impl GatewayState {
             cron_path: None,
             plobi_home: None,
             repo_plugins_dir: None,
+            shared_repo_plugins_dir: Arc::new(RwLock::new(None)),
             mcp: Arc::new(McpManager::new()),
             mcp_path: None,
             acp: Arc::new(Mutex::new(AcpRegistry::new())),
@@ -113,7 +118,7 @@ impl GatewayState {
         self.tools.register_source(Arc::new(
             crate::offload_resume::ExternalSessionsToolSource::new(
                 home.clone(),
-                self.repo_plugins_dir.clone(),
+                self.shared_repo_plugins_dir.clone(),
             ),
         ));
         self.plobi_home = Some(home);
@@ -121,6 +126,9 @@ impl GatewayState {
     }
 
     pub fn with_repo_plugins_dir(mut self, path: PathBuf) -> Self {
+        if let Ok(mut guard) = self.shared_repo_plugins_dir.write() {
+            *guard = Some(path.clone());
+        }
         self.repo_plugins_dir = Some(path);
         self
     }
@@ -427,6 +435,7 @@ pub fn dispatch_route(
                     "status": "ok",
                     "engine": "rust",
                     "version": env!("CARGO_PKG_VERSION"),
+                    "desktop_contract": DESKTOP_BACKEND_CONTRACT,
                     "schema_version": state.db.schema_version(),
                     "fts_enabled": state.db.fts_enabled(),
                     "providers_configured": provider_ids.len(),

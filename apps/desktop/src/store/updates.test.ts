@@ -147,11 +147,12 @@ describe('reportBackendContract', () => {
     expect(notifySpy).not.toHaveBeenCalled()
   })
 
-  it('warns when the backend is behind (or reports no contract)', () => {
+  it('stays quiet when no contract is reported, and warns when explicitly behind', () => {
     reportBackendContract(undefined)
-    expect(notifySpy).toHaveBeenCalledTimes(1)
+    expect(dismissSpy).toHaveBeenCalledWith('backend-contract-skew')
+    expect(notifySpy).not.toHaveBeenCalled()
     reportBackendContract(1)
-    expect(notifySpy).toHaveBeenCalledTimes(2)
+    expect(notifySpy).toHaveBeenCalledTimes(1)
   })
 
   it('stays quiet on later session opens once the user closed it', () => {

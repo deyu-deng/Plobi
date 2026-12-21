@@ -3262,11 +3262,14 @@ pub fn dispatch_offload_resume_route(
 /// with parity to the user UI. Registered uniformly under toolset `external_sessions`.
 pub struct ExternalSessionsToolSource {
     plobi_home: PathBuf,
-    repo_plugins_dir: Option<PathBuf>,
+    repo_plugins_dir: std::sync::Arc<std::sync::RwLock<Option<PathBuf>>>,
 }
 
 impl ExternalSessionsToolSource {
-    pub fn new(plobi_home: PathBuf, repo_plugins_dir: Option<PathBuf>) -> Self {
+    pub fn new(
+        plobi_home: PathBuf,
+        repo_plugins_dir: std::sync::Arc<std::sync::RwLock<Option<PathBuf>>>,
+    ) -> Self {
         Self {
             plobi_home,
             repo_plugins_dir,
@@ -3281,8 +3284,13 @@ impl ExternalSessionsToolSource {
             .filter(Value::is_object)
             .unwrap_or_else(|| json!({}));
         let disabled = disabled_plugins_from_config(&cfg);
+        let dynamic_repo = self
+            .repo_plugins_dir
+            .read()
+            .ok()
+            .and_then(|g| g.clone());
         let default_repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../plugins");
-        let repo_ref = self.repo_plugins_dir.as_deref().unwrap_or(default_repo.as_path());
+        let repo_ref = dynamic_repo.as_deref().unwrap_or(default_repo.as_path());
         let roots = plobi_plugin::plugin_roots(false, None, Some(&self.plobi_home), Some(repo_ref));
         let mut specs = Vec::new();
         for entry in plobi_plugin::discover_plugins(&roots) {
@@ -3419,14 +3427,49 @@ impl ToolSource for ExternalSessionsToolSource {
                         .map(|a| a.project_paths)
                         .unwrap_or_default();
                     let marks = load_marks_for_home(&home);
+                    let bindings = load_bindings_for_home(&home);
                     let (discovered, _) =
                         discover_sessions_from_specs_mode(&specs, &agent_id, &project_paths, show_all);
                     let mut items = Vec::new();
+                    let mut seen_vendor_session: BTreeSet<(String, String)> = BTreeSet::new();
+                    for b in bindings
+                        .iter()
+                        .filter(|b| b.agent_id.is_empty() || b.agent_id == agent_id)
+                    {
+                        if let Some(ref vf) = vendor_filter {
+                            if !b.vendor.eq_ignore_ascii_case(vf) {
+                                continue;
+                            }
+                        }
+                        let key = (b.vendor.to_ascii_lowercase(), b.native_session_id.clone());
+                        if b.mode != "fork" {
+                            seen_vendor_session.insert(key);
+                        }
+                        let manual = marks.get(&mark_key(&agent_id, &b.vendor, &b.native_session_id)).copied();
+                        let related = match manual {
+                            Some(v) => Some(v),
+                            None => Some(true),
+                        };
+                        if !show_all && related != Some(true) {
+                            continue;
+                        }
+                        items.push(json!({
+                            "id": b.native_session_id,
+                            "vendor": b.vendor,
+                            "project": b.cwd,
+                            "title": if b.title.is_empty() { b.native_session_id.clone() } else { b.title.clone() },
+                            "updated_at": b.updated_at,
+                            "related": related,
+                        }));
+                    }
                     for d in discovered {
                         if let Some(ref vf) = vendor_filter {
                             if !d.vendor.eq_ignore_ascii_case(vf) {
                                 continue;
                             }
+                        }
+                        if seen_vendor_session.contains(&(d.vendor.to_ascii_lowercase(), d.native_session_id.clone())) {
+                            continue;
                         }
                         let manual = marks.get(&mark_key(&agent_id, &d.vendor, &d.native_session_id)).copied();
                         let related = match manual {

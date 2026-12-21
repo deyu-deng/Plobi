@@ -46,9 +46,15 @@ def _check_macos_accessibility() -> tuple[bool, str]:
         if proc.returncode == 0 and proc.stdout.strip().lower() == "true":
             return True, ""
         err = (proc.stderr or proc.stdout).strip()
-        if "not allowed" in err.lower() or "1002" in err or "accessibility" in err.lower():
-            return False, "未授予辅助功能权限：请在「系统设置 → 隐私与安全性 → 辅助功能」中允许 Plobi / Terminal"
-        return False, err or "辅助功能未启用"
+        if (
+            not err
+            or err.lower() == "false"
+            or "not allowed" in err.lower()
+            or "1002" in err
+            or "accessibility" in err.lower()
+        ):
+            return False, "未授予辅助功能权限：请在「系统设置 → 隐私与安全性 → 辅助功能」中允许 Plobi"
+        return False, err
     except Exception as exc:
         return False, f"检测辅助功能权限失败：{exc}"
 
