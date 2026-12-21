@@ -23,6 +23,8 @@ import { FileHandlerFallback } from './file-handler-fallback'
 import { resolveFileHandler, useDisabledPluginIds } from './file-handler-registry'
 import { fileKindForPath } from './file-kind'
 import { bakePdfMarks, markColor, markId, type PdfMark, type PdfMarkRect } from './pdf-marks'
+import { isEditableOfficeExtension } from './office-ooxml-bridge'
+import { OfficePluginFrame } from './office-plugin-frame'
 import { readSheetModel, SHEET_MAX_BYTES, SHEET_MAX_COLS, SHEET_MAX_ROWS } from './sheet-model'
 import { useFileRevision } from './use-file-revision'
 import { useOfficeScrollMemory } from './use-office-scroll-memory'
@@ -1606,6 +1608,14 @@ export function OfficeFilePreview({
   const legacy = legacyOfficeFormat(path)
   const disabledPlugins = useDisabledPluginIds()
   const resolved = resolveFileHandler(path, disabledPlugins)
+  const editable = isEditableOfficeExtension(path)
+  const [mode, setMode] = useState<'edit' | 'preview'>('edit')
+  const [pluginFailed, setPluginFailed] = useState(false)
+
+  useEffect(() => {
+    setPluginFailed(false)
+    setMode('edit')
+  }, [path])
 
   if (resolved && !resolved.enabled) {
     return <FileHandlerFallback path={path} resolved={resolved} />
@@ -1615,21 +1625,52 @@ export function OfficeFilePreview({
     return <LegacyOfficePreview format={legacy} labels={labels} onOpenFile={onOpenFile} path={path} />
   }
 
-  if (kind === 'sheet') {
-    return <SheetPreview labels={labels} onOpenFile={onOpenFile} path={path} />
-  }
-
   if (kind === 'pdf') {
     return <PdfPreview labels={labels} path={path} />
   }
 
-  if (kind === 'docx') {
-    return <DocxPreview labels={labels} path={path} />
-  }
+  const usePluginEditor = editable && !pluginFailed && mode === 'edit'
 
-  if (kind === 'pptx') {
-    return <PptxPreview labels={labels} path={path} />
-  }
+  return (
+    <div className="relative flex min-h-0 flex-1 flex-col">
+      {editable && !pluginFailed ? (
+        <div className="flex h-7 shrink-0 items-center justify-end gap-1 border-b border-(--ui-stroke-tertiary) bg-(--ui-sidebar-surface-background) px-2">
+          <button
+            className={cn(
+              'rounded px-2 py-0.5 text-[0.62rem] transition-colors',
+              mode === 'edit' ? 'bg-(--ui-bg-elevated) font-medium text-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground'
+            )}
+            onClick={() => setMode('edit')}
+            type="button"
+          >
+            编辑
+          </button>
+          <button
+            className={cn(
+              'rounded px-2 py-0.5 text-[0.62rem] transition-colors',
+              mode === 'preview' ? 'bg-(--ui-bg-elevated) font-medium text-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground'
+            )}
+            onClick={() => setMode('preview')}
+            type="button"
+          >
+            预览
+          </button>
+        </div>
+      ) : null}
 
-  return null
+      {usePluginEditor ? (
+        <OfficePluginFrame
+          onFallback={() => setPluginFailed(true)}
+          onOpenFile={onOpenFile}
+          path={path}
+        />
+      ) : kind === 'sheet' ? (
+        <SheetPreview labels={labels} onOpenFile={onOpenFile} path={path} />
+      ) : kind === 'docx' ? (
+        <DocxPreview labels={labels} path={path} />
+      ) : kind === 'pptx' ? (
+        <PptxPreview labels={labels} path={path} />
+      ) : null}
+    </div>
+  )
 }
