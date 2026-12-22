@@ -16,6 +16,7 @@ pub mod interactions;
 pub mod learning_routes;
 pub mod model_routes;
 pub mod notes_routes;
+pub mod office_routes;
 pub mod offload_resume;
 pub mod ops_routes;
 pub mod plugin_data_routes;
@@ -399,8 +400,18 @@ async fn handle_request(
                 .collect()
         })
         .unwrap_or_default();
+    let range_header = req
+        .headers()
+        .get(hyper::header::RANGE)
+        .and_then(|v| v.to_str().ok())
+        .map(ToString::to_string);
 
-    let body = match Limited::new(req.into_body(), MAX_REQUEST_BODY_BYTES)
+    let body_limit = if path.starts_with("/api/office/media/") {
+        32 * 1024 * 1024
+    } else {
+        MAX_REQUEST_BODY_BYTES
+    };
+    let body = match Limited::new(req.into_body(), body_limit)
         .collect()
         .await
     {
@@ -408,10 +419,22 @@ async fn handle_request(
         Err(_) => {
             return json_error(
                 StatusCode::PAYLOAD_TOO_LARGE,
-                "request body exceeds 8 MiB limit",
+                "request body exceeds size limit",
             )
         }
     };
+
+    if office_routes::is_office_route(&path) {
+        return office_routes::handle_office_route(
+            &method,
+            &path,
+            &query_map,
+            range_header.as_deref(),
+            &body,
+            &state,
+        )
+        .await;
+    }
 
     if method == Method::GET && path == "/api/events" {
         return handle_events_stream(&state, query_map.get("session_id").cloned());

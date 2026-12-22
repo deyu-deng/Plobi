@@ -24,6 +24,7 @@ import { resolveFileHandler, useDisabledPluginIds } from './file-handler-registr
 import { fileKindForPath } from './file-kind'
 import { isEditableOfficeExtension } from './office-ooxml-bridge'
 import { OfficePluginFrame } from './office-plugin-frame'
+import { OfficeSdkFrame } from './office-sdk-frame'
 import { bakePdfMarks, markColor, markId, type PdfMark, type PdfMarkRect } from './pdf-marks'
 import { readSheetModel, SHEET_MAX_BYTES, SHEET_MAX_COLS, SHEET_MAX_ROWS } from './sheet-model'
 import { useFileRevision } from './use-file-revision'
@@ -1615,13 +1616,19 @@ export function OfficeFilePreview({
   const disabledPlugins = useDisabledPluginIds()
   const resolved = resolveFileHandler(path, disabledPlugins)
   const editable = isEditableOfficeExtension(path)
+  const [sdkFailed, setSdkFailed] = useState(false)
   const [mode, setMode] = useState<'edit' | 'preview'>('edit')
   const [pluginFailed, setPluginFailed] = useState(false)
 
   useEffect(() => {
+    setSdkFailed(false)
     setPluginFailed(false)
     setMode('edit')
   }, [path])
+
+  const handleSdkFallback = useCallback(() => {
+    setSdkFailed(true)
+  }, [])
 
   if (resolved && !resolved.enabled) {
     return <FileHandlerFallback path={path} resolved={resolved} />
@@ -1633,6 +1640,19 @@ export function OfficeFilePreview({
 
   if (kind === 'pdf') {
     return <PdfPreview labels={labels} path={path} />
+  }
+
+  if (editable && !sdkFailed) {
+    return (
+      <OfficeSdkFrame
+        onFallback={handleSdkFallback}
+        openExternalLabel={labels.openExternal}
+        path={path}
+        savedLabel={labels.saved}
+        saveLabel={labels.save}
+        savingLabel={labels.saving}
+      />
+    )
   }
 
   const usePluginEditor = editable && !pluginFailed && mode === 'edit'

@@ -72,6 +72,7 @@ pub struct GatewayState {
     pub active_turns: Arc<Mutex<HashMap<String, ActiveTurnHandle>>>,
     pub next_turn_id: AtomicU64,
     pub interactions: Arc<InteractionBroker>,
+    pub office_sdk: Arc<crate::office_routes::OfficeSdkManager>,
 }
 
 impl GatewayState {
@@ -105,6 +106,7 @@ impl GatewayState {
             active_turns: Arc::new(Mutex::new(HashMap::new())),
             next_turn_id: AtomicU64::new(0),
             interactions: Arc::new(InteractionBroker::new()),
+            office_sdk: Arc::new(crate::office_routes::OfficeSdkManager::new()),
         }
     }
 
