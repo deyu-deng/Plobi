@@ -31,6 +31,11 @@ const PILL = cn(
   'text-(--ui-text-tertiary) hover:bg-(--chrome-action-hover) hover:text-foreground'
 )
 
+const COMPACT_PILL = cn(
+  'size-(--composer-control-size) shrink-0 justify-center gap-0 rounded-md p-0',
+  'text-(--ui-text-tertiary) hover:bg-(--chrome-action-hover) hover:text-foreground'
+)
+
 const MODE_ICON: Record<ApprovalMode, string> = {
   manual: 'shield',
   smart: 'play-circle',
@@ -42,7 +47,7 @@ const MODE_ICON: Record<ApprovalMode, string> = {
  * 每次询问 = manual，自动审批 = smart，完全访问 = off（旧 YOLO）。
  * 档位是会话级的：命令行/TUI/排程读的仍是全局 approvals.mode。
  */
-export function PermissionPill({ disabled }: { disabled?: boolean }) {
+export function PermissionPill({ compact = false, disabled }: { compact?: boolean; disabled?: boolean }) {
   const { t } = useI18n()
   const copy = t.composer.permission
   const mode = useStore($approvalMode)
@@ -59,6 +64,7 @@ export function PermissionPill({ disabled }: { disabled?: boolean }) {
   ]
 
   const current = options.find(option => option.id === mode) ?? options[0]
+  const tipLabel = compact ? `${copy.label}: ${current.label}` : copy.label
 
   // 打开一个 Agent ⇒ 把**这个 Agent 记住的那一档**推给这条会话（新建的 Agent 没有
   // 自己那一档 ⇒ 落在你上次选的那一档）。
@@ -99,21 +105,25 @@ export function PermissionPill({ disabled }: { disabled?: boolean }) {
 
   return (
     <DropdownMenu onOpenChange={setOpen} open={open}>
-      <Tip label={copy.label}>
+      <Tip label={tipLabel}>
         <DropdownMenuTrigger asChild>
           <button
-            aria-label={copy.label}
+            aria-label={tipLabel}
             className={cn(
-              PILL,
+              compact ? COMPACT_PILL : PILL,
               'inline-flex items-center',
               mode === 'off' && 'text-destructive hover:text-destructive'
             )}
             disabled={disabled}
             type="button"
           >
-            <Codicon name={MODE_ICON[mode]} size="0.8125rem" />
-            <span className="truncate">{current.label}</span>
-            <Codicon className="opacity-50" name="chevron-down" size="0.75rem" />
+            <Codicon name={MODE_ICON[mode]} size={compact ? '0.875rem' : '0.8125rem'} />
+            {compact ? null : (
+              <>
+                <span className="truncate">{current.label}</span>
+                <Codicon className="opacity-50" name="chevron-down" size="0.75rem" />
+              </>
+            )}
           </button>
         </DropdownMenuTrigger>
       </Tip>

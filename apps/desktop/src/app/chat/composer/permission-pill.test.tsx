@@ -46,11 +46,11 @@ const request = vi.fn(async (_method: string, params?: { mode?: string }) => ({
   value: '1'
 }))
 
-function renderPill() {
+function renderPill(compact?: boolean) {
   return render(
     <I18nProvider configClient={{ getConfig: async () => ({}), saveConfig: async () => ({ ok: true }) }}>
       <MemoryRouter initialEntries={['/agent/butler']}>
-        <PermissionPill />
+        <PermissionPill compact={compact} />
       </MemoryRouter>
     </I18nProvider>
   )
@@ -107,5 +107,15 @@ describe('permission pill 的档位记忆', () => {
 
     await waitFor(() => expect(localStorage.getItem(LAST_MODE_KEY)).toBe('off'))
     expect(localStorage.getItem(AGENT_MEMORY_KEY)).toBe('off')
+  })
+
+  it('compact 折叠态只显示图标且在 aria-label 保留当前档位', () => {
+    setApprovalMode('off')
+    renderPill(true)
+
+    const trigger = screen.getByRole('button', { name: /full access/i })
+
+    expect(trigger.textContent?.trim()).toBe('')
+    expect(trigger.className).toContain('text-destructive')
   })
 })

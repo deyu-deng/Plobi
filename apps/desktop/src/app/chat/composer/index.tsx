@@ -1111,33 +1111,29 @@ export function ChatBar() {
                 )}
                 {/* 附件不再单独占一行（11-19 起附件也是正文里的一枚 chip，跟文字同一行、
                     按加入顺序排、悬浮出预览、删得掉）——待发清单只有正文一份。 */}
-                <div
-                  className={cn(
-                    'w-full',
-                    stacked
-                      ? 'flex flex-wrap items-center justify-between gap-x-2 gap-y-(--composer-row-gap)'
-                      : 'grid grid-cols-[auto_1fr_auto] items-center gap-(--composer-control-gap) [grid-template-areas:"menu_input_controls"]'
-                  )}
-                >
-                  <div
-                    className={cn(
-                      'flex min-w-0 items-center gap-1',
-                      stacked ? 'order-2 self-stretch' : 'translate-y-[3px] self-start [grid-area:menu]'
-                    )}
-                  >
-                    {contextMenu}
-                    <PermissionPill disabled={inputDisabled} />
+                {stacked ? (
+                  <div className="flex w-full flex-col gap-(--composer-row-gap)">
+                    <div className="min-w-0 w-full">{input}</div>
+                    <div className="flex min-w-0 w-full flex-nowrap items-center justify-between gap-2">
+                      <div className="flex shrink-0 items-center gap-1">
+                        {contextMenu}
+                        <PermissionPill compact={poppedOut || tight} disabled={inputDisabled} />
+                      </div>
+                      <div className="ml-auto flex min-w-0 flex-1 items-center justify-end">{controls}</div>
+                    </div>
                   </div>
-                  <div className={cn('min-w-0', stacked ? 'order-1 w-full' : '[grid-area:input]')}>{input}</div>
-                  <div
-                    className={cn(
-                      'flex min-w-0 max-w-full items-center justify-end',
-                      stacked ? 'order-3 ml-auto' : '[grid-area:controls]'
-                    )}
-                  >
-                    {controls}
+                ) : (
+                  <div className='grid w-full grid-cols-[auto_1fr_auto] items-center gap-(--composer-control-gap) [grid-template-areas:"menu_input_controls"]'>
+                    <div className="flex min-w-0 translate-y-[3px] items-center gap-1 self-start [grid-area:menu]">
+                      {contextMenu}
+                      <PermissionPill compact={poppedOut || tight} disabled={inputDisabled} />
+                    </div>
+                    <div className="min-w-0 [grid-area:input]">{input}</div>
+                    <div className="flex min-w-0 max-w-full items-center justify-end [grid-area:controls]">
+                      {controls}
+                    </div>
                   </div>
-                </div>
+                )}
               </div>
             </div>
           </div>

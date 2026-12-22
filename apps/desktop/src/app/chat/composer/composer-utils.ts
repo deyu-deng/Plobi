@@ -4,7 +4,7 @@ import type { SlashChipKind } from '@/components/assistant-ui/directive-text'
 import type { ComposerAttachment } from '@/store/composer'
 import { setSessionPickerOpen } from '@/store/session'
 
-export const COMPOSER_STACK_BREAKPOINT_PX = 320
+export const COMPOSER_STACK_BREAKPOINT_PX = 400
 
 // A single editor line is ~28px (--composer-input-min-height 1.625rem + 0.5rem
 // vertical padding). Anything taller means the text wrapped to a second line,
