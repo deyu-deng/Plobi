@@ -172,6 +172,29 @@ jobs:
           fi
           node plugins/office/officesdk/setup.mjs --target "$triple"
 
+      - name: Bundle GenOffice engine into plugins/office/.genoffice
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -rf plugins/office/.genoffice
+          git clone --depth 1 https://github.com/genspark-ai/genoffice.git plugins/office/.genoffice/src
+          (
+            cd plugins/office/.genoffice/src
+            npm ci --ignore-scripts
+          )
+          node plugins/office/genoffice-build.mjs
+          (
+            cd plugins/office/.genoffice/src
+            npm run build -w @genoffice/cli
+          )
+          mkdir -p /tmp/genoffice-cli-dist
+          cp -R plugins/office/.genoffice/src/packages/cli/dist/. /tmp/genoffice-cli-dist/
+          rm -rf plugins/office/.genoffice/src
+          mkdir -p plugins/office/.genoffice/src/packages/cli/dist
+          cp -R /tmp/genoffice-cli-dist/. plugins/office/.genoffice/src/packages/cli/dist/
+          rm -rf /tmp/genoffice-cli-dist
+          ls -lh plugins/office/.genoffice/dist/engine.cjs plugins/office/.genoffice/src/packages/cli/dist/genoffice.cjs
+
       - name: Build Tauri v2 installers (${{ matrix.platform }})
         working-directory: crates/shell
         shell: bash
@@ -214,6 +237,8 @@ jobs:
           fi
           test -f plugins/note/plugin.json
           test -f plugins/office/server.mjs
+          test -f plugins/office/.genoffice/dist/engine.cjs
+          test -f plugins/office/.genoffice/src/packages/cli/dist/genoffice.cjs
           test -d skills && test -n "$(ls -A skills)"
           if [ "${{ matrix.platform }}" = "mac" ] || [ "${{ matrix.platform }}" = "win" ]; then
             test -d plugins/office/.officesdk && test -n "$(ls -A plugins/office/.officesdk)"

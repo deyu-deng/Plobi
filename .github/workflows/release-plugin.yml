@@ -25,6 +25,11 @@ jobs:
         with:
           fetch-depth: 2
 
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
       - name: Determine changed plugins
         id: detect
         shell: bash
@@ -67,11 +72,35 @@ jobs:
               continue
             fi
 
+            if [ "$name" = "office" ] && [ -f "$dir/genoffice-build.mjs" ]; then
+              echo "Building GenOffice engine for office plugin..."
+              rm -rf "$dir/.genoffice"
+              git clone --depth 1 https://github.com/genspark-ai/genoffice.git "$dir/.genoffice/src"
+              (
+                cd "$dir/.genoffice/src"
+                npm ci --ignore-scripts
+              )
+              node "$dir/genoffice-build.mjs"
+              (
+                cd "$dir/.genoffice/src"
+                npm run build -w @genoffice/cli
+              )
+              mkdir -p /tmp/genoffice-cli-dist
+              cp -R "$dir/.genoffice/src/packages/cli/dist/." /tmp/genoffice-cli-dist/
+              rm -rf "$dir/.genoffice/src"
+              mkdir -p "$dir/.genoffice/src/packages/cli/dist"
+              cp -R /tmp/genoffice-cli-dist/. "$dir/.genoffice/src/packages/cli/dist/"
+              rm -rf /tmp/genoffice-cli-dist
+              test -f "$dir/.genoffice/dist/engine.cjs"
+              test -f "$dir/.genoffice/src/packages/cli/dist/genoffice.cjs"
+            fi
+
             version=$(python3 -c "import json; d=json.load(open('$manifest')); print(d.get('version','0.0.0'))")
             archive="dist/${name}-${version}.tar.gz"
             tag="plugin-${name}-v${version}"
 
-            tar --exclude='.git' --exclude='node_modules' --exclude='__pycache__' \
+            tar --exclude='.git' --exclude='__pycache__' \
+              --exclude="$name/node_modules" \
               -czf "$archive" -C plugins "$name"
             sha256=$(sha256sum "$archive" | awk '{print $1}')
             dl_url="https://github.com/${{ github.repository }}/releases/download/${tag}/${name}-${version}.tar.gz"
