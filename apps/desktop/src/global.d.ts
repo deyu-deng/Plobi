@@ -989,6 +989,7 @@ export interface PlobiWorkspaceApplication {
 }
 
 export interface PlobiFileApplication {
+  icon?: string
   id: string
   isDefault: boolean
   name: string

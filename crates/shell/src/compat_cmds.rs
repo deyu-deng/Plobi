@@ -30,6 +30,8 @@ pub struct WorkspaceApplication {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FileApplication {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub icon: Option<String>,
     pub id: String,
     pub is_default: bool,
     pub name: String,
@@ -374,36 +376,216 @@ pub fn plobi_open_workspace_with_application(root: String, app_id: String) -> Op
     }
 }
 
+#[cfg(target_os = "macos")]
+fn encode_base64(input: &[u8]) -> String {
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(((input.len() + 2) / 3) * 4);
+    for chunk in input.chunks(3) {
+        let b0 = chunk[0] as u32;
+        let b1 = if chunk.len() > 1 { chunk[1] as u32 } else { 0 };
+        let b2 = if chunk.len() > 2 { chunk[2] as u32 } else { 0 };
+        let n = (b0 << 16) | (b1 << 8) | b2;
+        out.push(TABLE[((n >> 18) & 0x3F) as usize] as char);
+        out.push(TABLE[((n >> 12) & 0x3F) as usize] as char);
+        if chunk.len() > 1 {
+            out.push(TABLE[((n >> 6) & 0x3F) as usize] as char);
+        } else {
+            out.push('=');
+        }
+        if chunk.len() > 2 {
+            out.push(TABLE[(n & 0x3F) as usize] as char);
+        } else {
+            out.push('=');
+        }
+    }
+    out
+}
+
+#[cfg(target_os = "macos")]
+fn extract_macos_app_icon_data_url(app_path: &str) -> Option<String> {
+    use std::collections::HashMap;
+    use std::sync::{Mutex, OnceLock};
+
+    static CACHE: OnceLock<Mutex<HashMap<String, Option<String>>>> = OnceLock::new();
+    let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+    if let Ok(guard) = cache.lock() {
+        if let Some(hit) = guard.get(app_path) {
+            return hit.clone();
+        }
+    }
+
+    let plist_path = Path::new(app_path).join("Contents/Info.plist");
+    let output = Command::new("/usr/bin/defaults")
+        .arg("read")
+        .arg(&plist_path)
+        .arg("CFBundleIconFile")
+        .output()
+        .ok();
+    let icon_file = output
+        .filter(|o| o.status.success())
+        .and_then(|o| String::from_utf8(o.stdout).ok())
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+
+    let resources = Path::new(app_path).join("Contents/Resources");
+    let mut icns_path: Option<PathBuf> = None;
+    if let Some(name) = icon_file {
+        let candidate = if name.ends_with(".icns") {
+            resources.join(&name)
+        } else {
+            resources.join(format!("{name}.icns"))
+        };
+        if candidate.is_file() {
+            icns_path = Some(candidate);
+        }
+    }
+    if icns_path.is_none() {
+        if let Ok(entries) = std::fs::read_dir(&resources) {
+            for entry in entries.flatten() {
+                let path = entry.path();
+                if path
+                    .extension()
+                    .and_then(|e| e.to_str())
+                    .is_some_and(|e| e.eq_ignore_ascii_case("icns"))
+                {
+                    icns_path = Some(path);
+                    break;
+                }
+            }
+        }
+    }
+
+    let result = icns_path.and_then(|icns| {
+        let tmp_name = format!(
+            "plobi_app_icon_{}_{}.png",
+            std::process::id(),
+            crc32(app_path.as_bytes())
+        );
+        let tmp_path = std::env::temp_dir().join(tmp_name);
+        let status = Command::new("/usr/bin/sips")
+            .args(["-s", "format", "png", "-z", "32", "32"])
+            .arg(&icns)
+            .arg("--out")
+            .arg(&tmp_path)
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status()
+            .ok()?;
+        if !status.success() {
+            let _ = std::fs::remove_file(&tmp_path);
+            return None;
+        }
+        let bytes = std::fs::read(&tmp_path).ok()?;
+        let _ = std::fs::remove_file(&tmp_path);
+        let encoded = encode_base64(&bytes);
+        Some(format!("data:image/png;base64,{encoded}"))
+    });
+
+    if let Ok(mut guard) = cache.lock() {
+        guard.insert(app_path.to_string(), result.clone());
+    }
+    result
+}
+
 #[tauri::command]
 pub fn plobi_list_file_applications(file_path: String) -> Vec<FileApplication> {
     if file_path.trim().is_empty() {
         return Vec::new();
     }
+    let ext = Path::new(file_path.trim())
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|s| s.to_ascii_lowercase())
+        .unwrap_or_default();
+
     #[cfg(target_os = "macos")]
-    let candidates: &[(&str, &str, &str)] = &[
-        ("preview", "Preview", "/System/Applications/Preview.app"),
-        ("textedit", "TextEdit", "/System/Applications/TextEdit.app"),
-        ("vscode", "Visual Studio Code", "/Applications/Visual Studio Code.app"),
-        ("cursor", "Cursor", "/Applications/Cursor.app"),
-        ("zed", "Zed", "/Applications/Zed.app"),
-    ];
+    let raw_candidates: Vec<(&str, &str, String)> = {
+        let home = std::env::var("HOME").unwrap_or_default();
+        let mut list: Vec<(&str, &str, String)> = Vec::new();
+        let push = |out: &mut Vec<(&str, &str, String)>, id: &'static str, name: &'static str, p: String| {
+            out.push((id, name, p));
+        };
+        let is_office_doc = matches!(ext.as_str(), "doc" | "docx" | "rtf");
+        let is_office_sheet = matches!(ext.as_str(), "xls" | "xlsx" | "csv");
+        let is_office_slide = matches!(ext.as_str(), "ppt" | "pptx");
+        let is_pdf = ext == "pdf";
+
+        if is_office_slide {
+            push(&mut list, "wps", "WPS Office", "/Applications/wpsoffice.app".to_string());
+            push(&mut list, "wps", "WPS Office", "/Applications/WPS Office.app".to_string());
+            push(&mut list, "powerpoint", "Microsoft PowerPoint", "/Applications/Microsoft PowerPoint.app".to_string());
+            push(&mut list, "keynote", "Keynote", "/Applications/Keynote.app".to_string());
+            push(&mut list, "libreoffice", "LibreOffice", "/Applications/LibreOffice.app".to_string());
+        } else if is_office_doc {
+            push(&mut list, "wps", "WPS Office", "/Applications/wpsoffice.app".to_string());
+            push(&mut list, "wps", "WPS Office", "/Applications/WPS Office.app".to_string());
+            push(&mut list, "word", "Microsoft Word", "/Applications/Microsoft Word.app".to_string());
+            push(&mut list, "pages", "Pages", "/Applications/Pages.app".to_string());
+            push(&mut list, "libreoffice", "LibreOffice", "/Applications/LibreOffice.app".to_string());
+        } else if is_office_sheet {
+            push(&mut list, "wps", "WPS Office", "/Applications/wpsoffice.app".to_string());
+            push(&mut list, "wps", "WPS Office", "/Applications/WPS Office.app".to_string());
+            push(&mut list, "excel", "Microsoft Excel", "/Applications/Microsoft Excel.app".to_string());
+            push(&mut list, "numbers", "Numbers", "/Applications/Numbers.app".to_string());
+            push(&mut list, "libreoffice", "LibreOffice", "/Applications/LibreOffice.app".to_string());
+        } else if is_pdf {
+            push(&mut list, "preview", "Preview", "/System/Applications/Preview.app".to_string());
+            push(&mut list, "wps", "WPS Office", "/Applications/wpsoffice.app".to_string());
+            push(&mut list, "wps", "WPS Office", "/Applications/WPS Office.app".to_string());
+            push(&mut list, "acrobat", "Adobe Acrobat", "/Applications/Adobe Acrobat DC/Adobe Acrobat.app".to_string());
+            push(&mut list, "acrobat-reader", "Adobe Acrobat Reader", "/Applications/Adobe Acrobat Reader.app".to_string());
+        }
+
+        // General candidates appended so every installed app is reachable without duplicates.
+        push(&mut list, "wps", "WPS Office", "/Applications/wpsoffice.app".to_string());
+        push(&mut list, "wps", "WPS Office", "/Applications/WPS Office.app".to_string());
+        if !home.is_empty() {
+            push(&mut list, "wps", "WPS Office", format!("{home}/Applications/wpsoffice.app"));
+            push(&mut list, "wps", "WPS Office", format!("{home}/Applications/WPS Office.app"));
+        }
+        push(&mut list, "word", "Microsoft Word", "/Applications/Microsoft Word.app".to_string());
+        push(&mut list, "excel", "Microsoft Excel", "/Applications/Microsoft Excel.app".to_string());
+        push(&mut list, "powerpoint", "Microsoft PowerPoint", "/Applications/Microsoft PowerPoint.app".to_string());
+        push(&mut list, "libreoffice", "LibreOffice", "/Applications/LibreOffice.app".to_string());
+        push(&mut list, "keynote", "Keynote", "/Applications/Keynote.app".to_string());
+        push(&mut list, "pages", "Pages", "/Applications/Pages.app".to_string());
+        push(&mut list, "numbers", "Numbers", "/Applications/Numbers.app".to_string());
+        push(&mut list, "preview", "Preview", "/System/Applications/Preview.app".to_string());
+        push(&mut list, "textedit", "TextEdit", "/System/Applications/TextEdit.app".to_string());
+        push(&mut list, "vscode", "Visual Studio Code", "/Applications/Visual Studio Code.app".to_string());
+        push(&mut list, "cursor", "Cursor", "/Applications/Cursor.app".to_string());
+        push(&mut list, "zed", "Zed", "/Applications/Zed.app".to_string());
+        list
+    };
     #[cfg(not(target_os = "macos"))]
-    let candidates: &[(&str, &str, &str)] = &[
-        ("vscode", "Visual Studio Code", "code"),
-        ("cursor", "Cursor", "cursor"),
-        ("zed", "Zed", "zed"),
-    ];
-    candidates
-        .iter()
-        .enumerate()
-        .filter(|(_, (_, _, path))| app_available(path))
-        .map(|(idx, (id, name, path))| FileApplication {
+    let raw_candidates: Vec<(&str, &str, String)> = {
+        let _ = ext;
+        vec![
+            ("vscode", "Visual Studio Code", "code".to_string()),
+            ("cursor", "Cursor", "cursor".to_string()),
+            ("zed", "Zed", "zed".to_string()),
+        ]
+    };
+
+    let mut seen = std::collections::HashSet::new();
+    let mut apps = Vec::new();
+    for (id, name, path) in raw_candidates {
+        if !app_available(&path) || !seen.insert(id) {
+            continue;
+        }
+        #[cfg(target_os = "macos")]
+        let icon = extract_macos_app_icon_data_url(&path);
+        #[cfg(not(target_os = "macos"))]
+        let icon = None;
+        apps.push(FileApplication {
+            icon,
             id: id.to_string(),
-            is_default: idx == 0,
+            is_default: apps.is_empty(),
             name: name.to_string(),
-            path: path.to_string(),
-        })
-        .collect()
+            path,
+        });
+    }
+    apps
 }
 
 #[tauri::command]

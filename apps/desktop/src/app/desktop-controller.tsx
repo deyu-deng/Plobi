@@ -25,7 +25,7 @@ import { mediaKind } from '@/lib/media'
 import { readKey, storageKey, writeKey } from '@/lib/storage'
 import { cn } from '@/lib/utils'
 import { $agendaError, $agendaEvents, $agendaLoading } from '@/store/agenda'
-import { rememberChatSurface } from '@/store/chat-surface'
+import { chatSurfaceReturnPath, rememberChatSurface } from '@/store/chat-surface'
 import { useSkinCommand } from '@/themes/use-skin-command'
 import type { AgendaEvent } from '@/types/plobi'
 
@@ -1113,6 +1113,14 @@ export function DesktopController() {
     }
 
     restoredLastSessionRef.current = true
+    const lastSurface = chatSurfaceReturnPath()
+
+    if (location.pathname === HOME_ROUTE && lastSurface.startsWith('/agent/')) {
+      navigate(lastSurface, { replace: true })
+
+      return
+    }
+
     const last = getRememberedSessionId()
 
     if (last && location.pathname === NEW_CHAT_ROUTE) {

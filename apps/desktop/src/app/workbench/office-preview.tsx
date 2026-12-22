@@ -13,7 +13,7 @@ import { convertDesktopLegacyOffice, writeDesktopFileBufferAtomic } from '@/lib/
 import { openExternalLink } from '@/lib/external-link'
 import { Copy, Search } from '@/lib/icons'
 import { legacyOfficeFormat, type LegacyOfficeFormat } from '@/lib/legacy-office'
-import { mediaExternalUrl, mediaName } from '@/lib/media'
+import { mediaExternalUrl, mediaName, mediaStreamUrl } from '@/lib/media'
 import { cn } from '@/lib/utils'
 import type { PreviewTarget } from '@/store/preview'
 import { $currentCwd } from '@/store/session'
@@ -298,7 +298,8 @@ interface PdfRenderJob {
 
 function PdfPreview({ labels, path }: { labels: OfficePreviewLabels; path: string }) {
   const { change } = useFileRevision(path)
-  const { bytes, error, loading } = useFileBytes(path, change)
+  const error = false
+  const loading = false
   const hostRef = useRef<HTMLDivElement | null>(null)
   const pageRefs = useRef(new Map<number, HTMLElement>())
   const sourceBytesRef = useRef<Uint8Array | null>(null)
@@ -312,7 +313,7 @@ function PdfPreview({ labels, path }: { labels: OfficePreviewLabels; path: strin
   const [activeMatch, setActiveMatch] = useState(0)
   const [textVersion, setTextVersion] = useState(0)
   const bakedRef = useRef(false)
-  const [rendering, setRendering] = useState(false)
+  const [rendering, setRendering] = useState(true)
   const [renderError, setRenderError] = useState(false)
   const [marks, setMarks] = useState<PdfMark[]>([])
   const [noteMode, setNoteMode] = useState(false)
@@ -352,7 +353,7 @@ function PdfPreview({ labels, path }: { labels: OfficePreviewLabels; path: strin
   useEffect(() => {
     const host = hostRef.current
 
-    if (!host || !bytes) {
+    if (!host || !path) {
       return
     }
 
@@ -371,14 +372,19 @@ function PdfPreview({ labels, path }: { labels: OfficePreviewLabels; path: strin
     setNoteMode(false)
     setNoteDraft(null)
 
-    if (!bakedRef.current) {
-      // pdf.js transfers the buffer to its worker, which detaches ours — keep a
-      // copy for the bake step.
-      sourceBytesRef.current = bytes.slice()
-    }
+    const streamUrl = mediaStreamUrl(path)
     void (async () => {
       try {
-        pdf = await pdfjsLib.getDocument({ data: bytes.slice() }).promise
+        // Use plobi-media:// HTTP Range streaming so large PDFs (64MB+) open
+        // immediately without hitting the IPC byte-array cap.
+        const sep = streamUrl.includes('?') ? '&' : '?'
+        const url = change ? `${streamUrl}${sep}rev=${encodeURIComponent(String(change))}` : streamUrl
+        pdf = await pdfjsLib.getDocument({
+          disableAutoFetch: true,
+          disableStream: false,
+          rangeChunkSize: 1024 * 1024,
+          url
+        }).promise
 
         if (cancelled) {
           return
@@ -671,7 +677,7 @@ function PdfPreview({ labels, path }: { labels: OfficePreviewLabels; path: strin
       host.replaceChildren()
       void pdf?.destroy()
     }
-  }, [bytes, pdfScale])
+  }, [change, path, pdfScale])
 
   useEffect(() => {
     const registry = (CSS as unknown as { highlights?: HighlightRegistryLike }).highlights
@@ -941,16 +947,15 @@ function PdfPreview({ labels, path }: { labels: OfficePreviewLabels; path: strin
   }
 
   const writeMarks = async (payload: PdfMark[], restore: boolean) => {
-    const source = sourceBytesRef.current
-
-    if (!source) {
-      return
-    }
-
     setSaving(true)
     setSaveError(null)
 
     try {
+      if (!sourceBytesRef.current) {
+        const raw = await window.plobiDesktop.readFileBytes(path)
+        sourceBytesRef.current = new Uint8Array(raw)
+      }
+      const source = sourceBytesRef.current
       const baked = restore ? source : await bakePdfMarks(source, payload)
       await writeDesktopFileBufferAtomic(path, baked)
       bakedRef.current = !restore

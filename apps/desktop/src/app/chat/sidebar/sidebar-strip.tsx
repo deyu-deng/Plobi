@@ -17,6 +17,7 @@ import { openConversation } from '@/store/conversation-view'
 import { secretaryShortName } from '../../desktop-controller-utils'
 import type { SidebarNavItem } from '../../types'
 
+import { AgentActionsMenu } from './agent-actions-menu'
 import { type AgentCategoryGroup, isNavigableAgent } from './agent-groups'
 import { AgentIcon } from './agent-icon'
 import { categoryIcon } from './category-icons'
@@ -71,13 +72,15 @@ function StripButton({
   disabled,
   icon,
   label,
-  onClick
+  onClick,
+  onContextMenu
 }: {
   active?: boolean
   disabled?: boolean
   icon: ReactElement
   label: string
   onClick: () => void
+  onContextMenu?: (event: React.MouseEvent<HTMLButtonElement>) => void
 }) {
   return (
     <Tip label={label}>
@@ -87,6 +90,7 @@ function StripButton({
         className={cn(STRIP_BUTTON, active && STRIP_BUTTON_ACTIVE)}
         disabled={disabled}
         onClick={onClick}
+        onContextMenu={onContextMenu}
         type="button"
       >
         {icon}
@@ -270,6 +274,7 @@ function AgentMenuItems({
   onNavigateAgent: (id: string) => void
 }) {
   const { t } = useI18n()
+  const [contextAgentId, setContextAgentId] = useState<null | string>(null)
 
   if (agents.length === 0) {
     return <div className="px-2 pb-2 text-xs text-(--ui-text-tertiary)">{t.console.agentsEmptyDesc}</div>
@@ -281,30 +286,48 @@ function AgentMenuItems({
         const navigable = isNavigableAgent(agent)
 
         return (
-          <DropdownMenuItem
-            className="gap-2"
-            disabled={!navigable}
+          <div
+            className="group relative flex items-center"
             key={agent.id}
-            onSelect={() => navigable && onNavigateAgent(agent.id)}
+            onContextMenu={event => {
+              event.preventDefault()
+              event.stopPropagation()
+              setContextAgentId(agent.id)
+            }}
           >
-            {agent.icon ? (
-              <span
-                aria-hidden="true"
-                className="flex size-4 shrink-0 items-center justify-center"
-                style={agent.color ? { color: agent.color } : undefined}
-              >
-                <AgentIcon icon={agent.icon} size={14} />
-              </span>
-            ) : (
-              <span
-                aria-hidden="true"
-                className="size-1.5 shrink-0 rounded-full bg-muted-foreground/40"
-                style={agent.color ? { backgroundColor: agent.color } : undefined}
+            <DropdownMenuItem
+              className="w-full gap-2 pr-7"
+              disabled={!navigable}
+              onSelect={() => navigable && onNavigateAgent(agent.id)}
+            >
+              {agent.icon ? (
+                <span
+                  aria-hidden="true"
+                  className="flex size-4 shrink-0 items-center justify-center"
+                  style={agent.color ? { color: agent.color } : undefined}
+                >
+                  <AgentIcon icon={agent.icon} size={14} />
+                </span>
+              ) : (
+                <span aria-hidden="true" className="flex size-4 shrink-0 items-center justify-center">
+                  <span
+                    className="size-1.5 rounded-full bg-muted-foreground/40"
+                    style={agent.color ? { backgroundColor: agent.color } : undefined}
+                  />
+                </span>
+              )}
+              <span className="min-w-0 flex-1 truncate">{secretaryShortName(agent.id, agent.name)}</span>
+              {agent.working ? <span className="size-1.5 shrink-0 rounded-full bg-emerald-500" /> : null}
+            </DropdownMenuItem>
+            <div className="absolute right-1 flex items-center">
+              <AgentActionsMenu
+                agent={agent}
+                onNavigate={onNavigateAgent}
+                onOpenChange={open => setContextAgentId(open ? agent.id : null)}
+                open={contextAgentId === agent.id}
               />
-            )}
-            <span className="min-w-0 flex-1 truncate">{secretaryShortName(agent.id, agent.name)}</span>
-            {agent.working ? <span className="size-1.5 shrink-0 rounded-full bg-emerald-500" /> : null}
-          </DropdownMenuItem>
+            </div>
+          </div>
         )
       })}
     </>
@@ -469,6 +492,7 @@ export function SidebarStrip({
 }: SidebarStripProps) {
   const { t } = useI18n()
   const [openKey, setOpenKey] = useState<null | string>(null)
+  const [contextAgentId, setContextAgentId] = useState<null | string>(null)
 
   const normalizedView = normalizeStripView(middleView)
 
@@ -524,28 +548,58 @@ export function SidebarStrip({
             const name = secretaryShortName(agent.id, agent.name)
 
             return (
-              <StripButton
-                active={agent.id === activeAgentId}
-                disabled={!navigable}
-                icon={
-                  agent.icon ? (
-                    <span
-                      className="flex size-4 items-center justify-center"
-                      style={agent.color ? { color: agent.color } : undefined}
-                    >
-                      <AgentIcon icon={agent.icon} size={14} />
-                    </span>
-                  ) : (
-                    <span
-                      className="size-2 rounded-full bg-muted-foreground/50"
-                      style={agent.color ? { backgroundColor: agent.color } : undefined}
-                    />
-                  )
-                }
+              <div
+                className="relative flex items-center justify-center"
                 key={agent.id}
-                label={name}
-                onClick={() => navigable && onNavigateAgent(agent.id)}
-              />
+                onContextMenu={event => {
+                  event.preventDefault()
+                  event.stopPropagation()
+                  setContextAgentId(agent.id)
+                }}
+              >
+                <StripButton
+                  active={agent.id === activeAgentId}
+                  disabled={!navigable}
+                  icon={
+                    agent.icon ? (
+                      <span
+                        className="flex size-4 items-center justify-center"
+                        style={agent.color ? { color: agent.color } : undefined}
+                      >
+                        <AgentIcon icon={agent.icon} size={14} />
+                      </span>
+                    ) : (
+                      <span className="flex size-4 items-center justify-center">
+                        <span
+                          className="size-1.5 rounded-full bg-muted-foreground/50"
+                          style={agent.color ? { backgroundColor: agent.color } : undefined}
+                        />
+                      </span>
+                    )
+                  }
+                  label={name}
+                  onClick={() => navigable && onNavigateAgent(agent.id)}
+                  onContextMenu={event => {
+                    event.preventDefault()
+                    event.stopPropagation()
+                    setContextAgentId(agent.id)
+                  }}
+                />
+                {contextAgentId === agent.id ? (
+                  <div className="pointer-events-none absolute right-0 top-1/2 -translate-y-1/2 opacity-0">
+                    <AgentActionsMenu
+                      agent={agent}
+                      onNavigate={onNavigateAgent}
+                      onOpenChange={open => {
+                        if (!open) {
+                          setContextAgentId(null)
+                        }
+                      }}
+                      open
+                    />
+                  </div>
+                ) : null}
+              </div>
             )
           })
         ) : null}

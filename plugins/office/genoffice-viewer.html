@@ -35,42 +35,95 @@
     }
     @keyframes spin { to { transform: rotate(360deg); } }
 
-    /* Top Menu / Formatting Toolbar */
-    .top-toolbar {
-      display: flex; align-items: center; gap: 4px; flex-wrap: nowrap;
-      height: 36px; flex-shrink: 0; padding: 0 10px; overflow-x: auto;
-      background: #f8f9fb; border-bottom: 1px solid var(--border);
-      scrollbar-width: none;
+    /* Authentic Office / WPS-style multi-tab Ribbon */
+    .ribbon-shell {
+      display: flex; flex-direction: column; flex-shrink: 0;
+      background: #f3f4f6; border-bottom: 1px solid #e2e5ea; user-select: none;
     }
-    .top-toolbar::-webkit-scrollbar { display: none; }
-    .tb-group { display: flex; align-items: center; gap: 2px; flex-shrink: 0; }
-    .tb-sep { width: 1px; height: 16px; background: var(--border); margin: 0 4px; flex-shrink: 0; }
-    .tb-btn {
+    .ribbon-tabs-bar {
+      display: flex; align-items: center; gap: 2px; height: 34px;
+      padding: 0 10px; overflow-x: auto; scrollbar-width: none;
+    }
+    .ribbon-tabs-bar::-webkit-scrollbar { display: none; }
+    .ribbon-file-btn {
+      display: inline-flex; align-items: center; gap: 5px; height: 24px;
+      padding: 0 8px; border: none; border-radius: 4px; background: transparent;
+      color: #1f2329; font-size: 12px; font-weight: 500; cursor: pointer; flex-shrink: 0;
+    }
+    .ribbon-file-btn:hover { background: #e6e8ec; }
+    .ribbon-qat {
+      display: flex; align-items: center; gap: 2px; padding: 0 6px;
+      margin-right: 4px; border-left: 1px solid #dcdfe4; border-right: 1px solid #dcdfe4;
+      flex-shrink: 0;
+    }
+    .ribbon-qat-btn {
       display: inline-flex; align-items: center; justify-content: center;
-      min-width: 24px; height: 24px; padding: 0 6px; border: 1px solid transparent;
-      border-radius: 4px; background: transparent; color: var(--text);
-      font-size: 12px; font-family: var(--font-sans); cursor: pointer;
-      white-space: nowrap; transition: background 0.1s, border-color 0.1s;
+      width: 24px; height: 24px; border: none; border-radius: 4px;
+      background: transparent; color: #3c424b; cursor: pointer;
     }
-    .tb-btn:hover:not(:disabled) { background: #e9edf3; border-color: #d6dbe3; }
-    .tb-btn:active:not(:disabled) { background: #dde3ec; }
-    .tb-btn.active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 600; }
-    .tb-btn:disabled { opacity: 0.4; cursor: default; }
-    .tb-select {
-      height: 24px; padding: 0 6px; border: 1px solid var(--border); border-radius: 4px;
+    .ribbon-qat-btn:hover:not(:disabled) { background: #e5e7eb; color: #111; }
+    .ribbon-qat-btn:disabled { opacity: 0.35; cursor: default; }
+    .ribbon-tab-list { display: flex; align-items: center; gap: 2px; flex-shrink: 0; }
+    .ribbon-tab {
+      position: relative; display: inline-flex; align-items: center; height: 30px;
+      padding: 0 11px; border: none; background: transparent; color: #3c424b;
+      font-size: 12.5px; font-weight: 500; cursor: pointer; white-space: nowrap;
+      border-radius: 4px 4px 0 0; transition: color 0.12s, background 0.12s;
+    }
+    .ribbon-tab:hover { background: rgba(0,0,0,0.04); color: #111; }
+    .ribbon-tab.active { color: #ea580c; font-weight: 600; }
+    .ribbon-tab.active::after {
+      content: ''; position: absolute; left: 11px; right: 11px; bottom: 2px;
+      height: 2px; border-radius: 1px; background: #ea580c;
+    }
+    .ribbon-body-wrap { padding: 0 8px 6px; }
+    .ribbon-body {
+      display: flex; align-items: center; gap: 4px; min-height: 58px;
+      padding: 4px 8px; background: #ffffff; border: 1px solid #e2e5ea;
+      border-radius: 8px; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+      overflow-x: auto; scrollbar-width: none;
+    }
+    .ribbon-body::-webkit-scrollbar { display: none; }
+    .rb-group { display: flex; align-items: center; gap: 3px; flex-shrink: 0; padding: 0 4px; }
+    .rb-sep { width: 1px; height: 36px; background: #e5e7eb; margin: 0 4px; flex-shrink: 0; }
+    .rb-col { display: flex; flex-direction: column; gap: 2px; flex-shrink: 0; }
+    .rb-row { display: flex; align-items: center; gap: 2px; flex-shrink: 0; }
+    .rb-big-btn {
+      display: inline-flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 3px; min-width: 48px; height: 48px; padding: 4px 7px; border: 1px solid transparent;
+      border-radius: 6px; background: transparent; color: #1f2329;
+      font-size: 11px; cursor: pointer; white-space: nowrap;
+    }
+    .rb-big-btn:hover:not(:disabled) { background: #f3f4f6; border-color: #e5e7eb; }
+    .rb-big-btn.active { background: #fff7ed; border-color: #fdba74; color: #c2410c; }
+    .rb-big-btn:disabled { opacity: 0.4; cursor: default; }
+    .rb-btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 3px;
+      min-width: 24px; height: 22px; padding: 0 6px; border: 1px solid transparent;
+      border-radius: 4px; background: transparent; color: #1f2329;
+      font-size: 11.5px; font-family: var(--font-sans); cursor: pointer;
+      white-space: nowrap;
+    }
+    .rb-btn:hover:not(:disabled) { background: #f3f4f6; border-color: #e5e7eb; }
+    .rb-btn.active { background: #fff7ed; border-color: #fdba74; color: #c2410c; font-weight: 600; }
+    .rb-btn:disabled { opacity: 0.4; cursor: default; }
+    .rb-select {
+      height: 22px; padding: 0 6px; border: 1px solid #d5d9e0; border-radius: 4px;
       background: #fff; color: var(--text); font-size: 11.5px; outline: none; cursor: pointer;
     }
-    .tb-color {
-      width: 22px; height: 22px; padding: 0; border: 1px solid var(--border);
-      border-radius: 4px; background: #fff; cursor: pointer;
+    .rb-color {
+      width: 22px; height: 22px; padding: 0; border: 1px solid #d5d9e0; border-radius: 4px;
+      background: #fff; cursor: pointer;
     }
-    .tb-input {
-      height: 24px; width: 150px; padding: 0 8px; border: 1px solid var(--border);
-      border-radius: 4px; background: #fff; color: var(--text); font-size: 11.5px; outline: none;
+    .rb-input {
+      height: 24px; width: 170px; padding: 0 8px; border: 1px solid #d5d9e0; border-radius: 5px;
+      background: #fff; color: var(--text); font-size: 12px; outline: none;
     }
-    .tb-input:focus { border-color: var(--accent); }
-    .tb-label { font-size: 11px; color: var(--muted); padding: 0 4px; white-space: nowrap; }
-    .tb-spacer { flex: 1; min-width: 8px; }
+    .rb-input:focus { border-color: #ea580c; }
+    .rb-label { font-size: 11px; color: var(--muted); padding: 0 4px; white-space: nowrap; }
+    .rb-spacer { flex: 1; min-width: 8px; }
+    .rb-icon { width: 16px; height: 16px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+    .rb-icon-lg { width: 20px; height: 20px; display: inline-flex; align-items: center; justify-content: center; }
     .pptx-thumbs.hidden, .pptx-notes.hidden, .docx-comments.hidden { display: none; }
 
     /* PPTX Layout */
@@ -241,6 +294,7 @@
       showThumbs: true,
       showNotes: true,
       showComments: true,
+      activeTab: 'home',
       xlsxQuery: '',
       xlsxZoom: 1,
     };
@@ -927,64 +981,169 @@
       return Math.max(0.25, Math.min(2.0, Math.min(availW / state.widthPx, availH / state.heightPx)));
     }
 
+    const ICONS = {
+      menu: '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2.5 4h11M2.5 8h11M2.5 12h11"/></svg>',
+      save: '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M3 2.5h8l2.5 2.5v8a.5.5 0 0 1-.5.5H3a.5.5 0 0 1-.5-.5V3a.5.5 0 0 1 .5-.5Z"/><path d="M5.5 2.5v3.5h5V2.5M5 13.5v-4h6v4"/></svg>',
+      print: '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M4.5 6V2.5h7V6M4 11.5H2.5v-5h11v5H12M4.5 9.5h7v4h-7v-4Z"/></svg>',
+      undo: '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M5.5 4 2.5 7l3 3"/><path d="M3 7h6.5a3.5 3.5 0 1 1 0 7H8"/></svg>',
+      redo: '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M10.5 4 13.5 7l-3 3"/><path d="M13 7H6.5a3.5 3.5 0 1 0 0 7H8"/></svg>',
+      play: '<svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="#ea580c" stroke-width="1.6"><rect x="2.5" y="3.5" width="15" height="13" rx="2" stroke="#64748b"/><path d="M8.5 7.2 13 10l-4.5 2.8V7.2Z" fill="#ea580c"/></svg>',
+      slides: '<svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="#334155" stroke-width="1.5"><rect x="2.5" y="3.5" width="15" height="13" rx="2"/><path d="M7 3.5v13"/></svg>',
+      notes: '<svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="#334155" stroke-width="1.5"><rect x="3" y="2.5" width="14" height="15" rx="2"/><path d="M6.5 7h7M6.5 10h7M6.5 13h4.5"/></svg>',
+      prev: '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5"><path d="m10 3.5-4.5 4.5L10 12.5"/></svg>',
+      next: '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5"><path d="m6 3.5 4.5 4.5L6 12.5"/></svg>',
+      fit: '<svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="#334155" stroke-width="1.5"><path d="M3 7.5V3.5h4M13 3.5h4v4M17 12.5v4h-4M7 16.5H3v-4"/></svg>',
+      zoomIn: '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3M7 5v4M5 7h4"/></svg>',
+      zoomOut: '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3M5 7h4"/></svg>',
+      paste: '<svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="#334155" stroke-width="1.5"><rect x="5" y="4.5" width="10" height="12.5" rx="1.5"/><path d="M7.5 4.5v-1a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v1"/><rect x="9" y="9" width="6" height="6" rx="1" fill="#fff" stroke="#2563eb"/></svg>',
+      cut: '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="4.5" cy="11.5" r="2"/><circle cx="11.5" cy="11.5" r="2"/><path d="M6 10 11 3M10 10 5 3"/></svg>',
+      copy: '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M3 10.5V3.5a1 1 0 0 1 1-1h7"/></svg>',
+      comment: '<svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="#334155" stroke-width="1.5"><path d="M3.5 4.5h13v9.5H8.5l-3.5 3v-3H3.5V4.5Z"/></svg>',
+      exportPdf: '<svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="#334155" stroke-width="1.5"><path d="M4.5 2.5h8l3 3v12h-11v-15Z"/><path d="M8 11h4M8 14h2.5"/></svg>',
+      alignL: '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2.5 4h11M2.5 7h7M2.5 10h11M2.5 13h7"/></svg>',
+      alignC: '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2.5 4h11M4.5 7h7M2.5 10h11M4.5 13h7"/></svg>',
+      alignR: '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2.5 4h11M6.5 7h7M2.5 10h11M6.5 13h7"/></svg>',
+      ul: '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="3" cy="4.5" r="1" fill="currentColor"/><circle cx="3" cy="8" r="1" fill="currentColor"/><circle cx="3" cy="11.5" r="1" fill="currentColor"/><path d="M6 4.5h7.5M6 8h7.5M6 11.5h7.5"/></svg>',
+      ol: '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M6 4.5h7.5M6 8h7.5M6 11.5h7.5M2.5 3.5h1v2.5M2 11h2l-2 1.5h2"/></svg>',
+    };
+
+    function buildRibbonShell(tabs, activeId, onSelectTab, bodyBuilder) {
+      const shell = htmlEl('div', { className: 'ribbon-shell' }, app);
+      const bar = htmlEl('div', { className: 'ribbon-tabs-bar' }, shell);
+      const fileBtn = htmlEl('button', { className: 'ribbon-file-btn', title: '打印 / 导出 PDF' }, bar);
+      fileBtn.innerHTML = ICONS.menu + '<span>文件</span>';
+      fileBtn.addEventListener('click', () => window.print());
+
+      const qat = htmlEl('div', { className: 'ribbon-qat' }, bar);
+      const qSave = htmlEl('button', { className: 'ribbon-qat-btn', title: '保存 (Cmd/Ctrl+S)' }, qat);
+      qSave.innerHTML = ICONS.save;
+      qSave.disabled = !state.dirty || state.mode !== 'edit';
+      qSave.addEventListener('click', () => void saveDocument());
+      const qPrint = htmlEl('button', { className: 'ribbon-qat-btn', title: '打印 / 导出 PDF' }, qat);
+      qPrint.innerHTML = ICONS.print;
+      qPrint.addEventListener('click', () => window.print());
+      const qUndo = htmlEl('button', { className: 'ribbon-qat-btn', title: '撤销 (Cmd/Ctrl+Z)' }, qat);
+      qUndo.innerHTML = ICONS.undo;
+      qUndo.addEventListener('mousedown', (e) => { e.preventDefault(); document.execCommand('undo'); });
+      const qRedo = htmlEl('button', { className: 'ribbon-qat-btn', title: '重做 (Cmd/Ctrl+Shift+Z)' }, qat);
+      qRedo.innerHTML = ICONS.redo;
+      qRedo.addEventListener('mousedown', (e) => { e.preventDefault(); document.execCommand('redo'); });
+
+      const tabList = htmlEl('div', { className: 'ribbon-tab-list' }, bar);
+      tabs.forEach((t) => {
+        const btn = htmlEl('button', {
+          className: 'ribbon-tab' + (t.id === activeId ? ' active' : ''),
+          textContent: t.label,
+        }, tabList);
+        btn.addEventListener('click', () => onSelectTab(t.id));
+      });
+
+      const bodyWrap = htmlEl('div', { className: 'ribbon-body-wrap' }, shell);
+      const body = htmlEl('div', { className: 'ribbon-body' }, bodyWrap);
+      bodyBuilder(body);
+      return shell;
+    }
+
+    function mkBigBtn(parent, iconHtml, label, opts = {}) {
+      const b = htmlEl('button', { className: 'rb-big-btn' + (opts.active ? ' active' : ''), title: opts.title || label }, parent);
+      b.innerHTML = `<span class="rb-icon-lg">${iconHtml}</span><span>${label}</span>`;
+      if (opts.disabled) b.disabled = true;
+      if (opts.onClick) b.addEventListener('click', opts.onClick);
+      return b;
+    }
+
+    function mkIconBtn(parent, iconHtml, title, opts = {}) {
+      const b = htmlEl('button', { className: 'rb-btn' + (opts.active ? ' active' : ''), title }, parent);
+      b.innerHTML = `<span class="rb-icon">${iconHtml}</span>` + (opts.label ? `<span>${opts.label}</span>` : '');
+      if (opts.disabled) b.disabled = true;
+      if (opts.onMouseDown) b.addEventListener('mousedown', opts.onMouseDown);
+      if (opts.onClick) b.addEventListener('click', opts.onClick);
+      return b;
+    }
+
     function renderPptx() {
       app.innerHTML = '';
-      const tb = htmlEl('div', { className: 'top-toolbar' }, app);
-      const gView = htmlEl('div', { className: 'tb-group' }, tb);
-      const thumbsBtn = htmlEl('button', {
-        className: 'tb-btn' + (state.showThumbs ? ' active' : ''),
-        title: '显示/隐藏缩略图',
-        textContent: '缩略图',
-      }, gView);
-      thumbsBtn.addEventListener('click', () => { state.showThumbs = !state.showThumbs; renderPptx(); });
-      const notesBtn = htmlEl('button', {
-        className: 'tb-btn' + (state.showNotes ? ' active' : ''),
-        title: '显示/隐藏演讲者备注',
-        textContent: '备注',
-      }, gView);
-      notesBtn.addEventListener('click', () => { state.showNotes = !state.showNotes; renderPptx(); });
+      const pptxTabs = [
+        { id: 'home', label: '开始' },
+        { id: 'insert', label: '插入' },
+        { id: 'design', label: '设计' },
+        { id: 'transition', label: '切换' },
+        { id: 'animation', label: '动画' },
+        { id: 'show', label: '放映' },
+        { id: 'review', label: '审阅' },
+        { id: 'view', label: '视图' },
+      ];
+      buildRibbonShell(pptxTabs, state.activeTab, (tabId) => { state.activeTab = tabId; renderPptx(); }, (rb) => {
+        if (state.activeTab === 'view') {
+          const g = htmlEl('div', { className: 'rb-group' }, rb);
+          mkBigBtn(g, ICONS.slides, '缩略图', { active: state.showThumbs, onClick: () => { state.showThumbs = !state.showThumbs; renderPptx(); } });
+          mkBigBtn(g, ICONS.notes, '演讲备注', { active: state.showNotes, onClick: () => { state.showNotes = !state.showNotes; renderPptx(); } });
+          htmlEl('div', { className: 'rb-sep' }, rb);
+          const g2 = htmlEl('div', { className: 'rb-group' }, rb);
+          mkBigBtn(g2, ICONS.fit, '适应窗口', { active: state.autoFit, onClick: () => { state.autoFit = true; renderPptx(); } });
+          mkIconBtn(g2, ICONS.zoomOut, '缩小', { onClick: () => { state.autoFit = false; state.zoom = Math.max(0.25, Math.round((state.zoom - 0.15) * 100) / 100); renderPptx(); } });
+          htmlEl('span', { className: 'rb-label', id: 'zoom-label-top', textContent: Math.round(state.zoom * 100) + '%' }, g2);
+          mkIconBtn(g2, ICONS.zoomIn, '放大', { onClick: () => { state.autoFit = false; state.zoom = Math.min(2.5, Math.round((state.zoom + 0.15) * 100) / 100); renderPptx(); } });
+          htmlEl('div', { className: 'rb-sep' }, rb);
+          mkBigBtn(rb, ICONS.exportPdf, '导出 PDF', { onClick: () => window.print() });
+          return;
+        }
+        if (state.activeTab === 'show') {
+          const g = htmlEl('div', { className: 'rb-group' }, rb);
+          mkBigBtn(g, ICONS.play, '从头开始', { onClick: () => { state.currentSlide = 0; state.autoFit = true; renderPptx(); } });
+          mkBigBtn(g, ICONS.play, '当页开始', { onClick: () => { state.autoFit = true; renderPptx(); } });
+          return;
+        }
+        if (state.activeTab === 'review') {
+          const g = htmlEl('div', { className: 'rb-group' }, rb);
+          mkBigBtn(g, ICONS.comment, '演讲备注', { active: state.showNotes, onClick: () => { state.showNotes = !state.showNotes; renderPptx(); } });
+          htmlEl('div', { className: 'rb-sep' }, rb);
+          htmlEl('span', { className: 'rb-label', textContent: state.mode === 'edit' ? '双击幻灯片文本可直接修改并保存' : '当前为只读预览模式' }, rb);
+          return;
+        }
+        if (state.activeTab === 'insert' || state.activeTab === 'design' || state.activeTab === 'transition' || state.activeTab === 'animation') {
+          mkBigBtn(rb, ICONS.notes, '演讲备注', { active: state.showNotes, onClick: () => { state.showNotes = !state.showNotes; renderPptx(); } });
+          htmlEl('div', { className: 'rb-sep' }, rb);
+          htmlEl('span', { className: 'rb-label', textContent: '当前引擎支持保真渲染与文本/备注编辑；高级版式与动画请使用右上角外部软件打开' }, rb);
+          return;
+        }
 
-      htmlEl('div', { className: 'tb-sep' }, tb);
+        const gClip = htmlEl('div', { className: 'rb-group' }, rb);
+        mkBigBtn(gClip, ICONS.paste, '粘贴', { disabled: state.mode !== 'edit', onClick: () => document.execCommand('paste') });
+        const cCol = htmlEl('div', { className: 'rb-col' }, gClip);
+        mkIconBtn(cCol, ICONS.cut, '剪切', { label: '剪切', disabled: state.mode !== 'edit', onMouseDown: (e) => { e.preventDefault(); document.execCommand('cut'); } });
+        mkIconBtn(cCol, ICONS.copy, '复制', { label: '复制', onMouseDown: (e) => { e.preventDefault(); document.execCommand('copy'); } });
 
-      const gNav = htmlEl('div', { className: 'tb-group' }, tb);
-      const prevBtn = htmlEl('button', { className: 'tb-btn', title: '上一页', textContent: '‹ 上页' }, gNav);
-      prevBtn.disabled = state.currentSlide <= 0;
-      prevBtn.addEventListener('click', () => {
-        if (state.currentSlide > 0) { state.currentSlide -= 1; renderPptx(); }
+        htmlEl('div', { className: 'rb-sep' }, rb);
+
+        const gPlay = htmlEl('div', { className: 'rb-group' }, rb);
+        mkBigBtn(gPlay, ICONS.play, '当页开始', { onClick: () => { state.autoFit = true; renderPptx(); } });
+
+        htmlEl('div', { className: 'rb-sep' }, rb);
+
+        const gSlide = htmlEl('div', { className: 'rb-group' }, rb);
+        mkBigBtn(gSlide, ICONS.slides, '缩略图', { active: state.showThumbs, onClick: () => { state.showThumbs = !state.showThumbs; renderPptx(); } });
+        const sCol = htmlEl('div', { className: 'rb-col' }, gSlide);
+        mkIconBtn(sCol, ICONS.prev, '上一页', { label: '上一页', disabled: state.currentSlide <= 0, onClick: () => { if (state.currentSlide > 0) { state.currentSlide -= 1; renderPptx(); } } });
+        mkIconBtn(sCol, ICONS.next, '下一页', { label: '下一页', disabled: state.currentSlide >= state.slides.length - 1, onClick: () => { if (state.currentSlide < state.slides.length - 1) { state.currentSlide += 1; renderPptx(); } } });
+        mkBigBtn(gSlide, ICONS.notes, '备注', { active: state.showNotes, onClick: () => { state.showNotes = !state.showNotes; renderPptx(); } });
+
+        htmlEl('div', { className: 'rb-sep' }, rb);
+
+        const gHint = htmlEl('div', { className: 'rb-group' }, rb);
+        htmlEl('span', { className: 'rb-label', textContent: `第 ${state.currentSlide + 1} / ${state.slides.length} 页` }, gHint);
+        if (state.mode === 'edit') {
+          htmlEl('span', { className: 'rb-label', textContent: '· 双击文本框编辑' }, gHint);
+        }
+
+        htmlEl('div', { className: 'rb-spacer' }, rb);
+
+        const gZoom = htmlEl('div', { className: 'rb-group' }, rb);
+        mkIconBtn(gZoom, ICONS.zoomOut, '缩小', { onClick: () => { state.autoFit = false; state.zoom = Math.max(0.25, Math.round((state.zoom - 0.15) * 100) / 100); renderPptx(); } });
+        htmlEl('span', { className: 'rb-label', id: 'zoom-label-top', textContent: Math.round(state.zoom * 100) + '%' }, gZoom);
+        mkIconBtn(gZoom, ICONS.zoomIn, '放大', { onClick: () => { state.autoFit = false; state.zoom = Math.min(2.5, Math.round((state.zoom + 0.15) * 100) / 100); renderPptx(); } });
+        mkBigBtn(gZoom, ICONS.fit, '适应', { active: state.autoFit, onClick: () => { state.autoFit = true; renderPptx(); } });
       });
-      htmlEl('span', {
-        className: 'tb-label',
-        textContent: `${state.currentSlide + 1} / ${state.slides.length}`,
-      }, gNav);
-      const nextBtn = htmlEl('button', { className: 'tb-btn', title: '下一页', textContent: '下页 ›' }, gNav);
-      nextBtn.disabled = state.currentSlide >= state.slides.length - 1;
-      nextBtn.addEventListener('click', () => {
-        if (state.currentSlide < state.slides.length - 1) { state.currentSlide += 1; renderPptx(); }
-      });
-
-      htmlEl('div', { className: 'tb-sep' }, tb);
-
-      const gEdit = htmlEl('div', { className: 'tb-group' }, tb);
-      const undoBtn = htmlEl('button', { className: 'tb-btn', title: '撤销 (Cmd/Ctrl+Z)', textContent: '撤销' }, gEdit);
-      undoBtn.addEventListener('mousedown', (e) => { e.preventDefault(); document.execCommand('undo'); });
-      const redoBtn = htmlEl('button', { className: 'tb-btn', title: '重做 (Cmd/Ctrl+Shift+Z)', textContent: '重做' }, gEdit);
-      redoBtn.addEventListener('mousedown', (e) => { e.preventDefault(); document.execCommand('redo'); });
-      if (state.mode === 'edit') {
-        htmlEl('span', { className: 'tb-label', textContent: '双击页面文本可直接编辑' }, gEdit);
-      }
-
-      htmlEl('div', { className: 'tb-spacer' }, tb);
-
-      const gZoom = htmlEl('div', { className: 'tb-group' }, tb);
-      const zOutTop = htmlEl('button', { className: 'tb-btn', title: '缩小', textContent: '−' }, gZoom);
-      const zPctTop = htmlEl('span', { className: 'tb-label', id: 'zoom-label-top', textContent: Math.round(state.zoom * 100) + '%' }, gZoom);
-      zPctTop.style.minWidth = '40px';
-      zPctTop.style.textAlign = 'center';
-      const zInTop = htmlEl('button', { className: 'tb-btn', title: '放大', textContent: '+' }, gZoom);
-      const zFitTop = htmlEl('button', { className: 'tb-btn' + (state.autoFit ? ' active' : ''), title: '适应窗口', textContent: '适应' }, gZoom);
-      zOutTop.addEventListener('click', () => { state.autoFit = false; state.zoom = Math.max(0.25, Math.round((state.zoom - 0.15) * 100) / 100); renderPptx(); });
-      zInTop.addEventListener('click', () => { state.autoFit = false; state.zoom = Math.min(2.5, Math.round((state.zoom + 0.15) * 100) / 100); renderPptx(); });
-      zFitTop.addEventListener('click', () => { state.autoFit = true; renderPptx(); });
 
       const shell = htmlEl('div', { className: 'pptx-shell' }, app);
       const thumbs = htmlEl('div', { className: 'pptx-thumbs' + (state.showThumbs ? '' : ' hidden') }, shell);
@@ -1065,7 +1224,6 @@
 
     function renderDocx() {
       app.innerHTML = '';
-      const tb = htmlEl('div', { className: 'top-toolbar' }, app);
       const exec = (cmd, val = null) => {
         document.execCommand(cmd, false, val);
         const active = document.activeElement;
@@ -1073,69 +1231,79 @@
           setDirty(true);
         }
       };
+      const docxTabs = [
+        { id: 'home', label: '开始' },
+        { id: 'insert', label: '插入' },
+        { id: 'layout', label: '页面' },
+        { id: 'review', label: '审阅' },
+        { id: 'view', label: '视图' },
+      ];
+      buildRibbonShell(docxTabs, state.activeTab, (tabId) => { state.activeTab = tabId; renderDocx(); }, (rb) => {
+        if (state.activeTab === 'review') {
+          const g = htmlEl('div', { className: 'rb-group' }, rb);
+          mkBigBtn(g, ICONS.comment, `批注 (${state.comments.length})`, { active: state.showComments, onClick: () => { state.showComments = !state.showComments; renderDocx(); } });
+          return;
+        }
+        if (state.activeTab === 'view') {
+          const g = htmlEl('div', { className: 'rb-group' }, rb);
+          mkBigBtn(g, ICONS.comment, '批注面板', { active: state.showComments, onClick: () => { state.showComments = !state.showComments; renderDocx(); } });
+          mkBigBtn(g, ICONS.exportPdf, '导出 PDF', { onClick: () => window.print() });
+          return;
+        }
+        const gClip = htmlEl('div', { className: 'rb-group' }, rb);
+        mkBigBtn(gClip, ICONS.paste, '粘贴', { disabled: state.mode !== 'edit', onClick: () => exec('paste') });
+        const cCol = htmlEl('div', { className: 'rb-col' }, gClip);
+        mkIconBtn(cCol, ICONS.cut, '剪切', { label: '剪切', disabled: state.mode !== 'edit', onMouseDown: (e) => { e.preventDefault(); exec('cut'); } });
+        mkIconBtn(cCol, ICONS.copy, '复制', { label: '复制', onMouseDown: (e) => { e.preventDefault(); exec('copy'); } });
 
-      const gHist = htmlEl('div', { className: 'tb-group' }, tb);
-      const uBtn = htmlEl('button', { className: 'tb-btn', title: '撤销', textContent: '撤销' }, gHist);
-      uBtn.addEventListener('mousedown', (e) => { e.preventDefault(); exec('undo'); });
-      const rBtn = htmlEl('button', { className: 'tb-btn', title: '重做', textContent: '重做' }, gHist);
-      rBtn.addEventListener('mousedown', (e) => { e.preventDefault(); exec('redo'); });
+        htmlEl('div', { className: 'rb-sep' }, rb);
 
-      htmlEl('div', { className: 'tb-sep' }, tb);
+        const gFont = htmlEl('div', { className: 'rb-col' }, rb);
+        const fTop = htmlEl('div', { className: 'rb-row' }, gFont);
+        const fmtSel = htmlEl('select', { className: 'rb-select', title: '段落样式' }, fTop);
+        [['p', '正文'], ['h1', '标题 1'], ['h2', '标题 2'], ['h3', '标题 3']].forEach(([v, l]) => htmlEl('option', { value: v, textContent: l }, fmtSel));
+        fmtSel.disabled = state.mode !== 'edit';
+        fmtSel.addEventListener('change', () => exec('formatBlock', fmtSel.value));
+        const sizeSel = htmlEl('select', { className: 'rb-select', title: '字号' }, fTop);
+        [['2', '小'], ['3', '正常'], ['4', '中大'], ['5', '大'], ['6', '特大']].forEach(([v, l]) => {
+          const o = htmlEl('option', { value: v, textContent: l }, sizeSel);
+          if (v === '3') o.selected = true;
+        });
+        sizeSel.disabled = state.mode !== 'edit';
+        sizeSel.addEventListener('change', () => exec('fontSize', sizeSel.value));
 
-      const gStyle = htmlEl('div', { className: 'tb-group' }, tb);
-      const fmtSel = htmlEl('select', { className: 'tb-select', title: '段落样式' }, gStyle);
-      [['p', '正文'], ['h1', '标题 1'], ['h2', '标题 2'], ['h3', '标题 3']].forEach(([v, l]) => {
-        const o = htmlEl('option', { value: v, textContent: l }, fmtSel);
+        const fBot = htmlEl('div', { className: 'rb-row' }, gFont);
+        const mkFmt = (label, title, cmd, styleExtra = '') => {
+          const b = htmlEl('button', { className: 'rb-btn', title, textContent: label }, fBot);
+          if (styleExtra) b.style.cssText += styleExtra;
+          b.disabled = state.mode !== 'edit';
+          b.addEventListener('mousedown', (e) => { e.preventDefault(); exec(cmd); });
+        };
+        mkFmt('B', '加粗', 'bold', 'font-weight:700;');
+        mkFmt('I', '斜体', 'italic', 'font-style:italic;');
+        mkFmt('U', '下划线', 'underline', 'text-decoration:underline;');
+        mkFmt('S', '删除线', 'strikeThrough', 'text-decoration:line-through;');
+        const colorInput = htmlEl('input', { className: 'rb-color', type: 'color', value: '#1f2329', title: '文字颜色' }, fBot);
+        colorInput.disabled = state.mode !== 'edit';
+        colorInput.addEventListener('input', () => exec('foreColor', colorInput.value));
+
+        htmlEl('div', { className: 'rb-sep' }, rb);
+
+        const gPara = htmlEl('div', { className: 'rb-col' }, rb);
+        const pTop = htmlEl('div', { className: 'rb-row' }, gPara);
+        mkIconBtn(pTop, ICONS.ul, '无序列表', { disabled: state.mode !== 'edit', onMouseDown: (e) => { e.preventDefault(); exec('insertUnorderedList'); } });
+        mkIconBtn(pTop, ICONS.ol, '有序列表', { disabled: state.mode !== 'edit', onMouseDown: (e) => { e.preventDefault(); exec('insertOrderedList'); } });
+        const pBot = htmlEl('div', { className: 'rb-row' }, gPara);
+        mkIconBtn(pBot, ICONS.alignL, '左对齐', { disabled: state.mode !== 'edit', onMouseDown: (e) => { e.preventDefault(); exec('justifyLeft'); } });
+        mkIconBtn(pBot, ICONS.alignC, '居中', { disabled: state.mode !== 'edit', onMouseDown: (e) => { e.preventDefault(); exec('justifyCenter'); } });
+        mkIconBtn(pBot, ICONS.alignR, '右对齐', { disabled: state.mode !== 'edit', onMouseDown: (e) => { e.preventDefault(); exec('justifyRight'); } });
+
+        htmlEl('div', { className: 'rb-spacer' }, rb);
+        if (state.comments.length > 0) {
+          mkBigBtn(rb, ICONS.comment, `批注 (${state.comments.length})`, { active: state.showComments, onClick: () => { state.showComments = !state.showComments; renderDocx(); } });
+        }
+        mkBigBtn(rb, ICONS.exportPdf, '打印', { onClick: () => window.print() });
       });
-      fmtSel.disabled = state.mode !== 'edit';
-      fmtSel.addEventListener('change', () => exec('formatBlock', fmtSel.value));
-
-      const sizeSel = htmlEl('select', { className: 'tb-select', title: '字号' }, gStyle);
-      [['2', '小'], ['3', '正常'], ['4', '中大'], ['5', '大'], ['6', '特大']].forEach(([v, l]) => {
-        const o = htmlEl('option', { value: v, textContent: l }, sizeSel);
-        if (v === '3') o.selected = true;
-      });
-      sizeSel.disabled = state.mode !== 'edit';
-      sizeSel.addEventListener('change', () => exec('fontSize', sizeSel.value));
-
-      htmlEl('div', { className: 'tb-sep' }, tb);
-
-      const gFmt = htmlEl('div', { className: 'tb-group' }, tb);
-      const mkFmt = (label, title, cmd, styleExtra = '') => {
-        const b = htmlEl('button', { className: 'tb-btn', title, textContent: label }, gFmt);
-        if (styleExtra) b.style.cssText += styleExtra;
-        b.disabled = state.mode !== 'edit';
-        b.addEventListener('mousedown', (e) => { e.preventDefault(); exec(cmd); });
-      };
-      mkFmt('B', '加粗', 'bold', 'font-weight:700;');
-      mkFmt('I', '斜体', 'italic', 'font-style:italic;');
-      mkFmt('U', '下划线', 'underline', 'text-decoration:underline;');
-      mkFmt('S', '删除线', 'strikeThrough', 'text-decoration:line-through;');
-      const colorInput = htmlEl('input', { className: 'tb-color', type: 'color', value: '#1f2329', title: '文字颜色' }, gFmt);
-      colorInput.disabled = state.mode !== 'edit';
-      colorInput.addEventListener('input', () => exec('foreColor', colorInput.value));
-
-      htmlEl('div', { className: 'tb-sep' }, tb);
-
-      const gAlign = htmlEl('div', { className: 'tb-group' }, tb);
-      mkFmt('左对齐', '左对齐', 'justifyLeft');
-      mkFmt('居中', '居中', 'justifyCenter');
-      mkFmt('右对齐', '右对齐', 'justifyRight');
-      mkFmt('• 列表', '无序列表', 'insertUnorderedList');
-      mkFmt('1. 列表', '有序列表', 'insertOrderedList');
-
-      htmlEl('div', { className: 'tb-spacer' }, tb);
-
-      const gRight = htmlEl('div', { className: 'tb-group' }, tb);
-      if (state.comments.length > 0) {
-        const cBtn = htmlEl('button', {
-          className: 'tb-btn' + (state.showComments ? ' active' : ''),
-          textContent: `批注 (${state.comments.length})`,
-        }, gRight);
-        cBtn.addEventListener('click', () => { state.showComments = !state.showComments; renderDocx(); });
-      }
-      const pBtn = htmlEl('button', { className: 'tb-btn', title: '打印 / 导出 PDF', textContent: '打印' }, gRight);
-      pBtn.addEventListener('click', () => window.print());
 
       const shell = htmlEl('div', { className: 'docx-shell' }, app);
       const scroll = htmlEl('div', { className: 'docx-scroll' }, shell);
@@ -1260,24 +1428,31 @@
 
       const draw = () => {
         shell.innerHTML = '';
-        const tb = htmlEl('div', { className: 'top-toolbar' }, shell);
+        const rShell = htmlEl('div', { className: 'ribbon-shell' }, shell);
+        const rBar = htmlEl('div', { className: 'ribbon-tabs-bar' }, rShell);
+        const fBtn = htmlEl('button', { className: 'ribbon-file-btn', title: '打印 / 导出 PDF' }, rBar);
+        fBtn.innerHTML = ICONS.menu + '<span>文件</span>';
+        fBtn.addEventListener('click', () => window.print());
+        const tl = htmlEl('div', { className: 'ribbon-tab-list' }, rBar);
+        htmlEl('button', { className: 'ribbon-tab active', textContent: '开始' }, tl);
+        const rbWrap = htmlEl('div', { className: 'ribbon-body-wrap' }, rShell);
+        const rb = htmlEl('div', { className: 'ribbon-body' }, rbWrap);
+        const gSearch = htmlEl('div', { className: 'rb-group' }, rb);
         const search = htmlEl('input', {
-          className: 'tb-input',
+          className: 'rb-input',
           placeholder: '搜索单元格内容...',
           value: state.xlsxQuery,
-        }, tb);
+        }, gSearch);
         search.addEventListener('input', () => { state.xlsxQuery = search.value; draw(); });
-        htmlEl('div', { className: 'tb-spacer' }, tb);
+        htmlEl('div', { className: 'rb-spacer' }, rb);
         const curSheet = sheets[activeIdx];
         const allRows = curSheet ? (curSheet.rows || curSheet.values || []) : [];
         const colCount = allRows[0] ? allRows[0].length : 0;
-        htmlEl('span', { className: 'tb-label', textContent: `${allRows.length} 行 × ${colCount} 列` }, tb);
-        htmlEl('div', { className: 'tb-sep' }, tb);
-        const zxOut = htmlEl('button', { className: 'tb-btn', textContent: '−' }, tb);
-        htmlEl('span', { className: 'tb-label', textContent: Math.round(state.xlsxZoom * 100) + '%' }, tb);
-        const zxIn = htmlEl('button', { className: 'tb-btn', textContent: '+' }, tb);
-        zxOut.addEventListener('click', () => { state.xlsxZoom = Math.max(0.7, Math.round((state.xlsxZoom - 0.1) * 10) / 10); draw(); });
-        zxIn.addEventListener('click', () => { state.xlsxZoom = Math.min(1.6, Math.round((state.xlsxZoom + 0.1) * 10) / 10); draw(); });
+        htmlEl('span', { className: 'rb-label', textContent: `${allRows.length} 行 × ${colCount} 列` }, rb);
+        htmlEl('div', { className: 'rb-sep' }, rb);
+        mkIconBtn(rb, ICONS.zoomOut, '缩小', { onClick: () => { state.xlsxZoom = Math.max(0.7, Math.round((state.xlsxZoom - 0.1) * 10) / 10); draw(); } });
+        htmlEl('span', { className: 'rb-label', textContent: Math.round(state.xlsxZoom * 100) + '%' }, rb);
+        mkIconBtn(rb, ICONS.zoomIn, '放大', { onClick: () => { state.xlsxZoom = Math.min(1.6, Math.round((state.xlsxZoom + 0.1) * 10) / 10); draw(); } });
         const tabs = htmlEl('div', { className: 'xlsx-tabs' }, shell);
         sheets.forEach((sh, i) => {
           const btn = htmlEl('button', {

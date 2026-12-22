@@ -18,7 +18,19 @@ import { HOME_ROUTE } from '@/app/routes'
  * 底下那一页（`app/shell/hooks/use-overlay-routing.ts` 的 `returnPathRef`），
  * 关闭时回到被盖住的那一页——那是另一条规矩，不混。
  */
-export const $lastChatSurfacePath = atom<string>(HOME_ROUTE)
+const LAST_CHAT_SURFACE_KEY = 'plobi:last-chat-surface'
+
+function readPersistedChatSurface(): string {
+  try {
+    const raw = window.localStorage.getItem(LAST_CHAT_SURFACE_KEY)
+
+    return raw && raw.startsWith('/') ? raw : HOME_ROUTE
+  } catch {
+    return HOME_ROUTE
+  }
+}
+
+export const $lastChatSurfacePath = atom<string>(readPersistedChatSurface())
 
 /** 记下"刚刚打开的那个聊天界面"。空路径不记（那不是一处可回的地方）。 */
 export function rememberChatSurface(path: string): void {
@@ -26,6 +38,12 @@ export function rememberChatSurface(path: string): void {
 
   if (trimmed) {
     $lastChatSurfacePath.set(trimmed)
+
+    try {
+      window.localStorage.setItem(LAST_CHAT_SURFACE_KEY, trimmed)
+    } catch {
+      // Ignore storage errors in restricted contexts/tests
+    }
   }
 }
 

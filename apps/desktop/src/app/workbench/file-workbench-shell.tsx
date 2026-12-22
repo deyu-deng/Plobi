@@ -111,51 +111,52 @@ export function FileWorkbenchShell({
                   <ChevronDown className="size-3 opacity-70" />
                 </Button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="min-w-48">
+              <DropdownMenuContent align="end" className="min-w-52">
                 <DropdownMenuLabel className="text-[0.68rem]">使用外部软件打开</DropdownMenuLabel>
                 {loadingApps ? (
                   <DropdownMenuItem disabled>正在读取本地应用…</DropdownMenuItem>
                 ) : apps && apps.length > 0 ? (
-                  apps.map(app => (
-                    <DropdownMenuItem
-                      key={app.id}
-                      onSelect={() => {
-                        void openDesktopFileWith(filePath, app.path)
-                      }}
-                    >
-                      <span className="min-w-0 flex-1 truncate">{app.name}</span>
-                      {app.isDefault ? (
-                        <span className="shrink-0 rounded bg-muted px-1 py-0.5 text-[0.625rem] text-muted-foreground">
-                          默认
-                        </span>
-                      ) : null}
-                    </DropdownMenuItem>
-                  ))
-                ) : (
-                  <DropdownMenuItem
-                    onSelect={() => {
-                      void openDesktopFileWith(filePath, 'system-default')
-                    }}
-                  >
-                    <ExternalLink className="size-3.5" />
-                    <span>系统默认应用</span>
-                  </DropdownMenuItem>
-                )}
-                <DropdownMenuSeparator />
+                  <>
+                    {apps.map(app => (
+                      <DropdownMenuItem
+                        className="gap-2"
+                        key={app.id}
+                        onSelect={() => {
+                          void openDesktopFileWith(filePath, app.path)
+                        }}
+                      >
+                        {app.icon ? (
+                          <img alt="" className="size-4 shrink-0 rounded-[3px] object-contain" src={app.icon} />
+                        ) : (
+                          <ExternalLink className="size-3.5 shrink-0 text-muted-foreground" />
+                        )}
+                        <span className="min-w-0 flex-1 truncate">{app.name}</span>
+                        {app.isDefault ? (
+                          <span className="shrink-0 rounded bg-muted px-1 py-0.5 text-[0.625rem] text-muted-foreground">
+                            默认
+                          </span>
+                        ) : null}
+                      </DropdownMenuItem>
+                    ))}
+                    <DropdownMenuSeparator />
+                  </>
+                ) : null}
                 <DropdownMenuItem
+                  className="gap-2"
                   onSelect={() => {
                     void openDesktopFileWith(filePath, 'system-default')
                   }}
                 >
-                  <ExternalLink className="size-3.5" />
+                  <ExternalLink className="size-3.5 shrink-0" />
                   <span>系统默认打开</span>
                 </DropdownMenuItem>
                 <DropdownMenuItem
+                  className="gap-2"
                   onSelect={() => {
                     void revealDesktopPath(filePath)
                   }}
                 >
-                  <FolderOpen className="size-3.5" />
+                  <FolderOpen className="size-3.5 shrink-0" />
                   <span>在访达中显示</span>
                 </DropdownMenuItem>
               </DropdownMenuContent>
