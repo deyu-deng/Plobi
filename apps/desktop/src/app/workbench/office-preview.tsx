@@ -378,7 +378,7 @@ function PdfPreview({ labels, path }: { labels: OfficePreviewLabels; path: strin
     }
     void (async () => {
       try {
-        pdf = await pdfjsLib.getDocument({ data: bytes }).promise
+        pdf = await pdfjsLib.getDocument({ data: bytes.slice() }).promise
 
         if (cancelled) {
           return

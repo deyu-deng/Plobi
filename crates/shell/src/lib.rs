@@ -6,6 +6,7 @@ mod git_cmds;
 mod host_cmds;
 mod host_types;
 mod lifecycle_cmds;
+mod media_protocol;
 mod plugin_cmds;
 mod preview_cmds;
 mod themes_cmds;
@@ -360,6 +361,9 @@ pub fn run() {
         .register_uri_scheme_protocol(plobi_plugin::PLUGIN_PROTOCOL, |ctx, request| {
             let uri = request.uri().to_string();
             plugin_cmds::handle_plugin_protocol(ctx.app_handle(), &uri)
+        })
+        .register_uri_scheme_protocol("plobi-media", |_ctx, request| {
+            media_protocol::handle_media_protocol(&request)
         })
         .setup(|app| {
             window_cmds::setup_system_tray(app.handle())?;
