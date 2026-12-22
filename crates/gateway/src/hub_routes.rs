@@ -169,21 +169,98 @@ pub fn dispatch_hub_route(
         (&Method::GET, "/api/skills/hub/sources") => Some((
             StatusCode::OK,
             json!({
-                "sources": [{
-                    "id": "local",
-                    "name": "Local Skills",
-                    "enabled": true,
-                }]
+                "sources": [
+                    {
+                        "id": "local",
+                        "name": "Local Skills",
+                        "enabled": true,
+                    },
+                    {
+                        "id": "official",
+                        "name": "Official Skills",
+                        "enabled": true,
+                    }
+                ]
             }),
         )),
         (&Method::GET, "/api/skills/hub/search") => {
             let q = query_map.get("q").map(String::as_str).unwrap_or("");
+            let q_low = q.trim().to_lowercase();
+            let source_filter = query_map
+                .get("source")
+                .map(|s| s.trim().to_lowercase())
+                .unwrap_or_default();
             let limit = query_map
                 .get("limit")
                 .and_then(|v| v.parse::<usize>().ok())
                 .unwrap_or(20)
                 .clamp(1, 100);
-            let mut results = scan_local_skills(state, q);
+
+            let mut results: Vec<Value> = Vec::new();
+            let mut installed_names = std::collections::HashSet::new();
+
+            let local = scan_local_skills(state, q);
+            for item in &local {
+                if let Some(n) = item.get("name").and_then(Value::as_str) {
+                    installed_names.insert(n.to_string());
+                }
+            }
+            if source_filter.is_empty() || source_filter == "all" || source_filter == "local" {
+                results.extend(local);
+            }
+
+            if source_filter.is_empty()
+                || source_filter == "all"
+                || source_filter == "official"
+                || source_filter == "remote"
+            {
+                let cfg = crate::settings_routes::load_structured_config(state);
+                let (remote_skills, _) =
+                    crate::learning_routes::fetch_and_cache_skill_registry(state, &cfg);
+                for item in remote_skills {
+                    let name = item
+                        .get("name")
+                        .and_then(Value::as_str)
+                        .unwrap_or("")
+                        .trim();
+                    if name.is_empty() {
+                        continue;
+                    }
+                    let desc = item
+                        .get("description")
+                        .and_then(Value::as_str)
+                        .unwrap_or("")
+                        .trim();
+                    let ident = item
+                        .get("identifier")
+                        .and_then(Value::as_str)
+                        .filter(|s| !s.trim().is_empty())
+                        .map(ToString::to_string)
+                        .unwrap_or_else(|| format!("official:{name}"));
+                    if !q_low.is_empty()
+                        && !name.to_lowercase().contains(&q_low)
+                        && !desc.to_lowercase().contains(&q_low)
+                        && !ident.to_lowercase().contains(&q_low)
+                    {
+                        continue;
+                    }
+                    if results
+                        .iter()
+                        .any(|r| r.get("name").and_then(Value::as_str) == Some(name))
+                    {
+                        continue;
+                    }
+                    results.push(json!({
+                        "name": name,
+                        "identifier": ident,
+                        "source": item.get("source").and_then(Value::as_str).unwrap_or("official"),
+                        "installed": installed_names.contains(name),
+                        "description": desc,
+                        "download_url": item.get("download_url").or_else(|| item.get("url")).cloned().unwrap_or(Value::Null),
+                    }));
+                }
+            }
+
             results.truncate(limit);
             Some((StatusCode::OK, json!({ "results": results })))
         }

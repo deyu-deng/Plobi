@@ -323,6 +323,97 @@ pub(crate) fn set_toolset_enabled(
     save_structured_config(state, &cfg)
 }
 
+fn build_toolsets_catalog(state: &GatewayState) -> (Vec<Value>, &'static str) {
+    let cfg = load_structured_config(state);
+    let (registry_plugins, source, _) = crate::plugin_routes::fetch_and_cache_registry(state, &cfg);
+    let installed_names: BTreeSet<String> = build_toolsets_list(state)
+        .into_iter()
+        .filter_map(|v| v.get("name").and_then(Value::as_str).map(ToString::to_string))
+        .collect();
+
+    let mut out = Vec::new();
+    let mut seen = BTreeSet::new();
+    for plugin in registry_plugins {
+        let p_name = plugin
+            .get("name")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .trim();
+        let p_ver = plugin
+            .get("version")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .trim();
+        let p_desc = plugin
+            .get("description")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .trim();
+        let dl_url = plugin
+            .get("download_url")
+            .or_else(|| plugin.get("url"))
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .trim();
+        let sha = plugin
+            .get("sha256")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .trim();
+        let Some(toolsets) = plugin.get("toolsets").and_then(Value::as_array) else {
+            continue;
+        };
+        for ts in toolsets {
+            let (ts_name, ts_desc, ts_tools) = if let Some(s) = ts.as_str() {
+                (s.trim().to_string(), p_desc.to_string(), Vec::new())
+            } else if let Some(obj) = ts.as_object() {
+                let n = obj
+                    .get("name")
+                    .or_else(|| obj.get("key"))
+                    .or_else(|| obj.get("id"))
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .trim()
+                    .to_string();
+                let d = obj
+                    .get("description")
+                    .or_else(|| obj.get("label"))
+                    .and_then(Value::as_str)
+                    .unwrap_or(p_desc)
+                    .trim()
+                    .to_string();
+                let t = obj
+                    .get("tools")
+                    .and_then(Value::as_array)
+                    .map(|arr| {
+                        arr.iter()
+                            .filter_map(Value::as_str)
+                            .map(|s| json!(s))
+                            .collect::<Vec<_>>()
+                    })
+                    .unwrap_or_default();
+                (n, d, t)
+            } else {
+                continue;
+            };
+            if ts_name.is_empty() || !seen.insert(ts_name.clone()) {
+                continue;
+            }
+            out.push(json!({
+                "name": ts_name,
+                "description": ts_desc,
+                "plugin": p_name,
+                "plugin_version": p_ver,
+                "tools": ts_tools,
+                "installed": installed_names.contains(&ts_name),
+                "download_url": dl_url,
+                "sha256": sha,
+            }));
+        }
+    }
+    (out, source)
+}
+
 /// Handles peripheral dashboard routes: `/api/tools/toolsets/{name}`, `/api/curator*`,
 /// `/api/learning*`, `/api/network/{system-proxy,egress}`, `/api/messaging/platforms`,
 /// and `/api/plobi/update/check`.
@@ -333,6 +424,62 @@ pub fn dispatch_feature_route(
     state: &GatewayState,
 ) -> Option<(StatusCode, Value)> {
     match (method, path) {
+        (&Method::GET, "/api/tools/toolsets/catalog") => {
+            let (catalog, source) = build_toolsets_catalog(state);
+            Some((
+                StatusCode::OK,
+                json!({
+                    "toolsets": catalog,
+                    "source": source,
+                }),
+            ))
+        }
+        (&Method::POST, "/api/tools/toolsets/install") => {
+            let payload: Value = match parse_json(body, "toolset install") {
+                Ok(v) => v,
+                Err(resp) => return Some(resp),
+            };
+            let target_ts = payload
+                .get("name")
+                .or_else(|| payload.get("toolset"))
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .trim();
+            let target_plugin = payload
+                .get("plugin")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .trim();
+            if target_ts.is_empty() && target_plugin.is_empty() {
+                return Some(bad_request("missing toolset 'name' or backing 'plugin'"));
+            }
+            let (catalog, _) = build_toolsets_catalog(state);
+            let matched = catalog.iter().find(|item| {
+                (!target_ts.is_empty() && item["name"].as_str() == Some(target_ts))
+                    || (!target_plugin.is_empty() && item["plugin"].as_str() == Some(target_plugin))
+            });
+            let Some(entry) = matched else {
+                return Some((
+                    StatusCode::NOT_FOUND,
+                    json!({
+                        "ok": false,
+                        "error": format!("toolset '{}' not found in plugin catalog", if !target_ts.is_empty() { target_ts } else { target_plugin }),
+                    }),
+                ));
+            };
+            let dl_url = entry["download_url"].as_str().unwrap_or("").trim();
+            if dl_url.is_empty() {
+                return Some(bad_request("backing plugin is missing download_url"));
+            }
+            let sha = entry["sha256"].as_str().unwrap_or("");
+            let plugin_name = entry["plugin"].as_str().unwrap_or("");
+            Some(crate::plugin_routes::install_remote_plugin(
+                state,
+                dl_url,
+                sha,
+                plugin_name,
+            ))
+        }
         (&Method::GET, p) if p.starts_with("/api/tools/toolsets/") => {
             if let Some(name) = extract_toolset_subpath(p, "/config") {
                 let exists = build_toolsets_list(state)
@@ -693,6 +840,65 @@ mod tests {
             "expected built-in + plugin toolsets, got {}",
             list.len()
         );
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn toolsets_catalog_and_install_resolve_plugin_toolsets() {
+        let tmp = std::env::temp_dir().join(format!("plobi-toolset-cat-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        std::fs::create_dir_all(&tmp).unwrap();
+        let dl_url = ["https", "://", "example.invalid", "/sample-1.0.0.tar.gz"].concat();
+        std::fs::write(
+            tmp.join("plugins_index_cache.json"),
+            serde_json::to_string(&json!({
+                "version": 1,
+                "plugins": [{
+                    "name": "sample-ext",
+                    "version": "1.0.0",
+                    "description": "Sample extension",
+                    "download_url": dl_url,
+                    "toolsets": [{
+                        "name": "sample_tools",
+                        "description": "Downloadable sample tools",
+                        "tools": ["sample_ping"]
+                    }]
+                }]
+            }))
+            .unwrap(),
+        )
+        .unwrap();
+
+        let state = GatewayState::new(
+            Arc::new(SessionDb::open_in_memory().unwrap()),
+            Arc::new(ToolRegistry::with_builtins()),
+            Arc::new(Mutex::new(CronScheduler::new())),
+        )
+        .with_plobi_home(tmp.clone());
+
+        let (st, cat) = dispatch_feature_route(
+            &Method::GET,
+            "/api/tools/toolsets/catalog",
+            &[],
+            &state,
+        )
+        .unwrap();
+        assert_eq!(st, StatusCode::OK);
+        let items = cat["toolsets"].as_array().unwrap();
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0]["name"], "sample_tools");
+        assert_eq!(items[0]["plugin"], "sample-ext");
+        assert_eq!(items[0]["installed"], false);
+
+        let (st_miss, _) = dispatch_feature_route(
+            &Method::POST,
+            "/api/tools/toolsets/install",
+            &serde_json::to_vec(&json!({ "name": "nonexistent_toolset" })).unwrap(),
+            &state,
+        )
+        .unwrap();
+        assert_eq!(st_miss, StatusCode::NOT_FOUND);
+
         let _ = std::fs::remove_dir_all(&tmp);
     }
 }

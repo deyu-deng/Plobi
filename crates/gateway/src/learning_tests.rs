@@ -117,19 +117,45 @@ fn learning_node_crud_and_local_skill_hub_routes_work() {
     assert!(tmp.join("skills").join("sample-local").join("SKILL.md").is_file());
     assert!(tmp.join("skills").join("sample-local").join("refs").join("note.txt").is_file());
 
-    // Remote hub identifier & URL stay honest 501
-    for remote in ["owner/remote-skill", "https://example.com/skill.zip"] {
-        let (st, res) = dispatch_learning_route(
-            &Method::POST,
-            "/api/skills/hub/install",
-            &BTreeMap::new(),
-            &serde_json::to_vec(&json!({ "identifier": remote })).unwrap(),
-            &state,
-        )
-        .unwrap();
-        assert_eq!(st, StatusCode::NOT_IMPLEMENTED, "{remote}");
-        assert_eq!(res["supported"], false, "{remote}");
-    }
+    // Unknown registry identifier returns 404 (no longer stubbed 501)
+    let (st, res) = dispatch_learning_route(
+        &Method::POST,
+        "/api/skills/hub/install",
+        &BTreeMap::new(),
+        &serde_json::to_vec(&json!({ "identifier": "official:nonexistent-skill" })).unwrap(),
+        &state,
+    )
+    .unwrap();
+    assert_eq!(st, StatusCode::NOT_FOUND);
+    assert_eq!(res["ok"], false);
+
+    // Local skill tar.gz archive installs cleanly
+    let archive_src = tmp.join("archive_src").join("demo-archive-skill");
+    std::fs::create_dir_all(&archive_src).unwrap();
+    std::fs::write(archive_src.join("SKILL.md"), "# Archive Skill\n").unwrap();
+    let tgz_path = tmp.join("demo-archive-skill.tar.gz");
+    let tar_ok = std::process::Command::new("tar")
+        .arg("-czf")
+        .arg(&tgz_path)
+        .arg("-C")
+        .arg(tmp.join("archive_src"))
+        .arg("demo-archive-skill")
+        .status()
+        .map(|s| s.success())
+        .unwrap_or(false);
+    assert!(tar_ok);
+    let (st_tgz, tgz_res) = dispatch_learning_route(
+        &Method::POST,
+        "/api/skills/hub/install",
+        &BTreeMap::new(),
+        &serde_json::to_vec(&json!({ "path": tgz_path.display().to_string() })).unwrap(),
+        &state,
+    )
+    .unwrap();
+    assert_eq!(st_tgz, StatusCode::OK);
+    assert_eq!(tgz_res["ok"], true);
+    assert_eq!(tgz_res["name"], "demo-archive-skill");
+    assert!(tmp.join("skills").join("demo-archive-skill").join("SKILL.md").is_file());
 
     let _ = std::fs::remove_dir_all(&tmp);
 }

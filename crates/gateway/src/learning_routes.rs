@@ -32,7 +32,349 @@ struct SkillInstallPayload {
     #[serde(default)]
     source: String,
     #[serde(default)]
+    url: String,
+    #[serde(default)]
+    sha256: String,
+    #[serde(default)]
     name: String,
+}
+
+const MAX_REMOTE_SKILL_BYTES: u64 = 25 * 1024 * 1024;
+const DEFAULT_SKILL_REGISTRY_REPOS: &[&str] = &[
+    "deyu-deng/Plobi",
+    "deyu-deng/Plobi-Plugins",
+];
+
+fn default_skill_registry_urls() -> Vec<String> {
+    DEFAULT_SKILL_REGISTRY_REPOS
+        .iter()
+        .map(|repo| {
+            format!("https://github.com/{repo}/releases/download/skills-index-latest/skills-index.json")
+        })
+        .collect()
+}
+
+pub(crate) fn resolve_skill_registry_urls(cfg: &Value) -> Vec<String> {
+    if let Some(env_raw) = std::env::var("PLOBI_SKILL_REGISTRY_URL")
+        .ok()
+        .or_else(|| option_env!("PLOBI_SKILL_REGISTRY_URL").map(ToString::to_string))
+    {
+        let parsed = crate::plugin_routes::parse_registry_url_list(&env_raw);
+        if !parsed.is_empty() {
+            return parsed;
+        }
+    }
+    for ptr in ["/skills/registry_url", "/skills/registry_urls"] {
+        if let Some(val) = cfg.pointer(ptr) {
+            if let Some(s) = val.as_str() {
+                let parsed = crate::plugin_routes::parse_registry_url_list(s);
+                if !parsed.is_empty() {
+                    return parsed;
+                }
+            } else if let Some(arr) = val.as_array() {
+                let mut out = Vec::new();
+                for item in arr {
+                    if let Some(s) = item.as_str() {
+                        for u in crate::plugin_routes::parse_registry_url_list(s) {
+                            if !out.contains(&u) {
+                                out.push(u);
+                            }
+                        }
+                    }
+                }
+                if !out.is_empty() {
+                    return out;
+                }
+            }
+        }
+    }
+    default_skill_registry_urls()
+}
+
+fn skills_cache_path(state: &GatewayState) -> PathBuf {
+    plobi_home_for_state(state).join("skills_index_cache.json")
+}
+
+pub(crate) fn read_skill_registry_cache(state: &GatewayState) -> Option<Value> {
+    let raw = std::fs::read_to_string(skills_cache_path(state)).ok()?;
+    let val: Value = serde_json::from_str(&raw).ok()?;
+    val.get("skills").and_then(Value::as_array)?;
+    Some(val)
+}
+
+pub(crate) fn fetch_and_cache_skill_registry(
+    state: &GatewayState,
+    cfg: &Value,
+) -> (Vec<Value>, &'static str) {
+    let urls = resolve_skill_registry_urls(cfg);
+    let mut merged: Vec<Value> = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    let mut fetched_urls: Vec<String> = Vec::new();
+
+    for url in &urls {
+        let fetched = std::process::Command::new("curl")
+            .args(["-fsSL", "--max-time", "8", url])
+            .output()
+            .ok()
+            .filter(|o| o.status.success())
+            .and_then(|o| serde_json::from_slice::<Value>(&o.stdout).ok())
+            .and_then(|v| {
+                v.get("skills")
+                    .or_else(|| v.get("results"))
+                    .and_then(Value::as_array)
+                    .cloned()
+            });
+        if let Some(list) = fetched {
+            fetched_urls.push(url.clone());
+            for item in list {
+                let key = item
+                    .get("name")
+                    .or_else(|| item.get("identifier"))
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .trim()
+                    .to_string();
+                if !key.is_empty() && !seen.insert(key) {
+                    continue;
+                }
+                merged.push(item);
+            }
+        }
+    }
+
+    if !fetched_urls.is_empty() {
+        let cache_file = skills_cache_path(state);
+        if let Some(parent) = cache_file.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        let val = json!({
+            "version": 1,
+            "sources": fetched_urls,
+            "skills": merged,
+        });
+        if let Ok(bytes) = serde_json::to_vec_pretty(&val) {
+            let _ = plobi_fs::write_buffer_atomic(cache_file.to_string_lossy().to_string(), &bytes);
+        }
+        return (merged, "remote");
+    }
+
+    if let Some(cached) = read_skill_registry_cache(state) {
+        let list = cached
+            .get("skills")
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default();
+        return (list, "cache");
+    }
+
+    // Fallback: surface skills declared inside cached plugins index so users can discover them.
+    if let Some(p_cache) = crate::plugin_routes::read_registry_cache(state) {
+        if let Some(plugins) = p_cache.get("plugins").and_then(Value::as_array) {
+            let mut from_plugins = Vec::new();
+            for p in plugins {
+                let p_name = p.get("name").and_then(Value::as_str).unwrap_or("").trim();
+                let dl_url = p
+                    .get("download_url")
+                    .or_else(|| p.get("url"))
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .trim();
+                if let Some(skills) = p.get("skills").and_then(Value::as_array) {
+                    for s in skills {
+                        let s_name = s
+                            .as_str()
+                            .or_else(|| s.get("name").and_then(Value::as_str))
+                            .unwrap_or("")
+                            .trim();
+                        if s_name.is_empty() || !seen.insert(s_name.to_string()) {
+                            continue;
+                        }
+                        let desc = s
+                            .get("description")
+                            .and_then(Value::as_str)
+                            .unwrap_or("")
+                            .trim();
+                        from_plugins.push(json!({
+                            "name": s_name,
+                            "identifier": format!("official:{s_name}"),
+                            "description": desc,
+                            "source": "official",
+                            "plugin": p_name,
+                            "download_url": dl_url,
+                        }));
+                    }
+                }
+            }
+            if !from_plugins.is_empty() {
+                return (from_plugins, "plugins_cache");
+            }
+        }
+    }
+
+    (Vec::new(), "unavailable")
+}
+
+fn find_skill_root(dir: &std::path::Path) -> Option<PathBuf> {
+    if dir.join("SKILL.md").is_file() {
+        return Some(dir.to_path_buf());
+    }
+    let entries = std::fs::read_dir(dir).ok()?;
+    for entry in entries.flatten() {
+        let p = entry.path();
+        if p.is_dir() && p.join("SKILL.md").is_file() {
+            return Some(p);
+        }
+    }
+    None
+}
+
+fn install_skill_from_archive(
+    state: &GatewayState,
+    archive_path: &std::path::Path,
+    expected_sha256: &str,
+    preferred_name: &str,
+    source_label: &str,
+) -> (StatusCode, Value) {
+    let meta = match std::fs::metadata(archive_path) {
+        Ok(m) => m,
+        Err(e) => return bad_request(format!("cannot read skill archive: {e}")),
+    };
+    if meta.len() > MAX_REMOTE_SKILL_BYTES {
+        return bad_request("skill archive exceeds 25 MiB limit");
+    }
+    let expected = expected_sha256.trim().to_ascii_lowercase();
+    if !expected.is_empty() {
+        let actual = std::fs::read(archive_path)
+            .map(|b| crate::plugin_routes::sha256_hex(&b))
+            .unwrap_or_default();
+        if !actual.eq_ignore_ascii_case(&expected) {
+            return bad_request(format!(
+                "skill archive sha256 mismatch (expected {expected}, got {actual})"
+            ));
+        }
+    }
+
+    let list_out = match std::process::Command::new("tar")
+        .arg("-tzf")
+        .arg(archive_path)
+        .output()
+    {
+        Ok(o) if o.status.success() => o,
+        _ => return bad_request("failed to inspect skill tar.gz archive"),
+    };
+    for line in String::from_utf8_lossy(&list_out.stdout).lines() {
+        if !crate::plugin_routes::is_safe_archive_entry(line) {
+            return bad_request(format!("unsafe archive entry rejected: '{line}'"));
+        }
+    }
+
+    let stage_dir = std::env::temp_dir().join(format!(
+        "plobi-skill-stage-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0)
+    ));
+    let _ = std::fs::create_dir_all(&stage_dir);
+    let extract_ok = std::process::Command::new("tar")
+        .arg("-xzf")
+        .arg(archive_path)
+        .arg("-C")
+        .arg(&stage_dir)
+        .status()
+        .map(|s| s.success())
+        .unwrap_or(false);
+    if !extract_ok {
+        let _ = std::fs::remove_dir_all(&stage_dir);
+        return bad_request("failed to extract skill archive");
+    }
+
+    let Some(skill_root) = find_skill_root(&stage_dir) else {
+        let _ = std::fs::remove_dir_all(&stage_dir);
+        return bad_request("skill archive must contain SKILL.md");
+    };
+    let derived_name = if !preferred_name.trim().is_empty() {
+        preferred_name.trim().to_string()
+    } else {
+        skill_root
+            .file_name()
+            .and_then(|s| s.to_str())
+            .unwrap_or("skill")
+            .trim()
+            .to_string()
+    };
+    if !is_safe_segment(&derived_name) {
+        let _ = std::fs::remove_dir_all(&stage_dir);
+        return bad_request("invalid skill name");
+    }
+
+    let dest_dir = plobi_home_for_state(state).join("skills").join(&derived_name);
+    if dest_dir.exists() {
+        if let Err(err) = std::fs::remove_dir_all(&dest_dir) {
+            let _ = std::fs::remove_dir_all(&stage_dir);
+            return internal_error(err.to_string());
+        }
+    }
+    let copy_res = copy_skill_dir_recursive(&skill_root, &dest_dir);
+    let _ = std::fs::remove_dir_all(&stage_dir);
+    if let Err(err) = copy_res {
+        return internal_error(err);
+    }
+
+    (
+        StatusCode::OK,
+        json!({
+            "ok": true,
+            "name": derived_name,
+            "installed_path": dest_dir.display().to_string(),
+            "source": source_label,
+            "message": format!("Installed skill '{derived_name}' from {source_label}."),
+        }),
+    )
+}
+
+fn install_remote_skill(
+    state: &GatewayState,
+    url: &str,
+    expected_sha256: &str,
+    preferred_name: &str,
+) -> (StatusCode, Value) {
+    let tmp_archive = std::env::temp_dir().join(format!(
+        "plobi-skill-dl-{}-{}.tar.gz",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0)
+    ));
+    let dl_ok = std::process::Command::new("curl")
+        .args([
+            "-fsSL",
+            "--max-time",
+            "30",
+            "--max-filesize",
+            &MAX_REMOTE_SKILL_BYTES.to_string(),
+            "-o",
+        ])
+        .arg(&tmp_archive)
+        .arg(url)
+        .status()
+        .map(|s| s.success())
+        .unwrap_or(false);
+    if !dl_ok {
+        let _ = std::fs::remove_file(&tmp_archive);
+        return (
+            StatusCode::BAD_GATEWAY,
+            json!({
+                "ok": false,
+                "error": format!("failed to download skill archive from '{url}'"),
+            }),
+        );
+    }
+    let res = install_skill_from_archive(state, &tmp_archive, expected_sha256, preferred_name, "remote");
+    let _ = std::fs::remove_file(&tmp_archive);
+    res
 }
 
 fn is_safe_segment(raw: &str) -> bool {
@@ -307,33 +649,43 @@ pub fn dispatch_learning_route(
                 payload.path.trim()
             } else if !payload.source.trim().is_empty() {
                 payload.source.trim()
+            } else if !payload.url.trim().is_empty() {
+                payload.url.trim()
             } else {
                 payload.identifier.trim()
             };
             if raw_src.is_empty() {
                 return Some(bad_request(
-                    "missing local skill directory 'path' or 'identifier'",
+                    "missing local skill directory 'path', archive 'url', or 'identifier'",
                 ));
             }
             if raw_src.starts_with("http://") || raw_src.starts_with("https://") {
-                return Some((
-                    StatusCode::NOT_IMPLEMENTED,
-                    json!({
-                        "ok": false,
-                        "supported": false,
-                        "message": format!("Remote hub install for '{raw_src}' is not yet enabled in Rust engine."),
-                    }),
+                return Some(install_remote_skill(
+                    state,
+                    raw_src,
+                    &payload.sha256,
+                    &payload.name,
                 ));
             }
 
-            let src_dir = PathBuf::from(raw_src);
-            if src_dir.is_dir() {
-                if !src_dir.join("SKILL.md").is_file() {
+            let src_path = PathBuf::from(raw_src);
+            if src_path.is_file() && (raw_src.ends_with(".tar.gz") || raw_src.ends_with(".tgz")) {
+                return Some(install_skill_from_archive(
+                    state,
+                    &src_path,
+                    &payload.sha256,
+                    &payload.name,
+                    "local-archive",
+                ));
+            }
+
+            if src_path.is_dir() {
+                if !src_path.join("SKILL.md").is_file() {
                     return Some(bad_request(
                         "local skill directory must contain SKILL.md",
                     ));
                 }
-                let fallback_name = src_dir
+                let fallback_name = src_path
                     .file_name()
                     .and_then(|s| s.to_str())
                     .unwrap_or("")
@@ -348,7 +700,7 @@ pub fn dispatch_learning_route(
                 }
                 let dest_dir = plobi_home_for_state(state).join("skills").join(target_name);
                 if let (Ok(canon_src), Ok(canon_dst)) = (
-                    std::fs::canonicalize(&src_dir),
+                    std::fs::canonicalize(&src_path),
                     std::fs::canonicalize(&dest_dir),
                 ) {
                     if canon_src == canon_dst {
@@ -369,7 +721,7 @@ pub fn dispatch_learning_route(
                         return Some(internal_error(err.to_string()));
                     }
                 }
-                if let Err(err) = copy_skill_dir_recursive(&src_dir, &dest_dir) {
+                if let Err(err) = copy_skill_dir_recursive(&src_path, &dest_dir) {
                     return Some(internal_error(err));
                 }
                 return Some((
@@ -394,22 +746,71 @@ pub fn dispatch_learning_route(
                 )));
             }
 
+            // Resolve identifier (`official:<name>` or `<name>`) against skill registry index.
+            let target = raw_src.strip_prefix("official:").unwrap_or(raw_src).trim();
+            if target.is_empty() {
+                return Some(bad_request("missing skill name after 'official:'"));
+            }
+            let cfg = crate::settings_routes::load_structured_config(state);
+            let (skills, _) = fetch_and_cache_skill_registry(state, &cfg);
+            let found = skills.iter().find(|item| {
+                let name = item.get("name").and_then(Value::as_str).unwrap_or("");
+                let ident = item.get("identifier").and_then(Value::as_str).unwrap_or("");
+                name == target || ident == raw_src || ident == target
+            });
+            let Some(entry) = found else {
+                return Some((
+                    StatusCode::NOT_FOUND,
+                    json!({
+                        "ok": false,
+                        "error": format!("skill '{target}' not found in registry"),
+                    }),
+                ));
+            };
+            let dl_url = entry
+                .get("download_url")
+                .or_else(|| entry.get("url"))
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .trim();
+            if dl_url.is_empty() {
+                return Some(bad_request(format!(
+                    "registry skill '{target}' is missing download_url"
+                )));
+            }
+            let sha = entry
+                .get("sha256")
+                .and_then(Value::as_str)
+                .unwrap_or(&payload.sha256);
+            let entry_name = entry
+                .get("name")
+                .and_then(Value::as_str)
+                .filter(|s| !s.trim().is_empty())
+                .unwrap_or(if !payload.name.trim().is_empty() {
+                    payload.name.trim()
+                } else {
+                    target
+                });
+            Some(install_remote_skill(state, dl_url, sha, entry_name))
+        }
+        (&Method::POST, "/api/skills/hub/update") => {
+            let cfg = crate::settings_routes::load_structured_config(state);
+            let (skills, source) = fetch_and_cache_skill_registry(state, &cfg);
             Some((
-                StatusCode::NOT_IMPLEMENTED,
+                StatusCode::OK,
                 json!({
-                    "ok": false,
-                    "supported": false,
-                    "message": format!("Remote hub install for '{raw_src}' is not yet enabled in Rust engine."),
+                    "ok": true,
+                    "source": source,
+                    "count": skills.len(),
+                    "message": match source {
+                        "remote" => format!("Refreshed skills index ({} remote skills).", skills.len()),
+                        "cache" => format!("Using cached skills index ({} skills).", skills.len()),
+                        "plugins_cache" => format!("Using plugin-declared skills index ({} skills).", skills.len()),
+                        _ => "Local skills index is up to date (remote skills index not yet published).".to_string(),
+                    },
                 }),
             ))
         }
-        (&Method::POST, "/api/skills/hub/update") => Some((
-            StatusCode::OK,
-            json!({
-                "ok": true,
-                "message": "Local skills index is up to date (remote hub sync not enabled in Rust engine).",
-            }),
-        )),
         _ => None,
     }
 }

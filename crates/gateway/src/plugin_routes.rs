@@ -633,7 +633,7 @@ struct InstallPluginPayload {
 
 const MAX_REMOTE_PLUGIN_BYTES: u64 = 50 * 1024 * 1024;
 
-fn is_safe_archive_entry(entry: &str) -> bool {
+pub(crate) fn is_safe_archive_entry(entry: &str) -> bool {
     let trimmed = entry.trim();
     if trimmed.is_empty() {
         return true;
@@ -813,7 +813,7 @@ fn install_plugin_from_archive(
     )
 }
 
-fn install_remote_plugin(
+pub(crate) fn install_remote_plugin(
     state: &GatewayState,
     url: &str,
     expected_sha256: &str,
@@ -1154,7 +1154,7 @@ fn default_plugin_registry_urls() -> Vec<String> {
         .collect()
 }
 
-fn parse_registry_url_list(raw: &str) -> Vec<String> {
+pub(crate) fn parse_registry_url_list(raw: &str) -> Vec<String> {
     let mut out = Vec::new();
     for part in raw.split(|c: char| c == ',' || c == ';' || c.is_whitespace()) {
         let trimmed = part.trim();
@@ -1212,14 +1212,14 @@ fn registry_cache_path(state: &GatewayState) -> PathBuf {
     plobi_home_for_state(state).join("plugins_index_cache.json")
 }
 
-fn read_registry_cache(state: &GatewayState) -> Option<Value> {
+pub(crate) fn read_registry_cache(state: &GatewayState) -> Option<Value> {
     let raw = std::fs::read_to_string(registry_cache_path(state)).ok()?;
     let val: Value = serde_json::from_str(&raw).ok()?;
     val.get("plugins").and_then(Value::as_array)?;
     Some(val)
 }
 
-fn fetch_and_cache_registry(state: &GatewayState, cfg: &Value) -> (Vec<Value>, &'static str, Value) {
+pub(crate) fn fetch_and_cache_registry(state: &GatewayState, cfg: &Value) -> (Vec<Value>, &'static str, Value) {
     let urls = resolve_registry_urls(cfg);
     let primary_url = urls
         .first()
