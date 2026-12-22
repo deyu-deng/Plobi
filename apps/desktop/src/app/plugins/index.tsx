@@ -16,6 +16,7 @@ import { SETTINGS_ROUTE } from '@/app/routes'
 import { CapabilitiesSettings } from '@/app/settings/capabilities-settings'
 import { ConfigSettings } from '@/app/settings/config-settings'
 import { McpDiscoverView } from '@/app/settings/mcp-discover-view'
+import { ToolsetsDiscoverView } from '@/app/settings/toolsets-discover-view'
 import {
   collectionBucketsOf,
   localizedLabel
@@ -66,7 +67,7 @@ type ExtensionsTabId =
   | `group:${PluginGroupId}`
   | `config:${string}`
 
-type DiscoverKind = 'plugins' | 'skills' | 'mcp'
+type DiscoverKind = 'plugins' | 'skills' | 'toolsets' | 'mcp'
 
 const LOOSE_COLLECTION_ID = '__loose__'
 
@@ -217,13 +218,14 @@ export function PluginsView({ embedded = false, navHeader, onClose, onConfigSave
         items={[
           { id: 'plugins', label: t.settings.plugins.title },
           { id: 'skills', label: t.skills.tabSkills },
+          { id: 'toolsets', label: t.skills.tabToolsets },
           { id: 'mcp', label: t.skills.tabMcp }
         ]}
         onChange={setDiscoverKind}
         value={discoverKind}
       />
     ),
-    [discoverKind, t.settings.plugins.title, t.skills.tabMcp, t.skills.tabSkills]
+    [discoverKind, t.settings.plugins.title, t.skills.tabMcp, t.skills.tabSkills, t.skills.tabToolsets]
   )
 
   const pluginGroupChildren = useMemo(() => {
@@ -432,6 +434,11 @@ export function PluginsView({ embedded = false, navHeader, onClose, onConfigSave
                 mode="hub"
                 onCountsChange={setCapabilityCounts}
                 presentation="extensions"
+                topbarLeft={discoverSwitch}
+              />
+            ) : discoverKind === 'toolsets' ? (
+              <ToolsetsDiscoverView
+                onOpenManage={() => selectTab('toolsets')}
                 topbarLeft={discoverSwitch}
               />
             ) : (

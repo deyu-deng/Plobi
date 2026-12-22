@@ -1509,6 +1509,41 @@ export function getToolsets(): Promise<ToolsetInfo[]> {
   })
 }
 
+export interface ToolsetCatalogEntry {
+  name: string
+  description: string
+  plugin: string
+  plugin_version: string
+  tools: string[]
+  installed: boolean
+  download_url?: string
+  sha256?: string
+}
+
+export interface ToolsetCatalogResponse {
+  toolsets: ToolsetCatalogEntry[]
+  source: string
+}
+
+export function getToolsetsCatalog(): Promise<ToolsetCatalogResponse> {
+  return window.plobiDesktop.api<ToolsetCatalogResponse>({
+    ...profileScoped(),
+    path: '/api/tools/toolsets/catalog'
+  })
+}
+
+export function installToolsetFromCatalog(payload: {
+  name?: string
+  plugin?: string
+}): Promise<{ ok: boolean; error?: string }> {
+  return window.plobiDesktop.api<{ ok: boolean; error?: string }>({
+    ...profileScoped(),
+    body: JSON.stringify(payload),
+    method: 'POST',
+    path: '/api/tools/toolsets/install'
+  })
+}
+
 export function toggleToolset(
   name: string,
   enabled: boolean

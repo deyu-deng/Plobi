@@ -96,6 +96,12 @@ export function SettingsView({ onClose, onConfigSaved, onMainModelChanged }: Set
   // Keep legacy extension deep links inside Settings (`?mode=extensions&tab=...`).
   useEffect(() => {
     const params = new URLSearchParams(search)
+
+    // Already inside the Extensions overlay — do not re-trigger legacy redirects.
+    if (params.get('mode') === 'extensions') {
+      return
+    }
+
     const tab = params.get('tab')
 
     if (tab === 'mcp') {

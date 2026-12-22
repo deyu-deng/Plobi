@@ -167,7 +167,12 @@ export function CapabilitiesSettings({
   const handleOpenPlugin = useCallback(
     (pluginId: string, group?: PluginGroupId) => {
       const tab = group ? `group:${group}` : 'group:builtin'
-      navigate(`${PLUGINS_ROUTE}?tab=${encodeURIComponent(tab)}&plugin=${encodeURIComponent(pluginId)}`)
+      const params = new URLSearchParams(window.location.search)
+      const isEmbeddedExtensions = params.get('mode') === 'extensions'
+      const target = isEmbeddedExtensions
+        ? `/settings?mode=extensions&tab=${encodeURIComponent(tab)}&plugin=${encodeURIComponent(pluginId)}`
+        : `${PLUGINS_ROUTE}?tab=${encodeURIComponent(tab)}&plugin=${encodeURIComponent(pluginId)}`
+      navigate(target)
     },
     [navigate]
   )
