@@ -173,11 +173,17 @@ pub fn dispatch_hub_route(
                     {
                         "id": "local",
                         "name": "Local Skills",
+                        "label": "本地技能",
+                        "available": true,
+                        "rate_limited": false,
                         "enabled": true,
                     },
                     {
                         "id": "official",
                         "name": "Official Skills",
+                        "label": "官方与插件技能",
+                        "available": true,
+                        "rate_limited": false,
                         "enabled": true,
                     }
                 ]
