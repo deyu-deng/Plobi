@@ -49,6 +49,7 @@ export function OfficeSdkFrame({
   openExternalLabel,
   onFallback,
   path,
+  preferredEngine = 'auto',
   saveLabel,
   savedLabel,
   savingLabel
@@ -56,6 +57,7 @@ export function OfficeSdkFrame({
   onFallback: () => void
   openExternalLabel: string
   path: string
+  preferredEngine?: 'auto' | 'officesdk' | 'libreoffice'
   saveLabel: string
   savedLabel: string
   savingLabel: string
@@ -116,6 +118,17 @@ export function OfficeSdkFrame({
 
         setHasLibreOffice(Boolean(status?.hasLibreOffice))
 
+        if (preferredEngine === 'libreoffice' && status?.hasLibreOffice) {
+          setBaseUrl(resolvedBase)
+          setSdkFailure({
+            code: 'preferred-libreoffice',
+            message: ''
+          })
+          setChecking(false)
+
+          return
+        }
+
         if (!status?.available) {
           if (status?.hasLibreOffice) {
             setBaseUrl(resolvedBase)
@@ -145,7 +158,7 @@ export function OfficeSdkFrame({
     return () => {
       cancelled = true
     }
-  }, [attempt, onFallback, path])
+  }, [attempt, onFallback, path, preferredEngine])
 
   const iframeSrc = useMemo(() => {
     if (!baseUrl) {
@@ -390,16 +403,18 @@ export function OfficeSdkFrame({
 
       {sdkFailure ? (
         <>
-          <div className="flex shrink-0 items-center gap-2 border-b border-amber-200 bg-amber-50 px-3 py-1.5 text-[0.66rem] text-amber-900">
-            <Codicon className="shrink-0 text-amber-600" name="warning" size="0.8rem" />
-            <span className="min-w-0 flex-1 truncate">
-              OfficeSDK 引擎暂未解析此文件
-              {sdkFailure.code ? `（${sdkFailure.code}）` : ''}
-              {hasLibreOffice && !pdfPreviewError
-                ? '，已自动切换为 LibreOffice 保版式只读预览。'
-                : `：${pdfPreviewError || sdkFailure.message}`}
-            </span>
-          </div>
+          {sdkFailure.code !== 'preferred-libreoffice' ? (
+            <div className="flex shrink-0 items-center gap-2 border-b border-amber-200 bg-amber-50 px-3 py-1.5 text-[0.66rem] text-amber-900">
+              <Codicon className="shrink-0 text-amber-600" name="warning" size="0.8rem" />
+              <span className="min-w-0 flex-1 truncate">
+                OfficeSDK 引擎暂未解析此文件
+                {sdkFailure.code ? `（${sdkFailure.code}）` : ''}
+                {hasLibreOffice && !pdfPreviewError
+                  ? '，已自动切换为 LibreOffice 保版式只读预览。'
+                  : `：${pdfPreviewError || sdkFailure.message}`}
+              </span>
+            </div>
+          ) : null}
           {hasLibreOffice && previewPdfUrl && !pdfPreviewError ? (
             <OfficePdfFallback onError={setPdfPreviewError} pdfUrl={previewPdfUrl} />
           ) : (

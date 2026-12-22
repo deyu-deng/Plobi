@@ -1619,12 +1619,53 @@ export function OfficeFilePreview({
   const [sdkFailed, setSdkFailed] = useState(false)
   const [mode, setMode] = useState<'edit' | 'preview'>('edit')
   const [pluginFailed, setPluginFailed] = useState(false)
+  const [engine, setEngine] = useState<'auto' | 'officesdk' | 'libreoffice' | 'builtin'>('auto')
+  const [engineLoaded, setEngineLoaded] = useState(!editable)
 
   useEffect(() => {
     setSdkFailed(false)
     setPluginFailed(false)
     setMode('edit')
-  }, [path])
+
+    if (!editable) {
+      setEngine('auto')
+      setEngineLoaded(true)
+
+      return
+    }
+
+    let cancelled = false
+    setEngineLoaded(false)
+
+    void (async () => {
+      try {
+        const res = await window.plobiDesktop?.api?.<{ values?: { engine?: string } }>({
+          path: '/api/plugins/office/settings'
+        })
+        const raw = res?.values?.engine
+
+        if (!cancelled) {
+          if (raw === 'officesdk' || raw === 'libreoffice' || raw === 'builtin' || raw === 'auto') {
+            setEngine(raw)
+          } else {
+            setEngine('auto')
+          }
+        }
+      } catch {
+        if (!cancelled) {
+          setEngine('auto')
+        }
+      } finally {
+        if (!cancelled) {
+          setEngineLoaded(true)
+        }
+      }
+    })()
+
+    return () => {
+      cancelled = true
+    }
+  }, [editable, path])
 
   const handleSdkFallback = useCallback(() => {
     setSdkFailed(true)
@@ -1642,12 +1683,22 @@ export function OfficeFilePreview({
     return <PdfPreview labels={labels} path={path} />
   }
 
-  if (editable && !sdkFailed) {
+  if (editable && !engineLoaded) {
+    return (
+      <div className="flex min-h-0 flex-1 items-center justify-center bg-(--ui-sidebar-surface-background) text-[0.72rem] text-muted-foreground">
+        <Codicon className="mr-1.5" name="loading" size="0.9rem" spinning />
+        <span>正在读取 Office 引擎配置…</span>
+      </div>
+    )
+  }
+
+  if (editable && engine !== 'builtin' && !sdkFailed) {
     return (
       <OfficeSdkFrame
         onFallback={handleSdkFallback}
         openExternalLabel={labels.openExternal}
         path={path}
+        preferredEngine={engine}
         savedLabel={labels.saved}
         saveLabel={labels.save}
         savingLabel={labels.saving}

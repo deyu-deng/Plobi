@@ -365,6 +365,37 @@ function officeWorkDir() {
   )
 }
 
+const CJK_FONT_SUBSTITUTIONS = [
+  ['msyh', '微软雅黑', 'Hiragino Sans GB'],
+  ['msyh_en', 'Microsoft YaHei', 'Hiragino Sans GB'],
+  ['dengxian', '等线', 'Hiragino Sans GB'],
+  ['dengxian_en', 'DengXian', 'Hiragino Sans GB'],
+  ['simsun', '宋体', 'Songti SC'],
+  ['simsun_en', 'SimSun', 'Songti SC'],
+  ['simhei', '黑体', 'Heiti SC'],
+  ['simhei_en', 'SimHei', 'Heiti SC']
+]
+
+function ensureLibreOfficeFontProfile(profileDir) {
+  const userDir = path.join(profileDir, 'user')
+  fs.mkdirSync(userDir, { recursive: true })
+  const xcuPath = path.join(userDir, 'registrymodifications.xcu')
+  const nodes = CJK_FONT_SUBSTITUTIONS.map(([id, from, to]) => `
+    <node oor:name="${id}" oor:op="replace">
+      <prop oor:name="ReplaceFont" oor:type="xs:string"><value>${from}</value></prop>
+      <prop oor:name="SubstituteFont" oor:type="xs:string"><value>${to}</value></prop>
+      <prop oor:name="Always" oor:type="xs:boolean"><value>true</value></prop>
+      <prop oor:name="OnScreenOnly" oor:type="xs:boolean"><value>false</value></prop>
+    </node>`).join('')
+  const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<oor:items xmlns:oor="http://openoffice.org/2001/registry" xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <item oor:path="/org.openoffice.Office.Common/Font/Substitution/FontPairs">${nodes}
+  </item>
+</oor:items>
+`
+  fs.writeFileSync(xcuPath, xml, 'utf8')
+}
+
 async function convertOfficeToPdf(srcPath) {
   const resolved = path.resolve(srcPath)
   const ext = path.extname(resolved).toLowerCase()
@@ -382,15 +413,15 @@ async function convertOfficeToPdf(srcPath) {
   const stat = fs.statSync(resolved)
   const key = crypto
     .createHash('sha256')
-    .update(`${resolved}|${stat.mtimeMs}|${stat.size}`)
+    .update(`v2|${resolved}|${stat.mtimeMs}|${stat.size}`)
     .digest('hex')
     .slice(0, 24)
 
   const cacheDir = path.join(officeWorkDir(), 'preview-cache')
   const jobDir = path.join(cacheDir, key)
-  const profileDir = path.join(cacheDir, 'lo-profile')
+  const profileDir = path.join(cacheDir, 'lo-profile-v2')
   fs.mkdirSync(jobDir, { recursive: true })
-  fs.mkdirSync(profileDir, { recursive: true })
+  ensureLibreOfficeFontProfile(profileDir)
 
   const baseName = path.basename(resolved, ext)
   const cachedPdf = path.join(jobDir, `${baseName}.pdf`)

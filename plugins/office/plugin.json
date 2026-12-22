@@ -69,5 +69,32 @@
       ]
     }
   ],
+  "settings_schema": [
+    {
+      "key": "engine",
+      "label": "渲染引擎",
+      "type": "select",
+      "default": "auto",
+      "description": "选择 Office 文档的预览与编辑引擎。切换后重新打开文档标签页生效。",
+      "options": [
+        {
+          "value": "auto",
+          "label": "自动（OfficeSDK 优先 + LibreOffice 保版式兜底）"
+        },
+        {
+          "value": "officesdk",
+          "label": "OfficeSDK（所见即所得编辑）"
+        },
+        {
+          "value": "libreoffice",
+          "label": "LibreOffice（高保真只读预览）"
+        },
+        {
+          "value": "builtin",
+          "label": "内置轻量编辑器（纯文本 / 表格）"
+        }
+      ]
+    }
+  ],
   "runtime": "mcp-stdio"
 }
