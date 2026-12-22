@@ -164,8 +164,18 @@ pub fn resolve_default_repo_root() -> Option<PathBuf> {
     None
 }
 
-/// Locates the native Rust `plobi` binary beside `current_exe` or in `target/{release,debug}`.
+/// Locates the native Rust `plobi` binary beside `current_exe` or in `target/{debug,release}`.
+///
+/// Debug/dev builds prefer `target/debug` so a stale `target/release` binary never shadows
+/// newly compiled gateway routes during local development.
 pub fn resolve_rust_cli_binary(repo_root: Option<&Path>) -> Option<PathBuf> {
+    resolve_rust_cli_binary_with_preference(repo_root, cfg!(debug_assertions))
+}
+
+fn resolve_rust_cli_binary_with_preference(
+    repo_root: Option<&Path>,
+    prefer_debug: bool,
+) -> Option<PathBuf> {
     let exe_name = if cfg!(windows) { "plobi.exe" } else { "plobi" };
     if let Ok(exe) = std::env::current_exe() {
         if let Some(dir) = exe.parent() {
@@ -176,10 +186,17 @@ pub fn resolve_rust_cli_binary(repo_root: Option<&Path>) -> Option<PathBuf> {
         }
     }
     let root = repo_root?;
-    let candidates = [
-        root.join("target").join("release").join(exe_name),
-        root.join("target").join("debug").join(exe_name),
-    ];
+    let candidates = if prefer_debug {
+        [
+            root.join("target").join("debug").join(exe_name),
+            root.join("target").join("release").join(exe_name),
+        ]
+    } else {
+        [
+            root.join("target").join("release").join(exe_name),
+            root.join("target").join("debug").join(exe_name),
+        ]
+    };
     candidates.into_iter().find(|p| p.is_file())
 }
 
@@ -413,5 +430,30 @@ mod tests {
     fn resolve_default_repo_root_finds_legacy_layout() {
         let root = resolve_default_repo_root().expect("should detect repo root");
         assert!(root.join("Cargo.toml").is_file());
+    }
+
+    #[test]
+    fn resolve_rust_cli_binary_prefers_debug_in_dev_and_release_otherwise() {
+        let exe_name = if cfg!(windows) { "plobi.exe" } else { "plobi" };
+        let tmp = std::env::temp_dir().join(format!("plobi-sidecar-bin-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        let debug_dir = tmp.join("target/debug");
+        let release_dir = tmp.join("target/release");
+        std::fs::create_dir_all(&debug_dir).unwrap();
+        std::fs::create_dir_all(&release_dir).unwrap();
+        let debug_bin = debug_dir.join(exe_name);
+        let release_bin = release_dir.join(exe_name);
+        std::fs::write(&debug_bin, b"debug").unwrap();
+        std::fs::write(&release_bin, b"release").unwrap();
+
+        assert_eq!(
+            resolve_rust_cli_binary_with_preference(Some(&tmp), true),
+            Some(debug_bin)
+        );
+        assert_eq!(
+            resolve_rust_cli_binary_with_preference(Some(&tmp), false),
+            Some(release_bin)
+        );
+        let _ = std::fs::remove_dir_all(&tmp);
     }
 }

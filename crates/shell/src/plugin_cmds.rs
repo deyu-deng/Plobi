@@ -1,4 +1,4 @@
-use plobi_plugin::{plugin_asset_csp, plugin_roots, read_plugin_asset};
+use plobi_plugin::{plugin_asset_csp_for_uri, plugin_roots, read_plugin_asset};
 use plobi_sidecar::resolve_default_repo_root;
 use std::path::PathBuf;
 use tauri::{http::Response, AppHandle, Emitter, Manager};
@@ -20,10 +20,11 @@ fn resolve_roots(app: &AppHandle) -> Vec<PathBuf> {
 pub fn handle_plugin_protocol(app: &AppHandle, uri: &str) -> Response<Vec<u8>> {
     let roots = resolve_roots(app);
     let res = read_plugin_asset(&roots, uri);
+    let csp = plugin_asset_csp_for_uri(uri);
     Response::builder()
         .status(res.status)
         .header("Content-Type", res.content_type)
-        .header("Content-Security-Policy", plugin_asset_csp())
+        .header("Content-Security-Policy", csp)
         .header("X-Content-Type-Options", "nosniff")
         .body(res.body)
         .unwrap_or_else(|_| {

@@ -193,6 +193,25 @@ pub fn plugin_asset_csp() -> &'static str {
     "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'"
 }
 
+/// Scoped CSP for a specific plugin URI so opaque-origin sandboxed iframes
+/// (`sandbox="allow-scripts"` without `allow-same-origin`) can still load their own
+/// relative `css`/`js`/font/image assets under WKWebView without relaxing cross-plugin
+/// or network isolation.
+pub fn plugin_asset_csp_for_uri(uri: &str) -> String {
+    let dir = url::Url::parse(uri)
+        .ok()
+        .filter(|parsed| parsed.scheme() == PLUGIN_PROTOCOL)
+        .and_then(|parsed| parsed.host_str().and_then(percent_decode))
+        .filter(|d| is_safe_plugin_dir_name(d) && d.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == '.'));
+    let Some(dir) = dir else {
+        return plugin_asset_csp().to_string();
+    };
+    let origin = format!("{PLUGIN_PROTOCOL}://{dir}");
+    format!(
+        "default-src 'none'; script-src 'self' {origin}; style-src 'self' 'unsafe-inline' {origin}; img-src 'self' data: {origin}; font-src 'self' {origin}; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'"
+    )
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PluginAsset {
@@ -433,6 +452,15 @@ mod tests {
         assert!(csp.contains("script-src 'self'"));
         assert!(csp.contains("connect-src 'none'"));
         assert!(!csp.contains("unsafe-eval"));
+
+        let scoped = plugin_asset_csp_for_uri("plobi-plugin://office/index.html?kind=docx");
+        assert!(scoped.contains("script-src 'self' plobi-plugin://office"));
+        assert!(scoped.contains("style-src 'self' 'unsafe-inline' plobi-plugin://office"));
+        assert!(scoped.contains("connect-src 'none'"));
+        assert!(!scoped.contains("unsafe-eval"));
+
+        let fallback = plugin_asset_csp_for_uri("plobi-plugin://bad;dir/index.html");
+        assert_eq!(fallback, csp);
     }
 
     #[test]
