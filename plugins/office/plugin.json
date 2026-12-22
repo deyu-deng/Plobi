@@ -20,6 +20,14 @@
       "server.mjs"
     ]
   },
+  "service": {
+    "transport": "http",
+    "command": "node",
+    "args": [
+      "office-host.mjs"
+    ],
+    "health": "/status"
+  },
   "toolsets": [
     {
       "key": "office-cli",

@@ -118,6 +118,25 @@ pub struct PluginCatalogBackend {
     pub env: BTreeMap<String, String>,
 }
 
+/// Optional local HTTP sidecar service declaration allowing a plugin to run its
+/// own long-lived runtime process behind `/api/plugins/<name>/service/*`.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub struct PluginServiceManifest {
+    #[serde(default = "default_service_transport")]
+    pub transport: String,
+    pub command: String,
+    #[serde(default)]
+    pub args: Vec<String>,
+    #[serde(default)]
+    pub env: BTreeMap<String, String>,
+    #[serde(default)]
+    pub health: Option<String>,
+}
+
+fn default_service_transport() -> String {
+    "http".to_string()
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct PluginCollection {
     pub id: String,
@@ -456,6 +475,8 @@ pub struct PluginManifest {
     #[serde(default)]
     pub catalog: Option<PluginCatalogBackend>,
     #[serde(default)]
+    pub service: Option<PluginServiceManifest>,
+    #[serde(default)]
     pub settings_schema: Vec<PluginSettingFieldManifest>,
     #[serde(default)]
     pub upstream: Option<PluginUpstreamManifest>,
@@ -502,6 +523,7 @@ impl PluginManifest {
             acp: None,
             projection: None,
             catalog: None,
+            service: None,
             settings_schema: Vec::new(),
             upstream: None,
         }

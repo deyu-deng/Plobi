@@ -16,11 +16,11 @@ pub mod interactions;
 pub mod learning_routes;
 pub mod model_routes;
 pub mod notes_routes;
-pub mod office_routes;
 pub mod offload_resume;
 pub mod ops_routes;
 pub mod plugin_data_routes;
 pub mod plugin_routes;
+pub mod plugin_service_routes;
 pub mod projection_routes;
 pub mod routes;
 pub mod scheduler;
@@ -406,7 +406,13 @@ async fn handle_request(
         .and_then(|v| v.to_str().ok())
         .map(ToString::to_string);
 
-    let body_limit = if path.starts_with("/api/office/media/") {
+    let content_type_header = req
+        .headers()
+        .get(hyper::header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .map(ToString::to_string);
+    let raw_query = req.uri().query().map(ToString::to_string);
+    let body_limit = if plugin_service_routes::is_plugin_service_route(&path) {
         32 * 1024 * 1024
     } else {
         MAX_REQUEST_BODY_BYTES
@@ -424,12 +430,13 @@ async fn handle_request(
         }
     };
 
-    if office_routes::is_office_route(&path) {
-        return office_routes::handle_office_route(
+    if plugin_service_routes::is_plugin_service_route(&path) {
+        return plugin_service_routes::handle_plugin_service_route(
             &method,
             &path,
-            &query_map,
+            raw_query.as_deref(),
             range_header.as_deref(),
+            content_type_header.as_deref(),
             &body,
             &state,
         )

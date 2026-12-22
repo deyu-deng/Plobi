@@ -46,7 +46,7 @@ describe('OfficeSdkFrame', () => {
       return el
     })
 
-    expect(iframe.src).toContain(`${baseUrl}/api/office/host?`)
+    expect(iframe.src).toContain(`${baseUrl}/api/plugins/office/service/host?`)
     expect(iframe.src).toContain('path=%2Ftmp%2Freport.docx')
     expect(iframe.src).toContain('mode=edit')
     expect(onFallback).not.toHaveBeenCalled()

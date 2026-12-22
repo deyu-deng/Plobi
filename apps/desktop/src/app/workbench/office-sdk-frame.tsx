@@ -83,7 +83,7 @@ export function OfficeSdkFrame({
 
         const [conn, status] = await Promise.all([
           desktop.getConnection(),
-          desktop.api<OfficeSdkStatus>({ path: '/api/office/status' })
+          desktop.api<OfficeSdkStatus>({ path: '/api/plugins/office/service/status' })
         ])
 
         if (cancelled) {
@@ -123,7 +123,7 @@ export function OfficeSdkFrame({
       path
     }).toString()
 
-    return `${baseUrl}/api/office/host?${qs}`
+    return `${baseUrl}/api/plugins/office/service/host?${qs}`
   }, [baseUrl, mode, path])
 
   useEffect(() => {
