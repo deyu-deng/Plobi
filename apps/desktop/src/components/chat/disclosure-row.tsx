@@ -62,14 +62,15 @@ export function DisclosureRow({
           </span>
         )}
       </button>
-      {action && (
+      {action ? (
         <span className="ml-auto flex h-(--conversation-line-height) shrink-0 items-center self-start pl-1.5">
           {action}
         </span>
-      )}
-      {trailing && (
-        <span className="absolute right-1 top-0 flex h-(--conversation-line-height) items-center">{trailing}</span>
-      )}
+      ) : trailing ? (
+        <span className="ml-auto flex h-(--conversation-line-height) shrink-0 items-center self-start pl-2">
+          {trailing}
+        </span>
+      ) : null}
     </div>
   )
 }

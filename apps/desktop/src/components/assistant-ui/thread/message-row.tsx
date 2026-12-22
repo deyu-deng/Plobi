@@ -18,7 +18,7 @@ export const EXTERNAL_BUBBLE = cn(MESSAGE_SURFACE, 'bg-(--ui-chat-surface-backgr
 /** 当前 Agent 的回复（左、中性气泡，与外部消息镜像）。 */
 export const ASSISTANT_BUBBLE = cn(
   MESSAGE_SURFACE,
-  'wrap-anywhere min-w-0 max-w-full overflow-hidden text-pretty bg-(--ui-chat-surface-background) text-foreground'
+  'w-full wrap-anywhere min-w-0 max-w-full overflow-hidden text-pretty bg-(--ui-chat-surface-background) text-foreground'
 )
 
 /** 抬头头像样式，两侧共用。 */

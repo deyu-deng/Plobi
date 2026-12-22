@@ -173,6 +173,7 @@ export const AssistantMessage: FC<{
         }
         byline={speaker ? <span className={MESSAGE_BYLINE}>{speaker.name}</span> : null}
         headerSlot="aui_assistant-byline"
+        innerClassName="w-full"
         side="start"
       />
     </MessagePrimitive.Root>
