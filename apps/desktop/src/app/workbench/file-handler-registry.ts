@@ -4,7 +4,7 @@ import { useMemo } from 'react'
 import { extractDisabledPluginIds, pluginIdOf } from '@/app/shell/slot-registry'
 import { getPlobiPluginHub } from '@/plobi'
 
-export type FileHandlerId = 'office' | 'pdf' | 'model-3d' | 'blender' | 'cad' | 'notebook-archive'
+export type FileHandlerId = 'office' | 'pdf' | 'model-3d' | 'blender' | 'cad' | 'notebook-archive' | 'video'
 
 export interface FileHandlerSpec {
   id: FileHandlerId
@@ -18,6 +18,7 @@ export interface FileHandlerSpec {
     | 'file-handler-blender'
     | 'file-handlers-cad'
     | 'file-handlers-notebook-archive'
+    | 'file-handler-video'
   /** Normalized lowercase extensions without leading dot. */
   extensions: readonly string[]
   /** Extensions that have an inline renderer inside the workbench (others fall back to metadata + system app). */
@@ -81,6 +82,14 @@ export const FILE_HANDLER_SPECS: readonly FileHandlerSpec[] = [
     extensions: ['ipynb', 'zip', 'tar', 'gz'],
     inlineExtensions: ['ipynb', 'zip'],
     icon: 'file-zip'
+  },
+  {
+    id: 'video',
+    pluginKey: 'file-handler-video',
+    pluginNameKey: 'file-handler-video',
+    extensions: ['mp4', 'webm', 'mov', 'm4v', 'mkv', 'avi'],
+    inlineExtensions: ['mp4', 'webm', 'mov', 'm4v'],
+    icon: 'device-camera-video'
   }
 ]
 

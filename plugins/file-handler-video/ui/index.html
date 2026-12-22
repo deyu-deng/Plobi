@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Plobi Video</title>
+    <link rel="stylesheet" href="video.css" />
+  </head>
+  <body>
+    <div class="video-shell">
+      <header class="video-bar">
+        <span class="video-badge" id="video-ext">VIDEO</span>
+        <span class="video-path" id="video-path">未打开视频</span>
+        <div class="video-actions">
+          <select class="video-select" id="video-speed" title="播放倍速">
+            <option value="0.5">0.5x</option>
+            <option value="0.75">0.75x</option>
+            <option value="1" selected>1.0x</option>
+            <option value="1.25">1.25x</option>
+            <option value="1.5">1.5x</option>
+            <option value="2">2.0x</option>
+          </select>
+          <button class="video-btn" id="video-prev-frame" type="button" title="上一帧 (←)">‹ 帧</button>
+          <button class="video-btn" id="video-next-frame" type="button" title="下一帧 (→)">帧 ›</button>
+          <button class="video-btn" id="video-loop" type="button" title="循环播放">循环</button>
+          <button class="video-btn" id="video-snap" type="button" title="截取当前帧 PNG">截图</button>
+          <button class="video-btn" id="video-open-external" type="button" hidden>系统打开</button>
+        </div>
+      </header>
+
+      <main class="video-stage">
+        <video id="video-el" controls playsinline preload="metadata" hidden></video>
+        <div class="video-empty" id="video-empty">
+          <p class="video-empty-title">Plobi Video</p>
+          <p class="video-empty-desc">支持倍速、逐帧步进、循环与当前帧截图，配套 ffmpeg MCP 工具可执行裁剪、抽帧、转码与提取音频。</p>
+        </div>
+      </main>
+
+      <footer class="video-status">
+        <span id="video-status-left">就绪</span>
+        <span id="video-status-right">Space 播放/暂停 · ←/→ 逐帧</span>
+      </footer>
+    </div>
+    <script src="video.js"></script>
+  </body>
+</html>

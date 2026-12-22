@@ -65,22 +65,31 @@ export function OfficePluginFrame({
   }, [bytes, path])
 
   const kind = payload?.kind ?? 'office'
+  const payloadRef = useRef(payload)
 
+  useEffect(() => {
+    payloadRef.current = payload
+  }, [payload])
+
+  // Keep iframe src stable across payload parse completion so changing `kind`
+  // from `'office'` to `'pptx'|'docx'|'sheet'` never reloads the iframe after
+  // `plobi:ready` has already fired (which previously left the editor blank).
   const src = useMemo(() => {
-    const query = new URLSearchParams({ kind, path }).toString()
+    const query = new URLSearchParams({ path }).toString()
 
     return `${pluginFrameSrc('office', 'index.html')}?${query}`
-  }, [kind, path])
+  }, [path])
 
   const postDocument = useCallback(() => {
     const win = frameRef.current?.contentWindow
+    const current = payloadRef.current
 
-    if (!win || !payload) {
+    if (!win || !current) {
       return
     }
 
-    win.postMessage({ payload, type: 'plobi:document' }, '*')
-  }, [payload])
+    win.postMessage({ payload: current, type: 'plobi:document' }, '*')
+  }, [])
 
   // Send updated document whenever both plugin and parsed payload are ready.
   useEffect(() => {
@@ -121,6 +130,7 @@ export function OfficePluginFrame({
 
       if (msg.type === 'plobi:ready') {
         setPluginReady(true)
+        postDocument()
 
         return
       }

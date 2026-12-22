@@ -194,6 +194,7 @@ export function OfficeSdkFrame({
       }
 
       if (msg.type === 'error') {
+        console.warn('[OfficeSdkFrame] OfficeSDK error:', msg.message)
         if (!ready) {
           onFallback()
         } else {

@@ -1,0 +1,31 @@
+{
+  "name": "file-handler-video",
+  "display_name": "pluginNames.file-handler-video",
+  "origin": "official",
+  "category": "workspace",
+  "runtime": "node",
+  "kind": "hybrid",
+  "collection": {
+    "id": "file-handlers",
+    "name": "pluginNames.collections.file-handlers",
+    "order": 28
+  },
+  "version": "0.1.0",
+  "developer": "Plobi",
+  "description": "pluginDescriptions.file-handler-video",
+  "extensions": [
+    ".mp4",
+    ".webm",
+    ".mov",
+    ".m4v",
+    ".mkv",
+    ".avi"
+  ],
+  "mcp": {
+    "transport": "stdio",
+    "command": "node",
+    "args": [
+      "server.mjs"
+    ]
+  }
+}
