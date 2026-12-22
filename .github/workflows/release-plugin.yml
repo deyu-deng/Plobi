@@ -1,0 +1,125 @@
+name: Release Single Plugin
+
+on:
+  workflow_dispatch:
+    inputs:
+      plugin:
+        description: 'Plugin directory name under plugins/ (e.g. office)'
+        required: true
+        type: string
+  push:
+    branches:
+      - main
+    paths:
+      - 'plugins/**'
+
+permissions:
+  contents: write
+
+jobs:
+  package-and-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - name: Determine changed plugins
+        id: detect
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "plugins=${{ github.event.inputs.plugin }}" >> "$GITHUB_OUTPUT"
+          else
+            CHANGED=$(git diff --name-only HEAD~1 HEAD -- plugins/ | awk -F/ 'NF>=2 {print $2}' | sort -u | tr '\n' ' ')
+            echo "plugins=$CHANGED" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Package and publish each plugin
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          INDEX_FILE="dist/plugins-index.json"
+          if gh release download plugins-index-latest -p plugins-index.json -D dist >/dev/null 2>&1; then
+            echo "Loaded existing plugins-index.json from release"
+          elif [ -f "plugins/index.json" ]; then
+            cp "plugins/index.json" "$INDEX_FILE"
+          else
+            echo "{\"version\":1,\"repository\":\"${{ github.repository }}\",\"plugins\":[]}" > "$INDEX_FILE"
+          fi
+
+          for name in ${{ steps.detect.outputs.plugins }}; do
+            dir="plugins/$name"
+            manifest=""
+            for cand in "$dir/plugin.json" "$dir/manifest.json"; do
+              if [ -f "$cand" ]; then
+                manifest="$cand"
+                break
+              fi
+            done
+            if [ -z "$manifest" ]; then
+              echo "Skipping $name (no manifest found)"
+              continue
+            fi
+
+            version=$(python3 -c "import json; d=json.load(open('$manifest')); print(d.get('version','0.0.0'))")
+            archive="dist/${name}-${version}.tar.gz"
+            tag="plugin-${name}-v${version}"
+
+            tar --exclude='.git' --exclude='node_modules' --exclude='__pycache__' \
+              -czf "$archive" -C plugins "$name"
+            sha256=$(sha256sum "$archive" | awk '{print $1}')
+            dl_url="https://github.com/${{ github.repository }}/releases/download/${tag}/${name}-${version}.tar.gz"
+
+            if gh release view "$tag" >/dev/null 2>&1; then
+              gh release upload "$tag" "$archive" --clobber
+            else
+              gh release create "$tag" "$archive" \
+                --title "${name} v${version}" \
+                --notes "Single-plugin release for \`${name}\` (v${version}). SHA-256: \`${sha256}\`"
+            fi
+
+            python3 - <<PY
+          import json
+          path = "$INDEX_FILE"
+          with open(path, "r", encoding="utf-8") as f:
+              data = json.load(f)
+          manifest = json.load(open("$manifest", "r", encoding="utf-8"))
+          plugins = [p for p in data.get("plugins", []) if p.get("name") != manifest.get("name", "$name") and p.get("dir") != "$name"]
+          plugins.append({
+              "name": manifest.get("name", "$name"),
+              "dir": "$name",
+              "version": "$version",
+              "description": manifest.get("description", ""),
+              "repo": "${{ github.repository }}",
+              "path": "plugins/$name",
+              "download_url": "$dl_url",
+              "sha256": "$sha256",
+          })
+          plugins.sort(key=lambda x: x.get("name", ""))
+          data["plugins"] = plugins
+          data["count"] = len(plugins)
+          with open(path, "w", encoding="utf-8") as f:
+              json.dump(data, f, ensure_ascii=False, indent=2)
+          PY
+          done
+
+      - name: Publish updated plugins-index.json release asset
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          INDEX_TAG="plugins-index-latest"
+          if gh release view "$INDEX_TAG" >/dev/null 2>&1; then
+            gh release upload "$INDEX_TAG" dist/plugins-index.json --clobber
+          else
+            gh release create "$INDEX_TAG" dist/plugins-index.json \
+              --title "Plobi Plugins Index" \
+              --notes "Latest single-plugin release index for on-demand updates."
+          fi

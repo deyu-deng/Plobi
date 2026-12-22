@@ -139,6 +139,11 @@ export function PluginsView({ embedded = false, navHeader, onClose, onConfigSave
     capabilityCounts.toolsets ??
     (toolsetsQuery.data ? toolsetsQuery.data.filter(ts => isDesktopToolsetVisible(ts.name)).length : null)
 
+  const pluginSections = useMemo(
+    () => sections.filter(section => Boolean(section.providedBy)),
+    [sections]
+  )
+
   const validTabs = useMemo<readonly ExtensionsTabId[]>(
     () => [
       'discover',
@@ -157,9 +162,9 @@ export function PluginsView({ embedded = false, navHeader, onClose, onConfigSave
       'group:providers',
       'group:experimental',
       'group:system',
-      ...sections.map(section => `config:${section.id}` as ExtensionsTabId)
+      ...pluginSections.map(section => `config:${section.id}` as ExtensionsTabId)
     ],
-    [sections]
+    [pluginSections]
   )
 
   const [activeTab, setActiveTab] = useRouteEnumParam<ExtensionsTabId>('tab', validTabs, 'group:workspace')

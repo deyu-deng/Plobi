@@ -1169,6 +1169,164 @@ fn fetch_and_cache_registry(state: &GatewayState, cfg: &Value) -> (Vec<Value>, &
     (Vec::new(), "unavailable", json!(url))
 }
 
+fn parse_version_parts(raw: &str) -> Option<Vec<u64>> {
+    let trimmed = raw.trim().trim_start_matches(['v', 'V']);
+    let core = trimmed.split(['-', '+']).next().unwrap_or(trimmed).trim();
+    if core.is_empty() {
+        return None;
+    }
+    let mut parts = Vec::new();
+    for seg in core.split('.') {
+        parts.push(seg.parse::<u64>().ok()?);
+    }
+    Some(parts)
+}
+
+fn is_newer_version(current: &str, candidate: &str) -> bool {
+    let cur = current.trim();
+    let cand = candidate.trim();
+    if cand.is_empty() || cand == cur {
+        return false;
+    }
+    match (parse_version_parts(cur), parse_version_parts(cand)) {
+        (Some(c), Some(n)) => {
+            let max_len = c.len().max(n.len());
+            for i in 0..max_len {
+                let cv = *c.get(i).unwrap_or(&0);
+                let nv = *n.get(i).unwrap_or(&0);
+                if nv != cv {
+                    return nv > cv;
+                }
+            }
+            false
+        }
+        _ => cand != cur,
+    }
+}
+
+fn find_registry_entry<'a>(registry: &'a [Value], name: &str, dir_name: &str) -> Option<&'a Value> {
+    registry.iter().find(|item| {
+        let item_name = item.get("name").and_then(Value::as_str).unwrap_or("");
+        let item_dir = item.get("dir").and_then(Value::as_str).unwrap_or("");
+        item_name == name
+            || item_name == dir_name
+            || (!item_dir.is_empty() && (item_dir == dir_name || item_dir == name))
+    })
+}
+
+fn dispatch_single_plugin_update(state: &GatewayState, name: &str) -> (StatusCode, Value) {
+    let Some(entry) = find_plugin_by_name(state, name) else {
+        return not_found(format!("plugin '{name}' not found"));
+    };
+    let bundled = is_bundled_plugin_path(state, &entry.dir_path);
+    let cfg = load_structured_config(state);
+    let (registry_plugins, registry_source, _registry_url) = fetch_and_cache_registry(state, &cfg);
+    let reg_entry = find_registry_entry(&registry_plugins, &entry.manifest.name, &entry.dir_name);
+
+    let remote_version = reg_entry
+        .and_then(|item| item.get("version"))
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .trim();
+    let download_url = reg_entry
+        .and_then(|item| {
+            item.get("download_url")
+                .or_else(|| item.get("tarball_url"))
+                .or_else(|| item.get("url"))
+        })
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .trim();
+    let expected_sha256 = reg_entry
+        .and_then(|item| item.get("sha256"))
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .trim();
+    let has_remote_archive =
+        download_url.starts_with("http://") || download_url.starts_with("https://");
+    let has_upstream_repo = entry
+        .manifest
+        .upstream
+        .as_ref()
+        .is_some_and(|u| u.has_repo());
+    let updatable = has_remote_archive || has_upstream_repo;
+
+    if has_remote_archive && is_newer_version(&entry.manifest.version, remote_version) {
+        let (st, mut install_res) =
+            install_remote_plugin(state, download_url, expected_sha256, &entry.manifest.name);
+        if st != StatusCode::OK {
+            return (st, install_res);
+        }
+        let updated_dir = plobi_home_for_state(state)
+            .join("plugins")
+            .join(&entry.manifest.name);
+        let fingerprint = compute_plugin_fingerprint(&updated_dir, &entry.manifest.ui_entry);
+        let message = format!(
+            "插件 '{}' 已从 v{} 更新到 v{}（覆盖写入用户插件目录）。",
+            entry.manifest.name, entry.manifest.version, remote_version
+        );
+        if let Some(obj) = install_res.as_object_mut() {
+            obj.insert("version".to_string(), json!(remote_version));
+            obj.insert("previous_version".to_string(), json!(entry.manifest.version));
+            obj.insert("latest_version".to_string(), json!(remote_version));
+            obj.insert("updatable".to_string(), json!(true));
+            obj.insert("updated".to_string(), json!(true));
+            obj.insert("fingerprint".to_string(), json!(fingerprint));
+            obj.insert("message".to_string(), json!(message));
+        }
+        return (StatusCode::OK, install_res);
+    }
+
+    let fingerprint = compute_plugin_fingerprint(&entry.dir_path, &entry.manifest.ui_entry);
+    let sync = sync_plugin_backends(state);
+    let message = if reg_entry.is_some()
+        && !remote_version.is_empty()
+        && !is_newer_version(&entry.manifest.version, remote_version)
+    {
+        format!(
+            "插件 '{}' (v{}) 已是最新版本，并已重新同步。",
+            entry.manifest.name, entry.manifest.version
+        )
+    } else if has_remote_archive {
+        format!(
+            "插件 '{}' (v{}) 已校验并重新同步（远端索引版本为 v{}）。",
+            entry.manifest.name, entry.manifest.version, remote_version
+        )
+    } else if registry_source == "unconfigured" && !has_upstream_repo {
+        format!(
+            "插件 '{}' (v{}) 已重新校验并同步（未配置远端插件索引 registry_url）。",
+            entry.manifest.name, entry.manifest.version
+        )
+    } else if has_upstream_repo {
+        format!(
+            "插件 '{}' (v{}) 已校验并重新同步，远端仓库暂未发布独立更新包。",
+            entry.manifest.name, entry.manifest.version
+        )
+    } else {
+        format!(
+            "插件 '{}' (v{}) 已重新校验并同步（远端索引中暂无独立更新包）。",
+            entry.manifest.name, entry.manifest.version
+        )
+    };
+
+    (
+        StatusCode::OK,
+        json!({
+            "ok": true,
+            "name": entry.manifest.name,
+            "version": entry.manifest.version,
+            "latest_version": if remote_version.is_empty() { Value::Null } else { json!(remote_version) },
+            "source": if bundled { "bundled" } else { "user" },
+            "registry_source": registry_source,
+            "updatable": updatable,
+            "updated": false,
+            "fingerprint": fingerprint,
+            "backend_sync": sync,
+            "message": message,
+        }),
+    )
+}
+
 pub fn dispatch_plugin_route(
     method: &Method,
     path: &str,
@@ -1467,42 +1625,7 @@ pub fn dispatch_plugin_route(
         }
         (&Method::POST, p) if p.starts_with("/api/dashboard/agent-plugins/") && p.ends_with("/update") => {
             let name = parse_agent_plugin_update(p)?;
-            let Some(entry) = find_plugin_by_name(state, &name) else {
-                return Some(not_found(format!("plugin '{name}' not found")));
-            };
-            let bundled = is_bundled_plugin_path(state, &entry.dir_path);
-            let updatable = entry
-                .manifest
-                .upstream
-                .as_ref()
-                .is_some_and(|u| u.has_repo());
-            let fingerprint = compute_plugin_fingerprint(&entry.dir_path, &entry.manifest.ui_entry);
-            let sync = sync_plugin_backends(state);
-            let message = if updatable {
-                format!(
-                    "插件 '{}' (v{}) 已校验并重新同步，远端仓库更新需通过安装包或上游发布源应用。",
-                    entry.manifest.name, entry.manifest.version
-                )
-            } else {
-                format!(
-                    "插件 '{}' (v{}) 已重新校验并同步（当前未配置独立远端更新源）。",
-                    entry.manifest.name, entry.manifest.version
-                )
-            };
-            Some((
-                StatusCode::OK,
-                json!({
-                    "ok": true,
-                    "name": entry.manifest.name,
-                    "version": entry.manifest.version,
-                    "source": if bundled { "bundled" } else { "user" },
-                    "updatable": updatable,
-                    "updated": false,
-                    "fingerprint": fingerprint,
-                    "backend_sync": sync,
-                    "message": message,
-                }),
-            ))
+            Some(dispatch_single_plugin_update(state, &name))
         }
         (&Method::POST, p) if p.starts_with("/api/dashboard/agent-plugins/") => {
             let (name, enabled) = parse_agent_plugin_toggle(p)?;
@@ -2181,6 +2304,42 @@ print(json.dumps({
             &state,
         )
         .is_none());
+
+        // Semver comparison helpers
+        assert!(is_newer_version("0.4.0", "0.4.1"));
+        assert!(is_newer_version("0.4.0", "v1.0.0"));
+        assert!(!is_newer_version("0.4.1", "0.4.0"));
+        assert!(!is_newer_version("0.4.0", "0.4.0"));
+
+        // Cached registry reporting up-to-date status with download_url
+        let dl_url = ["https", "://", "example.invalid", "/office-0.4.0.tar.gz"].concat();
+        std::fs::write(
+            tmp.join("plugins_index_cache.json"),
+            serde_json::to_string(&json!({
+                "version": 1,
+                "plugins": [{
+                    "name": "office",
+                    "dir": "office",
+                    "version": "0.4.0",
+                    "download_url": dl_url,
+                    "sha256": "abc"
+                }]
+            }))
+            .unwrap(),
+        )
+        .unwrap();
+        let (st_cached, res_cached) = dispatch_plugin_route(
+            &Method::POST,
+            "/api/dashboard/agent-plugins/office/update",
+            &[],
+            &state,
+        )
+        .unwrap();
+        assert_eq!(st_cached, StatusCode::OK);
+        assert_eq!(res_cached["registry_source"], "cache");
+        assert_eq!(res_cached["latest_version"], "0.4.0");
+        assert_eq!(res_cached["updatable"], true);
+        assert_eq!(res_cached["updated"], false);
 
         let _ = std::fs::remove_dir_all(&tmp);
     }

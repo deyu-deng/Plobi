@@ -313,13 +313,25 @@ export function SettingsView({ onClose, onConfigSaved, onMainModelChanged }: Set
   useEffect(() => {
     const mode = new URLSearchParams(search).get('mode')
 
-    if (mode === 'extensions') {
-      setTopMode('extensions')
-    }
+    setTopMode(mode === 'extensions' ? 'extensions' : 'manage')
   }, [search])
 
   const [deviceView, setDeviceView] = useState<'all' | 'handsets' | 'peers'>('all')
   const [providerQuery, setProviderQuery] = useState('')
+
+  const handleTopModeChange = (next: 'manage' | 'extensions') => {
+    setTopMode(next)
+    const params = new URLSearchParams(search)
+
+    if (next === 'extensions') {
+      params.set('mode', 'extensions')
+    } else {
+      params.delete('mode')
+    }
+
+    const qs = params.toString()
+    navigate({ hash, pathname, search: qs ? `?${qs}` : '' }, { replace: true })
+  }
 
   const settingsModeSwitch = useMemo(
     () => (
@@ -328,11 +340,12 @@ export function SettingsView({ onClose, onConfigSaved, onMainModelChanged }: Set
           { icon: 'settings-gear', id: 'manage', label: isZh ? '管理' : 'Manage' },
           { icon: 'extensions', id: 'extensions', label: isZh ? '扩展' : 'Extensions' }
         ]}
-        onChange={setTopMode}
+        onChange={handleTopModeChange}
         value={topMode}
       />
     ),
-    [isZh, topMode]
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [hash, isZh, pathname, search, topMode]
   )
 
   const settingsTopbarLeft = useMemo(() => {
