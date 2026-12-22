@@ -202,9 +202,20 @@ fn summarize_mcp_server(cfg: &McpServerConfig, mcp: &McpManager) -> Value {
     let tools = mcp
         .cached_tools_for(&cfg.name)
         .map(|specs| specs.into_iter().map(|s| s.name).collect::<Vec<_>>());
+    let plugin_name = cfg
+        .name
+        .strip_prefix(plobi_plugin::PLUGIN_BACKEND_PREFIX)
+        .map(ToString::to_string);
+    let source = if plugin_name.is_some() {
+        "plugin"
+    } else {
+        "user"
+    };
     match &cfg.transport {
         McpTransport::Stdio { command, args, .. } => json!({
             "name": cfg.name,
+            "source": source,
+            "plugin": plugin_name,
             "transport": "stdio",
             "command": command,
             "args": args,
@@ -214,6 +225,8 @@ fn summarize_mcp_server(cfg: &McpServerConfig, mcp: &McpManager) -> Value {
         }),
         McpTransport::StreamableHttp { url, .. } => json!({
             "name": cfg.name,
+            "source": source,
+            "plugin": plugin_name,
             "transport": "streamable_http",
             "command": Value::Null,
             "args": [],
@@ -222,6 +235,57 @@ fn summarize_mcp_server(cfg: &McpServerConfig, mcp: &McpManager) -> Value {
             "tools": tools,
         }),
     }
+}
+
+fn collect_missing_plugin_mcp_servers(
+    state: &GatewayState,
+    existing_names: &std::collections::BTreeSet<String>,
+) -> Vec<Value> {
+    let cfg = load_structured_config(state);
+    let disabled = crate::plugin_routes::disabled_plugins_from_config(&cfg);
+    let mut out = Vec::new();
+    for entry in crate::plugin_routes::discover_for_state(state) {
+        if disabled.contains(&entry.manifest.name) || disabled.contains(&entry.dir_name) {
+            continue;
+        }
+        let Some(ref mcp) = entry.manifest.mcp else {
+            continue;
+        };
+        let backend_id = format!("{}{}", plobi_plugin::PLUGIN_BACKEND_PREFIX, entry.manifest.name);
+        if existing_names.contains(&backend_id) {
+            continue;
+        }
+        let tools = state
+            .mcp
+            .cached_tools_for(&backend_id)
+            .map(|specs| specs.into_iter().map(|s| s.name).collect::<Vec<_>>());
+        let row = match mcp {
+            plobi_plugin::PluginMcpBackend::Stdio { command, args, .. } => json!({
+                "name": backend_id,
+                "source": "plugin",
+                "plugin": entry.manifest.name,
+                "transport": "stdio",
+                "command": plobi_plugin::resolve_command_path(&entry.dir_path, command),
+                "args": plobi_plugin::resolve_plugin_args(&entry.dir_path, args),
+                "url": Value::Null,
+                "enabled": true,
+                "tools": tools,
+            }),
+            plobi_plugin::PluginMcpBackend::StreamableHttp { url, .. } => json!({
+                "name": backend_id,
+                "source": "plugin",
+                "plugin": entry.manifest.name,
+                "transport": "streamable_http",
+                "command": Value::Null,
+                "args": [],
+                "url": url,
+                "enabled": true,
+                "tools": tools,
+            }),
+        };
+        out.push(row);
+    }
+    out
 }
 
 /// Extracts `<name>` from `POST /api/mcp/servers/<name>/test`.
@@ -289,12 +353,17 @@ pub fn dispatch_settings_route(
             Some((StatusCode::OK, json!({ "ok": true, "deleted": deleted })))
         }
         (&Method::GET, "/api/mcp/servers") => {
-            let servers = state
+            let mut existing_names = std::collections::BTreeSet::new();
+            let mut servers = state
                 .mcp
                 .list_servers()
                 .into_iter()
-                .map(|cfg| summarize_mcp_server(&cfg, &state.mcp))
+                .map(|cfg| {
+                    existing_names.insert(cfg.name.clone());
+                    summarize_mcp_server(&cfg, &state.mcp)
+                })
                 .collect::<Vec<_>>();
+            servers.extend(collect_missing_plugin_mcp_servers(state, &existing_names));
             Some((StatusCode::OK, json!({ "servers": servers })))
         }
         (&Method::POST, "/api/mcp/servers") => {

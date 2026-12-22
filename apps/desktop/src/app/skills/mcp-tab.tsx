@@ -35,6 +35,7 @@ import {
   getLogs,
   getMcpCatalog,
   installMcpCatalogEntry,
+  listMcpServers,
   type McpCatalogEntry,
   type McpTestResult,
   type PlobiGateway,
@@ -44,7 +45,7 @@ import {
 import { notify, notifyError } from '@/store/notifications'
 import { $scopeAgent, normalizeProfileKey } from '@/store/scope'
 import { $activeSessionId } from '@/store/session'
-import type { PlobiConfigRecord } from '@/types/plobi'
+import type { McpServerSummary, PlobiConfigRecord } from '@/types/plobi'
 
 import { setPlobiConfigCache, usePlobiConfigRecord } from '../hooks/use-config-record'
 import { useOnProfileSwitch } from '../hooks/use-on-profile-switch'
@@ -419,11 +420,27 @@ export function McpTab({ gateway }: { gateway: PlobiGateway | null }) {
 
   // Key by active profile — installed/enabled badges are per-profile, so sharing
   // one cache across profiles would flash the previous profile's state on switch.
+  const profileKey = normalizeProfileKey(useStore($scopeAgent))
+
   const catalogQuery = useQuery({
-    queryKey: [...MCP_CATALOG_KEY, normalizeProfileKey(useStore($scopeAgent))],
+    queryKey: [...MCP_CATALOG_KEY, profileKey],
     queryFn: getMcpCatalog,
     staleTime: 5 * 60_000
   })
+
+  const runtimeMcpQuery = useQuery({
+    queryKey: ['mcp-servers-runtime', profileKey],
+    queryFn: listMcpServers,
+    staleTime: 30_000
+  })
+
+  const pluginServers = useMemo(
+    () =>
+      (runtimeMcpQuery.data?.servers ?? []).filter(
+        server => server.source === 'plugin' || server.name.startsWith('plugin:')
+      ),
+    [runtimeMcpQuery.data?.servers]
+  )
 
   const catalog = catalogQuery.data?.entries ?? []
 
@@ -886,25 +903,34 @@ export function McpTab({ gateway }: { gateway: PlobiGateway | null }) {
   }
 
   // Zero servers and a pristine doc: one centered invitation — with a path into
-  // the catalog (kept out when the user is already browsing it).
+  // the catalog (kept out when the user is already browsing it). Plugin-provided
+  // MCP backends stay visible without writing them into mcp.json.
   if (Object.keys(servers).length === 0 && !dirty && leftView === 'servers') {
     return (
-      <div className="flex h-full min-h-0 flex-1">
-        <PanelEmpty
-          action={
-            <span className="flex items-center gap-2">
-              <Button onClick={addServer} size="sm">
-                {m.newServer}
-              </Button>
-              <Button onClick={() => setLeftView('catalog')} size="sm" variant="text">
-                {m.tabCatalog}
-              </Button>
-            </span>
-          }
-          description={m.emptyDesc}
-          icon="plug"
-          title={m.emptyTitle}
-        />
+      <div className="flex h-full min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain p-6">
+        <div
+          className={cn(
+            'mx-auto flex w-full max-w-2xl flex-col',
+            pluginServers.length === 0 && 'flex-1 justify-center'
+          )}
+        >
+          <PanelEmpty
+            action={
+              <span className="flex items-center gap-2">
+                <Button onClick={addServer} size="sm">
+                  {m.newServer}
+                </Button>
+                <Button onClick={() => setLeftView('catalog')} size="sm" variant="text">
+                  {m.tabCatalog}
+                </Button>
+              </span>
+            }
+            description={m.emptyDesc}
+            icon="plug"
+            title={m.emptyTitle}
+          />
+          <PluginMcpSection servers={pluginServers} />
+        </div>
       </div>
     )
   }
@@ -989,6 +1015,7 @@ export function McpTab({ gateway }: { gateway: PlobiGateway | null }) {
                     )
                   })}
                   <PanelAddButton label={m.newServer} onClick={addServer} />
+                  <PluginMcpSection servers={pluginServers} />
                 </>
               )}
             </div>
@@ -1587,6 +1614,62 @@ function McpAvatar({ className, name, status }: { className?: string; name: stri
         )}
       />
     </span>
+  )
+}
+
+function PluginMcpSection({ servers }: { servers: McpServerSummary[] }) {
+  const { locale } = useI18n()
+  const isZh = locale.startsWith('zh')
+
+  if (servers.length === 0) {
+    return null
+  }
+
+  return (
+    <div className="mt-3 border-t border-(--ui-stroke-quaternary) pt-3">
+      <div className="mb-1.5 flex items-center justify-between px-2">
+        <span className="text-[0.68rem] font-medium text-(--ui-text-secondary)">
+          {isZh ? '插件提供的 MCP 服务' : 'Plugin-provided MCP servers'}
+        </span>
+        <span className="text-[0.65rem] text-(--ui-text-tertiary)">{servers.length}</span>
+      </div>
+      <p className="mb-2 px-2 text-[0.65rem] text-(--ui-text-tertiary)">
+        {isZh
+          ? '随已启用插件自动挂载，不写入用户 mcp.json。'
+          : 'Mounted automatically from enabled plugins. Not written to mcp.json.'}
+      </p>
+      <div className="flex flex-col gap-0.5">
+        {servers.map(server => {
+          const rawName = server.plugin || server.name.replace(/^plugin:/, '')
+          const toolCount = server.tools?.length ?? 0
+          const target = server.url || [server.command, ...(server.args ?? [])].filter(Boolean).join(' ')
+          const detail = [
+            server.transport || 'stdio',
+            server.enabled ? (isZh ? '已启用' : 'Enabled') : isZh ? '已禁用' : 'Disabled',
+            toolCount > 0 ? (isZh ? `${toolCount} 工具` : `${toolCount} tools`) : '',
+            target
+          ]
+            .filter(Boolean)
+            .join(' · ')
+
+          return (
+            <div
+              className="flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-(--ui-bg-secondary)/60"
+              key={server.name}
+            >
+              <McpAvatar name={rawName} status={server.enabled ? 'ok' : 'off'} />
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-1.5">
+                  <span className="truncate text-[0.78rem] font-medium text-foreground/90">{prettyName(rawName)}</span>
+                  <CatalogTag>{isZh ? '插件' : 'Plugin'}</CatalogTag>
+                </div>
+                <p className="truncate text-[0.66rem] text-(--ui-text-tertiary)">{detail}</p>
+              </div>
+            </div>
+          )
+        })}
+      </div>
+    </div>
   )
 }
 

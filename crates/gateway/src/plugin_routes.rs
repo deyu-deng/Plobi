@@ -582,6 +582,11 @@ fn parse_agent_plugin_toggle(path: &str) -> Option<(String, bool)> {
     None
 }
 
+fn parse_agent_plugin_update(path: &str) -> Option<String> {
+    let decoded = extract_single_segment(path, "/api/dashboard/agent-plugins/", "/update")?;
+    is_safe_plugin_name(&decoded).then_some(decoded)
+}
+
 fn parse_agent_plugin_delete(path: &str) -> Option<String> {
     let decoded = extract_single_segment(path, "/api/dashboard/agent-plugins/", "")?;
     if decoded == "install" {
@@ -1460,6 +1465,45 @@ pub fn dispatch_plugin_route(
         (&Method::POST, "/api/dashboard/agent-plugins/install") => {
             Some(install_local_plugin(state, body))
         }
+        (&Method::POST, p) if p.starts_with("/api/dashboard/agent-plugins/") && p.ends_with("/update") => {
+            let name = parse_agent_plugin_update(p)?;
+            let Some(entry) = find_plugin_by_name(state, &name) else {
+                return Some(not_found(format!("plugin '{name}' not found")));
+            };
+            let bundled = is_bundled_plugin_path(state, &entry.dir_path);
+            let updatable = entry
+                .manifest
+                .upstream
+                .as_ref()
+                .is_some_and(|u| u.has_repo());
+            let fingerprint = compute_plugin_fingerprint(&entry.dir_path, &entry.manifest.ui_entry);
+            let sync = sync_plugin_backends(state);
+            let message = if updatable {
+                format!(
+                    "插件 '{}' (v{}) 已校验并重新同步，远端仓库更新需通过安装包或上游发布源应用。",
+                    entry.manifest.name, entry.manifest.version
+                )
+            } else {
+                format!(
+                    "插件 '{}' (v{}) 已重新校验并同步（当前未配置独立远端更新源）。",
+                    entry.manifest.name, entry.manifest.version
+                )
+            };
+            Some((
+                StatusCode::OK,
+                json!({
+                    "ok": true,
+                    "name": entry.manifest.name,
+                    "version": entry.manifest.version,
+                    "source": if bundled { "bundled" } else { "user" },
+                    "updatable": updatable,
+                    "updated": false,
+                    "fingerprint": fingerprint,
+                    "backend_sync": sync,
+                    "message": message,
+                }),
+            ))
+        }
         (&Method::POST, p) if p.starts_with("/api/dashboard/agent-plugins/") => {
             let (name, enabled) = parse_agent_plugin_toggle(p)?;
             match set_plugin_enabled(state, &name, enabled) {
@@ -2078,6 +2122,65 @@ print(json.dumps({
             .join("arc-demo")
             .join("plugin.json")
             .is_file());
+
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn updates_single_plugin_and_reports_honest_upstream_status() {
+        let tmp = std::env::temp_dir().join(format!("plobi-plugin-upd-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        let office_dir = tmp.join("plugins").join("office");
+        std::fs::create_dir_all(&office_dir).unwrap();
+        std::fs::write(
+            office_dir.join("plugin.json"),
+            serde_json::to_string(&json!({
+                "name": "office",
+                "version": "0.4.0",
+                "description": "Office handler"
+            }))
+            .unwrap(),
+        )
+        .unwrap();
+
+        let state = GatewayState::new(
+            Arc::new(SessionDb::open_in_memory().unwrap()),
+            Arc::new(ToolRegistry::with_builtins()),
+            Arc::new(Mutex::new(CronScheduler::new())),
+        )
+        .with_plobi_home(tmp.clone());
+
+        let (st, res) = dispatch_plugin_route(
+            &Method::POST,
+            "/api/dashboard/agent-plugins/office/update",
+            &[],
+            &state,
+        )
+        .unwrap();
+        assert_eq!(st, StatusCode::OK);
+        assert_eq!(res["ok"], true);
+        assert_eq!(res["name"], "office");
+        assert_eq!(res["version"], "0.4.0");
+        assert_eq!(res["updatable"], false);
+        assert_eq!(res["updated"], false);
+        assert_eq!(res["fingerprint"].as_str().unwrap().len(), 64);
+
+        let (st_missing, _) = dispatch_plugin_route(
+            &Method::POST,
+            "/api/dashboard/agent-plugins/missing/update",
+            &[],
+            &state,
+        )
+        .unwrap();
+        assert_eq!(st_missing, StatusCode::NOT_FOUND);
+
+        assert!(dispatch_plugin_route(
+            &Method::POST,
+            "/api/dashboard/agent-plugins/..%2Fetc/update",
+            &[],
+            &state,
+        )
+        .is_none());
 
         let _ = std::fs::remove_dir_all(&tmp);
     }

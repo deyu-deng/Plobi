@@ -527,7 +527,11 @@ export function PluginDetailView({
                   ) : (
                     <RefreshCw aria-hidden size={14} stroke={1.75} />
                   )}
-                  {t.shell.statusbar.update}
+                  {row.updatable || row.source === 'git' || row.name === 'magpie'
+                    ? t.shell.statusbar.update
+                    : isZh
+                      ? '检查更新'
+                      : 'Check update'}
                 </Button>
               ) : null}
               {onRemove ? (

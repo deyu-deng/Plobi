@@ -52,8 +52,10 @@ import {
   type PluginHubRow,
   removePlobiPlugin,
   rescanPlobiPlugins,
-  setPlobiPluginEnabled
+  setPlobiPluginEnabled,
+  updatePlobiPlugin
 } from '@/plobi'
+import { notify } from '@/store/notifications'
 
 import { ConfigCard } from './config-card'
 import { PluginCard } from './plugin-card'
@@ -739,10 +741,11 @@ export function PluginsSettings({
             ? t.settings.plugins.failed
             : ''
 
-  /** 统一插件更新：Magpie 走独立适配器更新 IPC，其余可更新插件走重载/扫描。 */
+  /** 统一单插件更新：Magpie 走独立适配器更新 IPC，其余插件走单插件校验/同步接口。 */
   const updatePlugin = useCallback(
     async (row: PluginHubRow) => {
       const name = row.key ?? row.name
+      const displayName = displayNameOf(row, t.pluginNames)
       setUpdatingPlugin(name)
       clearRowError(name)
 
@@ -760,9 +763,17 @@ export function PluginsSettings({
             setRowErrors(current => ({ ...current, [name]: check.reason! }))
           }
         } else {
-          await rescanPlobiPlugins()
+          const res = await updatePlobiPlugin(name)
+          notify({
+            kind: res.updated ? 'success' : 'info',
+            title: displayName,
+            message: res.message || `${displayName} (v${res.version})`
+          })
         }
 
+        void queryClient.invalidateQueries({ queryKey: ['plobi-slots'] })
+        void queryClient.invalidateQueries({ queryKey: ['plobi-plugins-hub'] })
+        void queryClient.invalidateQueries({ queryKey: ['mcp-servers-runtime'] })
         await load()
       } catch (cause) {
         failRow(row, cause)
@@ -770,7 +781,7 @@ export function PluginsSettings({
         setUpdatingPlugin('')
       }
     },
-    [clearRowError, failRow, load]
+    [clearRowError, failRow, load, queryClient, t.pluginNames]
   )
 
   if (rows === null) {
@@ -851,7 +862,6 @@ export function PluginsSettings({
 
     if (selectedRow) {
       const name = selectedRow.key ?? selectedRow.name
-      const canUpdate = Boolean(selectedRow.updatable || selectedRow.source === 'git' || selectedRow.name === 'magpie')
 
       return (
         <PluginDetailView
@@ -875,7 +885,7 @@ export function PluginsSettings({
           onRowError={message => setRowErrors(current => ({ ...current, [name]: message }))}
           onToggle={next => toggleEnabled(selectedRow, next)}
           onToggleCapability={(capability, granted) => toggleCapability(name, capability, granted)}
-          onUpdate={canUpdate ? () => void updatePlugin(selectedRow) : undefined}
+          onUpdate={() => void updatePlugin(selectedRow)}
           own={ownSections.get(pluginIdOf(name))}
           row={selectedRow}
           rowError={rowErrors[name]}
@@ -921,7 +931,6 @@ export function PluginsSettings({
   /** 一张插件卡：状态都在这边取好，判定与文案交给 `PluginCard`。 */
   const cardFor = (row: PluginHubRow): ReactElement => {
     const name = row.key ?? row.name
-    const canUpdate = Boolean(row.updatable || row.source === 'git' || row.name === 'magpie')
 
     return (
       <PluginCard
@@ -940,7 +949,7 @@ export function PluginsSettings({
         onRowError={message => setRowErrors(current => ({ ...current, [name]: message }))}
         onToggle={next => toggleEnabled(row, next)}
         onToggleCapability={(capability, granted) => toggleCapability(name, capability, granted)}
-        onUpdate={canUpdate ? () => void updatePlugin(row) : undefined}
+        onUpdate={() => void updatePlugin(row)}
         own={ownSections.get(pluginIdOf(name))}
         row={row}
         rowError={rowErrors[name]}

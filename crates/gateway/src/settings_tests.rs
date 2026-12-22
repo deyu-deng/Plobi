@@ -250,3 +250,61 @@ fn custom_providers_round_trip_and_validate() {
 
     let _ = std::fs::remove_dir_all(&tmp);
 }
+
+#[test]
+fn get_mcp_servers_includes_plugin_declared_backends_without_polluting_user_file() {
+    let tmp = std::env::temp_dir().join(format!("plobi-mcp-plugin-list-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&tmp);
+    let repo = tmp.join("repo-plugins");
+    let office_dir = repo.join("office");
+    std::fs::create_dir_all(&office_dir).unwrap();
+    std::fs::write(office_dir.join("server.mjs"), "// mock mcp").unwrap();
+    std::fs::write(
+        office_dir.join("plugin.json"),
+        serde_json::to_string(&json!({
+            "name": "office",
+            "version": "0.4.0",
+            "mcp": {
+                "transport": "stdio",
+                "command": "node",
+                "args": ["server.mjs"]
+            }
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+
+    let mcp_path = tmp.join("mcp").join("servers.json");
+    let state = GatewayState::new(
+        Arc::new(SessionDb::open_in_memory().unwrap()),
+        Arc::new(ToolRegistry::with_builtins()),
+        Arc::new(Mutex::new(CronScheduler::new())),
+    )
+    .with_plobi_home(tmp.clone())
+    .with_repo_plugins_dir(repo)
+    .with_mcp_path(mcp_path.clone());
+
+    let (st, list) =
+        dispatch_settings_route(&Method::GET, "/api/mcp/servers", &[], &state).unwrap();
+    assert_eq!(st, StatusCode::OK);
+    let servers = list["servers"].as_array().unwrap();
+    assert_eq!(servers.len(), 1);
+    assert_eq!(servers[0]["name"], "plugin:office");
+    assert_eq!(servers[0]["source"], "plugin");
+    assert_eq!(servers[0]["plugin"], "office");
+    assert_eq!(servers[0]["transport"], "stdio");
+    assert_eq!(servers[0]["enabled"], true);
+    assert!(!mcp_path.exists());
+
+    // After syncing backends into state.mcp, entry stays deduplicated and tagged as plugin.
+    crate::plugin_routes::sync_plugin_backends(&state);
+    let (st, list_synced) =
+        dispatch_settings_route(&Method::GET, "/api/mcp/servers", &[], &state).unwrap();
+    assert_eq!(st, StatusCode::OK);
+    let synced_servers = list_synced["servers"].as_array().unwrap();
+    assert_eq!(synced_servers.len(), 1);
+    assert_eq!(synced_servers[0]["source"], "plugin");
+    assert_eq!(synced_servers[0]["plugin"], "office");
+
+    let _ = std::fs::remove_dir_all(&tmp);
+}

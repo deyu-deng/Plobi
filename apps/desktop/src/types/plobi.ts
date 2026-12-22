@@ -1414,6 +1414,8 @@ export interface SkillHubScanResult {
 /** One configured MCP server row from `GET /api/mcp/servers`. */
 export interface McpServerSummary {
   name: string
+  source?: 'plugin' | 'user'
+  plugin?: string | null
   transport: string
   command: string | null
   args: string[]

@@ -1006,6 +1006,26 @@ export function rescanPlobiPlugins(): Promise<{ ok?: boolean; count?: number }> 
   })
 }
 
+export interface PluginUpdateResponse {
+  ok: boolean
+  name: string
+  version: string
+  source: string
+  updatable: boolean
+  updated: boolean
+  fingerprint: string
+  message: string
+}
+
+/** 校验并同步单个插件（支持远端 upstream 状态回报，不修改其他插件）。 */
+export function updatePlobiPlugin(name: string): Promise<PluginUpdateResponse> {
+  return window.plobiDesktop.api<PluginUpdateResponse>({
+    ...profileScoped(),
+    path: `/api/dashboard/agent-plugins/${encodeURIComponent(name)}/update`,
+    method: 'POST'
+  })
+}
+
 /** 从 git 仓库或本地包装一个第三方插件（装上即启用，与后端默认一致）。 */
 export function installPlobiPlugin(
   identifier: string
