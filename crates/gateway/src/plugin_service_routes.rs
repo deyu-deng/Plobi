@@ -89,12 +89,35 @@ impl PluginServiceManager {
     }
 }
 
+fn resolve_executable(plugin_dir: &std::path::Path, raw: &str) -> String {
+    let resolved = resolve_command_path(plugin_dir, raw);
+    let p = std::path::Path::new(&resolved);
+    if p.is_absolute() || p.components().count() > 1 {
+        return resolved;
+    }
+    if let Ok(path_var) = std::env::var("PATH") {
+        for dir in std::env::split_paths(&path_var) {
+            let candidate = dir.join(&resolved);
+            if candidate.is_file() {
+                return candidate.to_string_lossy().to_string();
+            }
+        }
+    }
+    for fallback_dir in ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin"] {
+        let candidate = std::path::Path::new(fallback_dir).join(&resolved);
+        if candidate.is_file() {
+            return candidate.to_string_lossy().to_string();
+        }
+    }
+    resolved
+}
+
 fn spawn_plugin_service(
     plugin: &DiscoveredPlugin,
     service: &PluginServiceManifest,
     home: &std::path::Path,
 ) -> Result<ServiceProcess, String> {
-    let command = resolve_command_path(&plugin.dir_path, &service.command);
+    let command = resolve_executable(&plugin.dir_path, &service.command);
     if command.trim().is_empty() {
         return Err(format!(
             "plugin '{}' service.command is empty",
@@ -132,11 +155,21 @@ fn spawn_plugin_service(
         .take()
         .ok_or_else(|| "plugin service stderr unavailable".to_string())?;
 
+    let stderr_tail = Arc::new(Mutex::new(String::new()));
+    let stderr_tail_writer = stderr_tail.clone();
     std::thread::spawn(move || {
         let mut buf = [0u8; 4096];
         while let Ok(n) = stderr.read(&mut buf) {
             if n == 0 {
                 break;
+            }
+            let chunk = String::from_utf8_lossy(&buf[..n]);
+            if let Ok(mut guard) = stderr_tail_writer.lock() {
+                guard.push_str(&chunk);
+                if guard.len() > 4096 {
+                    let drop_len = guard.len() - 4096;
+                    guard.drain(..drop_len);
+                }
             }
         }
     });
@@ -175,6 +208,19 @@ fn spawn_plugin_service(
         }
     });
 
+    let format_with_stderr = |msg: String| {
+        let tail = stderr_tail
+            .lock()
+            .ok()
+            .map(|s| s.trim().to_string())
+            .unwrap_or_default();
+        if tail.is_empty() {
+            msg
+        } else {
+            format!("{msg} (stderr: {tail})")
+        }
+    };
+
     let deadline = Instant::now() + START_TIMEOUT;
     let remaining = deadline.saturating_duration_since(Instant::now());
     let port = match rx.recv_timeout(remaining) {
@@ -182,15 +228,15 @@ fn spawn_plugin_service(
         Ok(Err(err)) => {
             let _ = child.kill();
             let _ = child.wait();
-            return Err(err);
+            return Err(format_with_stderr(err));
         }
         Err(_) => {
             let _ = child.kill();
             let _ = child.wait();
-            return Err(format!(
+            return Err(format_with_stderr(format!(
                 "timed out waiting for plugin '{}' service port announcement",
                 plugin.manifest.name
-            ));
+            )));
         }
     };
 

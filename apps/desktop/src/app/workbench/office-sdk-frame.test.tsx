@@ -1,12 +1,21 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { OfficeSdkFrame } from './office-sdk-frame'
+
+vi.mock('./office-pdf-fallback', () => ({
+  OfficePdfFallback: ({ pdfUrl }: { pdfUrl: string }) => (
+    <div data-pdf-fallback-url={pdfUrl} data-testid="office-pdf-fallback">
+      保版式 PDF 预览
+    </div>
+  )
+}))
 
 const desktopWindow = window as unknown as { plobiDesktop?: Window['plobiDesktop'] }
 const originalPlobiDesktop = desktopWindow.plobiDesktop
 
 afterEach(() => {
+  cleanup()
   if (originalPlobiDesktop) {
     desktopWindow.plobiDesktop = originalPlobiDesktop
   } else {
@@ -20,7 +29,7 @@ describe('OfficeSdkFrame', () => {
     const onFallback = vi.fn()
     const baseUrl = window.location.origin
     desktopWindow.plobiDesktop = {
-      api: vi.fn().mockResolvedValue({ available: true, hasEditor: true, hasRuntime: true, ok: true }),
+      api: vi.fn().mockResolvedValue({ available: true, hasEditor: true, hasLibreOffice: true, hasRuntime: true, ok: true }),
       getConnection: vi.fn().mockResolvedValue({ baseUrl }),
       openExternal: vi.fn().mockResolvedValue({ ok: true })
     } as unknown as Window['plobiDesktop']
@@ -59,10 +68,60 @@ describe('OfficeSdkFrame', () => {
     })
   })
 
-  it('calls onFallback when OfficeSDK runtime is unavailable', async () => {
+  it('switches to high-fidelity PDF preview instead of silent plain-text fallback on convert-failed', async () => {
+    const onFallback = vi.fn()
+    const baseUrl = window.location.origin
+    desktopWindow.plobiDesktop = {
+      api: vi.fn().mockResolvedValue({ available: true, hasEditor: true, hasLibreOffice: true, hasRuntime: true, ok: true }),
+      getConnection: vi.fn().mockResolvedValue({ baseUrl }),
+      openExternal: vi.fn().mockResolvedValue({ ok: true })
+    } as unknown as Window['plobiDesktop']
+
+    render(
+      <OfficeSdkFrame
+        onFallback={onFallback}
+        openExternalLabel="用系统应用打开"
+        path="/tmp/deck.pptx"
+        savedLabel="已保存"
+        saveLabel="保存"
+        savingLabel="保存中"
+      />
+    )
+
+    const iframe = await waitFor(() => {
+      const el = document.querySelector<HTMLIFrameElement>('iframe[data-office-sdk-frame="true"]')
+      if (!el) {
+        throw new Error('iframe not mounted yet')
+      }
+      return el
+    })
+
+    act(() => {
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          source: iframe.contentWindow,
+          data: {
+            source: 'plobi-office-sdk',
+            type: 'error',
+            code: 'convert-failed',
+            message: 'convert failed'
+          }
+        })
+      )
+    })
+
+    const pdfFallback = await screen.findByTestId('office-pdf-fallback')
+    expect(pdfFallback.getAttribute('data-pdf-fallback-url')).toContain(
+      `${baseUrl}/api/plugins/office/service/preview-pdf?path=%2Ftmp%2Fdeck.pptx`
+    )
+    expect(screen.getByText(/convert-failed/u)).toBeTruthy()
+    expect(onFallback).not.toHaveBeenCalled()
+  })
+
+  it('calls onFallback when OfficeSDK runtime and LibreOffice are unavailable', async () => {
     const onFallback = vi.fn()
     desktopWindow.plobiDesktop = {
-      api: vi.fn().mockResolvedValue({ available: false, ok: true }),
+      api: vi.fn().mockResolvedValue({ available: false, hasLibreOffice: false, ok: true }),
       getConnection: vi.fn().mockResolvedValue({ baseUrl: window.location.origin })
     } as unknown as Window['plobiDesktop']
 

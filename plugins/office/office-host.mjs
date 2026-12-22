@@ -8,10 +8,11 @@
  * Announces `PLOBI_PLUGIN_SERVICE_READY port=<N>` on stdout once listening.
  */
 import { spawn } from 'node:child_process'
+import crypto from 'node:crypto'
 import fs from 'node:fs'
 import http from 'node:http'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const MAX_COMMAND_FRAME_BYTES = 64 * 1024 * 1024
@@ -325,6 +326,139 @@ process.on('SIGTERM', () => { activeKit?.kill(); process.exit(0) })
 process.on('SIGINT', () => { activeKit?.kill(); process.exit(0) })
 
 // ---------------------------------------------------------------------------
+// High-fidelity LibreOffice PDF preview fallback (`/preview-pdf`)
+// ---------------------------------------------------------------------------
+
+const ALLOWED_PREVIEW_EXTS = new Set([
+  '.docx', '.doc', '.xlsx', '.xls', '.xlsm', '.pptx', '.ppt', '.rtf', '.odt', '.odp', '.csv', '.tsv'
+])
+
+function resolveLibreOfficeBinary() {
+  const candidates = []
+  if (process.env.SOFFICE_PATH?.trim()) candidates.push(process.env.SOFFICE_PATH.trim())
+  const pathDirs = (process.env.PATH || '').split(path.delimiter).filter(Boolean)
+  for (const dir of pathDirs) {
+    candidates.push(path.join(dir, process.platform === 'win32' ? 'soffice.exe' : 'soffice'))
+  }
+  candidates.push(
+    '/opt/homebrew/bin/soffice',
+    '/usr/local/bin/soffice',
+    '/Applications/LibreOffice.app/Contents/MacOS/soffice',
+    '/usr/bin/soffice'
+  )
+  for (const candidate of candidates) {
+    try {
+      if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) {
+        return candidate
+      }
+    } catch {}
+  }
+  return null
+}
+
+const pdfConversions = new Map()
+
+function officeWorkDir() {
+  return path.join(
+    process.env.PLOBI_HOME?.trim() || path.join(__dirname, '.work'),
+    'office-work'
+  )
+}
+
+async function convertOfficeToPdf(srcPath) {
+  const resolved = path.resolve(srcPath)
+  const ext = path.extname(resolved).toLowerCase()
+  if (!ALLOWED_PREVIEW_EXTS.has(ext)) {
+    throw new Error(`不支持的 Office 文件格式: ${ext || '(无扩展名)'}`)
+  }
+  if (!fs.existsSync(resolved) || !fs.statSync(resolved).isFile()) {
+    throw new Error(`文件不存在: ${resolved}`)
+  }
+  const soffice = resolveLibreOfficeBinary()
+  if (!soffice) {
+    throw new Error('未检测到 LibreOffice (soffice)，无法生成保版式预览')
+  }
+
+  const stat = fs.statSync(resolved)
+  const key = crypto
+    .createHash('sha256')
+    .update(`${resolved}|${stat.mtimeMs}|${stat.size}`)
+    .digest('hex')
+    .slice(0, 24)
+
+  const cacheDir = path.join(officeWorkDir(), 'preview-cache')
+  const jobDir = path.join(cacheDir, key)
+  const profileDir = path.join(cacheDir, 'lo-profile')
+  fs.mkdirSync(jobDir, { recursive: true })
+  fs.mkdirSync(profileDir, { recursive: true })
+
+  const baseName = path.basename(resolved, ext)
+  const cachedPdf = path.join(jobDir, `${baseName}.pdf`)
+  if (fs.existsSync(cachedPdf) && fs.statSync(cachedPdf).size > 0) {
+    return cachedPdf
+  }
+
+  if (pdfConversions.has(key)) {
+    return pdfConversions.get(key)
+  }
+
+  const task = new Promise((resolve, reject) => {
+    const profileUrl = pathToFileURL(profileDir).href
+    const child = spawn(
+      soffice,
+      [
+        `-env:UserInstallation=${profileUrl}`,
+        '--headless',
+        '--nologo',
+        '--norestore',
+        '--convert-to',
+        'pdf',
+        '--outdir',
+        jobDir,
+        resolved
+      ],
+      { stdio: ['ignore', 'pipe', 'pipe'] }
+    )
+    let stderr = ''
+    child.stderr.on('data', chunk => {
+      if (stderr.length < 2048) stderr += chunk.toString('utf8')
+    })
+    child.stdout.resume()
+    const timer = setTimeout(() => {
+      try { child.kill('SIGKILL') } catch {}
+      reject(new Error('LibreOffice 转换超时（60s）'))
+    }, 60_000)
+    child.on('error', err => {
+      clearTimeout(timer)
+      reject(new Error(`启动 LibreOffice 失败: ${err.message}`))
+    })
+    child.on('exit', code => {
+      clearTimeout(timer)
+      if (fs.existsSync(cachedPdf) && fs.statSync(cachedPdf).size > 0) {
+        resolve(cachedPdf)
+        return
+      }
+      const fallbackPdf = fs.readdirSync(jobDir).find(name => name.toLowerCase().endsWith('.pdf'))
+      if (fallbackPdf) {
+        const full = path.join(jobDir, fallbackPdf)
+        if (fs.statSync(full).size > 0) {
+          resolve(full)
+          return
+        }
+      }
+      reject(new Error(`LibreOffice 转换失败 (exit=${code})${stderr.trim() ? `: ${stderr.trim()}` : ''}`))
+    })
+  })
+
+  pdfConversions.set(key, task)
+  try {
+    return await task
+  } finally {
+    pdfConversions.delete(key)
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Host HTML page (`/host`)
 // ---------------------------------------------------------------------------
 
@@ -391,19 +525,25 @@ const OFFICE_HOST_HTML = `<!doctype html>
       } catch {}
     }
 
-    function showError(message) {
+    function showError(message, extra = {}) {
       statusText.textContent = message;
       overlay.classList.remove('hidden');
       const sp = overlay.querySelector('.spinner');
       if (sp) sp.style.display = 'none';
-      notifyParent('error', { message });
+      notifyParent('error', { message, ...extra });
     }
 
     window.addEventListener('error', (ev) => {
       if (!documentId) showError(ev?.message || 'Office 引擎脚本错误');
     });
     window.addEventListener('unhandledrejection', (ev) => {
-      if (!documentId) showError(String(ev?.reason?.message || ev?.reason || 'Office 引擎初始化异常'));
+      if (!documentId) {
+        const reason = ev?.reason;
+        showError(String(reason?.message || reason || 'Office 引擎初始化异常'), {
+          code: reason?.code,
+          detail: reason?.detail
+        });
+      }
     });
 
     async function apiJson(url, opts = {}) {
@@ -413,7 +553,10 @@ const OFFICE_HOST_HTML = `<!doctype html>
       });
       const data = await resp.json().catch(() => ({ ok: false, error: \`HTTP \${resp.status}\` }));
       if (!resp.ok || data.ok === false) {
-        throw new Error(data.message || data.error || data.code || \`HTTP \${resp.status}\`);
+        const err = new Error(data.hint || data.message || data.error || data.code || \`HTTP \${resp.status}\`);
+        if (data.code) err.code = data.code;
+        if (data.detail) err.detail = data.detail;
+        throw err;
       }
       return data;
     }
@@ -591,7 +734,10 @@ const OFFICE_HOST_HTML = `<!doctype html>
       notifyParent('ready', { suite, documentId, mode, unsaved: Boolean(opened.unsaved) });
     }
 
-    boot().catch((err) => showError(String(err?.message || err)));
+    boot().catch((err) => showError(String(err?.message || err), {
+      code: err?.code,
+      detail: err?.detail
+    }));
   </script>
 </body>
 </html>`
@@ -645,12 +791,30 @@ const server = http.createServer(async (req, res) => {
         available: info.available,
         hasRuntime: info.hasRuntime,
         hasEditor: info.hasEditor,
+        hasLibreOffice: Boolean(resolveLibreOfficeBinary()),
         target: info.target,
         running: Boolean(ready),
         kitVersion: ready?.kitVersion ?? null,
         protocolVersion: ready?.protocolVersion ?? null,
         capabilities: ready?.capabilities ?? null
       })
+      return
+    }
+
+    if (method === 'GET' && pathname === '/preview-pdf') {
+      const targetPath = url.searchParams.get('path') || ''
+      if (!targetPath) {
+        sendJson(res, 400, { ok: false, error: 'missing path parameter' })
+        return
+      }
+      const pdfPath = await convertOfficeToPdf(targetPath)
+      const data = fs.readFileSync(pdfPath)
+      res.writeHead(200, {
+        'content-type': 'application/pdf',
+        'cache-control': 'private, max-age=300',
+        'access-control-allow-origin': '*'
+      })
+      res.end(data)
       return
     }
 
