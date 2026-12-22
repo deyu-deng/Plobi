@@ -624,6 +624,8 @@ struct InstallPluginPayload {
     #[serde(default)]
     url: String,
     #[serde(default)]
+    identifier: String,
+    #[serde(default)]
     sha256: String,
     #[serde(default)]
     name: String,
@@ -894,11 +896,53 @@ fn install_local_plugin(state: &GatewayState, body: &[u8]) -> (StatusCode, Value
         payload.path.trim()
     } else if !payload.source.trim().is_empty() {
         payload.source.trim()
-    } else {
+    } else if !payload.url.trim().is_empty() {
         payload.url.trim()
+    } else {
+        payload.identifier.trim()
     };
     if raw_src.is_empty() {
-        return bad_request("missing local plugin directory 'path' or archive 'url'");
+        return bad_request("missing local plugin directory 'path', archive 'url', or 'identifier'");
+    }
+    if let Some(target_raw) = raw_src.strip_prefix("official:") {
+        let target = target_raw.trim();
+        if target.is_empty() {
+            return bad_request("missing plugin name after 'official:'");
+        }
+        let cfg = load_structured_config(state);
+        let (registry_plugins, _, _) = fetch_and_cache_registry(state, &cfg);
+        let Some(reg_entry) = find_registry_entry(&registry_plugins, target, target) else {
+            return (
+                StatusCode::NOT_FOUND,
+                json!({
+                    "ok": false,
+                    "error": format!("official plugin '{target}' not found in registry"),
+                }),
+            );
+        };
+        let dl_url = reg_entry
+            .get("download_url")
+            .or_else(|| reg_entry.get("url"))
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .trim();
+        if dl_url.is_empty() {
+            return bad_request(format!("registry plugin '{target}' is missing download_url"));
+        }
+        let sha = reg_entry
+            .get("sha256")
+            .and_then(Value::as_str)
+            .unwrap_or(&payload.sha256);
+        let reg_name = reg_entry
+            .get("name")
+            .and_then(Value::as_str)
+            .filter(|s| !s.trim().is_empty())
+            .unwrap_or(if !payload.name.trim().is_empty() {
+                payload.name.trim()
+            } else {
+                target
+            });
+        return install_remote_plugin(state, dl_url, sha, reg_name);
     }
     if raw_src.starts_with("http://") || raw_src.starts_with("https://") {
         return install_remote_plugin(state, raw_src, &payload.sha256, &payload.name);
@@ -1096,18 +1140,72 @@ fn plugin_settings_map(cfg: &Value, plugin_name: &str) -> serde_json::Map<String
 /// Handles `/api/slots`, `/api/quota-relays`, `/api/plugins/:name/catalog*`,
 /// `/api/plugins/:name/settings`, `/api/dashboard/plugins*`,
 /// `/api/dashboard/agent-plugins/*`, and `/api/plugin-capabilities*`.
-fn resolve_registry_url(cfg: &Value) -> Option<String> {
-    std::env::var("PLOBI_PLUGIN_REGISTRY_URL")
+const DEFAULT_PLUGIN_REGISTRY_REPOS: &[&str] = &[
+    "deyu-deng/Plobi",
+    "deyu-deng/Plobi-Plugins",
+];
+
+fn default_plugin_registry_urls() -> Vec<String> {
+    DEFAULT_PLUGIN_REGISTRY_REPOS
+        .iter()
+        .map(|repo| {
+            format!("https://github.com/{repo}/releases/download/plugins-index-latest/plugins-index.json")
+        })
+        .collect()
+}
+
+fn parse_registry_url_list(raw: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    for part in raw.split(|c: char| c == ',' || c == ';' || c.is_whitespace()) {
+        let trimmed = part.trim();
+        if (trimmed.starts_with("http://") || trimmed.starts_with("https://"))
+            && !out.iter().any(|u: &String| u == trimmed)
+        {
+            out.push(trimmed.to_string());
+        }
+    }
+    out
+}
+
+fn resolve_registry_urls_from_value(val: &Value) -> Vec<String> {
+    if let Some(s) = val.as_str() {
+        return parse_registry_url_list(s);
+    }
+    if let Some(arr) = val.as_array() {
+        let mut out = Vec::new();
+        for item in arr {
+            if let Some(s) = item.as_str() {
+                for u in parse_registry_url_list(s) {
+                    if !out.contains(&u) {
+                        out.push(u);
+                    }
+                }
+            }
+        }
+        return out;
+    }
+    Vec::new()
+}
+
+fn resolve_registry_urls(cfg: &Value) -> Vec<String> {
+    if let Some(env_raw) = std::env::var("PLOBI_PLUGIN_REGISTRY_URL")
         .ok()
         .or_else(|| option_env!("PLOBI_PLUGIN_REGISTRY_URL").map(ToString::to_string))
-        .map(|s| s.trim().to_string())
-        .filter(|s| s.starts_with("http://") || s.starts_with("https://"))
-        .or_else(|| {
-            cfg.pointer("/plugins/registry_url")
-                .and_then(Value::as_str)
-                .map(|s| s.trim().to_string())
-                .filter(|s| s.starts_with("http://") || s.starts_with("https://"))
-        })
+    {
+        let parsed = parse_registry_url_list(&env_raw);
+        if !parsed.is_empty() {
+            return parsed;
+        }
+    }
+    for ptr in ["/plugins/registry_url", "/plugins/registry_urls"] {
+        if let Some(val) = cfg.pointer(ptr) {
+            let parsed = resolve_registry_urls_from_value(val);
+            if !parsed.is_empty() {
+                return parsed;
+            }
+        }
+    }
+    default_plugin_registry_urls()
 }
 
 fn registry_cache_path(state: &GatewayState) -> PathBuf {
@@ -1122,7 +1220,13 @@ fn read_registry_cache(state: &GatewayState) -> Option<Value> {
 }
 
 fn fetch_and_cache_registry(state: &GatewayState, cfg: &Value) -> (Vec<Value>, &'static str, Value) {
-    let Some(url) = resolve_registry_url(cfg) else {
+    let urls = resolve_registry_urls(cfg);
+    let primary_url = urls
+        .first()
+        .cloned()
+        .map(Value::String)
+        .unwrap_or(Value::Null);
+    if urls.is_empty() {
         if let Some(cached) = read_registry_cache(state) {
             let list = cached
                 .get("plugins")
@@ -1132,30 +1236,54 @@ fn fetch_and_cache_registry(state: &GatewayState, cfg: &Value) -> (Vec<Value>, &
             return (list, "cache", Value::Null);
         }
         return (Vec::new(), "unconfigured", Value::Null);
-    };
+    }
 
-    let fetched = std::process::Command::new("curl")
-        .args(["-fsSL", "--max-time", "8", &url])
-        .output()
-        .ok()
-        .filter(|o| o.status.success())
-        .and_then(|o| serde_json::from_slice::<Value>(&o.stdout).ok())
-        .filter(|v| v.get("plugins").and_then(Value::as_array).is_some());
+    let mut merged: Vec<Value> = Vec::new();
+    let mut seen_keys = std::collections::HashSet::new();
+    let mut fetched_urls: Vec<String> = Vec::new();
 
-    if let Some(val) = fetched {
+    for url in &urls {
+        let fetched = std::process::Command::new("curl")
+            .args(["-fsSL", "--max-time", "8", url])
+            .output()
+            .ok()
+            .filter(|o| o.status.success())
+            .and_then(|o| serde_json::from_slice::<Value>(&o.stdout).ok())
+            .and_then(|v| v.get("plugins").and_then(Value::as_array).cloned());
+
+        if let Some(list) = fetched {
+            fetched_urls.push(url.clone());
+            for item in list {
+                let key = item
+                    .get("name")
+                    .and_then(Value::as_str)
+                    .filter(|s| !s.trim().is_empty())
+                    .or_else(|| item.get("dir").and_then(Value::as_str))
+                    .unwrap_or("")
+                    .trim()
+                    .to_string();
+                if !key.is_empty() && !seen_keys.insert(key) {
+                    continue;
+                }
+                merged.push(item);
+            }
+        }
+    }
+
+    if !fetched_urls.is_empty() {
         let cache_file = registry_cache_path(state);
         if let Some(parent) = cache_file.parent() {
             let _ = std::fs::create_dir_all(parent);
         }
-        if let Ok(bytes) = serde_json::to_vec_pretty(&val) {
+        let cache_val = json!({
+            "version": 1,
+            "sources": fetched_urls,
+            "plugins": merged,
+        });
+        if let Ok(bytes) = serde_json::to_vec_pretty(&cache_val) {
             let _ = plobi_fs::write_buffer_atomic(cache_file.to_string_lossy().to_string(), &bytes);
         }
-        let list = val
-            .get("plugins")
-            .and_then(Value::as_array)
-            .cloned()
-            .unwrap_or_default();
-        return (list, "remote", json!(url));
+        return (merged, "remote", primary_url);
     }
 
     if let Some(cached) = read_registry_cache(state) {
@@ -1164,9 +1292,71 @@ fn fetch_and_cache_registry(state: &GatewayState, cfg: &Value) -> (Vec<Value>, &
             .and_then(Value::as_array)
             .cloned()
             .unwrap_or_default();
-        return (list, "cache", json!(url));
+        return (list, "cache", primary_url);
     }
-    (Vec::new(), "unavailable", json!(url))
+    (Vec::new(), "unavailable", primary_url)
+}
+
+fn build_official_catalog(registry_plugins: &[Value], installed_plugins: &[Value]) -> Vec<Value> {
+    let mut installed_keys = std::collections::HashSet::new();
+    for item in installed_plugins {
+        for field in ["name", "dir_name", "dir", "key"] {
+            if let Some(s) = item.get(field).and_then(Value::as_str) {
+                let trimmed = s.trim();
+                if !trimmed.is_empty() {
+                    installed_keys.insert(trimmed.to_string());
+                }
+            }
+        }
+    }
+    registry_plugins
+        .iter()
+        .filter_map(|item| {
+            let name = item
+                .get("name")
+                .and_then(Value::as_str)
+                .filter(|s| !s.trim().is_empty())
+                .or_else(|| item.get("dir").and_then(Value::as_str))?
+                .trim();
+            let key = item
+                .get("key")
+                .or_else(|| item.get("dir"))
+                .and_then(Value::as_str)
+                .filter(|s| !s.trim().is_empty())
+                .unwrap_or(name)
+                .trim();
+            let display_name = item
+                .get("display_name")
+                .or_else(|| item.get("title"))
+                .and_then(Value::as_str)
+                .filter(|s| !s.trim().is_empty())
+                .unwrap_or(name);
+            let version = item.get("version").and_then(Value::as_str).unwrap_or("");
+            let description = item
+                .get("description")
+                .and_then(Value::as_str)
+                .unwrap_or("");
+            let installed = installed_keys.contains(name) || installed_keys.contains(key);
+            let mut obj = json!({
+                "key": key,
+                "name": name,
+                "display_name": display_name,
+                "version": version,
+                "description": description,
+                "installed": installed,
+            });
+            if let Some(map) = obj.as_object_mut() {
+                for opt_field in ["developer", "kind", "icon", "collection"] {
+                    if let Some(v) = item.get(opt_field) {
+                        if !v.is_null() {
+                            map.insert(opt_field.to_string(), v.clone());
+                        }
+                    }
+                }
+            }
+            Some(obj)
+        })
+        .collect()
 }
 
 fn parse_version_parts(raw: &str) -> Option<Vec<u64>> {
@@ -1589,8 +1779,10 @@ pub fn dispatch_plugin_route(
             let cfg = load_structured_config(state);
             let disabled = disabled_plugins_from_config(&cfg);
             let (plugins, slots) = scan_plugins(state, &disabled);
+            let registry_urls = resolve_registry_urls(&cfg);
             let (registry_plugins, registry_source, registry_url) =
                 fetch_and_cache_registry(state, &cfg);
+            let official_catalog = build_official_catalog(&registry_plugins, &plugins);
             Some((
                 StatusCode::OK,
                 json!({
@@ -1598,9 +1790,11 @@ pub fn dispatch_plugin_route(
                     "agent_plugins": plugins,
                     "panel_plugins": [],
                     "slots": slots,
+                    "official_catalog": official_catalog,
                     "registry_plugins": registry_plugins,
                     "registry_source": registry_source,
                     "registry_url": registry_url,
+                    "registry_urls": registry_urls,
                 }),
             ))
         }
@@ -2341,6 +2535,69 @@ print(json.dumps({
         assert_eq!(res_cached["updatable"], true);
         assert_eq!(res_cached["updated"], false);
 
+        // official_catalog shape and installed flag
+        let (st_hub, hub) = dispatch_plugin_route(
+            &Method::GET,
+            "/api/dashboard/plugins/hub",
+            &[],
+            &state,
+        )
+        .unwrap();
+        assert_eq!(st_hub, StatusCode::OK);
+        let catalog = hub["official_catalog"].as_array().unwrap();
+        assert_eq!(catalog.len(), 1);
+        assert_eq!(catalog[0]["name"], "office");
+        assert_eq!(catalog[0]["key"], "office");
+        assert_eq!(catalog[0]["installed"], true);
+        assert!(hub["registry_urls"].as_array().unwrap().len() >= 2);
+
+        // official:<missing> install resolution returns 404
+        let missing_body =
+            serde_json::to_vec(&json!({ "identifier": "official:nonexistent" })).unwrap();
+        let (st_off, _) = dispatch_plugin_route(
+            &Method::POST,
+            "/api/dashboard/agent-plugins/install",
+            &missing_body,
+            &state,
+        )
+        .unwrap();
+        assert_eq!(st_off, StatusCode::NOT_FOUND);
+
         let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn resolves_default_and_multi_registry_urls() {
+        let defaults = resolve_registry_urls(&json!({}));
+        assert_eq!(defaults.len(), 2);
+        assert!(defaults[0].contains("/Plobi/"));
+        assert!(defaults[1].contains("/Plobi-Plugins/"));
+
+        let u1 = ["https", "://", "a.invalid", "/i.json"].concat();
+        let u2 = ["https", "://", "b.invalid", "/i.json"].concat();
+        let from_str = resolve_registry_urls(&json!({
+            "plugins": {
+                "registry_url": format!("{u1}, {u2}")
+            }
+        }));
+        assert_eq!(from_str, vec![u1.clone(), u2.clone()]);
+
+        let from_arr = resolve_registry_urls(&json!({
+            "plugins": {
+                "registry_urls": [u1, u2]
+            }
+        }));
+        assert_eq!(from_arr, vec![u1, u2]);
+
+        let catalog = build_official_catalog(
+            &[
+                json!({ "name": "alpha", "dir": "alpha", "version": "1.0.0", "description": "A" }),
+                json!({ "name": "beta", "dir": "beta", "version": "2.0.0", "description": "B" }),
+            ],
+            &[json!({ "name": "alpha", "dir_name": "alpha" })],
+        );
+        assert_eq!(catalog.len(), 2);
+        assert_eq!(catalog[0]["installed"], true);
+        assert_eq!(catalog[1]["installed"], false);
     }
 }
