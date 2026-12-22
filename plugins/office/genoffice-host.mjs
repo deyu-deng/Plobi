@@ -137,6 +137,51 @@ function getSession(sessionId) {
   return s
 }
 
+function safeCall(fn, fallback) {
+  try {
+    return fn()
+  } catch {
+    return fallback
+  }
+}
+
+function elementPreviewText(el) {
+  const paras = el?.text?.paragraphs
+  if (!Array.isArray(paras)) return ''
+  const text = paras
+    .map((p) => (p?.runs || []).map((r) => r?.text || '').join(''))
+    .join(' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+  return text.length > 22 ? text.slice(0, 22) + '…' : text
+}
+
+function collectAnimTargets(engine, elements, out = []) {
+  for (const el of elements || []) {
+    const spid = safeCall(() => engine.elementSpid(el), null)
+    if (spid != null) {
+      const preview = elementPreviewText(el)
+      const typeLabel =
+        el.type === 'text' ? '文本框'
+          : el.type === 'picture' ? '图片'
+            : el.type === 'table' ? '表格'
+              : el.type === 'chart' ? '图表'
+                : el.type === 'group' ? '组合'
+                  : '形状'
+      out.push({
+        spid,
+        id: el.id || String(spid),
+        type: el.type || 'shape',
+        label: preview ? `${typeLabel}: ${preview}` : `${typeLabel} #${spid}`,
+      })
+    }
+    if (el.type === 'group' && Array.isArray(el.children)) {
+      collectAnimTargets(engine, el.children, out)
+    }
+  }
+  return out
+}
+
 function renderPptxSession(session, basePrefix) {
   const engine = loadEngine()
   const { opened, sessionId } = session
@@ -145,6 +190,14 @@ function renderPptxSession(session, basePrefix) {
     if (String(ref).startsWith('data:')) return ref
     return `${basePrefix}/genoffice/media/${encodeURIComponent(sessionId)}/${encodeURIComponent(ref)}`
   }
+  const layouts = safeCall(
+    () => (engine.listSlideLayouts(opened.archive) || []).map((l) => ({
+      path: l.path,
+      name: l.name || l.type || path.basename(l.path || ''),
+      type: l.type || null,
+    })),
+    []
+  )
   const slides = opened.deck.slides.map((slide, index) => {
     const render = engine.buildRenderSlide(slide, opened.deck.size, {
       fitWidthPx: 960,
@@ -152,11 +205,29 @@ function renderPptxSession(session, basePrefix) {
       defaultEaLang: 'zh-CN',
       media: mediaResolver,
     })
-    const notes = engine.getSlideNotes(opened.archive, slide.path) || ''
+    const notes = safeCall(() => engine.getSlideNotes(opened.archive, slide.path) || '', '')
+    const hidden = Boolean(safeCall(() => engine.getSlideHidden(slide), false))
+    const transition = safeCall(() => engine.getSlideTransition(slide), 'none') || 'none'
+    const transitionOptions = safeCall(
+      () => engine.getSlideTransitionOptions(slide),
+      { variant: null, durationMs: null, advanceOnClick: true }
+    )
+    const advanceTimeMs = safeCall(() => engine.getSlideAdvanceTime(slide), null)
+    const animations = safeCall(() => engine.getSlideAnimations(slide) || [], [])
+    const comments = safeCall(() => engine.getSlideComments(opened.archive, slide.path) || [], [])
+    const animTargets = collectAnimTargets(engine, slide.elements, [])
     return {
       index,
       partPath: slide.path,
+      layoutPath: slide.layoutPath || null,
       notes,
+      hidden,
+      transition,
+      transitionOptions,
+      advanceTimeMs,
+      animations,
+      comments,
+      animTargets,
       render,
     }
   })
@@ -164,6 +235,7 @@ function renderPptxSession(session, basePrefix) {
     widthPx: slides[0]?.render.widthPx ?? 960,
     heightPx: slides[0]?.render.heightPx ?? 540,
     sizeEmu: opened.deck.size,
+    layouts,
     slides,
   }
 }
@@ -307,6 +379,35 @@ function readXlsxWithCli(filePath) {
   })
 }
 
+async function persistPptxSession(engine, session) {
+  const outBytes = await engine.savePptx(session.opened)
+  atomicWriteFile(session.filePath, outBytes)
+  engine.commitSaved(session.opened)
+  const stat = fs.statSync(session.filePath)
+  session.mtimeMs = stat.mtimeMs
+  session.size = stat.size
+}
+
+function normalizeHex(raw, fallback = '2563EB') {
+  const clean = String(raw || '').replace(/^#/, '').trim()
+  return /^[0-9a-fA-F]{6}$/.test(clean) ? clean.toUpperCase() : fallback
+}
+
+function decodeDataUrl(dataUrl) {
+  const s = String(dataUrl || '')
+  const m = s.match(/^data:([^;,]+);base64,(.+)$/)
+  if (m) {
+    const mime = m[1].toLowerCase()
+    let ext = 'png'
+    if (mime.includes('jpeg') || mime.includes('jpg')) ext = 'jpg'
+    else if (mime.includes('gif')) ext = 'gif'
+    else if (mime.includes('webp')) ext = 'webp'
+    else if (mime.includes('svg')) ext = 'svg'
+    return { ext, bytes: new Uint8Array(Buffer.from(m[2], 'base64')) }
+  }
+  return null
+}
+
 export async function handleGenOfficeRoute(req, res, url, pathname, method, helpers) {
   const { sendJson, readBody } = helpers
   const subPath = pathname.slice('/genoffice'.length)
@@ -448,6 +549,305 @@ export async function handleGenOfficeRoute(req, res, url, pathname, method, help
     return true
   }
 
+  if (method === 'POST' && subPath === '/pptx-action') {
+    const body = await readBody(req)
+    const parsed = body.length ? JSON.parse(body.toString('utf8')) : {}
+    const session = getSession(parsed.sessionId)
+    if (!session || session.kind !== 'pptx') {
+      sendJson(res, 404, { ok: false, error: '文档会话已失效，请重新打开文件' })
+      return true
+    }
+    const engine = loadEngine()
+    const { opened } = session
+    const action = String(parsed.action || '')
+    const rawIndex = Number.isInteger(parsed.slideIndex) ? parsed.slideIndex : 0
+    const slideIndex = Math.max(0, Math.min(opened.deck.slides.length - 1, rawIndex))
+    const slide = opened.deck.slides[slideIndex]
+    const size = opened.deck.size || { cx: 12192000, cy: 6858000 }
+    let nextSlideIndex = slideIndex
+    let message = '已应用'
+    let extra = {}
+
+    // Flush any pending inline text/note edits first so actions never lose them
+    if (Array.isArray(parsed.textEdits)) {
+      for (const edit of parsed.textEdits) {
+        const s = opened.deck.slides[edit.slideIndex]
+        if (!s) continue
+        const found = findElementById(s.elements, edit.sourceId)
+        if (found && replaceTextInElement(found.el, edit.text)) {
+          if (found.parent) s.structureDirty = true
+        }
+      }
+    }
+    if (Array.isArray(parsed.noteEdits)) {
+      for (const edit of parsed.noteEdits) {
+        if (opened.deck.slides[edit.slideIndex]) {
+          engine.setSlideNotes(opened, edit.slideIndex, String(edit.notes ?? ''))
+        }
+      }
+    }
+
+    switch (action) {
+      case 'newSlide': {
+        const resSlide = engine.insertBlankSlide(opened, slideIndex)
+        if (resSlide == null) throw new Error('新建幻灯片失败')
+        nextSlideIndex = Math.min(opened.deck.slides.length - 1, slideIndex + 1)
+        message = '已新建空白幻灯片'
+        break
+      }
+      case 'duplicateSlide': {
+        const dup = engine.duplicateSlide(opened, slideIndex)
+        if (dup == null) throw new Error('复制幻灯片失败')
+        nextSlideIndex = Math.min(opened.deck.slides.length - 1, slideIndex + 1)
+        message = '已复制当前幻灯片'
+        break
+      }
+      case 'deleteSlide': {
+        if (opened.deck.slides.length <= 1) {
+          throw new Error('至少需要保留 1 页幻灯片')
+        }
+        engine.deleteSlide(opened, slideIndex)
+        nextSlideIndex = Math.max(0, Math.min(opened.deck.slides.length - 1, slideIndex))
+        message = '已删除幻灯片'
+        break
+      }
+      case 'moveSlide': {
+        const toIndex = Math.max(0, Math.min(opened.deck.slides.length - 1, Number(parsed.toIndex ?? slideIndex)))
+        if (toIndex !== slideIndex) {
+          engine.moveSlide(opened, slideIndex, toIndex)
+          nextSlideIndex = toIndex
+          message = '已移动幻灯片'
+        }
+        break
+      }
+      case 'addShape': {
+        if (!slide) throw new Error('当前页不存在')
+        const kind = String(parsed.kind || 'rect')
+        const fillColor = parsed.fillColor ? normalizeHex(parsed.fillColor) : (kind === 'textbox' ? undefined : '2563EB')
+        const strokeColor = parsed.strokeColor ? normalizeHex(parsed.strokeColor) : (kind === 'line' || kind === 'lineArrow' ? '1E293B' : undefined)
+        const w = kind === 'textbox' ? Math.round(size.cx * 0.42) : (kind === 'line' || kind === 'lineArrow' ? Math.round(size.cx * 0.35) : Math.round(size.cx * 0.22))
+        const h = kind === 'textbox' ? Math.round(size.cy * 0.16) : (kind === 'line' || kind === 'lineArrow' ? 0 : Math.round(size.cy * 0.22))
+        const x = Math.round((size.cx - w) / 2)
+        const y = Math.round((size.cy - Math.max(h, 120000)) / 2)
+        const opts = {
+          kind,
+          offset: { x, y, cx: w, cy: Math.max(h, kind === 'line' || kind === 'lineArrow' ? 20000 : 120000) },
+          noFill: kind === 'textbox' || kind === 'line' || kind === 'lineArrow',
+          ...(fillColor && kind !== 'textbox' && kind !== 'line' && kind !== 'lineArrow' ? { fillColor } : {}),
+          ...(strokeColor ? { stroke: { color: strokeColor, widthEmu: kind === 'line' || kind === 'lineArrow' ? 25400 : 12700 } } : {}),
+          ...(kind === 'textbox' ? {
+            paragraphs: [{ runs: [{ text: String(parsed.text || '双击编辑文本'), sizePt: 20, color: '1F2329' }] }],
+          } : {}),
+        }
+        engine.addElement(slide, opts)
+        message = kind === 'textbox' ? '已插入文本框' : '已插入形状'
+        break
+      }
+      case 'addPicture': {
+        if (!slide) throw new Error('当前页不存在')
+        const decoded = decodeDataUrl(parsed.dataUrl)
+        if (!decoded) throw new Error('图片数据无效')
+        const w = Math.round(size.cx * 0.38)
+        const h = Math.round(size.cy * 0.38)
+        const added = engine.addPicture(opened, slide, {
+          bytes: decoded.bytes,
+          ext: decoded.ext,
+          name: parsed.name || 'Picture',
+          offset: { x: Math.round((size.cx - w) / 2), y: Math.round((size.cy - h) / 2), cx: w, cy: h },
+        })
+        if (!added) throw new Error('插入图片失败')
+        message = '已插入图片'
+        break
+      }
+      case 'addTable': {
+        const rows = Math.max(1, Math.min(12, Number(parsed.rows) || 3))
+        const cols = Math.max(1, Math.min(10, Number(parsed.cols) || 3))
+        const w = Math.round(size.cx * 0.65)
+        const h = Math.round(size.cy * Math.min(0.6, 0.1 + rows * 0.08))
+        const added = engine.addTable(opened, slideIndex, {
+          rows,
+          cols,
+          offset: { x: Math.round((size.cx - w) / 2), y: Math.round((size.cy - h) / 2), cx: w, cy: h },
+        })
+        if (!added) throw new Error('插入表格失败')
+        message = `已插入 ${rows}×${cols} 表格`
+        break
+      }
+      case 'setBackground': {
+        if (!slide) throw new Error('当前页不存在')
+        const targets = parsed.applyAll ? opened.deck.slides : [slide]
+        for (const s of targets) {
+          if (Array.isArray(parsed.stops) && parsed.stops.length >= 2) {
+            engine.setSlideBackground(opened, s, {
+              stops: parsed.stops.map((st) => ({
+                pos: Number(st.pos ?? 0),
+                color: normalizeHex(st.color, 'FFFFFF'),
+              })),
+              angle: Number(parsed.angle ?? 135),
+              radial: Boolean(parsed.radial),
+            })
+          } else {
+            engine.setSlideBackground(opened, s, normalizeHex(parsed.color, 'FFFFFF'))
+          }
+        }
+        message = parsed.applyAll ? '已应用背景到全部页面' : '已更新当前页背景'
+        break
+      }
+      case 'resetBackground': {
+        if (!slide) throw new Error('当前页不存在')
+        engine.resetSlideBackground(opened, slide)
+        message = '已重置当前页背景'
+        break
+      }
+      case 'setBgGraphicsHidden': {
+        if (!slide) throw new Error('当前页不存在')
+        engine.setSlideBgGraphicsHidden(opened, slide, Boolean(parsed.hidden))
+        message = parsed.hidden ? '已隐藏背景图形' : '已显示背景图形'
+        break
+      }
+      case 'setSlideSize': {
+        const preset = String(parsed.preset || '16:9')
+        let cx = 12192000
+        let cy = 6858000
+        if (preset === '4:3') {
+          cx = 9144000
+          cy = 6858000
+        } else if (Number(parsed.cx) > 0 && Number(parsed.cy) > 0) {
+          cx = Math.round(Number(parsed.cx))
+          cy = Math.round(Number(parsed.cy))
+        }
+        engine.setSlideSize(opened, cx, cy)
+        message = `已切换画布比例为 ${preset}`
+        break
+      }
+      case 'setLayout': {
+        const layoutPath = String(parsed.layoutPath || '')
+        if (!layoutPath) throw new Error('请选择版式')
+        engine.setSlideLayout(opened, slideIndex, layoutPath)
+        message = '已应用幻灯片版式'
+        break
+      }
+      case 'resetLayout': {
+        engine.resetSlideLayout(opened, slideIndex)
+        message = '已重置当前页版式'
+        break
+      }
+      case 'setTransition': {
+        if (!slide) throw new Error('当前页不存在')
+        const targets = parsed.applyAll ? opened.deck.slides : [slide]
+        const kind = parsed.kind ? String(parsed.kind) : null
+        const optPatch = {}
+        if (parsed.durationMs !== undefined && parsed.durationMs !== null && Number(parsed.durationMs) >= 0) {
+          optPatch.durationMs = Math.round(Number(parsed.durationMs))
+        }
+        if (parsed.advanceOnClick !== undefined) {
+          optPatch.advanceOnClick = Boolean(parsed.advanceOnClick)
+        }
+        if (parsed.variant) optPatch.variant = String(parsed.variant)
+        for (const s of targets) {
+          if (kind) engine.setSlideTransition(s, kind, parsed.variant || undefined)
+          if (Object.keys(optPatch).length > 0) engine.setSlideTransitionOptions(s, optPatch)
+        }
+        message = parsed.applyAll ? '已将切换效果应用到全部页面' : '已更新切换效果'
+        break
+      }
+      case 'setAdvanceTime': {
+        if (!slide) throw new Error('当前页不存在')
+        const ms = parsed.ms == null || parsed.ms === '' ? null : Math.max(0, Math.round(Number(parsed.ms)))
+        const targets = parsed.applyAll ? opened.deck.slides : [slide]
+        for (const s of targets) {
+          engine.setSlideAdvanceTime(s, ms)
+        }
+        message = ms == null ? '已关闭自动换片' : `已设置自动换片 ${(ms / 1000).toFixed(1)} 秒`
+        break
+      }
+      case 'addAnimation': {
+        if (!slide) throw new Error('当前页不存在')
+        const spid = Number(parsed.spid)
+        const effect = String(parsed.effect || 'fade')
+        if (!Number.isFinite(spid) || spid <= 0) throw new Error('请选择要添加动画的对象')
+        const cur = safeCall(() => engine.getSlideAnimations(slide) || [], [])
+        const next = [
+          ...cur,
+          {
+            spid,
+            effect,
+            trigger: String(parsed.trigger || 'onClick'),
+            durationMs: Math.max(100, Math.min(5000, Number(parsed.durationMs) || 500)),
+          },
+        ]
+        engine.setSlideAnimations(slide, next)
+        message = '已添加动画效果'
+        break
+      }
+      case 'removeAnimation': {
+        if (!slide) throw new Error('当前页不存在')
+        const idx = Number(parsed.index)
+        const cur = safeCall(() => engine.getSlideAnimations(slide) || [], [])
+        const next = cur.filter((_, i) => i !== idx)
+        engine.setSlideAnimations(slide, next)
+        message = '已移除动画'
+        break
+      }
+      case 'clearAnimations': {
+        if (!slide) throw new Error('当前页不存在')
+        engine.setSlideAnimations(slide, [])
+        message = '已清空本页动画'
+        break
+      }
+      case 'setHidden': {
+        if (!slide) throw new Error('当前页不存在')
+        engine.setSlideHidden(slide, Boolean(parsed.hidden))
+        message = parsed.hidden ? '已隐藏当前幻灯片' : '已取消隐藏'
+        break
+      }
+      case 'replaceAll': {
+        const find = String(parsed.find || '')
+        const replace = String(parsed.replace ?? '')
+        if (!find) throw new Error('请输入要查找的文字')
+        const result = engine.replaceAllInDeck(opened.deck, find, replace, {
+          matchCase: Boolean(parsed.matchCase),
+        })
+        extra = result
+        message = result.count > 0 ? `已替换 ${result.count} 处（涉及 ${result.changedSlides.length} 页）` : '未找到匹配内容'
+        break
+      }
+      case 'addComment': {
+        const text = String(parsed.text || '').trim()
+        if (!text) throw new Error('请输入批注内容')
+        const author = String(parsed.author || '审阅者').trim() || '审阅者'
+        const created = engine.addSlideComment(opened, slideIndex, { author, text })
+        if (!created) throw new Error('添加批注失败')
+        message = '已添加批注'
+        break
+      }
+      case 'deleteComment': {
+        const ok = engine.deleteSlideComment(opened, slideIndex, {
+          authorId: Number(parsed.authorId),
+          idx: Number(parsed.idx),
+        })
+        if (!ok) throw new Error('删除批注失败')
+        message = '已删除批注'
+        break
+      }
+      default:
+        sendJson(res, 400, { ok: false, error: `不支持的幻灯片操作: ${action}` })
+        return true
+    }
+
+    await persistPptxSession(engine, session)
+    const rendered = renderPptxSession(session, parsed.basePrefix || SERVICE_PREFIX)
+    sendJson(res, 200, {
+      ok: true,
+      message,
+      extra,
+      nextSlideIndex,
+      savedAt: Date.now(),
+      ...rendered,
+    })
+    return true
+  }
+
   if (method === 'POST' && subPath === '/save-pptx') {
     const body = await readBody(req)
     const parsed = body.length ? JSON.parse(body.toString('utf8')) : {}
@@ -457,7 +857,7 @@ export async function handleGenOfficeRoute(req, res, url, pathname, method, help
       return true
     }
     const engine = loadEngine()
-    const { opened, filePath } = session
+    const { opened } = session
     const textEdits = Array.isArray(parsed.textEdits) ? parsed.textEdits : []
     const noteEdits = Array.isArray(parsed.noteEdits) ? parsed.noteEdits : []
     let applied = 0
@@ -478,14 +878,7 @@ export async function handleGenOfficeRoute(req, res, url, pathname, method, help
       applied += 1
     }
 
-    const outBytes = await engine.savePptx(opened)
-    atomicWriteFile(filePath, outBytes)
-    engine.commitSaved(opened)
-
-    const stat = fs.statSync(filePath)
-    session.mtimeMs = stat.mtimeMs
-    session.size = stat.size
-
+    await persistPptxSession(engine, session)
     const rendered = renderPptxSession(session, parsed.basePrefix || SERVICE_PREFIX)
     sendJson(res, 200, {
       ok: true,

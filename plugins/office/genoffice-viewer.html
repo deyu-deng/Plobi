@@ -14,6 +14,7 @@
       --muted: #646a73;
       --accent: #2563eb;
       --accent-soft: #eff6ff;
+      --orange: #ea580c;
       --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Helvetica Neue", sans-serif;
     }
     * { box-sizing: border-box; }
@@ -34,6 +35,16 @@
       border-top-color: #1f2329; border-radius: 50%; animation: spin 0.8s linear infinite;
     }
     @keyframes spin { to { transform: rotate(360deg); } }
+
+    .toast {
+      position: fixed; right: 16px; bottom: 40px; z-index: 1200;
+      padding: 7px 12px; border-radius: 6px; background: #1f2329; color: #fff;
+      font-size: 12px; box-shadow: 0 6px 20px rgba(0,0,0,0.18);
+      opacity: 0; transform: translateY(8px); pointer-events: none;
+      transition: opacity 0.18s ease, transform 0.18s ease;
+    }
+    .toast.show { opacity: 1; transform: translateY(0); }
+    .toast.err { background: #dc2626; }
 
     /* Authentic Office / WPS-style multi-tab Ribbon */
     .ribbon-shell {
@@ -86,8 +97,8 @@
     .ribbon-body::-webkit-scrollbar { display: none; }
     .rb-group { display: flex; align-items: center; gap: 3px; flex-shrink: 0; padding: 0 4px; }
     .rb-sep { width: 1px; height: 36px; background: #e5e7eb; margin: 0 4px; flex-shrink: 0; }
-    .rb-col { display: flex; flex-direction: column; gap: 2px; flex-shrink: 0; }
-    .rb-row { display: flex; align-items: center; gap: 2px; flex-shrink: 0; }
+    .rb-col { display: flex; flex-direction: column; gap: 3px; flex-shrink: 0; }
+    .rb-row { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
     .rb-big-btn {
       display: inline-flex; flex-direction: column; align-items: center; justify-content: center;
       gap: 3px; min-width: 48px; height: 48px; padding: 4px 7px; border: 1px solid transparent;
@@ -99,11 +110,15 @@
     .rb-big-btn:disabled { opacity: 0.4; cursor: default; }
     .rb-btn {
       display: inline-flex; align-items: center; justify-content: center; gap: 3px;
-      min-width: 24px; height: 22px; padding: 0 6px; border: 1px solid transparent;
+      min-width: 24px; height: 22px; padding: 0 7px; border: 1px solid transparent;
       border-radius: 4px; background: transparent; color: #1f2329;
       font-size: 11.5px; font-family: var(--font-sans); cursor: pointer;
       white-space: nowrap;
     }
+    .rb-btn.bordered { border-color: #d5d9e0; background: #fff; }
+    .rb-btn.primary { background: #ea580c; border-color: #ea580c; color: #fff; }
+    .rb-btn.primary:hover:not(:disabled) { background: #c2410c; }
+    .rb-btn.danger:hover:not(:disabled) { background: #fef2f2; border-color: #fecaca; color: #dc2626; }
     .rb-btn:hover:not(:disabled) { background: #f3f4f6; border-color: #e5e7eb; }
     .rb-btn.active { background: #fff7ed; border-color: #fdba74; color: #c2410c; font-weight: 600; }
     .rb-btn:disabled { opacity: 0.4; cursor: default; }
@@ -116,15 +131,31 @@
       background: #fff; cursor: pointer;
     }
     .rb-input {
-      height: 24px; width: 170px; padding: 0 8px; border: 1px solid #d5d9e0; border-radius: 5px;
-      background: #fff; color: var(--text); font-size: 12px; outline: none;
+      height: 22px; width: 118px; padding: 0 6px; border: 1px solid #d5d9e0; border-radius: 4px;
+      background: #fff; color: var(--text); font-size: 11.5px; outline: none;
     }
+    .rb-input.narrow { width: 46px; text-align: center; }
     .rb-input:focus { border-color: #ea580c; }
-    .rb-label { font-size: 11px; color: var(--muted); padding: 0 4px; white-space: nowrap; }
+    .rb-label { font-size: 11px; color: var(--muted); padding: 0 2px; white-space: nowrap; }
+    .rb-check { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; color: #3c424b; cursor: pointer; white-space: nowrap; }
+    .rb-swatch {
+      width: 28px; height: 20px; border-radius: 4px; border: 1px solid rgba(0,0,0,0.16);
+      cursor: pointer; transition: transform 0.1s, box-shadow 0.1s;
+    }
+    .rb-swatch:hover { transform: scale(1.08); box-shadow: 0 1px 4px rgba(0,0,0,0.2); }
+    .rb-chip {
+      display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 6px;
+      border-radius: 4px; background: #fff7ed; border: 1px solid #fed7aa;
+      color: #9a3412; font-size: 11px; white-space: nowrap;
+    }
+    .rb-chip button {
+      border: none; background: transparent; color: #c2410c; cursor: pointer;
+      padding: 0 1px; font-size: 12px; line-height: 1;
+    }
     .rb-spacer { flex: 1; min-width: 8px; }
     .rb-icon { width: 16px; height: 16px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
     .rb-icon-lg { width: 20px; height: 20px; display: inline-flex; align-items: center; justify-content: center; }
-    .pptx-thumbs.hidden, .pptx-notes.hidden, .docx-comments.hidden { display: none; }
+    .pptx-thumbs.hidden, .pptx-notes.hidden, .docx-comments.hidden, .pptx-comments.hidden { display: none; }
 
     /* PPTX Layout */
     .pptx-shell { display: flex; flex: 1; min-height: 0; width: 100%; }
@@ -138,6 +169,7 @@
     }
     .thumb-item:hover { background: #edf0f5; }
     .thumb-item.active { background: var(--accent-soft); border-color: var(--accent); }
+    .thumb-item.is-hidden .thumb-card { opacity: 0.45; }
     .thumb-num {
       width: 18px; flex-shrink: 0; text-align: right; font-size: 11px;
       color: var(--muted); font-variant-numeric: tabular-nums; padding-top: 2px;
@@ -148,6 +180,10 @@
       overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.12); position: relative;
     }
     .thumb-card svg { width: 100%; height: 100%; display: block; }
+    .thumb-badge {
+      position: absolute; top: 2px; right: 2px; padding: 0 4px; border-radius: 3px;
+      background: rgba(15, 23, 42, 0.72); color: #fff; font-size: 9px; line-height: 14px;
+    }
 
     .pptx-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
     .pptx-stage {
@@ -192,6 +228,54 @@
     }
     .mini-btn:hover { background: #f3f4f6; }
 
+    /* Fullscreen slideshow overlay */
+    .slideshow-overlay {
+      position: fixed; inset: 0; z-index: 2000; background: #0f172a;
+      display: flex; align-items: center; justify-content: center; user-select: none;
+    }
+    .slideshow-frame {
+      background: #fff; box-shadow: 0 24px 80px rgba(0,0,0,0.55);
+      overflow: hidden; transition: opacity 0.35s ease, transform 0.35s ease;
+    }
+    .slideshow-frame.trans-fade { animation: ssFade 0.45s ease; }
+    .slideshow-frame.trans-push { animation: ssPush 0.4s ease; }
+    .slideshow-frame.trans-wipe { animation: ssWipe 0.4s ease; }
+    .slideshow-frame.trans-zoom { animation: ssZoom 0.4s ease; }
+    @keyframes ssFade { from { opacity: 0.15; } to { opacity: 1; } }
+    @keyframes ssPush { from { transform: translateX(6%); opacity: 0.6; } to { transform: translateX(0); opacity: 1; } }
+    @keyframes ssWipe { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+    @keyframes ssZoom { from { transform: scale(0.92); opacity: 0.4; } to { transform: scale(1); opacity: 1; } }
+    .slideshow-frame svg { display: block; width: 100%; height: 100%; }
+    .slideshow-hud {
+      position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%);
+      display: flex; align-items: center; gap: 10px; padding: 6px 14px;
+      border-radius: 999px; background: rgba(15, 23, 42, 0.72); color: #fff;
+      font-size: 12px; backdrop-filter: blur(8px);
+    }
+    .slideshow-hud button {
+      border: none; background: rgba(255,255,255,0.16); color: #fff;
+      border-radius: 4px; padding: 3px 9px; font-size: 12px; cursor: pointer;
+    }
+    .slideshow-hud button:hover { background: rgba(255,255,255,0.28); }
+
+    /* Comments Panel (PPTX & DOCX) */
+    .docx-comments, .pptx-comments {
+      width: 248px; flex-shrink: 0; border-left: 1px solid var(--border);
+      background: #fafbfc; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 8px;
+    }
+    .comment-card {
+      background: #fff; border: 1px solid var(--border); border-radius: 6px;
+      padding: 8px 10px; font-size: 12px;
+    }
+    .comment-meta {
+      font-size: 11px; color: var(--muted); margin-bottom: 4px;
+      display: flex; justify-content: space-between; align-items: center; gap: 6px;
+    }
+    .comment-del {
+      border: none; background: transparent; color: #94a3b8; cursor: pointer; font-size: 11px; padding: 0;
+    }
+    .comment-del:hover { color: #dc2626; }
+
     /* DOCX Layout */
     .docx-shell { display: flex; flex: 1; min-height: 0; overflow: hidden; }
     .docx-scroll {
@@ -202,7 +286,9 @@
       width: 100%; max-width: 794px; min-height: 980px; background: #fff;
       box-shadow: 0 4px 20px rgba(15, 23, 42, 0.08); border-radius: 2px;
       padding: 64px 72px; color: #1f2329; line-height: 1.65; position: relative;
+      transition: max-width 0.15s, padding 0.15s, background 0.15s;
     }
+    .docx-page.landscape { max-width: 1122px; min-height: 760px; }
     .docx-watermark {
       position: absolute; inset: 0; pointer-events: none; display: flex;
       align-items: center; justify-content: center; font-size: 64px;
@@ -218,15 +304,13 @@
       border: 1px solid #cbd5e1; padding: 6px 8px; vertical-align: top;
       word-break: break-word; line-height: 1.45;
     }
-    .docx-comments {
-      width: 240px; flex-shrink: 0; border-left: 1px solid var(--border);
-      background: #fafbfc; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 8px;
+    .docx-page-break {
+      border-top: 1px dashed #94a3b8; margin: 20px 0; position: relative; text-align: center;
     }
-    .comment-card {
-      background: #fff; border: 1px solid var(--border); border-radius: 6px;
-      padding: 8px 10px; font-size: 12px;
+    .docx-page-break::after {
+      content: '分页符'; position: relative; top: -9px; background: #fff;
+      padding: 0 8px; font-size: 10px; color: #94a3b8;
     }
-    .comment-meta { font-size: 11px; color: var(--muted); margin-bottom: 4px; display: flex; justify-content: space-between; }
 
     /* XLSX Layout */
     .xlsx-shell { display: flex; flex-direction: column; flex: 1; min-height: 0; background: #fff; }
@@ -256,6 +340,7 @@
     <div class="spinner"></div>
     <div id="overlay-text">正在加载 GenOffice 引擎...</div>
   </div>
+  <div id="toast" class="toast"></div>
 
   <script>
   (function () {
@@ -270,6 +355,15 @@
     const app = document.getElementById('app');
     const overlay = document.getElementById('overlay');
     const overlayText = document.getElementById('overlay-text');
+    const toastEl = document.getElementById('toast');
+    let toastTimer = null;
+
+    function showToast(msg, isErr = false) {
+      toastEl.textContent = msg;
+      toastEl.className = 'toast show' + (isErr ? ' err' : '');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => { toastEl.classList.remove('show'); }, 2400);
+    }
 
     let state = {
       kind: null,
@@ -277,27 +371,99 @@
       mode: requestedMode,
       dirty: false,
       saving: false,
+      busy: false,
       // PPTX
       slides: [],
+      layouts: [],
+      sizeEmu: { cx: 12192000, cy: 6858000 },
       widthPx: 960,
       heightPx: 540,
       currentSlide: 0,
       zoom: 1,
       autoFit: true,
-      textEdits: new Map(), // key: `${slideIndex}::${sourceId}` -> { slideIndex, sourceId, text }
-      noteEdits: new Map(), // slideIndex -> string
+      textEdits: new Map(),
+      noteEdits: new Map(),
+      showThumbs: true,
+      showNotes: true,
+      showComments: false,
+      findQuery: '',
+      replaceQuery: '',
+      commentDraft: '',
+      animTargetSpid: '',
+      animEffect: 'fade',
+      animTrigger: 'onClick',
+      animDurationMs: 500,
+      tableRows: 3,
+      tableCols: 3,
+      shapeColor: '#2563eb',
+      customBgColor: '#f8fafc',
+      designApplyAll: false,
+      transApplyAll: false,
+      // Slideshow
+      presenting: false,
+      presentTimer: null,
       // DOCX
       blocks: [],
       comments: [],
       watermarkText: null,
-      docxEdits: new Map(), // id -> string
-      showThumbs: true,
-      showNotes: true,
-      showComments: true,
+      docxEdits: new Map(),
+      docxLandscape: false,
+      docxMargin: 'normal', // narrow | normal | wide
+      docxBg: '#ffffff',
+      // Shared
       activeTab: 'home',
       xlsxQuery: '',
       xlsxZoom: 1,
     };
+
+    const TRANSITION_LABELS = [
+      ['none', '无'],
+      ['fade', '淡出'],
+      ['push', '推进'],
+      ['wipe', '擦除'],
+      ['split', '分割'],
+      ['reveal', '揭示'],
+      ['cut', '切出'],
+      ['randomBars', '随机条纹'],
+      ['shape', '形状'],
+      ['cover', '覆盖'],
+      ['pull', '拉出'],
+      ['flash', '闪烁'],
+      ['morph', '平滑 (Morph)'],
+    ];
+
+    const ANIM_LABELS = [
+      ['fade', '入场 · 淡入'],
+      ['appear', '入场 · 出现'],
+      ['flyIn', '入场 · 飞入'],
+      ['wipe', '入场 · 擦除'],
+      ['wipeDown', '入场 · 向下擦除'],
+      ['splitIn', '入场 · 劈裂'],
+      ['zoom', '入场 · 缩放'],
+      ['bounce', '入场 · 弹跳'],
+      ['flipIn', '入场 · 翻转'],
+      ['pulse', '强调 · 脉冲'],
+      ['spin', '强调 · 陀螺旋转'],
+      ['grow', '强调 · 放大'],
+      ['teeter', '强调 · 摇晃'],
+      ['fadeOut', '退出 · 淡出'],
+      ['disappear', '退出 · 消失'],
+      ['flyOut', '退出 · 飞出'],
+      ['wipeOut', '退出 · 擦除'],
+      ['shrink', '退出 · 缩小'],
+      ['zoomOut', '退出 · 缩放退出'],
+    ];
+    const ANIM_NAME_MAP = Object.fromEntries(ANIM_LABELS);
+
+    const BG_PRESETS = [
+      { label: '纯白', css: '#ffffff', color: 'FFFFFF' },
+      { label: '宣纸暖白', css: '#f8f5ef', color: 'F8F5EF' },
+      { label: '冰灰', css: '#eef2f6', color: 'EEF2F6' },
+      { label: '深海蓝', css: '#0f172a', color: '0F172A' },
+      { label: '晴空渐变', css: 'linear-gradient(135deg,#e0f2fe,#ffffff)', stops: [{ pos: 0, color: 'E0F2FE' }, { pos: 1, color: 'FFFFFF' }], angle: 135 },
+      { label: '晚霞渐变', css: 'linear-gradient(135deg,#fff7ed,#fee2e2)', stops: [{ pos: 0, color: 'FFF7ED' }, { pos: 1, color: 'FEE2E2' }], angle: 135 },
+      { label: '极光深蓝', css: 'linear-gradient(135deg,#1e3a8a,#0f172a)', stops: [{ pos: 0, color: '1E3A8A' }, { pos: 1, color: '0F172A' }], angle: 135 },
+    ];
 
     function notify(type, payload = {}) {
       try {
@@ -328,6 +494,51 @@
         throw new Error(data.error || data.message || ('HTTP ' + resp.status));
       }
       return data;
+    }
+
+    async function runPptxAction(action, payload = {}) {
+      if (state.mode !== 'edit') {
+        showToast('当前为只读模式，无法修改文档', true);
+        return null;
+      }
+      if (state.busy) return null;
+      state.busy = true;
+      try {
+        const res = await apiJson(`${BASE}/genoffice/pptx-action`, {
+          method: 'POST',
+          body: JSON.stringify({
+            sessionId: state.sessionId,
+            basePrefix: BASE,
+            slideIndex: state.currentSlide,
+            action,
+            textEdits: Array.from(state.textEdits.values()),
+            noteEdits: Array.from(state.noteEdits.entries()).map(([slideIndex, notes]) => ({ slideIndex, notes })),
+            ...payload,
+          }),
+        });
+        state.slides = res.slides || state.slides;
+        if (Array.isArray(res.layouts)) state.layouts = res.layouts;
+        if (res.sizeEmu) state.sizeEmu = res.sizeEmu;
+        if (res.widthPx) state.widthPx = res.widthPx;
+        if (res.heightPx) state.heightPx = res.heightPx;
+        if (Number.isInteger(res.nextSlideIndex)) {
+          state.currentSlide = Math.max(0, Math.min(state.slides.length - 1, res.nextSlideIndex));
+        } else if (state.currentSlide >= state.slides.length) {
+          state.currentSlide = Math.max(0, state.slides.length - 1);
+        }
+        state.textEdits.clear();
+        state.noteEdits.clear();
+        setDirty(false);
+        renderPptx();
+        if (res.message) showToast(res.message);
+        notify('saved', { ok: true });
+        return res;
+      } catch (err) {
+        showToast(String(err?.message || err), true);
+        return null;
+      } finally {
+        state.busy = false;
+      }
     }
 
     const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -981,6 +1192,75 @@
       return Math.max(0.25, Math.min(2.0, Math.min(availW / state.widthPx, availH / state.heightPx)));
     }
 
+    function startSlideshow(fromIndex) {
+      clearTimeout(state.presentTimer);
+      state.presenting = true;
+      state.currentSlide = Math.max(0, Math.min(state.slides.length - 1, fromIndex));
+      renderSlideshow();
+    }
+
+    function stopSlideshow() {
+      clearTimeout(state.presentTimer);
+      state.presenting = false;
+      const existing = document.querySelector('.slideshow-overlay');
+      if (existing) existing.remove();
+    }
+
+    function stepSlideshow(dir) {
+      let next = state.currentSlide + dir;
+      while (next >= 0 && next < state.slides.length && state.slides[next]?.hidden) {
+        next += dir;
+      }
+      if (next >= 0 && next < state.slides.length) {
+        state.currentSlide = next;
+        renderSlideshow();
+      } else if (dir > 0) {
+        showToast('已放映到最后一页');
+      }
+    }
+
+    function renderSlideshow() {
+      clearTimeout(state.presentTimer);
+      let ov = document.querySelector('.slideshow-overlay');
+      if (!ov) {
+        ov = htmlEl('div', { className: 'slideshow-overlay' }, document.body);
+        ov.addEventListener('click', (e) => {
+          if (e.target.closest('.slideshow-hud')) return;
+          stepSlideshow(1);
+        });
+      }
+      ov.innerHTML = '';
+      const sl = state.slides[state.currentSlide];
+      if (!sl) return;
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const scale = Math.min(vw / state.widthPx, vh / state.heightPx);
+      const frame = htmlEl('div', { className: 'slideshow-frame' }, ov);
+      const tKind = sl.transition || 'none';
+      if (tKind === 'fade' || tKind === 'reveal' || tKind === 'morph') frame.classList.add('trans-fade');
+      else if (tKind === 'push' || tKind === 'cover' || tKind === 'pull') frame.classList.add('trans-push');
+      else if (tKind === 'wipe' || tKind === 'split' || tKind === 'randomBars') frame.classList.add('trans-wipe');
+      else if (tKind === 'shape' || tKind === 'flash') frame.classList.add('trans-zoom');
+      frame.style.width = Math.round(state.widthPx * scale) + 'px';
+      frame.style.height = Math.round(state.heightPx * scale) + 'px';
+      frame.appendChild(buildSlideSvg(sl, false));
+
+      const hud = htmlEl('div', { className: 'slideshow-hud' }, ov);
+      const prevBtn = htmlEl('button', { textContent: '← 上一页' }, hud);
+      prevBtn.addEventListener('click', (e) => { e.stopPropagation(); stepSlideshow(-1); });
+      htmlEl('span', { textContent: `${state.currentSlide + 1} / ${state.slides.length}` }, hud);
+      const nextBtn = htmlEl('button', { textContent: '下一页 →' }, hud);
+      nextBtn.addEventListener('click', (e) => { e.stopPropagation(); stepSlideshow(1); });
+      const exitBtn = htmlEl('button', { textContent: '退出 (ESC)' }, hud);
+      exitBtn.addEventListener('click', (e) => { e.stopPropagation(); stopSlideshow(); });
+
+      if (sl.advanceTimeMs && sl.advanceTimeMs > 0) {
+        state.presentTimer = setTimeout(() => {
+          if (state.presenting) stepSlideshow(1);
+        }, sl.advanceTimeMs);
+      }
+    }
+
     const ICONS = {
       menu: '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2.5 4h11M2.5 8h11M2.5 12h11"/></svg>',
       save: '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M3 2.5h8l2.5 2.5v8a.5.5 0 0 1-.5.5H3a.5.5 0 0 1-.5-.5V3a.5.5 0 0 1 .5-.5Z"/><path d="M5.5 2.5v3.5h5V2.5M5 13.5v-4h6v4"/></svg>',
@@ -988,8 +1268,22 @@
       undo: '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M5.5 4 2.5 7l3 3"/><path d="M3 7h6.5a3.5 3.5 0 1 1 0 7H8"/></svg>',
       redo: '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M10.5 4 13.5 7l-3 3"/><path d="M13 7H6.5a3.5 3.5 0 1 0 0 7H8"/></svg>',
       play: '<svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="#ea580c" stroke-width="1.6"><rect x="2.5" y="3.5" width="15" height="13" rx="2" stroke="#64748b"/><path d="M8.5 7.2 13 10l-4.5 2.8V7.2Z" fill="#ea580c"/></svg>',
+      playStart: '<svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="#334155" stroke-width="1.5"><rect x="2.5" y="3.5" width="15" height="13" rx="2"/><path d="M7.5 7v6M9.5 7.2 14 10l-4.5 2.8V7.2Z" fill="#ea580c" stroke="#ea580c"/></svg>',
       slides: '<svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="#334155" stroke-width="1.5"><rect x="2.5" y="3.5" width="15" height="13" rx="2"/><path d="M7 3.5v13"/></svg>',
+      newSlide: '<svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="#334155" stroke-width="1.5"><rect x="2.5" y="3.5" width="15" height="13" rx="2"/><path d="M10 7v6M7 10h6" stroke="#16a34a" stroke-width="1.7"/></svg>',
+      dupSlide: '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="5" y="5" width="8.5" height="7" rx="1"/><path d="M3 10V3.5a1 1 0 0 1 1-1h7"/></svg>',
+      delSlide: '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M3 4.5h10M6 4.5V3h4v1.5M5 4.5l.6 8.5h4.8l.6-8.5"/></svg>',
       notes: '<svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="#334155" stroke-width="1.5"><rect x="3" y="2.5" width="14" height="15" rx="2"/><path d="M6.5 7h7M6.5 10h7M6.5 13h4.5"/></svg>',
+      textbox: '<svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="#2563eb" stroke-width="1.5"><rect x="3" y="4" width="14" height="12" rx="1.5" stroke-dasharray="2.5 2"/><path d="M7.5 8h5M10 8v5" stroke="#1f2329" stroke-width="1.6"/></svg>',
+      rect: '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2.5" y="3.5" width="11" height="9"/></svg>',
+      roundRect: '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2.5" y="3.5" width="11" height="9" rx="3"/></svg>',
+      ellipse: '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5"><ellipse cx="8" cy="8" rx="5.5" ry="4.2"/></svg>',
+      triangle: '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M8 3 13.5 12.5h-11Z"/></svg>',
+      arrow: '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2.5 6.5h6V4l5 4-5 4V9.5h-6Z"/></svg>',
+      line: '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2.5 12.5 13.5 3.5"/></svg>',
+      image: '<svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="#334155" stroke-width="1.5"><rect x="2.5" y="3.5" width="15" height="13" rx="2"/><circle cx="7" cy="8" r="1.4" fill="#ea580c" stroke="none"/><path d="m4 14.5 4.2-4 3.3 3 2.5-2.2 2 3.2"/></svg>',
+      table: '<svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="#334155" stroke-width="1.5"><rect x="2.5" y="3.5" width="15" height="13" rx="1.5"/><path d="M2.5 8h15M2.5 12h15M7.5 3.5v13M12.5 3.5v13"/></svg>',
+      hide: '<svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="#334155" stroke-width="1.5"><path d="M3 10s2.8-5 7-5 7 5 7 5-2.8 5-7 5-7-5-7-5Z"/><path d="M4 16 16 4" stroke="#dc2626"/></svg>',
       prev: '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5"><path d="m10 3.5-4.5 4.5L10 12.5"/></svg>',
       next: '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5"><path d="m6 3.5 4.5 4.5L6 12.5"/></svg>',
       fit: '<svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="#334155" stroke-width="1.5"><path d="M3 7.5V3.5h4M13 3.5h4v4M17 12.5v4h-4M7 16.5H3v-4"/></svg>',
@@ -1000,6 +1294,8 @@
       copy: '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M3 10.5V3.5a1 1 0 0 1 1-1h7"/></svg>',
       comment: '<svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="#334155" stroke-width="1.5"><path d="M3.5 4.5h13v9.5H8.5l-3.5 3v-3H3.5V4.5Z"/></svg>',
       exportPdf: '<svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="#334155" stroke-width="1.5"><path d="M4.5 2.5h8l3 3v12h-11v-15Z"/><path d="M8 11h4M8 14h2.5"/></svg>',
+      hr: '<svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="#334155" stroke-width="1.6"><path d="M3 10h14"/></svg>',
+      pageBreak: '<svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="#334155" stroke-width="1.4"><path d="M4 3h12v4H4zM4 13h12v4H4z"/><path d="M2.5 10h15" stroke-dasharray="2 2" stroke="#ea580c"/></svg>',
       alignL: '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2.5 4h11M2.5 7h7M2.5 10h11M2.5 13h7"/></svg>',
       alignC: '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2.5 4h11M4.5 7h7M2.5 10h11M4.5 13h7"/></svg>',
       alignR: '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2.5 4h11M6.5 7h7M2.5 10h11M6.5 13h7"/></svg>',
@@ -1053,16 +1349,34 @@
     }
 
     function mkIconBtn(parent, iconHtml, title, opts = {}) {
-      const b = htmlEl('button', { className: 'rb-btn' + (opts.active ? ' active' : ''), title }, parent);
-      b.innerHTML = `<span class="rb-icon">${iconHtml}</span>` + (opts.label ? `<span>${opts.label}</span>` : '');
+      const b = htmlEl('button', { className: 'rb-btn' + (opts.active ? ' active' : '') + (opts.bordered ? ' bordered' : ''), title }, parent);
+      b.innerHTML = (iconHtml ? `<span class="rb-icon">${iconHtml}</span>` : '') + (opts.label ? `<span>${opts.label}</span>` : '');
       if (opts.disabled) b.disabled = true;
       if (opts.onMouseDown) b.addEventListener('mousedown', opts.onMouseDown);
       if (opts.onClick) b.addEventListener('click', opts.onClick);
       return b;
     }
 
+    function pickImageAndInsert() {
+      const input = document.createElement('input');
+      input.type = 'file';
+      input.accept = 'image/png,image/jpeg,image/gif,image/webp,image/svg+xml';
+      input.addEventListener('change', () => {
+        const file = input.files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          void runPptxAction('addPicture', { dataUrl: reader.result, name: file.name });
+        };
+        reader.readAsDataURL(file);
+      });
+      input.click();
+    }
+
     function renderPptx() {
       app.innerHTML = '';
+      const activeSlide = state.slides[state.currentSlide];
+      const editable = state.mode === 'edit';
       const pptxTabs = [
         { id: 'home', label: '开始' },
         { id: 'insert', label: '插入' },
@@ -1073,7 +1387,293 @@
         { id: 'review', label: '审阅' },
         { id: 'view', label: '视图' },
       ];
+
       buildRibbonShell(pptxTabs, state.activeTab, (tabId) => { state.activeTab = tabId; renderPptx(); }, (rb) => {
+        if (state.activeTab === 'insert') {
+          const g1 = htmlEl('div', { className: 'rb-group' }, rb);
+          mkBigBtn(g1, ICONS.newSlide, '新建页', { disabled: !editable, onClick: () => void runPptxAction('newSlide') });
+          mkBigBtn(g1, ICONS.textbox, '文本框', { disabled: !editable, onClick: () => void runPptxAction('addShape', { kind: 'textbox', text: '双击编辑文本' }) });
+          mkBigBtn(g1, ICONS.image, '图片', { disabled: !editable, onClick: pickImageAndInsert });
+
+          htmlEl('div', { className: 'rb-sep' }, rb);
+
+          const gShape = htmlEl('div', { className: 'rb-col' }, rb);
+          const sTop = htmlEl('div', { className: 'rb-row' }, gShape);
+          mkIconBtn(sTop, ICONS.rect, '插入矩形', { label: '矩形', disabled: !editable, onClick: () => void runPptxAction('addShape', { kind: 'rect', fillColor: state.shapeColor }) });
+          mkIconBtn(sTop, ICONS.roundRect, '插入圆角矩形', { label: '圆角', disabled: !editable, onClick: () => void runPptxAction('addShape', { kind: 'roundRect', fillColor: state.shapeColor }) });
+          mkIconBtn(sTop, ICONS.ellipse, '插入椭圆', { label: '椭圆', disabled: !editable, onClick: () => void runPptxAction('addShape', { kind: 'ellipse', fillColor: state.shapeColor }) });
+          const sBot = htmlEl('div', { className: 'rb-row' }, gShape);
+          mkIconBtn(sBot, ICONS.triangle, '插入三角形', { label: '三角', disabled: !editable, onClick: () => void runPptxAction('addShape', { kind: 'triangle', fillColor: state.shapeColor }) });
+          mkIconBtn(sBot, ICONS.arrow, '插入箭头', { label: '箭头', disabled: !editable, onClick: () => void runPptxAction('addShape', { kind: 'rightArrow', fillColor: state.shapeColor }) });
+          mkIconBtn(sBot, ICONS.line, '插入直线', { label: '直线', disabled: !editable, onClick: () => void runPptxAction('addShape', { kind: 'lineArrow', strokeColor: state.shapeColor }) });
+          const cPick = htmlEl('input', { type: 'color', className: 'rb-color', value: state.shapeColor, title: '形状填充色' }, sBot);
+          cPick.disabled = !editable;
+          cPick.addEventListener('input', () => { state.shapeColor = cPick.value; });
+
+          htmlEl('div', { className: 'rb-sep' }, rb);
+
+          const gTbl = htmlEl('div', { className: 'rb-group' }, rb);
+          mkBigBtn(gTbl, ICONS.table, '表格', { disabled: !editable, onClick: () => void runPptxAction('addTable', { rows: state.tableRows, cols: state.tableCols }) });
+          const tCol = htmlEl('div', { className: 'rb-col' }, gTbl);
+          const rRow = htmlEl('div', { className: 'rb-row' }, tCol);
+          htmlEl('span', { className: 'rb-label', textContent: '行' }, rRow);
+          const rowIn = htmlEl('input', { className: 'rb-input narrow', type: 'number', min: '1', max: '12', value: String(state.tableRows) }, rRow);
+          rowIn.disabled = !editable;
+          rowIn.addEventListener('change', () => { state.tableRows = Math.max(1, Math.min(12, Number(rowIn.value) || 3)); });
+          const cRow = htmlEl('div', { className: 'rb-row' }, tCol);
+          htmlEl('span', { className: 'rb-label', textContent: '列' }, cRow);
+          const colIn = htmlEl('input', { className: 'rb-input narrow', type: 'number', min: '1', max: '10', value: String(state.tableCols) }, cRow);
+          colIn.disabled = !editable;
+          colIn.addEventListener('change', () => { state.tableCols = Math.max(1, Math.min(10, Number(colIn.value) || 3)); });
+          return;
+        }
+
+        if (state.activeTab === 'design') {
+          const gBg = htmlEl('div', { className: 'rb-col' }, rb);
+          const top = htmlEl('div', { className: 'rb-row' }, gBg);
+          htmlEl('span', { className: 'rb-label', textContent: '主题背景' }, top);
+          BG_PRESETS.forEach((p) => {
+            const sw = htmlEl('button', { className: 'rb-swatch', title: p.label }, top);
+            sw.style.background = p.css;
+            sw.disabled = !editable;
+            sw.addEventListener('click', () => {
+              if (p.stops) {
+                void runPptxAction('setBackground', { stops: p.stops, angle: p.angle, applyAll: state.designApplyAll });
+              } else {
+                void runPptxAction('setBackground', { color: p.color, applyAll: state.designApplyAll });
+              }
+            });
+          });
+          const bot = htmlEl('div', { className: 'rb-row' }, gBg);
+          const bgPick = htmlEl('input', { type: 'color', className: 'rb-color', value: state.customBgColor, title: '自定义背景色' }, bot);
+          bgPick.disabled = !editable;
+          bgPick.addEventListener('input', () => { state.customBgColor = bgPick.value; });
+          const applyCustom = htmlEl('button', { className: 'rb-btn bordered', textContent: '应用纯色' }, bot);
+          applyCustom.disabled = !editable;
+          applyCustom.addEventListener('click', () => void runPptxAction('setBackground', { color: state.customBgColor, applyAll: state.designApplyAll }));
+          const resetBg = htmlEl('button', { className: 'rb-btn', textContent: '重置背景' }, bot);
+          resetBg.disabled = !editable;
+          resetBg.addEventListener('click', () => void runPptxAction('resetBackground'));
+          const allLbl = htmlEl('label', { className: 'rb-check' }, bot);
+          const allChk = htmlEl('input', { type: 'checkbox' }, allLbl);
+          allChk.checked = state.designApplyAll;
+          allChk.addEventListener('change', () => { state.designApplyAll = allChk.checked; });
+          htmlEl('span', { textContent: '应用到全部页' }, allLbl);
+
+          htmlEl('div', { className: 'rb-sep' }, rb);
+
+          const gSize = htmlEl('div', { className: 'rb-col' }, rb);
+          const is43 = state.sizeEmu && state.sizeEmu.cy > 0 && Math.abs((state.sizeEmu.cx / state.sizeEmu.cy) - (4 / 3)) < 0.08;
+          htmlEl('span', { className: 'rb-label', textContent: '画布比例' }, gSize);
+          const szRow = htmlEl('div', { className: 'rb-row' }, gSize);
+          const b169 = htmlEl('button', { className: 'rb-btn bordered' + (!is43 ? ' active' : ''), textContent: '16:9 宽屏' }, szRow);
+          b169.disabled = !editable;
+          b169.addEventListener('click', () => void runPptxAction('setSlideSize', { preset: '16:9' }));
+          const b43 = htmlEl('button', { className: 'rb-btn bordered' + (is43 ? ' active' : ''), textContent: '4:3 标准' }, szRow);
+          b43.disabled = !editable;
+          b43.addEventListener('click', () => void runPptxAction('setSlideSize', { preset: '4:3' }));
+
+          htmlEl('div', { className: 'rb-sep' }, rb);
+
+          const gLay = htmlEl('div', { className: 'rb-col' }, rb);
+          htmlEl('span', { className: 'rb-label', textContent: '当前页版式' }, gLay);
+          const lRow = htmlEl('div', { className: 'rb-row' }, gLay);
+          const laySel = htmlEl('select', { className: 'rb-select', title: '选择幻灯片版式' }, lRow);
+          laySel.disabled = !editable || state.layouts.length === 0;
+          if (state.layouts.length === 0) {
+            htmlEl('option', { value: '', textContent: '默认版式' }, laySel);
+          } else {
+            state.layouts.forEach((l) => {
+              const o = htmlEl('option', { value: l.path, textContent: l.name || l.type || l.path }, laySel);
+              if (activeSlide?.layoutPath && l.path === activeSlide.layoutPath) o.selected = true;
+            });
+          }
+          laySel.addEventListener('change', () => {
+            if (laySel.value) void runPptxAction('setLayout', { layoutPath: laySel.value });
+          });
+          const rstLay = htmlEl('button', { className: 'rb-btn bordered', textContent: '重置版式' }, lRow);
+          rstLay.disabled = !editable;
+          rstLay.addEventListener('click', () => void runPptxAction('resetLayout'));
+          const hideBgBtn = htmlEl('button', { className: 'rb-btn', textContent: '隐藏母版图形' }, lRow);
+          hideBgBtn.disabled = !editable;
+          hideBgBtn.addEventListener('click', () => void runPptxAction('setBgGraphicsHidden', { hidden: true }));
+          return;
+        }
+
+        if (state.activeTab === 'transition') {
+          const curKind = activeSlide?.transition || 'none';
+          const curDur = activeSlide?.transitionOptions?.durationMs ?? 500;
+          const curOnClick = activeSlide?.transitionOptions?.advanceOnClick !== false;
+          const curAdv = activeSlide?.advanceTimeMs ?? '';
+
+          const gEff = htmlEl('div', { className: 'rb-col' }, rb);
+          htmlEl('span', { className: 'rb-label', textContent: '切换效果' }, gEff);
+          const eRow = htmlEl('div', { className: 'rb-row' }, gEff);
+          const tSel = htmlEl('select', { className: 'rb-select', title: '页面切换效果' }, eRow);
+          tSel.disabled = !editable;
+          TRANSITION_LABELS.forEach(([v, l]) => {
+            const o = htmlEl('option', { value: v, textContent: l }, tSel);
+            if (v === curKind) o.selected = true;
+          });
+          tSel.addEventListener('change', () => {
+            void runPptxAction('setTransition', { kind: tSel.value, applyAll: state.transApplyAll });
+          });
+          const durSel = htmlEl('select', { className: 'rb-select', title: '持续时间' }, eRow);
+          durSel.disabled = !editable;
+          [[300, '0.3 秒'], [500, '0.5 秒'], [800, '0.8 秒'], [1200, '1.2 秒'], [2000, '2.0 秒']].forEach(([v, l]) => {
+            const o = htmlEl('option', { value: String(v), textContent: l }, durSel);
+            if (Math.abs(curDur - v) < 120) o.selected = true;
+          });
+          durSel.addEventListener('change', () => {
+            void runPptxAction('setTransition', { kind: curKind, durationMs: Number(durSel.value), applyAll: state.transApplyAll });
+          });
+
+          htmlEl('div', { className: 'rb-sep' }, rb);
+
+          const gAdv = htmlEl('div', { className: 'rb-col' }, rb);
+          htmlEl('span', { className: 'rb-label', textContent: '换片方式' }, gAdv);
+          const aRow = htmlEl('div', { className: 'rb-row' }, gAdv);
+          const clkLbl = htmlEl('label', { className: 'rb-check' }, aRow);
+          const clkChk = htmlEl('input', { type: 'checkbox' }, clkLbl);
+          clkChk.checked = curOnClick;
+          clkChk.disabled = !editable;
+          clkChk.addEventListener('change', () => {
+            void runPptxAction('setTransition', { kind: curKind, advanceOnClick: clkChk.checked, applyAll: state.transApplyAll });
+          });
+          htmlEl('span', { textContent: '单击换片' }, clkLbl);
+          htmlEl('span', { className: 'rb-label', textContent: '自动换片(秒)' }, aRow);
+          const advIn = htmlEl('input', { className: 'rb-input narrow', type: 'number', min: '0', step: '0.5', placeholder: '无', value: curAdv !== '' && curAdv != null ? String(curAdv / 1000) : '' }, aRow);
+          advIn.disabled = !editable;
+          advIn.addEventListener('change', () => {
+            const sec = parseFloat(advIn.value);
+            void runPptxAction('setAdvanceTime', { ms: Number.isFinite(sec) && sec > 0 ? Math.round(sec * 1000) : null, applyAll: state.transApplyAll });
+          });
+
+          htmlEl('div', { className: 'rb-sep' }, rb);
+
+          const allBtn = htmlEl('button', { className: 'rb-btn bordered', textContent: '应用到全部页' }, rb);
+          allBtn.disabled = !editable;
+          allBtn.addEventListener('click', () => {
+            void runPptxAction('setTransition', { kind: curKind, durationMs: curDur, advanceOnClick: curOnClick, applyAll: true });
+          });
+          const prevShow = htmlEl('button', { className: 'rb-btn primary', textContent: '预览放映' }, rb);
+          prevShow.addEventListener('click', () => startSlideshow(state.currentSlide));
+          return;
+        }
+
+        if (state.activeTab === 'animation') {
+          const targets = activeSlide?.animTargets || [];
+          const anims = activeSlide?.animations || [];
+          if (!state.animTargetSpid && targets.length > 0) {
+            state.animTargetSpid = String(targets[0].spid);
+          }
+
+          const gAdd = htmlEl('div', { className: 'rb-col' }, rb);
+          const top = htmlEl('div', { className: 'rb-row' }, gAdd);
+          htmlEl('span', { className: 'rb-label', textContent: '对象' }, top);
+          const objSel = htmlEl('select', { className: 'rb-select', title: '选择要添加动画的元素' }, top);
+          objSel.style.maxWidth = '170px';
+          objSel.disabled = !editable || targets.length === 0;
+          if (targets.length === 0) {
+            htmlEl('option', { value: '', textContent: '当前页无可选对象' }, objSel);
+          } else {
+            targets.forEach((t) => {
+              const o = htmlEl('option', { value: String(t.spid), textContent: t.label }, objSel);
+              if (String(t.spid) === state.animTargetSpid) o.selected = true;
+            });
+          }
+          objSel.addEventListener('change', () => { state.animTargetSpid = objSel.value; });
+
+          const bot = htmlEl('div', { className: 'rb-row' }, gAdd);
+          const effSel = htmlEl('select', { className: 'rb-select', title: '动画效果' }, bot);
+          effSel.disabled = !editable;
+          ANIM_LABELS.forEach(([v, l]) => {
+            const o = htmlEl('option', { value: v, textContent: l }, effSel);
+            if (v === state.animEffect) o.selected = true;
+          });
+          effSel.addEventListener('change', () => { state.animEffect = effSel.value; });
+          const trgSel = htmlEl('select', { className: 'rb-select', title: '触发方式' }, bot);
+          trgSel.disabled = !editable;
+          [['onClick', '单击时'], ['withPrev', '与上一动画同时'], ['afterPrev', '上一动画之后']].forEach(([v, l]) => {
+            const o = htmlEl('option', { value: v, textContent: l }, trgSel);
+            if (v === state.animTrigger) o.selected = true;
+          });
+          trgSel.addEventListener('change', () => { state.animTrigger = trgSel.value; });
+          const addBtn = htmlEl('button', { className: 'rb-btn primary', textContent: '添加动画' }, bot);
+          addBtn.disabled = !editable || !state.animTargetSpid;
+          addBtn.addEventListener('click', () => {
+            void runPptxAction('addAnimation', {
+              spid: Number(state.animTargetSpid),
+              effect: state.animEffect,
+              trigger: state.animTrigger,
+              durationMs: state.animDurationMs,
+            });
+          });
+
+          htmlEl('div', { className: 'rb-sep' }, rb);
+
+          const gList = htmlEl('div', { className: 'rb-group' }, rb);
+          if (anims.length === 0) {
+            htmlEl('span', { className: 'rb-label', textContent: '本页暂无动画' }, gList);
+          } else {
+            anims.slice(0, 6).forEach((a, idx) => {
+              const chip = htmlEl('span', { className: 'rb-chip' }, gList);
+              const name = ANIM_NAME_MAP[a.effect] || a.effect;
+              htmlEl('span', { textContent: `${idx + 1}. ${name.replace(/^.+ · /, '')}` }, chip);
+              if (editable) {
+                const rm = htmlEl('button', { textContent: '×', title: '移除' }, chip);
+                rm.addEventListener('click', () => void runPptxAction('removeAnimation', { index: idx }));
+              }
+            });
+            if (anims.length > 6) {
+              htmlEl('span', { className: 'rb-label', textContent: `+${anims.length - 6}` }, gList);
+            }
+            if (editable) {
+              const clr = htmlEl('button', { className: 'rb-btn danger', textContent: '清空' }, gList);
+              clr.addEventListener('click', () => void runPptxAction('clearAnimations'));
+            }
+          }
+          return;
+        }
+
+        if (state.activeTab === 'show') {
+          const g = htmlEl('div', { className: 'rb-group' }, rb);
+          mkBigBtn(g, ICONS.playStart, '从头开始', { onClick: () => startSlideshow(0) });
+          mkBigBtn(g, ICONS.play, '当页开始', { onClick: () => startSlideshow(state.currentSlide) });
+          htmlEl('div', { className: 'rb-sep' }, rb);
+          const isHid = Boolean(activeSlide?.hidden);
+          mkBigBtn(rb, ICONS.hide, isHid ? '取消隐藏' : '隐藏此页', {
+            active: isHid,
+            disabled: !editable,
+            onClick: () => void runPptxAction('setHidden', { hidden: !isHid }),
+          });
+          htmlEl('div', { className: 'rb-sep' }, rb);
+          htmlEl('span', { className: 'rb-label', textContent: '放映时支持 ← / → / 点击翻页，ESC 退出' }, rb);
+          return;
+        }
+
+        if (state.activeTab === 'review') {
+          const gFind = htmlEl('div', { className: 'rb-col' }, rb);
+          const r1 = htmlEl('div', { className: 'rb-row' }, gFind);
+          const fIn = htmlEl('input', { className: 'rb-input', placeholder: '查找文字...', value: state.findQuery }, r1);
+          fIn.addEventListener('input', () => { state.findQuery = fIn.value; });
+          const rIn = htmlEl('input', { className: 'rb-input', placeholder: '替换为...', value: state.replaceQuery }, r1);
+          rIn.addEventListener('input', () => { state.replaceQuery = rIn.value; });
+          const repBtn = htmlEl('button', { className: 'rb-btn primary', textContent: '全部替换' }, r1);
+          repBtn.disabled = !editable;
+          repBtn.addEventListener('click', () => {
+            if (!state.findQuery) { showToast('请输入要查找的文字', true); return; }
+            void runPptxAction('replaceAll', { find: state.findQuery, replace: state.replaceQuery });
+          });
+
+          htmlEl('div', { className: 'rb-sep' }, rb);
+
+          const cCount = (activeSlide?.comments || []).length;
+          mkBigBtn(rb, ICONS.comment, `批注 (${cCount})`, { active: state.showComments, onClick: () => { state.showComments = !state.showComments; renderPptx(); } });
+          mkBigBtn(rb, ICONS.notes, '演讲备注', { active: state.showNotes, onClick: () => { state.showNotes = !state.showNotes; renderPptx(); } });
+          return;
+        }
+
         if (state.activeTab === 'view') {
           const g = htmlEl('div', { className: 'rb-group' }, rb);
           mkBigBtn(g, ICONS.slides, '缩略图', { active: state.showThumbs, onClick: () => { state.showThumbs = !state.showThumbs; renderPptx(); } });
@@ -1088,53 +1688,35 @@
           mkBigBtn(rb, ICONS.exportPdf, '导出 PDF', { onClick: () => window.print() });
           return;
         }
-        if (state.activeTab === 'show') {
-          const g = htmlEl('div', { className: 'rb-group' }, rb);
-          mkBigBtn(g, ICONS.play, '从头开始', { onClick: () => { state.currentSlide = 0; state.autoFit = true; renderPptx(); } });
-          mkBigBtn(g, ICONS.play, '当页开始', { onClick: () => { state.autoFit = true; renderPptx(); } });
-          return;
-        }
-        if (state.activeTab === 'review') {
-          const g = htmlEl('div', { className: 'rb-group' }, rb);
-          mkBigBtn(g, ICONS.comment, '演讲备注', { active: state.showNotes, onClick: () => { state.showNotes = !state.showNotes; renderPptx(); } });
-          htmlEl('div', { className: 'rb-sep' }, rb);
-          htmlEl('span', { className: 'rb-label', textContent: state.mode === 'edit' ? '双击幻灯片文本可直接修改并保存' : '当前为只读预览模式' }, rb);
-          return;
-        }
-        if (state.activeTab === 'insert' || state.activeTab === 'design' || state.activeTab === 'transition' || state.activeTab === 'animation') {
-          mkBigBtn(rb, ICONS.notes, '演讲备注', { active: state.showNotes, onClick: () => { state.showNotes = !state.showNotes; renderPptx(); } });
-          htmlEl('div', { className: 'rb-sep' }, rb);
-          htmlEl('span', { className: 'rb-label', textContent: '当前引擎支持保真渲染与文本/备注编辑；高级版式与动画请使用右上角外部软件打开' }, rb);
-          return;
-        }
 
+        // Default: 'home' tab
         const gClip = htmlEl('div', { className: 'rb-group' }, rb);
-        mkBigBtn(gClip, ICONS.paste, '粘贴', { disabled: state.mode !== 'edit', onClick: () => document.execCommand('paste') });
+        mkBigBtn(gClip, ICONS.paste, '粘贴', { disabled: !editable, onClick: () => document.execCommand('paste') });
         const cCol = htmlEl('div', { className: 'rb-col' }, gClip);
-        mkIconBtn(cCol, ICONS.cut, '剪切', { label: '剪切', disabled: state.mode !== 'edit', onMouseDown: (e) => { e.preventDefault(); document.execCommand('cut'); } });
+        mkIconBtn(cCol, ICONS.cut, '剪切', { label: '剪切', disabled: !editable, onMouseDown: (e) => { e.preventDefault(); document.execCommand('cut'); } });
         mkIconBtn(cCol, ICONS.copy, '复制', { label: '复制', onMouseDown: (e) => { e.preventDefault(); document.execCommand('copy'); } });
 
         htmlEl('div', { className: 'rb-sep' }, rb);
 
         const gPlay = htmlEl('div', { className: 'rb-group' }, rb);
-        mkBigBtn(gPlay, ICONS.play, '当页开始', { onClick: () => { state.autoFit = true; renderPptx(); } });
+        mkBigBtn(gPlay, ICONS.play, '当页开始', { onClick: () => startSlideshow(state.currentSlide) });
 
         htmlEl('div', { className: 'rb-sep' }, rb);
 
         const gSlide = htmlEl('div', { className: 'rb-group' }, rb);
-        mkBigBtn(gSlide, ICONS.slides, '缩略图', { active: state.showThumbs, onClick: () => { state.showThumbs = !state.showThumbs; renderPptx(); } });
+        mkBigBtn(gSlide, ICONS.newSlide, '新建页', { disabled: !editable, onClick: () => void runPptxAction('newSlide') });
         const sCol = htmlEl('div', { className: 'rb-col' }, gSlide);
-        mkIconBtn(sCol, ICONS.prev, '上一页', { label: '上一页', disabled: state.currentSlide <= 0, onClick: () => { if (state.currentSlide > 0) { state.currentSlide -= 1; renderPptx(); } } });
-        mkIconBtn(sCol, ICONS.next, '下一页', { label: '下一页', disabled: state.currentSlide >= state.slides.length - 1, onClick: () => { if (state.currentSlide < state.slides.length - 1) { state.currentSlide += 1; renderPptx(); } } });
-        mkBigBtn(gSlide, ICONS.notes, '备注', { active: state.showNotes, onClick: () => { state.showNotes = !state.showNotes; renderPptx(); } });
+        mkIconBtn(sCol, ICONS.dupSlide, '复制当前页', { label: '复制页', disabled: !editable, onClick: () => void runPptxAction('duplicateSlide') });
+        mkIconBtn(sCol, ICONS.delSlide, '删除当前页', { label: '删除页', disabled: !editable || state.slides.length <= 1, onClick: () => void runPptxAction('deleteSlide') });
 
         htmlEl('div', { className: 'rb-sep' }, rb);
 
-        const gHint = htmlEl('div', { className: 'rb-group' }, rb);
-        htmlEl('span', { className: 'rb-label', textContent: `第 ${state.currentSlide + 1} / ${state.slides.length} 页` }, gHint);
-        if (state.mode === 'edit') {
-          htmlEl('span', { className: 'rb-label', textContent: '· 双击文本框编辑' }, gHint);
-        }
+        const gNav = htmlEl('div', { className: 'rb-group' }, rb);
+        mkBigBtn(gNav, ICONS.slides, '缩略图', { active: state.showThumbs, onClick: () => { state.showThumbs = !state.showThumbs; renderPptx(); } });
+        const nCol = htmlEl('div', { className: 'rb-col' }, gNav);
+        mkIconBtn(nCol, ICONS.prev, '上一页', { label: '上一页', disabled: state.currentSlide <= 0, onClick: () => { if (state.currentSlide > 0) { state.currentSlide -= 1; renderPptx(); } } });
+        mkIconBtn(nCol, ICONS.next, '下一页', { label: '下一页', disabled: state.currentSlide >= state.slides.length - 1, onClick: () => { if (state.currentSlide < state.slides.length - 1) { state.currentSlide += 1; renderPptx(); } } });
+        mkBigBtn(gNav, ICONS.notes, '备注', { active: state.showNotes, onClick: () => { state.showNotes = !state.showNotes; renderPptx(); } });
 
         htmlEl('div', { className: 'rb-spacer' }, rb);
 
@@ -1148,12 +1730,14 @@
       const shell = htmlEl('div', { className: 'pptx-shell' }, app);
       const thumbs = htmlEl('div', { className: 'pptx-thumbs' + (state.showThumbs ? '' : ' hidden') }, shell);
       state.slides.forEach((sl, idx) => {
-        const item = htmlEl('div', { className: 'thumb-item' + (idx === state.currentSlide ? ' active' : '') }, thumbs);
+        const item = htmlEl('div', { className: 'thumb-item' + (idx === state.currentSlide ? ' active' : '') + (sl.hidden ? ' is-hidden' : '') }, thumbs);
         htmlEl('div', { className: 'thumb-num', textContent: String(idx + 1) }, item);
         const card = htmlEl('div', { className: 'thumb-card' }, item);
         card.appendChild(buildSlideSvg(sl, false));
+        if (sl.hidden) htmlEl('span', { className: 'thumb-badge', textContent: '隐藏' }, card);
         item.addEventListener('click', () => {
           state.currentSlide = idx;
+          state.animTargetSpid = '';
           renderPptx();
         });
       });
@@ -1178,18 +1762,17 @@
       const frame = htmlEl('div', { className: 'slide-frame' }, stage);
       frame.style.width = (state.widthPx * state.zoom) + 'px';
       frame.style.height = (state.heightPx * state.zoom) + 'px';
-      const activeSlide = state.slides[state.currentSlide];
       if (activeSlide) {
         frame.appendChild(buildSlideSvg(activeSlide, true));
       }
 
       const notesBox = htmlEl('div', { className: 'pptx-notes' + (state.showNotes ? '' : ' hidden') }, main);
-      htmlEl('label', { textContent: state.mode === 'edit' ? '演讲者备注（双击页面文本框可直接编辑）' : '演讲者备注' }, notesBox);
+      htmlEl('label', { textContent: editable ? '演讲者备注（双击页面文本框可直接编辑）' : '演讲者备注' }, notesBox);
       const notesTa = htmlEl('textarea', { placeholder: '无备注' }, notesBox);
       notesTa.value = state.noteEdits.has(state.currentSlide)
         ? state.noteEdits.get(state.currentSlide)
         : (activeSlide?.notes || '');
-      notesTa.readOnly = state.mode !== 'edit';
+      notesTa.readOnly = !editable;
       notesTa.addEventListener('input', () => {
         state.noteEdits.set(state.currentSlide, notesTa.value);
         setDirty(true);
@@ -1197,7 +1780,7 @@
 
       const footer = htmlEl('div', { className: 'pptx-footer' }, main);
       htmlEl('span', {
-        textContent: `GenOffice · 第 ${state.currentSlide + 1} / ${state.slides.length} 页`,
+        textContent: `GenOffice · 第 ${state.currentSlide + 1} / ${state.slides.length} 页${activeSlide?.transition && activeSlide.transition !== 'none' ? ` · 切换: ${activeSlide.transition}` : ''}`,
       }, footer);
       const zg = htmlEl('div', { className: 'zoom-group' }, footer);
       const zOut = htmlEl('button', { className: 'mini-btn', textContent: '−' }, zg);
@@ -1206,30 +1789,63 @@
       zLabel.style.textAlign = 'center';
       const zIn = htmlEl('button', { className: 'mini-btn', textContent: '+' }, zg);
       const zFit = htmlEl('button', { className: 'mini-btn', textContent: '适应' }, zg);
-      zOut.addEventListener('click', () => {
-        state.autoFit = false;
-        state.zoom = Math.max(0.25, Math.round((state.zoom - 0.15) * 100) / 100);
-        renderPptx();
-      });
-      zIn.addEventListener('click', () => {
-        state.autoFit = false;
-        state.zoom = Math.min(2.5, Math.round((state.zoom + 0.15) * 100) / 100);
-        renderPptx();
-      });
-      zFit.addEventListener('click', () => {
-        state.autoFit = true;
-        renderPptx();
-      });
+      zOut.addEventListener('click', () => { state.autoFit = false; state.zoom = Math.max(0.25, Math.round((state.zoom - 0.15) * 100) / 100); renderPptx(); });
+      zIn.addEventListener('click', () => { state.autoFit = false; state.zoom = Math.min(2.5, Math.round((state.zoom + 0.15) * 100) / 100); renderPptx(); });
+      zFit.addEventListener('click', () => { state.autoFit = true; renderPptx(); });
+
+      if (state.showComments) {
+        const panel = htmlEl('div', { className: 'pptx-comments' }, shell);
+        const curComments = activeSlide?.comments || [];
+        htmlEl('div', { textContent: `本页批注 (${curComments.length})` }, panel).style.fontWeight = '600';
+        if (editable) {
+          const inp = htmlEl('textarea', { placeholder: '输入新批注...' }, panel);
+          inp.style.cssText = 'width:100%;min-height:56px;padding:6px;border:1px solid #d5d9e0;border-radius:5px;font-family:var(--font-sans);font-size:12px;resize:vertical;';
+          inp.value = state.commentDraft;
+          inp.addEventListener('input', () => { state.commentDraft = inp.value; });
+          const addC = htmlEl('button', { className: 'rb-btn primary', textContent: '添加批注' }, panel);
+          addC.style.alignSelf = 'flex-end';
+          addC.addEventListener('click', () => {
+            const text = state.commentDraft.trim();
+            if (!text) return;
+            state.commentDraft = '';
+            void runPptxAction('addComment', { text, author: '审阅者' });
+          });
+        }
+        for (const c of curComments) {
+          const card = htmlEl('div', { className: 'comment-card' }, panel);
+          const meta = htmlEl('div', { className: 'comment-meta' }, card);
+          htmlEl('span', { textContent: c.author || '审阅者' }, meta);
+          if (editable && c.authorId != null && c.idx != null) {
+            const del = htmlEl('button', { className: 'comment-del', textContent: '删除' }, meta);
+            del.addEventListener('click', () => void runPptxAction('deleteComment', { authorId: c.authorId, idx: c.idx }));
+          }
+          htmlEl('div', { textContent: c.text || '' }, card);
+        }
+      }
     }
 
     function renderDocx() {
       app.innerHTML = '';
+      const editable = state.mode === 'edit';
       const exec = (cmd, val = null) => {
         document.execCommand(cmd, false, val);
         const active = document.activeElement;
         if (active && active.classList && active.classList.contains('docx-block')) {
           setDirty(true);
         }
+      };
+      const insertHtmlAtCursor = (html) => {
+        if (!editable) return;
+        const page = document.querySelector('.docx-page');
+        const active = document.activeElement;
+        if (active && active.classList && active.classList.contains('docx-block')) {
+          document.execCommand('insertHTML', false, html);
+        } else if (page) {
+          const div = document.createElement('div');
+          div.innerHTML = html;
+          page.appendChild(div);
+        }
+        setDirty(true);
       };
       const docxTabs = [
         { id: 'home', label: '开始' },
@@ -1239,6 +1855,45 @@
         { id: 'view', label: '视图' },
       ];
       buildRibbonShell(docxTabs, state.activeTab, (tabId) => { state.activeTab = tabId; renderDocx(); }, (rb) => {
+        if (state.activeTab === 'insert') {
+          const g = htmlEl('div', { className: 'rb-group' }, rb);
+          mkBigBtn(g, ICONS.table, '2×2 表格', { disabled: !editable, onClick: () => insertHtmlAtCursor('<div class="docx-table-wrap"><table class="docx-table"><tr><td>单元格</td><td>单元格</td></tr><tr><td>单元格</td><td>单元格</td></tr></table></div>') });
+          mkBigBtn(g, ICONS.table, '3×3 表格', { disabled: !editable, onClick: () => insertHtmlAtCursor('<div class="docx-table-wrap"><table class="docx-table"><tr><td>列 1</td><td>列 2</td><td>列 3</td></tr><tr><td>&nbsp;</td><td>&nbsp;</td><td>&nbsp;</td></tr><tr><td>&nbsp;</td><td>&nbsp;</td><td>&nbsp;</td></tr></table></div>') });
+          mkBigBtn(g, ICONS.hr, '分割线', { disabled: !editable, onClick: () => insertHtmlAtCursor('<hr style="border:none;border-top:1px solid #cbd5e1;margin:14px 0;" />') });
+          mkBigBtn(g, ICONS.pageBreak, '分页符', { disabled: !editable, onClick: () => insertHtmlAtCursor('<div class="docx-page-break"></div>') });
+          return;
+        }
+        if (state.activeTab === 'layout') {
+          const gOri = htmlEl('div', { className: 'rb-col' }, rb);
+          htmlEl('span', { className: 'rb-label', textContent: '纸张方向' }, gOri);
+          const oRow = htmlEl('div', { className: 'rb-row' }, gOri);
+          htmlEl('button', { className: 'rb-btn bordered' + (!state.docxLandscape ? ' active' : ''), textContent: '纵向' }, oRow)
+            .addEventListener('click', () => { state.docxLandscape = false; renderDocx(); });
+          htmlEl('button', { className: 'rb-btn bordered' + (state.docxLandscape ? ' active' : ''), textContent: '横向' }, oRow)
+            .addEventListener('click', () => { state.docxLandscape = true; renderDocx(); });
+
+          htmlEl('div', { className: 'rb-sep' }, rb);
+
+          const gM = htmlEl('div', { className: 'rb-col' }, rb);
+          htmlEl('span', { className: 'rb-label', textContent: '页边距' }, gM);
+          const mRow = htmlEl('div', { className: 'rb-row' }, gM);
+          [['narrow', '窄'], ['normal', '适中'], ['wide', '宽']].forEach(([v, l]) => {
+            htmlEl('button', { className: 'rb-btn bordered' + (state.docxMargin === v ? ' active' : ''), textContent: l }, mRow)
+              .addEventListener('click', () => { state.docxMargin = v; renderDocx(); });
+          });
+
+          htmlEl('div', { className: 'rb-sep' }, rb);
+
+          const gBg = htmlEl('div', { className: 'rb-col' }, rb);
+          htmlEl('span', { className: 'rb-label', textContent: '纸张底色' }, gBg);
+          const bRow = htmlEl('div', { className: 'rb-row' }, gBg);
+          [['#ffffff', '纯白'], ['#f6f2e9', '护眼米黄'], ['#f1f5f9', '淡灰']].forEach(([c, l]) => {
+            const sw = htmlEl('button', { className: 'rb-swatch', title: l }, bRow);
+            sw.style.background = c;
+            sw.addEventListener('click', () => { state.docxBg = c; renderDocx(); });
+          });
+          return;
+        }
         if (state.activeTab === 'review') {
           const g = htmlEl('div', { className: 'rb-group' }, rb);
           mkBigBtn(g, ICONS.comment, `批注 (${state.comments.length})`, { active: state.showComments, onClick: () => { state.showComments = !state.showComments; renderDocx(); } });
@@ -1250,10 +1905,11 @@
           mkBigBtn(g, ICONS.exportPdf, '导出 PDF', { onClick: () => window.print() });
           return;
         }
+
         const gClip = htmlEl('div', { className: 'rb-group' }, rb);
-        mkBigBtn(gClip, ICONS.paste, '粘贴', { disabled: state.mode !== 'edit', onClick: () => exec('paste') });
+        mkBigBtn(gClip, ICONS.paste, '粘贴', { disabled: !editable, onClick: () => exec('paste') });
         const cCol = htmlEl('div', { className: 'rb-col' }, gClip);
-        mkIconBtn(cCol, ICONS.cut, '剪切', { label: '剪切', disabled: state.mode !== 'edit', onMouseDown: (e) => { e.preventDefault(); exec('cut'); } });
+        mkIconBtn(cCol, ICONS.cut, '剪切', { label: '剪切', disabled: !editable, onMouseDown: (e) => { e.preventDefault(); exec('cut'); } });
         mkIconBtn(cCol, ICONS.copy, '复制', { label: '复制', onMouseDown: (e) => { e.preventDefault(); exec('copy'); } });
 
         htmlEl('div', { className: 'rb-sep' }, rb);
@@ -1262,21 +1918,21 @@
         const fTop = htmlEl('div', { className: 'rb-row' }, gFont);
         const fmtSel = htmlEl('select', { className: 'rb-select', title: '段落样式' }, fTop);
         [['p', '正文'], ['h1', '标题 1'], ['h2', '标题 2'], ['h3', '标题 3']].forEach(([v, l]) => htmlEl('option', { value: v, textContent: l }, fmtSel));
-        fmtSel.disabled = state.mode !== 'edit';
+        fmtSel.disabled = !editable;
         fmtSel.addEventListener('change', () => exec('formatBlock', fmtSel.value));
         const sizeSel = htmlEl('select', { className: 'rb-select', title: '字号' }, fTop);
         [['2', '小'], ['3', '正常'], ['4', '中大'], ['5', '大'], ['6', '特大']].forEach(([v, l]) => {
           const o = htmlEl('option', { value: v, textContent: l }, sizeSel);
           if (v === '3') o.selected = true;
         });
-        sizeSel.disabled = state.mode !== 'edit';
+        sizeSel.disabled = !editable;
         sizeSel.addEventListener('change', () => exec('fontSize', sizeSel.value));
 
         const fBot = htmlEl('div', { className: 'rb-row' }, gFont);
         const mkFmt = (label, title, cmd, styleExtra = '') => {
           const b = htmlEl('button', { className: 'rb-btn', title, textContent: label }, fBot);
           if (styleExtra) b.style.cssText += styleExtra;
-          b.disabled = state.mode !== 'edit';
+          b.disabled = !editable;
           b.addEventListener('mousedown', (e) => { e.preventDefault(); exec(cmd); });
         };
         mkFmt('B', '加粗', 'bold', 'font-weight:700;');
@@ -1284,19 +1940,19 @@
         mkFmt('U', '下划线', 'underline', 'text-decoration:underline;');
         mkFmt('S', '删除线', 'strikeThrough', 'text-decoration:line-through;');
         const colorInput = htmlEl('input', { className: 'rb-color', type: 'color', value: '#1f2329', title: '文字颜色' }, fBot);
-        colorInput.disabled = state.mode !== 'edit';
+        colorInput.disabled = !editable;
         colorInput.addEventListener('input', () => exec('foreColor', colorInput.value));
 
         htmlEl('div', { className: 'rb-sep' }, rb);
 
         const gPara = htmlEl('div', { className: 'rb-col' }, rb);
         const pTop = htmlEl('div', { className: 'rb-row' }, gPara);
-        mkIconBtn(pTop, ICONS.ul, '无序列表', { disabled: state.mode !== 'edit', onMouseDown: (e) => { e.preventDefault(); exec('insertUnorderedList'); } });
-        mkIconBtn(pTop, ICONS.ol, '有序列表', { disabled: state.mode !== 'edit', onMouseDown: (e) => { e.preventDefault(); exec('insertOrderedList'); } });
+        mkIconBtn(pTop, ICONS.ul, '无序列表', { disabled: !editable, onMouseDown: (e) => { e.preventDefault(); exec('insertUnorderedList'); } });
+        mkIconBtn(pTop, ICONS.ol, '有序列表', { disabled: !editable, onMouseDown: (e) => { e.preventDefault(); exec('insertOrderedList'); } });
         const pBot = htmlEl('div', { className: 'rb-row' }, gPara);
-        mkIconBtn(pBot, ICONS.alignL, '左对齐', { disabled: state.mode !== 'edit', onMouseDown: (e) => { e.preventDefault(); exec('justifyLeft'); } });
-        mkIconBtn(pBot, ICONS.alignC, '居中', { disabled: state.mode !== 'edit', onMouseDown: (e) => { e.preventDefault(); exec('justifyCenter'); } });
-        mkIconBtn(pBot, ICONS.alignR, '右对齐', { disabled: state.mode !== 'edit', onMouseDown: (e) => { e.preventDefault(); exec('justifyRight'); } });
+        mkIconBtn(pBot, ICONS.alignL, '左对齐', { disabled: !editable, onMouseDown: (e) => { e.preventDefault(); exec('justifyLeft'); } });
+        mkIconBtn(pBot, ICONS.alignC, '居中', { disabled: !editable, onMouseDown: (e) => { e.preventDefault(); exec('justifyCenter'); } });
+        mkIconBtn(pBot, ICONS.alignR, '右对齐', { disabled: !editable, onMouseDown: (e) => { e.preventDefault(); exec('justifyRight'); } });
 
         htmlEl('div', { className: 'rb-spacer' }, rb);
         if (state.comments.length > 0) {
@@ -1307,7 +1963,9 @@
 
       const shell = htmlEl('div', { className: 'docx-shell' }, app);
       const scroll = htmlEl('div', { className: 'docx-scroll' }, shell);
-      const page = htmlEl('div', { className: 'docx-page' }, scroll);
+      const page = htmlEl('div', { className: 'docx-page' + (state.docxLandscape ? ' landscape' : '') }, scroll);
+      page.style.background = state.docxBg;
+      page.style.padding = state.docxMargin === 'narrow' ? '36px 40px' : (state.docxMargin === 'wide' ? '72px 96px' : '64px 72px');
       if (state.watermarkText) {
         htmlEl('div', { className: 'docx-watermark', textContent: state.watermarkText }, page);
       }
@@ -1327,7 +1985,7 @@
           if (b.format?.shadingFill) node.style.background = '#' + b.format.shadingFill;
           if (b.type === 'listItem') {
             node.style.paddingLeft = (b.format?.indentLeft ? b.format.indentLeft / 20 : 20) + 'pt';
-            htmlEl('span', { textContent: b.list?.kind === 'ordered' ? '• ' : '• ' }, node);
+            htmlEl('span', { textContent: '• ' }, node);
           }
 
           if (state.docxEdits.has(b.id)) {
@@ -1358,7 +2016,7 @@
             }
           }
 
-          if (state.mode === 'edit' && b.docxIndex != null && !(b.runs || []).some((r) => r.image)) {
+          if (editable && b.docxIndex != null && !(b.runs || []).some((r) => r.image)) {
             node.contentEditable = 'true';
             node.addEventListener('input', () => {
               state.docxEdits.set(b.id, node.innerText);
@@ -1443,6 +2101,7 @@
           placeholder: '搜索单元格内容...',
           value: state.xlsxQuery,
         }, gSearch);
+        search.style.width = '180px';
         search.addEventListener('input', () => { state.xlsxQuery = search.value; draw(); });
         htmlEl('div', { className: 'rb-spacer' }, rb);
         const curSheet = sheets[activeIdx];
@@ -1502,6 +2161,7 @@
           state.noteEdits.clear();
           setDirty(false);
           renderPptx();
+          showToast('已保存');
           notify('saved', { ok: true });
         } else if (state.kind === 'docx') {
           await apiJson(`${BASE}/genoffice/save-docx`, {
@@ -1513,9 +2173,11 @@
           });
           state.docxEdits.clear();
           setDirty(false);
+          showToast('已保存');
           notify('saved', { ok: true });
         }
       } catch (err) {
+        showToast(String(err?.message || err), true);
         notify('saved', { ok: false, error: String(err?.message || err) });
       } finally {
         state.saving = false;
@@ -1529,20 +2191,33 @@
       if (msg.type === 'save') void saveDocument();
     });
     window.addEventListener('keydown', (ev) => {
+      if (state.presenting) {
+        if (ev.key === 'Escape') { stopSlideshow(); return; }
+        if (ev.key === 'ArrowRight' || ev.key === 'ArrowDown' || ev.key === ' ' || ev.key === 'PageDown') {
+          ev.preventDefault(); stepSlideshow(1); return;
+        }
+        if (ev.key === 'ArrowLeft' || ev.key === 'ArrowUp' || ev.key === 'PageUp') {
+          ev.preventDefault(); stepSlideshow(-1); return;
+        }
+        return;
+      }
       if ((ev.metaKey || ev.ctrlKey) && ev.key.toLowerCase() === 's') {
         ev.preventDefault();
         void saveDocument();
         return;
       }
-      if (state.kind === 'pptx' && !activeEditor && document.activeElement?.tagName !== 'TEXTAREA') {
+      const tag = document.activeElement?.tagName;
+      if (state.kind === 'pptx' && !activeEditor && tag !== 'TEXTAREA' && tag !== 'INPUT' && tag !== 'SELECT') {
         if (ev.key === 'ArrowDown' || ev.key === 'ArrowRight' || ev.key === 'PageDown') {
           if (state.currentSlide < state.slides.length - 1) {
             state.currentSlide += 1;
+            state.animTargetSpid = '';
             renderPptx();
           }
         } else if (ev.key === 'ArrowUp' || ev.key === 'ArrowLeft' || ev.key === 'PageUp') {
           if (state.currentSlide > 0) {
             state.currentSlide -= 1;
+            state.animTargetSpid = '';
             renderPptx();
           }
         }
@@ -1556,6 +2231,7 @@
       }
     });
     window.addEventListener('resize', () => {
+      if (state.presenting) { renderSlideshow(); return; }
       if (state.kind === 'pptx' && state.autoFit) renderPptx();
     });
 
@@ -1571,6 +2247,8 @@
 
       if (data.kind === 'pptx') {
         state.slides = data.slides || [];
+        state.layouts = data.layouts || [];
+        state.sizeEmu = data.sizeEmu || state.sizeEmu;
         state.widthPx = data.widthPx || 960;
         state.heightPx = data.heightPx || 540;
         state.currentSlide = 0;
