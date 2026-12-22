@@ -182,8 +182,17 @@ jobs:
           PLOBI_PLUGIN_REGISTRY_URL: ${{ vars.PLOBI_PLUGIN_REGISTRY_URL }}
           PLOBI_WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
           PLOBI_WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+          # 注意：CSC_LINK / CSC_KEY_PASSWORD 是 electron-builder 的命名，Tauri v2 不读取，
+          # 仓库内也没有任何代码引用它们，属历史死配置，保留仅为回溯 release.md 用。
           PLOBI_MAC_CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
           PLOBI_MAC_CSC_KEY_PASSWORD: ${{ secrets.MAC_CSC_KEY_PASSWORD }}
+          # Tauri v2 真正读取的签名身份。未配置 Developer ID 证书时显式置为 "-"，
+          # 强制对 .app bundle 做完整 adhoc 签署（生成 Contents/_CodeSignature/CodeResources）。
+          # 缺这一步时 Tauri 判定「无签名身份」直接跳过 bundle 签名，只剩 Rust linker 给
+          # 可执行文件打的 linker-signed adhoc 签名，签名与资源不自洽，用户从浏览器下载后
+          # macOS 会报 "Plobi is damaged and can't be opened"。
+          # 将来配了 Developer ID，在仓库 secret APPLE_SIGNING_IDENTITY 填证书 CN 即可覆盖。
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY || '-' }}
           APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
           APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
           APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
@@ -210,6 +219,35 @@ jobs:
             test -d plugins/office/.officesdk && test -n "$(ls -A plugins/office/.officesdk)"
           fi
           echo "OK: packaged resources verified for ${{ matrix.platform }} (${triple})"
+
+      # 门禁：macOS 产物的签名必须与 bundle 内容自洽。
+      # 只靠 Tauri/Rust linker 打的 linker-signed adhoc 签名会让 Contents/_CodeSignature/CodeResources
+      # 缺失，用户从浏览器下载后 Gatekeeper 直接判 "damaged and can't be opened"（v0.4.3 已踩）。
+      # 这里在出包产物层面校验，防止再次把不自洽的包发出去。
+      - name: Verify macOS bundle signature is self-consistent
+        if: matrix.platform == 'mac'
+        shell: bash
+        run: |
+          set -euo pipefail
+          app="$(find target/release/bundle/macos -maxdepth 1 -name '*.app' | head -n 1)"
+          if [ -z "$app" ]; then
+            echo "ERROR: 未找到 .app 产物"
+            exit 1
+          fi
+          echo "检查产物: $app"
+          ls -la "$app/Contents"
+          if [ ! -f "$app/Contents/_CodeSignature/CodeResources" ]; then
+            echo "ERROR: 缺少 Contents/_CodeSignature/CodeResources —— bundle 未被真正签名"
+            echo "  这是 Tauri 跳过 bundle 签名、只剩 linker-signed 的典型表现。"
+            echo "  请确认 APPLE_SIGNING_IDENTITY 已注入（无证书时必须为 \"-\"）。"
+            exit 1
+          fi
+          if ! codesign -v --deep --strict "$app"; then
+            echo "ERROR: codesign 校验未通过，产物签名不自洽，发出去用户会看到 damaged"
+            exit 1
+          fi
+          codesign -dv --verbose=4 "$app" 2>&1 | grep -E "Identifier|Signature|TeamIdentifier|Authority" || true
+          echo "OK: macOS bundle 签名自洽（含 CodeResources）"
 
       - name: Collect canonical release installers
         shell: bash
