@@ -887,7 +887,7 @@ fn copy_plugin_dir_recursive(src: &Path, dst: &Path) -> Result<(), String> {
     Ok(())
 }
 
-fn install_local_plugin(state: &GatewayState, body: &[u8]) -> (StatusCode, Value) {
+pub(crate) fn install_local_plugin(state: &GatewayState, body: &[u8]) -> (StatusCode, Value) {
     let payload: InstallPluginPayload = match parse_json(body, "plugin install") {
         Ok(p) => p,
         Err(resp) => return resp,
@@ -926,13 +926,6 @@ fn install_local_plugin(state: &GatewayState, body: &[u8]) -> (StatusCode, Value
             .and_then(Value::as_str)
             .unwrap_or("")
             .trim();
-        if dl_url.is_empty() {
-            return bad_request(format!("registry plugin '{target}' is missing download_url"));
-        }
-        let sha = reg_entry
-            .get("sha256")
-            .and_then(Value::as_str)
-            .unwrap_or(&payload.sha256);
         let reg_name = reg_entry
             .get("name")
             .and_then(Value::as_str)
@@ -942,6 +935,26 @@ fn install_local_plugin(state: &GatewayState, body: &[u8]) -> (StatusCode, Value
             } else {
                 target
             });
+        if dl_url.is_empty() {
+            let local_path = reg_entry
+                .get("local_path")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .trim();
+            if !local_path.is_empty() && PathBuf::from(local_path).is_dir() {
+                let forwarded = serde_json::to_vec(&json!({
+                    "path": local_path,
+                    "name": reg_name,
+                }))
+                .unwrap_or_default();
+                return install_local_plugin(state, &forwarded);
+            }
+            return bad_request(format!("registry plugin '{target}' is missing download_url"));
+        }
+        let sha = reg_entry
+            .get("sha256")
+            .and_then(Value::as_str)
+            .unwrap_or(&payload.sha256);
         return install_remote_plugin(state, dl_url, sha, reg_name);
     }
     if raw_src.starts_with("http://") || raw_src.starts_with("https://") {
@@ -1294,7 +1307,92 @@ pub(crate) fn fetch_and_cache_registry(state: &GatewayState, cfg: &Value) -> (Ve
             .unwrap_or_default();
         return (list, "cache", primary_url);
     }
+
+    let local_fallback = scan_local_workspace_registry_fallback(state);
+    if !local_fallback.is_empty() {
+        return (local_fallback, "local_workspace", primary_url);
+    }
+
     (Vec::new(), "unavailable", primary_url)
+}
+
+fn scan_local_workspace_registry_fallback(state: &GatewayState) -> Vec<Value> {
+    let Some(repo_plugins) = state.repo_plugins_dir.clone() else {
+        return Vec::new();
+    };
+    let mut roots = vec![repo_plugins.clone()];
+    if let Some(sibling) = repo_plugins
+        .parent()
+        .and_then(|p| p.parent())
+        .map(|p| p.join("Plobi-Plugins").join("plugins"))
+    {
+        if sibling.is_dir() && sibling != repo_plugins {
+            roots.push(sibling);
+        }
+    }
+
+    let mut out = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    for root in roots {
+        let Ok(entries) = std::fs::read_dir(&root) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let dir = entry.path();
+            if !dir.is_dir() {
+                continue;
+            }
+            let Some(dir_name) = dir.file_name().and_then(|s| s.to_str()) else {
+                continue;
+            };
+            if dir_name.starts_with('.') || dir_name == "__pycache__" {
+                continue;
+            }
+            let manifest_path = ["plugin.json", "manifest.json"]
+                .iter()
+                .map(|f| dir.join(f))
+                .find(|p| p.is_file());
+            let Some(mp) = manifest_path else {
+                continue;
+            };
+            let Ok(raw) = std::fs::read_to_string(&mp) else {
+                continue;
+            };
+            let Ok(manifest) = serde_json::from_str::<Value>(&raw) else {
+                continue;
+            };
+            let name = manifest
+                .get("name")
+                .and_then(Value::as_str)
+                .filter(|s| !s.trim().is_empty())
+                .unwrap_or(dir_name)
+                .trim()
+                .to_string();
+            if !seen.insert(name.clone()) {
+                continue;
+            }
+            let mut item = json!({
+                "name": name,
+                "dir": dir_name,
+                "key": dir_name,
+                "version": manifest.get("version").and_then(Value::as_str).unwrap_or("0.0.0"),
+                "description": manifest.get("description").and_then(Value::as_str).unwrap_or(""),
+                "local_path": dir.display().to_string(),
+            });
+            if let Some(map) = item.as_object_mut() {
+                for opt in ["display_name", "developer", "kind", "icon", "collection", "toolsets", "skills"] {
+                    if let Some(v) = manifest.get(opt) {
+                        if !v.is_null() {
+                            map.insert(opt.to_string(), v.clone());
+                        }
+                    }
+                }
+            }
+            out.push(item);
+        }
+    }
+    out.sort_by(|a, b| a["name"].as_str().cmp(&b["name"].as_str()));
+    out
 }
 
 fn build_official_catalog(registry_plugins: &[Value], installed_plugins: &[Value]) -> Vec<Value> {

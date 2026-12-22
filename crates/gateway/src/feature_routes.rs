@@ -360,6 +360,11 @@ fn build_toolsets_catalog(state: &GatewayState) -> (Vec<Value>, &'static str) {
             .and_then(Value::as_str)
             .unwrap_or("")
             .trim();
+        let local_path = plugin
+            .get("local_path")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .trim();
         let Some(toolsets) = plugin.get("toolsets").and_then(Value::as_array) else {
             continue;
         };
@@ -407,6 +412,7 @@ fn build_toolsets_catalog(state: &GatewayState) -> (Vec<Value>, &'static str) {
                 "tools": ts_tools,
                 "installed": installed_names.contains(&ts_name),
                 "download_url": dl_url,
+                "local_path": local_path,
                 "sha256": sha,
             }));
         }
@@ -468,11 +474,20 @@ pub fn dispatch_feature_route(
                 ));
             };
             let dl_url = entry["download_url"].as_str().unwrap_or("").trim();
+            let plugin_name = entry["plugin"].as_str().unwrap_or("");
             if dl_url.is_empty() {
+                let local_path = entry["local_path"].as_str().unwrap_or("").trim();
+                if !local_path.is_empty() && std::path::Path::new(local_path).is_dir() {
+                    let forwarded = serde_json::to_vec(&json!({
+                        "path": local_path,
+                        "name": plugin_name,
+                    }))
+                    .unwrap_or_default();
+                    return Some(crate::plugin_routes::install_local_plugin(state, &forwarded));
+                }
                 return Some(bad_request("backing plugin is missing download_url"));
             }
             let sha = entry["sha256"].as_str().unwrap_or("");
-            let plugin_name = entry["plugin"].as_str().unwrap_or("");
             Some(crate::plugin_routes::install_remote_plugin(
                 state,
                 dl_url,

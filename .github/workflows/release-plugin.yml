@@ -4,8 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       plugin:
-        description: 'Plugin directory name under plugins/ (e.g. office)'
-        required: true
+        description: 'Plugin directory name under plugins/ (e.g. office), or "all" to rebuild full index'
+        required: false
+        default: 'all'
         type: string
   push:
     branches:
@@ -36,7 +37,13 @@ jobs:
         run: |
           set -euo pipefail
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            echo "plugins=${{ github.event.inputs.plugin }}" >> "$GITHUB_OUTPUT"
+            INPUT="${{ github.event.inputs.plugin }}"
+            if [ -z "$INPUT" ] || [ "$INPUT" = "all" ]; then
+              ALL=$(find plugins -mindepth 1 -maxdepth 1 -type d ! -name '__pycache__' ! -name '.*' -exec basename {} \; | sort | tr '\n' ' ')
+              echo "plugins=$ALL" >> "$GITHUB_OUTPUT"
+            else
+              echo "plugins=$INPUT" >> "$GITHUB_OUTPUT"
+            fi
           else
             CHANGED=$(git diff --name-only HEAD~1 HEAD -- plugins/ | awk -F/ 'NF>=2 {print $2}' | sort -u | tr '\n' ' ')
             echo "plugins=$CHANGED" >> "$GITHUB_OUTPUT"
@@ -120,16 +127,22 @@ jobs:
               data = json.load(f)
           manifest = json.load(open("$manifest", "r", encoding="utf-8"))
           plugins = [p for p in data.get("plugins", []) if p.get("name") != manifest.get("name", "$name") and p.get("dir") != "$name"]
-          plugins.append({
+          entry = {
               "name": manifest.get("name", "$name"),
               "dir": "$name",
+              "key": "$name",
               "version": "$version",
               "description": manifest.get("description", ""),
               "repo": "${{ github.repository }}",
               "path": "plugins/$name",
               "download_url": "$dl_url",
               "sha256": "$sha256",
-          })
+          }
+          for opt in ("display_name", "developer", "kind", "icon", "collection", "toolsets", "skills"):
+              val = manifest.get(opt)
+              if val is not None:
+                  entry[opt] = val
+          plugins.append(entry)
           plugins.sort(key=lambda x: x.get("name", ""))
           data["plugins"] = plugins
           data["count"] = len(plugins)
