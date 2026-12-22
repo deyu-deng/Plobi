@@ -10,6 +10,8 @@ import { OfficePdfFallback } from './office-pdf-fallback'
 interface OfficeSdkStatus {
   available?: boolean
   hasEditor?: boolean
+  hasGenOffice?: boolean
+  hasGenOfficeCli?: boolean
   hasLibreOffice?: boolean
   hasRuntime?: boolean
   kitVersion?: string | null
@@ -37,6 +39,9 @@ interface SdkFailure {
   message: string
 }
 
+export type OfficePreferredEngine = 'auto' | 'genoffice' | 'officesdk' | 'libreoffice'
+type ActiveOfficeEngine = 'genoffice' | 'officesdk' | 'libreoffice'
+
 const SDK_BOOT_TIMEOUT_MS = 20_000
 
 function badgeForPath(path: string): string {
@@ -57,14 +62,16 @@ export function OfficeSdkFrame({
   onFallback: () => void
   openExternalLabel: string
   path: string
-  preferredEngine?: 'auto' | 'officesdk' | 'libreoffice'
+  preferredEngine?: OfficePreferredEngine
   saveLabel: string
   savedLabel: string
   savingLabel: string
 }) {
   const frameRef = useRef<HTMLIFrameElement | null>(null)
   const [baseUrl, setBaseUrl] = useState<string | null>(null)
+  const [activeEngine, setActiveEngine] = useState<ActiveOfficeEngine>('genoffice')
   const [hasLibreOffice, setHasLibreOffice] = useState(false)
+  const [hasOfficeSdk, setHasOfficeSdk] = useState(false)
   const [checking, setChecking] = useState(true)
   const [attempt, setAttempt] = useState(0)
   const [mode, setMode] = useState<'edit' | 'readonly'>('edit')
@@ -116,38 +123,87 @@ export function OfficeSdkFrame({
           return
         }
 
-        setHasLibreOffice(Boolean(status?.hasLibreOffice))
+        const libreOk = Boolean(status?.hasLibreOffice)
+        const genOfficeOk = Boolean(status?.hasGenOffice)
+        const officeSdkOk = Boolean(status?.available)
 
-        if (preferredEngine === 'libreoffice' && status?.hasLibreOffice) {
-          setBaseUrl(resolvedBase)
-          setSdkFailure({
-            code: 'preferred-libreoffice',
-            message: ''
-          })
-          setChecking(false)
+        setHasLibreOffice(libreOk)
+        setHasOfficeSdk(officeSdkOk)
+        setBaseUrl(resolvedBase)
 
+        if (preferredEngine === 'libreoffice') {
+          if (libreOk) {
+            setActiveEngine('libreoffice')
+            setSdkFailure({ code: 'preferred-libreoffice', message: '' })
+            setChecking(false)
+            return
+          }
+          onFallback()
           return
         }
 
-        if (!status?.available) {
-          if (status?.hasLibreOffice) {
-            setBaseUrl(resolvedBase)
+        if (preferredEngine === 'genoffice') {
+          if (genOfficeOk) {
+            setActiveEngine('genoffice')
+            setChecking(false)
+            return
+          }
+          if (libreOk) {
+            setActiveEngine('libreoffice')
+            setSdkFailure({
+              code: 'genoffice-unavailable',
+              message: 'GenOffice 引擎尚未构建，已切换为 LibreOffice 保版式只读预览'
+            })
+            setChecking(false)
+            return
+          }
+          onFallback()
+          return
+        }
+
+        if (preferredEngine === 'officesdk') {
+          if (officeSdkOk) {
+            setActiveEngine('officesdk')
+            setChecking(false)
+            return
+          }
+          if (libreOk) {
+            setActiveEngine('libreoffice')
             setSdkFailure({
               code: 'sdk-unavailable',
               message: 'OfficeSDK 编辑器未安装，已切换为保版式只读预览'
             })
             setChecking(false)
-
             return
           }
-
           onFallback()
-
           return
         }
 
-        setBaseUrl(resolvedBase)
-        setChecking(false)
+        // auto: GenOffice first -> OfficeSDK -> LibreOffice PDF -> builtin fallback
+        if (genOfficeOk) {
+          setActiveEngine('genoffice')
+          setChecking(false)
+          return
+        }
+
+        if (officeSdkOk) {
+          setActiveEngine('officesdk')
+          setChecking(false)
+          return
+        }
+
+        if (libreOk) {
+          setActiveEngine('libreoffice')
+          setSdkFailure({
+            code: 'sdk-unavailable',
+            message: '未检测到 GenOffice 或 OfficeSDK 引擎，已切换为保版式只读预览'
+          })
+          setChecking(false)
+          return
+        }
+
+        onFallback()
       } catch {
         if (!cancelled) {
           onFallback()
@@ -161,7 +217,7 @@ export function OfficeSdkFrame({
   }, [attempt, onFallback, path, preferredEngine])
 
   const iframeSrc = useMemo(() => {
-    if (!baseUrl) {
+    if (!baseUrl || activeEngine === 'libreoffice') {
       return null
     }
 
@@ -171,8 +227,12 @@ export function OfficeSdkFrame({
       path
     }).toString()
 
+    if (activeEngine === 'genoffice') {
+      return `${baseUrl}/api/plugins/office/service/genoffice/host?${qs}`
+    }
+
     return `${baseUrl}/api/plugins/office/service/host?${qs}`
-  }, [baseUrl, mode, path])
+  }, [activeEngine, baseUrl, mode, path])
 
   const previewPdfUrl = useMemo(() => {
     if (!baseUrl) {
@@ -192,14 +252,14 @@ export function OfficeSdkFrame({
     const timer = window.setTimeout(() => {
       setSdkFailure({
         code: 'timeout',
-        message: 'OfficeSDK 启动超时'
+        message: `${activeEngine === 'genoffice' ? 'GenOffice' : 'OfficeSDK'} 启动超时`
       })
     }, SDK_BOOT_TIMEOUT_MS)
 
     return () => {
       window.clearTimeout(timer)
     }
-  }, [iframeSrc, ready, sdkFailure])
+  }, [activeEngine, iframeSrc, ready, sdkFailure])
 
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {
@@ -211,7 +271,11 @@ export function OfficeSdkFrame({
 
       const msg = event.data as OfficeSdkMessage | null | undefined
 
-      if (!msg || msg.source !== 'plobi-office-sdk' || typeof msg.type !== 'string') {
+      if (
+        !msg ||
+        (msg.source !== 'plobi-office-sdk' && msg.source !== 'plobi-genoffice') ||
+        typeof msg.type !== 'string'
+      ) {
         return
       }
 
@@ -256,11 +320,18 @@ export function OfficeSdkFrame({
       }
 
       if (msg.type === 'error') {
-        console.warn('[OfficeSdkFrame] OfficeSDK error:', msg.code, msg.message, msg.detail)
+        console.warn(`[OfficeSdkFrame] ${activeEngine} error:`, msg.code, msg.message, msg.detail)
         if (!ready) {
+          // In auto mode, gracefully fall back from GenOffice to OfficeSDK if available
+          if (preferredEngine === 'auto' && activeEngine === 'genoffice' && hasOfficeSdk) {
+            setReady(false)
+            setActiveEngine('officesdk')
+            setSdkFailure(null)
+            return
+          }
           setSdkFailure({
             code: msg.code,
-            message: msg.message || 'OfficeSDK 解析失败'
+            message: msg.message || `${activeEngine === 'genoffice' ? 'GenOffice' : 'OfficeSDK'} 解析失败`
           })
         } else {
           setSaveError(msg.message || '文档同步异常')
@@ -273,7 +344,7 @@ export function OfficeSdkFrame({
     return () => {
       window.removeEventListener('message', onMessage)
     }
-  }, [ready])
+  }, [activeEngine, hasOfficeSdk, preferredEngine, ready])
 
   const triggerSave = useCallback(() => {
     frameRef.current?.contentWindow?.postMessage(
@@ -289,6 +360,8 @@ export function OfficeSdkFrame({
   const retrySdk = useCallback(() => {
     setAttempt(v => v + 1)
   }, [])
+
+  const engineBadge = activeEngine === 'genoffice' ? 'GenOffice' : activeEngine === 'officesdk' ? 'OfficeSDK' : 'LibreOffice'
 
   if (checking || !baseUrl) {
     return (
@@ -308,6 +381,12 @@ export function OfficeSdkFrame({
         <span className="min-w-0 flex-1 truncate text-[0.68rem] text-foreground">
           {mediaName(path) || path}
         </span>
+
+        {!sdkFailure ? (
+          <span className="shrink-0 rounded bg-(--ui-bg-elevated) px-1.5 py-0.5 text-[0.56rem] text-muted-foreground">
+            {engineBadge}
+          </span>
+        ) : null}
 
         {!sdkFailure && dirty ? (
           <span className="shrink-0 text-[0.6rem] text-amber-600">未保存</span>
@@ -407,7 +486,7 @@ export function OfficeSdkFrame({
             <div className="flex shrink-0 items-center gap-2 border-b border-amber-200 bg-amber-50 px-3 py-1.5 text-[0.66rem] text-amber-900">
               <Codicon className="shrink-0 text-amber-600" name="warning" size="0.8rem" />
               <span className="min-w-0 flex-1 truncate">
-                OfficeSDK 引擎暂未解析此文件
+                {engineBadge} 引擎暂未解析此文件
                 {sdkFailure.code ? `（${sdkFailure.code}）` : ''}
                 {hasLibreOffice && !pdfPreviewError
                   ? '，已自动切换为 LibreOffice 保版式只读预览。'
@@ -449,7 +528,7 @@ export function OfficeSdkFrame({
         <iframe
           className="min-h-0 flex-1 border-0 bg-white"
           data-office-sdk-frame="true"
-          key={`${path}:${mode}:${attempt}`}
+          key={`${activeEngine}:${path}:${mode}:${attempt}`}
           onError={() =>
             setSdkFailure({
               code: 'iframe-error',

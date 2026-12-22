@@ -79,7 +79,11 @@
       "options": [
         {
           "value": "auto",
-          "label": "自动（OfficeSDK 优先 + LibreOffice 保版式兜底）"
+          "label": "自动（GenOffice 优先 + OfficeSDK / LibreOffice 兜底）"
+        },
+        {
+          "value": "genoffice",
+          "label": "GenOffice（开源高保真渲染 + 编辑）"
         },
         {
           "value": "officesdk",

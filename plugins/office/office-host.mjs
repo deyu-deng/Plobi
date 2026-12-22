@@ -13,6 +13,7 @@ import fs from 'node:fs'
 import http from 'node:http'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { handleGenOfficeRoute, resolveGenOfficeStatus } from './genoffice-host.mjs'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const MAX_COMMAND_FRAME_BYTES = 64 * 1024 * 1024
@@ -814,14 +815,22 @@ const server = http.createServer(async (req, res) => {
       return
     }
 
+    if (pathname.startsWith('/genoffice/')) {
+      await handleGenOfficeRoute(req, res, url, pathname, method, { sendJson, readBody })
+      return
+    }
+
     if (method === 'GET' && pathname === '/status') {
       const info = resolveSdkInstallation()
+      const genOffice = resolveGenOfficeStatus()
       const ready = activeKit?.isAlive() ? activeKit.readyInfo : null
       sendJson(res, 200, {
         ok: true,
         available: info.available,
         hasRuntime: info.hasRuntime,
         hasEditor: info.hasEditor,
+        hasGenOffice: genOffice.hasGenOffice,
+        hasGenOfficeCli: genOffice.hasGenOfficeCli,
         hasLibreOffice: Boolean(resolveLibreOfficeBinary()),
         target: info.target,
         running: Boolean(ready),

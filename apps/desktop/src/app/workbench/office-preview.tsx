@@ -1619,7 +1619,7 @@ export function OfficeFilePreview({
   const [sdkFailed, setSdkFailed] = useState(false)
   const [mode, setMode] = useState<'edit' | 'preview'>('edit')
   const [pluginFailed, setPluginFailed] = useState(false)
-  const [engine, setEngine] = useState<'auto' | 'officesdk' | 'libreoffice' | 'builtin'>('auto')
+  const [engine, setEngine] = useState<'auto' | 'genoffice' | 'officesdk' | 'libreoffice' | 'builtin'>('auto')
   const [engineLoaded, setEngineLoaded] = useState(!editable)
 
   useEffect(() => {
@@ -1645,7 +1645,7 @@ export function OfficeFilePreview({
         const raw = res?.values?.engine
 
         if (!cancelled) {
-          if (raw === 'officesdk' || raw === 'libreoffice' || raw === 'builtin' || raw === 'auto') {
+          if (raw === 'genoffice' || raw === 'officesdk' || raw === 'libreoffice' || raw === 'builtin' || raw === 'auto') {
             setEngine(raw)
           } else {
             setEngine('auto')

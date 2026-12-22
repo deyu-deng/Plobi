@@ -1,2 +1,4 @@
 # Local OfficeSDK runtime binaries and downloaded editor assets
 .officesdk/
+# Local GenOffice open-source checkout and built editor bundles
+.genoffice/

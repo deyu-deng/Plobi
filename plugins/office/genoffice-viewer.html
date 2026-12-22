@@ -1,0 +1,1230 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data: blob:; connect-src 'self' data: blob:;" />
+  <title>Plobi GenOffice</title>
+  <style>
+    :root {
+      --bg: #eef0f3;
+      --surface: #ffffff;
+      --border: #dfe3e8;
+      --text: #1f2329;
+      --muted: #646a73;
+      --accent: #2563eb;
+      --accent-soft: #eff6ff;
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Helvetica Neue", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+      background: var(--bg); color: var(--text); font-family: var(--font-sans);
+      font-size: 13px; -webkit-font-smoothing: antialiased;
+    }
+    #app { display: flex; flex-direction: column; width: 100%; height: 100%; }
+    #overlay {
+      position: fixed; inset: 0; z-index: 999; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; gap: 10px;
+      background: rgba(255, 255, 255, 0.96); color: var(--muted); font-size: 13px;
+    }
+    #overlay.hidden { display: none; }
+    .spinner {
+      width: 22px; height: 22px; border: 2px solid #cbd5e1;
+      border-top-color: #1f2329; border-radius: 50%; animation: spin 0.8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* PPTX Layout */
+    .pptx-shell { display: flex; flex: 1; min-height: 0; width: 100%; }
+    .pptx-thumbs {
+      width: 176px; flex-shrink: 0; background: #f8f9fb; border-right: 1px solid var(--border);
+      overflow-y: auto; padding: 10px 8px; display: flex; flex-direction: column; gap: 8px;
+    }
+    .thumb-item {
+      display: flex; align-items: flex-start; gap: 6px; padding: 4px; border-radius: 6px;
+      cursor: pointer; border: 1.5px solid transparent; transition: background 0.12s, border-color 0.12s;
+    }
+    .thumb-item:hover { background: #edf0f5; }
+    .thumb-item.active { background: var(--accent-soft); border-color: var(--accent); }
+    .thumb-num {
+      width: 18px; flex-shrink: 0; text-align: right; font-size: 11px;
+      color: var(--muted); font-variant-numeric: tabular-nums; padding-top: 2px;
+    }
+    .thumb-item.active .thumb-num { color: var(--accent); font-weight: 600; }
+    .thumb-card {
+      flex: 1; aspect-ratio: 16 / 9; background: #fff; border-radius: 3px;
+      overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.12); position: relative;
+    }
+    .thumb-card svg { width: 100%; height: 100%; display: block; }
+
+    .pptx-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+    .pptx-stage {
+      flex: 1; min-height: 0; overflow: auto; display: flex; align-items: center;
+      justify-content: center; padding: 24px; position: relative;
+    }
+    .slide-frame {
+      background: #fff; box-shadow: 0 8px 28px rgba(15, 23, 42, 0.14);
+      border-radius: 2px; position: relative; flex-shrink: 0; overflow: hidden;
+      transform-origin: center center;
+    }
+    .slide-frame svg { display: block; width: 100%; height: 100%; }
+    .slide-node-hit { cursor: text; }
+    .slide-node-hit:hover rect.hit-outline { stroke: rgba(37, 99, 235, 0.55); stroke-width: 1.5; stroke-dasharray: 4 3; }
+
+    .inline-editor {
+      position: absolute; z-index: 20; background: rgba(255, 255, 255, 0.96);
+      border: 2px solid var(--accent); border-radius: 3px; outline: none; resize: none;
+      padding: 4px 6px; font-family: var(--font-sans); color: #111; line-height: 1.35;
+      box-shadow: 0 4px 16px rgba(37, 99, 235, 0.18);
+    }
+
+    .pptx-notes {
+      height: 82px; flex-shrink: 0; border-top: 1px solid var(--border);
+      background: #fafbfc; padding: 6px 14px; display: flex; flex-direction: column; gap: 3px;
+    }
+    .pptx-notes label { font-size: 11px; color: var(--muted); font-weight: 500; }
+    .pptx-notes textarea {
+      flex: 1; border: none; background: transparent; resize: none; outline: none;
+      font-family: var(--font-sans); font-size: 12px; color: var(--text); line-height: 1.45;
+    }
+
+    .pptx-footer {
+      height: 30px; flex-shrink: 0; border-top: 1px solid var(--border);
+      background: #fff; padding: 0 12px; display: flex; align-items: center;
+      justify-content: space-between; font-size: 11px; color: var(--muted);
+    }
+    .zoom-group { display: flex; align-items: center; gap: 4px; }
+    .mini-btn {
+      border: 1px solid var(--border); background: #fff; color: var(--text);
+      border-radius: 4px; padding: 1px 7px; font-size: 11px; cursor: pointer;
+    }
+    .mini-btn:hover { background: #f3f4f6; }
+
+    /* DOCX Layout */
+    .docx-shell { display: flex; flex: 1; min-height: 0; overflow: hidden; }
+    .docx-scroll {
+      flex: 1; overflow-y: auto; padding: 28px 24px 64px;
+      display: flex; justify-content: center; align-items: flex-start;
+    }
+    .docx-page {
+      width: 100%; max-width: 794px; min-height: 980px; background: #fff;
+      box-shadow: 0 4px 20px rgba(15, 23, 42, 0.08); border-radius: 2px;
+      padding: 64px 72px; color: #1f2329; line-height: 1.65; position: relative;
+    }
+    .docx-watermark {
+      position: absolute; inset: 0; pointer-events: none; display: flex;
+      align-items: center; justify-content: center; font-size: 64px;
+      color: rgba(0, 0, 0, 0.045); transform: rotate(-30deg); font-weight: 700;
+    }
+    .docx-block { margin: 0 0 8px; outline: none; border-radius: 3px; }
+    .docx-block[contenteditable="true"]:focus {
+      box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.22); background: #fafcff;
+    }
+    .docx-table-wrap { margin: 12px 0; overflow-x: auto; }
+    .docx-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+    .docx-table td {
+      border: 1px solid #cbd5e1; padding: 6px 8px; vertical-align: top;
+      word-break: break-word; line-height: 1.45;
+    }
+    .docx-comments {
+      width: 240px; flex-shrink: 0; border-left: 1px solid var(--border);
+      background: #fafbfc; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 8px;
+    }
+    .comment-card {
+      background: #fff; border: 1px solid var(--border); border-radius: 6px;
+      padding: 8px 10px; font-size: 12px;
+    }
+    .comment-meta { font-size: 11px; color: var(--muted); margin-bottom: 4px; display: flex; justify-content: space-between; }
+
+    /* XLSX Layout */
+    .xlsx-shell { display: flex; flex-direction: column; flex: 1; min-height: 0; background: #fff; }
+    .xlsx-tabs {
+      display: flex; gap: 4px; padding: 6px 10px; border-bottom: 1px solid var(--border);
+      background: #f8f9fb; overflow-x: auto;
+    }
+    .xlsx-tab {
+      padding: 3px 10px; border-radius: 4px; border: 1px solid transparent;
+      cursor: pointer; font-size: 12px; color: var(--muted); background: transparent;
+    }
+    .xlsx-tab.active { background: #fff; border-color: var(--border); color: var(--text); font-weight: 500; }
+    .xlsx-grid-wrap { flex: 1; overflow: auto; }
+    .xlsx-table { border-collapse: collapse; font-size: 12px; }
+    .xlsx-table th, .xlsx-table td {
+      border: 1px solid #e5e7eb; padding: 3px 8px; white-space: pre-wrap; max-width: 260px;
+    }
+    .xlsx-table th {
+      position: sticky; top: 0; background: #f3f4f6; color: var(--muted); font-weight: 500; z-index: 2;
+    }
+    .xlsx-table th.row-num { position: sticky; left: 0; z-index: 3; text-align: right; min-width: 34px; }
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+  <div id="overlay">
+    <div class="spinner"></div>
+    <div id="overlay-text">正在加载 GenOffice 引擎...</div>
+  </div>
+
+  <script>
+  (function () {
+    const BASE = window.location.pathname.endsWith('/genoffice/host')
+      ? window.location.pathname.slice(0, -'/genoffice/host'.length)
+      : '/api/plugins/office/service';
+
+    const params = new URLSearchParams(window.location.search);
+    const filePath = params.get('path') || '';
+    const requestedMode = params.get('mode') === 'readonly' ? 'readonly' : 'edit';
+
+    const app = document.getElementById('app');
+    const overlay = document.getElementById('overlay');
+    const overlayText = document.getElementById('overlay-text');
+
+    let state = {
+      kind: null,
+      sessionId: null,
+      mode: requestedMode,
+      dirty: false,
+      saving: false,
+      // PPTX
+      slides: [],
+      widthPx: 960,
+      heightPx: 540,
+      currentSlide: 0,
+      zoom: 1,
+      autoFit: true,
+      textEdits: new Map(), // key: `${slideIndex}::${sourceId}` -> { slideIndex, sourceId, text }
+      noteEdits: new Map(), // slideIndex -> string
+      // DOCX
+      blocks: [],
+      comments: [],
+      watermarkText: null,
+      docxEdits: new Map(), // id -> string
+    };
+
+    function notify(type, payload = {}) {
+      try {
+        window.parent?.postMessage({ source: 'plobi-genoffice', type, ...payload }, '*');
+      } catch {}
+    }
+
+    function showError(message) {
+      overlayText.textContent = message;
+      overlay.classList.remove('hidden');
+      const sp = overlay.querySelector('.spinner');
+      if (sp) sp.style.display = 'none';
+      notify('error', { message });
+    }
+
+    function setDirty(flag) {
+      state.dirty = Boolean(flag);
+      notify('dirty', { unsaved: state.dirty });
+    }
+
+    async function apiJson(url, opts = {}) {
+      const resp = await fetch(url, {
+        ...opts,
+        headers: { 'content-type': 'application/json', ...(opts.headers || {}) },
+      });
+      const data = await resp.json().catch(() => ({ ok: false, error: 'HTTP ' + resp.status }));
+      if (!resp.ok || data.ok === false) {
+        throw new Error(data.error || data.message || ('HTTP ' + resp.status));
+      }
+      return data;
+    }
+
+    const SVG_NS = 'http://www.w3.org/2000/svg';
+    let defSeq = 0;
+
+    function el(tag, attrs = {}, parent = null) {
+      const node = document.createElementNS(SVG_NS, tag);
+      for (const [k, v] of Object.entries(attrs)) {
+        if (v !== undefined && v !== null) node.setAttribute(k, String(v));
+      }
+      if (parent) parent.appendChild(node);
+      return node;
+    }
+
+    function htmlEl(tag, attrs = {}, parent = null) {
+      const node = document.createElement(tag);
+      for (const [k, v] of Object.entries(attrs)) {
+        if (k === 'className') node.className = v;
+        else if (k === 'textContent') node.textContent = v;
+        else if (v !== undefined && v !== null) node.setAttribute(k, String(v));
+      }
+      if (parent) parent.appendChild(node);
+      return node;
+    }
+
+    function normalizeColor(c) {
+      if (!c) return null;
+      const s = String(c).trim();
+      if (s === 'transparent' || s === 'none') return 'none';
+      if (s.startsWith('#')) {
+        if (s.length === 9) {
+          const hex = s.slice(0, 7);
+          const alpha = parseInt(s.slice(7, 9), 16) / 255;
+          return { hex, opacity: Math.round(alpha * 1000) / 1000 };
+        }
+        return s;
+      }
+      if (/^[0-9a-fA-F]{6}$/.test(s)) return '#' + s;
+      if (/^[0-9a-fA-F]{8}$/.test(s)) {
+        const hex = '#' + s.slice(0, 6);
+        const alpha = parseInt(s.slice(6, 8), 16) / 255;
+        return { hex, opacity: Math.round(alpha * 1000) / 1000 };
+      }
+      return s;
+    }
+
+    function applyColorAttr(node, attr, raw) {
+      const norm = normalizeColor(raw);
+      if (!norm) {
+        node.setAttribute(attr, 'none');
+        return;
+      }
+      if (typeof norm === 'string') {
+        node.setAttribute(attr, norm);
+      } else {
+        node.setAttribute(attr, norm.hex);
+        node.setAttribute(attr + '-opacity', String(norm.opacity));
+      }
+    }
+
+    function cjkFontStack(family) {
+      const f = family ? `"${family}", ` : '';
+      return `${f}"PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Heiti SC", "Songti SC", sans-serif`;
+    }
+
+    function makeFillPaint(fill, defs, box) {
+      if (!fill || fill.kind === 'none') return { paint: 'none' };
+      if (fill.kind === 'solid') {
+        const norm = normalizeColor(fill.color);
+        if (!norm || norm === 'none') return { paint: 'none' };
+        if (typeof norm === 'string') return { paint: norm };
+        return { paint: norm.hex, opacity: norm.opacity };
+      }
+      if (fill.kind === 'gradient' && Array.isArray(fill.stops) && fill.stops.length) {
+        const id = 'grad_' + (++defSeq);
+        let grad;
+        if (fill.radial) {
+          const cx = (fill.center?.x ?? 0.5) * 100;
+          const cy = (fill.center?.y ?? 0.5) * 100;
+          grad = el('radialGradient', { id, cx: cx + '%', cy: cy + '%', r: '65%' }, defs);
+        } else {
+          const rad = ((fill.angleDeg ?? 0) * Math.PI) / 180;
+          const x1 = 50 - Math.cos(rad) * 50;
+          const y1 = 50 - Math.sin(rad) * 50;
+          const x2 = 50 + Math.cos(rad) * 50;
+          const y2 = 50 + Math.sin(rad) * 50;
+          grad = el('linearGradient', { id, x1: x1 + '%', y1: y1 + '%', x2: x2 + '%', y2: y2 + '%' }, defs);
+        }
+        for (const st of fill.stops) {
+          const norm = normalizeColor(st.color);
+          const stopAttrs = { offset: Math.round((st.pos ?? 0) * 100) + '%' };
+          if (typeof norm === 'string') {
+            stopAttrs['stop-color'] = norm;
+          } else if (norm) {
+            stopAttrs['stop-color'] = norm.hex;
+            stopAttrs['stop-opacity'] = norm.opacity;
+          }
+          el('stop', stopAttrs, grad);
+        }
+        return { paint: `url(#${id})` };
+      }
+      if (fill.kind === 'image' && fill.dataUrl) {
+        const id = 'pat_' + (++defSeq);
+        const w = Math.max(1, box?.w || 100);
+        const h = Math.max(1, box?.h || 100);
+        const pat = el('pattern', {
+          id,
+          patternUnits: fill.mode === 'tile' ? 'userSpaceOnUse' : 'objectBoundingBox',
+          width: fill.mode === 'tile' ? String((fill.tile?.scaleX || 1) * 64) : '1',
+          height: fill.mode === 'tile' ? String((fill.tile?.scaleY || 1) * 64) : '1',
+        }, defs);
+        el('image', {
+          href: fill.dataUrl,
+          width: fill.mode === 'tile' ? String((fill.tile?.scaleX || 1) * 64) : String(w),
+          height: fill.mode === 'tile' ? String((fill.tile?.scaleY || 1) * 64) : String(h),
+          preserveAspectRatio: fill.mode === 'tile' ? 'none' : 'xMidYMid slice',
+          opacity: fill.alpha != null ? String(fill.alpha) : undefined,
+        }, pat);
+        return { paint: `url(#${id})` };
+      }
+      if (fill.kind === 'pattern') {
+        const bg = normalizeColor(fill.bg) || '#ffffff';
+        return { paint: typeof bg === 'string' ? bg : bg.hex };
+      }
+      return { paint: 'none' };
+    }
+
+    function applyStrokeAttrs(node, stroke) {
+      if (!stroke) return;
+      applyColorAttr(node, 'stroke', stroke.color);
+      node.setAttribute('stroke-width', String(Math.max(0.5, stroke.widthPx || 1)));
+      if (Array.isArray(stroke.dash) && stroke.dash.length) {
+        node.setAttribute('stroke-dasharray', stroke.dash.join(' '));
+      }
+      if (stroke.cap) node.setAttribute('stroke-linecap', stroke.cap);
+      if (stroke.join) node.setAttribute('stroke-linejoin', stroke.join);
+    }
+
+    function transformForBox(box) {
+      if (!box) return undefined;
+      const parts = [];
+      parts.push(`translate(${box.x || 0}, ${box.y || 0})`);
+      const cx = (box.w || 0) / 2;
+      const cy = (box.h || 0) / 2;
+      if (box.rotationDeg) {
+        parts.push(`rotate(${box.rotationDeg}, ${cx}, ${cy})`);
+      }
+      if (box.flipH || box.flipV) {
+        parts.push(`translate(${cx}, ${cy}) scale(${box.flipH ? -1 : 1}, ${box.flipV ? -1 : 1}) translate(${-cx}, ${-cy})`);
+      }
+      return parts.join(' ');
+    }
+
+    function makeArrowMarker(defs, end, color) {
+      if (!end || end.type === 'none') return null;
+      const id = 'arr_' + (++defSeq);
+      const w = Math.max(4, end.widthPx || 8);
+      const l = Math.max(4, end.lengthPx || 8);
+      const m = el('marker', {
+        id,
+        viewBox: `0 0 ${l} ${w}`,
+        refX: String(l),
+        refY: String(w / 2),
+        markerWidth: String(l),
+        markerHeight: String(w),
+        orient: 'auto-start-reverse',
+        markerUnits: 'userSpaceOnUse',
+      }, defs);
+      const norm = normalizeColor(color);
+      const fill = typeof norm === 'string' ? norm : (norm?.hex || '#333');
+      if (end.type === 'oval') {
+        el('circle', { cx: l / 2, cy: w / 2, r: Math.min(l, w) / 2, fill }, m);
+      } else if (end.type === 'diamond') {
+        el('polygon', { points: `0,${w / 2} ${l / 2},0 ${l},${w / 2} ${l / 2},${w}`, fill }, m);
+      } else {
+        el('polygon', { points: `0,0 ${l},${w / 2} 0,${w}`, fill }, m);
+      }
+      return `url(#${id})`;
+    }
+
+    function renderTextLayout(parent, textLayout, box, editableOverrideText) {
+      if (!textLayout || !Array.isArray(textLayout.lines)) return;
+      const g = el('g', { 'pointer-events': 'none' }, parent);
+
+      if (typeof editableOverrideText === 'string') {
+        const fo = el('foreignObject', {
+          x: textLayout.insets?.l ?? 4,
+          y: textLayout.insets?.t ?? 4,
+          width: Math.max(10, (box.w || 100) - (textLayout.insets?.l ?? 4) - (textLayout.insets?.r ?? 4)),
+          height: Math.max(10, (box.h || 40) - (textLayout.insets?.t ?? 4) - (textLayout.insets?.b ?? 4)),
+        }, g);
+        const div = document.createElementNS('http://www.w3.org/1999/xhtml', 'div');
+        const firstRun = textLayout.lines[0]?.runs?.[0];
+        div.style.cssText = `width:100%;height:100%;white-space:pre-wrap;word-break:break-word;overflow:hidden;`
+          + `font-family:${cjkFontStack(firstRun?.fontFamily)};font-size:${firstRun?.fontSizePx || 14}px;`
+          + `color:${typeof normalizeColor(firstRun?.color) === 'string' ? normalizeColor(firstRun?.color) : '#111'};`
+          + `font-weight:${firstRun?.bold ? '700' : '400'};line-height:1.3;`;
+        div.textContent = editableOverrideText;
+        fo.appendChild(div);
+        return;
+      }
+
+      for (const line of textLayout.lines) {
+        for (const run of line.runs || []) {
+          if (run.image && run.widthPx) {
+            el('image', {
+              href: run.image,
+              x: run.x,
+              y: run.baselineY - (run.ascentPx ?? run.fontSizePx * 0.8),
+              width: run.widthPx,
+              height: (run.ascentPx ?? run.fontSizePx * 0.8) + (run.equation?.descentPx ?? 0),
+            }, g);
+            continue;
+          }
+          if (!run.text) continue;
+          if (run.highlight) {
+            const hl = el('rect', {
+              x: run.x,
+              y: run.baselineY - (run.ascentPx ?? run.fontSizePx * 0.85),
+              width: Math.max(2, run.widthPx || run.fontSizePx * 0.6),
+              height: run.fontSizePx * 1.15,
+            }, g);
+            applyColorAttr(hl, 'fill', run.highlight);
+          }
+          const t = el('text', {
+            x: run.x,
+            y: run.baselineY,
+            'font-family': cjkFontStack(run.fontFamily),
+            'font-size': (run.fontSizePx || 12) + 'px',
+            'font-weight': run.bold ? '700' : '400',
+            'font-style': run.italic ? 'italic' : 'normal',
+            'xml:space': 'preserve',
+          }, g);
+          if (run.letterSpacingPx) t.setAttribute('letter-spacing', run.letterSpacingPx + 'px');
+          if (run.rtl) t.setAttribute('direction', 'rtl');
+          if (run.rotate90) t.setAttribute('transform', `rotate(90, ${run.x}, ${run.baselineY})`);
+          else if (run.rotate270) t.setAttribute('transform', `rotate(-90, ${run.x}, ${run.baselineY})`);
+          applyColorAttr(t, 'fill', run.color || '#1f2329');
+          if (run.outline) {
+            applyColorAttr(t, 'stroke', run.outline.color);
+            t.setAttribute('stroke-width', String(run.outline.widthPx || 1));
+          }
+          t.textContent = run.text;
+
+          if (run.underline) {
+            const ul = el('line', {
+              x1: run.x,
+              y1: run.baselineY + Math.max(1, (run.fontSizePx || 12) * 0.12),
+              x2: run.x + (run.widthPx || 0),
+              y2: run.baselineY + Math.max(1, (run.fontSizePx || 12) * 0.12),
+              'stroke-width': Math.max(0.8, (run.fontSizePx || 12) * 0.06),
+            }, g);
+            applyColorAttr(ul, 'stroke', run.underlineColor || run.color || '#1f2329');
+          }
+          if (run.strike) {
+            const st = el('line', {
+              x1: run.x,
+              y1: run.baselineY - (run.fontSizePx || 12) * 0.28,
+              x2: run.x + (run.widthPx || 0),
+              y2: run.baselineY - (run.fontSizePx || 12) * 0.28,
+              'stroke-width': Math.max(0.8, (run.fontSizePx || 12) * 0.06),
+            }, g);
+            applyColorAttr(st, 'stroke', run.color || '#1f2329');
+          }
+        }
+      }
+    }
+
+    function extractPlainText(textLayout) {
+      if (!textLayout?.lines) return '';
+      const paras = [];
+      let cur = '';
+      for (const line of textLayout.lines) {
+        if (line.paraStart && cur.length > 0) {
+          paras.push(cur);
+          cur = '';
+        }
+        for (const r of line.runs || []) {
+          if (!r.isBullet && r.text) cur += r.text;
+        }
+        if (line.trailingSpace) cur += line.trailingText || ' ';
+      }
+      if (cur.length > 0) paras.push(cur);
+      return paras.join('\n');
+    }
+
+    function renderNode(parent, node, defs, slideIndex, interactive) {
+      const box = node.box || { x: 0, y: 0, w: 0, h: 0 };
+      const g = el('g', { transform: transformForBox(box) }, parent);
+
+      if (node.shadow && !node.shadow.inner) {
+        const fid = 'sh_' + (++defSeq);
+        const filter = el('filter', { id: fid, x: '-25%', y: '-25%', width: '150%', height: '150%' }, defs);
+        const norm = normalizeColor(node.shadow.color);
+        const color = typeof norm === 'string' ? norm : (norm?.hex || '#000');
+        const op = typeof norm === 'object' && norm ? norm.opacity : 0.3;
+        el('feDropShadow', {
+          dx: node.shadow.offsetX || 0,
+          dy: node.shadow.offsetY || 0,
+          stdDeviation: Math.max(0.5, (node.shadow.blurPx || 2) / 2),
+          'flood-color': color,
+          'flood-opacity': op,
+        }, filter);
+        g.setAttribute('filter', `url(#${fid})`);
+      }
+
+      if (node.type === 'group') {
+        for (const child of node.children || []) {
+          renderNode(g, child, defs, slideIndex, interactive);
+        }
+        return;
+      }
+
+      if (node.type === 'picture') {
+        if (node.bgColor) {
+          const bg = el('rect', { x: 0, y: 0, width: box.w, height: box.h }, g);
+          applyColorAttr(bg, 'fill', node.bgColor);
+        }
+        if (node.fill && node.fill.kind !== 'none') {
+          const fp = makeFillPaint(node.fill, defs, box);
+          const bg = el('rect', { x: 0, y: 0, width: box.w, height: box.h, fill: fp.paint }, g);
+          if (fp.opacity != null) bg.setAttribute('fill-opacity', String(fp.opacity));
+        }
+        if (node.dataUrl) {
+          const imgAttrs = {
+            href: node.dataUrl,
+            x: 0, y: 0, width: box.w, height: box.h,
+            preserveAspectRatio: 'none',
+          };
+          if (node.opacity != null && node.opacity < 1) imgAttrs.opacity = node.opacity;
+          if (node.clip) {
+            const cid = 'clip_' + (++defSeq);
+            const clip = el('clipPath', { id: cid }, defs);
+            if (node.clip.pathData) el('path', { d: node.clip.pathData }, clip);
+            else if (node.clip.polygonPoints) {
+              const pts = [];
+              for (let i = 0; i < node.clip.polygonPoints.length; i += 2) {
+                pts.push(`${node.clip.polygonPoints[i]},${node.clip.polygonPoints[i + 1]}`);
+              }
+              el('polygon', { points: pts.join(' ') }, clip);
+            } else if (node.clip.cornerRadiusPx != null) {
+              el('rect', { x: 0, y: 0, width: box.w, height: box.h, rx: node.clip.cornerRadiusPx, ry: node.clip.cornerRadiusPx }, clip);
+            }
+            imgAttrs['clip-path'] = `url(#${cid})`;
+          }
+          el('image', imgAttrs, g);
+        }
+        if (node.stroke) {
+          const frame = el('rect', { x: 0, y: 0, width: box.w, height: box.h, fill: 'none' }, g);
+          applyStrokeAttrs(frame, node.stroke);
+        }
+        return;
+      }
+
+      if (node.type === 'shape' || node.type === 'text') {
+        const fp = makeFillPaint(node.fill, defs, box);
+        const setFill = (shapeEl) => {
+          shapeEl.setAttribute('fill', fp.paint);
+          if (fp.opacity != null) shapeEl.setAttribute('fill-opacity', String(fp.opacity));
+        };
+
+        if (node.extrusion?.faces?.length) {
+          for (const face of node.extrusion.faces) {
+            const p = el('path', { d: face.path }, g);
+            if (face.front && fp.paint !== 'none') setFill(p);
+            else applyColorAttr(p, 'fill', face.color);
+            if (face.stroke) {
+              applyColorAttr(p, 'stroke', face.stroke);
+              p.setAttribute('stroke-width', String(face.strokeWidthPx || 1));
+            }
+          }
+        } else if (node.line && Array.isArray(node.line.points) && node.line.points.length >= 4) {
+          const pts = node.line.points;
+          let d = `M ${pts[0]} ${pts[1]}`;
+          if (Array.isArray(node.line.bezier) && node.line.bezier.length >= 6) {
+            const bz = node.line.bezier;
+            for (let i = 0; i + 5 < bz.length; i += 6) {
+              d += ` C ${bz[i]} ${bz[i + 1]}, ${bz[i + 2]} ${bz[i + 3]}, ${bz[i + 4]} ${bz[i + 5]}`;
+            }
+          } else {
+            for (let i = 2; i + 1 < pts.length; i += 2) {
+              d += ` L ${pts[i]} ${pts[i + 1]}`;
+            }
+          }
+          const path = el('path', { d, fill: 'none' }, g);
+          applyStrokeAttrs(path, node.stroke || { color: '#333333', widthPx: 1 });
+          const sc = node.stroke?.color || '#333333';
+          if (node.line.headEnd) {
+            const m = makeArrowMarker(defs, node.line.headEnd, sc);
+            if (m) path.setAttribute('marker-start', m);
+          }
+          if (node.line.tailEnd) {
+            const m = makeArrowMarker(defs, node.line.tailEnd, sc);
+            if (m) path.setAttribute('marker-end', m);
+          }
+        } else if (node.pathData || node.fillPathData || node.strokePathData) {
+          if (node.fillPathData) {
+            const p = el('path', { d: node.fillPathData, stroke: 'none' }, g);
+            setFill(p);
+          }
+          if (node.pathData) {
+            const p = el('path', { d: node.pathData }, g);
+            setFill(p);
+            applyStrokeAttrs(p, node.stroke);
+          }
+          if (node.shadePathData) {
+            const p = el('path', { d: node.shadePathData, fill: 'rgba(0,0,0,0.12)', stroke: 'none' }, g);
+            applyStrokeAttrs(p, node.stroke);
+          }
+          if (node.strokePathData) {
+            const p = el('path', { d: node.strokePathData, fill: 'none' }, g);
+            applyStrokeAttrs(p, node.stroke);
+          }
+        } else if (Array.isArray(node.polygonPoints) && node.polygonPoints.length >= 4) {
+          const pts = [];
+          for (let i = 0; i < node.polygonPoints.length; i += 2) {
+            pts.push(`${node.polygonPoints[i]},${node.polygonPoints[i + 1]}`);
+          }
+          const poly = el('polygon', { points: pts.join(' ') }, g);
+          setFill(poly);
+          applyStrokeAttrs(poly, node.stroke);
+        } else if (node.presetGeometry === 'ellipse' || node.presetGeometry === 'circle') {
+          const e = el('ellipse', { cx: box.w / 2, cy: box.h / 2, rx: box.w / 2, ry: box.h / 2 }, g);
+          setFill(e);
+          applyStrokeAttrs(e, node.stroke);
+        } else if (fp.paint !== 'none' || node.stroke) {
+          const r = el('rect', {
+            x: 0, y: 0, width: box.w, height: box.h,
+            rx: node.cornerRadiusPx || 0, ry: node.cornerRadiusPx || 0,
+          }, g);
+          setFill(r);
+          applyStrokeAttrs(r, node.stroke);
+        }
+
+        const editKey = `${slideIndex}::${node.sourceId}`;
+        const pendingEdit = state.textEdits.get(editKey);
+        if (node.text) {
+          renderTextLayout(g, node.text, box, pendingEdit ? pendingEdit.text : undefined);
+        }
+
+        if (interactive && state.mode === 'edit' && !node.decoration && node.text) {
+          g.classList.add('slide-node-hit');
+          const hit = el('rect', {
+            class: 'hit-outline',
+            x: 0, y: 0, width: Math.max(8, box.w), height: Math.max(8, box.h),
+            fill: 'transparent', stroke: 'transparent',
+          }, g);
+          hit.addEventListener('dblclick', (ev) => {
+            ev.stopPropagation();
+            openSlideInlineEditor(slideIndex, node, box);
+          });
+        }
+        return;
+      }
+
+      if (node.type === 'table') {
+        if (node.bgFill) {
+          const fp = makeFillPaint(node.bgFill, defs, box);
+          el('rect', { x: 0, y: 0, width: box.w, height: box.h, fill: fp.paint }, g);
+        }
+        for (const cell of node.cells || []) {
+          const cg = el('g', { transform: `translate(${cell.x}, ${cell.y})` }, g);
+          const fp = makeFillPaint(cell.fill, defs, { w: cell.w, h: cell.h });
+          const rect = el('rect', { x: 0, y: 0, width: cell.w, height: cell.h, fill: fp.paint }, cg);
+          if (fp.opacity != null) rect.setAttribute('fill-opacity', String(fp.opacity));
+          if (cell.borders) {
+            if (cell.borders.t) applyStrokeAttrs(el('line', { x1: 0, y1: 0, x2: cell.w, y2: 0 }, cg), cell.borders.t);
+            if (cell.borders.b) applyStrokeAttrs(el('line', { x1: 0, y1: cell.h, x2: cell.w, y2: cell.h }, cg), cell.borders.b);
+            if (cell.borders.l) applyStrokeAttrs(el('line', { x1: 0, y1: 0, x2: 0, y2: cell.h }, cg), cell.borders.l);
+            if (cell.borders.r) applyStrokeAttrs(el('line', { x1: cell.w, y1: 0, x2: cell.w, y2: cell.h }, cg), cell.borders.r);
+          }
+          if (cell.text) {
+            renderTextLayout(cg, cell.text, { w: cell.w, h: cell.h });
+          }
+        }
+        return;
+      }
+
+      if (node.type === 'chart') {
+        if (node.bgFill) {
+          const fp = makeFillPaint(node.bgFill, defs, box);
+          el('rect', { x: 0, y: 0, width: box.w, height: box.h, fill: fp.paint }, g);
+        }
+        if (node.plotRect) {
+          const pr = node.plotRect;
+          const r = el('rect', { x: pr.x, y: pr.y, width: pr.w, height: pr.h, fill: 'none' }, g);
+          if (pr.fill) {
+            const fp = makeFillPaint(pr.fill, defs, pr);
+            r.setAttribute('fill', fp.paint);
+          }
+          if (pr.borderColor) {
+            applyColorAttr(r, 'stroke', pr.borderColor);
+            r.setAttribute('stroke-width', String(pr.borderWidthPx || 1));
+          }
+        }
+        for (const gl of node.gridLines || []) {
+          const ln = el('line', { x1: gl.x1, y1: gl.y1, x2: gl.x2, y2: gl.y2 }, g);
+          applyColorAttr(ln, 'stroke', gl.color || '#e2e8f0');
+          ln.setAttribute('stroke-width', String(gl.widthPx || 0.75));
+          if (gl.dash?.length) ln.setAttribute('stroke-dasharray', gl.dash.join(' '));
+        }
+        for (const p of node.paths || []) {
+          const pe = el('path', { d: p.d }, g);
+          applyColorAttr(pe, 'fill', p.fill || 'none');
+          if (p.stroke) {
+            applyColorAttr(pe, 'stroke', p.stroke);
+            pe.setAttribute('stroke-width', String(p.strokeWidthPx || 1));
+          }
+        }
+        for (const b of node.bars || []) {
+          const br = el('rect', { x: b.x, y: b.y, width: b.w, height: b.h }, g);
+          if (b.fill) {
+            const fp = makeFillPaint(b.fill, defs, b);
+            br.setAttribute('fill', fp.paint);
+          } else {
+            applyColorAttr(br, 'fill', b.color || '#2563eb');
+          }
+        }
+        for (const w of node.wedges || []) {
+          const a0 = (w.startDeg * Math.PI) / 180;
+          const a1 = ((w.startDeg + w.sweepDeg) * Math.PI) / 180;
+          const large = Math.abs(w.sweepDeg) > 180 ? 1 : 0;
+          const x0 = w.cx + w.outerR * Math.cos(a0);
+          const y0 = w.cy + w.outerR * Math.sin(a0);
+          const x1 = w.cx + w.outerR * Math.cos(a1);
+          const y1 = w.cy + w.outerR * Math.sin(a1);
+          let d;
+          if (w.innerR > 0) {
+            const ix0 = w.cx + w.innerR * Math.cos(a1);
+            const iy0 = w.cy + w.innerR * Math.sin(a1);
+            const ix1 = w.cx + w.innerR * Math.cos(a0);
+            const iy1 = w.cy + w.innerR * Math.sin(a0);
+            d = `M ${x0} ${y0} A ${w.outerR} ${w.outerR} 0 ${large} 1 ${x1} ${y1} L ${ix0} ${iy0} A ${w.innerR} ${w.innerR} 0 ${large} 0 ${ix1} ${iy1} Z`;
+          } else {
+            d = `M ${w.cx} ${w.cy} L ${x0} ${y0} A ${w.outerR} ${w.outerR} 0 ${large} 1 ${x1} ${y1} Z`;
+          }
+          const wp = el('path', { d }, g);
+          if (w.noFill) wp.setAttribute('fill', 'none');
+          else applyColorAttr(wp, 'fill', w.color || '#2563eb');
+          applyColorAttr(wp, 'stroke', w.stroke || '#ffffff');
+          wp.setAttribute('stroke-width', String(w.strokeWidthPx || 1));
+        }
+        for (const pl of node.polylines || []) {
+          if (!pl.points?.length) continue;
+          const pts = [];
+          for (let i = 0; i < pl.points.length; i += 2) pts.push(`${pl.points[i]},${pl.points[i + 1]}`);
+          const pe = el(pl.closed ? 'polygon' : 'polyline', { points: pts.join(' ') }, g);
+          if (pl.fill) applyColorAttr(pe, 'fill', pl.fill);
+          else pe.setAttribute('fill', 'none');
+          applyColorAttr(pe, 'stroke', pl.color || '#2563eb');
+          pe.setAttribute('stroke-width', String(pl.widthPx || 2));
+        }
+        for (const m of node.markers || []) {
+          const c = el('circle', { cx: m.x, cy: m.y, r: m.r || 3 }, g);
+          applyColorAttr(c, 'fill', m.color || '#2563eb');
+        }
+        for (const al of node.axisLines || []) {
+          const ln = el('line', { x1: al.x1, y1: al.y1, x2: al.x2, y2: al.y2 }, g);
+          applyColorAttr(ln, 'stroke', al.color || '#64748b');
+          ln.setAttribute('stroke-width', String(al.widthPx || 1));
+        }
+        for (const sw of node.swatches || []) {
+          const sr = el('rect', { x: sw.x, y: sw.y, width: sw.w, height: sw.h }, g);
+          applyColorAttr(sr, 'fill', sw.color || '#2563eb');
+        }
+        for (const lb of node.labels || []) {
+          const t = el('text', {
+            x: lb.x,
+            y: lb.y + (lb.fontSizePx || 11),
+            'font-family': cjkFontStack(lb.fontFamily),
+            'font-size': (lb.fontSizePx || 11) + 'px',
+            'font-weight': lb.bold ? '700' : '400',
+          }, g);
+          if (lb.rotationDeg) t.setAttribute('transform', `rotate(${lb.rotationDeg}, ${lb.x}, ${lb.y})`);
+          applyColorAttr(t, 'fill', lb.color || '#334155');
+          t.textContent = lb.text;
+        }
+        if (node.border) {
+          const br = el('rect', { x: 0, y: 0, width: box.w, height: box.h, fill: 'none' }, g);
+          applyColorAttr(br, 'stroke', node.border.color);
+          br.setAttribute('stroke-width', String(node.border.widthPx || 1));
+        }
+      }
+    }
+
+    function buildSlideSvg(slideObj, interactive) {
+      const r = slideObj.render;
+      const svg = document.createElementNS(SVG_NS, 'svg');
+      svg.setAttribute('viewBox', `0 0 ${r.widthPx} ${r.heightPx}`);
+      svg.setAttribute('width', String(r.widthPx));
+      svg.setAttribute('height', String(r.heightPx));
+      const defs = el('defs', {}, svg);
+      const bgPaint = makeFillPaint(r.background, defs, { w: r.widthPx, h: r.heightPx });
+      const bgRect = el('rect', { x: 0, y: 0, width: r.widthPx, height: r.heightPx }, svg);
+      bgRect.setAttribute('fill', bgPaint.paint === 'none' ? '#ffffff' : bgPaint.paint);
+      if (bgPaint.opacity != null) bgRect.setAttribute('fill-opacity', String(bgPaint.opacity));
+
+      for (const node of r.nodes || []) {
+        renderNode(svg, node, defs, slideObj.index, interactive);
+      }
+      return svg;
+    }
+
+    let activeEditor = null;
+    function openSlideInlineEditor(slideIndex, node, box) {
+      if (activeEditor) {
+        activeEditor.remove();
+        activeEditor = null;
+      }
+      const frame = document.querySelector('.slide-frame');
+      if (!frame) return;
+      const editKey = `${slideIndex}::${node.sourceId}`;
+      const existing = state.textEdits.get(editKey);
+      const initial = existing ? existing.text : extractPlainText(node.text);
+      const ta = htmlEl('textarea', { className: 'inline-editor' }, frame);
+      ta.value = initial;
+      ta.style.left = (box.x * state.zoom) + 'px';
+      ta.style.top = (box.y * state.zoom) + 'px';
+      ta.style.width = Math.max(80, box.w * state.zoom) + 'px';
+      ta.style.height = Math.max(36, box.h * state.zoom) + 'px';
+      const firstRun = node.text?.lines?.[0]?.runs?.[0];
+      ta.style.fontSize = Math.max(11, (firstRun?.fontSizePx || 14) * state.zoom) + 'px';
+      activeEditor = ta;
+      ta.focus();
+      const commit = () => {
+        if (!activeEditor) return;
+        const val = ta.value;
+        ta.remove();
+        activeEditor = null;
+        if (val !== extractPlainText(node.text)) {
+          state.textEdits.set(editKey, { slideIndex, sourceId: node.sourceId, text: val });
+          setDirty(true);
+          renderPptx();
+        }
+      };
+      ta.addEventListener('blur', commit);
+      ta.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Escape') {
+          ta.remove();
+          activeEditor = null;
+        }
+      });
+    }
+
+    function computeFitZoom(stageEl) {
+      if (!stageEl) return 1;
+      const padX = 48;
+      const padY = 48;
+      const availW = Math.max(200, stageEl.clientWidth - padX);
+      const availH = Math.max(160, stageEl.clientHeight - padY);
+      return Math.max(0.25, Math.min(2.0, Math.min(availW / state.widthPx, availH / state.heightPx)));
+    }
+
+    function renderPptx() {
+      app.innerHTML = '';
+      const shell = htmlEl('div', { className: 'pptx-shell' }, app);
+      const thumbs = htmlEl('div', { className: 'pptx-thumbs' }, shell);
+      state.slides.forEach((sl, idx) => {
+        const item = htmlEl('div', { className: 'thumb-item' + (idx === state.currentSlide ? ' active' : '') }, thumbs);
+        htmlEl('div', { className: 'thumb-num', textContent: String(idx + 1) }, item);
+        const card = htmlEl('div', { className: 'thumb-card' }, item);
+        card.appendChild(buildSlideSvg(sl, false));
+        item.addEventListener('click', () => {
+          state.currentSlide = idx;
+          renderPptx();
+        });
+      });
+
+      const main = htmlEl('div', { className: 'pptx-main' }, shell);
+      const stage = htmlEl('div', { className: 'pptx-stage' }, main);
+      if (state.autoFit) {
+        requestAnimationFrame(() => {
+          state.zoom = computeFitZoom(stage);
+          const frame = stage.querySelector('.slide-frame');
+          if (frame) {
+            frame.style.width = (state.widthPx * state.zoom) + 'px';
+            frame.style.height = (state.heightPx * state.zoom) + 'px';
+          }
+          const zLabel = app.querySelector('#zoom-label');
+          if (zLabel) zLabel.textContent = Math.round(state.zoom * 100) + '%';
+        });
+      }
+      const frame = htmlEl('div', { className: 'slide-frame' }, stage);
+      frame.style.width = (state.widthPx * state.zoom) + 'px';
+      frame.style.height = (state.heightPx * state.zoom) + 'px';
+      const activeSlide = state.slides[state.currentSlide];
+      if (activeSlide) {
+        frame.appendChild(buildSlideSvg(activeSlide, true));
+      }
+
+      const notesBox = htmlEl('div', { className: 'pptx-notes' }, main);
+      htmlEl('label', { textContent: state.mode === 'edit' ? '演讲者备注（双击页面文本框可直接编辑）' : '演讲者备注' }, notesBox);
+      const notesTa = htmlEl('textarea', { placeholder: '无备注' }, notesBox);
+      notesTa.value = state.noteEdits.has(state.currentSlide)
+        ? state.noteEdits.get(state.currentSlide)
+        : (activeSlide?.notes || '');
+      notesTa.readOnly = state.mode !== 'edit';
+      notesTa.addEventListener('input', () => {
+        state.noteEdits.set(state.currentSlide, notesTa.value);
+        setDirty(true);
+      });
+
+      const footer = htmlEl('div', { className: 'pptx-footer' }, main);
+      htmlEl('span', {
+        textContent: `GenOffice · 第 ${state.currentSlide + 1} / ${state.slides.length} 页`,
+      }, footer);
+      const zg = htmlEl('div', { className: 'zoom-group' }, footer);
+      const zOut = htmlEl('button', { className: 'mini-btn', textContent: '−' }, zg);
+      const zLabel = htmlEl('span', { id: 'zoom-label', textContent: Math.round(state.zoom * 100) + '%' }, zg);
+      zLabel.style.minWidth = '38px';
+      zLabel.style.textAlign = 'center';
+      const zIn = htmlEl('button', { className: 'mini-btn', textContent: '+' }, zg);
+      const zFit = htmlEl('button', { className: 'mini-btn', textContent: '适应' }, zg);
+      zOut.addEventListener('click', () => {
+        state.autoFit = false;
+        state.zoom = Math.max(0.25, Math.round((state.zoom - 0.15) * 100) / 100);
+        renderPptx();
+      });
+      zIn.addEventListener('click', () => {
+        state.autoFit = false;
+        state.zoom = Math.min(2.5, Math.round((state.zoom + 0.15) * 100) / 100);
+        renderPptx();
+      });
+      zFit.addEventListener('click', () => {
+        state.autoFit = true;
+        renderPptx();
+      });
+    }
+
+    function renderDocx() {
+      app.innerHTML = '';
+      const shell = htmlEl('div', { className: 'docx-shell' }, app);
+      const scroll = htmlEl('div', { className: 'docx-scroll' }, shell);
+      const page = htmlEl('div', { className: 'docx-page' }, scroll);
+      if (state.watermarkText) {
+        htmlEl('div', { className: 'docx-watermark', textContent: state.watermarkText }, page);
+      }
+
+      for (const b of state.blocks) {
+        if (b.type === 'paragraph' || b.type === 'heading' || b.type === 'listItem') {
+          const tag = b.type === 'heading' ? ('h' + Math.min(6, Math.max(1, b.level || 1))) : 'p';
+          const node = htmlEl(tag, { className: 'docx-block' }, page);
+          if (b.format?.align) node.style.textAlign = b.format.align;
+          if (b.format?.spaceBefore) node.style.marginTop = (b.format.spaceBefore / 20) + 'pt';
+          if (b.format?.spaceAfter) node.style.marginBottom = (b.format.spaceAfter / 20) + 'pt';
+          if (b.format?.lineSpacing) node.style.lineHeight = String(b.format.lineSpacing);
+          if (b.format?.indentLeft) node.style.paddingLeft = (b.format.indentLeft / 20) + 'pt';
+          if (b.format?.indentFirstLine && b.format.indentFirstLine > 0) {
+            node.style.textIndent = (b.format.indentFirstLine / 20) + 'pt';
+          }
+          if (b.format?.shadingFill) node.style.background = '#' + b.format.shadingFill;
+          if (b.type === 'listItem') {
+            node.style.paddingLeft = (b.format?.indentLeft ? b.format.indentLeft / 20 : 20) + 'pt';
+            htmlEl('span', { textContent: b.list?.kind === 'ordered' ? '• ' : '• ' }, node);
+          }
+
+          if (state.docxEdits.has(b.id)) {
+            node.textContent = state.docxEdits.get(b.id);
+          } else {
+            for (const r of b.runs || []) {
+              if (r.image?.dataUrl) {
+                const img = htmlEl('img', { src: r.image.dataUrl }, node);
+                if (r.image.widthPx) img.style.width = r.image.widthPx + 'px';
+                if (r.image.heightPx) img.style.height = r.image.heightPx + 'px';
+                img.style.maxWidth = '100%';
+                continue;
+              }
+              if (!r.text) continue;
+              const span = htmlEl('span', { textContent: r.text }, node);
+              if (r.bold) span.style.fontWeight = '700';
+              if (r.italic) span.style.fontStyle = 'italic';
+              const dec = [];
+              if (r.underline) dec.push('underline');
+              if (r.strike) dec.push('line-through');
+              if (dec.length) span.style.textDecoration = dec.join(' ');
+              if (r.color && r.color !== 'auto') span.style.color = '#' + r.color.replace(/^#/, '');
+              if (r.sizeHalfPoints) span.style.fontSize = (r.sizeHalfPoints / 2) + 'pt';
+              if (r.font) span.style.fontFamily = cjkFontStack(r.font);
+              if (r.highlight) span.style.background = r.highlight;
+              if (r.vertAlign === 'superscript') span.style.verticalAlign = 'super';
+              if (r.vertAlign === 'subscript') span.style.verticalAlign = 'sub';
+            }
+          }
+
+          if (state.mode === 'edit' && b.docxIndex != null && !(b.runs || []).some((r) => r.image)) {
+            node.contentEditable = 'true';
+            node.addEventListener('input', () => {
+              state.docxEdits.set(b.id, node.innerText);
+              setDirty(true);
+            });
+          }
+          continue;
+        }
+
+        if (b.type === 'table' && b.table) {
+          const wrap = htmlEl('div', { className: 'docx-table-wrap' }, page);
+          const tbl = htmlEl('table', { className: 'docx-table' }, wrap);
+          for (const row of b.table.rows || []) {
+            const tr = htmlEl('tr', {}, tbl);
+            for (const cell of row) {
+              if (cell.vMerge === 'continue') continue;
+              const td = htmlEl('td', {}, tr);
+              if (cell.colSpan && cell.colSpan > 1) td.colSpan = cell.colSpan;
+              if (cell.fill && cell.fill !== 'auto') td.style.background = '#' + cell.fill.replace(/^#/, '');
+              if (cell.align) td.style.textAlign = cell.align;
+              if (cell.vAlign) td.style.verticalAlign = cell.vAlign;
+              if (cell.bold) td.style.fontWeight = '700';
+              if (cell.color && cell.color !== 'auto') td.style.color = '#' + cell.color.replace(/^#/, '');
+              td.textContent = (cell.paras || []).join('\n');
+            }
+          }
+          continue;
+        }
+
+        if (b.type === 'image' && b.imageDataUrl) {
+          const p = htmlEl('p', {}, page);
+          p.style.textAlign = b.imageAlign || 'left';
+          const img = htmlEl('img', { src: b.imageDataUrl, alt: b.imageAlt || '' }, p);
+          if (b.imageWidthPx) img.style.width = b.imageWidthPx + 'px';
+          img.style.maxWidth = '100%';
+          continue;
+        }
+
+        if (b.previewText || b.label) {
+          const p = htmlEl('div', { textContent: b.previewText || `[${b.label}]` }, page);
+          p.style.cssText = 'margin:8px 0;padding:6px 10px;border:1px dashed #cbd5e1;border-radius:4px;font-size:12px;color:#64748b;background:#f8fafc;';
+        }
+      }
+
+      if (state.comments.length > 0) {
+        const panel = htmlEl('div', { className: 'docx-comments' }, shell);
+        htmlEl('div', { textContent: `批注 (${state.comments.length})` }, panel).style.fontWeight = '600';
+        for (const c of state.comments) {
+          const card = htmlEl('div', { className: 'comment-card' }, panel);
+          const meta = htmlEl('div', { className: 'comment-meta' }, card);
+          htmlEl('span', { textContent: c.author || '审阅者' }, meta);
+          if (c.done) htmlEl('span', { textContent: '已解决' }, meta);
+          htmlEl('div', { textContent: c.text }, card);
+        }
+      }
+    }
+
+    function renderXlsx(sheetData) {
+      app.innerHTML = '';
+      const shell = htmlEl('div', { className: 'xlsx-shell' }, app);
+      const sheets = Array.isArray(sheetData?.sheets)
+        ? sheetData.sheets
+        : sheetData?.rows
+          ? [{ name: 'Sheet1', rows: sheetData.rows }]
+          : [];
+      let activeIdx = 0;
+
+      const draw = () => {
+        shell.innerHTML = '';
+        const tabs = htmlEl('div', { className: 'xlsx-tabs' }, shell);
+        sheets.forEach((sh, i) => {
+          const btn = htmlEl('button', {
+            className: 'xlsx-tab' + (i === activeIdx ? ' active' : ''),
+            textContent: sh.name || `Sheet${i + 1}`,
+          }, tabs);
+          btn.addEventListener('click', () => { activeIdx = i; draw(); });
+        });
+        const wrap = htmlEl('div', { className: 'xlsx-grid-wrap' }, shell);
+        const cur = sheets[activeIdx];
+        if (!cur) {
+          htmlEl('pre', { textContent: JSON.stringify(sheetData, null, 2) }, wrap).style.padding = '12px';
+          return;
+        }
+        const rows = cur.rows || cur.values || [];
+        const tbl = htmlEl('table', { className: 'xlsx-table' }, wrap);
+        rows.forEach((row, rIdx) => {
+          const tr = htmlEl('tr', {}, tbl);
+          htmlEl('th', { className: 'row-num', textContent: String(rIdx + 1) }, tr);
+          for (const cell of row || []) {
+            htmlEl('td', { textContent: cell == null ? '' : String(cell) }, tr);
+          }
+        });
+      };
+      draw();
+    }
+
+    async function saveDocument() {
+      if (state.saving || !state.dirty || state.mode !== 'edit') return;
+      state.saving = true;
+      notify('saving', { saving: true });
+      try {
+        if (state.kind === 'pptx') {
+          const res = await apiJson(`${BASE}/genoffice/save-pptx`, {
+            method: 'POST',
+            body: JSON.stringify({
+              sessionId: state.sessionId,
+              basePrefix: BASE,
+              textEdits: Array.from(state.textEdits.values()),
+              noteEdits: Array.from(state.noteEdits.entries()).map(([slideIndex, notes]) => ({ slideIndex, notes })),
+            }),
+          });
+          state.slides = res.slides;
+          state.textEdits.clear();
+          state.noteEdits.clear();
+          setDirty(false);
+          renderPptx();
+          notify('saved', { ok: true });
+        } else if (state.kind === 'docx') {
+          await apiJson(`${BASE}/genoffice/save-docx`, {
+            method: 'POST',
+            body: JSON.stringify({
+              sessionId: state.sessionId,
+              edits: Array.from(state.docxEdits.entries()).map(([id, text]) => ({ id, text })),
+            }),
+          });
+          state.docxEdits.clear();
+          setDirty(false);
+          notify('saved', { ok: true });
+        }
+      } catch (err) {
+        notify('saved', { ok: false, error: String(err?.message || err) });
+      } finally {
+        state.saving = false;
+        notify('saving', { saving: false });
+      }
+    }
+
+    window.addEventListener('message', (ev) => {
+      const msg = ev.data;
+      if (!msg || msg.source !== 'plobi-office-host') return;
+      if (msg.type === 'save') void saveDocument();
+    });
+    window.addEventListener('keydown', (ev) => {
+      if ((ev.metaKey || ev.ctrlKey) && ev.key.toLowerCase() === 's') {
+        ev.preventDefault();
+        void saveDocument();
+        return;
+      }
+      if (state.kind === 'pptx' && !activeEditor && document.activeElement?.tagName !== 'TEXTAREA') {
+        if (ev.key === 'ArrowDown' || ev.key === 'ArrowRight' || ev.key === 'PageDown') {
+          if (state.currentSlide < state.slides.length - 1) {
+            state.currentSlide += 1;
+            renderPptx();
+          }
+        } else if (ev.key === 'ArrowUp' || ev.key === 'ArrowLeft' || ev.key === 'PageUp') {
+          if (state.currentSlide > 0) {
+            state.currentSlide -= 1;
+            renderPptx();
+          }
+        }
+      }
+    });
+    window.addEventListener('pagehide', () => {
+      if (state.sessionId) {
+        try {
+          navigator.sendBeacon(`${BASE}/genoffice/close`, new Blob([JSON.stringify({ sessionId: state.sessionId })], { type: 'application/json' }));
+        } catch {}
+      }
+    });
+    window.addEventListener('resize', () => {
+      if (state.kind === 'pptx' && state.autoFit) renderPptx();
+    });
+
+    async function boot() {
+      if (!filePath) { showError('缺少文件路径参数'); return; }
+      overlayText.textContent = '正在使用 GenOffice 解析文档...';
+      const data = await apiJson(`${BASE}/genoffice/open`, {
+        method: 'POST',
+        body: JSON.stringify({ path: filePath, basePrefix: BASE }),
+      });
+      state.kind = data.kind;
+      state.sessionId = data.sessionId || null;
+
+      if (data.kind === 'pptx') {
+        state.slides = data.slides || [];
+        state.widthPx = data.widthPx || 960;
+        state.heightPx = data.heightPx || 540;
+        state.currentSlide = 0;
+        overlay.classList.add('hidden');
+        renderPptx();
+        notify('ready', { kind: 'pptx', sessionId: state.sessionId, mode: state.mode });
+      } else if (data.kind === 'docx') {
+        state.blocks = data.blocks || [];
+        state.comments = data.comments || [];
+        state.watermarkText = data.watermarkText || null;
+        overlay.classList.add('hidden');
+        renderDocx();
+        notify('ready', { kind: 'docx', sessionId: state.sessionId, mode: state.mode });
+      } else if (data.kind === 'xlsx') {
+        overlay.classList.add('hidden');
+        renderXlsx(data.sheetData);
+        notify('ready', { kind: 'xlsx', mode: 'readonly' });
+      } else {
+        showError('不支持的 GenOffice 文档类型: ' + data.kind);
+      }
+    }
+
+    boot().catch((err) => showError(String(err?.message || err)));
+  })();
+  </script>
+</body>
+</html>
