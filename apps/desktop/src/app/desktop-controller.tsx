@@ -402,7 +402,6 @@ export function DesktopController() {
     currentView,
     openAgents,
     openCommandCenterSection,
-    openPlugins,
     openStarmap,
     pluginsOpen,
     settingsOpen,
@@ -1894,7 +1893,7 @@ export function DesktopController() {
   })
 
   // 左下那排状态图标搬进左栏（10-31）：展开时横排，收起时只剩「⋯」。
-  const systemTools = useSystemTools(openSettings, openPlugins)
+  const systemTools = useSystemTools(openSettings)
 
   const dockTools = systemTools.map(tool => ({
     disabled: tool.disabled,

@@ -24,7 +24,7 @@ import {
   TopbarSwitch
 } from '../overlays/overlay-split-layout'
 import { OverlayView } from '../overlays/overlay-view'
-import { PLUGINS_ROUTE } from '../routes'
+import { SETTINGS_ROUTE } from '../routes'
 
 import { AboutSettings } from './about-settings'
 import { AppearanceSettings } from './appearance-settings'
@@ -93,10 +93,7 @@ export function SettingsView({ onClose, onConfigSaved, onMainModelChanged }: Set
   const navigate = useNavigate()
   const { hash, pathname, search } = useLocation()
 
-  // MCP moved out of Settings into Capabilities (/skills?tab=mcp). Keep old
-  // `/settings?tab=mcp` deep links working — `useRouteEnumParam` would silently
-  // coerce the unknown tab to the default view otherwise. Preserve `server=` so
-  // an old bookmark still lands on (and highlights) the selected server.
+  // Keep legacy extension deep links inside Settings (`?mode=extensions&tab=...`).
   useEffect(() => {
     const params = new URLSearchParams(search)
     const tab = params.get('tab')
@@ -104,7 +101,7 @@ export function SettingsView({ onClose, onConfigSaved, onMainModelChanged }: Set
     if (tab === 'mcp') {
       const server = params.get('server')
       const suffix = server ? `&server=${encodeURIComponent(server)}` : ''
-      navigate(`${PLUGINS_ROUTE}?tab=mcp${suffix}`, { replace: true })
+      navigate(`${SETTINGS_ROUTE}?mode=extensions&tab=mcp${suffix}`, { replace: true })
 
       return
     }
@@ -122,20 +119,20 @@ export function SettingsView({ onClose, onConfigSaved, onMainModelChanged }: Set
                 ? 'discover'
                 : 'skills'
 
-        navigate(`${PLUGINS_ROUTE}?tab=${target}`, { replace: true })
+        navigate(`${SETTINGS_ROUTE}?mode=extensions&tab=${target}`, { replace: true })
 
         return
       }
     }
 
     if (tab === 'plugin-market') {
-      navigate(`${PLUGINS_ROUTE}?tab=discover`, { replace: true })
+      navigate(`${SETTINGS_ROUTE}?mode=extensions&tab=discover`, { replace: true })
 
       return
     }
 
     if (tab === 'plugins' || tab === 'config:plugins' || params.get('section') === 'plugins') {
-      navigate(PLUGINS_ROUTE, { replace: true })
+      navigate(`${SETTINGS_ROUTE}?mode=extensions`, { replace: true })
     }
   }, [navigate, search])
 
@@ -313,6 +310,14 @@ export function SettingsView({ onClose, onConfigSaved, onMainModelChanged }: Set
     return mode === 'extensions' ? 'extensions' : 'manage'
   })
 
+  useEffect(() => {
+    const mode = new URLSearchParams(search).get('mode')
+
+    if (mode === 'extensions') {
+      setTopMode('extensions')
+    }
+  }, [search])
+
   const [deviceView, setDeviceView] = useState<'all' | 'handsets' | 'peers'>('all')
   const [providerQuery, setProviderQuery] = useState('')
 
@@ -476,7 +481,7 @@ export function SettingsView({ onClose, onConfigSaved, onMainModelChanged }: Set
           ) : activeView === 'notifications' ? (
             <NotificationsSettings />
           ) : activeView === 'sources' ? (
-            <SourcesSettings onOpenPlugin={id => navigate(`${PLUGINS_ROUTE}?plugin=${encodeURIComponent(id)}`)} />
+            <SourcesSettings onOpenPlugin={id => navigate(`${SETTINGS_ROUTE}?mode=extensions&plugin=${encodeURIComponent(id)}`)} />
           ) : activeView === 'offload' ? (
             // 协作 › 客席：一屏一段（派活），见 `seat-settings.tsx`。
             // 委派底盘 12-09 起是隔壁那屏（`config:delegation`，协作 › 子代理）。

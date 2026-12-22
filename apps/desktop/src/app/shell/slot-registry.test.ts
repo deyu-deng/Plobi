@@ -388,31 +388,30 @@ describe('左栏分层（用户 12-03 起的口径）', () => {
     }
   })
 
-  it('底栏＝钉死三件 ＋ 官方预置插件（设置／插件／网关 ＋ 子代理／日程／代理／定时任务）', () => {
+  it('底栏＝钉死两件 ＋ 官方预置插件（设置／网关 ＋ 子代理／日程／代理／定时任务）', () => {
     const registry = withOfficialPlugins()
     const strip = registry.slotsFor('sidebar', 'bottom')
 
     const ids = strip.map(slot => slot.id)
 
-    expect(ids).toHaveLength(7)
-    expect(ids).toEqual(expect.arrayContaining(['system:settings', 'system:plugins', 'agents', 'gateway-health', 'egress', 'agenda', 'cron']))
+    expect(ids).toHaveLength(6)
+    expect(ids).toEqual(expect.arrayContaining(['system:settings', 'agents', 'gateway-health', 'egress', 'agenda', 'cron']))
 
     // 一排全是同一种形状（宿主给容器与尺寸，内容各自给）。
     for (const slot of strip) {
       expect(slot.kind, `${slot.id} 该是底栏那一族`).toBe('status-item')
     }
 
-    // 设置在最左：order 5 是这一排最小的那个，插件紧挨其右（order 10）。
+    // 设置在最左：order 5 是这一排最小的那个。
     expect(strip.find(slot => slot.id === 'system:settings')?.order).toBe(5)
-    expect(strip.find(slot => slot.id === 'system:plugins')?.order).toBe(10)
     expect(Math.min(...strip.map(slot => slot.order))).toBe(5)
-    // 宿主自己那三格＝builtin；子代理／日程／代理／定时任务＝官方预置插件（默认装、可以关）。
+    // 宿主自己那两格＝builtin；子代理／日程／代理／定时任务＝官方预置插件（默认装、可以关）。
     expect(
       strip
         .filter(slot => registry.contentFor('sidebar', 'bottom', slot.id)?.providedBy === 'builtin')
         .map(slot => slot.id)
         .sort()
-    ).toEqual(['gateway-health', 'system:plugins', 'system:settings'])
+    ).toEqual(['gateway-health', 'system:settings'])
     expect(registry.contentFor('sidebar', 'bottom', 'agents')?.providedBy).toBe('plobi.official.agents')
     expect(registry.contentFor('sidebar', 'bottom', 'agenda')?.providedBy).toBe('plobi.official.agenda')
     expect(strip.find(slot => slot.id === 'cron')?.default?.providedBy).toBe('plobi.official.cron')

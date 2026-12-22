@@ -45,7 +45,6 @@ const EVERY_TODAY = [
   item('haptics'),
   item('keybinds'),
   item('system:settings'),
-  item('system:plugins'),
   item('command-center'),
   item('gateway-health'),
   item('agents'),
@@ -60,12 +59,11 @@ const EVERY_TODAY = [
 ]
 
 describe('左栏底栏那一列', () => {
-  it('钉死的三件排最前，设置在最左边、插件紧挨其右（设置、插件、网关）', () => {
-    expect(HOST_PINNED_RAIL_IDS).toEqual(['system:settings', 'system:plugins', 'gateway-health'])
+  it('钉死的两件排最前，设置在最左边（设置、网关）', () => {
+    expect(HOST_PINNED_RAIL_IDS).toEqual(['system:settings', 'gateway-health'])
     expect(RAIL_FOOTER_IDS.slice(0, HOST_PINNED_RAIL_IDS.length)).toEqual([...HOST_PINNED_RAIL_IDS])
     expect(RAIL_FOOTER_IDS[0]).toBe('system:settings')
-    expect(RAIL_FOOTER_IDS[1]).toBe('system:plugins')
-    // 钉死的三件不能被写成"普通一格"。
+    // 钉死的两件不能被写成"普通一格"。
     expect(railFooterSlots(withOfficialPlugins()).filter(slot => slot.pinned).map(slot => slot.id)).toEqual([...HOST_PINNED_RAIL_IDS])
   })
 
@@ -114,7 +112,7 @@ describe('左栏底栏那一列', () => {
     const slots = railFooterSlots(registry)
     const inserted = slots.find(slot => slot.id === 'notes')
 
-    expect(slots.map(slot => slot.id)).toEqual(['system:settings', 'system:plugins', 'gateway-health', 'agents', 'agenda', 'egress', 'cron', 'notes'])
+    expect(slots.map(slot => slot.id)).toEqual(['system:settings', 'gateway-health', 'agents', 'agenda', 'egress', 'cron', 'notes'])
     expect(inserted?.pinned).toBe(false)
     expect(inserted?.icon).toBe('note')
     expect(inserted?.labelKey).toBe('sidebar.nav.diary')
