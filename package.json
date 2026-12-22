@@ -19,7 +19,7 @@
     "build:tauri": "npm run build:tauri --workspace apps/desktop",
     "gen:notices": "node apps/desktop/scripts/gen-gateway-notices.mjs",
     "verify": "npm run lint && npm run typecheck && npm run test",
-    "check:release": "python3 infra/scripts/plobi/release_readiness.py && cargo test -p plobi-runtime -p plobi-plugin --lib && cargo test -p plobi-cli && cargo build --bin plobi && node infra/scripts/plobi/check_mcp_smoke.mjs && npm run typecheck && npm run lint && npm --workspace apps/desktop exec -- vitest run --environment node src/app/card-surface.guard.test.ts && npm run test:arch && npm --workspace apps/desktop exec -- vitest run src/i18n/ && node --test plugins/office/server.test.mjs plugins/office/officesdk/runtime-client.test.mjs && ./target/debug/plobi check-scripts",
+    "check:release": "python3 infra/scripts/plobi/release_readiness.py && cargo test -p plobi-runtime -p plobi-plugin --lib && cargo test -p plobi-gateway --lib feature_routes && cargo test -p plobi-cli && cargo build --bin plobi && node infra/scripts/plobi/check_mcp_smoke.mjs && npm run typecheck && npm run lint && npm --workspace apps/desktop exec -- vitest run --environment node src/app/card-surface.guard.test.ts && npm run test:arch && npm --workspace apps/desktop exec -- vitest run src/i18n/ && node --test plugins/office/server.test.mjs plugins/office/officesdk/runtime-client.test.mjs && ./target/debug/plobi check-scripts",
     "release:bump": "python3 infra/scripts/plobi/bump_version.py",
     "release:check": "python3 infra/scripts/plobi/release_readiness.py",
     "release:notes": "python3 infra/scripts/plobi/generate_release_notes.py",

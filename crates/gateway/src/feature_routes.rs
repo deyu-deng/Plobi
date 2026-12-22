@@ -47,6 +47,7 @@ fn builtin_toolset_description(name: &str) -> &'static str {
         "interaction" => "Ask the user concise clarifying questions.",
         "app_control" => "Inspect and update Plobi config, roster, plugins, and toolsets.",
         "delegation" => "Delegate parallel tasks to subagents.",
+        "external_sessions" => "Search, read, and resume external CLI agent sessions.",
         "virtuosos" => "Dispatch specialist work to configured Virtuosos.",
         "guests" => "Hand off work to external ACP guest agents.",
         _ => "",
@@ -118,7 +119,7 @@ pub(crate) fn build_toolsets_list(state: &GatewayState) -> Vec<Value> {
         .repo_plugins_dir
         .clone()
         .unwrap_or(fallback_repo);
-    let roots = plobi_plugin::plugin_roots(state.repo_plugins_dir.is_some(), None, Some(&home), Some(&repo_plugins));
+    let roots = plobi_plugin::plugin_roots(false, None, Some(&home), Some(&repo_plugins));
     for plugin in plobi_plugin::discover_plugins(&roots) {
         if disabled_plugins.contains(&plugin.manifest.name)
             || disabled_plugins.contains(&plugin.dir_name)
@@ -652,6 +653,46 @@ mod tests {
         assert_eq!(st, StatusCode::OK);
         assert_eq!(read_egress["network"]["egress"]["mode"], "rule");
 
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn build_toolsets_list_includes_repo_plugin_toolsets_when_dir_is_set() {
+        let tmp = std::env::temp_dir().join(format!("plobi-ts-repo-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        let repo_plugins = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../plugins");
+
+        let state = GatewayState::new(
+            Arc::new(SessionDb::open_in_memory().unwrap()),
+            Arc::new(ToolRegistry::with_builtins()),
+            Arc::new(Mutex::new(CronScheduler::new())),
+        )
+        .with_plobi_home(tmp.clone())
+        .with_repo_plugins_dir(repo_plugins);
+
+        let list = build_toolsets_list(&state);
+        let names: BTreeSet<&str> = list.iter().filter_map(|v| v["name"].as_str()).collect();
+        for expected in [
+            "agenda",
+            "note",
+            "office-cli",
+            "browser",
+            "diary",
+            "dossier",
+            "delegation",
+            "virtuosos",
+        ] {
+            assert!(
+                names.contains(expected),
+                "expected plugin toolset '{expected}' in {names:?}"
+            );
+        }
+
+        assert!(
+            list.len() > 10,
+            "expected built-in + plugin toolsets, got {}",
+            list.len()
+        );
         let _ = std::fs::remove_dir_all(&tmp);
     }
 }
