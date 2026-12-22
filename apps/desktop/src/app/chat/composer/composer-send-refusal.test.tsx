@@ -46,7 +46,7 @@ const BUCKET_B = `agent:${AGENT_B}`
 const DRAFT = 'hello there'
 
 interface HarnessApi {
-  submitDraft: () => void
+  submitDraft: (origin?: 'button' | 'enter') => void
   steerDraft: () => void
   loadIntoComposer: (text: string, attachments: ComposerAttachment[]) => void
   stashAt: (scope: string | null, text?: string, attachments?: ComposerAttachment[]) => void
@@ -465,6 +465,32 @@ describe('composer send while busy — the base decides what Enter does', () => 
     })
 
     expect(onSteer).not.toHaveBeenCalled()
+    expect(getQueuedPrompts(BUCKET_A).map(entry => entry.text)).toEqual([DRAFT])
+  })
+
+  it('always queues on plain Enter even in `steer` or `interrupt` mode', async () => {
+    const onSubmit = vi.fn(async (): Promise<SubmitOutcome> => true)
+    const onSteer = vi.fn(async () => true)
+
+    let api: HarnessApi | null = null
+    render(
+      <Harness
+        busy
+        busyInputMode="steer"
+        canSteer
+        draft={DRAFT}
+        onReady={a => (api = a)}
+        onSteer={onSteer}
+        onSubmit={onSubmit}
+      />
+    )
+
+    await act(async () => {
+      api!.submitDraft('enter')
+    })
+
+    expect(onSteer).not.toHaveBeenCalled()
+    expect(onSubmit).not.toHaveBeenCalled()
     expect(getQueuedPrompts(BUCKET_A).map(entry => entry.text)).toEqual([DRAFT])
   })
 })

@@ -231,22 +231,20 @@ export function useComposerSubmit({
         dispatchSubmit(text)
       } else if (payloadPresent) {
         // 忙时怎么办＝**底座那一个键**（`display.busy_input_mode`，缺省 queue）：
-        // - `queue`：排进桌面端自己的队列——面板上看得见那一条，这一场一闲就发出去；
-        // - `interrupt`：**交给底座**——它打断当前这一轮，这句话作为下一轮发出去
-        //   （底座的 `tui_gateway/server.py::_handle_busy_submit` 同款口径）；
+        // - `enter`（普通回车）：**永远排队**（面板上看得见那一条，这一场一闲就发出去）；
+        //   直接转向用 `Cmd/Ctrl+Enter`，打断只给显式的那枚按钮。
+        // - `queue`：排进桌面端自己的队列；
+        // - `interrupt`：交给底座打断当前这一轮，这句话作为下一轮发出去；
         // - `steer`：转向当前这一轮；底座不接（没活工具窗口／带图）时落回队列。
-        if (busyInputMode === 'queue') {
-          queueCurrentDraft()
-        } else if (busyInputMode === 'steer' && canSteer) {
-          steerDraft()
-        } else if (busyInputMode === 'steer') {
-          queueCurrentDraft()
-        } else if (origin === 'enter') {
-          // `interrupt` 模式 + 回车：**不打断**，排队。打断只给显式的那枚按钮。
+        if (origin === 'enter' || busyInputMode === 'queue') {
           if (!queueCurrentDraft()) {
             // 连队列都塞不进去（理论上不会）⇒ 至少别把字吞了。
             focusInput()
           }
+        } else if (busyInputMode === 'steer' && canSteer) {
+          steerDraft()
+        } else if (busyInputMode === 'steer') {
+          queueCurrentDraft()
         } else {
           const submittedAttachments = cloneAttachments(pendingAttachments)
 

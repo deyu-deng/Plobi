@@ -22,14 +22,12 @@ import { atom } from 'nanostores'
 export type BusyInputMode = 'interrupt' | 'queue' | 'steer'
 
 /**
- * 缺省：`steer`（忙时发送不打断当前任务，而是在最小的安全边界插入）。
+ * 缺省：`queue`（忙时消息排进桌面端可见队列，等这一轮结束自动发送）。
  *
- * 后端会在当前工具调用批次完成、下一轮模型调用前，或 TurnDone 返回前把
- * 消息插入同一轮对话历史中，不中止正在进行的工具调用或任务。
- * 如果没有可转向的活会话（或附带了附件），前端会自动回落到 `queue`。
- * 想打断或纯排队的人可在设置里切换 `display.busy_input_mode`。
+ * 想在忙时直接插话（转向当前这一轮）可以按 `Cmd/Ctrl+Enter`，或把设置里的
+ * `display.busy_input_mode` 切到 `steer` / `interrupt` 并用发送按钮触发。
  */
-export const DEFAULT_BUSY_INPUT_MODE: BusyInputMode = 'steer'
+export const DEFAULT_BUSY_INPUT_MODE: BusyInputMode = 'queue'
 
 export const $busyInputMode = atom<BusyInputMode>(DEFAULT_BUSY_INPUT_MODE)
 
