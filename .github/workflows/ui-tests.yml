@@ -99,7 +99,7 @@ jobs:
       # 另一个是 brew 装的），直接 python3 -m pip install 能不能写进
       # site-packages 全看运气。把解释器钉死，比对脚本吃哪份 pyyaml 就确定了。
       - name: Setup Python
-        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5.3.0
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v5.3.0
         with:
           python-version: "3.11"
 
