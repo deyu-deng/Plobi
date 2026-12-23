@@ -1538,7 +1538,7 @@ export function installToolsetFromCatalog(payload: {
 }): Promise<{ ok: boolean; error?: string }> {
   return window.plobiDesktop.api<{ ok: boolean; error?: string }>({
     ...profileScoped(),
-    body: JSON.stringify(payload),
+    body: payload,
     method: 'POST',
     path: '/api/tools/toolsets/install'
   })

@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input'
 import { SearchField } from '@/components/ui/search-field'
 import { useI18n } from '@/i18n'
 import {
+  ChevronLeft,
   Check,
   type IconComponent,
   Loader2,
@@ -520,6 +521,7 @@ export interface PluginsMarketViewProps {
   onIdentifierChange: (next: string) => void
   onInstall: () => void
   onInstallOfficial: (entry: OfficialPluginCatalogRow) => void
+  onOpenInstalled?: (entry: OfficialPluginCatalogRow) => void
   onRefresh: () => void
   topbarLeft?: ReactNode
 }
@@ -535,6 +537,7 @@ export function PluginsMarketView({
   onIdentifierChange,
   onInstall,
   onInstallOfficial,
+  onOpenInstalled,
   onRefresh,
   topbarLeft
 }: PluginsMarketViewProps) {
@@ -543,6 +546,12 @@ export function PluginsMarketView({
   const [query, setQuery] = useState('')
   const [selectedCategory, setSelectedCategory] = useState<string>('all')
   const [addOpen, setAddOpen] = useState(false)
+  const [detailEntryKey, setDetailEntryKey] = useState('')
+
+  const detailEntry = useMemo(
+    () => (detailEntryKey ? catalog.find(item => item.key === detailEntryKey) : undefined),
+    [catalog, detailEntryKey]
+  )
 
   const categories = useMemo(() => {
     const map = new Map<string, string>()
@@ -592,6 +601,103 @@ export function PluginsMarketView({
   }, [catalog, query, selectedCategory, t.pluginDescriptions, t.pluginNames])
 
   const uninstalledCount = useMemo(() => catalog.filter(entry => !entry.installed).length, [catalog])
+
+  if (detailEntry) {
+    const label = localizedLabel(detailEntry.display_name, t.pluginNames, detailEntry.name)
+    const desc = localizedDescription(detailEntry.description, t.pluginDescriptions)
+    const isInstalling = installingId === detailEntry.key
+
+    return (
+      <div className="flex h-full min-h-0 flex-col bg-transparent">
+        <OverlayTopBar
+          left={
+            <button
+              className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-[13px] font-medium text-(--ui-text-secondary) transition-colors hover:bg-(--ui-control-hover-background) hover:text-(--ui-text-primary)"
+              onClick={() => setDetailEntryKey('')}
+              type="button"
+            >
+              <ChevronLeft aria-hidden size={14} stroke={1.75} />
+              {isZh ? '返回发现插件' : 'Back to Discover'}
+            </button>
+          }
+        />
+        <SettingsContent>
+          <div className="flex flex-wrap items-start justify-between gap-4 py-2">
+            <div className="flex items-start gap-3.5">
+              <PluginBrandAvatar
+                icon={detailEntry.icon}
+                id={detailEntry.key}
+                kind={detailEntry.kind}
+                name={label}
+              />
+              <div>
+                <h2 className="text-[18px] font-semibold tracking-tight text-foreground">{label}</h2>
+                <div className="mt-1 flex flex-wrap items-center gap-2 text-[12px] text-(--ui-text-tertiary)">
+                  <span>{detailEntry.key}</span>
+                  {detailEntry.version ? <span>v{detailEntry.version}</span> : null}
+                  {detailEntry.developer ? <span>@{detailEntry.developer}</span> : null}
+                  {detailEntry.kind ? <span>{detailEntry.kind}</span> : null}
+                </div>
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              {detailEntry.installed ? (
+                <>
+                  <span className="inline-flex items-center gap-1 rounded-lg bg-emerald-500/10 px-2.5 py-1 text-[12.5px] font-medium text-emerald-600 dark:text-emerald-400">
+                    <Check aria-hidden size={14} stroke={2} />
+                    {isZh ? '已安装' : 'Installed'}
+                  </span>
+                  {onOpenInstalled ? (
+                    <Button
+                      onClick={() => onOpenInstalled(detailEntry)}
+                      size="sm"
+                      type="button"
+                      variant="outline"
+                    >
+                      {isZh ? '管理与设置' : 'Manage'}
+                    </Button>
+                  ) : null}
+                </>
+              ) : (
+                <Button
+                  disabled={isInstalling}
+                  onClick={() => onInstallOfficial(detailEntry)}
+                  size="sm"
+                  type="button"
+                  variant="default"
+                >
+                  {isInstalling ? (
+                    <>
+                      <Loader2 aria-hidden className="animate-spin" size={14} />
+                      {isZh ? '安装中…' : 'Installing…'}
+                    </>
+                  ) : (
+                    t.settings.plugins.install
+                  )}
+                </Button>
+              )}
+            </div>
+          </div>
+
+          {note ? <p className="text-[12.5px] text-emerald-600 dark:text-emerald-400">{note}</p> : null}
+          {errorText ? (
+            <div className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-[12.5px] text-destructive">
+              {errorText}
+            </div>
+          ) : null}
+
+          <SettingsGroup>
+            <div className="flex flex-col gap-2 py-3 text-[13px] leading-relaxed text-(--ui-text-secondary)">
+              <div className="text-[12px] font-medium text-(--ui-text-tertiary)">
+                {isZh ? '简介' : 'Description'}
+              </div>
+              <p>{desc || (isZh ? '暂无插件简介。' : 'No description provided.')}</p>
+            </div>
+          </SettingsGroup>
+        </SettingsContent>
+      </div>
+    )
+  }
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-transparent">
@@ -675,6 +781,15 @@ export function PluginsMarketView({
           </SettingsGroup>
         ) : null}
 
+        {!addOpen && note ? (
+          <p className="text-[12.5px] text-emerald-600 dark:text-emerald-400">{note}</p>
+        ) : null}
+        {!addOpen && errorText ? (
+          <div className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-[12.5px] text-destructive">
+            {errorText}
+          </div>
+        ) : null}
+
         <div className="flex flex-wrap items-center gap-2 pb-1 pt-2">
           {[
             { id: 'all', label: isZh ? `全部 (${catalog.length})` : `All (${catalog.length})` },
@@ -733,6 +848,13 @@ export function PluginsMarketView({
                   mode={entry.installed ? 'none' : isInstalling ? 'pending' : 'configure'}
                   monogram={monogramOf(label)}
                   name={label}
+                  onActivate={() => {
+                    if (entry.installed && onOpenInstalled) {
+                      onOpenInstalled(entry)
+                    } else {
+                      setDetailEntryKey(entry.key)
+                    }
+                  }}
                   onConfigure={() => onInstallOfficial(entry)}
                   trailingAction={
                     entry.installed ? (

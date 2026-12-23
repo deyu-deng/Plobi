@@ -668,9 +668,10 @@ export function PluginsSettings({
           void queryClient.invalidateQueries({ queryKey: ['plobi-plugins-hub'] })
           void load()
         })
-        .catch(() => {
+        .catch(err => {
           setInstallingOfficial('')
-          setError('install-failed')
+          const msg = err instanceof Error ? err.message : String(err ?? '')
+          setError(msg || 'install-failed')
         })
     },
     [load, queryClient, t]
@@ -833,6 +834,10 @@ export function PluginsSettings({
           onIdentifierChange={setIdentifier}
           onInstall={install}
           onInstallOfficial={installOfficial}
+          onOpenInstalled={entry => {
+            onOpenView?.('plugins')
+            selectPlugin(entry.key || entry.name)
+          }}
           onRefresh={refresh}
           topbarLeft={topbarLeft}
         />
