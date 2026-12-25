@@ -54,6 +54,7 @@ export function OfficeSdkFrame({
   openExternalLabel,
   onFallback,
   path,
+  pluginId = 'office',
   preferredEngine = 'auto',
   saveLabel,
   savedLabel,
@@ -62,11 +63,13 @@ export function OfficeSdkFrame({
   onFallback: () => void
   openExternalLabel: string
   path: string
+  pluginId?: string
   preferredEngine?: OfficePreferredEngine
   saveLabel: string
   savedLabel: string
   savingLabel: string
 }) {
+  const serviceBase = `/api/plugins/${encodeURIComponent(pluginId)}/service`
   const frameRef = useRef<HTMLIFrameElement | null>(null)
   const [baseUrl, setBaseUrl] = useState<string | null>(null)
   const [activeEngine, setActiveEngine] = useState<ActiveOfficeEngine>('genoffice')
@@ -108,7 +111,7 @@ export function OfficeSdkFrame({
 
         const [conn, status] = await Promise.all([
           desktop.getConnection(),
-          desktop.api<OfficeSdkStatus>({ path: '/api/plugins/office/service/status' })
+          desktop.api<OfficeSdkStatus>({ path: `${serviceBase}/status` })
         ])
 
         if (cancelled) {
@@ -214,7 +217,7 @@ export function OfficeSdkFrame({
     return () => {
       cancelled = true
     }
-  }, [attempt, onFallback, path, preferredEngine])
+  }, [attempt, onFallback, path, preferredEngine, serviceBase])
 
   const iframeSrc = useMemo(() => {
     if (!baseUrl || activeEngine === 'libreoffice') {
@@ -228,11 +231,11 @@ export function OfficeSdkFrame({
     }).toString()
 
     if (activeEngine === 'genoffice') {
-      return `${baseUrl}/api/plugins/office/service/genoffice/host?${qs}`
+      return `${baseUrl}${serviceBase}/genoffice/host?${qs}`
     }
 
-    return `${baseUrl}/api/plugins/office/service/host?${qs}`
-  }, [activeEngine, baseUrl, mode, path])
+    return `${baseUrl}${serviceBase}/host?${qs}`
+  }, [activeEngine, baseUrl, mode, path, serviceBase])
 
   const previewPdfUrl = useMemo(() => {
     if (!baseUrl) {
@@ -241,8 +244,8 @@ export function OfficeSdkFrame({
 
     const qs = new URLSearchParams({ path }).toString()
 
-    return `${baseUrl}/api/plugins/office/service/preview-pdf?${qs}`
-  }, [baseUrl, path])
+    return `${baseUrl}${serviceBase}/preview-pdf?${qs}`
+  }, [baseUrl, path, serviceBase])
 
   useEffect(() => {
     if (!iframeSrc || ready || sdkFailure) {
@@ -271,11 +274,14 @@ export function OfficeSdkFrame({
 
       const msg = event.data as OfficeSdkMessage | null | undefined
 
-      if (
-        !msg ||
-        (msg.source !== 'plobi-office-sdk' && msg.source !== 'plobi-genoffice') ||
-        typeof msg.type !== 'string'
-      ) {
+      const allowedSources = new Set([
+        'plobi-office-sdk',
+        'plobi-genoffice',
+        `plobi-${pluginId}`,
+        `plobi-plugin-${pluginId}`
+      ])
+
+      if (!msg || !msg.source || !allowedSources.has(msg.source) || typeof msg.type !== 'string') {
         return
       }
 
@@ -344,14 +350,14 @@ export function OfficeSdkFrame({
     return () => {
       window.removeEventListener('message', onMessage)
     }
-  }, [activeEngine, hasOfficeSdk, preferredEngine, ready])
+  }, [activeEngine, hasOfficeSdk, pluginId, preferredEngine, ready])
 
   const triggerSave = useCallback(() => {
     frameRef.current?.contentWindow?.postMessage(
-      { source: 'plobi-office-host', type: 'save' },
+      { source: `plobi-${pluginId}-host`, type: 'save' },
       '*'
     )
-  }, [])
+  }, [pluginId])
 
   const openExternal = useCallback(() => {
     void openExternalLink(mediaExternalUrl(path))

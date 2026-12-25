@@ -140,4 +140,38 @@ describe('OfficeSdkFrame', () => {
       expect(onFallback).toHaveBeenCalledTimes(1)
     })
   })
+
+  it('routes status and host URLs through custom pluginId', async () => {
+    const onFallback = vi.fn()
+    const baseUrl = window.location.origin
+    const apiMock = vi.fn().mockResolvedValue({ available: true, hasEditor: true, hasLibreOffice: false, ok: true })
+    desktopWindow.plobiDesktop = {
+      api: apiMock,
+      getConnection: vi.fn().mockResolvedValue({ baseUrl }),
+      openExternal: vi.fn().mockResolvedValue({ ok: true })
+    } as unknown as Window['plobiDesktop']
+
+    render(
+      <OfficeSdkFrame
+        onFallback={onFallback}
+        openExternalLabel="用系统应用打开"
+        path="/tmp/spec.docx"
+        pluginId="doc-suite"
+        savedLabel="已保存"
+        saveLabel="保存"
+        savingLabel="保存中"
+      />
+    )
+
+    const iframe = await waitFor(() => {
+      const el = document.querySelector<HTMLIFrameElement>('iframe[data-office-sdk-frame="true"]')
+      if (!el) {
+        throw new Error('iframe not mounted yet')
+      }
+      return el
+    })
+
+    expect(apiMock).toHaveBeenCalledWith({ path: '/api/plugins/doc-suite/service/status' })
+    expect(iframe.src).toContain(`${baseUrl}/api/plugins/doc-suite/service/host?`)
+  })
 })

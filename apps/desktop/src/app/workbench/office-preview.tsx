@@ -1620,6 +1620,7 @@ export function OfficeFilePreview({
   const legacy = legacyOfficeFormat(path)
   const disabledPlugins = useDisabledPluginIds()
   const resolved = resolveFileHandler(path, disabledPlugins)
+  const handlerPluginId = resolved?.handler.id ?? 'office'
   const editable = isEditableOfficeExtension(path)
   const [sdkFailed, setSdkFailed] = useState(false)
   const [mode, setMode] = useState<'edit' | 'preview'>('edit')
@@ -1645,7 +1646,7 @@ export function OfficeFilePreview({
     void (async () => {
       try {
         const res = await window.plobiDesktop?.api?.<{ values?: { engine?: string } }>({
-          path: '/api/plugins/office/settings'
+          path: `/api/plugins/${encodeURIComponent(handlerPluginId)}/settings`
         })
         const raw = res?.values?.engine
 
@@ -1670,7 +1671,7 @@ export function OfficeFilePreview({
     return () => {
       cancelled = true
     }
-  }, [editable, path])
+  }, [editable, handlerPluginId, path])
 
   const handleSdkFallback = useCallback(() => {
     setSdkFailed(true)
@@ -1692,7 +1693,7 @@ export function OfficeFilePreview({
     return (
       <div className="flex min-h-0 flex-1 items-center justify-center bg-(--ui-sidebar-surface-background) text-[0.72rem] text-muted-foreground">
         <Codicon className="mr-1.5" name="loading" size="0.9rem" spinning />
-        <span>正在读取 Office 引擎配置…</span>
+        <span>正在读取文档引擎配置…</span>
       </div>
     )
   }
@@ -1703,6 +1704,7 @@ export function OfficeFilePreview({
         onFallback={handleSdkFallback}
         openExternalLabel={labels.openExternal}
         path={path}
+        pluginId={handlerPluginId}
         preferredEngine={engine}
         savedLabel={labels.saved}
         saveLabel={labels.save}

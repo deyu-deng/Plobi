@@ -1321,6 +1321,7 @@ fn scan_local_workspace_registry_fallback(state: &GatewayState) -> Vec<Value> {
         return Vec::new();
     };
     let mut roots = vec![repo_plugins.clone()];
+    #[cfg(debug_assertions)]
     if let Some(sibling) = repo_plugins
         .parent()
         .and_then(|p| p.parent())
