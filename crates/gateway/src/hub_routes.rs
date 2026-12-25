@@ -166,29 +166,38 @@ pub fn dispatch_hub_route(
                 json!({ "ok": true, "name": name, "action": "installed" }),
             ))
         }
-        (&Method::GET, "/api/skills/hub/sources") => Some((
-            StatusCode::OK,
-            json!({
-                "sources": [
-                    {
-                        "id": "local",
-                        "name": "Local Skills",
-                        "label": "本地技能",
-                        "available": true,
-                        "rate_limited": false,
-                        "enabled": true,
-                    },
-                    {
-                        "id": "official",
-                        "name": "Official Skills",
-                        "label": "官方与插件技能",
-                        "available": true,
-                        "rate_limited": false,
-                        "enabled": true,
-                    }
-                ]
-            }),
-        )),
+        (&Method::GET, "/api/skills/hub/sources") => {
+            let mut sources = vec![
+                json!({
+                    "id": "local",
+                    "name": "Local Skills",
+                    "label": "本地技能",
+                    "available": true,
+                    "rate_limited": false,
+                    "enabled": true,
+                }),
+                json!({
+                    "id": "official",
+                    "name": "Official Skills",
+                    "label": "官方与插件技能",
+                    "available": true,
+                    "rate_limited": false,
+                    "enabled": true,
+                }),
+            ];
+            for src in crate::learning_routes::AUTHORITATIVE_SKILL_SOURCES {
+                sources.push(json!({
+                    "id": src.id,
+                    "name": src.name,
+                    "label": src.label,
+                    "repo": src.repo,
+                    "available": true,
+                    "rate_limited": false,
+                    "enabled": true,
+                }));
+            }
+            Some((StatusCode::OK, json!({ "sources": sources })))
+        }
         (&Method::GET, "/api/skills/hub/search") => {
             let q = query_map.get("q").map(String::as_str).unwrap_or("");
             let q_low = q.trim().to_lowercase();
@@ -263,6 +272,61 @@ pub fn dispatch_hub_route(
                         "installed": installed_names.contains(name),
                         "description": desc,
                         "download_url": item.get("download_url").or_else(|| item.get("url")).cloned().unwrap_or(Value::Null),
+                    }));
+                }
+            }
+
+            for src in crate::learning_routes::AUTHORITATIVE_SKILL_SOURCES {
+                if !source_filter.is_empty()
+                    && source_filter != "all"
+                    && source_filter != "remote"
+                    && source_filter != src.id
+                {
+                    continue;
+                }
+                let (gh_skills, _) =
+                    crate::learning_routes::fetch_authoritative_github_skills(state, src, false);
+                for item in gh_skills {
+                    let name = item
+                        .get("name")
+                        .and_then(Value::as_str)
+                        .unwrap_or("")
+                        .trim();
+                    if name.is_empty() {
+                        continue;
+                    }
+                    let desc = item
+                        .get("description")
+                        .and_then(Value::as_str)
+                        .unwrap_or("")
+                        .trim();
+                    let ident = item
+                        .get("identifier")
+                        .and_then(Value::as_str)
+                        .filter(|s| !s.trim().is_empty())
+                        .map(ToString::to_string)
+                        .unwrap_or_else(|| format!("github:{}/{name}", src.repo));
+                    if !q_low.is_empty()
+                        && !name.to_lowercase().contains(&q_low)
+                        && !desc.to_lowercase().contains(&q_low)
+                        && !ident.to_lowercase().contains(&q_low)
+                    {
+                        continue;
+                    }
+                    if results
+                        .iter()
+                        .any(|r| r.get("identifier").and_then(Value::as_str) == Some(ident.as_str()))
+                    {
+                        continue;
+                    }
+                    results.push(json!({
+                        "name": name,
+                        "identifier": ident,
+                        "source": src.id,
+                        "repo": src.repo,
+                        "installed": installed_names.contains(name),
+                        "description": desc,
+                        "download_url": item.get("download_url").cloned().unwrap_or(Value::Null),
                     }));
                 }
             }

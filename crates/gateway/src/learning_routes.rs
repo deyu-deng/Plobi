@@ -40,10 +40,417 @@ struct SkillInstallPayload {
 }
 
 const MAX_REMOTE_SKILL_BYTES: u64 = 25 * 1024 * 1024;
+const MAX_GITHUB_ARCHIVE_BYTES: u64 = 50 * 1024 * 1024;
+const GITHUB_SKILL_CACHE_TTL_SECS: u64 = 3600;
 const DEFAULT_SKILL_REGISTRY_REPOS: &[&str] = &[
     "deyu-deng/Plobi",
     "deyu-deng/Plobi-Plugins",
 ];
+
+pub(crate) struct AuthoritativeSkillSource {
+    pub id: &'static str,
+    pub name: &'static str,
+    pub label: &'static str,
+    pub repo: &'static str,
+    pub branch: &'static str,
+    pub skills_path: &'static str,
+}
+
+pub(crate) const AUTHORITATIVE_SKILL_SOURCES: &[AuthoritativeSkillSource] = &[
+    AuthoritativeSkillSource {
+        id: "anthropics",
+        name: "Anthropic Skills",
+        label: "Anthropic 官方技能",
+        repo: "anthropics/skills",
+        branch: "main",
+        skills_path: "skills",
+    },
+    AuthoritativeSkillSource {
+        id: "vercel",
+        name: "Vercel Agent Skills",
+        label: "Vercel 官方技能",
+        repo: "vercel-labs/agent-skills",
+        branch: "main",
+        skills_path: "skills",
+    },
+    AuthoritativeSkillSource {
+        id: "google",
+        name: "Google Skills",
+        label: "Google 官方技能",
+        repo: "google/skills",
+        branch: "main",
+        skills_path: "skills",
+    },
+];
+
+fn authoritative_source_cache_path(state: &GatewayState, source_id: &str) -> PathBuf {
+    plobi_home_for_state(state).join(format!("skills_cache_{source_id}.json"))
+}
+
+pub(crate) fn parse_github_skill_identifier(raw: &str) -> Option<(String, String, String)> {
+    let rest = raw.trim().strip_prefix("github:")?;
+    let mut parts = rest.split('/');
+    let owner = parts.next()?.trim();
+    let repo = parts.next()?.trim();
+    let skill = parts.next()?.trim();
+    if parts.next().is_some() {
+        return None;
+    }
+    if !is_safe_segment(owner) || !is_safe_segment(repo) || !is_safe_segment(skill) {
+        return None;
+    }
+    Some((owner.to_string(), repo.to_string(), skill.to_string()))
+}
+
+fn find_authoritative_source(owner: &str, repo: &str) -> Option<&'static AuthoritativeSkillSource> {
+    let full = format!("{owner}/{repo}");
+    AUTHORITATIVE_SKILL_SOURCES
+        .iter()
+        .find(|s| s.repo.eq_ignore_ascii_case(&full))
+}
+
+#[allow(dead_code)]
+pub(crate) fn extract_skill_frontmatter_description(markdown: &str) -> String {
+    let trimmed = markdown.trim_start_matches('\u{feff}');
+    if let Some(after_open) = trimmed.strip_prefix("---") {
+        let rest = after_open.strip_prefix("\r\n").or_else(|| after_open.strip_prefix('\n'));
+        if let Some(body) = rest {
+            for line in body.lines() {
+                if line.trim() == "---" {
+                    break;
+                }
+                if let Some(val) = line.trim_start().strip_prefix("description:") {
+                    let v = val.trim().trim_matches('"').trim_matches('\'').trim();
+                    if !v.is_empty() && v != "|" && v != ">" {
+                        return v.chars().take(240).collect();
+                    }
+                }
+            }
+        }
+    }
+    for line in trimmed.lines() {
+        let t = line.trim();
+        if t.is_empty() || t.starts_with('#') || t == "---" {
+            continue;
+        }
+        return t.chars().take(240).collect();
+    }
+    String::new()
+}
+
+fn now_unix_secs() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
+
+fn read_authoritative_github_cache(state: &GatewayState, source_id: &str) -> Option<(Vec<Value>, u64)> {
+    let raw = std::fs::read_to_string(authoritative_source_cache_path(state, source_id)).ok()?;
+    let val: Value = serde_json::from_str(&raw).ok()?;
+    let skills = val.get("skills").and_then(Value::as_array)?.clone();
+    let fetched_at = val.get("fetched_at").and_then(Value::as_u64).unwrap_or(0);
+    Some((skills, fetched_at))
+}
+
+pub(crate) fn fetch_authoritative_github_skills(
+    state: &GatewayState,
+    src: &AuthoritativeSkillSource,
+    force_refresh: bool,
+) -> (Vec<Value>, &'static str) {
+    let now = now_unix_secs();
+    let cached = read_authoritative_github_cache(state, src.id);
+    if !force_refresh {
+        if let Some((skills, fetched_at)) = &cached {
+            if fetched_at > &0 && now.saturating_sub(*fetched_at) < GITHUB_SKILL_CACHE_TTL_SECS {
+                return (skills.clone(), "cache");
+            }
+        }
+    }
+
+    let api_url = format!(
+        "https://api.github.com/repos/{}/contents/{}?ref={}",
+        src.repo, src.skills_path, src.branch
+    );
+    let dl_url = format!(
+        "https://codeload.github.com/{}/tar.gz/refs/heads/{}",
+        src.repo, src.branch
+    );
+    let fetched = std::process::Command::new("curl")
+        .args([
+            "-fsSL",
+            "--max-time",
+            "10",
+            "-H",
+            "Accept: application/vnd.github+json",
+            "-H",
+            "User-Agent: Plobi-Agent",
+            &api_url,
+        ])
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .and_then(|o| serde_json::from_slice::<Value>(&o.stdout).ok())
+        .and_then(|v| v.as_array().cloned());
+
+    if let Some(entries) = fetched {
+        let mut skills = Vec::new();
+        for entry in entries {
+            if entry.get("type").and_then(Value::as_str) != Some("dir") {
+                continue;
+            }
+            let name = entry
+                .get("name")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .trim();
+            if !is_safe_segment(name) {
+                continue;
+            }
+            skills.push(json!({
+                "name": name,
+                "identifier": format!("github:{}/{name}", src.repo),
+                "source": src.id,
+                "repo": src.repo,
+                "branch": src.branch,
+                "skills_path": src.skills_path,
+                "description": format!("{} ({})", src.label, src.repo),
+                "download_url": dl_url,
+            }));
+        }
+        skills.sort_by(|a, b| a["name"].as_str().cmp(&b["name"].as_str()));
+        let cache_file = authoritative_source_cache_path(state, src.id);
+        if let Some(parent) = cache_file.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        let payload = json!({
+            "version": 1,
+            "source_id": src.id,
+            "repo": src.repo,
+            "branch": src.branch,
+            "fetched_at": now,
+            "skills": skills,
+        });
+        if let Ok(bytes) = serde_json::to_vec_pretty(&payload) {
+            let _ = plobi_fs::write_buffer_atomic(cache_file.to_string_lossy().to_string(), &bytes);
+        }
+        return (skills, "remote");
+    }
+
+    if let Some((skills, _)) = cached {
+        return (skills, "stale_cache");
+    }
+    (Vec::new(), "unavailable")
+}
+
+fn fetch_github_skill_markdown(
+    owner: &str,
+    repo: &str,
+    skill_name: &str,
+) -> Result<(String, &'static str), (StatusCode, Value)> {
+    let (branch, skills_path, source_id) = match find_authoritative_source(owner, repo) {
+        Some(s) => (s.branch, s.skills_path, s.id),
+        None => ("main", "skills", "github"),
+    };
+    let raw_url = format!(
+        "https://raw.githubusercontent.com/{owner}/{repo}/{branch}/{skills_path}/{skill_name}/SKILL.md"
+    );
+    let out = std::process::Command::new("curl")
+        .args([
+            "-fsSL",
+            "--max-time",
+            "10",
+            "-H",
+            "User-Agent: Plobi-Agent",
+            &raw_url,
+        ])
+        .output()
+        .map_err(|e| {
+            (
+                StatusCode::BAD_GATEWAY,
+                json!({ "error": format!("failed to fetch skill markdown: {e}") }),
+            )
+        })?;
+    if !out.status.success() {
+        return Err(not_found(format!(
+            "skill 'github:{owner}/{repo}/{skill_name}' not found"
+        )));
+    }
+    let content = String::from_utf8_lossy(&out.stdout).to_string();
+    Ok((content, source_id))
+}
+
+fn install_github_skill_from_archive(
+    state: &GatewayState,
+    archive_path: &std::path::Path,
+    owner: &str,
+    repo_name: &str,
+    skills_path: &str,
+    skill_name: &str,
+    source_label: &str,
+) -> (StatusCode, Value) {
+    let meta = match std::fs::metadata(archive_path) {
+        Ok(m) => m,
+        Err(e) => return bad_request(format!("cannot read skill archive: {e}")),
+    };
+    if meta.len() > MAX_GITHUB_ARCHIVE_BYTES {
+        return bad_request("github repository archive exceeds 50 MiB limit");
+    }
+    let list_out = match std::process::Command::new("tar")
+        .arg("-tzf")
+        .arg(archive_path)
+        .output()
+    {
+        Ok(o) if o.status.success() => o,
+        _ => return bad_request("failed to inspect github tar.gz archive"),
+    };
+    for line in String::from_utf8_lossy(&list_out.stdout).lines() {
+        if !crate::plugin_routes::is_safe_archive_entry(line) {
+            return bad_request(format!("unsafe archive entry rejected: '{line}'"));
+        }
+    }
+
+    let stage_dir = std::env::temp_dir().join(format!(
+        "plobi-gh-skill-stage-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0)
+    ));
+    let _ = std::fs::create_dir_all(&stage_dir);
+    let extract_ok = std::process::Command::new("tar")
+        .arg("-xzf")
+        .arg(archive_path)
+        .arg("-C")
+        .arg(&stage_dir)
+        .status()
+        .map(|s| s.success())
+        .unwrap_or(false);
+    if !extract_ok {
+        let _ = std::fs::remove_dir_all(&stage_dir);
+        return bad_request("failed to extract github repository archive");
+    }
+
+    let mut found_dir: Option<PathBuf> = None;
+    if let Ok(entries) = std::fs::read_dir(&stage_dir) {
+        for entry in entries.flatten() {
+            let root = entry.path();
+            if !root.is_dir() {
+                continue;
+            }
+            let nested = root.join(skills_path).join(skill_name);
+            if nested.is_dir() && nested.join("SKILL.md").is_file() {
+                found_dir = Some(nested);
+                break;
+            }
+            let direct = root.join(skill_name);
+            if direct.is_dir() && direct.join("SKILL.md").is_file() {
+                found_dir = Some(direct);
+                break;
+            }
+        }
+    }
+
+    let Some(skill_root) = found_dir else {
+        let _ = std::fs::remove_dir_all(&stage_dir);
+        return not_found(format!(
+            "skill '{skill_name}' with SKILL.md not found in '{owner}/{repo_name}'"
+        ));
+    };
+
+    let skill_md_text = std::fs::read_to_string(skill_root.join("SKILL.md")).unwrap_or_default();
+    let findings = scan_skill_text(&skill_md_text);
+    let safe = findings.is_empty();
+
+    let dest_dir = plobi_home_for_state(state).join("skills").join(skill_name);
+    if dest_dir.exists() {
+        if let Err(err) = std::fs::remove_dir_all(&dest_dir) {
+            let _ = std::fs::remove_dir_all(&stage_dir);
+            return internal_error(err.to_string());
+        }
+    }
+    let copy_res = copy_skill_dir_recursive(&skill_root, &dest_dir);
+    let _ = std::fs::remove_dir_all(&stage_dir);
+    if let Err(err) = copy_res {
+        return internal_error(err);
+    }
+
+    let identifier = format!("github:{owner}/{repo_name}/{skill_name}");
+    (
+        StatusCode::OK,
+        json!({
+            "ok": true,
+            "name": skill_name,
+            "identifier": identifier,
+            "installed_path": dest_dir.display().to_string(),
+            "source": source_label,
+            "scan": {
+                "safe": safe,
+                "findings": findings,
+            },
+            "message": format!("Installed skill '{skill_name}' from {source_label}."),
+        }),
+    )
+}
+
+fn install_github_skill(
+    state: &GatewayState,
+    owner: &str,
+    repo_name: &str,
+    skill_name: &str,
+) -> (StatusCode, Value) {
+    let (branch, skills_path, source_label) = match find_authoritative_source(owner, repo_name) {
+        Some(s) => (s.branch, s.skills_path, s.id),
+        None => ("main", "skills", "github"),
+    };
+    let dl_url = format!("https://codeload.github.com/{owner}/{repo_name}/tar.gz/refs/heads/{branch}");
+    let tmp_archive = std::env::temp_dir().join(format!(
+        "plobi-gh-skill-dl-{}-{}.tar.gz",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0)
+    ));
+    let dl_ok = std::process::Command::new("curl")
+        .args([
+            "-fsSL",
+            "--max-time",
+            "45",
+            "--max-filesize",
+            &MAX_GITHUB_ARCHIVE_BYTES.to_string(),
+            "-H",
+            "User-Agent: Plobi-Agent",
+            "-o",
+        ])
+        .arg(&tmp_archive)
+        .arg(&dl_url)
+        .status()
+        .map(|s| s.success())
+        .unwrap_or(false);
+    if !dl_ok {
+        let _ = std::fs::remove_file(&tmp_archive);
+        return (
+            StatusCode::BAD_GATEWAY,
+            json!({
+                "ok": false,
+                "error": format!("failed to download github archive from '{dl_url}'"),
+            }),
+        );
+    }
+    let res = install_github_skill_from_archive(
+        state,
+        &tmp_archive,
+        owner,
+        repo_name,
+        skills_path,
+        skill_name,
+        source_label,
+    );
+    let _ = std::fs::remove_file(&tmp_archive);
+    res
+}
 
 fn default_skill_registry_urls() -> Vec<String> {
     DEFAULT_SKILL_REGISTRY_REPOS
@@ -556,6 +963,19 @@ pub fn dispatch_learning_route(
                 .get("identifier")
                 .map(|s| percent_decode_segment(s))
                 .unwrap_or_default();
+            if let Some((owner, repo, skill_name)) = parse_github_skill_identifier(&raw) {
+                return Some(match fetch_github_skill_markdown(&owner, &repo, &skill_name) {
+                    Ok((content, source)) => (
+                        StatusCode::OK,
+                        json!({
+                            "identifier": raw,
+                            "content": content,
+                            "source": source,
+                        }),
+                    ),
+                    Err(err_resp) => err_resp,
+                });
+            }
             if !is_safe_segment(&raw) {
                 return Some(bad_request("invalid skill identifier"));
             }
@@ -583,6 +1003,25 @@ pub fn dispatch_learning_route(
                 .get("identifier")
                 .map(|s| percent_decode_segment(s))
                 .unwrap_or_default();
+            if let Some((owner, repo, skill_name)) = parse_github_skill_identifier(&raw) {
+                return Some(match fetch_github_skill_markdown(&owner, &repo, &skill_name) {
+                    Ok((content, source)) => {
+                        let findings = scan_skill_text(&content);
+                        let ok = findings.is_empty();
+                        (
+                            StatusCode::OK,
+                            json!({
+                                "identifier": raw,
+                                "source": source,
+                                "ok": ok,
+                                "safe": ok,
+                                "findings": findings,
+                            }),
+                        )
+                    }
+                    Err(err_resp) => err_resp,
+                });
+            }
             if !is_safe_segment(&raw) {
                 return Some(bad_request("invalid skill identifier"));
             }
@@ -658,6 +1097,9 @@ pub fn dispatch_learning_route(
                 return Some(bad_request(
                     "missing local skill directory 'path', archive 'url', or 'identifier'",
                 ));
+            }
+            if let Some((owner, repo, skill_name)) = parse_github_skill_identifier(raw_src) {
+                return Some(install_github_skill(state, &owner, &repo, &skill_name));
             }
             if raw_src.starts_with("http://") || raw_src.starts_with("https://") {
                 return Some(install_remote_skill(
@@ -796,18 +1238,30 @@ pub fn dispatch_learning_route(
         (&Method::POST, "/api/skills/hub/update") => {
             let cfg = crate::settings_routes::load_structured_config(state);
             let (skills, source) = fetch_and_cache_skill_registry(state, &cfg);
+            let mut total_count = skills.len();
+            let mut source_summaries = vec![json!({
+                "id": "official",
+                "status": source,
+                "count": skills.len(),
+            })];
+            for src in AUTHORITATIVE_SKILL_SOURCES {
+                let (gh_skills, gh_status) = fetch_authoritative_github_skills(state, src, true);
+                total_count += gh_skills.len();
+                source_summaries.push(json!({
+                    "id": src.id,
+                    "repo": src.repo,
+                    "status": gh_status,
+                    "count": gh_skills.len(),
+                }));
+            }
             Some((
                 StatusCode::OK,
                 json!({
                     "ok": true,
                     "source": source,
-                    "count": skills.len(),
-                    "message": match source {
-                        "remote" => format!("Refreshed skills index ({} remote skills).", skills.len()),
-                        "cache" => format!("Using cached skills index ({} skills).", skills.len()),
-                        "plugins_cache" => format!("Using plugin-declared skills index ({} skills).", skills.len()),
-                        _ => "Local skills index is up to date (remote skills index not yet published).".to_string(),
-                    },
+                    "count": total_count,
+                    "sources": source_summaries,
+                    "message": format!("Refreshed skills index across {} sources ({total_count} skills).", source_summaries.len()),
                 }),
             ))
         }
