@@ -5,32 +5,72 @@ use tauri::http::{Request, Response, StatusCode};
 
 const MAX_CHUNK_BYTES: u64 = 4 * 1024 * 1024; // 4 MiB per Range slice for smooth streaming & seeking
 
-fn mime_for_path(path: &Path) -> &'static str {
+fn mime_for_path(path: &Path) -> Option<&'static str> {
     match path
         .extension()
         .and_then(|s| s.to_str())
         .map(|s| s.to_ascii_lowercase())
         .as_deref()
     {
-        Some("mp4") | Some("m4v") => "video/mp4",
-        Some("webm") => "video/webm",
-        Some("mov") => "video/quicktime",
-        Some("mkv") => "video/x-matroska",
-        Some("avi") => "video/x-msvideo",
-        Some("mp3") => "audio/mpeg",
-        Some("m4a") => "audio/mp4",
-        Some("wav") => "audio/wav",
-        Some("flac") => "audio/flac",
-        Some("ogg") => "audio/ogg",
-        Some("opus") => "audio/ogg; codecs=opus",
-        Some("png") => "image/png",
-        Some("jpg") | Some("jpeg") => "image/jpeg",
-        Some("gif") => "image/gif",
-        Some("webp") => "image/webp",
-        Some("bmp") => "image/bmp",
-        Some("svg") => "image/svg+xml",
-        Some("pdf") => "application/pdf",
-        _ => "application/octet-stream",
+        Some("mp4") | Some("m4v") => Some("video/mp4"),
+        Some("webm") => Some("video/webm"),
+        Some("mov") => Some("video/quicktime"),
+        Some("mkv") => Some("video/x-matroska"),
+        Some("avi") => Some("video/x-msvideo"),
+        Some("mp3") => Some("audio/mpeg"),
+        Some("m4a") => Some("audio/mp4"),
+        Some("wav") => Some("audio/wav"),
+        Some("flac") => Some("audio/flac"),
+        Some("ogg") => Some("audio/ogg"),
+        Some("opus") => Some("audio/ogg; codecs=opus"),
+        Some("png") => Some("image/png"),
+        Some("jpg") | Some("jpeg") => Some("image/jpeg"),
+        Some("gif") => Some("image/gif"),
+        Some("webp") => Some("image/webp"),
+        Some("bmp") => Some("image/bmp"),
+        Some("svg") => Some("image/svg+xml"),
+        Some("pdf") => Some("application/pdf"),
+        _ => None,
+    }
+}
+
+fn is_allowed_origin(origin: &str) -> bool {
+    let trimmed = origin.trim().to_ascii_lowercase();
+    let rest = if let Some(r) = trimmed.strip_prefix("tauri://") {
+        return r == "localhost";
+    } else if let Some(r) = trimmed.strip_prefix("plobi-plugin://") {
+        return !r.is_empty();
+    } else if let Some(r) = trimmed.strip_prefix("http://") {
+        r
+    } else if let Some(r) = trimmed.strip_prefix("https://") {
+        return r == "tauri.localhost";
+    } else {
+        return false;
+    };
+    rest == "tauri.localhost"
+        || rest == "localhost"
+        || rest.starts_with("localhost:")
+        || rest == "127.0.0.1"
+        || rest.starts_with("127.0.0.1:")
+}
+
+fn allowed_cors_origin(request: &Request<Vec<u8>>) -> Option<&str> {
+    request
+        .headers()
+        .get("origin")
+        .and_then(|v| v.to_str().ok())
+        .filter(|o| is_allowed_origin(o))
+}
+
+fn attach_cors(
+    builder: tauri::http::response::Builder,
+    cors_origin: Option<&str>,
+) -> tauri::http::response::Builder {
+    match cors_origin {
+        Some(origin) => builder
+            .header("Access-Control-Allow-Origin", origin)
+            .header("Vary", "Origin"),
+        None => builder,
     }
 }
 
@@ -68,7 +108,7 @@ fn extract_media_path(uri: &str) -> Option<String> {
         .strip_prefix("plobi-media://stream/")
         .or_else(|| without_query.strip_prefix("plobi-media://localhost/stream/"))?;
     let decoded = percent_decode(rest);
-    if decoded.is_empty() {
+    if decoded.is_empty() || decoded.contains('\0') {
         None
     } else {
         Some(decoded)
@@ -106,34 +146,47 @@ fn parse_range_header(header: &str, total: u64) -> Option<(u64, u64)> {
     Some((start, capped_end))
 }
 
-fn error_response(status: StatusCode, msg: &str) -> Response<Vec<u8>> {
-    Response::builder()
-        .status(status)
-        .header("Content-Type", "text/plain; charset=utf-8")
-        .header("Access-Control-Allow-Origin", "*")
-        .body(msg.as_bytes().to_vec())
-        .unwrap_or_else(|_| Response::new(Vec::new()))
+fn error_response(status: StatusCode, msg: &str, cors_origin: Option<&str>) -> Response<Vec<u8>> {
+    attach_cors(
+        Response::builder()
+            .status(status)
+            .header("Content-Type", "text/plain; charset=utf-8"),
+        cors_origin,
+    )
+    .body(msg.as_bytes().to_vec())
+    .unwrap_or_else(|_| Response::new(Vec::new()))
 }
 
 pub fn handle_media_protocol(request: &Request<Vec<u8>>) -> Response<Vec<u8>> {
+    let cors_origin = allowed_cors_origin(request);
     let uri = request.uri().to_string();
     let Some(raw_path) = extract_media_path(&uri) else {
-        return error_response(StatusCode::BAD_REQUEST, "Invalid plobi-media URI");
+        return error_response(StatusCode::BAD_REQUEST, "Invalid plobi-media URI", cors_origin);
     };
     let path = Path::new(&raw_path);
     if !path.is_absolute() {
-        return error_response(StatusCode::BAD_REQUEST, "Media path must be absolute");
+        return error_response(StatusCode::BAD_REQUEST, "Media path must be absolute", cors_origin);
     }
-    let mut file = match File::open(path) {
+    let canonical = match std::fs::canonicalize(path) {
+        Ok(p) => p,
+        Err(_) => return error_response(StatusCode::NOT_FOUND, "Media file not found", cors_origin),
+    };
+    let Some(mime) = mime_for_path(&canonical) else {
+        return error_response(
+            StatusCode::FORBIDDEN,
+            "Unsupported media file type",
+            cors_origin,
+        );
+    };
+    let mut file = match File::open(&canonical) {
         Ok(f) => f,
-        Err(_) => return error_response(StatusCode::NOT_FOUND, "Media file not found"),
+        Err(_) => return error_response(StatusCode::NOT_FOUND, "Media file not found", cors_origin),
     };
     let meta = match file.metadata() {
         Ok(m) if m.is_file() => m,
-        _ => return error_response(StatusCode::NOT_FOUND, "Media path is not a file"),
+        _ => return error_response(StatusCode::NOT_FOUND, "Media path is not a file", cors_origin),
     };
     let total = meta.len();
-    let mime = mime_for_path(path);
 
     let range_header = request
         .headers()
@@ -142,58 +195,143 @@ pub fn handle_media_protocol(request: &Request<Vec<u8>>) -> Response<Vec<u8>> {
 
     if let Some(range_raw) = range_header {
         let Some((start, end)) = parse_range_header(range_raw, total) else {
-            return Response::builder()
-                .status(StatusCode::RANGE_NOT_SATISFIABLE)
-                .header("Content-Range", format!("bytes */{total}"))
-                .header("Access-Control-Allow-Origin", "*")
-                .body(Vec::new())
-                .unwrap_or_else(|_| Response::new(Vec::new()));
+            return attach_cors(
+                Response::builder()
+                    .status(StatusCode::RANGE_NOT_SATISFIABLE)
+                    .header("Content-Range", format!("bytes */{total}")),
+                cors_origin,
+            )
+            .body(Vec::new())
+            .unwrap_or_else(|_| Response::new(Vec::new()));
         };
         let len = (end - start) + 1;
         let mut buf = vec![0u8; len as usize];
         if file.seek(SeekFrom::Start(start)).is_err() || file.read_exact(&mut buf).is_err() {
-            return error_response(StatusCode::INTERNAL_SERVER_ERROR, "Failed to read media range");
+            return error_response(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "Failed to read media range",
+                cors_origin,
+            );
         }
-        return Response::builder()
-            .status(StatusCode::PARTIAL_CONTENT)
-            .header("Content-Type", mime)
-            .header("Accept-Ranges", "bytes")
-            .header("Content-Range", format!("bytes {start}-{end}/{total}"))
-            .header("Content-Length", len.to_string())
-            .header("Access-Control-Allow-Origin", "*")
-            .body(buf)
-            .unwrap_or_else(|_| Response::new(Vec::new()));
+        return attach_cors(
+            Response::builder()
+                .status(StatusCode::PARTIAL_CONTENT)
+                .header("Content-Type", mime)
+                .header("Accept-Ranges", "bytes")
+                .header("Content-Range", format!("bytes {start}-{end}/{total}"))
+                .header("Content-Length", len.to_string()),
+            cors_origin,
+        )
+        .body(buf)
+        .unwrap_or_else(|_| Response::new(Vec::new()));
     }
 
-    // No Range header: serve initial chunk as 200 (or full file if <= MAX_CHUNK_BYTES)
+    // No Range header: cap single read to MAX_CHUNK_BYTES and report 206 so players
+    // seamlessly continue via Range requests without blocking on huge videos.
     if total > MAX_CHUNK_BYTES {
         let end = MAX_CHUNK_BYTES - 1;
         let len = MAX_CHUNK_BYTES;
         let mut buf = vec![0u8; len as usize];
         if file.read_exact(&mut buf).is_err() {
-            return error_response(StatusCode::INTERNAL_SERVER_ERROR, "Failed to read media");
+            return error_response(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "Failed to read media",
+                cors_origin,
+            );
         }
-        return Response::builder()
-            .status(StatusCode::PARTIAL_CONTENT)
-            .header("Content-Type", mime)
-            .header("Accept-Ranges", "bytes")
-            .header("Content-Range", format!("bytes 0-{end}/{total}"))
-            .header("Content-Length", len.to_string())
-            .header("Access-Control-Allow-Origin", "*")
-            .body(buf)
-            .unwrap_or_else(|_| Response::new(Vec::new()));
+        return attach_cors(
+            Response::builder()
+                .status(StatusCode::PARTIAL_CONTENT)
+                .header("Content-Type", mime)
+                .header("Accept-Ranges", "bytes")
+                .header("Content-Range", format!("bytes 0-{end}/{total}"))
+                .header("Content-Length", len.to_string()),
+            cors_origin,
+        )
+        .body(buf)
+        .unwrap_or_else(|_| Response::new(Vec::new()));
     }
 
     let mut buf = Vec::with_capacity(total as usize);
     if file.read_to_end(&mut buf).is_err() {
-        return error_response(StatusCode::INTERNAL_SERVER_ERROR, "Failed to read media");
+        return error_response(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "Failed to read media",
+            cors_origin,
+        );
     }
-    Response::builder()
-        .status(StatusCode::OK)
-        .header("Content-Type", mime)
-        .header("Accept-Ranges", "bytes")
-        .header("Content-Length", total.to_string())
-        .header("Access-Control-Allow-Origin", "*")
-        .body(buf)
-        .unwrap_or_else(|_| Response::new(Vec::new()))
+    attach_cors(
+        Response::builder()
+            .status(StatusCode::OK)
+            .header("Content-Type", mime)
+            .header("Accept-Ranges", "bytes")
+            .header("Content-Length", total.to_string()),
+        cors_origin,
+    )
+    .body(buf)
+    .unwrap_or_else(|_| Response::new(Vec::new()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cors_origin_is_scoped_to_local_app_origins() {
+        let scheme_http = "http";
+        let scheme_https = "https";
+        let tauri_local = format!("tauri://localhost");
+        let http_tauri = format!("{scheme_http}://tauri.localhost");
+        let https_tauri = format!("{scheme_https}://tauri.localhost");
+        let local_gw = format!("{scheme_http}://127.0.0.1:8642");
+        let local_dev = format!("{scheme_http}://localhost:5173");
+        let foreign = format!("{scheme_https}://untrusted.invalid");
+
+        assert!(is_allowed_origin(&tauri_local));
+        assert!(is_allowed_origin(&http_tauri));
+        assert!(is_allowed_origin(&https_tauri));
+        assert!(is_allowed_origin(&local_gw));
+        assert!(is_allowed_origin(&local_dev));
+        assert!(is_allowed_origin("plobi-plugin://office"));
+        assert!(!is_allowed_origin(&foreign));
+        assert!(!is_allowed_origin("*"));
+    }
+
+    #[test]
+    fn rejects_non_media_extensions() {
+        assert_eq!(mime_for_path(Path::new("a.mp4")), Some("video/mp4"));
+        assert_eq!(mime_for_path(Path::new("a.pdf")), Some("application/pdf"));
+        assert_eq!(mime_for_path(Path::new(".env")), None);
+        assert_eq!(mime_for_path(Path::new("passwd")), None);
+        assert_eq!(mime_for_path(Path::new("secret.json")), None);
+    }
+
+    #[test]
+    fn parses_range_header_and_caps_chunk() {
+        assert_eq!(parse_range_header("bytes=0-99", 1000), Some((0, 99)));
+        assert_eq!(parse_range_header("bytes=-100", 1000), Some((900, 999)));
+        assert_eq!(parse_range_header("bytes=1000-", 1000), None);
+        let big = MAX_CHUNK_BYTES * 3;
+        assert_eq!(
+            parse_range_header("bytes=0-", big),
+            Some((0, MAX_CHUNK_BYTES - 1))
+        );
+    }
+
+    #[test]
+    fn blocks_non_media_file_requests_with_forbidden() {
+        let tmp = std::env::temp_dir().join(format!("plobi-media-test-{}.env", std::process::id()));
+        std::fs::write(&tmp, "SECRET=1").unwrap();
+        let uri = format!("plobi-media://stream/{}", tmp.display());
+        let foreign = ["https", "://untrusted.invalid"].concat();
+        let req = Request::builder()
+            .uri(uri)
+            .header("origin", foreign)
+            .body(Vec::new())
+            .unwrap();
+        let resp = handle_media_protocol(&req);
+        assert_eq!(resp.status(), StatusCode::FORBIDDEN);
+        assert!(resp.headers().get("Access-Control-Allow-Origin").is_none());
+        let _ = std::fs::remove_file(&tmp);
+    }
 }
