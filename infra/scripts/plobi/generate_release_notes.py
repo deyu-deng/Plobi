@@ -103,14 +103,37 @@ def _format_bullet(sha: str, scope: str, desc: str) -> str:
 def render_notes(version: str, commits: list[tuple[str, str]], lang: str) -> str:
     tag = f"v{version}"
     en_asset = f"Plobi-{version}-release-notes.en.md"
-    en_url = f"{REPO_URL}/releases/download/{tag}/{en_asset}"
+    en_blob_url = f"{REPO_URL}/blob/{tag}/docs/plobi/releases/{en_asset}"
     zh_url = f"{REPO_URL}/releases/tag/{tag}"
     grouped = group_commits(commits)
     is_prerelease = "-" in version
+    prev = previous_tag(tag)
+
+    def _append_en_section(out: list[str]) -> None:
+        out.append("## Changes")
+        out.append("")
+        any_group = False
+        for key, _, en_title in TYPE_GROUPS:
+            rows = grouped[key]
+            if not rows:
+                continue
+            any_group = True
+            out.append(f"### {en_title}")
+            out.append("")
+            for sha, scope, desc in rows:
+                out.append(_format_bullet(sha, scope, desc))
+            out.append("")
+        if not any_group:
+            out.append("- Maintenance and packaging verification release.")
+            out.append("")
+        if prev:
+            out.append(f"Full Changelog: [{prev}...{tag}]({REPO_URL}/compare/{prev}...{tag})")
 
     lines: list[str] = []
     if lang == "zh":
-        lines.append(f"[中文]({zh_url}) | [English]({en_url})")
+        # Jump in-page to the English section instead of linking to releases/download/
+        # which forces browsers to download the .md file instead of reading it.
+        lines.append(f"[中文]({zh_url}) | [English](#english)")
         lines.append("")
         lines.append(f"# Plobi {tag}")
         lines.append("")
@@ -118,6 +141,8 @@ def render_notes(version: str, commits: list[tuple[str, str]], lang: str) -> str
             lines.append("> 预发布测试版，仅供体验与验证，建议重要数据提前备份。")
             lines.append("")
         lines.append("## 变更内容")
+        lines.append("")
+        lines.append("> 以下条目来自提交记录；如需人工润色的中文版，请发布前编写 `docs/plobi/releases/v" + version + ".md`。")
         lines.append("")
         any_group = False
         for key, zh_title, _ in TYPE_GROUPS:
@@ -133,36 +158,30 @@ def render_notes(version: str, commits: list[tuple[str, str]], lang: str) -> str
         if not any_group:
             lines.append("- 本次为常规维护与打包验证版本。")
             lines.append("")
-        prev = previous_tag(tag)
         if prev:
             lines.append(f"完整对比：[{prev}...{tag}]({REPO_URL}/compare/{prev}...{tag})")
+            lines.append("")
+        lines.append("---")
+        lines.append("")
+        lines.append('<a id="english"></a>')
+        lines.append("")
+        lines.append(f"# Plobi {tag} (English)")
+        lines.append("")
+        if is_prerelease:
+            lines.append("> Pre-release build for testing and feedback. Please back up important data before upgrading.")
+            lines.append("")
+        _append_en_section(lines)
+        lines.append("")
+        lines.append(f"Standalone English notes file: `{en_asset}` ([view in repository]({en_blob_url}))")
     else:
-        lines.append(f"[中文]({zh_url}) | [English]({en_url})")
+        lines.append(f"[中文]({zh_url}) | [English]({en_blob_url})")
         lines.append("")
         lines.append(f"# Plobi {tag}")
         lines.append("")
         if is_prerelease:
             lines.append("> Pre-release build for testing and feedback. Please back up important data before upgrading.")
             lines.append("")
-        lines.append("## Changes")
-        lines.append("")
-        any_group = False
-        for key, _, en_title in TYPE_GROUPS:
-            rows = grouped[key]
-            if not rows:
-                continue
-            any_group = True
-            lines.append(f"### {en_title}")
-            lines.append("")
-            for sha, scope, desc in rows:
-                lines.append(_format_bullet(sha, scope, desc))
-            lines.append("")
-        if not any_group:
-            lines.append("- Maintenance and packaging verification release.")
-            lines.append("")
-        prev = previous_tag(tag)
-        if prev:
-            lines.append(f"Full Changelog: [{prev}...{tag}]({REPO_URL}/compare/{prev}...{tag})")
+        _append_en_section(lines)
 
     return "\n".join(lines).rstrip() + "\n"
 
