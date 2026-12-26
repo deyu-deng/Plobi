@@ -2942,7 +2942,7 @@ dependencies = [
 
 [[package]]
 name = "plobi-acp"
-version = "0.4.3"
+version = "0.4.4"
 dependencies = [
  "plobi-fs",
  "serde",
@@ -2953,7 +2953,7 @@ dependencies = [
 
 [[package]]
 name = "plobi-cli"
-version = "0.4.3"
+version = "0.4.4"
 dependencies = [
  "clap",
  "dirs 6.0.0",
@@ -2973,7 +2973,7 @@ dependencies = [
 
 [[package]]
 name = "plobi-core"
-version = "0.4.3"
+version = "0.4.4"
 dependencies = [
  "dirs 6.0.0",
  "keyring",
@@ -2982,7 +2982,7 @@ dependencies = [
 
 [[package]]
 name = "plobi-cron"
-version = "0.4.3"
+version = "0.4.4"
 dependencies = [
  "plobi-fs",
  "serde",
@@ -2992,7 +2992,7 @@ dependencies = [
 
 [[package]]
 name = "plobi-fs"
-version = "0.4.3"
+version = "0.4.4"
 dependencies = [
  "notify-debouncer-mini",
  "open",
@@ -3004,7 +3004,7 @@ dependencies = [
 
 [[package]]
 name = "plobi-gateway"
-version = "0.4.3"
+version = "0.4.4"
 dependencies = [
  "bytes",
  "http-body-util",
@@ -3032,7 +3032,7 @@ dependencies = [
 
 [[package]]
 name = "plobi-git"
-version = "0.4.3"
+version = "0.4.4"
 dependencies = [
  "plobi-core",
  "serde",
@@ -3041,7 +3041,7 @@ dependencies = [
 
 [[package]]
 name = "plobi-mcp"
-version = "0.4.3"
+version = "0.4.4"
 dependencies = [
  "bytes",
  "http-body-util",
@@ -3057,7 +3057,7 @@ dependencies = [
 
 [[package]]
 name = "plobi-plugin"
-version = "0.4.3"
+version = "0.4.4"
 dependencies = [
  "serde",
  "serde_json",
@@ -3066,7 +3066,7 @@ dependencies = [
 
 [[package]]
 name = "plobi-providers"
-version = "0.4.3"
+version = "0.4.4"
 dependencies = [
  "reqwest 0.12.28",
  "serde",
@@ -3077,7 +3077,7 @@ dependencies = [
 
 [[package]]
 name = "plobi-proxy"
-version = "0.4.3"
+version = "0.4.4"
 dependencies = [
  "plobi-core",
  "reqwest 0.12.28",
@@ -3088,7 +3088,7 @@ dependencies = [
 
 [[package]]
 name = "plobi-pty"
-version = "0.4.3"
+version = "0.4.4"
 dependencies = [
  "plobi-core",
  "portable-pty",
@@ -3097,7 +3097,7 @@ dependencies = [
 
 [[package]]
 name = "plobi-runtime"
-version = "0.4.3"
+version = "0.4.4"
 dependencies = [
  "plobi-acp",
  "plobi-fs",
@@ -3113,7 +3113,7 @@ dependencies = [
 
 [[package]]
 name = "plobi-shell"
-version = "0.4.3"
+version = "0.4.4"
 dependencies = [
  "arboard",
  "open",
@@ -3136,7 +3136,7 @@ dependencies = [
 
 [[package]]
 name = "plobi-sidecar"
-version = "0.4.3"
+version = "0.4.4"
 dependencies = [
  "plobi-core",
  "reqwest 0.12.28",
@@ -3146,7 +3146,7 @@ dependencies = [
 
 [[package]]
 name = "plobi-state"
-version = "0.4.3"
+version = "0.4.4"
 dependencies = [
  "plobi-core",
  "rusqlite",
@@ -3157,7 +3157,7 @@ dependencies = [
 
 [[package]]
 name = "plobi-tools"
-version = "0.4.3"
+version = "0.4.4"
 dependencies = [
  "plobi-fs",
  "plobi-providers",
