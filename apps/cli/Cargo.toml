@@ -18,6 +18,7 @@ plobi-core.workspace = true
 plobi-cron.workspace = true
 plobi-gateway.workspace = true
 plobi-mcp.workspace = true
+plobi-plugin.workspace = true
 plobi-providers.workspace = true
 plobi-proxy.workspace = true
 plobi-runtime.workspace = true

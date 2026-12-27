@@ -31,7 +31,26 @@ interface SlotDeclarationFields {
   fields: Record<string, string>
 }
 
-const PLUGINS_DIR = resolve(import.meta.dirname ?? '', '../../../../../plugins')
+const REPO_ROOT = resolve(import.meta.dirname ?? '', '../../../../..')
+
+function hasPluginYaml(dir: string): boolean {
+  if (!dir || !existsSync(dir)) {
+    return false
+  }
+
+  return readdirSync(dir, { withFileTypes: true }).some(
+    entry => entry.isDirectory() && existsSync(resolve(dir, entry.name, 'plugin.yaml'))
+  )
+}
+
+const PLUGINS_DIR_CANDIDATES = [
+  process.env.PLOBI_PLUGINS_DIR ? resolve(process.env.PLOBI_PLUGINS_DIR) : '',
+  resolve(REPO_ROOT, 'plugins'),
+  resolve(REPO_ROOT, 'build/bundled-plugins'),
+  resolve(REPO_ROOT, '../Plobi-Plugins/plugins')
+].filter(Boolean)
+
+const PLUGINS_DIR = PLUGINS_DIR_CANDIDATES.find(hasPluginYaml) ?? resolve(REPO_ROOT, 'plugins')
 
 /** `plugin.yaml` 的 `slots:` 段：只认每一格直属的 4 空格字段，`shape: {…}` 这类不管。 */
 function parseSlotDeclarations(yaml: string, plugin: string): SlotDeclarationFields[] {

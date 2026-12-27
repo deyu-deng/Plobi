@@ -1561,11 +1561,10 @@ mod tests {
         }
 
         // Egress driver routes with repo plugins dir wired (pac frontend payload shape + subscription import)
-        let repo_plugins = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("..")
-            .join("..")
-            .join("plugins");
-        if repo_plugins.join("egress-driver/bin/egress-driver").is_file() {
+        let repo_plugins = plobi_plugin::resolve_dev_plugins_dir(
+            &std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../.."),
+        );
+        if let Some(repo_plugins) = repo_plugins.filter(|p| p.join("egress-driver/bin/egress-driver").is_file()) {
             let egress_state = GatewayState::new(
                 Arc::new(SessionDb::open_in_memory().unwrap()),
                 Arc::new(ToolRegistry::with_builtins()),

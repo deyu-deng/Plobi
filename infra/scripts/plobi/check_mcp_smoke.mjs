@@ -17,15 +17,41 @@ import { fileURLToPath } from 'node:url'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const repoRoot = path.resolve(__dirname, '..', '..', '..')
-const pluginsDir = path.join(repoRoot, 'plugins')
+const bundledManifestPath = path.join(repoRoot, 'infra', 'bundled-plugins.json')
+
+function dirHasPluginManifests(dir) {
+  if (!dir || !existsSync(dir)) return false
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (!entry.isDirectory() || entry.name.startsWith('.') || entry.name === '__pycache__') continue
+    const p = path.join(dir, entry.name)
+    if (existsSync(path.join(p, 'plugin.json')) || existsSync(path.join(p, 'manifest.json'))) {
+      return true
+    }
+  }
+  return false
+}
+
+const pluginsDirCandidates = [
+  process.env.PLOBI_PLUGINS_DIR ? path.resolve(process.env.PLOBI_PLUGINS_DIR) : null,
+  path.join(repoRoot, 'plugins'),
+  path.join(repoRoot, 'build', 'bundled-plugins'),
+  path.resolve(repoRoot, '..', 'Plobi-Plugins', 'plugins')
+].filter(Boolean)
+
+const pluginsDir = pluginsDirCandidates.find(dirHasPluginManifests) ?? path.join(repoRoot, 'plugins')
+const bundledPluginNames = existsSync(bundledManifestPath)
+  ? new Set(JSON.parse(readFileSync(bundledManifestPath, 'utf8')).plugins ?? [])
+  : null
 const REQUEST_TIMEOUT_MS = 10_000
 
 function discoverStdioServers() {
+  if (!existsSync(pluginsDir)) return []
   const servers = []
   for (const entry of readdirSync(pluginsDir, { withFileTypes: true }).sort((a, b) =>
     a.name.localeCompare(b.name)
   )) {
     if (!entry.isDirectory()) continue
+    if (bundledPluginNames && !bundledPluginNames.has(entry.name)) continue
     const pluginDir = path.join(pluginsDir, entry.name)
     const manifestPath = path.join(pluginDir, 'plugin.json')
     if (!existsSync(manifestPath)) continue

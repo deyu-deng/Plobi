@@ -3289,9 +3289,11 @@ impl ExternalSessionsToolSource {
             .read()
             .ok()
             .and_then(|g| g.clone());
-        let default_repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../plugins");
-        let repo_ref = dynamic_repo.as_deref().unwrap_or(default_repo.as_path());
-        let roots = plobi_plugin::plugin_roots(false, None, Some(&self.plobi_home), Some(repo_ref));
+        let default_repo = plobi_plugin::resolve_dev_plugins_dir(
+            &PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../.."),
+        );
+        let repo_ref = dynamic_repo.as_deref().or(default_repo.as_deref());
+        let roots = plobi_plugin::plugin_roots(false, None, Some(&self.plobi_home), repo_ref);
         let mut specs = Vec::new();
         for entry in plobi_plugin::discover_plugins(&roots) {
             let is_guest = entry.manifest.resolved_runtime() == PluginRuntime::AcpGuest

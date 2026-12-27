@@ -44,6 +44,10 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
+      - name: Checkout Plobi-Plugins
+        shell: bash
+        run: git clone --depth 1 https://github.com/deyu-deng/Plobi-Plugins.git ../Plobi-Plugins
+
       - name: Install Tauri system dependencies (Linux)
         run: |
           sudo apt-get update
@@ -86,6 +90,10 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
+      - name: Checkout Plobi-Plugins
+        shell: bash
+        run: git clone --depth 1 https://github.com/deyu-deng/Plobi-Plugins.git ../Plobi-Plugins
+
       - name: Setup Node.js
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020  # v4.4.0
         with:
@@ -116,7 +124,7 @@ jobs:
         run: npm run test:arch
 
       - name: Office plugin & SDK tests
-        run: node --test plugins/office/server.test.mjs plugins/office/officesdk/runtime-client.test.mjs
+        run: node infra/scripts/plobi/run_office_plugin_tests.mjs
 
       - name: Build desktop renderer
         working-directory: apps/desktop
@@ -134,6 +142,10 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
+      - name: Checkout Plobi-Plugins
+        shell: bash
+        run: git clone --depth 1 https://github.com/deyu-deng/Plobi-Plugins.git ../Plobi-Plugins
+
       - name: Setup Node.js
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020  # v4.4.0
         with:
@@ -150,5 +162,5 @@ jobs:
         run: |
           set -euo pipefail
           triple="$(rustc -vV | awk '/^host:/ {print $2}')"
-          node plugins/office/officesdk/setup.mjs --target "$triple"
-          node plugins/office/officesdk/setup.mjs --check --target "$triple"
+          node ../Plobi-Plugins/plugins/office/officesdk/setup.mjs --target "$triple"
+          node ../Plobi-Plugins/plugins/office/officesdk/setup.mjs --check --target "$triple"

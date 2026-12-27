@@ -106,8 +106,7 @@ fn resolve_plugins_dir() -> Option<PathBuf> {
     }
     std::env::current_dir()
         .ok()
-        .map(|cwd| cwd.join("plugins"))
-        .filter(|p| p.is_dir())
+        .and_then(|cwd| plobi_plugin::resolve_dev_plugins_dir(&cwd))
 }
 
 #[tokio::main]

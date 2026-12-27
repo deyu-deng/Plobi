@@ -114,12 +114,12 @@ pub(crate) fn build_toolsets_list(state: &GatewayState) -> Vec<Value> {
 
     // Merge toolsets declared by enabled plugins (`plugin.json` -> `toolsets[]`).
     let home = plobi_home_for_state(state);
-    let fallback_repo = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../plugins");
-    let repo_plugins = state
-        .repo_plugins_dir
-        .clone()
-        .unwrap_or(fallback_repo);
-    let roots = plobi_plugin::plugin_roots(false, None, Some(&home), Some(&repo_plugins));
+    let repo_plugins = state.repo_plugins_dir.clone().or_else(|| {
+        plobi_plugin::resolve_dev_plugins_dir(
+            &std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../.."),
+        )
+    });
+    let roots = plobi_plugin::plugin_roots(false, None, Some(&home), repo_plugins.as_deref());
     for plugin in plobi_plugin::discover_plugins(&roots) {
         if disabled_plugins.contains(&plugin.manifest.name)
             || disabled_plugins.contains(&plugin.dir_name)
@@ -822,7 +822,10 @@ mod tests {
     fn build_toolsets_list_includes_repo_plugin_toolsets_when_dir_is_set() {
         let tmp = std::env::temp_dir().join(format!("plobi-ts-repo-test-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&tmp);
-        let repo_plugins = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../plugins");
+        let repo_plugins = plobi_plugin::resolve_dev_plugins_dir(
+            &std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../.."),
+        )
+        .expect("expected plugin manifests in dev plugins dir");
 
         let state = GatewayState::new(
             Arc::new(SessionDb::open_in_memory().unwrap()),

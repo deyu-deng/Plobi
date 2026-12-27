@@ -2962,6 +2962,7 @@ dependencies = [
  "plobi-cron",
  "plobi-gateway",
  "plobi-mcp",
+ "plobi-plugin",
  "plobi-providers",
  "plobi-proxy",
  "plobi-runtime",

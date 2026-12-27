@@ -1154,7 +1154,6 @@ fn plugin_settings_map(cfg: &Value, plugin_name: &str) -> serde_json::Map<String
 /// `/api/plugins/:name/settings`, `/api/dashboard/plugins*`,
 /// `/api/dashboard/agent-plugins/*`, and `/api/plugin-capabilities*`.
 const DEFAULT_PLUGIN_REGISTRY_REPOS: &[&str] = &[
-    "deyu-deng/Plobi",
     "deyu-deng/Plobi-Plugins",
 ];
 
@@ -2648,7 +2647,7 @@ print(json.dumps({
         assert_eq!(catalog[0]["name"], "office");
         assert_eq!(catalog[0]["key"], "office");
         assert_eq!(catalog[0]["installed"], true);
-        assert!(hub["registry_urls"].as_array().unwrap().len() >= 2);
+        assert!(!hub["registry_urls"].as_array().unwrap().is_empty());
 
         // official:<missing> install resolution returns 404
         let missing_body =
@@ -2668,9 +2667,8 @@ print(json.dumps({
     #[test]
     fn resolves_default_and_multi_registry_urls() {
         let defaults = resolve_registry_urls(&json!({}));
-        assert_eq!(defaults.len(), 2);
-        assert!(defaults[0].contains("/Plobi/"));
-        assert!(defaults[1].contains("/Plobi-Plugins/"));
+        assert_eq!(defaults.len(), 1);
+        assert!(defaults[0].contains("/Plobi-Plugins/"));
 
         let u1 = ["https", "://", "a.invalid", "/i.json"].concat();
         let u2 = ["https", "://", "b.invalid", "/i.json"].concat();

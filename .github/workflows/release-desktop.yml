@@ -21,6 +21,10 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
+      - name: Checkout Plobi-Plugins
+        shell: bash
+        run: git clone --depth 1 https://github.com/deyu-deng/Plobi-Plugins.git ../Plobi-Plugins
+
       - name: Setup Python
         uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97  # v7.0.0
         with:
@@ -61,7 +65,7 @@ jobs:
         run: node infra/scripts/plobi/check_mcp_smoke.mjs
 
       - name: Run Office plugin & SDK tests
-        run: node --test plugins/office/server.test.mjs plugins/office/officesdk/runtime-client.test.mjs
+        run: node infra/scripts/plobi/run_office_plugin_tests.mjs
 
       - name: Run desktop typecheck, lint, arch & release-critical tests
         working-directory: apps/desktop
@@ -99,6 +103,13 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+
+      - name: Fetch and stage bundled plugins from Plobi-Plugins
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone --depth 1 https://github.com/deyu-deng/Plobi-Plugins.git ../Plobi-Plugins
+          node infra/scripts/plobi/stage_bundled_plugins.mjs --source ../Plobi-Plugins/plugins --out build/bundled-plugins
 
       - name: Setup Node.js
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020  # v4.4.0
@@ -152,7 +163,7 @@ jobs:
         working-directory: apps/desktop
         run: npm run build:renderer
 
-      - name: Bundle OfficeSDK runtime into plugins/office/.officesdk
+      - name: Bundle OfficeSDK runtime into build/bundled-plugins/office/.officesdk
         if: matrix.platform == 'mac' || matrix.platform == 'win'
         shell: bash
         env:
@@ -165,35 +176,35 @@ jobs:
           set -euo pipefail
           triple="$(rustc -vV | awk '/^host:/ {print $2}')"
           # 诊断：Windows 上必须让 setup.mjs 内部的 `tar` 命中 bsdtar，GNU tar 解不了
-          # 反斜杠绝对路径（详见 plugins/office/officesdk/setup.mjs 的 childEnv 注释）。
+          # 反斜杠绝对路径（详见 build/bundled-plugins/office/officesdk/setup.mjs 的 childEnv 注释）。
           echo "tar -> $(command -v tar || echo none)"; tar --version | head -1
           if [ "${RUNNER_OS}" = "Windows" ]; then
             ls -l /c/Windows/System32/tar.exe || echo "WARN: bsdtar 不存在，将回退 GNU tar"
           fi
-          node plugins/office/officesdk/setup.mjs --target "$triple"
+          node build/bundled-plugins/office/officesdk/setup.mjs --target "$triple"
 
-      - name: Bundle GenOffice engine into plugins/office/.genoffice
+      - name: Bundle GenOffice engine into build/bundled-plugins/office/.genoffice
         shell: bash
         run: |
           set -euo pipefail
-          rm -rf plugins/office/.genoffice
-          git clone --depth 1 https://github.com/genspark-ai/genoffice.git plugins/office/.genoffice/src
+          rm -rf build/bundled-plugins/office/.genoffice
+          git clone --depth 1 https://github.com/genspark-ai/genoffice.git build/bundled-plugins/office/.genoffice/src
           (
-            cd plugins/office/.genoffice/src
+            cd build/bundled-plugins/office/.genoffice/src
             npm ci --ignore-scripts
           )
-          node plugins/office/genoffice-build.mjs
+          node build/bundled-plugins/office/genoffice-build.mjs
           (
-            cd plugins/office/.genoffice/src
+            cd build/bundled-plugins/office/.genoffice/src
             npm run build -w @genoffice/cli
           )
           mkdir -p /tmp/genoffice-cli-dist
-          cp -R plugins/office/.genoffice/src/packages/cli/dist/. /tmp/genoffice-cli-dist/
-          rm -rf plugins/office/.genoffice/src
-          mkdir -p plugins/office/.genoffice/src/packages/cli/dist
-          cp -R /tmp/genoffice-cli-dist/. plugins/office/.genoffice/src/packages/cli/dist/
+          cp -R build/bundled-plugins/office/.genoffice/src/packages/cli/dist/. /tmp/genoffice-cli-dist/
+          rm -rf build/bundled-plugins/office/.genoffice/src
+          mkdir -p build/bundled-plugins/office/.genoffice/src/packages/cli/dist
+          cp -R /tmp/genoffice-cli-dist/. build/bundled-plugins/office/.genoffice/src/packages/cli/dist/
           rm -rf /tmp/genoffice-cli-dist
-          ls -lh plugins/office/.genoffice/dist/engine.cjs plugins/office/.genoffice/src/packages/cli/dist/genoffice.cjs
+          ls -lh build/bundled-plugins/office/.genoffice/dist/engine.cjs build/bundled-plugins/office/.genoffice/src/packages/cli/dist/genoffice.cjs
 
       - name: Build Tauri v2 installers (${{ matrix.platform }})
         working-directory: crates/shell
@@ -223,7 +234,7 @@ jobs:
           set -euo pipefail
           npx --yes @tauri-apps/cli@2 build \
             --bundles "${{ matrix.bundles }}" \
-            --config '{"bundle":{"externalBin":["bin/plobi"],"resources":{"../../plugins":"plugins","../../skills":"skills"}}}'
+            --config '{"bundle":{"externalBin":["bin/plobi"],"resources":{"../../build/bundled-plugins":"plugins","../../skills":"skills"}}}'
 
       - name: Verify packaged resources
         shell: bash
@@ -235,13 +246,13 @@ jobs:
           else
             test -f "crates/shell/bin/plobi-${triple}"
           fi
-          test -f plugins/note/plugin.json
-          test -f plugins/office/server.mjs
-          test -f plugins/office/.genoffice/dist/engine.cjs
-          test -f plugins/office/.genoffice/src/packages/cli/dist/genoffice.cjs
+          test -f build/bundled-plugins/note/plugin.json
+          test -f build/bundled-plugins/office/server.mjs
+          test -f build/bundled-plugins/office/.genoffice/dist/engine.cjs
+          test -f build/bundled-plugins/office/.genoffice/src/packages/cli/dist/genoffice.cjs
           test -d skills && test -n "$(ls -A skills)"
           if [ "${{ matrix.platform }}" = "mac" ] || [ "${{ matrix.platform }}" = "win" ]; then
-            test -d plugins/office/.officesdk && test -n "$(ls -A plugins/office/.officesdk)"
+            test -d build/bundled-plugins/office/.officesdk && test -n "$(ls -A build/bundled-plugins/office/.officesdk)"
           fi
           echo "OK: packaged resources verified for ${{ matrix.platform }} (${triple})"
 

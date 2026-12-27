@@ -102,9 +102,11 @@ fn discover_source_plugins(
     home: &Path,
     repo_plugins_dir: Option<&Path>,
 ) -> Vec<plobi_plugin::DiscoveredPlugin> {
-    let default_repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../plugins");
-    let repo_ref = repo_plugins_dir.unwrap_or(default_repo.as_path());
-    let roots = plobi_plugin::plugin_roots(false, None, Some(home), Some(repo_ref));
+    let default_repo = plobi_plugin::resolve_dev_plugins_dir(
+        &PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../.."),
+    );
+    let repo_ref = repo_plugins_dir.or(default_repo.as_deref());
+    let roots = plobi_plugin::plugin_roots(false, None, Some(home), repo_ref);
     let mut seen = BTreeSet::new();
     let mut out = Vec::new();
     for plugin in plobi_plugin::discover_plugins(&roots) {

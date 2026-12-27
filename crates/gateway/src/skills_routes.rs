@@ -202,9 +202,11 @@ pub(crate) fn list_skills_json(state: &GatewayState) -> Vec<Value> {
     // in `plugin.json` contributes its own self-contained SKILL.md files.
     // Enabled guest plugins declaring `projection.skills_dir` also expose their local
     // skill directories here, keeping vendor paths out of host code.
-    let default_repo = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../plugins");
-    let repo_ref = state.repo_plugins_dir.as_deref().unwrap_or(default_repo.as_path());
-    let roots = plobi_plugin::plugin_roots(false, None, Some(&home), Some(repo_ref));
+    let default_repo = plobi_plugin::resolve_dev_plugins_dir(
+        &std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../.."),
+    );
+    let repo_ref = state.repo_plugins_dir.as_deref().or(default_repo.as_deref());
+    let roots = plobi_plugin::plugin_roots(false, None, Some(&home), repo_ref);
     let mut plugin_local_skill_dirs: Vec<(std::path::PathBuf, String)> = Vec::new();
     for plugin in plobi_plugin::discover_plugins(&roots) {
         if disabled_plugins.contains(&plugin.manifest.name)
@@ -241,19 +243,20 @@ pub(crate) fn list_skills_json(state: &GatewayState) -> Vec<Value> {
     }
 
     // Repo-bundled skills (`<repo>/skills/`).
-    if let Some(repo_root) = repo_ref.parent() {
-        let bundled_skills_dir = repo_root.join("skills");
-        if bundled_skills_dir.is_dir() {
-            scan_skills_recursive(
-                &bundled_skills_dir,
-                None,
-                0,
-                "builtin",
-                &disabled,
-                &mut seen,
-                &mut skills,
-            );
-        }
+    let bundled_skills_candidates = [
+        state.repo_plugins_dir.as_deref().and_then(|p| p.parent()).map(|p| p.join("skills")),
+        Some(std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../skills")),
+    ];
+    if let Some(bundled_skills_dir) = bundled_skills_candidates.into_iter().flatten().find(|p| p.is_dir()) {
+        scan_skills_recursive(
+            &bundled_skills_dir,
+            None,
+            0,
+            "builtin",
+            &disabled,
+            &mut seen,
+            &mut skills,
+        );
     }
 
     // Generic shared local skills directory (`.agents/skills`) plus any

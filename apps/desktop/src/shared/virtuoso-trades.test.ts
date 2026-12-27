@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
 import { describe, expect, it } from 'vitest'
@@ -11,7 +11,14 @@ import { VIRTUOSO_TRADES } from './virtuoso-trades'
  */
 const here = import.meta.dirname ?? ''
 const repoRoot = resolve(here, '../../../..')
-const pluginManifestPath = resolve(repoRoot, 'plugins/virtuosos/plugin.json')
+const pluginManifestCandidates = [
+  process.env.PLOBI_PLUGINS_DIR ? resolve(process.env.PLOBI_PLUGINS_DIR, 'virtuosos/plugin.json') : '',
+  resolve(repoRoot, 'plugins/virtuosos/plugin.json'),
+  resolve(repoRoot, 'build/bundled-plugins/virtuosos/plugin.json'),
+  resolve(repoRoot, '../Plobi-Plugins/plugins/virtuosos/plugin.json')
+].filter(Boolean)
+const pluginManifestPath =
+  pluginManifestCandidates.find(p => existsSync(p)) ?? resolve(repoRoot, 'plugins/virtuosos/plugin.json')
 const sidebarPath = resolve(here, '../app/chat/sidebar/virtuoso-roles.ts')
 
 interface VirtuosoRoleEntry {

@@ -277,8 +277,10 @@ pub(crate) fn collect_plugin_contexts(
         })
         .unwrap_or_default();
 
-    let repo_plugins = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../plugins");
-    let roots = plobi_plugin::plugin_roots(false, None, Some(home), Some(&repo_plugins));
+    let repo_plugins = plobi_plugin::resolve_dev_plugins_dir(
+        &std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../.."),
+    );
+    let roots = plobi_plugin::plugin_roots(false, None, Some(home), repo_plugins.as_deref());
     let mut out = Vec::new();
     for plugin in plobi_plugin::discover_plugins(&roots) {
         if disabled.contains(&plugin.manifest.name) || disabled.contains(&plugin.dir_name) {

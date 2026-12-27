@@ -304,8 +304,9 @@ fn find_plugin_with_service(
 ) -> Option<(DiscoveredPlugin, PluginServiceManifest)> {
     let home = plobi_home_for_state(state);
     let repo_plugins: Option<PathBuf> = state.repo_plugins_dir.clone().or_else(|| {
-        let p = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../plugins");
-        p.is_dir().then_some(p)
+        plobi_plugin::resolve_dev_plugins_dir(
+            &PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../.."),
+        )
     });
     let roots = plugin_roots(false, None, Some(&home), repo_plugins.as_deref());
     for plugin in discover_plugins(&roots) {

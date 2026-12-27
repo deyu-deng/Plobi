@@ -226,6 +226,52 @@ pub struct PluginAssetResponse {
     pub body: Vec<u8>,
 }
 
+fn dir_has_plugin_manifests(dir: &Path) -> bool {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return false;
+    };
+    for entry in entries.flatten() {
+        let p = entry.path();
+        if !p.is_dir() {
+            continue;
+        }
+        let Some(name) = p.file_name().and_then(|s| s.to_str()) else {
+            continue;
+        };
+        if name.starts_with('.') || name == "__pycache__" {
+            continue;
+        }
+        if p.join("plugin.json").is_file() || p.join("manifest.json").is_file() {
+            return true;
+        }
+    }
+    false
+}
+
+/// Resolve the dev/build plugins directory containing plugin manifests.
+/// Checks in order:
+/// 1. `PLOBI_PLUGINS_DIR` env var
+/// 2. `<repo_root>/plugins`
+/// 3. `<repo_root>/build/bundled-plugins`
+/// 4. `<repo_root>/../Plobi-Plugins/plugins`
+pub fn resolve_dev_plugins_dir(repo_root: &Path) -> Option<PathBuf> {
+    if let Ok(explicit) = std::env::var("PLOBI_PLUGINS_DIR") {
+        let trimmed = explicit.trim();
+        if !trimmed.is_empty() {
+            let p = PathBuf::from(trimmed);
+            if dir_has_plugin_manifests(&p) {
+                return Some(p);
+            }
+        }
+    }
+    let candidates = [
+        repo_root.join("plugins"),
+        repo_root.join("build").join("bundled-plugins"),
+        repo_root.join("..").join("Plobi-Plugins").join("plugins"),
+    ];
+    candidates.into_iter().find(|p| dir_has_plugin_manifests(p))
+}
+
 /// Ordered plugin root directories (earlier roots override later ones).
 pub fn plugin_roots(
     packaged: bool,
@@ -531,7 +577,9 @@ mod tests {
 
     #[test]
     fn repo_plugins_discover_flat_file_handlers_without_duplicates_or_pycache() {
-        let repo_plugins = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins");
+        let repo_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let repo_plugins = resolve_dev_plugins_dir(&repo_root)
+            .expect("expected plugin manifests in PLOBI_PLUGINS_DIR, plugins/, build/bundled-plugins/, or ../Plobi-Plugins/plugins");
         let found = discover_plugins(&[repo_plugins]);
         let names: BTreeSet<&str> = found.iter().map(|p| p.manifest.name.as_str()).collect();
         assert_eq!(found.iter().filter(|p| p.manifest.name == "office").count(), 1);

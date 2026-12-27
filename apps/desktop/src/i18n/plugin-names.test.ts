@@ -33,18 +33,45 @@ const LOCALES: readonly { id: string; names: Record<string, string> }[] = [
 
 const KEY_PREFIX = 'pluginNames.'
 
-/** 仓库根下的 `plugins/`：从本文件往上找，找到含 `plugins` 目录的那一层为止。 */
+function hasPluginManifests(dir: string): boolean {
+  if (!dir || !existsSync(dir)) {
+    return false
+  }
+
+  return readdirSync(dir).some(entry => {
+    if (entry === 'node_modules' || entry.startsWith('.') || entry === '__pycache__') {
+      return false
+    }
+
+    const full = join(dir, entry)
+
+    return (
+      statSync(full).isDirectory() &&
+      (existsSync(join(full, 'plugin.yaml')) || existsSync(join(full, 'plugin.json')))
+    )
+  })
+}
+
+/** 仓库根下的 `plugins/`：优先环境变量、本地、staging，再回退到兄弟仓 `../Plobi-Plugins/plugins`。 */
 function pluginsRoot(): string | undefined {
   const here = dirname(fileURLToPath(import.meta.url))
-
-  const candidates = [
-    resolve(here, '../../../../../../plugins'),
-    resolve(here, '../../../../../plugins'),
-    resolve(process.cwd(), '../../plugins'),
-    resolve(process.cwd(), '../plugins')
+  const repoCandidates = [
+    resolve(here, '../../../../../..'),
+    resolve(here, '../../../../..'),
+    resolve(process.cwd(), '../..'),
+    resolve(process.cwd(), '..')
   ]
 
-  return candidates.find(candidate => existsSync(candidate))
+  const candidates = [
+    process.env.PLOBI_PLUGINS_DIR ? resolve(process.env.PLOBI_PLUGINS_DIR) : '',
+    ...repoCandidates.flatMap(repo => [
+      resolve(repo, 'plugins'),
+      resolve(repo, 'build/bundled-plugins'),
+      resolve(repo, '../Plobi-Plugins/plugins')
+    ])
+  ].filter(Boolean)
+
+  return candidates.find(hasPluginManifests)
 }
 
 /** 全部 `plugin.yaml` 的相对路径（`plugins/` 下，正斜杠）。 */
@@ -229,7 +256,10 @@ describe('插件显示名：清单与字典对齐', () => {
 
     // 已迁往独立仓 `../Plobi-Plugins/plugins` 的官方插件保留四语翻译，确保安装后即有本地化名称。
     const extraPluginsRoot = resolve(root!, '../../Plobi-Plugins/plugins')
-    const scanRoots = existsSync(extraPluginsRoot) ? [root!, extraPluginsRoot] : [root!]
+    const scanRoots =
+      existsSync(extraPluginsRoot) && resolve(extraPluginsRoot) !== resolve(root!)
+        ? [root!, extraPluginsRoot]
+        : [root!]
 
     // `plugin.json` 是 Rust 网关优先读取的清单，它声明的键与集名同样属于合法键。
     for (const scanRoot of scanRoots) {
@@ -258,7 +288,7 @@ describe('插件显示名：清单与字典对齐', () => {
       }
     }
 
-    if (!existsSync(extraPluginsRoot)) {
+    if (!existsSync(extraPluginsRoot) && resolve(root!).replace(/\\/g, '/').endsWith('/Plobi-Plugins/plugins') === false) {
       return
     }
 
@@ -351,10 +381,17 @@ describe('插件显示名：清单与字典对齐', () => {
       }
 
       const desc = (data.description ?? '').trim()
+      const bundledManifestCandidates = [
+        resolve(root!, '../infra/bundled-plugins.json'),
+        resolve(root!, '../../Plobi-Agent/infra/bundled-plugins.json')
+      ]
+      const bundledManifestPath = bundledManifestCandidates.find(p => existsSync(p))
+      const bundledSet = bundledManifestPath
+        ? new Set((JSON.parse(readFileSync(bundledManifestPath, 'utf8')) as { plugins?: string[] }).plugins ?? [])
+        : null
+      const requireDescKey = bundledSet ? bundledSet.has(entry) : true
 
-      if (!desc.startsWith(descPrefix)) {
-        jsonMissingDescKey.push(`${entry} → ${desc || '(empty)'}`)
-      } else {
+      if (desc.startsWith(descPrefix)) {
         const dKey = desc.slice(descPrefix.length)
 
         if (dKey !== entry) {
@@ -366,6 +403,8 @@ describe('插件显示名：清单与字典对齐', () => {
             jsonMissingDescValue.push(`${locale.id}:${dKey}`)
           }
         }
+      } else if (requireDescKey) {
+        jsonMissingDescKey.push(`${entry} → ${desc || '(empty)'}`)
       }
     }
 
