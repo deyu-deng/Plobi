@@ -210,10 +210,9 @@ describe('插件显示名：四语字典', () => {
 describe('插件显示名：清单与字典对齐', () => {
   const root = pluginsRoot()
   const manifests = root ? pluginManifests(root) : []
+  const canonicalNameRe = /^[A-Z][A-Za-z0-9]*(?:-[A-Z][A-Za-z0-9]*)?$/
 
-  it.skipIf(!root)('每份 plugin.yaml 的 display_name 都是 i18n 键，且在四份字典里都有值', () => {
-    expect(manifests.length).toBeGreaterThan(0)
-
+  it.skipIf(!root || manifests.length === 0)('每份 plugin.yaml 的 display_name 都是 i18n 键，且在四份字典里都有值', () => {
     const missingKey: string[] = []
     const missingValue: string[] = []
 
@@ -227,7 +226,6 @@ describe('插件显示名：清单与字典对齐', () => {
         continue
       }
 
-      // 键必须与目录路径对得上，否则改个目录名就会静默串到别人名字上。
       if (key !== relative) {
         missingKey.push(`${relative} → ${key}`)
 
@@ -244,177 +242,91 @@ describe('插件显示名：清单与字典对齐', () => {
     expect({ missingKey, missingValue }).toEqual({ missingKey: [], missingValue: [] })
   })
 
-  it.skipIf(!root)('字典里没有清单之外的野键（清单删了插件，字典要跟着删）', () => {
-    const declared = new Set(manifests.map(file => relativeKey(root!, file)))
-
-    // 插件集名由清单的 `collection.name` 声明，和插件路径一样属于「清单声明过的键」。
-    for (const file of manifests) {
-      for (const key of collectionKeysOf(readFileSync(file, 'utf8'))) {
-        declared.add(key)
-      }
-    }
-
-    // 已迁往独立仓 `../Plobi-Plugins/plugins` 的官方插件保留四语翻译，确保安装后即有本地化名称。
-    const extraPluginsRoot = resolve(root!, '../../Plobi-Plugins/plugins')
-    const scanRoots =
-      existsSync(extraPluginsRoot) && resolve(extraPluginsRoot) !== resolve(root!)
-        ? [root!, extraPluginsRoot]
-        : [root!]
-
-    // `plugin.json` 是 Rust 网关优先读取的清单，它声明的键与集名同样属于合法键。
-    for (const scanRoot of scanRoots) {
-      for (const entry of readdirSync(scanRoot)) {
-        if (entry === 'node_modules' || entry.startsWith('.')) {
-          continue
-        }
-
-        const full = join(scanRoot, entry, 'plugin.json')
-
-        if (!existsSync(full)) {
-          continue
-        }
-
-        declared.add(entry)
-
-        const data = JSON.parse(readFileSync(full, 'utf8')) as {
-          collection?: { name?: string }
-        }
-
-        const cn = data.collection?.name ?? ''
-
-        if (cn.startsWith(KEY_PREFIX)) {
-          declared.add(cn.slice(KEY_PREFIX.length))
-        }
-      }
-    }
-
-    if (!existsSync(extraPluginsRoot) && resolve(root!).replace(/\\/g, '/').endsWith('/Plobi-Plugins/plugins') === false) {
-      return
-    }
-
-    expect(Object.keys(zh.pluginNames).filter(key => !declared.has(key))).toEqual([])
-  })
-
-  it.skipIf(!root)('插件集声明的集名在四份字典里都有值', () => {
-    const missing: string[] = []
-    const keys = new Set<string>()
-
-    for (const file of manifests) {
-      for (const key of collectionKeysOf(readFileSync(file, 'utf8'))) {
-        keys.add(key)
-
-        for (const locale of LOCALES) {
-          if (!locale.names[key]) {
-            missing.push(`${locale.id}:${key}`)
-          }
-        }
-      }
-    }
-
-    expect({ missing, empty: keys.size === 0 }).toEqual({ missing: [], empty: false })
-  })
-
-  it.skipIf(!root)('每份 plugin.json 的 display_name / description / collection.name 也在四份字典里对齐', () => {
-    const descPrefix = 'pluginDescriptions.'
-
-    const descLocales: readonly { id: string; descriptions: Record<string, string> }[] = [
-      { id: 'zh', descriptions: zh.pluginDescriptions },
-      { id: 'en', descriptions: en.pluginDescriptions },
-      { id: 'ja', descriptions: ja.pluginDescriptions },
-      { id: 'zh-hant', descriptions: zhHant.pluginDescriptions }
-    ]
-
-    const jsonMissingKey: string[] = []
-    const jsonMissingValue: string[] = []
-    const jsonMissingCol: string[] = []
-    const jsonMissingDescKey: string[] = []
-    const jsonMissingDescValue: string[] = []
+  it.skipIf(!root)('每份 plugin.json 符合统一单真源契约（无 plugin.yaml、Title-Case 命名、自声明四语 i18n 与 upstream）', () => {
+    const yamlLeftovers: string[] = []
+    const badNames: string[] = []
+    const badDisplayNames: string[] = []
+    const badDescriptions: string[] = []
+    const missingI18n: string[] = []
+    const missingUpstream: string[] = []
     let count = 0
 
     for (const entry of readdirSync(root!)) {
-      if (entry === 'node_modules' || entry.startsWith('.')) {
+      if (entry === 'node_modules' || entry.startsWith('.') || entry === '__pycache__') {
         continue
       }
 
-      const full = join(root!, entry, 'plugin.json')
+      const dir = join(root!, entry)
 
-      if (!existsSync(full)) {
+      if (!statSync(dir).isDirectory()) {
+        continue
+      }
+
+      const jsonPath = join(dir, 'plugin.json')
+
+      if (!existsSync(jsonPath)) {
         continue
       }
 
       count += 1
 
-      const data = JSON.parse(readFileSync(full, 'utf8')) as {
+      if (existsSync(join(dir, 'plugin.yaml'))) {
+        yamlLeftovers.push(entry)
+      }
+
+      const data = JSON.parse(readFileSync(jsonPath, 'utf8')) as {
+        name?: string
         display_name?: string
         description?: string
-        collection?: { name?: string }
+        version?: string
+        upstream?: { repo?: string }
+        i18n?: Record<string, { display_name?: string; description?: string }>
       }
 
-      const dn = data.display_name ?? ''
-
-      if (!dn.startsWith(KEY_PREFIX)) {
-        jsonMissingKey.push(`${entry} → ${dn || '(empty)'}`)
-      } else {
-        const key = dn.slice(KEY_PREFIX.length)
-
-        if (key !== entry) {
-          jsonMissingKey.push(`${entry} → ${key}`)
-        }
-
-        for (const locale of LOCALES) {
-          if (!locale.names[key]) {
-            jsonMissingValue.push(`${locale.id}:${key}`)
-          }
-        }
+      if (!canonicalNameRe.test(entry) || data.name !== entry) {
+        badNames.push(`${entry} → ${data.name ?? '(missing)'}`)
       }
 
-      const cn = data.collection?.name ?? ''
+      const dn = (data.display_name ?? '').trim()
 
-      if (cn.startsWith(KEY_PREFIX)) {
-        const ck = cn.slice(KEY_PREFIX.length)
-
-        for (const locale of LOCALES) {
-          if (!locale.names[ck]) {
-            jsonMissingCol.push(`${locale.id}:${ck}`)
-          }
-        }
+      if (!dn || dn.startsWith(KEY_PREFIX)) {
+        badDisplayNames.push(`${entry} → ${dn || '(empty)'}`)
       }
 
       const desc = (data.description ?? '').trim()
-      const bundledManifestCandidates = [
-        resolve(root!, '../infra/bundled-plugins.json'),
-        resolve(root!, '../../Plobi-Agent/infra/bundled-plugins.json')
-      ]
-      const bundledManifestPath = bundledManifestCandidates.find(p => existsSync(p))
-      const bundledSet = bundledManifestPath
-        ? new Set((JSON.parse(readFileSync(bundledManifestPath, 'utf8')) as { plugins?: string[] }).plugins ?? [])
-        : null
-      const requireDescKey = bundledSet ? bundledSet.has(entry) : true
 
-      if (desc.startsWith(descPrefix)) {
-        const dKey = desc.slice(descPrefix.length)
+      if (!desc || desc.startsWith('pluginDescriptions.')) {
+        badDescriptions.push(`${entry} → ${desc || '(empty)'}`)
+      }
 
-        if (dKey !== entry) {
-          jsonMissingDescKey.push(`${entry} → ${dKey}`)
+      for (const loc of ['zh', 'en', 'ja', 'zh-Hant']) {
+        const entryI18n = data.i18n?.[loc]
+
+        if (!entryI18n?.display_name?.trim() || !entryI18n?.description?.trim()) {
+          missingI18n.push(`${entry}:${loc}`)
         }
+      }
 
-        for (const locale of descLocales) {
-          if (!locale.descriptions[dKey]?.trim()) {
-            jsonMissingDescValue.push(`${locale.id}:${dKey}`)
-          }
-        }
-      } else if (requireDescKey) {
-        jsonMissingDescKey.push(`${entry} → ${desc || '(empty)'}`)
+      if (!data.upstream?.repo?.trim()) {
+        missingUpstream.push(entry)
       }
     }
 
     expect(count).toBeGreaterThan(0)
-    expect({ jsonMissingKey, jsonMissingValue, jsonMissingCol, jsonMissingDescKey, jsonMissingDescValue }).toEqual({
-      jsonMissingKey: [],
-      jsonMissingValue: [],
-      jsonMissingCol: [],
-      jsonMissingDescKey: [],
-      jsonMissingDescValue: []
+    expect({
+      yamlLeftovers,
+      badNames,
+      badDisplayNames,
+      badDescriptions,
+      missingI18n,
+      missingUpstream
+    }).toEqual({
+      yamlLeftovers: [],
+      badNames: [],
+      badDisplayNames: [],
+      badDescriptions: [],
+      missingI18n: [],
+      missingUpstream: []
     })
   })
 })

@@ -127,9 +127,10 @@ pub(crate) fn is_plugin_enabled(state: &GatewayState, plugin_name: &str) -> bool
     let cfg = load_structured_config(state);
     let disabled = disabled_plugins_from_config(&cfg);
     discover_for_state(state).into_iter().any(|entry| {
-        (entry.manifest.name == plugin_name || entry.dir_name == plugin_name)
+        entry.manifest.matches_id(&entry.dir_name, plugin_name)
             && !disabled.contains(&entry.manifest.name)
             && !disabled.contains(&entry.dir_name)
+            && !entry.manifest.aliases.iter().any(|a| disabled.contains(a))
     })
 }
 
@@ -386,7 +387,7 @@ pub(crate) fn scan_plugins(state: &GatewayState, disabled: &BTreeSet<String>) ->
             "mcp": entry.manifest.mcp,
             "acp": entry.manifest.acp,
             "upstream": entry.manifest.upstream,
-            "updatable": entry.manifest.upstream.as_ref().is_some_and(|u| u.has_repo()),
+            "updatable": entry.manifest.upstream.as_ref().is_some_and(|u| u.has_repo() || u.release_api.as_deref().is_some_and(|s| !s.trim().is_empty())),
             "source": if bundled { "bundled" } else { "user" },
             "official": bundled,
             "enabled": enabled,
@@ -400,6 +401,8 @@ pub(crate) fn scan_plugins(state: &GatewayState, disabled: &BTreeSet<String>) ->
             map.insert("provider".to_string(), json!(entry.manifest.provider));
             map.insert("projection".to_string(), json!(entry.manifest.projection));
             map.insert("catalog".to_string(), json!(entry.manifest.catalog));
+            map.insert("aliases".to_string(), json!(entry.manifest.aliases));
+            map.insert("i18n".to_string(), json!(entry.manifest.i18n));
         }
         plugins.push(plugin_json);
     }
@@ -911,7 +914,7 @@ pub(crate) fn install_local_plugin(state: &GatewayState, body: &[u8]) -> (Status
         }
         let cfg = load_structured_config(state);
         let (registry_plugins, _, _) = fetch_and_cache_registry(state, &cfg);
-        let Some(reg_entry) = find_registry_entry(&registry_plugins, target, target) else {
+        let Some(reg_entry) = find_registry_entry(&registry_plugins, target, target, &[]) else {
             return (
                 StatusCode::NOT_FOUND,
                 json!({
@@ -1059,7 +1062,7 @@ fn enabled_catalog_cards_for_plugin(cfg: &Value, plugin: &str) -> serde_json::Ma
 fn find_plugin_by_name(state: &GatewayState, name: &str) -> Option<DiscoveredPlugin> {
     discover_for_state(state)
         .into_iter()
-        .find(|entry| entry.manifest.name == name || entry.dir_name == name)
+        .find(|entry| entry.manifest.matches_id(&entry.dir_name, name))
 }
 
 fn invoke_plugin_catalog(
@@ -1444,7 +1447,7 @@ fn build_official_catalog(registry_plugins: &[Value], installed_plugins: &[Value
                 "installed": installed,
             });
             if let Some(map) = obj.as_object_mut() {
-                for opt_field in ["developer", "kind", "icon", "collection"] {
+                for opt_field in ["developer", "kind", "icon", "collection", "i18n", "upstream", "aliases"] {
                     if let Some(v) = item.get(opt_field) {
                         if !v.is_null() {
                             map.insert(opt_field.to_string(), v.clone());
@@ -1492,14 +1495,115 @@ fn is_newer_version(current: &str, candidate: &str) -> bool {
     }
 }
 
-fn find_registry_entry<'a>(registry: &'a [Value], name: &str, dir_name: &str) -> Option<&'a Value> {
+fn find_registry_entry<'a>(registry: &'a [Value], name: &str, dir_name: &str, aliases: &[String]) -> Option<&'a Value> {
     registry.iter().find(|item| {
         let item_name = item.get("name").and_then(Value::as_str).unwrap_or("");
         let item_dir = item.get("dir").and_then(Value::as_str).unwrap_or("");
-        item_name == name
-            || item_name == dir_name
-            || (!item_dir.is_empty() && (item_dir == dir_name || item_dir == name))
+        let item_aliases = item
+            .get("aliases")
+            .and_then(Value::as_array)
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(Value::as_str)
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default();
+        let candidates = [name, dir_name];
+        candidates.iter().any(|c| {
+            !c.is_empty()
+                && (item_name.eq_ignore_ascii_case(c)
+                    || item_dir.eq_ignore_ascii_case(c)
+                    || item_aliases.iter().any(|a| a.eq_ignore_ascii_case(c)))
+        }) || aliases.iter().any(|a| {
+            !a.is_empty() && (item_name.eq_ignore_ascii_case(a) || item_dir.eq_ignore_ascii_case(a))
+        })
     })
+}
+
+fn asset_matches_pattern(asset_name: &str, pattern: Option<&str>, plugin_name: &str) -> bool {
+    let lower = asset_name.to_ascii_lowercase();
+    if !lower.ends_with(".tar.gz") && !lower.ends_with(".tgz") {
+        return false;
+    }
+    if let Some(pat) = pattern.map(str::trim).filter(|s| !s.is_empty()) {
+        let p = pat.to_ascii_lowercase();
+        if let Some(suffix) = p.strip_prefix('*') {
+            return lower.ends_with(suffix);
+        }
+        return lower.contains(&p);
+    }
+    let pname = plugin_name.to_ascii_lowercase();
+    lower.starts_with(&format!("{pname}-")) || lower.starts_with(&format!("{pname}_")) || lower == format!("{pname}.tar.gz")
+}
+
+fn extract_upstream_version(tag: &str, plugin_name: &str) -> String {
+    let t = tag.trim();
+    let lower = t.to_ascii_lowercase();
+    let pname = plugin_name.to_ascii_lowercase();
+    if let Some(rest) = lower.strip_prefix(&format!("plugin-{pname}-")) {
+        return rest.trim_start_matches(['v', 'V']).to_string();
+    }
+    if let Some(rest) = lower.strip_prefix(&format!("{pname}-")) {
+        return rest.trim_start_matches(['v', 'V']).to_string();
+    }
+    t.trim_start_matches(['v', 'V']).to_string()
+}
+
+fn fetch_upstream_latest_release(
+    upstream: &plobi_plugin::PluginUpstreamManifest,
+    plugin_name: &str,
+) -> Option<(String, String, String)> {
+    let api_url = if let Some(explicit) = upstream.release_api.as_deref().map(str::trim).filter(|s| s.starts_with("https://") || s.starts_with("http://")) {
+        explicit.to_string()
+    } else if upstream.has_repo() {
+        let repo = upstream.repo.trim()
+            .trim_start_matches("https://github.com/")
+            .trim_start_matches("http://github.com/")
+            .trim_end_matches(".git")
+            .trim_matches('/');
+        if repo.split('/').count() != 2 {
+            return None;
+        }
+        format!("https://api.github.com/repos/{repo}/releases/latest")
+    } else {
+        return None;
+    };
+
+    let out = std::process::Command::new("curl")
+        .args([
+            "-fsSL",
+            "--max-time",
+            "8",
+            "-H",
+            "Accept: application/vnd.github+json",
+            "-H",
+            "User-Agent: plobi-plugin-updater",
+            &api_url,
+        ])
+        .output()
+        .ok()
+        .filter(|o| o.status.success())?;
+    let val: Value = serde_json::from_slice(&out.stdout).ok()?;
+    let tag = val.get("tag_name").and_then(Value::as_str).unwrap_or("");
+    let version = extract_upstream_version(tag, plugin_name);
+    let assets = val.get("assets").and_then(Value::as_array)?;
+    let chosen = assets.iter().find(|a| {
+        a.get("name")
+            .and_then(Value::as_str)
+            .is_some_and(|n| asset_matches_pattern(n, upstream.asset_pattern.as_deref(), plugin_name))
+    })?;
+    let dl_url = chosen
+        .get("browser_download_url")
+        .and_then(Value::as_str)
+        .filter(|s| s.starts_with("https://") || s.starts_with("http://"))?
+        .to_string();
+    let sha256 = chosen
+        .get("digest")
+        .and_then(Value::as_str)
+        .and_then(|d| d.strip_prefix("sha256:"))
+        .unwrap_or("")
+        .to_string();
+    Some((version, dl_url, sha256))
 }
 
 fn dispatch_single_plugin_update(state: &GatewayState, name: &str) -> (StatusCode, Value) {
@@ -1509,14 +1613,20 @@ fn dispatch_single_plugin_update(state: &GatewayState, name: &str) -> (StatusCod
     let bundled = is_bundled_plugin_path(state, &entry.dir_path);
     let cfg = load_structured_config(state);
     let (registry_plugins, registry_source, _registry_url) = fetch_and_cache_registry(state, &cfg);
-    let reg_entry = find_registry_entry(&registry_plugins, &entry.manifest.name, &entry.dir_name);
+    let reg_entry = find_registry_entry(
+        &registry_plugins,
+        &entry.manifest.name,
+        &entry.dir_name,
+        &entry.manifest.aliases,
+    );
 
-    let remote_version = reg_entry
+    let mut remote_version = reg_entry
         .and_then(|item| item.get("version"))
         .and_then(Value::as_str)
         .unwrap_or("")
-        .trim();
-    let download_url = reg_entry
+        .trim()
+        .to_string();
+    let mut download_url = reg_entry
         .and_then(|item| {
             item.get("download_url")
                 .or_else(|| item.get("tarball_url"))
@@ -1524,24 +1634,42 @@ fn dispatch_single_plugin_update(state: &GatewayState, name: &str) -> (StatusCod
         })
         .and_then(Value::as_str)
         .unwrap_or("")
-        .trim();
-    let expected_sha256 = reg_entry
+        .trim()
+        .to_string();
+    let mut expected_sha256 = reg_entry
         .and_then(|item| item.get("sha256"))
         .and_then(Value::as_str)
         .unwrap_or("")
-        .trim();
-    let has_remote_archive =
-        download_url.starts_with("http://") || download_url.starts_with("https://");
+        .trim()
+        .to_string();
+    let mut effective_source = registry_source;
+
     let has_upstream_repo = entry
         .manifest
         .upstream
         .as_ref()
-        .is_some_and(|u| u.has_repo());
+        .is_some_and(|u| u.has_repo() || u.release_api.as_deref().is_some_and(|s| !s.trim().is_empty()));
+
+    if (download_url.is_empty() || !is_newer_version(&entry.manifest.version, &remote_version)) && has_upstream_repo {
+        if let Some(ref upstream) = entry.manifest.upstream {
+            if let Some((up_ver, up_url, up_sha)) = fetch_upstream_latest_release(upstream, &entry.manifest.name) {
+                if download_url.is_empty() || is_newer_version(&remote_version, &up_ver) {
+                    remote_version = up_ver;
+                    download_url = up_url;
+                    expected_sha256 = up_sha;
+                    effective_source = "upstream";
+                }
+            }
+        }
+    }
+
+    let has_remote_archive =
+        download_url.starts_with("http://") || download_url.starts_with("https://");
     let updatable = has_remote_archive || has_upstream_repo;
 
-    if has_remote_archive && is_newer_version(&entry.manifest.version, remote_version) {
+    if has_remote_archive && is_newer_version(&entry.manifest.version, &remote_version) {
         let (st, mut install_res) =
-            install_remote_plugin(state, download_url, expected_sha256, &entry.manifest.name);
+            install_remote_plugin(state, &download_url, &expected_sha256, &entry.manifest.name);
         if st != StatusCode::OK {
             return (st, install_res);
         }
@@ -1557,6 +1685,7 @@ fn dispatch_single_plugin_update(state: &GatewayState, name: &str) -> (StatusCod
             obj.insert("version".to_string(), json!(remote_version));
             obj.insert("previous_version".to_string(), json!(entry.manifest.version));
             obj.insert("latest_version".to_string(), json!(remote_version));
+            obj.insert("registry_source".to_string(), json!(effective_source));
             obj.insert("updatable".to_string(), json!(true));
             obj.insert("updated".to_string(), json!(true));
             obj.insert("fingerprint".to_string(), json!(fingerprint));
@@ -1567,9 +1696,9 @@ fn dispatch_single_plugin_update(state: &GatewayState, name: &str) -> (StatusCod
 
     let fingerprint = compute_plugin_fingerprint(&entry.dir_path, &entry.manifest.ui_entry);
     let sync = sync_plugin_backends(state);
-    let message = if reg_entry.is_some()
+    let message = if (reg_entry.is_some() || effective_source == "upstream")
         && !remote_version.is_empty()
-        && !is_newer_version(&entry.manifest.version, remote_version)
+        && !is_newer_version(&entry.manifest.version, &remote_version)
     {
         format!(
             "插件 '{}' (v{}) 已是最新版本，并已重新同步。",
@@ -1580,7 +1709,7 @@ fn dispatch_single_plugin_update(state: &GatewayState, name: &str) -> (StatusCod
             "插件 '{}' (v{}) 已校验并重新同步（远端索引版本为 v{}）。",
             entry.manifest.name, entry.manifest.version, remote_version
         )
-    } else if registry_source == "unconfigured" && !has_upstream_repo {
+    } else if effective_source == "unconfigured" && !has_upstream_repo {
         format!(
             "插件 '{}' (v{}) 已重新校验并同步（未配置远端插件索引 registry_url）。",
             entry.manifest.name, entry.manifest.version
@@ -1605,7 +1734,7 @@ fn dispatch_single_plugin_update(state: &GatewayState, name: &str) -> (StatusCod
             "version": entry.manifest.version,
             "latest_version": if remote_version.is_empty() { Value::Null } else { json!(remote_version) },
             "source": if bundled { "bundled" } else { "user" },
-            "registry_source": registry_source,
+            "registry_source": effective_source,
             "updatable": updatable,
             "updated": false,
             "fingerprint": fingerprint,
@@ -2548,6 +2677,11 @@ print(json.dumps({
         let office_dir = tmp.join("plugins").join("office");
         std::fs::create_dir_all(&office_dir).unwrap();
         std::fs::write(
+            tmp.join("config.yaml"),
+            format!("plugins:\n  registry_url: {}\n", ["https", "://", "registry.invalid", "/plugins-index.json"].concat()),
+        )
+        .unwrap();
+        std::fs::write(
             office_dir.join("plugin.json"),
             serde_json::to_string(&json!({
                 "name": "office",
@@ -2696,5 +2830,45 @@ print(json.dumps({
         assert_eq!(catalog.len(), 2);
         assert_eq!(catalog[0]["installed"], true);
         assert_eq!(catalog[1]["installed"], false);
+    }
+
+    #[test]
+    fn matches_plugin_aliases_and_upstream_release_assets() {
+        let mut manifest = plobi_plugin::PluginManifest::parse_json(
+            r#"{
+                "name": "Office",
+                "display_name": "办公",
+                "version": "0.1.0",
+                "origin": "official",
+                "category": "workspace",
+                "runtime": "mcp-stdio",
+                "aliases": ["office", "file-handler-office"],
+                "upstream": {
+                    "repo": "deyu-deng/Plobi-Plugins",
+                    "branch": "main",
+                    "manifest_path": "plugins/Office/plugin.json"
+                },
+                "i18n": {
+                    "zh": { "display_name": "办公", "description": "办公文档" },
+                    "en": { "display_name": "Office", "description": "Office docs" }
+                }
+            }"#,
+            "Office",
+        )
+        .unwrap();
+
+        assert!(manifest.matches_id("Office", "Office"));
+        assert!(manifest.matches_id("Office", "office"));
+        assert!(manifest.matches_id("Office", "file-handler-office"));
+        assert!(!manifest.matches_id("Office", "Agenda"));
+        assert_eq!(manifest.i18n["en"].display_name, "Office");
+
+        manifest.name = "Agenda".to_string();
+        assert_eq!(extract_upstream_version("v0.2.0", "Agenda"), "0.2.0");
+        assert_eq!(extract_upstream_version("plugin-Agenda-v0.3.1", "Agenda"), "0.3.1");
+        assert_eq!(extract_upstream_version("Agenda-0.4.0", "Agenda"), "0.4.0");
+        assert!(asset_matches_pattern("Agenda-0.2.0.tar.gz", None, "Agenda"));
+        assert!(!asset_matches_pattern("Office-0.2.0.tar.gz", None, "Agenda"));
+        assert!(asset_matches_pattern("custom-bundle.tar.gz", Some("*.tar.gz"), "Agenda"));
     }
 }

@@ -582,33 +582,37 @@ mod tests {
             .expect("expected plugin manifests in PLOBI_PLUGINS_DIR, plugins/, build/bundled-plugins/, or ../Plobi-Plugins/plugins");
         let found = discover_plugins(&[repo_plugins]);
         let names: BTreeSet<&str> = found.iter().map(|p| p.manifest.name.as_str()).collect();
-        assert_eq!(found.iter().filter(|p| p.manifest.name == "office").count(), 1);
-        assert!(names.contains("office"));
-        assert!(names.contains("virtuosos"));
-        assert!(names.contains("agents"));
-        assert!(names.contains("agenda"));
-        assert!(names.contains("browser"));
-        assert!(names.contains("terminal"));
-        assert!(names.contains("review"));
-        assert!(names.contains("note"));
-        assert!(names.contains("diary"));
-        assert!(names.contains("dossier"));
-        assert!(names.contains("egress-driver"));
-        assert!(names.contains("magpie"));
-        assert!(names.contains("pending"));
-        assert!(names.contains("security-guidance"));
-        assert!(names.contains("delegation-guard"));
-        assert!(names.contains("file-handler-pdf"));
-        assert!(names.contains("file-handler-model-3d"));
-        assert!(names.contains("file-handler-cad"));
-        assert!(names.contains("file-handler-notebook-archive"));
-        assert!(names.contains("openai-provider"));
-        assert!(names.contains("anthropic-provider"));
-        assert!(names.contains("deepseek-provider"));
-        assert!(names.contains("mistral-provider"));
-        assert!(names.contains("groq-provider"));
-        assert!(names.contains("siliconflow-provider"));
-        assert!(names.contains("volcengine-provider"));
+        assert_eq!(found.iter().filter(|p| p.manifest.name.eq_ignore_ascii_case("office")).count(), 1);
+        for expected in [
+            "Office",
+            "Virtuosos",
+            "Agents",
+            "Agenda",
+            "Browser",
+            "Terminal",
+            "Review",
+            "Note",
+            "Diary",
+            "Dossier",
+            "Egress-Driver",
+            "Magpie",
+            "Pending",
+            "Security-Guidance",
+            "Delegation-Guard",
+            "File-Pdf",
+            "File-Model3d",
+            "File-Cad",
+            "File-Notebook",
+            "Model-OpenAI",
+            "Model-Anthropic",
+            "Model-DeepSeek",
+            "Model-Mistral",
+            "Model-Groq",
+            "Model-SiliconFlow",
+            "Model-Volcengine",
+        ] {
+            assert!(names.contains(expected), "missing plugin {expected}");
+        }
         assert!(!names.contains("__pycache__"));
         assert!(!names.contains("file-handlers"));
         assert!(!names.contains("model-providers"));

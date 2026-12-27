@@ -20,7 +20,7 @@ const candidates = [
 ].filter(Boolean)
 
 const officeDir = candidates
-  .map((root) => path.join(root, 'office'))
+  .flatMap((root) => [path.join(root, 'Office'), path.join(root, 'office')])
   .find((dir) => existsSync(path.join(dir, 'server.test.mjs')))
 
 if (!officeDir) {

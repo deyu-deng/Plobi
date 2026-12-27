@@ -12,13 +12,17 @@ import { VIRTUOSO_TRADES } from './virtuoso-trades'
 const here = import.meta.dirname ?? ''
 const repoRoot = resolve(here, '../../../..')
 const pluginManifestCandidates = [
+  process.env.PLOBI_PLUGINS_DIR ? resolve(process.env.PLOBI_PLUGINS_DIR, 'Virtuosos/plugin.json') : '',
   process.env.PLOBI_PLUGINS_DIR ? resolve(process.env.PLOBI_PLUGINS_DIR, 'virtuosos/plugin.json') : '',
+  resolve(repoRoot, 'plugins/Virtuosos/plugin.json'),
   resolve(repoRoot, 'plugins/virtuosos/plugin.json'),
+  resolve(repoRoot, 'build/bundled-plugins/Virtuosos/plugin.json'),
   resolve(repoRoot, 'build/bundled-plugins/virtuosos/plugin.json'),
+  resolve(repoRoot, '../Plobi-Plugins/plugins/Virtuosos/plugin.json'),
   resolve(repoRoot, '../Plobi-Plugins/plugins/virtuosos/plugin.json')
 ].filter(Boolean)
 const pluginManifestPath =
-  pluginManifestCandidates.find(p => existsSync(p)) ?? resolve(repoRoot, 'plugins/virtuosos/plugin.json')
+  pluginManifestCandidates.find(p => existsSync(p)) ?? resolve(repoRoot, '../Plobi-Plugins/plugins/Virtuosos/plugin.json')
 const sidebarPath = resolve(here, '../app/chat/sidebar/virtuoso-roles.ts')
 
 interface VirtuosoRoleEntry {
@@ -40,8 +44,8 @@ const sidebar = readFileSync(sidebarPath, 'utf-8')
 describe('名手分类表：插件真源与前端是同一套词', () => {
   const backend = manifest.virtuosos.map(role => role.key)
 
-  it('plugins/virtuosos/plugin.json 非空且顺序稳定', () => {
-    expect(manifest.name).toBe('virtuosos')
+  it('Virtuosos/plugin.json 非空且顺序稳定', () => {
+    expect(manifest.name.toLowerCase()).toBe('virtuosos')
     expect(backend.length).toBeGreaterThanOrEqual(4)
     expect(backend).toEqual(['file', 'browser', 'software', 'computer'])
   })

@@ -33,13 +33,13 @@ interface SlotDeclarationFields {
 
 const REPO_ROOT = resolve(import.meta.dirname ?? '', '../../../../..')
 
-function hasPluginYaml(dir: string): boolean {
+function hasPluginJson(dir: string): boolean {
   if (!dir || !existsSync(dir)) {
     return false
   }
 
   return readdirSync(dir, { withFileTypes: true }).some(
-    entry => entry.isDirectory() && existsSync(resolve(dir, entry.name, 'plugin.yaml'))
+    entry => entry.isDirectory() && existsSync(resolve(dir, entry.name, 'plugin.json'))
   )
 }
 
@@ -50,49 +50,7 @@ const PLUGINS_DIR_CANDIDATES = [
   resolve(REPO_ROOT, '../Plobi-Plugins/plugins')
 ].filter(Boolean)
 
-const PLUGINS_DIR = PLUGINS_DIR_CANDIDATES.find(hasPluginYaml) ?? resolve(REPO_ROOT, 'plugins')
-
-/** `plugin.yaml` 的 `slots:` 段：只认每一格直属的 4 空格字段，`shape: {…}` 这类不管。 */
-function parseSlotDeclarations(yaml: string, plugin: string): SlotDeclarationFields[] {
-  const declarations: SlotDeclarationFields[] = []
-  let current: SlotDeclarationFields | null = null
-
-  for (const raw of yaml.split('\n')) {
-    const line = raw.replace(/\s+$/, '')
-
-    if (!line.trim() || line.trim().startsWith('#')) {
-      continue
-    }
-
-    const slotMatch = /^\s*-\s+slot:\s*(\S+)/.exec(line) ?? /^\s*slot:\s*(\S+)/.exec(line)
-
-    if (slotMatch) {
-      current = { path: slotMatch[1] ?? '', plugin, fields: {} }
-      declarations.push(current)
-
-      continue
-    }
-
-    // `- name:`／`- display_name:` 这种「另一个列表项」意味着上一格到此为止。
-    if (/^\s*-\s+\S+:/.test(line)) {
-      current = null
-
-      continue
-    }
-
-    if (!current) {
-      continue
-    }
-
-    const field = /^ {4}([A-Za-z_][\w]*):\s*(.*)$/.exec(line)
-
-    if (field) {
-      current.fields[field[1] ?? ''] = (field[2] ?? '').trim()
-    }
-  }
-
-  return declarations
-}
+const PLUGINS_DIR = PLUGINS_DIR_CANDIDATES.find(hasPluginJson) ?? resolve(REPO_ROOT, '../Plobi-Plugins/plugins')
 
 function declaredTabSlots(): SlotDeclarationFields[] {
   if (!existsSync(PLUGINS_DIR)) {
@@ -102,15 +60,33 @@ function declaredTabSlots(): SlotDeclarationFields[] {
   return readdirSync(PLUGINS_DIR, { withFileTypes: true })
     .filter(entry => entry.isDirectory())
     .flatMap(entry => {
-      const manifest = resolve(PLUGINS_DIR, entry.name, 'plugin.yaml')
+      const jsonManifest = resolve(PLUGINS_DIR, entry.name, 'plugin.json')
 
-      if (!existsSync(manifest)) {
-        return []
+      if (existsSync(jsonManifest)) {
+        const parsed = JSON.parse(readFileSync(jsonManifest, 'utf-8')) as {
+          slots?: Array<Record<string, unknown>>
+        }
+
+        return (parsed.slots ?? [])
+          .filter(slot => typeof slot.slot === 'string' && slot.slot.startsWith('workspace/tabs/'))
+          .map(slot => {
+            const fields: Record<string, string> = {}
+
+            for (const [key, value] of Object.entries(slot)) {
+              if (key !== 'slot' && value !== undefined && value !== null) {
+                fields[key] = typeof value === 'string' ? value : JSON.stringify(value)
+              }
+            }
+
+            return {
+              path: String(slot.slot),
+              plugin: entry.name,
+              fields
+            }
+          })
       }
 
-      return parseSlotDeclarations(readFileSync(manifest, 'utf-8'), entry.name).filter(declaration =>
-        declaration.path.startsWith('workspace/tabs/')
-      )
+      return []
     })
 }
 

@@ -158,9 +158,9 @@ export function OfficePdfFallback({
           </div>
         ) : null}
         {error ? (
-          <div className="mx-auto max-w-md rounded-md border border-destructive/30 bg-white p-4 text-center text-[0.72rem] text-destructive">
+          <p className="mx-auto max-w-md py-6 text-center text-[0.72rem] text-destructive" role="alert">
             {error}
-          </div>
+          </p>
         ) : null}
       </div>
     </div>

@@ -201,13 +201,69 @@ export const PLUGIN_DESCRIPTION_KEY_PREFIX = 'pluginDescriptions.'
 /** 名字表的形状（＝ `t.pluginNames`）；给纯函数用，不把整个 `t` 传进去。 */
 export type PluginNameLookup = Record<string, string> | undefined
 
-/**
- * 屏上给人看的名字。
- *
- * 清单里写的是 i18n 键（`pluginNames.plobi-agenda`）而不是某一种语言的名字：
- * 键在的话按当前语言从字典取，取不到（老清单/第三方插件只有中文名，或字典缺这一条）
- * 就退回技术标识 `name`——**绝不把 `pluginNames.xxx` 这种键直接写上屏**。
- */
+/** 插件自声明的多语言词条（`plugin.json` 的 `i18n` 字段）。 */
+export interface PluginI18nMap {
+  [locale: string]: {
+    display_name?: string
+    description?: string
+  }
+}
+
+function normalizeLocaleKeys(locale?: string): string[] {
+  const raw = (locale ?? '').trim().toLowerCase()
+  if (raw === 'zh-hant' || raw === 'zh-tw' || raw === 'zh-hk') {
+    return ['zh-Hant', 'zh-hant', 'zh', 'en']
+  }
+  if (raw.startsWith('zh')) {
+    return ['zh', 'zh-Hans', 'en']
+  }
+  if (raw.startsWith('ja')) {
+    return ['ja', 'en', 'zh']
+  }
+  if (raw.startsWith('en')) {
+    return ['en', 'zh']
+  }
+  return ['zh', 'en', 'ja', 'zh-Hant']
+}
+
+/** 从插件自声明 `i18n` 字典里按当前语言解析指定字段。 */
+export function resolvePluginI18nField(
+  i18n: PluginI18nMap | undefined,
+  field: 'display_name' | 'description',
+  locale?: string
+): string | undefined {
+  if (!i18n || typeof i18n !== 'object') {
+    return undefined
+  }
+  for (const key of normalizeLocaleKeys(locale)) {
+    const val = i18n[key]?.[field]?.trim()
+    if (val) {
+      return val
+    }
+  }
+  return undefined
+}
+
+/** 从插件集自声明 `collection.i18n` 解析集名，未声明则退回 `localizedLabel`。 */
+export function collectionLabelOf(
+  collection: { id: string; name?: string; i18n?: Record<string, string> } | undefined,
+  names?: PluginNameLookup,
+  locale?: string
+): string {
+  if (!collection) {
+    return ''
+  }
+  if (collection.i18n && typeof collection.i18n === 'object') {
+    for (const key of normalizeLocaleKeys(locale)) {
+      const val = collection.i18n[key]?.trim()
+      if (val) {
+        return val
+      }
+    }
+  }
+  return localizedLabel(collection.name, names, collection.id)
+}
+
 /**
  * 清单里写的展示名可以是 i18n 键（`pluginNames.` 前缀）。插件卡与**插件集块**共用这一条
  * 解析规则：键解得开就用译文，解不开（or 没写）退回 `fallback`。
@@ -248,8 +304,29 @@ export function localizedDescription(
   return shown.length > 0 ? shown : fallback
 }
 
-export function displayNameOf(row: PluginHubRow, names?: PluginNameLookup): string {
+export function displayNameOf(
+  row: Pick<PluginHubRow, 'name' | 'display_name' | 'i18n'>,
+  names?: PluginNameLookup,
+  locale?: string
+): string {
+  const selfI18n = resolvePluginI18nField(row.i18n, 'display_name', locale)
+  if (selfI18n) {
+    return selfI18n
+  }
   return localizedLabel(row.display_name, names, row.name)
+}
+
+export function descriptionOf(
+  row: Pick<PluginHubRow, 'description' | 'i18n'>,
+  descriptions?: PluginNameLookup,
+  locale?: string,
+  fallback = ''
+): string {
+  const selfI18n = resolvePluginI18nField(row.i18n, 'description', locale)
+  if (selfI18n) {
+    return selfI18n
+  }
+  return localizedDescription(row.description, descriptions, fallback)
 }
 
 /** 四种状态：开着、被用户关掉（在 `disabled` 集合）、从来没启用过、以及后端报加载失败。 */

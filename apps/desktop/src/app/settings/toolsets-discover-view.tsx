@@ -110,9 +110,9 @@ export function ToolsetsDiscoverView({
         />
 
         {errorMsg ? (
-          <div className="mb-3 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-[12px] text-destructive">
+          <p className="mb-3 py-1 text-[12px] text-destructive" role="alert">
             {errorMsg}
-          </div>
+          </p>
         ) : null}
 
         <SettingsGroup>
@@ -135,17 +135,6 @@ export function ToolsetsDiscoverView({
           ) : (
             filtered.map(entry => (
               <ListRow
-                description={
-                  [
-                    entry.description,
-                    entry.plugin ? `${isZh ? '来自插件' : 'Plugin'}: ${entry.plugin}` : '',
-                    entry.tools.length > 0 ? `${entry.tools.length} ${isZh ? '个工具' : 'tools'}` : ''
-                  ]
-                    .filter(Boolean)
-                    .join(' · ')
-                }
-                icon={<Wrench className="h-4 w-4 text-muted-foreground" />}
-                key={`${entry.plugin}:${entry.name}`}
                 action={
                   entry.installed ? (
                     <span className="text-[12px] text-muted-foreground">{isZh ? '已安装' : 'Installed'}</span>
@@ -166,6 +155,17 @@ export function ToolsetsDiscoverView({
                     </Button>
                   )
                 }
+                description={
+                  [
+                    entry.description,
+                    entry.plugin ? `${isZh ? '来自插件' : 'Plugin'}: ${entry.plugin}` : '',
+                    entry.tools.length > 0 ? `${entry.tools.length} ${isZh ? '个工具' : 'tools'}` : ''
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')
+                }
+                icon={<Wrench className="h-4 w-4 text-muted-foreground" />}
+                key={`${entry.plugin}:${entry.name}`}
                 title={entry.name}
               />
             ))

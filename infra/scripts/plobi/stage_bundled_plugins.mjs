@@ -72,6 +72,7 @@ function isValidPluginsSource(dir) {
     return false
   }
   return (
+    existsSync(path.join(dir, 'Office', 'plugin.json')) ||
     existsSync(path.join(dir, 'office', 'plugin.json')) ||
     existsSync(path.join(dir, 'office', 'manifest.json'))
   )

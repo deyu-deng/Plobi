@@ -16,12 +16,12 @@ import { SETTINGS_ROUTE } from '@/app/routes'
 import { CapabilitiesSettings } from '@/app/settings/capabilities-settings'
 import { ConfigSettings } from '@/app/settings/config-settings'
 import { McpDiscoverView } from '@/app/settings/mcp-discover-view'
-import { ToolsetsDiscoverView } from '@/app/settings/toolsets-discover-view'
 import {
   collectionBucketsOf,
   localizedLabel
 } from '@/app/settings/plugins-list-model'
 import { groupPlugins, type PluginGroupId, PluginsSettings } from '@/app/settings/plugins-settings'
+import { ToolsetsDiscoverView } from '@/app/settings/toolsets-discover-view'
 import type { SettingsView as SettingsViewId } from '@/app/settings/types'
 import { useSettingsSections } from '@/app/settings/use-settings-sections'
 import type { SkillsCounts } from '@/app/skills'

@@ -310,7 +310,7 @@ fn find_plugin_with_service(
     });
     let roots = plugin_roots(false, None, Some(&home), repo_plugins.as_deref());
     for plugin in discover_plugins(&roots) {
-        if plugin.manifest.name == name || plugin.dir_name == name {
+        if plugin.manifest.matches_id(&plugin.dir_name, name) {
             if let Some(svc) = plugin.manifest.service.clone() {
                 if svc.transport.eq_ignore_ascii_case("http") {
                     return Some((plugin, svc));

@@ -1101,8 +1101,8 @@ mod tests {
         )
         .with_plobi_home(tmp.clone());
 
-        // wechat-source declares a `conversations` field in settings_schema.
-        let roster_path = conversations_roster_path(&tmp, "wechat-source");
+        // Source-Wechat declares a `conversations` field in settings_schema.
+        let roster_path = conversations_roster_path(&tmp, "Source-Wechat");
         save_json_atomic(
             &roster_path,
             &json!([
@@ -1120,13 +1120,13 @@ mod tests {
             .as_array()
             .unwrap()
             .iter()
-            .find(|r| r["source"] == "wechat-source")
+            .find(|r| r["source"] == "Source-Wechat")
             .unwrap();
         assert_eq!(wechat["conversation_scoped"], true);
 
         let (st, convs) = dispatch_sources_route(
             &Method::GET,
-            "/api/collect/sources/wechat-source/conversations",
+            "/api/collect/sources/Source-Wechat/conversations",
             &BTreeMap::new(),
             &[],
             &state,
@@ -1139,7 +1139,7 @@ mod tests {
         let toggle_body = serde_json::to_vec(&json!({ "id": "123@chatroom", "status": "excluded" })).unwrap();
         let (st, updated) = dispatch_sources_route(
             &Method::POST,
-            "/api/collect/sources/wechat-source/conversations",
+            "/api/collect/sources/Source-Wechat/conversations",
             &BTreeMap::new(),
             &toggle_body,
             &state,
@@ -1155,7 +1155,7 @@ mod tests {
         assert_eq!(group_row["status"], "excluded");
 
         let allowlist: Vec<String> =
-            read_json_or_default(&conversations_allowlist_path(&tmp, "wechat-source"));
+            read_json_or_default(&conversations_allowlist_path(&tmp, "Source-Wechat"));
         assert_eq!(allowlist, vec!["wxid_alice".to_string()]);
 
         let _ = std::fs::remove_dir_all(&tmp);

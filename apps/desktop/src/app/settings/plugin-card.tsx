@@ -25,8 +25,8 @@ import {
   capabilitiesOf,
   capabilityAccessOf,
   declaredCapabilitiesOf,
+  descriptionOf,
   displayNameOf,
-  localizedDescription,
   monogramOf,
   pluginStatusOf
 } from './plugins-list-model'
@@ -141,7 +141,7 @@ export function PluginCard({
   onClearRowError,
   onClearGlobalError
 }: PluginCardProps) {
-  const { t } = useI18n()
+  const { locale, t } = useI18n()
   // 卸载要按第二下（第一下只是把按钮换成「确认卸载」）。
   const [arming, setArming] = useState(false)
   const grant = usePluginGrantContext()
@@ -209,7 +209,7 @@ export function PluginCard({
   // 实验性由**来源**判（`isExperimentalPluginRow`），manifest 自报只能加严。
   const experimental = isExperimentalPluginRow(row)
 
-  const displayName = displayNameOf(row, t.pluginNames)
+  const displayName = displayNameOf(row, t.pluginNames, locale)
 
   return (
     <ConfigCard
@@ -404,7 +404,7 @@ export function PluginCard({
         <span className="flex flex-col gap-1">
           <span className="flex items-center gap-1.5">
             <span className="min-w-0">
-              {localizedDescription(row.description, t.pluginDescriptions) || (row.source ? t.settings.plugins.sourceLabels[row.source] : '')}
+              {descriptionOf(row, t.pluginDescriptions, locale) || (row.source ? t.settings.plugins.sourceLabels[row.source] : '')}
             </span>
             {experimental ? <Badge variant="default">{t.settings.plugins.experimentalBadge}</Badge> : null}
             {row.auth_required ? <Badge variant="muted">{t.settings.plugins.authNeeded}</Badge> : null}
@@ -439,11 +439,11 @@ export function PluginCard({
         .join(' · ')}
       mode="toggle"
       monogram={monogramOf(row.name)}
-      name={displayNameOf(row, t.pluginNames)}
+      name={displayNameOf(row, t.pluginNames, locale)}
       onActivate={onActivate}
       onToggle={onToggle}
       testId={`plugin-card-${name}`}
-      toggleLabel={`${displayNameOf(row, t.pluginNames)} · ${t.settings.plugins.toggleHint}`}
+      toggleLabel={`${displayNameOf(row, t.pluginNames, locale)} · ${t.settings.plugins.toggleHint}`}
       trailingAction={
         onUpdate ? (
           <button

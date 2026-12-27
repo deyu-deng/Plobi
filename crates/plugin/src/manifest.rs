@@ -137,6 +137,14 @@ fn default_service_transport() -> String {
     "http".to_string()
 }
 
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub struct PluginLocaleStrings {
+    #[serde(default)]
+    pub display_name: String,
+    #[serde(default)]
+    pub description: String,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct PluginCollection {
     pub id: String,
@@ -144,6 +152,8 @@ pub struct PluginCollection {
     pub name: String,
     #[serde(default)]
     pub order: i32,
+    #[serde(default)]
+    pub i18n: BTreeMap<String, String>,
 }
 
 /// Virtuoso specialist role declaration inside `plugin.json` (e.g. `plugins/virtuosos/plugin.json`).
@@ -219,12 +229,19 @@ pub struct ProviderAuthManifest {
 }
 
 impl ProviderAuthManifest {
-    /// Resolved provider slug: explicit `slug`, else `dir_name` minus its `provider-` prefix.
+    /// Resolved provider slug: explicit `slug`, else `dir_name` minus `model-` / `provider-` prefix (case-insensitive).
     pub fn resolved_slug(&self, dir_name: &str) -> String {
         if !self.slug.trim().is_empty() {
             return self.slug.trim().to_string();
         }
-        dir_name.strip_prefix("provider-").unwrap_or(dir_name).to_string()
+        let lower = dir_name.to_ascii_lowercase();
+        if let Some(rest) = lower
+            .strip_prefix("model-")
+            .or_else(|| lower.strip_prefix("provider-"))
+        {
+            return rest.to_string();
+        }
+        lower
     }
 
     /// Resolved flow: explicit `flow` wins, else inferred from `auth`.
@@ -480,6 +497,12 @@ pub struct PluginManifest {
     pub settings_schema: Vec<PluginSettingFieldManifest>,
     #[serde(default)]
     pub upstream: Option<PluginUpstreamManifest>,
+    #[serde(default)]
+    pub aliases: Vec<String>,
+    #[serde(default)]
+    pub i18n: BTreeMap<String, PluginLocaleStrings>,
+    #[serde(default)]
+    pub guest: Option<Value>,
 }
 
 fn default_version() -> String {
@@ -526,7 +549,22 @@ impl PluginManifest {
             service: None,
             settings_schema: Vec::new(),
             upstream: None,
+            aliases: Vec::new(),
+            i18n: BTreeMap::new(),
+            guest: None,
         }
+    }
+
+    /// Returns `true` if `query` matches this plugin's canonical `name`, `dir_name`,
+    /// or any declared `aliases` (case-insensitive).
+    pub fn matches_id(&self, dir_name: &str, query: &str) -> bool {
+        let q = query.trim();
+        if q.is_empty() {
+            return false;
+        }
+        self.name.eq_ignore_ascii_case(q)
+            || dir_name.eq_ignore_ascii_case(q)
+            || self.aliases.iter().any(|a| a.eq_ignore_ascii_case(q))
     }
 
     /// Parses a JSON manifest string, filling `name` from `fallback_dir` when omitted.

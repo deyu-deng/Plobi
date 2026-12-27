@@ -167,11 +167,11 @@ fn extract_oauth_session_id(path: &str) -> Option<String> {
 }
 
 fn find_egress_driver_binary(state: &GatewayState) -> Option<PathBuf> {
-    if !crate::plugin_routes::is_plugin_enabled(state, "egress-driver") {
+    if !crate::plugin_routes::is_plugin_enabled(state, "Egress-Driver") {
         return None;
     }
     for entry in crate::plugin_routes::discover_for_state(state) {
-        if entry.manifest.name == "egress-driver" || entry.dir_name == "egress-driver" {
+        if entry.manifest.matches_id(&entry.dir_name, "Egress-Driver") {
             let bundled = entry.dir_path.join("bin").join("egress-driver");
             if bundled.is_file() {
                 return Some(bundled);
@@ -1564,7 +1564,10 @@ mod tests {
         let repo_plugins = plobi_plugin::resolve_dev_plugins_dir(
             &std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../.."),
         );
-        if let Some(repo_plugins) = repo_plugins.filter(|p| p.join("egress-driver/bin/egress-driver").is_file()) {
+        if let Some(repo_plugins) = repo_plugins.filter(|p| {
+            p.join("Egress-Driver/bin/egress-driver").is_file()
+                || p.join("egress-driver/bin/egress-driver").is_file()
+        }) {
             let egress_state = GatewayState::new(
                 Arc::new(SessionDb::open_in_memory().unwrap()),
                 Arc::new(ToolRegistry::with_builtins()),

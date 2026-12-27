@@ -467,32 +467,44 @@ fn yaml_candidates(val: &serde_yaml::Value, rule_key: &str) -> Vec<String> {
         .unwrap_or_default()
 }
 
-fn parse_guest_launch_spec(plugin_dir: &Path) -> Option<GuestLaunchSpec> {
+fn load_guest_yaml_value(plugin_dir: &Path) -> Option<serde_yaml::Value> {
+    if let Ok(raw) = std::fs::read_to_string(plugin_dir.join("plugin.json")) {
+        if let Ok(json_val) = serde_json::from_str::<serde_json::Value>(&raw) {
+            if let Some(guest) = json_val.get("guest") {
+                if let Ok(yaml_val) = serde_yaml::to_value(guest) {
+                    return Some(yaml_val);
+                }
+            }
+        }
+    }
     let text = std::fs::read_to_string(plugin_dir.join("plugin.yaml")).ok()?;
     let root: serde_yaml::Value = serde_yaml::from_str(&text).ok()?;
-    let guest = root.get("guest")?;
+    root.get("guest").cloned()
+}
+
+fn parse_guest_launch_spec(plugin_dir: &Path) -> Option<GuestLaunchSpec> {
+    let guest = load_guest_yaml_value(plugin_dir)?;
     Some(GuestLaunchSpec {
-        binary_name: yaml_str(guest, "binary_name"),
-        cli_dirs: yaml_str_list(guest, "cli_dirs"),
-        acp_command: yaml_str_list(guest, "acp_command"),
-        acp_args: yaml_str_list(guest, "acp_args"),
-        resume_argv: yaml_str_list(guest, "resume_argv"),
-        argv_template: yaml_str_list(guest, "argv_template"),
-        skip_flag: yaml_str_list(guest, "skip_flag"),
-        legs: yaml_str_list(guest, "legs"),
-        prefer_leg: yaml_str(guest, "prefer_leg"),
-        cdp_port: yaml_u16(guest, "cdp_port"),
-        gui_app: yaml_str(guest, "gui_app"),
-        gui_apps: yaml_str_list(guest, "gui_apps"),
+        binary_name: yaml_str(&guest, "binary_name"),
+        cli_dirs: yaml_str_list(&guest, "cli_dirs"),
+        acp_command: yaml_str_list(&guest, "acp_command"),
+        acp_args: yaml_str_list(&guest, "acp_args"),
+        resume_argv: yaml_str_list(&guest, "resume_argv"),
+        argv_template: yaml_str_list(&guest, "argv_template"),
+        skip_flag: yaml_str_list(&guest, "skip_flag"),
+        legs: yaml_str_list(&guest, "legs"),
+        prefer_leg: yaml_str(&guest, "prefer_leg"),
+        cdp_port: yaml_u16(&guest, "cdp_port"),
+        gui_app: yaml_str(&guest, "gui_app"),
+        gui_apps: yaml_str_list(&guest, "gui_apps"),
     })
 }
 
-/// Parses the declarative `guest.session` contract owned by each guest plugin's `plugin.yaml`.
+/// Parses the declarative `guest.session` contract owned by each guest plugin's `plugin.json` (fallback `plugin.yaml`).
 /// The host never hardcodes vendor directories, filenames, SQL tables, or message types.
 fn parse_guest_session_spec(plugin_dir: &Path, fallback_vendor: &str) -> Option<GuestSessionSpec> {
-    let text = std::fs::read_to_string(plugin_dir.join("plugin.yaml")).ok()?;
-    let root: serde_yaml::Value = serde_yaml::from_str(&text).ok()?;
-    let session = root.get("guest")?.get("session")?;
+    let guest = load_guest_yaml_value(plugin_dir)?;
+    let session = guest.get("session")?;
 
     let shape = yaml_str(session, "shape");
     let root_candidates = yaml_candidates(session, "root_rule");
@@ -786,9 +798,9 @@ fn find_binary_for_guest(binary_name: &str, cli_dirs: &[String]) -> Option<PathB
 /// Returns the platform-native Computer-Use driver plugin name for `os`.
 pub(crate) fn cua_plugin_name_for_os(os: &str) -> &'static str {
     match os {
-        "windows" => "cua-driver-windows",
-        "linux" => "cua-driver-linux",
-        _ => "cua-driver",
+        "windows" => "Cua-Windows",
+        "linux" => "Cua-Linux",
+        _ => "Cua-Macos",
     }
 }
 
@@ -797,34 +809,37 @@ pub(crate) fn active_cua_plugin_name() -> &'static str {
     cua_plugin_name_for_os(std::env::consts::OS)
 }
 
-/// Returns whether the platform CUA driver plugin (or fallback `cua-driver`) is enabled.
+/// Returns whether the platform CUA driver plugin (or fallback `Cua-Macos`) is enabled.
 pub(crate) fn is_cua_plugin_enabled(state: &GatewayState) -> bool {
     let primary = active_cua_plugin_name();
     crate::plugin_routes::is_plugin_enabled(state, primary)
-        || (primary != "cua-driver" && crate::plugin_routes::is_plugin_enabled(state, "cua-driver"))
+        || (primary != "Cua-Macos" && crate::plugin_routes::is_plugin_enabled(state, "Cua-Macos"))
 }
 
 /// Resolves the active platform's `cua-driver` executable: prefers `PATH` / standard CLI dirs,
 /// then falls back to the bundled executable inside the discovered platform plugin.
 pub(crate) fn find_cua_driver_binary(state: &GatewayState) -> Option<PathBuf> {
     let primary = active_cua_plugin_name();
-    let candidates: &[&str] = if primary == "cua-driver" {
-        &["cua-driver"]
+    let plugin_candidates: &[&str] = if primary == "Cua-Macos" {
+        &["Cua-Macos"]
     } else {
-        &[primary, "cua-driver"]
+        &[primary, "Cua-Macos"]
     };
-    for name in candidates {
-        if let Some(found) = find_binary_for_guest(name, &[]) {
+    let bin_candidates = ["cua-driver", "cua-driver-windows", "cua-driver-linux"];
+    for bin_name in bin_candidates {
+        if let Some(found) = find_binary_for_guest(bin_name, &[]) {
             return Some(found);
         }
     }
     let discovered = discover_for_state(state);
-    for name in candidates {
+    for plugin_id in plugin_candidates {
         for entry in &discovered {
-            if entry.manifest.name == *name || entry.dir_name == *name {
-                let bundled = entry.dir_path.join("bin").join(name);
-                if bundled.is_file() {
-                    return Some(bundled);
+            if entry.manifest.matches_id(&entry.dir_name, plugin_id) {
+                for bin_name in bin_candidates {
+                    let bundled = entry.dir_path.join("bin").join(bin_name);
+                    if bundled.is_file() {
+                        return Some(bundled);
+                    }
                 }
             }
         }
@@ -2120,16 +2135,19 @@ fn agent_project_paths(state: &GatewayState, agent_id: &str) -> Vec<String> {
 }
 
 fn guest_plugin_slug(dir_name: &str, manifest_name: &str) -> String {
-    if let Some(rest) = dir_name.strip_prefix("guest-") {
+    let dl = dir_name.to_ascii_lowercase();
+    if let Some(rest) = dl.strip_prefix("guest-") {
         if !rest.trim().is_empty() {
             return rest.trim().to_string();
         }
     }
-    manifest_name
-        .strip_suffix("-guest")
-        .unwrap_or(manifest_name)
-        .trim()
-        .to_string()
+    let ml = manifest_name.to_ascii_lowercase();
+    if let Some(rest) = ml.strip_prefix("guest-").or_else(|| ml.strip_suffix("-guest")) {
+        if !rest.trim().is_empty() {
+            return rest.trim().to_string();
+        }
+    }
+    ml.trim().to_string()
 }
 
 /// Checks whether a capability list declares session continuation support.
@@ -4197,8 +4215,8 @@ mod tests {
 
     #[test]
     fn cua_plugin_routing_matches_os() {
-        assert_eq!(cua_plugin_name_for_os("macos"), "cua-driver");
-        assert_eq!(cua_plugin_name_for_os("windows"), "cua-driver-windows");
-        assert_eq!(cua_plugin_name_for_os("linux"), "cua-driver-linux");
+        assert_eq!(cua_plugin_name_for_os("macos"), "Cua-Macos");
+        assert_eq!(cua_plugin_name_for_os("windows"), "Cua-Windows");
+        assert_eq!(cua_plugin_name_for_os("linux"), "Cua-Linux");
     }
 }

@@ -762,6 +762,15 @@ export interface PluginHubRow {
   settings_schema?: PluginSettingField[]
   /** 插件声明的独立远端仓与发版配置（支持单独改码、发版与更新）。 */
   upstream?: PluginUpstream | null
+  /** 兼容旧包名/旧目录名的别名表。 */
+  aliases?: string[]
+  /** 插件自声明的多语言显示名与简介。 */
+  i18n?: Record<string, PluginLocaleStrings>
+}
+
+export interface PluginLocaleStrings {
+  display_name?: string
+  description?: string
 }
 
 export interface PluginUpstream {
@@ -949,6 +958,7 @@ export interface PluginCollection {
   name: string
   description?: string
   order?: number
+  i18n?: Record<string, string>
 }
 
 /**
@@ -981,6 +991,9 @@ export interface OfficialPluginCatalogRow {
   kind?: string
   icon?: string
   collection?: PluginCollection
+  i18n?: Record<string, PluginLocaleStrings>
+  upstream?: PluginUpstream | null
+  aliases?: string[]
   installed: boolean
 }
 

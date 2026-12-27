@@ -7,8 +7,8 @@ import { Input } from '@/components/ui/input'
 import { SearchField } from '@/components/ui/search-field'
 import { useI18n } from '@/i18n'
 import {
-  ChevronLeft,
   Check,
+  ChevronLeft,
   type IconComponent,
   Loader2,
   Plus,
@@ -21,9 +21,10 @@ import { ConfigCard } from './config-card'
 import { PluginBrandAvatar } from './plugin-brand-icon'
 import {
   collectionBucketsOf,
+  collectionLabelOf,
+  descriptionOf,
   displayNameOf,
   hasCollections,
-  localizedDescription,
   localizedLabel,
   monogramOf,
   type PluginGroupId,
@@ -87,11 +88,11 @@ function PluginConfigCard({
   onToggle: (next: boolean) => void
   onUpdate?: () => void
 }) {
-  const { t } = useI18n()
+  const { locale, t } = useI18n()
   const name = row.key ?? row.name
-  const displayName = displayNameOf(row, t.pluginNames)
+  const displayName = displayNameOf(row, t.pluginNames, locale)
   const on = row.runtime_status === 'enabled'
-  const description = localizedDescription(row.description, t.pluginDescriptions) || (row.source ? t.settings.plugins.sourceLabels[row.source] : '')
+  const description = descriptionOf(row, t.pluginDescriptions, locale) || (row.source ? t.settings.plugins.sourceLabels[row.source] : '')
 
   return (
     <ConfigCard
@@ -558,14 +559,14 @@ export function PluginsMarketView({
 
     for (const entry of catalog) {
       if (entry.collection?.id) {
-        map.set(entry.collection.id, localizedLabel(entry.collection.name, t.pluginNames, entry.collection.id))
+        map.set(entry.collection.id, collectionLabelOf(entry.collection, t.pluginNames, locale))
       } else if (entry.kind && entry.kind !== 'standalone') {
         map.set(`kind:${entry.kind}`, entry.kind)
       }
     }
 
     return Array.from(map.entries()).map(([id, label]) => ({ id, label }))
-  }, [catalog, t.pluginNames])
+  }, [catalog, locale, t.pluginNames])
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -589,22 +590,22 @@ export function PluginsMarketView({
         return true
       }
 
-      const label = localizedLabel(entry.display_name, t.pluginNames, entry.name).toLowerCase()
+      const label = displayNameOf(entry, t.pluginNames, locale).toLowerCase()
 
       return (
         label.includes(q) ||
         entry.name.toLowerCase().includes(q) ||
         entry.key.toLowerCase().includes(q) ||
-        localizedDescription(entry.description, t.pluginDescriptions).toLowerCase().includes(q)
+        descriptionOf(entry, t.pluginDescriptions, locale).toLowerCase().includes(q)
       )
     })
-  }, [catalog, query, selectedCategory, t.pluginDescriptions, t.pluginNames])
+  }, [catalog, locale, query, selectedCategory, t.pluginDescriptions, t.pluginNames])
 
   const uninstalledCount = useMemo(() => catalog.filter(entry => !entry.installed).length, [catalog])
 
   if (detailEntry) {
-    const label = localizedLabel(detailEntry.display_name, t.pluginNames, detailEntry.name)
-    const desc = localizedDescription(detailEntry.description, t.pluginDescriptions)
+    const label = displayNameOf(detailEntry, t.pluginNames, locale)
+    const desc = descriptionOf(detailEntry, t.pluginDescriptions, locale)
     const isInstalling = installingId === detailEntry.key
 
     return (
@@ -681,9 +682,9 @@ export function PluginsMarketView({
 
           {note ? <p className="text-[12.5px] text-emerald-600 dark:text-emerald-400">{note}</p> : null}
           {errorText ? (
-            <div className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-[12.5px] text-destructive">
+            <p className="py-1 text-[12.5px] text-destructive" role="alert">
               {errorText}
-            </div>
+            </p>
           ) : null}
 
           <SettingsGroup>
@@ -785,9 +786,9 @@ export function PluginsMarketView({
           <p className="text-[12.5px] text-emerald-600 dark:text-emerald-400">{note}</p>
         ) : null}
         {!addOpen && errorText ? (
-          <div className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-[12.5px] text-destructive">
+          <p className="py-1 text-[12.5px] text-destructive" role="alert">
             {errorText}
-          </div>
+          </p>
         ) : null}
 
         <div className="flex flex-wrap items-center gap-2 pb-1 pt-2">
@@ -827,7 +828,7 @@ export function PluginsMarketView({
         ) : (
           <SettingsGroup>
             {filtered.map(entry => {
-              const label = localizedLabel(entry.display_name, t.pluginNames, entry.name)
+              const label = displayNameOf(entry, t.pluginNames, locale)
               const isInstalling = installingId === entry.key
 
               return (
@@ -842,7 +843,7 @@ export function PluginsMarketView({
                   }
                   busy={isInstalling}
                   configureLabel={t.settings.plugins.install}
-                  description={localizedDescription(entry.description, t.pluginDescriptions) || (entry.developer ? `@${entry.developer}` : '')}
+                  description={descriptionOf(entry, t.pluginDescriptions, locale) || (entry.developer ? `@${entry.developer}` : '')}
                   hint={entry.developer ? `@${entry.developer}` : undefined}
                   key={entry.key}
                   mode={entry.installed ? 'none' : isInstalling ? 'pending' : 'configure'}

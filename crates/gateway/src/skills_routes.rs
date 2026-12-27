@@ -170,10 +170,13 @@ fn expand_home_path(raw: &str, user_home: &Path) -> Option<std::path::PathBuf> {
 }
 
 fn guest_skill_source_label(dir_name: &str, manifest_name: &str) -> String {
-    let slug = dir_name
+    let dl = dir_name.to_ascii_lowercase();
+    let ml = manifest_name.to_ascii_lowercase();
+    let slug = dl
         .strip_prefix("guest-")
-        .or_else(|| manifest_name.strip_suffix("-guest"))
-        .unwrap_or(manifest_name)
+        .or_else(|| ml.strip_prefix("guest-"))
+        .or_else(|| ml.strip_suffix("-guest"))
+        .unwrap_or(&ml)
         .trim();
     format!("local:{slug}")
 }
@@ -397,8 +400,8 @@ mod tests {
         let nested = find_skill("nested-skill");
         assert_eq!(nested["category"], "creative");
         assert_eq!(nested["description"], "A nested skill");
-        assert_eq!(find_skill("agenda-workflow")["provenance"], "plugin:agenda");
-        assert_eq!(find_skill("wechat-source")["provenance"], "plugin:wechat-source");
+        assert_eq!(find_skill("agenda-workflow")["provenance"], "plugin:Agenda");
+        assert_eq!(find_skill("wechat-source")["provenance"], "plugin:Source-Wechat");
         assert!(!arr.iter().any(|s| s["name"] == "skip-me"));
 
         let disable_body =

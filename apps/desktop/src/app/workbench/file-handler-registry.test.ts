@@ -12,13 +12,14 @@ describe('file-handler-registry', () => {
     expect(fileExtensionOf('/tmp/README')).toBe('')
   })
 
-  it('returns null for host-native files (code, markdown, images, media)', () => {
-    for (const file of ['notes.md', 'main.ts', 'photo.png', 'clip.mp4', 'index.html', 'README']) {
+  it('returns null for host-native files (code, markdown, images, audio)', () => {
+    for (const file of ['notes.md', 'main.ts', 'photo.png', 'audio.mp3', 'index.html', 'README']) {
       expect(resolveFileHandler(file), file).toBeNull()
     }
   })
 
-  it('routes specialized formats to the 6 file-handler plugins', () => {
+  it('routes specialized formats to the 7 file-handler plugins', () => {
+    expect(resolveFileHandler('clip.mp4')?.handler.id).toBe('video')
     expect(resolveFileHandler('budget.xlsx')?.handler.id).toBe('office')
     expect(resolveFileHandler('data.csv')?.handler.id).toBe('office')
     expect(resolveFileHandler('paper.pdf')?.handler.id).toBe('pdf')
@@ -39,9 +40,13 @@ describe('file-handler-registry', () => {
   })
 
   it('genuinely disables specialized preview when the corresponding plugin is disabled', () => {
-    const pdfOff = resolveFileHandler('paper.pdf', ['file-handler-pdf'])
+    const pdfOff = resolveFileHandler('paper.pdf', ['File-Pdf'])
     expect(pdfOff?.enabled).toBe(false)
     expect(pdfOff?.inlineAvailable).toBe(false)
+
+    // Matches legacy plugin id alias as well
+    const pdfLegacyOff = resolveFileHandler('paper.pdf', ['file-handler-pdf'])
+    expect(pdfLegacyOff?.enabled).toBe(false)
 
     // Matches directory-style key as well
     const officeOff = resolveFileHandler('slides.pptx', ['file-handlers/office'])

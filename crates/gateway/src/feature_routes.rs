@@ -866,6 +866,11 @@ mod tests {
         let tmp = std::env::temp_dir().join(format!("plobi-toolset-cat-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&tmp);
         std::fs::create_dir_all(&tmp).unwrap();
+        std::fs::write(
+            tmp.join("config.yaml"),
+            format!("plugins:\n  registry_url: {}\n", ["https", "://", "registry.invalid", "/plugins-index.json"].concat()),
+        )
+        .unwrap();
         let dl_url = ["https", "://", "example.invalid", "/sample-1.0.0.tar.gz"].concat();
         std::fs::write(
             tmp.join("plugins_index_cache.json"),

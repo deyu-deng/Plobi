@@ -162,5 +162,5 @@ jobs:
         run: |
           set -euo pipefail
           triple="$(rustc -vV | awk '/^host:/ {print $2}')"
-          node ../Plobi-Plugins/plugins/office/officesdk/setup.mjs --target "$triple"
-          node ../Plobi-Plugins/plugins/office/officesdk/setup.mjs --check --target "$triple"
+          node ../Plobi-Plugins/plugins/Office/officesdk/setup.mjs --target "$triple"
+          node ../Plobi-Plugins/plugins/Office/officesdk/setup.mjs --check --target "$triple"

@@ -100,20 +100,22 @@ fn guest_plugins_have_valid_manifests_and_unique_orders() {
     let Some(plugins_dir) = plobi_plugin::resolve_dev_plugins_dir(&repo_root) else {
         return;
     };
-    if !plugins_dir.join("guest-doubao").is_dir() {
+    if !plugins_dir.join("Guest-Doubao").is_dir() {
         return;
     }
-    for required in ["guest-doubao", "guest-tabbit", "guest-vscode"] {
+    for required in ["Guest-Doubao", "Guest-Tabbit", "Guest-VsCode"] {
         let dir = plugins_dir.join(required);
         let json_path = dir.join("plugin.json");
-        let yaml_path = dir.join("plugin.yaml");
         assert!(json_path.is_file(), "missing {}", json_path.display());
-        assert!(yaml_path.is_file(), "missing {}", yaml_path.display());
+        assert!(!dir.join("plugin.yaml").exists(), "legacy plugin.yaml should be removed in {}", dir.display());
         let raw = std::fs::read_to_string(&json_path).unwrap();
         let parsed = plobi_plugin::PluginManifest::parse_json(&raw, required).unwrap();
         assert_eq!(parsed.kind, "guest-surface");
-        let yaml = std::fs::read_to_string(&yaml_path).unwrap();
-        assert!(yaml.contains("kind: guest-surface"));
-        assert!(yaml.contains("gui_app:"));
+        let guest = parsed.guest.as_ref().expect("guest spec must be inside plugin.json");
+        assert!(
+            guest.get("gui_app").and_then(|v| v.as_str()).is_some_and(|s| !s.is_empty()),
+            "missing guest.gui_app in {}",
+            json_path.display()
+        );
     }
 }

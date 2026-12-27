@@ -8,8 +8,10 @@ export type FileHandlerId = 'office' | 'pdf' | 'model-3d' | 'blender' | 'cad' | 
 
 export interface FileHandlerSpec {
   id: FileHandlerId
-  /** Manifest `name` in `plugins/<id>/plugin.json`. */
+  /** Canonical manifest `name` in `plugins/<Name>/plugin.json`. */
   pluginKey: string
+  /** Legacy aliases kept for backwards compatibility with older configs. */
+  aliases?: readonly string[]
   /** Key under `i18n.pluginNames` for localized display name. */
   pluginNameKey:
     | 'file-handlers-office'
@@ -37,7 +39,8 @@ export interface FileHandlerSpec {
 export const FILE_HANDLER_SPECS: readonly FileHandlerSpec[] = [
   {
     id: 'office',
-    pluginKey: 'file-handler-office',
+    pluginKey: 'Office',
+    aliases: ['office', 'file-handler-office', 'file-handlers-office'],
     pluginNameKey: 'file-handlers-office',
     extensions: ['docx', 'xlsx', 'xls', 'pptx', 'doc', 'ppt', 'rtf', 'odt', 'odp', 'xlsm', 'csv', 'tsv'],
     inlineExtensions: ['docx', 'xlsx', 'xls', 'pptx', 'doc', 'ppt', 'rtf', 'odt', 'odp', 'xlsm', 'csv', 'tsv'],
@@ -45,7 +48,8 @@ export const FILE_HANDLER_SPECS: readonly FileHandlerSpec[] = [
   },
   {
     id: 'pdf',
-    pluginKey: 'file-handler-pdf',
+    pluginKey: 'File-Pdf',
+    aliases: ['file-handler-pdf', 'file-handlers-pdf'],
     pluginNameKey: 'file-handlers-pdf',
     extensions: ['pdf'],
     inlineExtensions: ['pdf'],
@@ -53,7 +57,8 @@ export const FILE_HANDLER_SPECS: readonly FileHandlerSpec[] = [
   },
   {
     id: 'model-3d',
-    pluginKey: 'file-handler-model-3d',
+    pluginKey: 'File-Model3d',
+    aliases: ['file-handler-model-3d', 'file-handlers-model-3d'],
     pluginNameKey: 'file-handlers-model-3d',
     extensions: ['glb', 'gltf', 'obj', 'stl', 'fbx'],
     inlineExtensions: ['glb', 'gltf', 'obj', 'stl'],
@@ -61,7 +66,8 @@ export const FILE_HANDLER_SPECS: readonly FileHandlerSpec[] = [
   },
   {
     id: 'blender',
-    pluginKey: 'file-handler-blender',
+    pluginKey: 'File-Blender',
+    aliases: ['file-handler-blender'],
     pluginNameKey: 'file-handler-blender',
     extensions: ['blend'],
     inlineExtensions: [],
@@ -69,7 +75,8 @@ export const FILE_HANDLER_SPECS: readonly FileHandlerSpec[] = [
   },
   {
     id: 'cad',
-    pluginKey: 'file-handler-cad',
+    pluginKey: 'File-Cad',
+    aliases: ['file-handler-cad', 'file-handlers-cad'],
     pluginNameKey: 'file-handlers-cad',
     extensions: ['step', 'stp', 'iges', 'igs', 'dxf', 'dwg'],
     inlineExtensions: [],
@@ -77,7 +84,8 @@ export const FILE_HANDLER_SPECS: readonly FileHandlerSpec[] = [
   },
   {
     id: 'notebook-archive',
-    pluginKey: 'file-handler-notebook-archive',
+    pluginKey: 'File-Notebook',
+    aliases: ['file-handler-notebook-archive', 'file-handlers-notebook-archive'],
     pluginNameKey: 'file-handlers-notebook-archive',
     extensions: ['ipynb', 'zip', 'tar', 'gz'],
     inlineExtensions: ['ipynb', 'zip'],
@@ -85,7 +93,8 @@ export const FILE_HANDLER_SPECS: readonly FileHandlerSpec[] = [
   },
   {
     id: 'video',
-    pluginKey: 'file-handler-video',
+    pluginKey: 'File-Video',
+    aliases: ['file-handler-video'],
     pluginNameKey: 'file-handler-video',
     extensions: ['mp4', 'webm', 'mov', 'm4v', 'mkv', 'avi'],
     inlineExtensions: ['mp4', 'webm', 'mov', 'm4v'],
@@ -127,14 +136,16 @@ function isPluginDisabled(spec: FileHandlerSpec, disabledPlugins: ReadonlySet<st
     return false
   }
 
+  const normalizedDisabled = new Set([...disabledPlugins].map(id => pluginIdOf(id).toLowerCase()))
   const candidates = [
     spec.pluginKey,
     spec.id,
     `file-handlers/${spec.id}`,
-    `file-handlers-${spec.id}`
-  ].map(pluginIdOf)
+    `file-handlers-${spec.id}`,
+    ...(spec.aliases ?? [])
+  ].map(id => pluginIdOf(id).toLowerCase())
 
-  return candidates.some(id => id.length > 0 && disabledPlugins.has(id))
+  return candidates.some(id => id.length > 0 && normalizedDisabled.has(id))
 }
 
 /**

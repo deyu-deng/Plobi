@@ -144,10 +144,63 @@ fn parse_yaml_scalar_value(line: &str) -> Option<String> {
 
 fn read_guest_plugin_meta(plugin_dir: &std::path::Path, slug: &str) -> GuestPluginMeta {
     let mut meta = GuestPluginMeta::default();
-    let yaml_path = plugin_dir.join("plugin.yaml");
-    let text = std::fs::read_to_string(&yaml_path).unwrap_or_default();
     let mut prefers_gui = false;
     let mut has_acp_or_cli_leg = false;
+
+    if let Ok(raw) = std::fs::read_to_string(plugin_dir.join("plugin.json")) {
+        if let Ok(val) = serde_json::from_str::<Value>(&raw) {
+            if let Some(guest) = val.get("guest").and_then(Value::as_object) {
+                for key in ["binary_name", "binary"] {
+                    if let Some(b) = guest.get(key).and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty()) {
+                        if !meta.binaries.iter().any(|x| x.eq_ignore_ascii_case(b)) {
+                            meta.binaries.push(b.to_string());
+                        }
+                    }
+                }
+                if let Some(arr) = guest.get("cli_dirs").and_then(Value::as_array) {
+                    for d in arr.iter().filter_map(Value::as_str).map(str::trim).filter(|s| !s.is_empty()) {
+                        if !meta.cli_dirs.iter().any(|x| x == d) {
+                            meta.cli_dirs.push(d.to_string());
+                        }
+                    }
+                }
+                if let Some(app) = guest.get("gui_app").and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty()) {
+                    if !meta.gui_apps.iter().any(|x| x.eq_ignore_ascii_case(app)) {
+                        meta.gui_apps.push(app.to_string());
+                    }
+                }
+                if let Some(arr) = guest.get("gui_apps").and_then(Value::as_array) {
+                    for a in arr.iter().filter_map(Value::as_str).map(str::trim).filter(|s| !s.is_empty()) {
+                        if !meta.gui_apps.iter().any(|x| x.eq_ignore_ascii_case(a)) {
+                            meta.gui_apps.push(a.to_string());
+                        }
+                    }
+                }
+                if let Some(pl) = guest.get("prefer_leg").and_then(Value::as_str) {
+                    match pl.trim() {
+                        "gui" => prefers_gui = true,
+                        "acp" | "cli" => has_acp_or_cli_leg = true,
+                        _ => {}
+                    }
+                }
+                if let Some(legs) = guest.get("legs").and_then(Value::as_array) {
+                    for leg in legs.iter().filter_map(Value::as_str) {
+                        if leg == "acp" || leg == "cli" {
+                            has_acp_or_cli_leg = true;
+                        }
+                    }
+                }
+                if !slug.trim().is_empty() && !meta.binaries.iter().any(|b| b.eq_ignore_ascii_case(slug)) {
+                    meta.binaries.push(slug.trim().to_string());
+                }
+                meta.gui_only = prefers_gui && !has_acp_or_cli_leg;
+                return meta;
+            }
+        }
+    }
+
+    let yaml_path = plugin_dir.join("plugin.yaml");
+    let text = std::fs::read_to_string(&yaml_path).unwrap_or_default();
     let mut in_cli_dirs = false;
     let mut in_gui_apps = false;
 
@@ -276,16 +329,19 @@ fn acp_entry_to_offload_agent(entry: &AcpAgentEntry) -> Value {
 }
 
 fn guest_plugin_slug(dir_name: &str, manifest_name: &str) -> String {
-    if let Some(rest) = dir_name.strip_prefix("guest-") {
+    let dl = dir_name.to_ascii_lowercase();
+    if let Some(rest) = dl.strip_prefix("guest-") {
         if !rest.trim().is_empty() {
             return rest.trim().to_string();
         }
     }
-    manifest_name
-        .strip_suffix("-guest")
-        .unwrap_or(manifest_name)
-        .trim()
-        .to_string()
+    let ml = manifest_name.to_ascii_lowercase();
+    if let Some(rest) = ml.strip_prefix("guest-").or_else(|| ml.strip_suffix("-guest")) {
+        if !rest.trim().is_empty() {
+            return rest.trim().to_string();
+        }
+    }
+    ml.trim().to_string()
 }
 
 fn guest_plugin_to_offload_agent(
@@ -439,7 +495,9 @@ pub fn dispatch_acp_route(
                     continue;
                 }
                 seen.insert(slug.to_ascii_lowercase());
-                let cua_driver_enabled = crate::plugin_routes::is_plugin_enabled(state, "cua-driver");
+                let cua_driver_enabled = crate::plugin_routes::is_plugin_enabled(state, "Cua-Macos")
+                    || crate::plugin_routes::is_plugin_enabled(state, "Cua-Windows")
+                    || crate::plugin_routes::is_plugin_enabled(state, "Cua-Linux");
                 let cua_driver_bin = crate::offload_resume::find_cua_driver_binary(state).is_some();
                 let meta = read_guest_plugin_meta(&entry.dir_path, &slug);
                 agents.push(guest_plugin_to_offload_agent(

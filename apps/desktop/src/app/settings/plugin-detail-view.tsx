@@ -45,10 +45,10 @@ import { PluginBrandAvatar } from './plugin-brand-icon'
 import {
   capabilitiesOf,
   capabilityAccessOf,
+  collectionLabelOf,
   declaredCapabilitiesOf,
+  descriptionOf,
   displayNameOf,
-  localizedDescription,
-  localizedLabel,
   pluginGroupOf
 } from './plugins-list-model'
 import { ListRow, SettingsContent, SettingsGroup, SettingsPageHeader } from './primitives'
@@ -320,7 +320,7 @@ export function PluginDetailView({
   })
 
   const name = row.key ?? row.name
-  const displayName = displayNameOf(row, t.pluginNames)
+  const displayName = displayNameOf(row, t.pluginNames, locale)
   const on = row.runtime_status === 'enabled'
   const experimental = isExperimentalPluginRow(row)
   const denials = usePluginBridgeDenials(name)
@@ -353,7 +353,7 @@ export function PluginDetailView({
                   : t.settings.plugins.systemSection
 
   const collectionLabel = row.collection
-    ? localizedLabel(row.collection.name, t.pluginNames, row.collection.id)
+    ? collectionLabelOf(row.collection, t.pluginNames, locale)
     : ''
 
   const developerLabel = row.developer?.trim()
@@ -563,7 +563,7 @@ export function PluginDetailView({
               ) : null}
             </div>
           }
-          description={localizedDescription(row.description, t.pluginDescriptions) || undefined}
+          description={descriptionOf(row, t.pluginDescriptions, locale) || undefined}
           title={
             <span className="flex items-center gap-2.5">
               <PluginBrandAvatar
