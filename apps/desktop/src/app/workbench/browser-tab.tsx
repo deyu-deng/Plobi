@@ -3,7 +3,9 @@ import { useStore } from '@nanostores/react'
 import { useEffect, useRef, useState } from 'react'
 
 import { Codicon } from '@/components/ui/codicon'
-import { isTauriRuntime, tauriInvoke } from '@/lib/bridge/runtime'
+import { isTauriRuntime, tauriInvoke, tauriListen } from '@/lib/bridge/runtime'
+import { hasOccludingOverlayForRect, setNativeWebviewRect } from '@/store/native-webview-surface'
+import { $notifications, notify } from '@/store/notifications'
 
 import { $browserAgentState, stopBrowserAgent } from './browser-agent-state'
 
@@ -38,6 +40,7 @@ interface BrowserPageTab {
   loading: boolean
   error: null | string
   tick: number
+  navVersion: number
 }
 
 export const SEARCH_ENGINES: SearchEngineDef[] = [
@@ -250,7 +253,8 @@ function createBlankTab(defaultTitle: string): BrowserPageTab {
     historyIndex: -1,
     loading: false,
     error: null,
-    tick: 0
+    tick: 0,
+    navVersion: 0
   }
 }
 
@@ -330,17 +334,51 @@ async function openInNativeWindow(targetUrl: string): Promise<{ ok: boolean; err
 async function syncChildWebview(
   tabId: string,
   url: string,
-  bounds: { x: number; y: number; width: number; height: number }
+  bounds: { x: number; y: number; width: number; height: number },
+  navigate: boolean
 ): Promise<{ ok: boolean; error?: string }> {
   try {
     return await tauriInvoke<{ ok: boolean; error?: string }>('plobi_browser_child_sync', {
       bounds,
+      navigate,
       tabId,
       url
     })
   } catch (err) {
     return { error: err instanceof Error ? err.message : String(err), ok: false }
   }
+}
+
+function reloadChildWebview(tabId: string): void {
+  if (!isTauriRuntime()) {
+    return
+  }
+
+  void tauriInvoke('plobi_browser_child_reload', { tabId }).catch(() => undefined)
+}
+
+function evalNavChildWebview(tabId: string, action: 'back' | 'forward'): void {
+  if (!isTauriRuntime()) {
+    return
+  }
+
+  void tauriInvoke('plobi_browser_child_eval_nav', { action, tabId }).catch(() => undefined)
+}
+
+function isHttpUrl(raw: string): boolean {
+  return /^https?:\/\//iu.test(raw.trim())
+}
+
+function fileNameFromPathOrUrl(pathOrUrl: string): string {
+  const cleaned = pathOrUrl.trim()
+
+  if (!cleaned) {
+    return ''
+  }
+
+  const parts = cleaned.split(/[\\/]/u)
+
+  return parts[parts.length - 1] || cleaned
 }
 
 function hideChildWebview(tabId: string): void {
@@ -364,12 +402,17 @@ export function BrowserTabPanel({ labels }: { labels: BrowserTabLabels }) {
   const viewportRef = useRef<HTMLDivElement | null>(null)
   const engineMenuRef = useRef<HTMLDivElement | null>(null)
   const agentState = useStore($browserAgentState)
+  const notifications = useStore($notifications)
   const [tabs, setTabs] = useState<BrowserPageTab[]>(() => [createBlankTab(labels.newTabTitle)])
   const [activeTabId, setActiveTabId] = useState<string>(() => tabs[0]?.id ?? '')
   const [engineId, setEngineId] = useState<BrowserEngineId>(loadPreferredEngineId)
   const [engineMenuOpen, setEngineMenuOpen] = useState(false)
   const [nativeActive, setNativeActive] = useState(false)
   const inTauri = isTauriRuntime()
+  const tabsRef = useRef(tabs)
+  tabsRef.current = tabs
+  const syncedNavVersionRef = useRef<Map<string, number>>(new Map())
+  const openNewTabRef = useRef<(initialRawUrl?: string) => void>(() => {})
 
   const activeTab = tabs.find(tab => tab.id === activeTabId) ?? tabs[0]
 
@@ -389,6 +432,122 @@ export function BrowserTabPanel({ labels }: { labels: BrowserTabLabels }) {
       return
     }
 
+    const unsubNewWindow = tauriListen('plobi:browser-child:new-window', payload => {
+      const data = payload as { tabId?: string; url?: string } | null
+      const targetUrl = typeof data?.url === 'string' ? data.url.trim() : ''
+
+      if (targetUrl && isHttpUrl(targetUrl)) {
+        openNewTabRef.current(targetUrl)
+      }
+    })
+
+    const unsubPageLoad = tauriListen('plobi:browser-child:page-load', payload => {
+      const data = payload as { event?: 'finished' | 'started'; tabId?: string; url?: string } | null
+      const tabId = typeof data?.tabId === 'string' ? data.tabId : ''
+      const nextUrl = typeof data?.url === 'string' ? data.url.trim() : ''
+
+      if (!tabId) {
+        return
+      }
+
+      setTabs(prev =>
+        prev.map(tab => {
+          if (tab.id !== tabId) {
+            return tab
+          }
+
+          const loading = data?.event === 'started'
+
+          if (!nextUrl || !isHttpUrl(nextUrl)) {
+            return { ...tab, loading, error: loading ? tab.error : null }
+          }
+
+          const defaultPrevTitle = tabTitleFromUrl(tab.url, labels.newTabTitle)
+          const shouldAutoTitle = !tab.title || tab.title === labels.newTabTitle || tab.title === defaultPrevTitle
+          const nextTitle = shouldAutoTitle ? tabTitleFromUrl(nextUrl, labels.newTabTitle) : tab.title
+
+          let nextHistory = tab.history
+          let nextHistoryIndex = tab.historyIndex
+
+          if (tab.history[tab.historyIndex] !== nextUrl) {
+            if (tab.historyIndex > 0 && tab.history[tab.historyIndex - 1] === nextUrl) {
+              nextHistoryIndex = tab.historyIndex - 1
+            } else if (
+              tab.historyIndex >= 0 &&
+              tab.historyIndex < tab.history.length - 1 &&
+              tab.history[tab.historyIndex + 1] === nextUrl
+            ) {
+              nextHistoryIndex = tab.historyIndex + 1
+            } else {
+              nextHistory = [...tab.history.slice(0, tab.historyIndex + 1), nextUrl]
+              nextHistoryIndex = nextHistory.length - 1
+            }
+          }
+
+          return {
+            ...tab,
+            error: loading ? tab.error : null,
+            history: nextHistory,
+            historyIndex: nextHistoryIndex,
+            loading,
+            title: nextTitle,
+            url: nextUrl
+          }
+        })
+      )
+    })
+
+    const unsubTitle = tauriListen('plobi:browser-child:title', payload => {
+      const data = payload as { tabId?: string; title?: string } | null
+      const tabId = typeof data?.tabId === 'string' ? data.tabId : ''
+      const title = typeof data?.title === 'string' ? data.title.trim() : ''
+
+      if (!tabId || !title) {
+        return
+      }
+
+      setTabs(prev => prev.map(tab => (tab.id === tabId ? { ...tab, title } : tab)))
+    })
+
+    const unsubDownload = tauriListen('plobi:browser-child:download', payload => {
+      const data = payload as {
+        path?: string
+        stage?: 'finished' | 'started'
+        success?: boolean
+        tabId?: string
+        url?: string
+      } | null
+
+      if (!data?.stage) {
+        return
+      }
+
+      const display = fileNameFromPathOrUrl(data.path || data.url || '')
+
+      if (data.stage === 'started') {
+        notify({ kind: 'info', message: display, title: '开始下载' })
+      } else if (data.stage === 'finished') {
+        notify({
+          kind: data.success ? 'success' : 'error',
+          message: data.path || data.url || display,
+          title: data.success ? '下载完成' : '下载失败'
+        })
+      }
+    })
+
+    return () => {
+      unsubNewWindow()
+      unsubPageLoad()
+      unsubTitle()
+      unsubDownload()
+    }
+  }, [inTauri, labels.newTabTitle])
+
+  useEffect(() => {
+    if (!inTauri) {
+      return
+    }
+
     const host = viewportRef.current
 
     for (const tab of tabs) {
@@ -399,12 +558,17 @@ export function BrowserTabPanel({ labels }: { labels: BrowserTabLabels }) {
 
     if (!currentUrl || !host || engineMenuOpen || agentState.active) {
       hideChildWebview(activeTab.id)
-      setNativeActive(false)
+      setNativeWebviewRect(null)
+
+      if (!currentUrl) {
+        setNativeActive(false)
+      }
 
       return
     }
 
     let disposed = false
+    let rafId: number | null = null
 
     const sync = () => {
       if (disposed || !viewportRef.current) {
@@ -415,16 +579,44 @@ export function BrowserTabPanel({ labels }: { labels: BrowserTabLabels }) {
 
       if (rect.width < 2 || rect.height < 2) {
         hideChildWebview(activeTab.id)
+        setNativeWebviewRect(null)
 
         return
       }
 
-      void syncChildWebview(activeTab.id, currentUrl, {
+      const hostRect = {
         height: rect.height,
-        width: rect.width,
-        x: rect.left,
-        y: rect.top
-      }).then(res => {
+        left: rect.left,
+        top: rect.top,
+        width: rect.width
+      }
+
+      setNativeWebviewRect(hostRect)
+
+      if (hasOccludingOverlayForRect(hostRect)) {
+        hideChildWebview(activeTab.id)
+
+        return
+      }
+
+      const prevNavVersion = syncedNavVersionRef.current.get(activeTab.id)
+      const shouldNavigate = prevNavVersion !== activeTab.navVersion
+
+      if (shouldNavigate) {
+        syncedNavVersionRef.current.set(activeTab.id, activeTab.navVersion)
+      }
+
+      void syncChildWebview(
+        activeTab.id,
+        currentUrl,
+        {
+          height: rect.height,
+          width: rect.width,
+          x: rect.left,
+          y: rect.top
+        },
+        shouldNavigate
+      ).then(res => {
         if (disposed) {
           return
         }
@@ -433,23 +625,69 @@ export function BrowserTabPanel({ labels }: { labels: BrowserTabLabels }) {
           setNativeActive(true)
           updateTabById(activeTab.id, tab => (tab.loading ? { ...tab, loading: false, error: null } : tab))
         } else {
+          if (shouldNavigate) {
+            if (prevNavVersion === undefined) {
+              syncedNavVersionRef.current.delete(activeTab.id)
+            } else {
+              syncedNavVersionRef.current.set(activeTab.id, prevNavVersion)
+            }
+          }
+
           setNativeActive(false)
         }
       })
     }
 
+    const scheduleSync = () => {
+      if (disposed || rafId !== null) {
+        return
+      }
+
+      rafId = window.requestAnimationFrame(() => {
+        rafId = null
+        sync()
+      })
+    }
+
     sync()
-    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(sync) : null
-    observer?.observe(host)
-    window.addEventListener('resize', sync)
+    const resizeObserver = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(scheduleSync) : null
+    resizeObserver?.observe(host)
+
+    const mutationObserver =
+      typeof MutationObserver !== 'undefined' ? new MutationObserver(scheduleSync) : null
+    mutationObserver?.observe(document.body, {
+      attributeFilter: ['class', 'style', 'hidden', 'data-state', 'aria-hidden'],
+      attributes: true,
+      childList: true,
+      subtree: true
+    })
+
+    window.addEventListener('resize', scheduleSync)
+    window.addEventListener('scroll', scheduleSync, true)
 
     return () => {
       disposed = true
-      observer?.disconnect()
-      window.removeEventListener('resize', sync)
+
+      if (rafId !== null) {
+        window.cancelAnimationFrame(rafId)
+      }
+
+      resizeObserver?.disconnect()
+      mutationObserver?.disconnect()
+      window.removeEventListener('resize', scheduleSync)
+      window.removeEventListener('scroll', scheduleSync, true)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [inTauri, activeTab.id, activeTab.tick, currentUrl, engineMenuOpen, agentState.active, tabs.length])
+  }, [
+    inTauri,
+    activeTab.id,
+    activeTab.navVersion,
+    currentUrl,
+    engineMenuOpen,
+    agentState.active,
+    tabs.length,
+    notifications.length
+  ])
 
   useEffect(() => {
     if (!inTauri) {
@@ -457,11 +695,12 @@ export function BrowserTabPanel({ labels }: { labels: BrowserTabLabels }) {
     }
 
     return () => {
-      for (const tab of tabs) {
+      setNativeWebviewRect(null)
+
+      for (const tab of tabsRef.current) {
         closeChildWebview(tab.id)
       }
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [inTauri])
 
   useEffect(() => {
@@ -511,6 +750,7 @@ export function BrowserTabPanel({ labels }: { labels: BrowserTabLabels }) {
         fresh.historyIndex = 0
         fresh.title = tabTitleFromUrl(next, labels.newTabTitle)
         fresh.loading = true
+        fresh.navVersion = 1
       }
     }
 
@@ -518,7 +758,10 @@ export function BrowserTabPanel({ labels }: { labels: BrowserTabLabels }) {
     setActiveTabId(fresh.id)
   }
 
+  openNewTabRef.current = openNewTab
+
   const closeTab = (id: string) => {
+    syncedNavVersionRef.current.delete(id)
     closeChildWebview(id)
     setTabs(prev => {
       if (prev.length <= 1) {
@@ -562,13 +805,33 @@ export function BrowserTabPanel({ labels }: { labels: BrowserTabLabels }) {
         title: tabTitleFromUrl(next, labels.newTabTitle),
         loading: true,
         history: nextHistory,
-        historyIndex: nextHistory.length - 1
+        historyIndex: nextHistory.length - 1,
+        navVersion: tab.navVersion + 1
       }
     })
   }
 
   const goBack = () => {
     if (!canBack) {
+      return
+    }
+
+    if (inTauri && nativeActive) {
+      evalNavChildWebview(activeTab.id, 'back')
+      updateActiveTab(tab => {
+        const nextIndex = tab.historyIndex - 1
+        const nextUrl = tab.history[nextIndex] ?? ''
+
+        return {
+          ...tab,
+          historyIndex: nextIndex,
+          url: nextUrl,
+          title: tabTitleFromUrl(nextUrl, labels.newTabTitle),
+          error: null,
+          loading: true
+        }
+      })
+
       return
     }
 
@@ -582,13 +845,33 @@ export function BrowserTabPanel({ labels }: { labels: BrowserTabLabels }) {
         url: nextUrl,
         title: tabTitleFromUrl(nextUrl, labels.newTabTitle),
         error: null,
-        loading: true
+        loading: true,
+        navVersion: tab.navVersion + 1
       }
     })
   }
 
   const goForward = () => {
     if (!canForward) {
+      return
+    }
+
+    if (inTauri && nativeActive) {
+      evalNavChildWebview(activeTab.id, 'forward')
+      updateActiveTab(tab => {
+        const nextIndex = tab.historyIndex + 1
+        const nextUrl = tab.history[nextIndex] ?? ''
+
+        return {
+          ...tab,
+          historyIndex: nextIndex,
+          url: nextUrl,
+          title: tabTitleFromUrl(nextUrl, labels.newTabTitle),
+          error: null,
+          loading: true
+        }
+      })
+
       return
     }
 
@@ -602,13 +885,25 @@ export function BrowserTabPanel({ labels }: { labels: BrowserTabLabels }) {
         url: nextUrl,
         title: tabTitleFromUrl(nextUrl, labels.newTabTitle),
         error: null,
-        loading: true
+        loading: true,
+        navVersion: tab.navVersion + 1
       }
     })
   }
 
   const refresh = () => {
     if (!currentUrl) {
+      return
+    }
+
+    if (inTauri && nativeActive) {
+      reloadChildWebview(activeTab.id)
+      updateActiveTab(tab => ({
+        ...tab,
+        loading: true,
+        error: null
+      }))
+
       return
     }
 

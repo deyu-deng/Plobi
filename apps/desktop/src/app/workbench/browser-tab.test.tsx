@@ -1,5 +1,7 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { afterEach, describe, expect, it } from 'vitest'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+import { setNativeWebviewRect } from '@/store/native-webview-surface'
 
 import {
   type BrowserTabLabels,
@@ -20,7 +22,12 @@ const labels: BrowserTabLabels = {
   reload: 'Reload'
 }
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  setNativeWebviewRect(null)
+  document.body.innerHTML = ''
+  delete (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__
+})
 
 describe('normalizeBrowserUrl', () => {
   it('adds the right scheme for local and public hosts', () => {
@@ -136,5 +143,149 @@ describe('BrowserTabPanel', () => {
     fireEvent.click(screen.getByLabelText('关闭 example.com'))
     expect(screen.getAllByTestId('browser-page-tab')).toHaveLength(1)
     expect(input.value).toBe('http://localhost:3000')
+  })
+
+  it('wires native Tauri events, occlusion hiding, reload/history controls, and multi-tab unmount cleanup', async () => {
+    const listeners = new Map<string, (evt: { payload: unknown }) => void>()
+    const invokeCalls: Array<{ args?: Record<string, unknown>; cmd: string }> = []
+    let nextCbId = 1
+    const callbacks = new Map<number, (evt: unknown) => void>()
+
+    const invoke = vi.fn(async (cmd: string, args?: Record<string, unknown>) => {
+      invokeCalls.push({ args, cmd })
+
+      if (cmd === 'plugin:event|listen') {
+        const eventName = String(args?.event ?? '')
+        const handlerId = Number(args?.handler)
+        const cb = callbacks.get(handlerId)
+
+        if (cb) {
+          listeners.set(eventName, evt => cb(evt))
+        }
+
+        return handlerId
+      }
+
+      if (cmd === 'plugin:event|unlisten') {
+        return null
+      }
+
+      return { ok: true }
+    })
+
+    ;(window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ = {
+      invoke,
+      transformCallback: (cb: (response: unknown) => void) => {
+        const id = nextCbId++
+        callbacks.set(id, cb)
+
+        return id
+      },
+      unregisterCallback: (id: number) => {
+        callbacks.delete(id)
+      }
+    }
+
+    const originalGetRect = Element.prototype.getBoundingClientRect
+    Element.prototype.getBoundingClientRect = function () {
+      if (this.hasAttribute('data-slot') && this.getAttribute('data-slot') === 'dialog-content') {
+        return new DOMRect(500, 120, 400, 300)
+      }
+
+      return new DOMRect(600, 80, 620, 680)
+    }
+
+    try {
+      const { unmount } = render(<BrowserTabPanel labels={labels} />)
+      const input = screen.getByLabelText(labels.placeholder) as HTMLInputElement
+
+      fireEvent.change(input, { target: { value: 'https://www.bing.com/search?q=mubu' } })
+      fireEvent.submit(screen.getByTestId('browser-form'))
+
+      await waitFor(() => {
+        expect(invokeCalls.some(call => call.cmd === 'plobi_browser_child_sync' && call.args?.navigate === true)).toBe(
+          true
+        )
+      })
+
+      const firstSync = invokeCalls.find(call => call.cmd === 'plobi_browser_child_sync')
+      const firstTabId = String(firstSync?.args?.tabId ?? '')
+      invokeCalls.length = 0
+
+      // In-page navigation reported by native webview updates history without issuing navigate: true
+      act(() => {
+        listeners.get('plobi:browser-child:page-load')?.({
+          payload: { event: 'finished', tabId: firstTabId, url: 'https://mubu.com/apps' }
+        })
+      })
+
+      await waitFor(() => {
+        expect(input.value).toBe('https://mubu.com/apps')
+      })
+
+      const postPageLoadSyncs = invokeCalls.filter(call => call.cmd === 'plobi_browser_child_sync')
+      expect(postPageLoadSyncs.every(call => call.args?.navigate === false)).toBe(true)
+
+      // Back & reload drive native commands directly
+      fireEvent.click(screen.getByLabelText(labels.reload))
+      expect(invokeCalls.some(call => call.cmd === 'plobi_browser_child_reload' && call.args?.tabId === firstTabId)).toBe(
+        true
+      )
+
+      fireEvent.click(screen.getByLabelText(labels.back))
+      expect(
+        invokeCalls.some(
+          call =>
+            call.cmd === 'plobi_browser_child_eval_nav' &&
+            call.args?.action === 'back' &&
+            call.args?.tabId === firstTabId
+        )
+      ).toBe(true)
+
+      // target="_blank" new-window event opens a second in-panel tab
+      act(() => {
+        listeners.get('plobi:browser-child:new-window')?.({
+          payload: { tabId: firstTabId, url: 'https://mubu.com/download' }
+        })
+      })
+
+      await waitFor(() => {
+        expect(screen.getAllByTestId('browser-page-tab')).toHaveLength(2)
+      })
+
+      const secondSync = invokeCalls.find(
+        call => call.cmd === 'plobi_browser_child_sync' && call.args?.tabId !== firstTabId
+      )
+      const secondTabId = String(secondSync?.args?.tabId ?? '')
+
+      // Overlapping dialog hides native child webview while keeping browser-native-surface mounted
+      invokeCalls.length = 0
+      const dialog = document.createElement('div')
+      dialog.setAttribute('data-slot', 'dialog-content')
+      document.body.appendChild(dialog)
+
+      await waitFor(() => {
+        expect(invokeCalls.some(call => call.cmd === 'plobi_browser_child_hide' && call.args?.tabId === secondTabId)).toBe(
+          true
+        )
+      })
+
+      expect(
+        screen.getByTestId('browser-webview-host').querySelector('[data-testid="browser-native-surface"]')
+      ).toBeTruthy()
+
+      // Unmount closes ALL opened tabs, not just the initial tab
+      invokeCalls.length = 0
+      unmount()
+
+      expect(invokeCalls.some(call => call.cmd === 'plobi_browser_child_close' && call.args?.tabId === firstTabId)).toBe(
+        true
+      )
+      expect(
+        invokeCalls.some(call => call.cmd === 'plobi_browser_child_close' && call.args?.tabId === secondTabId)
+      ).toBe(true)
+    } finally {
+      Element.prototype.getBoundingClientRect = originalGetRect
+    }
   })
 })

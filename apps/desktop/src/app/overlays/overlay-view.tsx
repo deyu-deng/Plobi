@@ -60,6 +60,7 @@ export function OverlayView({
         'p-[calc(var(--titlebar-height)+0.625rem)]',
         'sm:p-[calc(var(--titlebar-height)+0.875rem)]'
       )}
+      data-plobi-overlay="true"
       onClick={event => {
         if (event.target === event.currentTarget) {
           closeOverlay()

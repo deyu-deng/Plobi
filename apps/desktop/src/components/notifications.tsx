@@ -11,6 +11,11 @@ import { triggerHaptic } from '@/lib/haptics'
 import { AlertCircle, AlertTriangle, CheckCircle2, type IconComponent, Info } from '@/lib/icons'
 import { cn } from '@/lib/utils'
 import {
+  $nativeWebviewRect,
+  computeToastSafeHorizontalZone,
+  type HorizontalSafeZone
+} from '@/store/native-webview-surface'
+import {
   $notifications,
   type AppNotification,
   clearNotifications,
@@ -46,11 +51,26 @@ function partitionNotifications(notifications: AppNotification[]) {
 
 export function NotificationStack() {
   const notifications = useStore($notifications)
+  const nativeRect = useStore($nativeWebviewRect)
   const { bottomRightStack, defaultStack } = partitionNotifications(notifications)
   const { t } = useI18n()
   const lastNotificationIdRef = useRef<string | null>(null)
   const [expanded, setExpanded] = useState(false)
+  const [viewportWidth, setViewportWidth] = useState(() => (typeof window === 'undefined' ? 0 : window.innerWidth))
   const copy = t.notifications
+
+  useEffect(() => {
+    if (typeof window === 'undefined') {
+      return
+    }
+
+    const onResize = () => setViewportWidth(window.innerWidth)
+    window.addEventListener('resize', onResize)
+
+    return () => window.removeEventListener('resize', onResize)
+  }, [])
+
+  const safeZone = computeToastSafeHorizontalZone(nativeRect, viewportWidth)
 
   useEffect(() => {
     if (defaultStack.length <= 1) {
@@ -84,9 +104,17 @@ export function NotificationStack() {
           expanded={expanded}
           notifications={defaultStack}
           onToggleExpanded={() => setExpanded(v => !v)}
+          safeZone={safeZone}
         />
       )}
-      {bottomRightStack.length > 0 && <BottomRightStack copy={copy} notifications={bottomRightStack} />}
+      {bottomRightStack.length > 0 && (
+        <BottomRightStack
+          copy={copy}
+          notifications={bottomRightStack}
+          safeZone={safeZone}
+          viewportWidth={viewportWidth}
+        />
+      )}
     </>
   )
 }
@@ -104,14 +132,22 @@ function TopCenterStack({
   copy,
   expanded,
   notifications,
-  onToggleExpanded
+  onToggleExpanded,
+  safeZone
 }: {
   copy: ReturnType<typeof useI18n>['t']['notifications']
   expanded: boolean
   notifications: AppNotification[]
   onToggleExpanded: () => void
+  safeZone: HorizontalSafeZone | null
 }) {
   const [latest, ...older] = notifications
+  const regionStyle = safeZone
+    ? {
+        left: `${safeZone.left + safeZone.width / 2}px`,
+        width: `min(32rem, ${Math.max(240, safeZone.width - 32)}px)`
+      }
+    : undefined
 
   return createPortal(
     <div
@@ -120,7 +156,9 @@ function TopCenterStack({
         REGION_BASE,
         'left-1/2 top-[calc(var(--titlebar-height,34px)+0.75rem)] w-[min(32rem,calc(100%-2rem))] -translate-x-1/2 flex-col'
       )}
+      data-native-overlay-toast="true"
       role="region"
+      style={regionStyle}
     >
       <NotificationItem notification={latest} />
       {expanded && older.map(n => <NotificationItem key={n.id} notification={n} />)}
@@ -143,16 +181,29 @@ function TopCenterStack({
 // rarely queue up), newest on top, no expand/clear-all chrome.
 function BottomRightStack({
   copy,
-  notifications
+  notifications,
+  safeZone,
+  viewportWidth
 }: {
   copy: ReturnType<typeof useI18n>['t']['notifications']
   notifications: AppNotification[]
+  safeZone: HorizontalSafeZone | null
+  viewportWidth: number
 }) {
+  const regionStyle = safeZone
+    ? {
+        right: `${Math.max(16, viewportWidth - safeZone.right + 16)}px`,
+        width: `min(24rem, ${Math.max(220, safeZone.width - 32)}px)`
+      }
+    : undefined
+
   return createPortal(
     <div
       aria-label={copy.region}
       className={cn(REGION_BASE, 'right-4 bottom-4 w-[min(24rem,calc(100%-2rem))] flex-col-reverse')}
+      data-native-overlay-toast="true"
       role="region"
+      style={regionStyle}
     >
       {notifications.map(n => (
         <NotificationItem key={n.id} notification={n} />
