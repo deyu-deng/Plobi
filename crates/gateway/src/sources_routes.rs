@@ -93,6 +93,46 @@ fn load_sources_config(home: &Path) -> SourcesConfigFile {
     read_json_or_default(&sources_config_path(home))
 }
 
+/// Resolves effective settings for a source plugin from the host's canonical
+/// `config.yaml` (`plugins.settings.<id>`) overlaid by `sources.json` `setup`.
+/// Plugins receive these arguments directly over MCP `tools/call` and never
+/// need to parse host configuration files.
+fn resolve_source_setup_args(
+    home: &Path,
+    plugin: &plobi_plugin::DiscoveredPlugin,
+    cfg: &SourcesConfigFile,
+) -> Value {
+    let mut merged = serde_json::Map::new();
+    let cfg_path = plobi_core::config_path_for_home(home);
+    if let Ok(raw) = std::fs::read_to_string(&cfg_path) {
+        if let Ok(yaml_val) = serde_yaml::from_str::<Value>(&raw) {
+            if let Some(settings_root) = yaml_val
+                .get("plugins")
+                .and_then(|p| p.get("settings"))
+                .and_then(Value::as_object)
+            {
+                let mut keys: Vec<&str> = vec![&plugin.dir_name, &plugin.manifest.name];
+                for alias in &plugin.manifest.aliases {
+                    keys.push(alias.as_str());
+                }
+                for key in keys {
+                    if let Some(entry_map) = settings_root.get(key).and_then(Value::as_object) {
+                        for (k, v) in entry_map {
+                            merged.insert(k.clone(), v.clone());
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if let Some(src_entry) = cfg.sources.get(&plugin.manifest.name) {
+        for (k, v) in &src_entry.setup {
+            merged.insert(k.clone(), v.clone());
+        }
+    }
+    Value::Object(merged)
+}
+
 fn save_sources_config(home: &Path, cfg: &SourcesConfigFile) -> Result<(), String> {
     save_json_atomic(&sources_config_path(home), cfg)
 }
@@ -974,18 +1014,16 @@ pub fn dispatch_sources_route(
             }
             if let Some(id) = extract_source_subpath(p, "/try") {
                 let mut cfg = load_sources_config(&home);
-                let setup_args = cfg
-                    .sources
-                    .get(&id)
-                    .map(|e| serde_json::to_value(&e.setup).unwrap_or_else(|_| json!({})))
-                    .unwrap_or_else(|| json!({}));
                 let plugins = discover_source_plugins(&home, state.repo_plugins_dir.as_deref());
                 let plugin = plugins.into_iter().find(|pl| pl.manifest.name == id);
                 let (ok, state_label, detail) = match plugin {
                     // Route dispatch is a synchronous fn, so this call cannot move to
                     // spawn_blocking; the watchdog inside the collector still caps the
                     // run at COLLECT_TIMEOUT_SECS and reaps the plugin process.
-                    Some(pl) => invoke_source_mcp_collect(&home, &pl, &setup_args),
+                    Some(pl) => {
+                        let setup_args = resolve_source_setup_args(&home, &pl, &cfg);
+                        invoke_source_mcp_collect(&home, &pl, &setup_args)
+                    }
                     None => (
                         false,
                         "error".to_string(),
@@ -1139,16 +1177,12 @@ impl ToolSource for SourcesToolSource {
                         .filter(|s| !s.is_empty());
                     if let Some(src) = target {
                         let mut cfg = load_sources_config(&home);
-                        let setup_args = cfg
-                            .sources
-                            .get(src)
-                            .map(|e| serde_json::to_value(&e.setup).unwrap_or_else(|_| json!({})))
-                            .unwrap_or_else(|| json!({}));
                         let plugins = discover_source_plugins(&home, None);
                         let (ok, state_label, detail) =
                             match plugins.into_iter().find(|pl| pl.manifest.name == src) {
                                 Some(pl) => {
-                                    collect_in_background(home.clone(), pl, setup_args.clone())
+                                    let setup_args = resolve_source_setup_args(&home, &pl, &cfg);
+                                    collect_in_background(home.clone(), pl, setup_args)
                                         .await
                                 }
                                 None => (
@@ -1419,6 +1453,151 @@ mod tests {
         let parsed: Value = serde_json::from_str(&out.content).unwrap();
         assert_eq!(parsed["ok"], false);
         assert_eq!(parsed["state"], "error");
+
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[tokio::test]
+    async fn e2e_host_injects_config_yaml_settings_to_mcp_source_plugin() {
+        let tmp = std::env::temp_dir().join(format!("plobi-src-e2e-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        let pdir = tmp.join("plugins").join("Source-E2E");
+        std::fs::create_dir_all(&pdir).unwrap();
+
+        // A minimal stdio MCP source plugin that NEVER reads config.yaml or config.json.
+        // It strictly consumes `arguments` injected by the host over MCP `tools/call`.
+        std::fs::write(
+            pdir.join("server.py"),
+            r#"import json, sys
+for line in sys.stdin:
+    line = line.strip()
+    if not line:
+        continue
+    req = json.loads(line)
+    mid = req.get("id")
+    m = req.get("method")
+    if m == "initialize":
+        resp = {"jsonrpc":"2.0","id":mid,"result":{"protocolVersion":"2024-11-05","capabilities":{"tools":{}},"serverInfo":{"name":"e2e","version":"1.0"}}}
+    elif m == "tools/list":
+        resp = {"jsonrpc":"2.0","id":mid,"result":{"tools":[{"name":"e2e_collect","inputSchema":{"type":"object"}}]}}
+    elif m == "tools/call":
+        args = (req.get("params") or {}).get("arguments") or {}
+        u = str(args.get("username") or "").strip()
+        p = str(args.get("password") or "").strip()
+        if u and p:
+            payload = {"ok": True, "state": "ok", "detail": f"received:{u}"}
+        else:
+            payload = {"ok": False, "state": "unconfigured", "detail": "missing credentials"}
+        resp = {"jsonrpc":"2.0","id":mid,"result":{"content":[{"type":"text","text":json.dumps(payload)}],"isError": not (u and p)}}
+    else:
+        continue
+    sys.stdout.write(json.dumps(resp) + "\n")
+    sys.stdout.flush()
+"#,
+        )
+        .unwrap();
+        std::fs::write(
+            pdir.join("plugin.json"),
+            serde_json::to_string(&json!({
+                "name": "Source-E2E",
+                "display_name": "E2E Source",
+                "version": "0.1.0",
+                "collection": { "id": "sources", "name": "Sources", "order": 1 },
+                "mcp": { "transport": "stdio", "command": "python3", "args": ["server.py"] }
+            }))
+            .unwrap(),
+        )
+        .unwrap();
+
+        let state = GatewayState::new(
+            Arc::new(SessionDb::open_in_memory().unwrap()),
+            Arc::new(ToolRegistry::with_builtins()),
+            Arc::new(Mutex::new(CronScheduler::new())),
+        )
+        .with_plobi_home(tmp.clone());
+
+        let src_tool = SourcesToolSource::new(tmp.clone());
+        let ctx = ToolContext {
+            workspace_root: tmp.clone(),
+            plobi_home: Some(tmp.clone()),
+            session_id: "e2e".into(),
+            agent_id: "default".into(),
+            spawn_depth: 0,
+        };
+
+        // 1. Before configuring config.yaml -> honest unconfigured state
+        let out_missing = src_tool
+            .execute(&ctx, "sources_collect", &json!({ "source": "Source-E2E" }))
+            .await
+            .unwrap();
+        let p_missing: Value = serde_json::from_str(&out_missing.content).unwrap();
+        assert_eq!(p_missing["ok"], false);
+        assert_eq!(p_missing["state"], "unconfigured");
+
+        let (_, listed_before) = dispatch_sources_route(
+            &Method::GET,
+            "/api/collect/sources",
+            &BTreeMap::new(),
+            &[],
+            &state,
+        )
+        .unwrap();
+        let row_before = listed_before["data"]["sources"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["source"] == "Source-E2E")
+            .unwrap();
+        assert_eq!(row_before["status"], "unconfigured");
+
+        // 2. Write settings via PUT /api/config -> host injects them directly over MCP
+        let cfg_body = serde_json::to_vec(&json!({
+            "config": {
+                "plugins": {
+                    "settings": {
+                        "Source-E2E": {
+                            "username": "u325010",
+                            "password": "secret"
+                        }
+                    }
+                }
+            }
+        }))
+        .unwrap();
+        let (st, _) = crate::settings_routes::dispatch_settings_route(
+            &Method::PUT,
+            "/api/config",
+            &cfg_body,
+            &state,
+        )
+        .unwrap();
+        assert_eq!(st, StatusCode::OK);
+
+        let out_ok = src_tool
+            .execute(&ctx, "sources_collect", &json!({ "source": "Source-E2E" }))
+            .await
+            .unwrap();
+        let p_ok: Value = serde_json::from_str(&out_ok.content).unwrap();
+        assert_eq!(p_ok["ok"], true);
+        assert_eq!(p_ok["state"], "ok");
+        assert_eq!(p_ok["detail"], "received:u325010");
+
+        let (_, listed_after) = dispatch_sources_route(
+            &Method::GET,
+            "/api/collect/sources",
+            &BTreeMap::new(),
+            &[],
+            &state,
+        )
+        .unwrap();
+        let row_after = listed_after["data"]["sources"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["source"] == "Source-E2E")
+            .unwrap();
+        assert_eq!(row_after["status"], "connected");
+        assert_eq!(row_after["status_code"], "ok");
 
         let _ = std::fs::remove_dir_all(&tmp);
     }
