@@ -240,7 +240,7 @@ pub async fn plobi_themes_fetch_marketplace(
         .and_then(|f| f.get("source").and_then(|s| s.as_str()))
         .ok_or_else(|| format!("Could not find a downloadable package for \"{trimmed}\"."))?;
 
-    let resp = state
+    let mut resp = state
         .http
         .get(vsix_url)
         .timeout(REQUEST_TIMEOUT)
@@ -251,12 +251,26 @@ pub async fn plobi_themes_fetch_marketplace(
     if !resp.status().is_success() {
         return Err(format!("Theme download failed (HTTP {})", resp.status()));
     }
-    let bytes = resp
-        .bytes()
-        .await
-        .map_err(|e| format!("Failed to read theme package: {e}"))?;
-    if bytes.is_empty() || bytes.len() > MAX_VSIX_BYTES {
+    // Check the declared length first, then stream with a hard cap: buffering the
+    // whole body before checking would let an oversized package exhaust memory.
+    if resp.content_length().unwrap_or(0) > MAX_VSIX_BYTES as u64 {
         return Err("Theme package exceeded the 40 MB size limit.".into());
+    }
+    let mut bytes: Vec<u8> = Vec::new();
+    loop {
+        match resp.chunk().await {
+            Ok(Some(chunk)) => {
+                if bytes.len() + chunk.len() > MAX_VSIX_BYTES {
+                    return Err("Theme package exceeded the 40 MB size limit.".into());
+                }
+                bytes.extend_from_slice(&chunk);
+            }
+            Ok(None) => break,
+            Err(e) => return Err(format!("Failed to read theme package: {e}")),
+        }
+    }
+    if bytes.is_empty() {
+        return Err("Theme package was empty.".into());
     }
 
     let stamp = SystemTime::now()
