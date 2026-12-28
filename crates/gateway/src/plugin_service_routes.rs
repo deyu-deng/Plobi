@@ -57,13 +57,26 @@ impl Drop for ServiceProcess {
 #[derive(Default)]
 pub struct PluginServiceManager {
     processes: Mutex<HashMap<String, Arc<ServiceProcess>>>,
+    spawn_locks: Mutex<HashMap<String, Arc<Mutex<()>>>>,
 }
 
 impl PluginServiceManager {
     pub fn new() -> Self {
         Self {
             processes: Mutex::new(HashMap::new()),
+            spawn_locks: Mutex::new(HashMap::new()),
         }
+    }
+
+    fn plugin_spawn_lock(&self, key: &str) -> Arc<Mutex<()>> {
+        let mut guard = self
+            .spawn_locks
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        guard
+            .entry(key.to_string())
+            .or_insert_with(|| Arc::new(Mutex::new(())))
+            .clone()
     }
 
     fn get_or_spawn(
@@ -81,12 +94,44 @@ impl PluginServiceManager {
             }
         }
 
+        // Singleflight per plugin: serialize concurrent first requests so e.g.
+        // /status + /host + /sdk/* never spawn duplicate sidecar processes.
+        let lock = self.plugin_spawn_lock(&key);
+        let _spawn_guard = lock
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+
+        if let Ok(guard) = self.processes.lock() {
+            if let Some(existing) = guard.get(&key) {
+                if existing.is_alive() {
+                    return Ok(existing.clone());
+                }
+            }
+        }
+
         let spawned = Arc::new(spawn_plugin_service(plugin, service, home)?);
         if let Ok(mut guard) = self.processes.lock() {
             guard.insert(key, spawned.clone());
         }
         Ok(spawned)
     }
+}
+
+fn executable_search_dirs() -> Vec<PathBuf> {
+    let mut dirs = vec![
+        PathBuf::from("/opt/homebrew/bin"),
+        PathBuf::from("/usr/local/bin"),
+        PathBuf::from("/usr/bin"),
+    ];
+    if let Some(home) = std::env::var_os("HOME") {
+        let h = PathBuf::from(home);
+        dirs.push(h.join(".local/bin"));
+        dirs.push(h.join(".npm-global/bin"));
+        dirs.push(h.join(".volta/bin"));
+        dirs.push(h.join(".bun/bin"));
+        dirs.push(h.join(".cargo/bin"));
+    }
+    dirs
 }
 
 fn resolve_executable(plugin_dir: &std::path::Path, raw: &str) -> String {
@@ -103,8 +148,8 @@ fn resolve_executable(plugin_dir: &std::path::Path, raw: &str) -> String {
             }
         }
     }
-    for fallback_dir in ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin"] {
-        let candidate = std::path::Path::new(fallback_dir).join(&resolved);
+    for fallback_dir in executable_search_dirs() {
+        let candidate = fallback_dir.join(&resolved);
         if candidate.is_file() {
             return candidate.to_string_lossy().to_string();
         }

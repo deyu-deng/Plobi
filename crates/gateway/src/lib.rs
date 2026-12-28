@@ -122,138 +122,163 @@ impl ChatPayload {
                     .id
             }
         };
-        let home = settings_routes::plobi_home_for_state(state);
-        let structured_cfg = settings_routes::load_structured_config(state);
-        let roster_agent = plobi_runtime::find_roster_agent(&home, &self.agent_id);
+        let cfg = build_turn_config(
+            state,
+            session_id,
+            self.agent_id,
+            self.provider_id,
+            self.model,
+            self.system_prompt,
+            self.workspace_root,
+            self.approval_mode,
+            self.max_iterations,
+            self.compact_budget_tokens,
+        );
+        Ok((cfg, self.message))
+    }
+}
 
-        let configured_approval = self
-            .approval_mode
-            .as_deref()
-            .or_else(|| {
-                roster_agent
-                    .as_ref()
-                    .and_then(|a| a.approval_mode.as_deref())
-            })
-            .or_else(|| {
-                structured_cfg
-                    .get("approvals")
-                    .and_then(|a| a.get("agents"))
-                    .and_then(|m| m.get(&self.agent_id))
-                    .and_then(Value::as_str)
-            })
-            .or_else(|| {
-                structured_cfg
-                    .get("approvals")
-                    .and_then(|a| a.get("mode"))
-                    .and_then(Value::as_str)
-            });
-        let approval_mode = configured_approval
-            .map(ApprovalMode::from_str_lossy)
-            .unwrap_or(ApprovalMode::Smart);
+/// Builds a complete `TurnConfig` from `config.yaml`, the agent roster, and plugin
+/// contexts. Shared by live chat turns and background cron turns so scheduled jobs
+/// run with the exact same home, model, tool filters, and plugin context as chat.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn build_turn_config(
+    state: &GatewayState,
+    session_id: String,
+    agent_id: String,
+    provider_id: Option<String>,
+    model: String,
+    system_prompt: Option<String>,
+    workspace_root: Option<String>,
+    approval_mode: Option<String>,
+    max_iterations: Option<usize>,
+    compact_budget_tokens: Option<usize>,
+) -> TurnConfig {
+    let home = settings_routes::plobi_home_for_state(state);
+    let structured_cfg = settings_routes::load_structured_config(state);
+    let roster_agent = plobi_runtime::find_roster_agent(&home, &agent_id);
 
-        let mut disabled_skills = skills_routes::disabled_skills_from_config(&structured_cfg);
-        let mut disabled_toolsets = feature_routes::read_disabled_toolsets(&structured_cfg);
-        if let Some(ref ra) = roster_agent {
-            for s in &ra.disabled_skills {
-                disabled_skills.insert(s.clone());
-            }
-            for ts in &ra.disabled_toolsets {
-                disabled_toolsets.insert(ts.clone());
-            }
-            for mcp in &ra.disabled_mcp_servers {
-                disabled_toolsets.insert(format!("mcp:{mcp}"));
-            }
-        }
-        let tool_filter = (!disabled_toolsets.is_empty()).then(|| ToolFilter {
-            disabled_toolsets,
-            ..Default::default()
+    let configured_approval = approval_mode
+        .as_deref()
+        .or_else(|| {
+            roster_agent
+                .as_ref()
+                .and_then(|a| a.approval_mode.as_deref())
+        })
+        .or_else(|| {
+            structured_cfg
+                .get("approvals")
+                .and_then(|a| a.get("agents"))
+                .and_then(|m| m.get(&agent_id))
+                .and_then(Value::as_str)
+        })
+        .or_else(|| {
+            structured_cfg
+                .get("approvals")
+                .and_then(|a| a.get("mode"))
+                .and_then(Value::as_str)
         });
+    let approval_mode = configured_approval
+        .map(ApprovalMode::from_str_lossy)
+        .unwrap_or(ApprovalMode::Smart);
 
-        let effective_provider = self
-            .provider_id
+    let mut disabled_skills = skills_routes::disabled_skills_from_config(&structured_cfg);
+    let mut disabled_toolsets = feature_routes::read_disabled_toolsets(&structured_cfg);
+    if let Some(ref ra) = roster_agent {
+        for s in &ra.disabled_skills {
+            disabled_skills.insert(s.clone());
+        }
+        for ts in &ra.disabled_toolsets {
+            disabled_toolsets.insert(ts.clone());
+        }
+        for mcp in &ra.disabled_mcp_servers {
+            disabled_toolsets.insert(format!("mcp:{mcp}"));
+        }
+    }
+    let tool_filter = (!disabled_toolsets.is_empty()).then(|| ToolFilter {
+        disabled_toolsets,
+        ..Default::default()
+    });
+
+    let effective_provider = provider_id
+        .filter(|s| !s.trim().is_empty())
+        .or_else(|| {
+            roster_agent
+                .as_ref()
+                .and_then(|a| a.provider.clone())
+                .filter(|s| !s.trim().is_empty())
+        })
+        .or_else(|| {
+            structured_cfg
+                .get("provider")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(ToString::to_string)
+        });
+    let effective_model = if !model.trim().is_empty() {
+        model
+    } else {
+        roster_agent
+            .as_ref()
+            .and_then(|a| a.model.clone())
             .filter(|s| !s.trim().is_empty())
             .or_else(|| {
-                roster_agent
-                    .as_ref()
-                    .and_then(|a| a.provider.clone())
-                    .filter(|s| !s.trim().is_empty())
-            })
-            .or_else(|| {
                 structured_cfg
-                    .get("provider")
+                    .get("model")
                     .and_then(Value::as_str)
                     .map(str::trim)
                     .filter(|s| !s.is_empty())
                     .map(ToString::to_string)
-            });
-        let effective_model = if !self.model.trim().is_empty() {
-            self.model
-        } else {
-            roster_agent
-                .as_ref()
-                .and_then(|a| a.model.clone())
-                .filter(|s| !s.trim().is_empty())
-                .or_else(|| {
-                    structured_cfg
-                        .get("model")
-                        .and_then(Value::as_str)
-                        .map(str::trim)
-                        .filter(|s| !s.is_empty())
-                        .map(ToString::to_string)
-                })
-                .unwrap_or(self.model)
-        };
+            })
+            .unwrap_or(model)
+    };
 
-        let aux_cfg = structured_cfg
-            .get("auxiliary")
-            .and_then(|a| a.get("smart_approve"));
-        let auxiliary_provider_id = aux_cfg
-            .and_then(|s| s.get("provider"))
-            .and_then(Value::as_str)
-            .map(ToString::to_string);
-        let auxiliary_model = aux_cfg
-            .and_then(|s| s.get("model"))
-            .and_then(Value::as_str)
-            .map(ToString::to_string);
+    let aux_cfg = structured_cfg
+        .get("auxiliary")
+        .and_then(|a| a.get("smart_approve"));
+    let auxiliary_provider_id = aux_cfg
+        .and_then(|s| s.get("provider"))
+        .and_then(Value::as_str)
+        .map(ToString::to_string);
+    let auxiliary_model = aux_cfg
+        .and_then(|s| s.get("model"))
+        .and_then(Value::as_str)
+        .map(ToString::to_string);
 
-        let workspace_root = self.workspace_root.map(PathBuf::from).unwrap_or_else(|| {
-            roster_agent
-                .as_ref()
-                .and_then(|a| a.project_paths.first())
-                .map(PathBuf::from)
-                .unwrap_or_else(|| PathBuf::from("."))
-        });
-        let plugin_contexts = collect_plugin_contexts(&home, &workspace_root, &structured_cfg);
+    let workspace_root = workspace_root.map(PathBuf::from).unwrap_or_else(|| {
+        roster_agent
+            .as_ref()
+            .and_then(|a| a.project_paths.first())
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from("."))
+    });
+    let plugin_contexts = collect_plugin_contexts(&home, &workspace_root, &structured_cfg);
 
-        let configured_max_iterations = structured_cfg
-            .get("agent")
-            .and_then(|a| a.get("max_turns"))
-            .and_then(Value::as_u64)
-            .map(|v| (v as usize).clamp(1, 200));
-        let cfg = TurnConfig {
-            session_id,
-            agent_id: self.agent_id,
-            provider_id: effective_provider,
-            model: effective_model,
-            system_prompt: self.system_prompt,
-            workspace_root,
-            plobi_home: Some(home),
-            approval_mode,
-            auxiliary_provider_id,
-            auxiliary_model,
-            disabled_skills,
-            tool_filter,
-            plugin_contexts,
-            spawn_depth: 0,
-            max_iterations: self
-                .max_iterations
-                .or(configured_max_iterations)
-                .unwrap_or(30),
-            max_tokens: None,
-            compact_budget_tokens: self.compact_budget_tokens,
-            compact_keep_recent: 12,
-        };
-        Ok((cfg, self.message))
+    let configured_max_iterations = structured_cfg
+        .get("agent")
+        .and_then(|a| a.get("max_turns"))
+        .and_then(Value::as_u64)
+        .map(|v| (v as usize).clamp(1, 200));
+    TurnConfig {
+        session_id,
+        agent_id,
+        provider_id: effective_provider,
+        model: effective_model,
+        system_prompt,
+        workspace_root,
+        plobi_home: Some(home),
+        approval_mode,
+        auxiliary_provider_id,
+        auxiliary_model,
+        disabled_skills,
+        tool_filter,
+        plugin_contexts,
+        spawn_depth: 0,
+        max_iterations: max_iterations.or(configured_max_iterations).unwrap_or(30),
+        max_tokens: None,
+        compact_budget_tokens,
+        compact_keep_recent: 12,
     }
 }
 

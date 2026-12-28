@@ -66,7 +66,7 @@ impl Tool for CallGuestTool {
     }
 
     fn subagent_allowed(&self) -> bool {
-        false
+        true
     }
 
     fn execute<'a>(
@@ -124,5 +124,17 @@ impl Tool for CallGuestTool {
                 serde_json::to_string_pretty(&out).unwrap_or_else(|_| out.to_string()),
             ))
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn call_guest_is_allowed_for_authorized_subagents() {
+        let tool = CallGuestTool::new(Arc::new(Mutex::new(AcpRegistry::new())));
+        assert!(tool.subagent_allowed());
+        assert_eq!(tool.toolset(), "guests");
     }
 }

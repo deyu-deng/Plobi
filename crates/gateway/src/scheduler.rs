@@ -19,6 +19,23 @@ fn persist_if_configured(scheduler: &CronScheduler, cron_path: Option<&PathBuf>)
     }
 }
 
+/// Builds the `TurnConfig` for a scheduled cron job using the exact same
+/// config/roster/plugin resolution as interactive chat turns.
+fn build_cron_turn_config(state: &GatewayState, session_id: String) -> TurnConfig {
+    crate::build_turn_config(
+        state,
+        session_id,
+        "default".to_string(),
+        None,
+        String::new(),
+        None,
+        None,
+        None,
+        None,
+        None,
+    )
+}
+
 /// Spawns a lightweight background loop that checks due cron jobs every `tick_interval`
 /// and runs them through `AgentRuntime` on the target Agent's continuous thread.
 pub fn spawn_cron_runner(state: Arc<GatewayState>, tick_interval: Duration) -> JoinHandle<()> {
@@ -59,11 +76,7 @@ pub fn spawn_cron_runner(state: Arc<GatewayState>, tick_interval: Duration) -> J
                             Err(_) => return,
                         },
                     };
-                    let cfg = TurnConfig {
-                        session_id: session_id.clone(),
-                        agent_id: "default".to_string(),
-                        ..Default::default()
-                    };
+                    let cfg = build_cron_turn_config(&st, session_id.clone());
                     let hub = st.hub.clone();
                     let sid = session_id.clone();
                     let res = rt
@@ -83,4 +96,40 @@ pub fn spawn_cron_runner(state: Arc<GatewayState>, tick_interval: Duration) -> J
             }
         }
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use plobi_state::SessionDb;
+    use plobi_tools::ToolRegistry;
+    use std::sync::Mutex;
+
+    #[test]
+    fn cron_turn_config_inherits_home_provider_model_and_tool_filter() {
+        let tmp = std::env::temp_dir().join(format!("plobi-cron-cfg-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        std::fs::create_dir_all(&tmp).unwrap();
+        std::fs::write(
+            tmp.join("config.yaml"),
+            "provider: demo-relay\nmodel: demo-model\n",
+        )
+        .unwrap();
+
+        let state = GatewayState::new(
+            Arc::new(SessionDb::open_in_memory().unwrap()),
+            Arc::new(ToolRegistry::with_builtins()),
+            Arc::new(Mutex::new(CronScheduler::new())),
+        )
+        .with_plobi_home(tmp.clone());
+
+        let cfg = build_cron_turn_config(&state, "cron-session-1".to_string());
+        assert_eq!(cfg.session_id, "cron-session-1");
+        assert_eq!(cfg.agent_id, "default");
+        assert_eq!(cfg.plobi_home.as_deref(), Some(tmp.as_path()));
+        assert_eq!(cfg.provider_id.as_deref(), Some("demo-relay"));
+        assert_eq!(cfg.model, "demo-model");
+
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
 }

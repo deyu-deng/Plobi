@@ -427,6 +427,91 @@ pub(crate) fn scan_plugins(
     (plugins, slots)
 }
 
+/// Derives an ephemeral `AcpAgentEntry` from a `guest-surface` plugin manifest when
+/// it declares an `"acp"` leg (or `prefer_leg: "acp"`) and its CLI binary is installed.
+/// Keeps vendor-specific names out of the host while making installed ACP-capable guests
+/// immediately callable via `call_guest`.
+fn derive_acp_from_guest_manifest(
+    entry: &DiscoveredPlugin,
+    backend_id: &str,
+) -> Option<AcpAgentEntry> {
+    let guest = entry.manifest.guest.as_ref()?.as_object()?;
+    let prefer_acp = guest
+        .get("prefer_leg")
+        .and_then(Value::as_str)
+        .is_some_and(|s| s.eq_ignore_ascii_case("acp"));
+    let has_acp_leg = guest
+        .get("legs")
+        .and_then(Value::as_array)
+        .is_some_and(|arr| {
+            arr.iter()
+                .filter_map(Value::as_str)
+                .any(|leg| leg.eq_ignore_ascii_case("acp"))
+        });
+    if !prefer_acp && !has_acp_leg {
+        return None;
+    }
+
+    let mut binaries: Vec<String> = Vec::new();
+    for key in ["binary_name", "binary"] {
+        if let Some(b) = guest
+            .get(key)
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            if !binaries.iter().any(|x| x.eq_ignore_ascii_case(b)) {
+                binaries.push(b.to_string());
+            }
+        }
+    }
+    let cli_dirs: Vec<String> = guest
+        .get("cli_dirs")
+        .and_then(Value::as_array)
+        .map(|arr| {
+            arr.iter()
+                .filter_map(Value::as_str)
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(ToString::to_string)
+                .collect()
+        })
+        .unwrap_or_default();
+
+    let resolved_bin = binaries
+        .iter()
+        .find_map(|name| crate::acp_routes::resolve_guest_binary(name, &cli_dirs))?;
+    let args: Vec<String> = guest
+        .get("acp_args")
+        .and_then(Value::as_array)
+        .map(|arr| {
+            arr.iter()
+                .filter_map(Value::as_str)
+                .map(ToString::to_string)
+                .collect()
+        })
+        .unwrap_or_default();
+    let capabilities: Vec<String> = guest
+        .get("capabilities")
+        .and_then(Value::as_array)
+        .map(|arr| {
+            arr.iter()
+                .filter_map(Value::as_str)
+                .map(ToString::to_string)
+                .collect()
+        })
+        .unwrap_or_default();
+
+    Some(AcpAgentEntry {
+        id: backend_id.to_string(),
+        display_name: entry.manifest.name.clone(),
+        command: resolved_bin.to_string_lossy().to_string(),
+        args,
+        capabilities,
+        enabled: true,
+    })
+}
+
 /// Synchronizes enabled language-agnostic plugins' MCP/ACP backends, Virtuoso specialist roles,
 /// delegation limits, and plugin-gated orchestration tools (`delegate_task`, `call_virtuoso`)
 /// into `GatewayState` without mutating user MCP/ACP files.
@@ -502,6 +587,11 @@ pub fn sync_plugin_backends(state: &GatewayState) -> Value {
                 capabilities: acp.capabilities.clone(),
                 enabled: true,
             };
+            if let Ok(mut guard) = state.acp.lock() {
+                guard.register(next_acp);
+            }
+            desired_acp.insert(backend_id);
+        } else if let Some(next_acp) = derive_acp_from_guest_manifest(entry, &backend_id) {
             if let Ok(mut guard) = state.acp.lock() {
                 guard.register(next_acp);
             }
@@ -2979,5 +3069,76 @@ print(json.dumps({
             Some("*.tar.gz"),
             "Agenda"
         ));
+    }
+
+    #[test]
+    fn sync_plugin_backends_derives_acp_for_installed_guest_and_skips_gui_only() {
+        let tmp = std::env::temp_dir().join(format!("plobi-guest-acp-sync-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        let plugins = tmp.join("plugins");
+        let acp_guest = plugins.join("Guest-Demo-Acp");
+        let gui_guest = plugins.join("Guest-Demo-Gui");
+        std::fs::create_dir_all(&acp_guest).unwrap();
+        std::fs::create_dir_all(&gui_guest).unwrap();
+
+        std::fs::write(
+            acp_guest.join("plugin.json"),
+            serde_json::to_string(&json!({
+                "name": "Guest-Demo-Acp",
+                "runtime": "acp-guest",
+                "kind": "guest-surface",
+                "guest": {
+                    "binary_name": "sh",
+                    "legs": ["acp", "cli", "gui"],
+                    "prefer_leg": "acp",
+                    "acp_args": ["-c"]
+                }
+            }))
+            .unwrap(),
+        )
+        .unwrap();
+        std::fs::write(
+            gui_guest.join("plugin.json"),
+            serde_json::to_string(&json!({
+                "name": "Guest-Demo-Gui",
+                "runtime": "acp-guest",
+                "kind": "guest-surface",
+                "guest": {
+                    "binary_name": "sh",
+                    "legs": ["cdp", "gui"],
+                    "prefer_leg": "gui"
+                }
+            }))
+            .unwrap(),
+        )
+        .unwrap();
+
+        let state = GatewayState::new(
+            Arc::new(SessionDb::open_in_memory().unwrap()),
+            Arc::new(ToolRegistry::with_builtins()),
+            Arc::new(Mutex::new(CronScheduler::new())),
+        )
+        .with_plobi_home(tmp.clone());
+
+        let sync = sync_plugin_backends(&state);
+        assert_eq!(sync["acp_plugins"], 1);
+        assert_eq!(sync["guest_agents"], 1);
+        let entry = state
+            .acp
+            .lock()
+            .unwrap()
+            .get("plugin:Guest-Demo-Acp")
+            .unwrap()
+            .clone();
+        assert_eq!(entry.args, vec!["-c"]);
+        assert!(state
+            .acp
+            .lock()
+            .unwrap()
+            .get("plugin:Guest-Demo-Gui")
+            .is_err());
+        assert!(state.tools.get("call_guest").is_some());
+
+        let _ = std::fs::remove_dir_all(&tmp);
     }
 }

@@ -63,6 +63,13 @@ fn find_binary_on_path(binary_name: &str) -> Option<PathBuf> {
     find_binary_on_path_with_extras(binary_name, &[])
 }
 
+pub(crate) fn resolve_guest_binary(
+    binary_name: &str,
+    plugin_cli_dirs: &[String],
+) -> Option<PathBuf> {
+    find_binary_on_path_with_extras(binary_name, plugin_cli_dirs)
+}
+
 fn find_binary_on_path_with_extras(
     binary_name: &str,
     plugin_cli_dirs: &[String],
