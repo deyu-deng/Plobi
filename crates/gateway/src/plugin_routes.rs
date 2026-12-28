@@ -519,6 +519,18 @@ pub fn sync_plugin_backends(state: &GatewayState) -> Value {
     // Sync delegation limits, active Virtuoso roles, and plugin-gated orchestration tools.
     let del_cfg = cfg.get("delegation");
     let default_limits = DelegationLimits::default();
+    let default_provider = del_cfg
+        .and_then(|d| d.get("provider"))
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(ToString::to_string);
+    let default_model = del_cfg
+        .and_then(|d| d.get("model"))
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(ToString::to_string);
     let next_limits = DelegationLimits {
         max_spawn_depth: del_cfg
             .and_then(|d| d.get("max_spawn_depth"))
@@ -540,6 +552,8 @@ pub fn sync_plugin_backends(state: &GatewayState) -> Value {
             .and_then(Value::as_u64)
             .map(|v| (v as usize).clamp(256, 32_000))
             .unwrap_or(default_limits.max_summary_chars),
+        default_provider: default_provider.clone(),
+        default_model: default_model.clone(),
     };
     state.delegation.set_limits(next_limits);
     state.delegation.set_roles(collected_roles.clone());
@@ -571,6 +585,8 @@ pub fn sync_plugin_backends(state: &GatewayState) -> Value {
         "host_tools": enabled_host_tools.into_iter().collect::<Vec<_>>(),
         "delegate_enabled": delegate_enabled,
         "virtuosos_enabled": virtuosos_active,
+        "delegation_provider": default_provider,
+        "delegation_model": default_model,
         "guest_agents": guest_count,
     })
 }

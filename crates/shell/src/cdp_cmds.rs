@@ -234,7 +234,10 @@ pub async fn plobi_browser_cdp_open_tab(port: Option<u16>, url: String) -> HostR
 }
 
 #[tauri::command]
-pub async fn plobi_browser_cdp_activate_tab(port: Option<u16>, target_id: String) -> HostResult<bool> {
+pub async fn plobi_browser_cdp_activate_tab(
+    port: Option<u16>,
+    target_id: String,
+) -> HostResult<bool> {
     let port = port.unwrap_or(DEFAULT_CDP_PORT);
     let client = reqwest::Client::new();
     let endpoint = format!("{}/json/activate/{target_id}", cdp_origin(port));

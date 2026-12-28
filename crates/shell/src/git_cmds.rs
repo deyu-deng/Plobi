@@ -41,7 +41,10 @@ pub fn plobi_git_branch_list(repo_path: String) -> Vec<BranchEntry> {
 }
 
 #[tauri::command]
-pub fn plobi_git_branch_switch(repo_path: String, branch: String) -> HostResult<BranchSwitchResult> {
+pub fn plobi_git_branch_switch(
+    repo_path: String,
+    branch: String,
+) -> HostResult<BranchSwitchResult> {
     plobi_git::switch_branch(&repo_path, &branch)
 }
 
@@ -87,17 +90,26 @@ pub fn plobi_git_review_diff(
 }
 
 #[tauri::command]
-pub fn plobi_git_review_stage(repo_path: String, file_path: Option<String>) -> HostResult<OkResult> {
+pub fn plobi_git_review_stage(
+    repo_path: String,
+    file_path: Option<String>,
+) -> HostResult<OkResult> {
     plobi_git::review_stage(&repo_path, file_path.as_deref())
 }
 
 #[tauri::command]
-pub fn plobi_git_review_unstage(repo_path: String, file_path: Option<String>) -> HostResult<OkResult> {
+pub fn plobi_git_review_unstage(
+    repo_path: String,
+    file_path: Option<String>,
+) -> HostResult<OkResult> {
     plobi_git::review_unstage(&repo_path, file_path.as_deref())
 }
 
 #[tauri::command]
-pub fn plobi_git_review_revert(repo_path: String, file_path: Option<String>) -> HostResult<OkResult> {
+pub fn plobi_git_review_revert(
+    repo_path: String,
+    file_path: Option<String>,
+) -> HostResult<OkResult> {
     plobi_git::review_revert(&repo_path, file_path.as_deref())
 }
 
@@ -107,7 +119,11 @@ pub fn plobi_git_review_rev_parse(repo_path: String, reference: Option<String>) 
 }
 
 #[tauri::command]
-pub fn plobi_git_review_commit(repo_path: String, message: String, push: Option<bool>) -> HostResult<OkResult> {
+pub fn plobi_git_review_commit(
+    repo_path: String,
+    message: String,
+    push: Option<bool>,
+) -> HostResult<OkResult> {
     plobi_git::review_commit(&repo_path, &message, push.unwrap_or(false))
 }
 

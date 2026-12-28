@@ -308,3 +308,39 @@ fn get_mcp_servers_includes_plugin_declared_backends_without_polluting_user_file
 
     let _ = std::fs::remove_dir_all(&tmp);
 }
+
+#[test]
+fn put_config_hot_reloads_delegation_defaults_and_limits() {
+    let tmp = std::env::temp_dir().join(format!("plobi-cfg-hot-del-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&tmp);
+    std::fs::create_dir_all(&tmp).unwrap();
+
+    let state = GatewayState::new(
+        Arc::new(SessionDb::open_in_memory().unwrap()),
+        Arc::new(ToolRegistry::with_builtins()),
+        Arc::new(Mutex::new(CronScheduler::new())),
+    )
+    .with_plobi_home(tmp.clone());
+
+    let body = serde_json::to_vec(&json!({
+        "config": {
+            "delegation": {
+                "provider": "openai",
+                "model": "gpt-4o-mini",
+                "max_spawn_depth": 2
+            }
+        }
+    }))
+    .unwrap();
+    let (st, res) =
+        dispatch_settings_route(&Method::PUT, "/api/config", &body, &state).unwrap();
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(res["ok"], true);
+
+    let limits = state.delegation.limits();
+    assert_eq!(limits.max_spawn_depth, 2);
+    assert_eq!(limits.default_provider.as_deref(), Some("openai"));
+    assert_eq!(limits.default_model.as_deref(), Some("gpt-4o-mini"));
+
+    let _ = std::fs::remove_dir_all(&tmp);
+}

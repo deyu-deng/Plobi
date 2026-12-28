@@ -278,24 +278,43 @@ fn invoke_source_mcp_collect(
             .and_then(Value::as_str)
             .unwrap_or(if ok { "ok" } else { "error" })
             .to_string();
-        let detail = parsed
+        let raw_detail = parsed
             .get("detail")
             .and_then(Value::as_str)
             .or_else(|| parsed.get("error").and_then(Value::as_str))
             .unwrap_or(text)
             .to_string();
+        let detail = annotate_collect_error(&raw_detail, ok);
         return (ok, state_label, detail);
     }
 
+    let detail = annotate_collect_error(
+        if text.is_empty() { "采集完成。" } else { text },
+        !is_err,
+    );
     (
         !is_err,
         if is_err { "error" } else { "ok" }.to_string(),
-        if text.is_empty() {
-            "采集完成。".to_string()
-        } else {
-            text.to_string()
-        },
+        detail,
     )
+}
+
+fn annotate_collect_error(detail: &str, ok: bool) -> String {
+    if ok || detail.contains("校园网") || detail.contains("VPN") {
+        return detail.to_string();
+    }
+    let lower = detail.to_ascii_lowercase();
+    let is_tls_or_net = lower.contains("tls")
+        || lower.contains("ssl")
+        || lower.contains("certificate")
+        || lower.contains("handshake")
+        || lower.contains("connection reset")
+        || lower.contains("could not resolve host");
+    if is_tls_or_net {
+        format!("{detail}（可能是校园网或 VPN 未连接，或目标站点暂时不可达）")
+    } else {
+        detail.to_string()
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -553,12 +572,18 @@ fn build_sources_payload(state: &GatewayState) -> Value {
         let last_state = user.map(|u| u.last_state.as_str()).unwrap_or("");
         let last_detail = user.map(|u| u.last_detail.as_str()).unwrap_or("");
         let setup_map = user.map(|u| &u.setup).cloned().unwrap_or_default();
-        let status = if last_state == "error" {
-            "error"
-        } else if enabled {
-            "connected"
+        let has_issue = !last_state.is_empty() && last_state != "ok";
+        let (status, status_code, status_detail) = if !enabled {
+            ("disconnected", "disabled", "")
+        } else if has_issue {
+            let ui_status = if last_state == "unconfigured" {
+                "unconfigured"
+            } else {
+                "error"
+            };
+            (ui_status, last_state, last_detail)
         } else {
-            "disconnected"
+            ("connected", "ok", last_detail)
         };
         // Category comes strictly from the plugin's own manifest declaration.
         // Zero source-name branching in the host.
@@ -589,8 +614,8 @@ fn build_sources_payload(state: &GatewayState) -> Value {
             "collecting": enabled,
             "has_builder": plugin.manifest.has_backend(),
             "status": status,
-            "status_code": if last_state == "error" { "error" } else if enabled { "ok" } else { "disabled" },
-            "status_detail": if last_state == "error" { last_detail } else { "" },
+            "status_code": status_code,
+            "status_detail": status_detail,
             "last_run_at": last_run_at,
             "last_state": last_state,
             "last_created_at": "",
@@ -995,12 +1020,31 @@ impl ToolSource for SourcesToolSource {
                         .filter(|s| !s.is_empty());
                     if let Some(src) = target {
                         let mut cfg = load_sources_config(&home);
+                        let setup_args = cfg
+                            .sources
+                            .get(src)
+                            .map(|e| serde_json::to_value(&e.setup).unwrap_or_else(|_| json!({})))
+                            .unwrap_or_else(|| json!({}));
+                        let plugins = discover_source_plugins(&home, None);
+                        let (ok, state_label, detail) = match plugins
+                            .into_iter()
+                            .find(|pl| pl.manifest.name == src)
+                        {
+                            Some(pl) => invoke_source_mcp_collect(&home, &pl, &setup_args),
+                            None => (
+                                false,
+                                "error".to_string(),
+                                format!("未找到信源插件 '{src}'。"),
+                            ),
+                        };
                         let entry = cfg.sources.entry(src.to_string()).or_default();
                         entry.last_run_at = now_iso_approx();
-                        entry.last_state = "ok".to_string();
+                        entry.last_state = state_label.clone();
+                        entry.last_detail = detail.clone();
                         let _ = save_sources_config(&home, &cfg);
                         Ok(ToolOutput::ok(
-                            json!({ "ok": true, "source": src, "state": "ok" }).to_string(),
+                            json!({ "ok": ok, "source": src, "state": state_label, "detail": detail })
+                                .to_string(),
                         ))
                     } else {
                         let plugins: Vec<String> = discover_source_plugins(&home, None)
@@ -1157,6 +1201,87 @@ mod tests {
         let allowlist: Vec<String> =
             read_json_or_default(&conversations_allowlist_path(&tmp, "Source-Wechat"));
         assert_eq!(allowlist, vec!["wxid_alice".to_string()]);
+
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[tokio::test]
+    async fn honest_status_surfaces_non_ok_states_and_missing_collect_error() {
+        let tmp = std::env::temp_dir().join(format!("plobi-src-honest-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        std::fs::create_dir_all(&tmp).unwrap();
+
+        let pdir = tmp.join("plugins").join("Source-Demo");
+        std::fs::create_dir_all(&pdir).unwrap();
+        std::fs::write(
+            pdir.join("plugin.json"),
+            serde_json::to_string(&json!({
+                "name": "Source-Demo",
+                "display_name": "Demo Source",
+                "version": "0.1.0",
+                "collection": { "id": "sources", "name": "Sources", "order": 1 }
+            }))
+            .unwrap(),
+        )
+        .unwrap();
+
+        let mut cfg = SourcesConfigFile::default();
+        cfg.sources.insert(
+            "Source-Demo".to_string(),
+            SourceUserConfig {
+                enabled: Some(true),
+                last_state: "unconfigured".to_string(),
+                last_detail: "尚未填写学号与密码。".to_string(),
+                ..Default::default()
+            },
+        );
+        save_sources_config(&tmp, &cfg).unwrap();
+
+        let state = GatewayState::new(
+            Arc::new(SessionDb::open_in_memory().unwrap()),
+            Arc::new(ToolRegistry::with_builtins()),
+            Arc::new(Mutex::new(CronScheduler::new())),
+        )
+        .with_plobi_home(tmp.clone());
+
+        let (st, listed) = dispatch_sources_route(
+            &Method::GET,
+            "/api/collect/sources",
+            &BTreeMap::new(),
+            &[],
+            &state,
+        )
+        .unwrap();
+        assert_eq!(st, StatusCode::OK);
+        let row = listed["data"]["sources"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["source"] == "Source-Demo")
+            .unwrap();
+        assert_eq!(row["status"], "unconfigured");
+        assert_eq!(row["status_code"], "unconfigured");
+        assert_eq!(row["status_detail"], "尚未填写学号与密码。");
+
+        let tls_hint = annotate_collect_error("curl: (35) LibreSSL SSL_connect: error", false);
+        assert!(tls_hint.contains("VPN"));
+
+        // Missing source plugin returns honest ok=false, state=error
+        let src_tool = SourcesToolSource::new(tmp.clone());
+        let ctx = ToolContext {
+            workspace_root: tmp.clone(),
+            plobi_home: Some(tmp.clone()),
+            session_id: "s1".into(),
+            agent_id: "default".into(),
+            spawn_depth: 0,
+        };
+        let out = src_tool
+            .execute(&ctx, "sources_collect", &json!({ "source": "Source-Missing" }))
+            .await
+            .unwrap();
+        let parsed: Value = serde_json::from_str(&out.content).unwrap();
+        assert_eq!(parsed["ok"], false);
+        assert_eq!(parsed["state"], "error");
 
         let _ = std::fs::remove_dir_all(&tmp);
     }

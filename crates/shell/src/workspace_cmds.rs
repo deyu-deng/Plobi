@@ -1,6 +1,6 @@
 use plobi_core::{get_plobi_home, HostResult};
 use plobi_fs::workspace::{
-    read_default_project_dir, read_file_bytes, read_file_data_url,
+    read_default_project_dir, read_file_bytes, read_file_data_url, read_file_range,
     resolve_logs_target_with_log_dir, save_composer_image, search_workspace_files,
     write_default_project_dir, write_open_files_snapshot, WorkspaceSearchResult,
     BYTES_READ_MAX_BYTES, DATA_URL_READ_MAX_BYTES,
@@ -49,8 +49,17 @@ fn project_dir_config_path(app: &AppHandle) -> PathBuf {
 }
 
 #[tauri::command]
-pub fn plobi_fs_read_bytes(file_path: String) -> HostResult<Vec<u8>> {
-    read_file_bytes(&file_path, BYTES_READ_MAX_BYTES)
+pub fn plobi_fs_read_bytes(file_path: String) -> Result<tauri::ipc::Response, String> {
+    read_file_bytes(&file_path, BYTES_READ_MAX_BYTES).map(tauri::ipc::Response::new)
+}
+
+#[tauri::command]
+pub fn plobi_fs_read_range(
+    file_path: String,
+    offset: u64,
+    length: usize,
+) -> Result<tauri::ipc::Response, String> {
+    read_file_range(&file_path, offset, length).map(tauri::ipc::Response::new)
 }
 
 #[tauri::command]

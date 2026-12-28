@@ -310,6 +310,8 @@ fn is_safe_plugin_dir_name(dir: &str) -> bool {
 }
 
 /// Locate `<root>/<dir>/ui` across ordered plugin roots.
+/// Falls back to case-insensitive / manifest alias lookup so legacy `plobi-plugin://office/...`
+/// URIs resolve Title-Case directories like `Office/ui/`.
 pub fn find_plugin_ui_root(roots: &[PathBuf], dir: &str) -> Option<PathBuf> {
     if !is_safe_plugin_dir_name(dir) {
         return None;
@@ -318,6 +320,14 @@ pub fn find_plugin_ui_root(roots: &[PathBuf], dir: &str) -> Option<PathBuf> {
         let candidate = root.join(dir).join(PLUGIN_UI_SUBDIR);
         if candidate.is_dir() {
             return Some(candidate);
+        }
+    }
+    for entry in discover_plugins(roots) {
+        if entry.manifest.matches_id(&entry.dir_name, dir) {
+            let candidate = entry.dir_path.join(PLUGIN_UI_SUBDIR);
+            if candidate.is_dir() {
+                return Some(candidate);
+            }
         }
     }
     None
@@ -616,5 +626,36 @@ mod tests {
         assert!(!names.contains("__pycache__"));
         assert!(!names.contains("file-handlers"));
         assert!(!names.contains("model-providers"));
+    }
+
+    #[test]
+    fn find_plugin_ui_root_resolves_case_and_aliases() {
+        let tmp = std::env::temp_dir().join(format!("plobi-plugin-alias-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&tmp);
+        let ui_dir = tmp.join("Office").join("ui");
+        fs::create_dir_all(&ui_dir).unwrap();
+        fs::write(ui_dir.join("index.html"), "<html>office</html>").unwrap();
+        fs::write(
+            tmp.join("Office").join("plugin.json"),
+            r#"{"name":"Office","aliases":["office","office-suite"],"ui_entry":"index.html"}"#,
+        )
+        .unwrap();
+
+        let roots = vec![tmp.clone()];
+        let expected_canonical = fs::canonicalize(&ui_dir).unwrap();
+        assert_eq!(find_plugin_ui_root(&roots, "Office"), Some(ui_dir.clone()));
+        assert_eq!(
+            find_plugin_ui_root(&roots, "office").map(|p| fs::canonicalize(p).unwrap()),
+            Some(expected_canonical.clone())
+        );
+        assert_eq!(
+            find_plugin_ui_root(&roots, "office-suite").map(|p| fs::canonicalize(p).unwrap()),
+            Some(expected_canonical)
+        );
+        let asset = read_plugin_asset(&roots, "plobi-plugin://office/index.html");
+        assert_eq!(asset.status, 200);
+        assert_eq!(String::from_utf8_lossy(&asset.body), "<html>office</html>");
+
+        let _ = fs::remove_dir_all(&tmp);
     }
 }

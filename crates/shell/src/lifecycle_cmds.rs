@@ -139,7 +139,9 @@ fn pick_platform_asset(body: &Value) -> (Option<String>, Option<String>, u64) {
         let lower = name.to_ascii_lowercase();
 
         let matches_os = match os {
-            "macos" => lower.ends_with(".dmg") || lower.contains("darwin") || lower.contains("macos"),
+            "macos" => {
+                lower.ends_with(".dmg") || lower.contains("darwin") || lower.contains("macos")
+            }
             "windows" => lower.ends_with(".exe") || lower.ends_with(".msi"),
             "linux" => lower.ends_with(".appimage") || lower.ends_with(".deb"),
             _ => false,
@@ -149,7 +151,9 @@ fn pick_platform_asset(body: &Value) -> (Option<String>, Option<String>, u64) {
         }
         let matches_arch = match arch {
             "aarch64" => lower.contains("aarch64") || lower.contains("arm64"),
-            "x86_64" => lower.contains("x64") || lower.contains("x86_64") || lower.contains("amd64"),
+            "x86_64" => {
+                lower.contains("x64") || lower.contains("x86_64") || lower.contains("amd64")
+            }
             _ => true,
         };
         if matches_arch {
@@ -193,7 +197,10 @@ pub async fn plobi_updates_check_release(
     let resp = state
         .http
         .get(&api_url)
-        .header(reqwest::header::USER_AGENT, format!("Plobi-Shell/{current}"))
+        .header(
+            reqwest::header::USER_AGENT,
+            format!("Plobi-Shell/{current}"),
+        )
         .timeout(RELEASE_TIMEOUT)
         .send()
         .await;
@@ -277,7 +284,9 @@ pub fn plobi_updates_apply() -> UpdateApplyResult {
         ok: false,
         manual: Some(true),
         command: Some("plobi update".to_string()),
-        message: Some("Run `plobi update` in your terminal to update the backend checkout.".to_string()),
+        message: Some(
+            "Run `plobi update` in your terminal to update the backend checkout.".to_string(),
+        ),
     }
 }
 

@@ -6,8 +6,8 @@ use tauri::{http::Response, AppHandle, Emitter, Manager};
 fn resolve_roots(app: &AppHandle) -> Vec<PathBuf> {
     // 统一走 core 的判定链（含 dev/安装版隔离），避免 shell 侧自成一套。
     let plobi_home = Some(plobi_core::get_plobi_home());
-    let repo_plugins = resolve_default_repo_root()
-        .and_then(|root| plobi_plugin::resolve_dev_plugins_dir(&root));
+    let repo_plugins =
+        resolve_default_repo_root().and_then(|root| plobi_plugin::resolve_dev_plugins_dir(&root));
     let packaged = !cfg!(debug_assertions);
     let resources_dir = app.path().resource_dir().ok();
     plugin_roots(

@@ -52,7 +52,11 @@ fn parse_auth_providers(val: &Value) -> Vec<AuthProviderInfo> {
     items
         .iter()
         .filter_map(|item| {
-            let name = item.get("name").and_then(|v| v.as_str())?.trim().to_string();
+            let name = item
+                .get("name")
+                .and_then(|v| v.as_str())?
+                .trim()
+                .to_string();
             if name.is_empty() {
                 return None;
             }
@@ -251,16 +255,12 @@ pub async fn plobi_oauth_login_connection_config(
         let _ = existing.navigate(parsed);
         let _ = existing.set_focus();
     } else {
-        tauri::WebviewWindowBuilder::new(
-            &app,
-            "remote-oauth",
-            tauri::WebviewUrl::External(parsed),
-        )
-        .title("Sign in to Remote Gateway")
-        .inner_size(520.0, 680.0)
-        .center()
-        .build()
-        .map_err(|e| format!("Failed to open OAuth window: {e}"))?;
+        tauri::WebviewWindowBuilder::new(&app, "remote-oauth", tauri::WebviewUrl::External(parsed))
+            .title("Sign in to Remote Gateway")
+            .inner_size(520.0, 680.0)
+            .center()
+            .build()
+            .map_err(|e| format!("Failed to open OAuth window: {e}"))?;
     }
 
     Ok(OauthLoginResult {
@@ -320,7 +320,10 @@ mod tests {
 
     #[test]
     fn detects_image_extension_from_content_type() {
-        assert_eq!(extension_from_content_type("image/jpeg; charset=utf-8"), "jpg");
+        assert_eq!(
+            extension_from_content_type("image/jpeg; charset=utf-8"),
+            "jpg"
+        );
         assert_eq!(extension_from_content_type("image/webp"), "webp");
         assert_eq!(extension_from_content_type("image/png"), "png");
     }

@@ -453,8 +453,17 @@ pub fn dispatch_settings_route(
             }
             let mut merged = load_structured_config(state);
             deep_merge_json(&mut merged, &payload.config);
+            let providers_touched = payload.config.get("network").is_some()
+                || payload.config.get("custom_providers").is_some()
+                || payload.config.get("providers").is_some();
             match save_structured_config(state, &merged) {
-                Ok(()) => Some((StatusCode::OK, json!({ "ok": true }))),
+                Ok(()) => {
+                    let _ = crate::plugin_routes::sync_plugin_backends(state);
+                    if providers_touched {
+                        let _ = state.reload_providers();
+                    }
+                    Some((StatusCode::OK, json!({ "ok": true })))
+                }
                 Err(err) => Some(internal_error(err)),
             }
         }
@@ -494,14 +503,18 @@ pub fn dispatch_settings_route(
                 cfg_path.to_string_lossy().to_string(),
                 payload.content.as_bytes(),
             ) {
-                Ok(_) => Some((
-                    StatusCode::OK,
-                    json!({
-                        "ok": true,
-                        "path": cfg_path.display().to_string(),
-                        "bytes": payload.content.len(),
-                    }),
-                )),
+                Ok(_) => {
+                    let _ = crate::plugin_routes::sync_plugin_backends(state);
+                    let _ = state.reload_providers();
+                    Some((
+                        StatusCode::OK,
+                        json!({
+                            "ok": true,
+                            "path": cfg_path.display().to_string(),
+                            "bytes": payload.content.len(),
+                        }),
+                    ))
+                }
                 Err(err) => Some(internal_error(err)),
             }
         }

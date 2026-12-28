@@ -5,7 +5,10 @@ use crate::preview_cmds::classify_extension;
 fn masks_tokens_safely() {
     assert_eq!(mask_token(""), None);
     assert_eq!(mask_token("abc"), Some("••••".to_string()));
-    assert_eq!(mask_token("sk-1234567890abcd"), Some("••••abcd".to_string()));
+    assert_eq!(
+        mask_token("sk-1234567890abcd"),
+        Some("••••abcd".to_string())
+    );
 }
 
 #[test]
@@ -17,9 +20,18 @@ fn maps_legacy_cloud_mode_to_remote() {
 
 #[test]
 fn classifies_preview_extensions() {
-    assert_eq!(classify_extension("png"), ("image/png", "image", "image", true));
-    assert_eq!(classify_extension("rs"), ("text/x-rust", "text", "rust", false));
-    assert_eq!(classify_extension("pdf"), ("application/pdf", "binary", "binary", true));
+    assert_eq!(
+        classify_extension("png"),
+        ("image/png", "image", "image", true)
+    );
+    assert_eq!(
+        classify_extension("rs"),
+        ("text/x-rust", "text", "rust", false)
+    );
+    assert_eq!(
+        classify_extension("pdf"),
+        ("application/pdf", "binary", "binary", true)
+    );
 }
 
 #[test]

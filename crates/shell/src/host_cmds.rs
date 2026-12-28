@@ -107,7 +107,12 @@ fn resolve_test_bearer_token(
             .filter(|s| !s.is_empty())
             .map(ToString::to_string);
     }
-    if let Some(explicit) = payload.remote_token.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+    if let Some(explicit) = payload
+        .remote_token
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
         return Some(explicit.to_string());
     }
     let profile_key = payload
@@ -233,7 +238,11 @@ pub async fn plobi_apply_connection_config(
     let mut cfg = load_config(&app);
     let next = apply_input_to_cfg(&mut cfg, &payload);
     save_config(&app, &cfg)?;
-    if payload.profile.as_deref().is_none_or(|p| p.trim().is_empty()) {
+    if payload
+        .profile
+        .as_deref()
+        .is_none_or(|p| p.trim().is_empty())
+    {
         let mut guard = state.connection.write().await;
         guard.mode = next.mode.clone();
         if next.mode == "remote" && !next.remote_url.is_empty() {
@@ -272,7 +281,10 @@ pub async fn plobi_test_connection_config(
         )
     } else {
         let guard = state.connection.read().await;
-        (guard.base_url.clone().unwrap_or_default(), guard.token.clone())
+        (
+            guard.base_url.clone().unwrap_or_default(),
+            guard.token.clone(),
+        )
     };
     let lower = base_url.to_ascii_lowercase();
     if !(lower.starts_with("http://") || lower.starts_with("https://")) {

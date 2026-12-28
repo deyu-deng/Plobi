@@ -164,9 +164,13 @@ fn decode_html_entities(input: &str) -> String {
                         "apos" | "#39" => Some('\''),
                         "nbsp" => Some(' '),
                         s if s.starts_with("#x") || s.starts_with("#X") => {
-                            u32::from_str_radix(&s[2..], 16).ok().and_then(char::from_u32)
+                            u32::from_str_radix(&s[2..], 16)
+                                .ok()
+                                .and_then(char::from_u32)
                         }
-                        s if s.starts_with('#') => s[1..].parse::<u32>().ok().and_then(char::from_u32),
+                        s if s.starts_with('#') => {
+                            s[1..].parse::<u32>().ok().and_then(char::from_u32)
+                        }
                         _ => None,
                     };
                     if let Some(c) = decoded {
@@ -206,7 +210,10 @@ fn extract_html_title(html: &str) -> String {
 }
 
 #[tauri::command]
-pub async fn plobi_fetch_link_title(state: State<'_, ShellState>, url: String) -> Result<String, ()> {
+pub async fn plobi_fetch_link_title(
+    state: State<'_, ShellState>,
+    url: String,
+) -> Result<String, ()> {
     let trimmed = url.trim();
     let lower = trimmed.to_ascii_lowercase();
     if !(lower.starts_with("https://") || lower.starts_with("http://")) {
@@ -254,15 +261,40 @@ fn known_apps() -> Vec<(&'static str, &'static str, &'static str, &'static str)>
     #[cfg(target_os = "macos")]
     {
         vec![
-            ("editor", "vscode", "Visual Studio Code", "/Applications/Visual Studio Code.app"),
+            (
+                "editor",
+                "vscode",
+                "Visual Studio Code",
+                "/Applications/Visual Studio Code.app",
+            ),
             ("editor", "cursor", "Cursor", "/Applications/Cursor.app"),
             ("editor", "zed", "Zed", "/Applications/Zed.app"),
-            ("editor", "windsurf", "Windsurf", "/Applications/Windsurf.app"),
-            ("terminal", "terminal", "Terminal", "/System/Applications/Utilities/Terminal.app"),
+            (
+                "editor",
+                "windsurf",
+                "Windsurf",
+                "/Applications/Windsurf.app",
+            ),
+            (
+                "terminal",
+                "terminal",
+                "Terminal",
+                "/System/Applications/Utilities/Terminal.app",
+            ),
             ("terminal", "iterm", "iTerm", "/Applications/iTerm.app"),
-            ("terminal", "ghostty", "Ghostty", "/Applications/Ghostty.app"),
+            (
+                "terminal",
+                "ghostty",
+                "Ghostty",
+                "/Applications/Ghostty.app",
+            ),
             ("terminal", "warp", "Warp", "/Applications/Warp.app"),
-            ("location", "finder", "Finder", "/System/Library/CoreServices/Finder.app"),
+            (
+                "location",
+                "finder",
+                "Finder",
+                "/System/Library/CoreServices/Finder.app",
+            ),
         ]
     }
     #[cfg(target_os = "windows")]
@@ -304,8 +336,10 @@ fn app_available(app_path: &str) -> bool {
         std::env::var_os("PATH").is_some_and(|paths| {
             std::env::split_paths(&paths).any(|dir| {
                 dir.join(app_path).is_file()
-                    || (cfg!(target_os = "windows") && dir.join(format!("{app_path}.exe")).is_file())
-                    || (cfg!(target_os = "windows") && dir.join(format!("{app_path}.cmd")).is_file())
+                    || (cfg!(target_os = "windows")
+                        && dir.join(format!("{app_path}.exe")).is_file())
+                    || (cfg!(target_os = "windows")
+                        && dir.join(format!("{app_path}.cmd")).is_file())
             })
         })
     }
@@ -333,7 +367,8 @@ pub fn plobi_open_workspace_with_application(root: String, app_id: String) -> Op
             error: Some("workspace path does not exist".to_string()),
         };
     }
-    let Some((_, _, _, app_path)) = known_apps().into_iter().find(|(_, id, _, _)| *id == app_id) else {
+    let Some((_, _, _, app_path)) = known_apps().into_iter().find(|(_, id, _, _)| *id == app_id)
+    else {
         return OpenWithResult {
             ok: false,
             error: Some(format!("unknown application id: {app_id}")),
@@ -349,13 +384,23 @@ pub fn plobi_open_workspace_with_application(root: String, app_id: String) -> Op
     let status = if app_id == "finder" {
         Command::new("open").arg(&target).status()
     } else {
-        Command::new("open").arg("-a").arg(app_path).arg(&target).status()
+        Command::new("open")
+            .arg("-a")
+            .arg(app_path)
+            .arg(&target)
+            .status()
     };
     #[cfg(not(target_os = "macos"))]
     let status = if app_id == "explorer" || app_id == "files" {
         return match open::that(&target) {
-            Ok(()) => OpenWithResult { ok: true, error: None },
-            Err(err) => OpenWithResult { ok: false, error: Some(err.to_string()) },
+            Ok(()) => OpenWithResult {
+                ok: true,
+                error: None,
+            },
+            Err(err) => OpenWithResult {
+                ok: false,
+                error: Some(err.to_string()),
+            },
         };
     } else {
         Command::new(app_path).arg(&target).status()
@@ -502,7 +547,10 @@ pub fn plobi_list_file_applications(file_path: String) -> Vec<FileApplication> {
     let raw_candidates: Vec<(&str, &str, String)> = {
         let home = std::env::var("HOME").unwrap_or_default();
         let mut list: Vec<(&str, &str, String)> = Vec::new();
-        let push = |out: &mut Vec<(&str, &str, String)>, id: &'static str, name: &'static str, p: String| {
+        let push = |out: &mut Vec<(&str, &str, String)>,
+                    id: &'static str,
+                    name: &'static str,
+                    p: String| {
             out.push((id, name, p));
         };
         let is_office_doc = matches!(ext.as_str(), "doc" | "docx" | "rtf");
@@ -511,49 +559,224 @@ pub fn plobi_list_file_applications(file_path: String) -> Vec<FileApplication> {
         let is_pdf = ext == "pdf";
 
         if is_office_slide {
-            push(&mut list, "wps", "WPS Office", "/Applications/wpsoffice.app".to_string());
-            push(&mut list, "wps", "WPS Office", "/Applications/WPS Office.app".to_string());
-            push(&mut list, "powerpoint", "Microsoft PowerPoint", "/Applications/Microsoft PowerPoint.app".to_string());
-            push(&mut list, "keynote", "Keynote", "/Applications/Keynote.app".to_string());
-            push(&mut list, "libreoffice", "LibreOffice", "/Applications/LibreOffice.app".to_string());
+            push(
+                &mut list,
+                "wps",
+                "WPS Office",
+                "/Applications/wpsoffice.app".to_string(),
+            );
+            push(
+                &mut list,
+                "wps",
+                "WPS Office",
+                "/Applications/WPS Office.app".to_string(),
+            );
+            push(
+                &mut list,
+                "powerpoint",
+                "Microsoft PowerPoint",
+                "/Applications/Microsoft PowerPoint.app".to_string(),
+            );
+            push(
+                &mut list,
+                "keynote",
+                "Keynote",
+                "/Applications/Keynote.app".to_string(),
+            );
+            push(
+                &mut list,
+                "libreoffice",
+                "LibreOffice",
+                "/Applications/LibreOffice.app".to_string(),
+            );
         } else if is_office_doc {
-            push(&mut list, "wps", "WPS Office", "/Applications/wpsoffice.app".to_string());
-            push(&mut list, "wps", "WPS Office", "/Applications/WPS Office.app".to_string());
-            push(&mut list, "word", "Microsoft Word", "/Applications/Microsoft Word.app".to_string());
-            push(&mut list, "pages", "Pages", "/Applications/Pages.app".to_string());
-            push(&mut list, "libreoffice", "LibreOffice", "/Applications/LibreOffice.app".to_string());
+            push(
+                &mut list,
+                "wps",
+                "WPS Office",
+                "/Applications/wpsoffice.app".to_string(),
+            );
+            push(
+                &mut list,
+                "wps",
+                "WPS Office",
+                "/Applications/WPS Office.app".to_string(),
+            );
+            push(
+                &mut list,
+                "word",
+                "Microsoft Word",
+                "/Applications/Microsoft Word.app".to_string(),
+            );
+            push(
+                &mut list,
+                "pages",
+                "Pages",
+                "/Applications/Pages.app".to_string(),
+            );
+            push(
+                &mut list,
+                "libreoffice",
+                "LibreOffice",
+                "/Applications/LibreOffice.app".to_string(),
+            );
         } else if is_office_sheet {
-            push(&mut list, "wps", "WPS Office", "/Applications/wpsoffice.app".to_string());
-            push(&mut list, "wps", "WPS Office", "/Applications/WPS Office.app".to_string());
-            push(&mut list, "excel", "Microsoft Excel", "/Applications/Microsoft Excel.app".to_string());
-            push(&mut list, "numbers", "Numbers", "/Applications/Numbers.app".to_string());
-            push(&mut list, "libreoffice", "LibreOffice", "/Applications/LibreOffice.app".to_string());
+            push(
+                &mut list,
+                "wps",
+                "WPS Office",
+                "/Applications/wpsoffice.app".to_string(),
+            );
+            push(
+                &mut list,
+                "wps",
+                "WPS Office",
+                "/Applications/WPS Office.app".to_string(),
+            );
+            push(
+                &mut list,
+                "excel",
+                "Microsoft Excel",
+                "/Applications/Microsoft Excel.app".to_string(),
+            );
+            push(
+                &mut list,
+                "numbers",
+                "Numbers",
+                "/Applications/Numbers.app".to_string(),
+            );
+            push(
+                &mut list,
+                "libreoffice",
+                "LibreOffice",
+                "/Applications/LibreOffice.app".to_string(),
+            );
         } else if is_pdf {
-            push(&mut list, "preview", "Preview", "/System/Applications/Preview.app".to_string());
-            push(&mut list, "wps", "WPS Office", "/Applications/wpsoffice.app".to_string());
-            push(&mut list, "wps", "WPS Office", "/Applications/WPS Office.app".to_string());
-            push(&mut list, "acrobat", "Adobe Acrobat", "/Applications/Adobe Acrobat DC/Adobe Acrobat.app".to_string());
-            push(&mut list, "acrobat-reader", "Adobe Acrobat Reader", "/Applications/Adobe Acrobat Reader.app".to_string());
+            push(
+                &mut list,
+                "preview",
+                "Preview",
+                "/System/Applications/Preview.app".to_string(),
+            );
+            push(
+                &mut list,
+                "wps",
+                "WPS Office",
+                "/Applications/wpsoffice.app".to_string(),
+            );
+            push(
+                &mut list,
+                "wps",
+                "WPS Office",
+                "/Applications/WPS Office.app".to_string(),
+            );
+            push(
+                &mut list,
+                "acrobat",
+                "Adobe Acrobat",
+                "/Applications/Adobe Acrobat DC/Adobe Acrobat.app".to_string(),
+            );
+            push(
+                &mut list,
+                "acrobat-reader",
+                "Adobe Acrobat Reader",
+                "/Applications/Adobe Acrobat Reader.app".to_string(),
+            );
         }
 
         // General candidates appended so every installed app is reachable without duplicates.
-        push(&mut list, "wps", "WPS Office", "/Applications/wpsoffice.app".to_string());
-        push(&mut list, "wps", "WPS Office", "/Applications/WPS Office.app".to_string());
+        push(
+            &mut list,
+            "wps",
+            "WPS Office",
+            "/Applications/wpsoffice.app".to_string(),
+        );
+        push(
+            &mut list,
+            "wps",
+            "WPS Office",
+            "/Applications/WPS Office.app".to_string(),
+        );
         if !home.is_empty() {
-            push(&mut list, "wps", "WPS Office", format!("{home}/Applications/wpsoffice.app"));
-            push(&mut list, "wps", "WPS Office", format!("{home}/Applications/WPS Office.app"));
+            push(
+                &mut list,
+                "wps",
+                "WPS Office",
+                format!("{home}/Applications/wpsoffice.app"),
+            );
+            push(
+                &mut list,
+                "wps",
+                "WPS Office",
+                format!("{home}/Applications/WPS Office.app"),
+            );
         }
-        push(&mut list, "word", "Microsoft Word", "/Applications/Microsoft Word.app".to_string());
-        push(&mut list, "excel", "Microsoft Excel", "/Applications/Microsoft Excel.app".to_string());
-        push(&mut list, "powerpoint", "Microsoft PowerPoint", "/Applications/Microsoft PowerPoint.app".to_string());
-        push(&mut list, "libreoffice", "LibreOffice", "/Applications/LibreOffice.app".to_string());
-        push(&mut list, "keynote", "Keynote", "/Applications/Keynote.app".to_string());
-        push(&mut list, "pages", "Pages", "/Applications/Pages.app".to_string());
-        push(&mut list, "numbers", "Numbers", "/Applications/Numbers.app".to_string());
-        push(&mut list, "preview", "Preview", "/System/Applications/Preview.app".to_string());
-        push(&mut list, "textedit", "TextEdit", "/System/Applications/TextEdit.app".to_string());
-        push(&mut list, "vscode", "Visual Studio Code", "/Applications/Visual Studio Code.app".to_string());
-        push(&mut list, "cursor", "Cursor", "/Applications/Cursor.app".to_string());
+        push(
+            &mut list,
+            "word",
+            "Microsoft Word",
+            "/Applications/Microsoft Word.app".to_string(),
+        );
+        push(
+            &mut list,
+            "excel",
+            "Microsoft Excel",
+            "/Applications/Microsoft Excel.app".to_string(),
+        );
+        push(
+            &mut list,
+            "powerpoint",
+            "Microsoft PowerPoint",
+            "/Applications/Microsoft PowerPoint.app".to_string(),
+        );
+        push(
+            &mut list,
+            "libreoffice",
+            "LibreOffice",
+            "/Applications/LibreOffice.app".to_string(),
+        );
+        push(
+            &mut list,
+            "keynote",
+            "Keynote",
+            "/Applications/Keynote.app".to_string(),
+        );
+        push(
+            &mut list,
+            "pages",
+            "Pages",
+            "/Applications/Pages.app".to_string(),
+        );
+        push(
+            &mut list,
+            "numbers",
+            "Numbers",
+            "/Applications/Numbers.app".to_string(),
+        );
+        push(
+            &mut list,
+            "preview",
+            "Preview",
+            "/System/Applications/Preview.app".to_string(),
+        );
+        push(
+            &mut list,
+            "textedit",
+            "TextEdit",
+            "/System/Applications/TextEdit.app".to_string(),
+        );
+        push(
+            &mut list,
+            "vscode",
+            "Visual Studio Code",
+            "/Applications/Visual Studio Code.app".to_string(),
+        );
+        push(
+            &mut list,
+            "cursor",
+            "Cursor",
+            "/Applications/Cursor.app".to_string(),
+        );
         push(&mut list, "zed", "Zed", "/Applications/Zed.app".to_string());
         list
     };
@@ -589,7 +812,10 @@ pub fn plobi_list_file_applications(file_path: String) -> Vec<FileApplication> {
 }
 
 #[tauri::command]
-pub fn plobi_open_file_with_application(file_path: String, app_path: Option<String>) -> OpenWithResult {
+pub fn plobi_open_file_with_application(
+    file_path: String,
+    app_path: Option<String>,
+) -> OpenWithResult {
     let target = PathBuf::from(file_path.trim());
     if !target.exists() {
         return OpenWithResult {
@@ -601,7 +827,11 @@ pub fn plobi_open_file_with_application(file_path: String, app_path: Option<Stri
         Some(app) if app_available(app) => {
             #[cfg(target_os = "macos")]
             {
-                Command::new("open").arg("-a").arg(app).arg(&target).status()
+                Command::new("open")
+                    .arg("-a")
+                    .arg(app)
+                    .arg(&target)
+                    .status()
             }
             #[cfg(not(target_os = "macos"))]
             {
@@ -616,8 +846,14 @@ pub fn plobi_open_file_with_application(file_path: String, app_path: Option<Stri
         }
         None => {
             return match open::that(&target) {
-                Ok(()) => OpenWithResult { ok: true, error: None },
-                Err(err) => OpenWithResult { ok: false, error: Some(err.to_string()) },
+                Ok(()) => OpenWithResult {
+                    ok: true,
+                    error: None,
+                },
+                Err(err) => OpenWithResult {
+                    ok: false,
+                    error: Some(err.to_string()),
+                },
             };
         }
     };

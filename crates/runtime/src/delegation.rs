@@ -138,6 +138,10 @@ pub struct DelegationLimits {
     pub max_concurrent_children: usize,
     pub max_child_iterations: usize,
     pub max_summary_chars: usize,
+    #[serde(default)]
+    pub default_provider: Option<String>,
+    #[serde(default)]
+    pub default_model: Option<String>,
 }
 
 impl Default for DelegationLimits {
@@ -147,6 +151,8 @@ impl Default for DelegationLimits {
             max_concurrent_children: 3,
             max_child_iterations: 10,
             max_summary_chars: 4_000,
+            default_provider: None,
+            default_model: None,
         }
     }
 }
@@ -353,6 +359,38 @@ impl DelegationEngine {
             .flatten()
             .and_then(|s| s.model)
             .unwrap_or_default();
+        let configured_provider = limits
+            .default_provider
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToString::to_string);
+        let configured_model = limits
+            .default_model
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToString::to_string);
+
+        if let Some(ref pid) = configured_provider {
+            let guard = self
+                .providers
+                .read()
+                .map_err(|_| ToolError::Execution("provider registry lock poisoned".into()))?;
+            if guard.get(pid).is_err() {
+                let available = guard.list_ids();
+                let hint = if available.is_empty() {
+                    "当前无可用 provider".to_string()
+                } else {
+                    format!("可用 provider：{}", available.join(", "))
+                };
+                return Err(ToolError::Execution(format!(
+                    "delegation.provider '{pid}' 未注册或不可用（{hint}）。请检查配置中的 delegation.provider。"
+                )));
+            }
+        }
+
+        let fallback_model = configured_model.unwrap_or(parent_model);
 
         let (child_prompt, tool_filter, child_model, normalized_role) =
             if let Some(ref role_raw) = req.virtuoso_role {
@@ -385,7 +423,7 @@ impl DelegationEngine {
                     .map(str::trim)
                     .filter(|s| !s.is_empty())
                     .map(ToString::to_string)
-                    .unwrap_or_else(|| parent_model.clone());
+                    .unwrap_or_else(|| fallback_model.clone());
 
                 let filter = ToolFilter {
                     allowed_toolsets: Some(allowed),
@@ -418,7 +456,7 @@ impl DelegationEngine {
                     req.context.as_deref(),
                     req.expected_output.as_deref(),
                 );
-                (prompt, filter, parent_model, None)
+                (prompt, filter, fallback_model, None)
             };
 
         let seq = self.seq.fetch_add(1, Ordering::Relaxed) + 1;
@@ -470,7 +508,7 @@ impl DelegationEngine {
         let child_cfg = TurnConfig {
             session_id: child_session_id.clone(),
             agent_id: ctx.agent_id.clone(),
-            provider_id: None,
+            provider_id: configured_provider,
             model: child_model,
             system_prompt: Some(child_prompt),
             workspace_root: ctx.workspace_root.clone(),
@@ -959,6 +997,83 @@ mod tests {
         assert!(file_depth1.1.contains(&"read_file".to_string()));
         assert!(!file_depth1.1.contains(&"run_command".to_string()));
         assert!(!file_depth1.1.contains(&"delegate_task".to_string()));
+
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[tokio::test]
+    async fn delegation_honors_default_model_and_reports_missing_provider() {
+        let tmp = std::env::temp_dir().join(format!("plobi-del-cfg-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        std::fs::create_dir_all(&tmp).unwrap();
+
+        let db = Arc::new(SessionDb::open_in_memory().unwrap());
+        db.create_session(&CreateSessionParams {
+            id: "parent-cfg".into(),
+            source: "desktop".into(),
+            agent_id: "default".into(),
+            model: Some("parent-model".into()),
+            ..Default::default()
+        })
+        .unwrap();
+
+        let provider = Arc::new(InspectingProvider {
+            seen_tools_by_model: Mutex::new(Vec::new()),
+        });
+        let mut reg = ProviderRegistry::new();
+        reg.register(provider.clone());
+        let providers = Arc::new(RwLock::new(reg));
+        let tools = Arc::new(ToolRegistry::with_builtins());
+
+        let engine = Arc::new(DelegationEngine::new(db, providers, tools));
+        engine.set_limits(DelegationLimits {
+            default_provider: Some("insp".into()),
+            default_model: Some("custom-delegation-model".into()),
+            ..Default::default()
+        });
+
+        let ctx = ToolContext {
+            workspace_root: tmp.clone(),
+            plobi_home: Some(tmp.clone()),
+            session_id: "parent-cfg".into(),
+            agent_id: "default".into(),
+            spawn_depth: 0,
+        };
+
+        let out = engine
+            .run_delegation(
+                &ctx,
+                DelegationRequest {
+                    virtuoso_role: None,
+                    goal: "quick check".into(),
+                    context: None,
+                    expected_output: None,
+                },
+            )
+            .await
+            .unwrap();
+        assert_eq!(out.summary, "done:custom-delegation-model");
+
+        // Missing provider surfaces an explicit, actionable error instead of silent 404
+        engine.set_limits(DelegationLimits {
+            default_provider: Some("missing-provider".into()),
+            ..Default::default()
+        });
+        let err = engine
+            .run_delegation(
+                &ctx,
+                DelegationRequest {
+                    virtuoso_role: None,
+                    goal: "should fail".into(),
+                    context: None,
+                    expected_output: None,
+                },
+            )
+            .await
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("missing-provider"));
+        assert!(err.contains("insp"));
 
         let _ = std::fs::remove_dir_all(&tmp);
     }

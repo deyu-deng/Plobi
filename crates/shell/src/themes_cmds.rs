@@ -46,8 +46,12 @@ pub struct MarketplaceThemeResult {
 
 fn is_valid_extension_id(id: &str) -> bool {
     let mut parts = id.split('.');
-    let Some(pub_name) = parts.next() else { return false };
-    let Some(ext_name) = parts.next() else { return false };
+    let Some(pub_name) = parts.next() else {
+        return false;
+    };
+    let Some(ext_name) = parts.next() else {
+        return false;
+    };
     if parts.next().is_some() || pub_name.is_empty() || ext_name.is_empty() {
         return false;
     }
@@ -66,7 +70,10 @@ fn looks_like_icon_theme(ext: &Value) -> bool {
             }
         }
     }
-    let name = ext.get("displayName").and_then(|v| v.as_str()).unwrap_or("");
+    let name = ext
+        .get("displayName")
+        .and_then(|v| v.as_str())
+        .unwrap_or("");
     let desc = ext
         .get("shortDescription")
         .and_then(|v| v.as_str())
@@ -226,9 +233,9 @@ pub async fn plobi_themes_fetch_marketplace(
         .pointer("/versions/0/files")
         .and_then(|v| v.as_array())
         .and_then(|files| {
-            files.iter().find(|f| {
-                f.get("assetType").and_then(|t| t.as_str()) == Some(VSIX_ASSET_TYPE)
-            })
+            files
+                .iter()
+                .find(|f| f.get("assetType").and_then(|t| t.as_str()) == Some(VSIX_ASSET_TYPE))
         })
         .and_then(|f| f.get("source").and_then(|s| s.as_str()))
         .ok_or_else(|| format!("Could not find a downloadable package for \"{trimmed}\"."))?;
@@ -257,8 +264,7 @@ pub async fn plobi_themes_fetch_marketplace(
         .map(|d| d.as_nanos())
         .unwrap_or(0);
     let tmp_path = std::env::temp_dir().join(format!("plobi-theme-{stamp}.vsix"));
-    std::fs::write(&tmp_path, &bytes)
-        .map_err(|e| format!("Failed to write temp archive: {e}"))?;
+    std::fs::write(&tmp_path, &bytes).map_err(|e| format!("Failed to write temp archive: {e}"))?;
 
     let extract_res = (|| -> HostResult<Vec<MarketplaceThemeFile>> {
         let pkg_text = unzip_entry(&tmp_path, "extension/package.json")?;
@@ -328,9 +334,19 @@ mod tests {
     #[test]
     fn filters_icon_themes_and_normalizes_paths() {
         assert!(looks_like_icon_theme(&json!({ "tags": ["icon-theme"] })));
-        assert!(looks_like_icon_theme(&json!({ "displayName": "Material Icon Theme" })));
-        assert!(!looks_like_icon_theme(&json!({ "displayName": "One Dark Pro", "tags": ["theme"] })));
-        assert_eq!(theme_entry_name("./themes/dark.json"), "extension/themes/dark.json");
-        assert_eq!(theme_entry_name("/themes/light.json"), "extension/themes/light.json");
+        assert!(looks_like_icon_theme(
+            &json!({ "displayName": "Material Icon Theme" })
+        ));
+        assert!(!looks_like_icon_theme(
+            &json!({ "displayName": "One Dark Pro", "tags": ["theme"] })
+        ));
+        assert_eq!(
+            theme_entry_name("./themes/dark.json"),
+            "extension/themes/dark.json"
+        );
+        assert_eq!(
+            theme_entry_name("/themes/light.json"),
+            "extension/themes/light.json"
+        );
     }
 }
