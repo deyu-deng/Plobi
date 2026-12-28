@@ -17,7 +17,10 @@ use plobi_core::{ConnectionInfo, HostResult, ZoomInfo};
 use plobi_fs::watcher::FileWatcherManager;
 use plobi_proxy::{build_gateway_ws_url, build_shared_client, proxy_api_request, ApiProxyRequest};
 use plobi_pty::{PtyManager, TerminalResize, TerminalStartOptions};
-use plobi_sidecar::{probe_backend_ready, resolve_default_repo_root, serve_backend_spec, spawn_backend_auto, BackendProcess, ServeSpec};
+use plobi_sidecar::{
+    probe_backend_ready, resolve_default_repo_root, serve_backend_spec, spawn_backend_auto,
+    BackendProcess, ServeSpec,
+};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
@@ -39,8 +42,12 @@ pub struct ShellState {
 impl ShellState {
     pub fn new() -> HostResult<Self> {
         let http = build_shared_client()?;
-        let env_url = std::env::var("PLOBI_BACKEND_URL").ok().filter(|s| !s.trim().is_empty());
-        let token = std::env::var("PLOBI_SESSION_TOKEN").ok().filter(|s| !s.trim().is_empty());
+        let env_url = std::env::var("PLOBI_BACKEND_URL")
+            .ok()
+            .filter(|s| !s.trim().is_empty());
+        let token = std::env::var("PLOBI_SESSION_TOKEN")
+            .ok()
+            .filter(|s| !s.trim().is_empty());
         let info = ConnectionInfo {
             mode: "local".to_string(),
             base_url: env_url,
@@ -108,7 +115,10 @@ fn plobi_write_clipboard(text: String) -> HostResult<()> {
 #[tauri::command]
 fn plobi_open_external(url: String) -> HostResult<()> {
     let lower = url.to_ascii_lowercase();
-    if !(lower.starts_with("https://") || lower.starts_with("http://") || lower.starts_with("mailto:")) {
+    if !(lower.starts_with("https://")
+        || lower.starts_with("http://")
+        || lower.starts_with("mailto:"))
+    {
         return Err("Unsupported URL scheme".into());
     }
     open::that(&url).map_err(|e| e.to_string())
@@ -175,7 +185,17 @@ fn spawn_backend_exit_monitor(app: AppHandle, state: &ShellState) {
             };
             if let Some(code) = exited_code {
                 connection.write().await.ready = false;
-                if !stopping.load(Ordering::Relaxed) {
+                let expected = stopping.load(Ordering::Relaxed);
+                if expected {
+                    plobi_core::logging::info(&format!("backend stopped (code={code:?})"));
+                } else {
+                    // An unexpected exit is the single most common field report
+                    // ("the window goes blank"); make sure it is on disk.
+                    plobi_core::logging::error(&format!(
+                        "backend exited unexpectedly (code={code:?})"
+                    ));
+                }
+                if !expected {
                     let _ = app.emit("plobi:backend-exit", json!({ "code": code }));
                 }
                 break;
@@ -208,9 +228,16 @@ async fn ensure_backend(
         None,
     );
     let root = repo_root.or_else(resolve_default_repo_root);
+    plobi_core::logging::info(&format!(
+        "backend starting: repo_root={}",
+        root.as_ref()
+            .map(|p| p.display().to_string())
+            .unwrap_or_else(|| "<auto>".to_string())
+    ));
     let spawned = match spawn_backend_auto(root).await {
         Ok(s) => s,
         Err(err) => {
+            plobi_core::logging::error(&format!("backend spawn failed: {err}"));
             state.connection.write().await.error = Some(err.clone());
             host_cmds::emit_boot_progress(
                 app,
@@ -225,8 +252,10 @@ async fn ensure_backend(
     };
     let base_url = spawned.base_url.clone();
     let token = spawned.token.clone();
+    let pid = spawned.child.id();
     *slot = Some(spawned);
     drop(slot);
+    plobi_core::logging::info(&format!("backend up: pid={pid:?} base_url={base_url}"));
     spawn_backend_exit_monitor(app.clone(), state);
 
     let ready = probe_backend_ready(&state.http, &base_url).await;
@@ -235,14 +264,7 @@ async fn ensure_backend(
     conn.token = Some(token);
     conn.ready = ready;
     conn.error = None;
-    host_cmds::emit_boot_progress(
-        app,
-        "backend.ready",
-        "Backend ready",
-        90,
-        true,
-        None,
-    );
+    host_cmds::emit_boot_progress(app, "backend.ready", "Backend ready", 90, true, None);
     Ok(conn.clone())
 }
 
@@ -252,7 +274,9 @@ async fn plobi_backend_start(
     state: State<'_, ShellState>,
     repo_root: Option<String>,
 ) -> HostResult<ConnectionInfo> {
-    let root = repo_root.filter(|s| !s.trim().is_empty()).map(PathBuf::from);
+    let root = repo_root
+        .filter(|s| !s.trim().is_empty())
+        .map(PathBuf::from);
     ensure_backend(&app, &state, root).await
 }
 
@@ -303,16 +327,25 @@ async fn plobi_connection_revalidate(
 }
 
 #[tauri::command]
-async fn plobi_gateway_ws_url(state: State<'_, ShellState>, _profile: Option<String>) -> HostResult<String> {
+async fn plobi_gateway_ws_url(
+    state: State<'_, ShellState>,
+    _profile: Option<String>,
+) -> HostResult<String> {
     let conn = state.connection.read().await;
-    let base = conn.base_url.as_deref().ok_or("No active backend URL configured")?;
+    let base = conn
+        .base_url
+        .as_deref()
+        .ok_or("No active backend URL configured")?;
     build_gateway_ws_url(base, conn.token.as_deref())
 }
 
 #[tauri::command]
 async fn plobi_api(state: State<'_, ShellState>, request: ApiProxyRequest) -> HostResult<Value> {
     let conn = state.connection.read().await;
-    let base = conn.base_url.as_deref().ok_or("No active backend URL configured")?;
+    let base = conn
+        .base_url
+        .as_deref()
+        .ok_or("No active backend URL configured")?;
     proxy_api_request(&state.http, base, conn.token.as_deref(), request).await
 }
 
@@ -343,7 +376,11 @@ fn plobi_terminal_write(state: State<'_, ShellState>, id: String, data: String) 
 }
 
 #[tauri::command]
-fn plobi_terminal_resize(state: State<'_, ShellState>, id: String, size: TerminalResize) -> HostResult<()> {
+fn plobi_terminal_resize(
+    state: State<'_, ShellState>,
+    id: String,
+    size: TerminalResize,
+) -> HostResult<()> {
     state.pty.resize(&id, size)
 }
 
@@ -354,6 +391,19 @@ fn plobi_terminal_dispose(state: State<'_, ShellState>, id: String) {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // Logging must come up before anything else: `ShellState::new` can fail and
+    // an installed bundle has stderr on /dev/null, so without this a boot
+    // failure would be completely silent.
+    let home = plobi_core::get_plobi_home();
+    let log_path = plobi_core::logging::init_with_panic_hook(&home, "desktop");
+    plobi_core::logging::info(&format!(
+        "shell boot: version={} pid={} home={} log={}",
+        env!("CARGO_PKG_VERSION"),
+        std::process::id(),
+        home.display(),
+        log_path.display()
+    ));
+
     let state = ShellState::new().expect("failed to initialize Plobi shell state");
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
@@ -374,7 +424,7 @@ pub fn run() {
             tauri::async_runtime::spawn(async move {
                 let state = handle.state::<ShellState>();
                 if let Err(err) = ensure_backend(&handle, state.inner(), None).await {
-                    eprintln!("eager backend start failed: {err}");
+                    plobi_core::logging::error(&format!("eager backend start failed: {err}"));
                 }
             });
             Ok(())
@@ -388,7 +438,10 @@ pub fn run() {
                     }
                     tauri::WindowEvent::Resized(_) | tauri::WindowEvent::Focused(_) => {
                         let is_fullscreen = window.is_fullscreen().unwrap_or(false);
-                        let _ = window.emit("plobi:window-state", json!({ "isFullscreen": is_fullscreen }));
+                        let _ = window.emit(
+                            "plobi:window-state",
+                            json!({ "isFullscreen": is_fullscreen }),
+                        );
                     }
                     _ => {}
                 }
@@ -427,6 +480,7 @@ pub fn run() {
             fs_cmds::plobi_preview_watch,
             fs_cmds::plobi_preview_stop_watch,
             workspace_cmds::plobi_fs_read_bytes,
+            workspace_cmds::plobi_fs_read_range,
             workspace_cmds::plobi_fs_read_data_url,
             workspace_cmds::plobi_composer_save_image,
             workspace_cmds::plobi_workspace_search,
@@ -448,7 +502,10 @@ pub fn run() {
             window_cmds::plobi_browser_open_window,
             window_cmds::plobi_browser_child_sync,
             window_cmds::plobi_browser_child_hide,
+            window_cmds::plobi_browser_child_hide_all,
             window_cmds::plobi_browser_child_close,
+            window_cmds::plobi_browser_child_reload,
+            window_cmds::plobi_browser_child_eval_nav,
             cdp_cmds::plobi_browser_cdp_status,
             cdp_cmds::plobi_browser_cdp_launch,
             cdp_cmds::plobi_browser_cdp_open_tab,

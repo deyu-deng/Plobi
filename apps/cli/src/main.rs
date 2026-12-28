@@ -205,6 +205,17 @@ async fn main() {
         Commands::Gateway { addr } => {
             let tools = Arc::new(ToolRegistry::with_builtins());
             let plobi_home = plobi_core::get_plobi_home();
+            // The gateway is a separate process: the shell can only capture its
+            // raw stdio, so it must open its own structured log file.
+            let log_path = plobi_core::logging::init_with_panic_hook(&plobi_home, "gateway");
+            plobi_core::logging::info(&format!(
+                "gateway boot: version={} pid={} addr={} home={} log={}",
+                env!("CARGO_PKG_VERSION"),
+                std::process::id(),
+                addr,
+                plobi_home.display(),
+                log_path.display()
+            ));
             let cron_path = plobi_home.join("cron").join("jobs.json");
             let cron_store = CronScheduler::load(&cron_path).unwrap_or_default();
             let cron = Arc::new(Mutex::new(cron_store));
@@ -242,6 +253,10 @@ async fn main() {
             let cron_handle = spawn_cron_runner(shared_state.clone(), Duration::from_secs(15));
             match spawn_gateway(addr, shared_state).await {
                 Ok((bound, handle)) => {
+                    let runtime_mode = if has_providers { "enabled" } else { "no-providers" };
+                    plobi_core::logging::info(&format!(
+                        "gateway listening on http://{bound} (runtime={runtime_mode})"
+                    ));
                     println!("PLOBI_BACKEND_READY port={}", bound.port());
                     println!(
                         "Plobi Rust gateway listening on http://{bound} (runtime={})",
@@ -249,11 +264,13 @@ async fn main() {
                     );
                     let _ = std::io::stdout().flush();
                     let _ = tokio::signal::ctrl_c().await;
+                    plobi_core::logging::info("gateway shutting down on ctrl-c");
                     cron_handle.abort();
                     handle.abort();
                 }
                 Err(err) => {
                     cron_handle.abort();
+                    plobi_core::logging::error(&format!("failed to start gateway: {err}"));
                     eprintln!("failed to start gateway: {err}");
                     std::process::exit(1);
                 }

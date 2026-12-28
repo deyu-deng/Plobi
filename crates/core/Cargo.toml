@@ -8,5 +8,6 @@ publish.workspace = true
 
 [dependencies]
 dirs.workspace = true
+jiff.workspace = true
 keyring.workspace = true
 serde.workspace = true

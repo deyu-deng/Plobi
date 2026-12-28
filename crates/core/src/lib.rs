@@ -3,6 +3,8 @@ use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
 
+pub mod logging;
+
 /// Unified result alias for host crates.
 pub type HostResult<T> = Result<T, String>;
 
