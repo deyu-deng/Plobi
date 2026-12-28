@@ -235,7 +235,10 @@ fn probe_computer_use_status(state: &GatewayState) -> Value {
         });
     };
 
-    match std::process::Command::new(&driver_path).arg("doctor").output() {
+    match std::process::Command::new(&driver_path)
+        .arg("doctor")
+        .output()
+    {
         Ok(out) => {
             let stdout = String::from_utf8_lossy(&out.stdout);
             let parsed = serde_json::from_str::<Value>(stdout.trim()).ok();
@@ -349,8 +352,16 @@ fn encode_base64(input: &[u8]) -> String {
         let n = (b0 << 16) | (b1 << 8) | b2;
         out.push(TABLE[((n >> 18) & 0x3f) as usize] as char);
         out.push(TABLE[((n >> 12) & 0x3f) as usize] as char);
-        out.push(if chunk.len() > 1 { TABLE[((n >> 6) & 0x3f) as usize] as char } else { '=' });
-        out.push(if chunk.len() > 2 { TABLE[(n & 0x3f) as usize] as char } else { '=' });
+        out.push(if chunk.len() > 1 {
+            TABLE[((n >> 6) & 0x3f) as usize] as char
+        } else {
+            '='
+        });
+        out.push(if chunk.len() > 2 {
+            TABLE[(n & 0x3f) as usize] as char
+        } else {
+            '='
+        });
     }
     out
 }
@@ -1122,7 +1133,11 @@ pub fn dispatch_compat_route(
                 Ok(val) => {
                     let ok = val.get("ok").and_then(Value::as_bool).unwrap_or(false);
                     Some((
-                        if ok { StatusCode::OK } else { StatusCode::BAD_REQUEST },
+                        if ok {
+                            StatusCode::OK
+                        } else {
+                            StatusCode::BAD_REQUEST
+                        },
                         val,
                     ))
                 }
@@ -1178,7 +1193,11 @@ pub fn dispatch_compat_route(
                         let _ = save_structured_config(state, &cfg);
                     }
                     Some((
-                        if ok { StatusCode::OK } else { StatusCode::BAD_REQUEST },
+                        if ok {
+                            StatusCode::OK
+                        } else {
+                            StatusCode::BAD_REQUEST
+                        },
                         val,
                     ))
                 }
@@ -1278,11 +1297,23 @@ pub fn dispatch_compat_route(
                 .map(str::trim)
                 .filter(|s| !s.is_empty())
                 .map(PathBuf::from)
-                .unwrap_or_else(|| plobi_home_for_state(state).join("network").join("proxy.pac"));
+                .unwrap_or_else(|| {
+                    plobi_home_for_state(state)
+                        .join("network")
+                        .join("proxy.pac")
+                });
             let pac_str = pac_path.to_string_lossy().to_string();
             match run_egress_driver_json(
                 &bin,
-                &["generate-pac", "--proxy", &proxy_owned, "--direct", &direct, "--output", &pac_str],
+                &[
+                    "generate-pac",
+                    "--proxy",
+                    &proxy_owned,
+                    "--direct",
+                    &direct,
+                    "--output",
+                    &pac_str,
+                ],
             ) {
                 Ok(mut val) => {
                     if val.get("path").is_none() {
@@ -1362,8 +1393,8 @@ mod tests {
         .with_plobi_home(tmp.clone());
         let empty = BTreeMap::new();
 
-        let put_body = serde_json::to_vec(&json!({ "values": { "endpoint": "https://mem.local" } }))
-            .unwrap();
+        let put_body =
+            serde_json::to_vec(&json!({ "values": { "endpoint": "https://mem.local" } })).unwrap();
         let (st, _) = dispatch_compat_route(
             &Method::PUT,
             "/api/memory/providers/mem0/config",
@@ -1446,7 +1477,8 @@ mod tests {
         assert_eq!(cur["ok"], false);
 
         // Diary CRUD + capture
-        let save_body = serde_json::to_vec(&json!({ "text": "# Day 1\nStarted closeout." })).unwrap();
+        let save_body =
+            serde_json::to_vec(&json!({ "text": "# Day 1\nStarted closeout." })).unwrap();
         let (st, saved) = dispatch_compat_route(
             &Method::PUT,
             "/api/surface/diary/2026-12-20",

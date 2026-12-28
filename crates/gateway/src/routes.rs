@@ -1,6 +1,6 @@
 use crate::acp_routes::dispatch_acp_route;
-use crate::agent_routes::dispatch_agent_route;
 use crate::agenda_routes::dispatch_agenda_route;
+use crate::agent_routes::dispatch_agent_route;
 use crate::compat_routes::dispatch_compat_route;
 use crate::cron_routes::dispatch_cron_route;
 use crate::dispatch_routes::dispatch_governance_route;
@@ -116,9 +116,10 @@ impl GatewayState {
     }
 
     pub fn with_plobi_home(mut self, home: PathBuf) -> Self {
-        self.tools.register_source(Arc::new(
-            crate::sources_routes::SourcesToolSource::new(home.clone()),
-        ));
+        self.tools
+            .register_source(Arc::new(crate::sources_routes::SourcesToolSource::new(
+                home.clone(),
+            )));
         self.tools.register_source(Arc::new(
             crate::offload_resume::ExternalSessionsToolSource::new(
                 home.clone(),
@@ -215,17 +216,17 @@ impl GatewayState {
         let client = build_http_client_for_proxy(&proxy_cfg, None).ok();
         let mut fresh = build_registry_from_env_with_client(
             |key| {
-                read_env_value(Some(&env_file), key).or_else(|| {
-                    std::env::var(key)
-                        .ok()
-                        .filter(|v| !v.trim().is_empty())
-                })
+                read_env_value(Some(&env_file), key)
+                    .or_else(|| std::env::var(key).ok().filter(|v| !v.trim().is_empty()))
             },
             client.clone(),
         );
         if let Some(custom_list) = cfg.get("custom_providers").and_then(Value::as_array) {
             for entry in custom_list {
-                let enabled = entry.get("enabled").and_then(Value::as_bool).unwrap_or(true);
+                let enabled = entry
+                    .get("enabled")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(true);
                 if !enabled {
                     continue;
                 }
@@ -274,13 +275,19 @@ impl GatewayState {
                 };
                 let built: Option<Arc<dyn plobi_providers::LlmProvider>> = if is_anthropic {
                     match client.clone() {
-                        Some(c) => AnthropicProvider::with_client(p_cfg, c).ok().map(|p| Arc::new(p) as _),
+                        Some(c) => AnthropicProvider::with_client(p_cfg, c)
+                            .ok()
+                            .map(|p| Arc::new(p) as _),
                         None => AnthropicProvider::new(p_cfg).ok().map(|p| Arc::new(p) as _),
                     }
                 } else {
                     match client.clone() {
-                        Some(c) => OpenAiCompatibleProvider::with_client(p_cfg, c).ok().map(|p| Arc::new(p) as _),
-                        None => OpenAiCompatibleProvider::new(p_cfg).ok().map(|p| Arc::new(p) as _),
+                        Some(c) => OpenAiCompatibleProvider::with_client(p_cfg, c)
+                            .ok()
+                            .map(|p| Arc::new(p) as _),
+                        None => OpenAiCompatibleProvider::new(p_cfg)
+                            .ok()
+                            .map(|p| Arc::new(p) as _),
                     }
                 };
                 if let Some(provider) = built {
@@ -512,7 +519,9 @@ pub fn dispatch_route(
                 (
                     false,
                     requested.map(ToString::to_string),
-                    Some("Add a provider credential before sending your first message.".to_string()),
+                    Some(
+                        "Add a provider credential before sending your first message.".to_string(),
+                    ),
                 )
             } else if let Some(req_p) = requested {
                 let found = providers.iter().any(|p| p == req_p);

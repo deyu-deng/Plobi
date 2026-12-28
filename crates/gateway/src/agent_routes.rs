@@ -4,10 +4,10 @@ use crate::session_routes::{handle_compact, handle_restore, handle_rewind};
 use crate::settings_routes::plobi_home_for_state;
 use hyper::{Method, StatusCode};
 use plobi_runtime::{
-    delete_roster_agent, dissolve_roster_agent, find_roster_agent, load_roster,
-    patch_roster_agent, read_agent_soul, rename_roster_agent, sanitize_agent_id,
-    set_agent_model_override, set_agent_tool_prefs, suggest_agent_name, upsert_roster_agent,
-    write_agent_soul, RosterAgent, RosterAgentPatch, RuntimeEvent,
+    delete_roster_agent, dissolve_roster_agent, find_roster_agent, load_roster, patch_roster_agent,
+    read_agent_soul, rename_roster_agent, sanitize_agent_id, set_agent_model_override,
+    set_agent_tool_prefs, suggest_agent_name, upsert_roster_agent, write_agent_soul, RosterAgent,
+    RosterAgentPatch, RuntimeEvent,
 };
 use plobi_state::{ListSessionsQuery, SessionDb};
 use serde::Deserialize;
@@ -144,7 +144,10 @@ fn serialize_roster_entry(home: &std::path::Path, a: RosterAgent) -> Value {
         // ProfileInfo 契约字段
         map.insert("is_default".to_string(), json!(is_default));
         map.insert("path".to_string(), json!(profile_dir.to_string_lossy()));
-        map.insert("has_env".to_string(), json!(profile_dir.join(".env").is_file()));
+        map.insert(
+            "has_env".to_string(),
+            json!(profile_dir.join(".env").is_file()),
+        );
         map.insert(
             "skill_count".to_string(),
             json!(count_skill_dirs(&profile_dir)),
@@ -377,15 +380,14 @@ pub fn dispatch_agent_route(
                     .unwrap_or_else(|| RosterAgent::default_entry(&agent_id));
                 let primary_path = roster.project_paths.first().cloned().unwrap_or_default();
                 let project_path_opt = (!primary_path.is_empty()).then_some(primary_path.as_str());
-                let thread = match state.db.ensure_agent_thread(
-                    &agent_id,
-                    "desktop",
-                    None,
-                    project_path_opt,
-                ) {
-                    Ok(t) => t,
-                    Err(err) => return Some(state_error_to_http(err)),
-                };
+                let thread =
+                    match state
+                        .db
+                        .ensure_agent_thread(&agent_id, "desktop", None, project_path_opt)
+                    {
+                        Ok(t) => t,
+                        Err(err) => return Some(state_error_to_http(err)),
+                    };
                 let msg_count = state
                     .db
                     .get_messages(&thread.id, false, None, false)
@@ -533,7 +535,10 @@ pub fn dispatch_agent_route(
             }
             if let Some(agent_id) = extract_agent_subpath(p, "/thread") {
                 return Some(
-                    match state.db.ensure_agent_thread(&agent_id, "desktop", None, None) {
+                    match state
+                        .db
+                        .ensure_agent_thread(&agent_id, "desktop", None, None)
+                    {
                         Ok(thread) => (StatusCode::OK, json!({ "thread": thread })),
                         Err(err) => state_error_to_http(err),
                     },
@@ -565,7 +570,10 @@ pub fn dispatch_agent_route(
                 );
             }
             if let Some(agent_id) = extract_agent_id_only(p) {
-                let thread = match state.db.ensure_agent_thread(&agent_id, "desktop", None, None) {
+                let thread = match state
+                    .db
+                    .ensure_agent_thread(&agent_id, "desktop", None, None)
+                {
                     Ok(t) => t,
                     Err(err) => return Some(state_error_to_http(err)),
                 };
@@ -730,20 +738,18 @@ pub fn dispatch_agent_route(
                     Err(resp) => return Some(resp),
                 };
                 let home = plobi_home_for_state(state);
-                return Some(match rename_roster_agent(
-                    &home,
-                    &agent_id,
-                    &payload.new_name,
-                    payload.dry_run,
-                ) {
-                    Ok(data) => {
-                        if !payload.dry_run {
-                            publish_agent_changed(state, "renamed", &agent_id);
+                return Some(
+                    match rename_roster_agent(&home, &agent_id, &payload.new_name, payload.dry_run)
+                    {
+                        Ok(data) => {
+                            if !payload.dry_run {
+                                publish_agent_changed(state, "renamed", &agent_id);
+                            }
+                            (StatusCode::OK, json!({ "ok": true, "data": data }))
                         }
-                        (StatusCode::OK, json!({ "ok": true, "data": data }))
-                    }
-                    Err(err) => bad_request(err),
-                });
+                        Err(err) => bad_request(err),
+                    },
+                );
             }
             if let Some(agent_id) = extract_agent_subpath(p, "/compact") {
                 let thread_id = match resolve_agent_thread_id(state, &agent_id) {
@@ -797,7 +803,10 @@ mod tests {
         assert!(extract_agent_id_only("/api/agents/roster").is_none());
         assert!(extract_agent_id_only("/api/agents/sessions").is_none());
         assert!(extract_agent_id_only("/api/agents/suggest-name").is_none());
-        assert_eq!(extract_agent_id_only("/api/agents/nova").as_deref(), Some("nova"));
+        assert_eq!(
+            extract_agent_id_only("/api/agents/nova").as_deref(),
+            Some("nova")
+        );
 
         let create_body = serde_json::to_vec(&json!({
             "id": "nova",
@@ -821,9 +830,14 @@ mod tests {
         assert_eq!(st, StatusCode::OK);
         assert_eq!(soul_get["content"], "Nova SOUL prompt");
 
-        let (st, overview_get) =
-            dispatch_agent_route(&Method::GET, "/api/agents/nova/overview", &empty, &[], &state)
-                .unwrap();
+        let (st, overview_get) = dispatch_agent_route(
+            &Method::GET,
+            "/api/agents/nova/overview",
+            &empty,
+            &[],
+            &state,
+        )
+        .unwrap();
         assert_eq!(st, StatusCode::OK);
         assert_eq!(overview_get["ok"], true);
         assert_eq!(overview_get["data"]["agent"]["id"], "nova");
@@ -836,10 +850,7 @@ mod tests {
             dispatch_agent_route(&Method::GET, "/api/agents", &empty, &[], &state).unwrap();
         assert_eq!(st, StatusCode::OK);
         let list_arr = list_env["data"].as_array().unwrap();
-        let ids: Vec<&str> = list_arr
-            .iter()
-            .filter_map(|a| a["id"].as_str())
-            .collect();
+        let ids: Vec<&str> = list_arr.iter().filter_map(|a| a["id"].as_str()).collect();
         assert!(!ids.contains(&"default"));
         assert!(ids.contains(&"nova"));
         // Verify original casing from displayName is preserved in `name`.

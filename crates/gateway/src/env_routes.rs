@@ -41,9 +41,7 @@ fn mask_secret(raw: &str) -> String {
 
 fn is_valid_env_key(key: &str) -> bool {
     !key.is_empty()
-        && key
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b == b'_')
+        && key.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
         && !key.as_bytes()[0].is_ascii_digit()
 }
 
@@ -159,12 +157,8 @@ fn collect_plugin_env_vars(state: &GatewayState) -> Vec<plobi_plugin::ProviderEn
     let cfg = crate::settings_routes::load_structured_config(state);
     let disabled = crate::plugin_routes::disabled_plugins_from_config(&cfg);
     let home = plobi_home_for_state(state);
-    let roots = plobi_plugin::plugin_roots(
-        false,
-        None,
-        Some(&home),
-        state.repo_plugins_dir.as_deref(),
-    );
+    let roots =
+        plobi_plugin::plugin_roots(false, None, Some(&home), state.repo_plugins_dir.as_deref());
 
     let mut declared = Vec::new();
     let mut seen_keys = std::collections::BTreeSet::new();
@@ -231,7 +225,10 @@ pub fn dispatch_env_route(
             let path = env_file_path(state);
             let entries = parse_env_entries(&read_env_lines(&path));
             let declared = collect_plugin_env_vars(state);
-            Some((StatusCode::OK, build_env_catalog_response(&entries, &declared)))
+            Some((
+                StatusCode::OK,
+                build_env_catalog_response(&entries, &declared),
+            ))
         }
         (&Method::PUT, "/api/env") | (&Method::POST, "/api/env") => {
             let payload: SetEnvPayload = match parse_json(body, "env payload") {
@@ -413,8 +410,7 @@ mod tests {
         // Delete removes secret and resets plugin-declared key to unset
         let mut del_q = BTreeMap::new();
         del_q.insert("key".into(), "OPENAI_API_KEY".into());
-        let (st, _) =
-            dispatch_env_route(&Method::DELETE, "/api/env", &del_q, &[], &state).unwrap();
+        let (st, _) = dispatch_env_route(&Method::DELETE, "/api/env", &del_q, &[], &state).unwrap();
         assert_eq!(st, StatusCode::OK);
         let (st, after) =
             dispatch_env_route(&Method::GET, "/api/env", &empty, &[], &state).unwrap();

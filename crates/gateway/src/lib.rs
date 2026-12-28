@@ -1,6 +1,6 @@
 pub mod acp_routes;
-pub mod agent_routes;
 pub mod agenda_routes;
+pub mod agent_routes;
 pub mod app_control;
 pub mod coedit_routes;
 pub mod compat_routes;
@@ -36,15 +36,15 @@ use plobi_tools::ToolFilter;
 
 use bytes::Bytes;
 use http_body_util::{BodyExt, Full, Limited};
+pub use hub::{BroadcastEnvelope, EventHub};
 use hyper::body::Incoming;
 use hyper::server::conn::http1;
 use hyper::service::service_fn;
 use hyper::{Method, Request, Response, StatusCode};
 use hyper_util::rt::TokioIo;
-pub use hub::{BroadcastEnvelope, EventHub};
+pub use interactions::make_runtime_interaction_handler;
 use plobi_providers::TokenUsage;
 use plobi_runtime::{ApprovalMode, RuntimeError, RuntimeEvent, TurnConfig, TurnOutcome};
-pub use interactions::make_runtime_interaction_handler;
 pub use routes::{dispatch_route, percent_decode_segment, ActiveTurnHandle, GatewayState};
 pub use scheduler::spawn_cron_runner;
 use serde::Deserialize;
@@ -54,8 +54,8 @@ use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
-pub use stream::{format_raw_sse, format_sse_event, GatewayBody, SSE_CHANNEL_CAPACITY};
 use stream::sse_response;
+pub use stream::{format_raw_sse, format_sse_event, GatewayBody, SSE_CHANNEL_CAPACITY};
 use thiserror::Error;
 use tokio::net::TcpListener;
 use tokio::sync::broadcast::error::RecvError;
@@ -114,11 +114,13 @@ impl ChatPayload {
         let cwd_opt = self.workspace_root.as_deref();
         let session_id = match self.session_id.filter(|s| !s.trim().is_empty()) {
             Some(id) => id,
-            None => state
-                .db
-                .ensure_agent_thread(&self.agent_id, "desktop", model_opt, cwd_opt)
-                .map_err(|e| e.to_string())?
-                .id,
+            None => {
+                state
+                    .db
+                    .ensure_agent_thread(&self.agent_id, "desktop", model_opt, cwd_opt)
+                    .map_err(|e| e.to_string())?
+                    .id
+            }
         };
         let home = settings_routes::plobi_home_for_state(state);
         let structured_cfg = settings_routes::load_structured_config(state);
@@ -214,16 +216,13 @@ impl ChatPayload {
             .and_then(Value::as_str)
             .map(ToString::to_string);
 
-        let workspace_root = self
-            .workspace_root
-            .map(PathBuf::from)
-            .unwrap_or_else(|| {
-                roster_agent
-                    .as_ref()
-                    .and_then(|a| a.project_paths.first())
-                    .map(PathBuf::from)
-                    .unwrap_or_else(|| PathBuf::from("."))
-            });
+        let workspace_root = self.workspace_root.map(PathBuf::from).unwrap_or_else(|| {
+            roster_agent
+                .as_ref()
+                .and_then(|a| a.project_paths.first())
+                .map(PathBuf::from)
+                .unwrap_or_else(|| PathBuf::from("."))
+        });
         let plugin_contexts = collect_plugin_contexts(&home, &workspace_root, &structured_cfg);
 
         let configured_max_iterations = structured_cfg
@@ -378,7 +377,10 @@ fn json_response(status: StatusCode, body: Value) -> Response<GatewayBody> {
             "access-control-allow-methods",
             "GET, POST, PUT, PATCH, DELETE, OPTIONS",
         )
-        .header("access-control-allow-headers", "content-type, authorization, x-plobi-session-token")
+        .header(
+            "access-control-allow-headers",
+            "content-type, authorization, x-plobi-session-token",
+        )
         .body(GatewayBody::Full(Full::new(Bytes::from(bytes))))
         .unwrap()
 }
@@ -387,10 +389,7 @@ fn json_error(status: StatusCode, message: impl Into<String>) -> Response<Gatewa
     json_response(status, json!({ "error": message.into() }))
 }
 
-async fn handle_request(
-    req: Request<Incoming>,
-    state: Arc<GatewayState>,
-) -> Response<GatewayBody> {
+async fn handle_request(req: Request<Incoming>, state: Arc<GatewayState>) -> Response<GatewayBody> {
     let method = req.method().clone();
     let path = req.uri().path().to_string();
     let query_map: BTreeMap<String, String> = req
@@ -419,10 +418,7 @@ async fn handle_request(
     } else {
         MAX_REQUEST_BODY_BYTES
     };
-    let body = match Limited::new(req.into_body(), body_limit)
-        .collect()
-        .await
-    {
+    let body = match Limited::new(req.into_body(), body_limit).collect().await {
         Ok(c) => c.to_bytes(),
         Err(_) => {
             return json_error(
@@ -572,7 +568,11 @@ fn handle_events_stream(
                         }
                     }
                     let data = serde_json::to_string(&env).unwrap_or_else(|_| "{}".to_string());
-                    if tx.send(format_raw_sse("session_event", &data)).await.is_err() {
+                    if tx
+                        .send(format_raw_sse("session_event", &data))
+                        .await
+                        .is_err()
+                    {
                         break;
                     }
                 }

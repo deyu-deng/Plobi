@@ -445,7 +445,8 @@ fn handle_create_ticket(body: &[u8], state: &GatewayState) -> (StatusCode, Value
         }
     };
 
-    let (router_role, worker_role) = normalize_hierarchy(&payload.router_role, &payload.worker_role);
+    let (router_role, worker_role) =
+        normalize_hierarchy(&payload.router_role, &payload.worker_role);
     let now = now_secs();
     let ticket = DispatchTicket {
         id: new_id("tkt"),
@@ -508,7 +509,10 @@ fn handle_ticket_decision(
 
     let mut file: TicketsFile = load_json_or_default(&tickets_path(state));
     let Some(ticket) = file.tickets.iter_mut().find(|t| t.id == ticket_id) else {
-        return err_env(StatusCode::NOT_FOUND, format!("ticket '{ticket_id}' not found"));
+        return err_env(
+            StatusCode::NOT_FOUND,
+            format!("ticket '{ticket_id}' not found"),
+        );
     };
 
     let now = now_secs();
@@ -544,7 +548,10 @@ fn handle_ticket_decision(
 fn handle_ticket_activate(ticket_id: &str, state: &GatewayState) -> (StatusCode, Value) {
     let mut file: TicketsFile = load_json_or_default(&tickets_path(state));
     let Some(ticket) = file.tickets.iter_mut().find(|t| t.id == ticket_id) else {
-        return err_env(StatusCode::NOT_FOUND, format!("ticket '{ticket_id}' not found"));
+        return err_env(
+            StatusCode::NOT_FOUND,
+            format!("ticket '{ticket_id}' not found"),
+        );
     };
     ticket.status = "active".to_string();
     ticket.updated_at = now_secs();
@@ -556,11 +563,7 @@ fn handle_ticket_activate(ticket_id: &str, state: &GatewayState) -> (StatusCode,
     ok_env(json!({ "ticket": out }))
 }
 
-fn handle_ticket_revoke(
-    ticket_id: &str,
-    body: &[u8],
-    state: &GatewayState,
-) -> (StatusCode, Value) {
+fn handle_ticket_revoke(ticket_id: &str, body: &[u8], state: &GatewayState) -> (StatusCode, Value) {
     let reason = if body.is_empty() {
         String::new()
     } else {
@@ -571,7 +574,10 @@ fn handle_ticket_revoke(
 
     let mut file: TicketsFile = load_json_or_default(&tickets_path(state));
     let Some(ticket) = file.tickets.iter_mut().find(|t| t.id == ticket_id) else {
-        return err_env(StatusCode::NOT_FOUND, format!("ticket '{ticket_id}' not found"));
+        return err_env(
+            StatusCode::NOT_FOUND,
+            format!("ticket '{ticket_id}' not found"),
+        );
     };
     ticket.status = "revoked".to_string();
     ticket.revoke_reason = reason.clone();
@@ -586,23 +592,25 @@ fn handle_ticket_revoke(
     ok_env(json!({ "ticket": out }))
 }
 
-fn handle_ticket_report(
-    ticket_id: &str,
-    body: &[u8],
-    state: &GatewayState,
-) -> (StatusCode, Value) {
+fn handle_ticket_report(ticket_id: &str, body: &[u8], state: &GatewayState) -> (StatusCode, Value) {
     let payload: ReportPayload = match parse_json(body, "ticket report") {
         Ok(p) => p,
         Err(resp) => return resp,
     };
     let report_state = payload.state.trim();
-    if !matches!(report_state, "waiting" | "ready" | "blocked" | "failed" | "dropped") {
+    if !matches!(
+        report_state,
+        "waiting" | "ready" | "blocked" | "failed" | "dropped"
+    ) {
         return bad_request("report state must be waiting, ready, blocked, failed, or dropped");
     }
 
     let mut file: TicketsFile = load_json_or_default(&tickets_path(state));
     let Some(ticket) = file.tickets.iter_mut().find(|t| t.id == ticket_id) else {
-        return err_env(StatusCode::NOT_FOUND, format!("ticket '{ticket_id}' not found"));
+        return err_env(
+            StatusCode::NOT_FOUND,
+            format!("ticket '{ticket_id}' not found"),
+        );
     };
     ticket.latest_report = Some(TicketReport {
         state: report_state.to_string(),
@@ -643,7 +651,10 @@ fn handle_ticket_subscribe(
 
     let mut file: TicketsFile = load_json_or_default(&tickets_path(state));
     let Some(ticket) = file.tickets.iter_mut().find(|t| t.id == ticket_id) else {
-        return err_env(StatusCode::NOT_FOUND, format!("ticket '{ticket_id}' not found"));
+        return err_env(
+            StatusCode::NOT_FOUND,
+            format!("ticket '{ticket_id}' not found"),
+        );
     };
     if !ticket.subscriptions.iter().any(|s| s == topic) {
         ticket.subscriptions.push(topic.to_string());
@@ -700,7 +711,10 @@ fn handle_lesson_action(
 
     let mut file: LessonsFile = load_json_or_default(&lessons_path(state));
     let Some(lesson) = file.lessons.iter_mut().find(|l| l.id == lesson_id) else {
-        return err_env(StatusCode::NOT_FOUND, format!("lesson '{lesson_id}' not found"));
+        return err_env(
+            StatusCode::NOT_FOUND,
+            format!("lesson '{lesson_id}' not found"),
+        );
     };
     lesson.status = target_status.to_string();
     lesson.updated_at = now_secs();
@@ -769,14 +783,20 @@ fn build_overview(state: &GatewayState) -> Value {
             ("principal", "guest") => principal_to_guest += 1,
             _ => {}
         }
-        if t.latest_report.is_some()
-            && !matches!(t.status.as_str(), "done" | "revoked")
-        {
+        if t.latest_report.is_some() && !matches!(t.status.as_str(), "done" | "revoked") {
             escalations += 1;
         }
     }
-    let proposed_lessons = lessons.lessons.iter().filter(|l| l.status == "proposed").count();
-    let approved_lessons = lessons.lessons.iter().filter(|l| l.status == "approved").count();
+    let proposed_lessons = lessons
+        .lessons
+        .iter()
+        .filter(|l| l.status == "proposed")
+        .count();
+    let approved_lessons = lessons
+        .lessons
+        .iter()
+        .filter(|l| l.status == "approved")
+        .count();
 
     json!({
         "policy": policy,
@@ -841,7 +861,10 @@ pub fn dispatch_governance_route(
     // Lessons (authorization rules)
     if path == "/api/lessons" {
         if method == Method::GET {
-            let status_filter = query_map.get("status").map(|s| s.trim()).filter(|s| !s.is_empty());
+            let status_filter = query_map
+                .get("status")
+                .map(|s| s.trim())
+                .filter(|s| !s.is_empty());
             let limit = parse_limit(query_map, 50);
             let file: LessonsFile = load_json_or_default(&lessons_path(state));
             let lessons: Vec<DispatchLesson> = file
@@ -870,11 +893,26 @@ pub fn dispatch_governance_route(
     // Tickets
     if path == "/api/tickets" {
         if method == Method::GET {
-            let status_filter = query_map.get("status").map(|s| s.trim()).filter(|s| !s.is_empty());
-            let leg_filter = query_map.get("leg").map(|s| s.trim()).filter(|s| !s.is_empty());
-            let router_filter = query_map.get("router_role").map(|s| s.trim()).filter(|s| !s.is_empty());
-            let worker_filter = query_map.get("worker_role").map(|s| s.trim()).filter(|s| !s.is_empty());
-            let agent_filter = query_map.get("agent_id").map(|s| s.trim()).filter(|s| !s.is_empty());
+            let status_filter = query_map
+                .get("status")
+                .map(|s| s.trim())
+                .filter(|s| !s.is_empty());
+            let leg_filter = query_map
+                .get("leg")
+                .map(|s| s.trim())
+                .filter(|s| !s.is_empty());
+            let router_filter = query_map
+                .get("router_role")
+                .map(|s| s.trim())
+                .filter(|s| !s.is_empty());
+            let worker_filter = query_map
+                .get("worker_role")
+                .map(|s| s.trim())
+                .filter(|s| !s.is_empty());
+            let agent_filter = query_map
+                .get("agent_id")
+                .map(|s| s.trim())
+                .filter(|s| !s.is_empty());
             let limit = parse_limit(query_map, 50);
             let file: TicketsFile = load_json_or_default(&tickets_path(state));
             let tickets: Vec<DispatchTicket> = file
@@ -961,7 +999,8 @@ mod tests {
     use std::sync::{Arc, Mutex};
 
     fn test_state(tag: &str) -> (GatewayState, PathBuf) {
-        let tmp = std::env::temp_dir().join(format!("plobi-dispatch-test-{tag}-{}", std::process::id()));
+        let tmp =
+            std::env::temp_dir().join(format!("plobi-dispatch-test-{tag}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&tmp);
         let state = GatewayState::new(
             Arc::new(SessionDb::open_in_memory().unwrap()),
@@ -978,7 +1017,9 @@ mod tests {
         let q = BTreeMap::new();
 
         // 1. Default policy is observe mode.
-        let (st, pol) = dispatch_governance_route(&Method::GET, "/api/dispatch/policy", &q, &[], &state).unwrap();
+        let (st, pol) =
+            dispatch_governance_route(&Method::GET, "/api/dispatch/policy", &q, &[], &state)
+                .unwrap();
         assert_eq!(st, StatusCode::OK);
         assert_eq!(pol["data"]["policy"]["accept_mode"], "observe");
 
@@ -990,9 +1031,14 @@ mod tests {
             "scope": { "allowed_capabilities": ["read", "test"] }
         }))
         .unwrap();
-        let (st, created) = dispatch_governance_route(&Method::POST, "/api/tickets", &q, &create_body, &state).unwrap();
+        let (st, created) =
+            dispatch_governance_route(&Method::POST, "/api/tickets", &q, &create_body, &state)
+                .unwrap();
         assert_eq!(st, StatusCode::OK);
-        let ticket_id = created["data"]["ticket"]["id"].as_str().unwrap().to_string();
+        let ticket_id = created["data"]["ticket"]["id"]
+            .as_str()
+            .unwrap()
+            .to_string();
         assert_eq!(created["data"]["ticket"]["status"], "observed");
 
         // 3. Report escalation surfaces in /api/tickets/escalations.
@@ -1012,7 +1058,9 @@ mod tests {
         .unwrap();
         assert_eq!(st, StatusCode::OK);
 
-        let (st, esc) = dispatch_governance_route(&Method::GET, "/api/tickets/escalations", &q, &[], &state).unwrap();
+        let (st, esc) =
+            dispatch_governance_route(&Method::GET, "/api/tickets/escalations", &q, &[], &state)
+                .unwrap();
         assert_eq!(st, StatusCode::OK);
         assert_eq!(esc["data"]["tickets"].as_array().unwrap().len(), 1);
         assert_eq!(esc["data"]["tickets"][0]["state"], "blocked");
@@ -1031,7 +1079,8 @@ mod tests {
         assert_eq!(sub["data"]["ticket"]["subscriptions"][0], "github:pr/42");
 
         // 5. Human accept decision activates ticket and appends decision ledger.
-        let dec_body = serde_json::to_vec(&json!({ "kind": "accept", "comment": "Go ahead" })).unwrap();
+        let dec_body =
+            serde_json::to_vec(&json!({ "kind": "accept", "comment": "Go ahead" })).unwrap();
         let (st, dec) = dispatch_governance_route(
             &Method::POST,
             &format!("/api/tickets/{ticket_id}/decision"),
@@ -1043,7 +1092,8 @@ mod tests {
         assert_eq!(st, StatusCode::OK);
         assert_eq!(dec["data"]["ticket"]["status"], "active");
 
-        let (st, decs) = dispatch_governance_route(&Method::GET, "/api/decisions", &q, &[], &state).unwrap();
+        let (st, decs) =
+            dispatch_governance_route(&Method::GET, "/api/decisions", &q, &[], &state).unwrap();
         assert_eq!(st, StatusCode::OK);
         assert_eq!(decs["data"]["decisions"].as_array().unwrap().len(), 1);
 
@@ -1053,7 +1103,9 @@ mod tests {
             "rule": "Auto-accept failing unit test triage"
         }))
         .unwrap();
-        let (st, lsn) = dispatch_governance_route(&Method::POST, "/api/lessons", &q, &lsn_body, &state).unwrap();
+        let (st, lsn) =
+            dispatch_governance_route(&Method::POST, "/api/lessons", &q, &lsn_body, &state)
+                .unwrap();
         assert_eq!(st, StatusCode::OK);
         let lesson_id = lsn["data"]["lesson"]["id"].as_str().unwrap().to_string();
 
@@ -1068,16 +1120,22 @@ mod tests {
         assert_eq!(st, StatusCode::OK);
         assert_eq!(appr["data"]["lesson"]["status"], "approved");
 
-        let (st, pol2) = dispatch_governance_route(&Method::GET, "/api/dispatch/policy", &q, &[], &state).unwrap();
+        let (st, pol2) =
+            dispatch_governance_route(&Method::GET, "/api/dispatch/policy", &q, &[], &state)
+                .unwrap();
         assert_eq!(st, StatusCode::OK);
         assert_eq!(pol2["data"]["policy"]["policy_version"], "v2");
 
         // 7. Auto mode with approved lesson queues inferred triggers automatically.
         let pol_body = serde_json::to_vec(&json!({ "accept_mode": "auto" })).unwrap();
-        let (st, _) = dispatch_governance_route(&Method::PUT, "/api/dispatch/policy", &q, &pol_body, &state).unwrap();
+        let (st, _) =
+            dispatch_governance_route(&Method::PUT, "/api/dispatch/policy", &q, &pol_body, &state)
+                .unwrap();
         assert_eq!(st, StatusCode::OK);
 
-        let (st, auto_tkt) = dispatch_governance_route(&Method::POST, "/api/tickets", &q, &create_body, &state).unwrap();
+        let (st, auto_tkt) =
+            dispatch_governance_route(&Method::POST, "/api/tickets", &q, &create_body, &state)
+                .unwrap();
         assert_eq!(st, StatusCode::OK);
         assert_eq!(auto_tkt["data"]["ticket"]["status"], "queued");
         assert_eq!(auto_tkt["data"]["ticket"]["router_role"], "conductor");
@@ -1092,7 +1150,9 @@ mod tests {
             "parent_agent": "project-principal"
         }))
         .unwrap();
-        let (st, nv) = dispatch_governance_route(&Method::POST, "/api/tickets", &q, &nested_virtuoso, &state).unwrap();
+        let (st, nv) =
+            dispatch_governance_route(&Method::POST, "/api/tickets", &q, &nested_virtuoso, &state)
+                .unwrap();
         assert_eq!(st, StatusCode::OK);
         assert_eq!(nv["data"]["ticket"]["router_role"], "principal");
         assert_eq!(nv["data"]["ticket"]["worker_role"], "virtuoso");
@@ -1106,7 +1166,9 @@ mod tests {
             "worker_id": "codex"
         }))
         .unwrap();
-        let (st, ng) = dispatch_governance_route(&Method::POST, "/api/tickets", &q, &nested_guest, &state).unwrap();
+        let (st, ng) =
+            dispatch_governance_route(&Method::POST, "/api/tickets", &q, &nested_guest, &state)
+                .unwrap();
         assert_eq!(st, StatusCode::OK);
         assert_eq!(ng["data"]["ticket"]["router_role"], "principal");
         assert_eq!(ng["data"]["ticket"]["worker_role"], "guest");
@@ -1114,14 +1176,23 @@ mod tests {
         let mut pq = BTreeMap::new();
         pq.insert("router_role".to_string(), "principal".to_string());
         pq.insert("worker_role".to_string(), "guest".to_string());
-        let (st, filtered) = dispatch_governance_route(&Method::GET, "/api/tickets", &pq, &[], &state).unwrap();
+        let (st, filtered) =
+            dispatch_governance_route(&Method::GET, "/api/tickets", &pq, &[], &state).unwrap();
         assert_eq!(st, StatusCode::OK);
         assert_eq!(filtered["data"]["tickets"].as_array().unwrap().len(), 1);
 
-        let (st, ov) = dispatch_governance_route(&Method::GET, "/api/dispatch/overview", &q, &[], &state).unwrap();
+        let (st, ov) =
+            dispatch_governance_route(&Method::GET, "/api/dispatch/overview", &q, &[], &state)
+                .unwrap();
         assert_eq!(st, StatusCode::OK);
-        assert_eq!(ov["data"]["counts"]["hierarchy"]["conductor_to_principal"], 2);
-        assert_eq!(ov["data"]["counts"]["hierarchy"]["principal_to_virtuoso"], 1);
+        assert_eq!(
+            ov["data"]["counts"]["hierarchy"]["conductor_to_principal"],
+            2
+        );
+        assert_eq!(
+            ov["data"]["counts"]["hierarchy"]["principal_to_virtuoso"],
+            1
+        );
         assert_eq!(ov["data"]["counts"]["hierarchy"]["principal_to_guest"], 1);
 
         let _ = fs::remove_dir_all(&tmp);

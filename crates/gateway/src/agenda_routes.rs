@@ -110,7 +110,9 @@ fn agenda_path(state: &GatewayState) -> PathBuf {
 }
 
 fn legacy_agenda_path(state: &GatewayState) -> PathBuf {
-    plobi_home_for_state(state).join("agenda").join("items.json")
+    plobi_home_for_state(state)
+        .join("agenda")
+        .join("items.json")
 }
 
 fn load_agenda_items(state: &GatewayState) -> Vec<AgendaItem> {
@@ -183,7 +185,11 @@ fn item_matches_date(it: &AgendaItem, target_date: &str) -> bool {
     if anchor.starts_with(target_date) {
         return true;
     }
-    let Some(freq) = it.recurrence.as_deref().map(|s| s.trim().to_ascii_lowercase()) else {
+    let Some(freq) = it
+        .recurrence
+        .as_deref()
+        .map(|s| s.trim().to_ascii_lowercase())
+    else {
         return false;
     };
     if freq.is_empty() || freq == "none" {
@@ -200,7 +206,11 @@ fn item_matches_date(it: &AgendaItem, target_date: &str) -> bool {
     if t_days < s_days {
         return false;
     }
-    if let Some(until) = it.recurrence_until.as_deref().filter(|s| !s.trim().is_empty()) {
+    if let Some(until) = it
+        .recurrence_until
+        .as_deref()
+        .filter(|s| !s.trim().is_empty())
+    {
         if let Some((uy, um, ud)) = parse_ymd(until) {
             if t_days > days_from_civil(uy, um, ud) {
                 return false;
@@ -217,16 +227,13 @@ fn item_matches_date(it: &AgendaItem, target_date: &str) -> bool {
 
 fn to_response_json(it: &AgendaItem) -> Value {
     let start_at = item_anchor_start(it).unwrap_or("").to_string();
-    let event_type = it
-        .event_type
-        .clone()
-        .unwrap_or_else(|| {
-            if it.end_at.as_deref().is_some_and(|e| !e.trim().is_empty()) {
-                "range".to_string()
-            } else {
-                "deadline".to_string()
-            }
-        });
+    let event_type = it.event_type.clone().unwrap_or_else(|| {
+        if it.end_at.as_deref().is_some_and(|e| !e.trim().is_empty()) {
+            "range".to_string()
+        } else {
+            "deadline".to_string()
+        }
+    });
     json!({
         "id": it.id,
         "title": it.title,
@@ -279,7 +286,9 @@ pub fn dispatch_agenda_route(
                             if let Some(time_part) = orig_start.get(10..) {
                                 if !orig_start.starts_with(date) {
                                     val["start_at"] = json!(format!("{date}{time_part}"));
-                                    if let Some(orig_end) = val.get("end_at").and_then(Value::as_str) {
+                                    if let Some(orig_end) =
+                                        val.get("end_at").and_then(Value::as_str)
+                                    {
                                         if let Some(end_time) = orig_end.get(10..) {
                                             val["end_at"] = json!(format!("{date}{end_time}"));
                                         }
@@ -336,9 +345,19 @@ pub fn dispatch_agenda_route(
                 .filter(|s| !s.trim().is_empty())
                 .or_else(|| start_at.clone());
             let end_at = payload.end_at.filter(|s| !s.trim().is_empty());
-            let event_type = payload.event_type.filter(|s| !s.trim().is_empty()).or_else(|| {
-                Some(if end_at.is_some() { "range" } else { "deadline" }.to_string())
-            });
+            let event_type = payload
+                .event_type
+                .filter(|s| !s.trim().is_empty())
+                .or_else(|| {
+                    Some(
+                        if end_at.is_some() {
+                            "range"
+                        } else {
+                            "deadline"
+                        }
+                        .to_string(),
+                    )
+                });
             let item = AgendaItem {
                 id,
                 title: title.to_string(),
@@ -374,7 +393,11 @@ pub fn dispatch_agenda_route(
                         .ok()
                         .and_then(|v| v.get("completed").and_then(Value::as_bool))
                         .unwrap_or(true);
-                    if completed { "done" } else { "confirmed" }
+                    if completed {
+                        "done"
+                    } else {
+                        "confirmed"
+                    }
                 }
                 _ => return None,
             };
@@ -529,7 +552,8 @@ mod tests {
         assert_eq!(day["conflicts"].as_array().unwrap().len(), 0);
 
         let (st, pending) =
-            dispatch_agenda_route(&Method::GET, "/api/agenda/pending", &empty, &[], &state).unwrap();
+            dispatch_agenda_route(&Method::GET, "/api/agenda/pending", &empty, &[], &state)
+                .unwrap();
         assert_eq!(st, StatusCode::OK);
         assert_eq!(pending.as_array().unwrap().len(), 1);
 
@@ -540,24 +564,40 @@ mod tests {
         assert_eq!(st, StatusCode::BAD_REQUEST);
 
         // Complete action -> pending drops to 0
-        let (st, completed) =
-            dispatch_agenda_route(&Method::POST, "/api/agenda/a1/complete", &empty, &[], &state)
-                .unwrap();
+        let (st, completed) = dispatch_agenda_route(
+            &Method::POST,
+            "/api/agenda/a1/complete",
+            &empty,
+            &[],
+            &state,
+        )
+        .unwrap();
         assert_eq!(st, StatusCode::OK);
         assert_eq!(completed["status"], "done");
         // Undo completion -> status flips back to confirmed without deleting
         let undo = serde_json::to_vec(&json!({ "completed": false })).unwrap();
-        let (st, undone) =
-            dispatch_agenda_route(&Method::POST, "/api/agenda/a1/complete", &empty, &undo, &state)
-                .unwrap();
+        let (st, undone) = dispatch_agenda_route(
+            &Method::POST,
+            "/api/agenda/a1/complete",
+            &empty,
+            &undo,
+            &state,
+        )
+        .unwrap();
         assert_eq!(st, StatusCode::OK);
         assert_eq!(undone["status"], "confirmed");
-        let (st, _) =
-            dispatch_agenda_route(&Method::POST, "/api/agenda/a1/complete", &empty, &[], &state)
-                .unwrap();
+        let (st, _) = dispatch_agenda_route(
+            &Method::POST,
+            "/api/agenda/a1/complete",
+            &empty,
+            &[],
+            &state,
+        )
+        .unwrap();
         assert_eq!(st, StatusCode::OK);
         let (st, pending_after) =
-            dispatch_agenda_route(&Method::GET, "/api/agenda/pending", &empty, &[], &state).unwrap();
+            dispatch_agenda_route(&Method::GET, "/api/agenda/pending", &empty, &[], &state)
+                .unwrap();
         assert_eq!(st, StatusCode::OK);
         assert_eq!(pending_after.as_array().unwrap().len(), 0);
 

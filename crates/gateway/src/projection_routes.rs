@@ -236,7 +236,9 @@ fn copy_dir_recursive(src: &Path, dst: &Path) -> Result<(), String> {
     Ok(())
 }
 
-fn declared_projection_targets(state: &GatewayState) -> Vec<(String, String, bool, GuestProjectionManifest)> {
+fn declared_projection_targets(
+    state: &GatewayState,
+) -> Vec<(String, String, bool, GuestProjectionManifest)> {
     let cfg = load_structured_config(state);
     let disabled = disabled_plugins_from_config(&cfg);
     let mut out = Vec::new();
@@ -248,14 +250,19 @@ fn declared_projection_targets(state: &GatewayState) -> Vec<(String, String, boo
         };
         let is_guest = entry.manifest.resolved_runtime() == PluginRuntime::AcpGuest
             || entry.manifest.kind == "guest-surface";
-        if !is_guest && proj.skills_dir.is_none() && proj.mcp_config_path.is_none() && proj.instructions_path.is_none() {
+        if !is_guest
+            && proj.skills_dir.is_none()
+            && proj.mcp_config_path.is_none()
+            && proj.instructions_path.is_none()
+        {
             continue;
         }
         let slug = guest_plugin_slug(&entry.dir_name, &entry.manifest.name);
         if slug.is_empty() || !seen.insert(slug.to_ascii_lowercase()) {
             continue;
         }
-        let enabled = !disabled.contains(&entry.manifest.name) && !disabled.contains(&entry.dir_name);
+        let enabled =
+            !disabled.contains(&entry.manifest.name) && !disabled.contains(&entry.dir_name);
         let label = if entry.manifest.display_name.trim().is_empty() {
             slug.clone()
         } else {
@@ -297,7 +304,12 @@ fn check_file_status(
     };
     let actual = content_digest(&existing);
     if actual == expected {
-        (SyncStatus::InSync, Some(expected), Some(actual), String::new())
+        (
+            SyncStatus::InSync,
+            Some(expected),
+            Some(actual),
+            String::new(),
+        )
     } else {
         (
             SyncStatus::Conflict,
@@ -325,7 +337,12 @@ fn check_skills_status(
         if meta.file_type().is_symlink() {
             let points_to = std::fs::read_link(target_dir).ok();
             if points_to.as_deref() == Some(canonical_skills) {
-                return (SyncStatus::InSync, expected.clone(), expected, "symlink".to_string());
+                return (
+                    SyncStatus::InSync,
+                    expected.clone(),
+                    expected,
+                    "symlink".to_string(),
+                );
             }
             return (
                 SyncStatus::Conflict,
@@ -388,8 +405,14 @@ pub fn compute_projection_status(state: &GatewayState) -> Value {
                 .as_deref()
                 .unwrap_or("symlink")
                 .to_string();
-            let (status, expected, actual, detail) = check_skills_status(&canonical_skills, &target);
-            tally(status, &mut in_sync_count, &mut conflict_count, &mut missing_count);
+            let (status, expected, actual, detail) =
+                check_skills_status(&canonical_skills, &target);
+            tally(
+                status,
+                &mut in_sync_count,
+                &mut conflict_count,
+                &mut missing_count,
+            );
             items.push(json!({
                 "kind": "skills",
                 "target_path": target.display().to_string(),
@@ -423,7 +446,12 @@ pub fn compute_projection_status(state: &GatewayState) -> Value {
             };
             let (status, expected, actual, detail) =
                 check_file_status(Some(rendered.as_bytes()), &target);
-            tally(status, &mut in_sync_count, &mut conflict_count, &mut missing_count);
+            tally(
+                status,
+                &mut in_sync_count,
+                &mut conflict_count,
+                &mut missing_count,
+            );
             items.push(json!({
                 "kind": "mcp",
                 "target_path": target.display().to_string(),
@@ -442,7 +470,12 @@ pub fn compute_projection_status(state: &GatewayState) -> Value {
             let target = expand_home(raw_inst, None);
             let (status, expected, actual, detail) =
                 check_file_status(instructions_bytes.as_deref(), &target);
-            tally(status, &mut in_sync_count, &mut conflict_count, &mut missing_count);
+            tally(
+                status,
+                &mut in_sync_count,
+                &mut conflict_count,
+                &mut missing_count,
+            );
             items.push(json!({
                 "kind": "instructions",
                 "target_path": target.display().to_string(),
@@ -489,7 +522,11 @@ fn apply_skills_sync(
         return (SyncStatus::InSync, expected, "already_in_sync".to_string());
     }
     if current == SyncStatus::Conflict && !force {
-        return (SyncStatus::Conflict, expected, "conflict_requires_force".to_string());
+        return (
+            SyncStatus::Conflict,
+            expected,
+            "conflict_requires_force".to_string(),
+        );
     }
     if let Some(parent) = target.parent() {
         if let Err(err) = std::fs::create_dir_all(parent) {
@@ -498,7 +535,10 @@ fn apply_skills_sync(
     }
     if target.exists() || std::fs::symlink_metadata(target).is_ok() {
         let meta = std::fs::symlink_metadata(target);
-        let removed = if meta.map(|m| m.file_type().is_symlink() || m.is_file()).unwrap_or(false) {
+        let removed = if meta
+            .map(|m| m.file_type().is_symlink() || m.is_file())
+            .unwrap_or(false)
+        {
             std::fs::remove_file(target)
         } else {
             std::fs::remove_dir_all(target)
@@ -535,7 +575,11 @@ fn apply_file_sync(
         return (SyncStatus::InSync, expected, "already_in_sync".to_string());
     }
     if current == SyncStatus::Conflict && !force {
-        return (SyncStatus::Conflict, expected, "conflict_requires_force".to_string());
+        return (
+            SyncStatus::Conflict,
+            expected,
+            "conflict_requires_force".to_string(),
+        );
     }
     let Some(bytes) = content else {
         return (SyncStatus::Skipped, None, detail);
@@ -684,11 +728,8 @@ pub fn dispatch_projection_route(
                 if allow("instructions") {
                     if let Some(ref raw_inst) = proj.instructions_path {
                         let target = expand_home(raw_inst, None);
-                        let (status, digest, detail) = apply_file_sync(
-                            instructions_bytes.as_deref(),
-                            &target,
-                            payload.force,
-                        );
+                        let (status, digest, detail) =
+                            apply_file_sync(instructions_bytes.as_deref(), &target, payload.force);
                         if status == SyncStatus::InSync {
                             synced += 1;
                             if let Some(d) = digest {
@@ -795,8 +836,7 @@ mod tests {
 
         // 2. Sync populates skills (copy), TOML MCP, and AGENTS.md.
         let (st, sync_res) =
-            dispatch_projection_route(&Method::POST, "/api/projections/sync", &[], &state)
-                .unwrap();
+            dispatch_projection_route(&Method::POST, "/api/projections/sync", &[], &state).unwrap();
         assert_eq!(st, StatusCode::OK);
         assert_eq!(sync_res["synced"], 3);
         assert_eq!(sync_res["conflicts"], 0);
@@ -817,8 +857,7 @@ mod tests {
         assert_eq!(status_cf["summary"]["conflict"], 1);
 
         let (_, sync_safe) =
-            dispatch_projection_route(&Method::POST, "/api/projections/sync", &[], &state)
-                .unwrap();
+            dispatch_projection_route(&Method::POST, "/api/projections/sync", &[], &state).unwrap();
         assert_eq!(sync_safe["conflicts"], 1);
         assert_eq!(
             std::fs::read_to_string(target_root.join("AGENTS.md")).unwrap(),
@@ -826,7 +865,8 @@ mod tests {
         );
 
         // 4. Force sync resolves the conflict.
-        let force_body = serde_json::to_vec(&json!({ "force": true, "targets": ["instructions"] })).unwrap();
+        let force_body =
+            serde_json::to_vec(&json!({ "force": true, "targets": ["instructions"] })).unwrap();
         let (_, sync_force) =
             dispatch_projection_route(&Method::POST, "/api/projections/sync", &force_body, &state)
                 .unwrap();

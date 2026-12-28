@@ -213,8 +213,7 @@ mod tests {
         assert_eq!(st, StatusCode::CREATED);
         assert!(created["next_run_at"].as_f64().is_some());
 
-        let (st, list) =
-            dispatch_cron_route(&Method::GET, "/api/cron/jobs", &[], &state).unwrap();
+        let (st, list) = dispatch_cron_route(&Method::GET, "/api/cron/jobs", &[], &state).unwrap();
         assert_eq!(st, StatusCode::OK);
         assert_eq!(list.as_array().unwrap().len(), 1);
 

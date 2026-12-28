@@ -1,4 +1,6 @@
-use crate::http_util::{bad_request, extract_single_segment, internal_error, not_found, parse_json};
+use crate::http_util::{
+    bad_request, extract_single_segment, internal_error, not_found, parse_json,
+};
 use crate::plugin_routes::{
     disabled_plugins_from_config, discover_for_state, set_plugin_enabled, sync_plugin_backends,
 };
@@ -61,7 +63,10 @@ fn find_binary_on_path(binary_name: &str) -> Option<PathBuf> {
     find_binary_on_path_with_extras(binary_name, &[])
 }
 
-fn find_binary_on_path_with_extras(binary_name: &str, plugin_cli_dirs: &[String]) -> Option<PathBuf> {
+fn find_binary_on_path_with_extras(
+    binary_name: &str,
+    plugin_cli_dirs: &[String],
+) -> Option<PathBuf> {
     let clean = binary_name.trim();
     if clean.is_empty() {
         return None;
@@ -151,26 +156,46 @@ fn read_guest_plugin_meta(plugin_dir: &std::path::Path, slug: &str) -> GuestPlug
         if let Ok(val) = serde_json::from_str::<Value>(&raw) {
             if let Some(guest) = val.get("guest").and_then(Value::as_object) {
                 for key in ["binary_name", "binary"] {
-                    if let Some(b) = guest.get(key).and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty()) {
+                    if let Some(b) = guest
+                        .get(key)
+                        .and_then(Value::as_str)
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty())
+                    {
                         if !meta.binaries.iter().any(|x| x.eq_ignore_ascii_case(b)) {
                             meta.binaries.push(b.to_string());
                         }
                     }
                 }
                 if let Some(arr) = guest.get("cli_dirs").and_then(Value::as_array) {
-                    for d in arr.iter().filter_map(Value::as_str).map(str::trim).filter(|s| !s.is_empty()) {
+                    for d in arr
+                        .iter()
+                        .filter_map(Value::as_str)
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty())
+                    {
                         if !meta.cli_dirs.iter().any(|x| x == d) {
                             meta.cli_dirs.push(d.to_string());
                         }
                     }
                 }
-                if let Some(app) = guest.get("gui_app").and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty()) {
+                if let Some(app) = guest
+                    .get("gui_app")
+                    .and_then(Value::as_str)
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                {
                     if !meta.gui_apps.iter().any(|x| x.eq_ignore_ascii_case(app)) {
                         meta.gui_apps.push(app.to_string());
                     }
                 }
                 if let Some(arr) = guest.get("gui_apps").and_then(Value::as_array) {
-                    for a in arr.iter().filter_map(Value::as_str).map(str::trim).filter(|s| !s.is_empty()) {
+                    for a in arr
+                        .iter()
+                        .filter_map(Value::as_str)
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty())
+                    {
                         if !meta.gui_apps.iter().any(|x| x.eq_ignore_ascii_case(a)) {
                             meta.gui_apps.push(a.to_string());
                         }
@@ -190,7 +215,9 @@ fn read_guest_plugin_meta(plugin_dir: &std::path::Path, slug: &str) -> GuestPlug
                         }
                     }
                 }
-                if !slug.trim().is_empty() && !meta.binaries.iter().any(|b| b.eq_ignore_ascii_case(slug)) {
+                if !slug.trim().is_empty()
+                    && !meta.binaries.iter().any(|b| b.eq_ignore_ascii_case(slug))
+                {
                     meta.binaries.push(slug.trim().to_string());
                 }
                 meta.gui_only = prefers_gui && !has_acp_or_cli_leg;
@@ -336,7 +363,10 @@ fn guest_plugin_slug(dir_name: &str, manifest_name: &str) -> String {
         }
     }
     let ml = manifest_name.to_ascii_lowercase();
-    if let Some(rest) = ml.strip_prefix("guest-").or_else(|| ml.strip_suffix("-guest")) {
+    if let Some(rest) = ml
+        .strip_prefix("guest-")
+        .or_else(|| ml.strip_suffix("-guest"))
+    {
         if !rest.trim().is_empty() {
             return rest.trim().to_string();
         }
@@ -485,7 +515,10 @@ pub fn dispatch_acp_route(
                 let slug = guest_plugin_slug(&entry.dir_name, &entry.manifest.name);
                 if slug.is_empty()
                     || seen.contains(&slug.to_ascii_lowercase())
-                    || seen.contains(&format!("{PLUGIN_BACKEND_PREFIX}{}", entry.manifest.name).to_ascii_lowercase())
+                    || seen.contains(
+                        &format!("{PLUGIN_BACKEND_PREFIX}{}", entry.manifest.name)
+                            .to_ascii_lowercase(),
+                    )
                 {
                     continue;
                 }
@@ -495,9 +528,10 @@ pub fn dispatch_acp_route(
                     continue;
                 }
                 seen.insert(slug.to_ascii_lowercase());
-                let cua_driver_enabled = crate::plugin_routes::is_plugin_enabled(state, "Cua-Macos")
-                    || crate::plugin_routes::is_plugin_enabled(state, "Cua-Windows")
-                    || crate::plugin_routes::is_plugin_enabled(state, "Cua-Linux");
+                let cua_driver_enabled =
+                    crate::plugin_routes::is_plugin_enabled(state, "Cua-Macos")
+                        || crate::plugin_routes::is_plugin_enabled(state, "Cua-Windows")
+                        || crate::plugin_routes::is_plugin_enabled(state, "Cua-Linux");
                 let cua_driver_bin = crate::offload_resume::find_cua_driver_binary(state).is_some();
                 let meta = read_guest_plugin_meta(&entry.dir_path, &slug);
                 agents.push(guest_plugin_to_offload_agent(
@@ -514,8 +548,14 @@ pub fn dispatch_acp_route(
             agents.sort_by(|a, b| {
                 let a_inst = a.get("installed").and_then(Value::as_bool).unwrap_or(false);
                 let b_inst = b.get("installed").and_then(Value::as_bool).unwrap_or(false);
-                let a_gui = a.get("gui_installed").and_then(Value::as_bool).unwrap_or(false);
-                let b_gui = b.get("gui_installed").and_then(Value::as_bool).unwrap_or(false);
+                let a_gui = a
+                    .get("gui_installed")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false);
+                let b_gui = b
+                    .get("gui_installed")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false);
                 let a_en = a.get("enabled").and_then(Value::as_bool).unwrap_or(false);
                 let b_en = b.get("enabled").and_then(Value::as_bool).unwrap_or(false);
                 let a_name = a.get("name").and_then(Value::as_str).unwrap_or("");
@@ -659,10 +699,8 @@ mod tests {
 
     #[test]
     fn acp_routes_crud_filter_and_persist() {
-        let tmp_acp = std::env::temp_dir().join(format!(
-            "plobi-gw-acp-{}.json",
-            std::process::id()
-        ));
+        let tmp_acp =
+            std::env::temp_dir().join(format!("plobi-gw-acp-{}.json", std::process::id()));
         let _ = std::fs::remove_file(&tmp_acp);
 
         let state = GatewayState::new(
@@ -680,8 +718,8 @@ mod tests {
             "command": "   "
         }))
         .unwrap();
-        let (st, _) = dispatch_acp_route(&Method::POST, "/api/acp/agents", &empty, &bad, &state)
-            .unwrap();
+        let (st, _) =
+            dispatch_acp_route(&Method::POST, "/api/acp/agents", &empty, &bad, &state).unwrap();
         assert_eq!(st, StatusCode::BAD_REQUEST);
 
         let body = serde_json::to_vec(&json!({
@@ -693,8 +731,8 @@ mod tests {
             "enabled": true
         }))
         .unwrap();
-        let (st, _) = dispatch_acp_route(&Method::POST, "/api/acp/agents", &empty, &body, &state)
-            .unwrap();
+        let (st, _) =
+            dispatch_acp_route(&Method::POST, "/api/acp/agents", &empty, &body, &state).unwrap();
         assert_eq!(st, StatusCode::CREATED);
         assert!(tmp_acp.is_file());
         assert!(state.tools.get("call_guest").is_some());
@@ -732,9 +770,14 @@ mod tests {
         assert_eq!(toggled["enabled"], false);
         assert!(state.tools.get("call_guest").is_none());
 
-        let (st, del) =
-            dispatch_acp_route(&Method::DELETE, "/api/acp/agents/codex", &empty, &[], &state)
-                .unwrap();
+        let (st, del) = dispatch_acp_route(
+            &Method::DELETE,
+            "/api/acp/agents/codex",
+            &empty,
+            &[],
+            &state,
+        )
+        .unwrap();
         assert_eq!(st, StatusCode::OK);
         assert_eq!(del["deleted"], "codex");
         assert!(state.tools.get("call_guest").is_none());

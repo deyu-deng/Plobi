@@ -15,14 +15,24 @@ fn agent_continuous_thread_and_session_patch_routes_work() {
     let empty = BTreeMap::new();
 
     // Calling /thread twice always resolves to the same continuous thread
-    let (st, first) =
-        Some(dispatch_route(&Method::GET, "/api/agents/atlas/thread", &empty, &[], &state))
-            .unwrap();
+    let (st, first) = Some(dispatch_route(
+        &Method::GET,
+        "/api/agents/atlas/thread",
+        &empty,
+        &[],
+        &state,
+    ))
+    .unwrap();
     assert_eq!(st, StatusCode::OK);
     let tid = first["thread"]["id"].as_str().unwrap().to_string();
-    let (st, second) =
-        Some(dispatch_route(&Method::GET, "/api/agents/atlas/thread", &empty, &[], &state))
-            .unwrap();
+    let (st, second) = Some(dispatch_route(
+        &Method::GET,
+        "/api/agents/atlas/thread",
+        &empty,
+        &[],
+        &state,
+    ))
+    .unwrap();
     assert_eq!(st, StatusCode::OK);
     assert_eq!(second["thread"]["id"], tid);
 
@@ -61,8 +71,7 @@ fn agent_continuous_thread_and_session_patch_routes_work() {
     assert_eq!(st, StatusCode::NOT_FOUND);
 
     // PATCH title + archive
-    let patch = serde_json::to_vec(&json!({ "title": "Atlas Main", "archived": false }))
-        .unwrap();
+    let patch = serde_json::to_vec(&json!({ "title": "Atlas Main", "archived": false })).unwrap();
     let (st, patched) = dispatch_session_route(
         &Method::PATCH,
         &format!("/api/sessions/{tid}"),
@@ -120,7 +129,11 @@ fn delete_bulk_delete_and_agent_sessions_alias_work() {
     );
     let empty = BTreeMap::new();
 
-    for (id, agent) in [("s-del-1", "coder"), ("s-del-2", "coder"), ("s-del-3", "writer")] {
+    for (id, agent) in [
+        ("s-del-1", "coder"),
+        ("s-del-2", "coder"),
+        ("s-del-3", "writer"),
+    ] {
         let body = serde_json::to_vec(&json!({
             "id": id,
             "source": "desktop",
@@ -128,15 +141,19 @@ fn delete_bulk_delete_and_agent_sessions_alias_work() {
         }))
         .unwrap();
         let (st, _) =
-            dispatch_session_route(&Method::POST, "/api/sessions", &empty, &body, &state)
-                .unwrap();
+            dispatch_session_route(&Method::POST, "/api/sessions", &empty, &body, &state).unwrap();
         assert_eq!(st, StatusCode::CREATED);
     }
 
     // /api/agents/sessions returns agent_totals
-    let (st, summary) =
-        Some(dispatch_route(&Method::GET, "/api/agents/sessions", &empty, &[], &state))
-            .unwrap();
+    let (st, summary) = Some(dispatch_route(
+        &Method::GET,
+        "/api/agents/sessions",
+        &empty,
+        &[],
+        &state,
+    ))
+    .unwrap();
     assert_eq!(st, StatusCode::OK);
     assert_eq!(summary["agent_totals"]["coder"], 2);
     assert_eq!(summary["agent_totals"]["writer"], 1);

@@ -670,11 +670,18 @@ pub fn dispatch_model_route(
                 .collect();
             if let Some(custom_list) = cfg.get("custom_providers").and_then(|v| v.as_array()) {
                 for entry in custom_list {
-                    let enabled = entry.get("enabled").and_then(|v| v.as_bool()).unwrap_or(true);
+                    let enabled = entry
+                        .get("enabled")
+                        .and_then(|v| v.as_bool())
+                        .unwrap_or(true);
                     if !enabled {
                         continue;
                     }
-                    let id = entry.get("id").and_then(|v| v.as_str()).unwrap_or("").trim();
+                    let id = entry
+                        .get("id")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("")
+                        .trim();
                     let name = entry
                         .get("name")
                         .and_then(|v| v.as_str())
@@ -762,7 +769,10 @@ pub fn dispatch_model_route(
         }
         (&Method::GET, "/api/model/auxiliary") => {
             let cfg = load_structured_config(state);
-            let saved = cfg.get("model_auxiliary").cloned().unwrap_or_else(|| json!({}));
+            let saved = cfg
+                .get("model_auxiliary")
+                .cloned()
+                .unwrap_or_else(|| json!({}));
             let task_keys = [
                 "vision",
                 "web_extract",
@@ -784,7 +794,10 @@ pub fn dispatch_model_route(
                         return existing.clone();
                     }
                     if let Some(obj) = saved.get(*key).and_then(|v| v.as_object()) {
-                        let provider = obj.get("provider").and_then(|v| v.as_str()).unwrap_or("auto");
+                        let provider = obj
+                            .get("provider")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("auto");
                         let model = obj.get("model").and_then(|v| v.as_str()).unwrap_or("");
                         return json!({ "task": key, "provider": provider, "model": model });
                     }
@@ -892,11 +905,13 @@ mod tests {
             "context_length": 128000
         }))
         .unwrap();
-        let (st, set) = dispatch_model_route(&Method::POST, "/api/model/set", &body, &state).unwrap();
+        let (st, set) =
+            dispatch_model_route(&Method::POST, "/api/model/set", &body, &state).unwrap();
         assert_eq!(st, StatusCode::OK);
         assert_eq!(set["ok"], true);
 
-        let (st, info) = dispatch_model_route(&Method::GET, "/api/model/info", &[], &state).unwrap();
+        let (st, info) =
+            dispatch_model_route(&Method::GET, "/api/model/info", &[], &state).unwrap();
         assert_eq!(st, StatusCode::OK);
         assert_eq!(info["model"], "gpt-4.1");
         assert_eq!(info["provider"], "openai");

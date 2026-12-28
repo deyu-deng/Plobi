@@ -42,10 +42,7 @@ struct SkillInstallPayload {
 const MAX_REMOTE_SKILL_BYTES: u64 = 25 * 1024 * 1024;
 const MAX_GITHUB_ARCHIVE_BYTES: u64 = 50 * 1024 * 1024;
 const GITHUB_SKILL_CACHE_TTL_SECS: u64 = 3600;
-const DEFAULT_SKILL_REGISTRY_REPOS: &[&str] = &[
-    "deyu-deng/Plobi",
-    "deyu-deng/Plobi-Plugins",
-];
+const DEFAULT_SKILL_REGISTRY_REPOS: &[&str] = &["deyu-deng/Plobi", "deyu-deng/Plobi-Plugins"];
 
 pub(crate) struct AuthoritativeSkillSource {
     pub id: &'static str,
@@ -113,7 +110,9 @@ fn find_authoritative_source(owner: &str, repo: &str) -> Option<&'static Authori
 pub(crate) fn extract_skill_frontmatter_description(markdown: &str) -> String {
     let trimmed = markdown.trim_start_matches('\u{feff}');
     if let Some(after_open) = trimmed.strip_prefix("---") {
-        let rest = after_open.strip_prefix("\r\n").or_else(|| after_open.strip_prefix('\n'));
+        let rest = after_open
+            .strip_prefix("\r\n")
+            .or_else(|| after_open.strip_prefix('\n'));
         if let Some(body) = rest {
             for line in body.lines() {
                 if line.trim() == "---" {
@@ -145,7 +144,10 @@ fn now_unix_secs() -> u64 {
         .unwrap_or(0)
 }
 
-fn read_authoritative_github_cache(state: &GatewayState, source_id: &str) -> Option<(Vec<Value>, u64)> {
+fn read_authoritative_github_cache(
+    state: &GatewayState,
+    source_id: &str,
+) -> Option<(Vec<Value>, u64)> {
     let raw = std::fs::read_to_string(authoritative_source_cache_path(state, source_id)).ok()?;
     let val: Value = serde_json::from_str(&raw).ok()?;
     let skills = val.get("skills").and_then(Value::as_array)?.clone();
@@ -404,7 +406,8 @@ fn install_github_skill(
         Some(s) => (s.branch, s.skills_path, s.id),
         None => ("main", "skills", "github"),
     };
-    let dl_url = format!("https://codeload.github.com/{owner}/{repo_name}/tar.gz/refs/heads/{branch}");
+    let dl_url =
+        format!("https://codeload.github.com/{owner}/{repo_name}/tar.gz/refs/heads/{branch}");
     let tmp_archive = std::env::temp_dir().join(format!(
         "plobi-gh-skill-dl-{}-{}.tar.gz",
         std::process::id(),
@@ -456,7 +459,9 @@ fn default_skill_registry_urls() -> Vec<String> {
     DEFAULT_SKILL_REGISTRY_REPOS
         .iter()
         .map(|repo| {
-            format!("https://github.com/{repo}/releases/download/skills-index-latest/skills-index.json")
+            format!(
+                "https://github.com/{repo}/releases/download/skills-index-latest/skills-index.json"
+            )
         })
         .collect()
 }
@@ -716,7 +721,9 @@ fn install_skill_from_archive(
         return bad_request("invalid skill name");
     }
 
-    let dest_dir = plobi_home_for_state(state).join("skills").join(&derived_name);
+    let dest_dir = plobi_home_for_state(state)
+        .join("skills")
+        .join(&derived_name);
     if dest_dir.exists() {
         if let Err(err) = std::fs::remove_dir_all(&dest_dir) {
             let _ = std::fs::remove_dir_all(&stage_dir);
@@ -779,7 +786,13 @@ fn install_remote_skill(
             }),
         );
     }
-    let res = install_skill_from_archive(state, &tmp_archive, expected_sha256, preferred_name, "remote");
+    let res = install_skill_from_archive(
+        state,
+        &tmp_archive,
+        expected_sha256,
+        preferred_name,
+        "remote",
+    );
     let _ = std::fs::remove_file(&tmp_archive);
     res
 }
@@ -795,7 +808,10 @@ fn is_safe_segment(raw: &str) -> bool {
 
 /// Resolves a learning graph node ID (`memory:<stem>` or `skill:<name>`) to a safe path
 /// strictly inside `<plobi_home>/{memories,skills}`.
-fn resolve_learning_node_path(state: &GatewayState, node_id: &str) -> Option<(String, PathBuf, bool)> {
+fn resolve_learning_node_path(
+    state: &GatewayState,
+    node_id: &str,
+) -> Option<(String, PathBuf, bool)> {
     let home = plobi_home_for_state(state);
     if let Some(stem) = node_id.strip_prefix("memory:") {
         if !is_safe_segment(stem) {
@@ -806,7 +822,11 @@ fn resolve_learning_node_path(state: &GatewayState, node_id: &str) -> Option<(St
         } else {
             format!("{stem}.md")
         };
-        return Some(("memory".to_string(), home.join("memories").join(filename), false));
+        return Some((
+            "memory".to_string(),
+            home.join("memories").join(filename),
+            false,
+        ));
     }
     if let Some(name) = node_id.strip_prefix("skill:") {
         if !is_safe_segment(name) {
@@ -873,7 +893,11 @@ pub fn dispatch_learning_route(
 ) -> Option<(StatusCode, Value)> {
     match (method, path) {
         (&Method::GET, "/api/learning/node") => {
-            let Some(id) = query_map.get("id").map(|s| s.trim()).filter(|s| !s.is_empty()) else {
+            let Some(id) = query_map
+                .get("id")
+                .map(|s| s.trim())
+                .filter(|s| !s.is_empty())
+            else {
                 return Some(bad_request("missing id query parameter"));
             };
             let Some((kind, target, _)) = resolve_learning_node_path(state, id) else {
@@ -896,7 +920,8 @@ pub fn dispatch_learning_route(
             })
         }
         (&Method::PUT, "/api/learning/node") => {
-            let payload: LearningNodeWritePayload = match parse_json(body, "learning node payload") {
+            let payload: LearningNodeWritePayload = match parse_json(body, "learning node payload")
+            {
                 Ok(p) => p,
                 Err(resp) => return Some(resp),
             };
@@ -922,11 +947,14 @@ pub fn dispatch_learning_route(
             )
         }
         (&Method::DELETE, "/api/learning/node") => {
-            let payload: LearningNodeDeletePayload = match parse_json(body, "learning node delete") {
+            let payload: LearningNodeDeletePayload = match parse_json(body, "learning node delete")
+            {
                 Ok(p) => p,
                 Err(resp) => return Some(resp),
             };
-            let Some((_, target, is_skill_dir)) = resolve_learning_node_path(state, payload.id.trim()) else {
+            let Some((_, target, is_skill_dir)) =
+                resolve_learning_node_path(state, payload.id.trim())
+            else {
                 return Some(bad_request("invalid learning node id"));
             };
             let res = if is_skill_dir {
@@ -964,17 +992,19 @@ pub fn dispatch_learning_route(
                 .map(|s| percent_decode_segment(s))
                 .unwrap_or_default();
             if let Some((owner, repo, skill_name)) = parse_github_skill_identifier(&raw) {
-                return Some(match fetch_github_skill_markdown(&owner, &repo, &skill_name) {
-                    Ok((content, source)) => (
-                        StatusCode::OK,
-                        json!({
-                            "identifier": raw,
-                            "content": content,
-                            "source": source,
-                        }),
-                    ),
-                    Err(err_resp) => err_resp,
-                });
+                return Some(
+                    match fetch_github_skill_markdown(&owner, &repo, &skill_name) {
+                        Ok((content, source)) => (
+                            StatusCode::OK,
+                            json!({
+                                "identifier": raw,
+                                "content": content,
+                                "source": source,
+                            }),
+                        ),
+                        Err(err_resp) => err_resp,
+                    },
+                );
             }
             if !is_safe_segment(&raw) {
                 return Some(bad_request("invalid skill identifier"));
@@ -1004,23 +1034,25 @@ pub fn dispatch_learning_route(
                 .map(|s| percent_decode_segment(s))
                 .unwrap_or_default();
             if let Some((owner, repo, skill_name)) = parse_github_skill_identifier(&raw) {
-                return Some(match fetch_github_skill_markdown(&owner, &repo, &skill_name) {
-                    Ok((content, source)) => {
-                        let findings = scan_skill_text(&content);
-                        let ok = findings.is_empty();
-                        (
-                            StatusCode::OK,
-                            json!({
-                                "identifier": raw,
-                                "source": source,
-                                "ok": ok,
-                                "safe": ok,
-                                "findings": findings,
-                            }),
-                        )
-                    }
-                    Err(err_resp) => err_resp,
-                });
+                return Some(
+                    match fetch_github_skill_markdown(&owner, &repo, &skill_name) {
+                        Ok((content, source)) => {
+                            let findings = scan_skill_text(&content);
+                            let ok = findings.is_empty();
+                            (
+                                StatusCode::OK,
+                                json!({
+                                    "identifier": raw,
+                                    "source": source,
+                                    "ok": ok,
+                                    "safe": ok,
+                                    "findings": findings,
+                                }),
+                            )
+                        }
+                        Err(err_resp) => err_resp,
+                    },
+                );
             }
             if !is_safe_segment(&raw) {
                 return Some(bad_request("invalid skill identifier"));
@@ -1123,9 +1155,7 @@ pub fn dispatch_learning_route(
 
             if src_path.is_dir() {
                 if !src_path.join("SKILL.md").is_file() {
-                    return Some(bad_request(
-                        "local skill directory must contain SKILL.md",
-                    ));
+                    return Some(bad_request("local skill directory must contain SKILL.md"));
                 }
                 let fallback_name = src_path
                     .file_name()

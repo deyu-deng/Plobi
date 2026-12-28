@@ -1,6 +1,8 @@
 use crate::http_util::{bad_request, internal_error, parse_json};
 use crate::routes::GatewayState;
-use crate::settings_routes::{load_structured_config, plobi_home_for_state, save_structured_config};
+use crate::settings_routes::{
+    load_structured_config, plobi_home_for_state, save_structured_config,
+};
 use hyper::{Method, StatusCode};
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -138,7 +140,15 @@ fn scan_skills_recursive(
             }
         } else {
             let next_cat = category.unwrap_or(&dir_name);
-            scan_skills_recursive(&path, Some(next_cat), depth + 1, source, disabled, seen, out);
+            scan_skills_recursive(
+                &path,
+                Some(next_cat),
+                depth + 1,
+                source,
+                disabled,
+                seen,
+                out,
+            );
         }
     }
 }
@@ -199,7 +209,15 @@ pub(crate) fn list_skills_json(state: &GatewayState) -> Vec<Value> {
     let user_home = user_home_dir();
     let mut seen = BTreeSet::new();
     let mut skills = Vec::new();
-    scan_skills_recursive(&home.join("skills"), None, 0, "user", &disabled, &mut seen, &mut skills);
+    scan_skills_recursive(
+        &home.join("skills"),
+        None,
+        0,
+        "user",
+        &disabled,
+        &mut seen,
+        &mut skills,
+    );
 
     // Generic plugin-bundled skills discovery: any enabled plugin declaring `skills: [...]`
     // in `plugin.json` contributes its own self-contained SKILL.md files.
@@ -208,7 +226,10 @@ pub(crate) fn list_skills_json(state: &GatewayState) -> Vec<Value> {
     let default_repo = plobi_plugin::resolve_dev_plugins_dir(
         &std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../.."),
     );
-    let repo_ref = state.repo_plugins_dir.as_deref().or(default_repo.as_deref());
+    let repo_ref = state
+        .repo_plugins_dir
+        .as_deref()
+        .or(default_repo.as_deref());
     let roots = plobi_plugin::plugin_roots(false, None, Some(&home), repo_ref);
     let mut plugin_local_skill_dirs: Vec<(std::path::PathBuf, String)> = Vec::new();
     for plugin in plobi_plugin::discover_plugins(&roots) {
@@ -247,10 +268,18 @@ pub(crate) fn list_skills_json(state: &GatewayState) -> Vec<Value> {
 
     // Repo-bundled skills (`<repo>/skills/`).
     let bundled_skills_candidates = [
-        state.repo_plugins_dir.as_deref().and_then(|p| p.parent()).map(|p| p.join("skills")),
+        state
+            .repo_plugins_dir
+            .as_deref()
+            .and_then(|p| p.parent())
+            .map(|p| p.join("skills")),
         Some(std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../skills")),
     ];
-    if let Some(bundled_skills_dir) = bundled_skills_candidates.into_iter().flatten().find(|p| p.is_dir()) {
+    if let Some(bundled_skills_dir) = bundled_skills_candidates
+        .into_iter()
+        .flatten()
+        .find(|p| p.is_dir())
+    {
         scan_skills_recursive(
             &bundled_skills_dir,
             None,
@@ -280,7 +309,15 @@ pub(crate) fn list_skills_json(state: &GatewayState) -> Vec<Value> {
     }
     for (local_dir, label) in plugin_local_skill_dirs {
         if local_dir.is_dir() {
-            scan_skills_recursive(&local_dir, None, 0, &label, &disabled, &mut seen, &mut skills);
+            scan_skills_recursive(
+                &local_dir,
+                None,
+                0,
+                &label,
+                &disabled,
+                &mut seen,
+                &mut skills,
+            );
         }
     }
 
@@ -328,9 +365,7 @@ pub fn dispatch_skills_route(
         // 桌面契约：GET /api/skills 返回**裸数组** SkillInfo[]
         // （plobi.ts::getSkills / getSkillsForAgent 都声明 Promise<SkillInfo[]>）。
         // 包成 {"skills":...} 会让前端 .filter/.map 直接崩。
-        (&Method::GET, "/api/skills") => {
-            Some((StatusCode::OK, json!(list_skills_json(state))))
-        }
+        (&Method::GET, "/api/skills") => Some((StatusCode::OK, json!(list_skills_json(state)))),
         (&Method::POST, "/api/skills/toggle") => {
             let payload: ToggleSkillPayload = match parse_json(body, "skills toggle") {
                 Ok(p) => p,
@@ -401,7 +436,10 @@ mod tests {
         assert_eq!(nested["category"], "creative");
         assert_eq!(nested["description"], "A nested skill");
         assert_eq!(find_skill("agenda-workflow")["provenance"], "plugin:Agenda");
-        assert_eq!(find_skill("wechat-source")["provenance"], "plugin:Source-Wechat");
+        assert_eq!(
+            find_skill("wechat-source")["provenance"],
+            "plugin:Source-Wechat"
+        );
         assert!(!arr.iter().any(|s| s["name"] == "skip-me"));
 
         let disable_body =

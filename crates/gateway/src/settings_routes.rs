@@ -1,4 +1,6 @@
-use crate::http_util::{bad_request, extract_single_segment, internal_error, not_found, parse_json};
+use crate::http_util::{
+    bad_request, extract_single_segment, internal_error, not_found, parse_json,
+};
 use crate::routes::GatewayState;
 use hyper::{Method, StatusCode};
 use plobi_core::config_path_for_home;
@@ -251,7 +253,11 @@ fn collect_missing_plugin_mcp_servers(
         let Some(ref mcp) = entry.manifest.mcp else {
             continue;
         };
-        let backend_id = format!("{}{}", plobi_plugin::PLUGIN_BACKEND_PREFIX, entry.manifest.name);
+        let backend_id = format!(
+            "{}{}",
+            plobi_plugin::PLUGIN_BACKEND_PREFIX,
+            entry.manifest.name
+        );
         if existing_names.contains(&backend_id) {
             continue;
         }

@@ -287,11 +287,7 @@ fn read_tasks_payload(state: &GatewayState, agent_id: &str) -> Value {
     }
 }
 
-fn handle_toggle_task(
-    state: &GatewayState,
-    agent_id: &str,
-    body: &[u8],
-) -> (StatusCode, Value) {
+fn handle_toggle_task(state: &GatewayState, agent_id: &str, body: &[u8]) -> (StatusCode, Value) {
     let payload: ToggleTaskPayload = match parse_json(body, "dossier task toggle") {
         Ok(p) => p,
         Err(resp) => return resp,
@@ -303,7 +299,12 @@ fn handle_toggle_task(
             .and_then(|s| serde_json::from_str(&s).ok())
         {
             Some(f) => f,
-            None => return err_env(StatusCode::INTERNAL_SERVER_ERROR, "failed to read tasks.json"),
+            None => {
+                return err_env(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "failed to read tasks.json",
+                )
+            }
         }
     } else {
         return ok_env(json!({
@@ -423,7 +424,8 @@ mod tests {
 
     #[test]
     fn dossier_returns_empty_state_instead_of_404_and_toggles_tasks() {
-        let tmp = std::env::temp_dir().join(format!("plobi-dossier-gw-test-{}", std::process::id()));
+        let tmp =
+            std::env::temp_dir().join(format!("plobi-dossier-gw-test-{}", std::process::id()));
         let _ = fs::remove_dir_all(&tmp);
         let state = GatewayState::new(
             Arc::new(SessionDb::open_in_memory().unwrap()),

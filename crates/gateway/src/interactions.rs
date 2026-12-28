@@ -131,7 +131,8 @@ pub fn make_runtime_interaction_handler(
         let broker = interactions.clone();
         let hub = hub.clone();
         Box::pin(async move {
-            let (request_id, rx) = broker.register(session_id.clone(), kind.clone(), payload.clone());
+            let (request_id, rx) =
+                broker.register(session_id.clone(), kind.clone(), payload.clone());
             hub.publish(
                 session_id,
                 RuntimeEvent::InteractionRequest {
@@ -215,8 +216,5 @@ pub fn dispatch_interaction_route(
         payload.request_id.as_deref(),
         payload.normalized_response(),
     );
-    Some((
-        StatusCode::OK,
-        json!({ "ok": true, "resolved": resolved }),
-    ))
+    Some((StatusCode::OK, json!({ "ok": true, "resolved": resolved })))
 }

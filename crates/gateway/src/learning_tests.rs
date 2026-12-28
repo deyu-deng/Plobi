@@ -114,8 +114,17 @@ fn learning_node_crud_and_local_skill_hub_routes_work() {
     assert_eq!(installed["ok"], true);
     assert_eq!(installed["name"], "sample-local");
     assert_eq!(installed["source"], "local");
-    assert!(tmp.join("skills").join("sample-local").join("SKILL.md").is_file());
-    assert!(tmp.join("skills").join("sample-local").join("refs").join("note.txt").is_file());
+    assert!(tmp
+        .join("skills")
+        .join("sample-local")
+        .join("SKILL.md")
+        .is_file());
+    assert!(tmp
+        .join("skills")
+        .join("sample-local")
+        .join("refs")
+        .join("note.txt")
+        .is_file());
 
     // Unknown registry identifier returns 404 (no longer stubbed 501)
     let (st, res) = dispatch_learning_route(
@@ -155,7 +164,11 @@ fn learning_node_crud_and_local_skill_hub_routes_work() {
     assert_eq!(st_tgz, StatusCode::OK);
     assert_eq!(tgz_res["ok"], true);
     assert_eq!(tgz_res["name"], "demo-archive-skill");
-    assert!(tmp.join("skills").join("demo-archive-skill").join("SKILL.md").is_file());
+    assert!(tmp
+        .join("skills")
+        .join("demo-archive-skill")
+        .join("SKILL.md")
+        .is_file());
 
     let _ = std::fs::remove_dir_all(&tmp);
 }
@@ -164,10 +177,20 @@ fn learning_node_crud_and_local_skill_hub_routes_work() {
 fn authoritative_github_skill_helpers_and_sources_work_offline() {
     assert_eq!(
         parse_github_skill_identifier("github:anthropics/skills/pdf"),
-        Some(("anthropics".to_string(), "skills".to_string(), "pdf".to_string()))
+        Some((
+            "anthropics".to_string(),
+            "skills".to_string(),
+            "pdf".to_string()
+        ))
     );
-    assert_eq!(parse_github_skill_identifier("github:../evil/skills/pdf"), None);
-    assert_eq!(parse_github_skill_identifier("github:anthropics/skills/a/b"), None);
+    assert_eq!(
+        parse_github_skill_identifier("github:../evil/skills/pdf"),
+        None
+    );
+    assert_eq!(
+        parse_github_skill_identifier("github:anthropics/skills/a/b"),
+        None
+    );
     assert_eq!(parse_github_skill_identifier("official:pdf"), None);
 
     let md = "---\nname: pdf\ndescription: \"Read and edit PDFs cleanly\"\n---\n# PDF\n";
@@ -221,8 +244,17 @@ fn authoritative_github_skill_helpers_and_sources_work_offline() {
     assert_eq!(res["identifier"], "github:anthropics/skills/pdf-helper");
     assert_eq!(res["scan"]["safe"], false);
     assert!(!res["scan"]["findings"].as_array().unwrap().is_empty());
-    assert!(tmp.join("skills").join("pdf-helper").join("SKILL.md").is_file());
-    assert!(tmp.join("skills").join("pdf-helper").join("refs").join("guide.txt").is_file());
+    assert!(tmp
+        .join("skills")
+        .join("pdf-helper")
+        .join("SKILL.md")
+        .is_file());
+    assert!(tmp
+        .join("skills")
+        .join("pdf-helper")
+        .join("refs")
+        .join("guide.txt")
+        .is_file());
 
     // Verify /api/skills/hub/sources exposes all authoritative sources
     let (st, sources) = crate::hub_routes::dispatch_hub_route(
@@ -276,7 +308,10 @@ fn authoritative_github_skill_helpers_and_sources_work_offline() {
     .unwrap();
     assert_eq!(st, StatusCode::OK);
     assert_eq!(search["results"].as_array().unwrap().len(), 1);
-    assert_eq!(search["results"][0]["identifier"], "github:anthropics/skills/mcp-builder");
+    assert_eq!(
+        search["results"][0]["identifier"],
+        "github:anthropics/skills/mcp-builder"
+    );
 
     let _ = std::fs::remove_dir_all(&tmp);
 }

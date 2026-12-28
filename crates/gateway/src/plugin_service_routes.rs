@@ -336,7 +336,17 @@ async fn forward_http1(
     range_header: Option<&str>,
     content_type_header: Option<&str>,
     body: &[u8],
-) -> Result<(StatusCode, Option<String>, Option<String>, Option<String>, Option<String>, Bytes), String> {
+) -> Result<
+    (
+        StatusCode,
+        Option<String>,
+        Option<String>,
+        Option<String>,
+        Option<String>,
+        Bytes,
+    ),
+    String,
+> {
     let addr = format!("{LOOPBACK_HOST}:{port}");
     let stream = TcpStream::connect(&addr)
         .await
@@ -399,7 +409,14 @@ async fn forward_http1(
         .map_err(|e| format!("failed reading plugin service response: {e}"))?
         .to_bytes();
 
-    Ok((status, content_type, cache_control, content_range, accept_ranges, data))
+    Ok((
+        status,
+        content_type,
+        cache_control,
+        content_range,
+        accept_ranges,
+        data,
+    ))
 }
 
 pub async fn handle_plugin_service_route(
@@ -443,14 +460,24 @@ pub async fn handle_plugin_service_route(
     let uri = build_request_uri(&sub_path, raw_query);
     let result = tokio::time::timeout(
         REQUEST_TIMEOUT,
-        forward_http1(proc.port, method, &uri, range_header, content_type_header, body),
+        forward_http1(
+            proc.port,
+            method,
+            &uri,
+            range_header,
+            content_type_header,
+            body,
+        ),
     )
     .await;
 
     let (status, content_type, cache_control, content_range, accept_ranges, data) = match result {
         Ok(Ok(tuple)) => tuple,
         Ok(Err(err)) => {
-            return json_resp(StatusCode::BAD_GATEWAY, json!({ "ok": false, "error": err }));
+            return json_resp(
+                StatusCode::BAD_GATEWAY,
+                json!({ "ok": false, "error": err }),
+            );
         }
         Err(_) => {
             return json_resp(
@@ -473,9 +500,7 @@ pub async fn handle_plugin_service_route(
     if let Some(ar) = accept_ranges {
         builder = builder.header("accept-ranges", ar);
     }
-    builder
-        .body(GatewayBody::Full(Full::new(data)))
-        .unwrap()
+    builder.body(GatewayBody::Full(Full::new(data))).unwrap()
 }
 
 #[cfg(test)]
@@ -494,9 +519,15 @@ mod tests {
         );
         assert_eq!(
             parse_plugin_service_path("/api/plugins/office/service/sdk/bundle/offline-editor.js"),
-            Some(("office".to_string(), "/sdk/bundle/offline-editor.js".to_string()))
+            Some((
+                "office".to_string(),
+                "/sdk/bundle/offline-editor.js".to_string()
+            ))
         );
-        assert_eq!(parse_plugin_service_path("/api/plugins/../service/status"), None);
+        assert_eq!(
+            parse_plugin_service_path("/api/plugins/../service/status"),
+            None
+        );
         assert_eq!(parse_plugin_service_path("/api/plugins/office/other"), None);
         assert_eq!(parse_plugin_service_path("/api/office/status"), None);
     }
@@ -507,7 +538,10 @@ mod tests {
             parse_service_ready_port("PLOBI_PLUGIN_SERVICE_READY port=49231\n"),
             Some(49231)
         );
-        assert_eq!(parse_service_ready_port("PLOBI_PLUGIN_SERVICE_READY port=0"), None);
+        assert_eq!(
+            parse_service_ready_port("PLOBI_PLUGIN_SERVICE_READY port=0"),
+            None
+        );
         assert_eq!(parse_service_ready_port("noise line"), None);
     }
 }

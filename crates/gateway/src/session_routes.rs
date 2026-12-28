@@ -146,7 +146,12 @@ pub(crate) fn handle_compact(
         Ok(p) => p,
         Err(resp) => return resp,
     };
-    match compact_if_needed(&state.db, session_id, payload.max_tokens, payload.keep_recent) {
+    match compact_if_needed(
+        &state.db,
+        session_id,
+        payload.max_tokens,
+        payload.keep_recent,
+    ) {
         Ok(compacted) if include_thread_id => (
             StatusCode::OK,
             json!({ "thread_id": session_id, "compacted": compacted }),
@@ -227,15 +232,15 @@ pub fn dispatch_session_route(
                 }
             }
             if let Some(ref title) = payload.title {
-                match state.db.set_session_title(&session_id, Some(title.as_str())) {
+                match state
+                    .db
+                    .set_session_title(&session_id, Some(title.as_str()))
+                {
                     Ok(saved) => result_title = saved,
                     Err(err) => return Some(state_error_to_http(err)),
                 }
             }
-            Some((
-                StatusCode::OK,
-                json!({ "ok": true, "title": result_title }),
-            ))
+            Some((StatusCode::OK, json!({ "ok": true, "title": result_title })))
         }
         (&Method::DELETE, p) => {
             if let Some(session_id) = extract_session_subpath(p, "/lease") {
@@ -246,10 +251,7 @@ pub fn dispatch_session_route(
                     ));
                 };
                 return Some(
-                    match state
-                        .db
-                        .release_session_lease(&session_id, device_id, None)
-                    {
+                    match state.db.release_session_lease(&session_id, device_id, None) {
                         Ok(released) => (StatusCode::OK, json!({ "released": released })),
                         Err(err) => state_error_to_http(err),
                     },
@@ -258,7 +260,10 @@ pub fn dispatch_session_route(
             let session_id = extract_session_id_only(p)?;
             Some(match state.db.delete_session(&session_id) {
                 Ok(true) => (StatusCode::OK, json!({ "ok": true })),
-                Ok(false) => (StatusCode::NOT_FOUND, json!({ "error": "session not found" })),
+                Ok(false) => (
+                    StatusCode::NOT_FOUND,
+                    json!({ "error": "session not found" }),
+                ),
                 Err(err) => state_error_to_http(err),
             })
         }
@@ -286,7 +291,10 @@ pub fn dispatch_session_route(
             if let Some(session_id) = extract_session_id_only(p) {
                 return Some(match state.db.get_session(&session_id) {
                     Ok(Some(session)) => (StatusCode::OK, json!({ "session": session })),
-                    Ok(None) => (StatusCode::NOT_FOUND, json!({ "error": "session not found" })),
+                    Ok(None) => (
+                        StatusCode::NOT_FOUND,
+                        json!({ "error": "session not found" }),
+                    ),
                     Err(err) => state_error_to_http(err),
                 });
             }

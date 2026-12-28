@@ -1,4 +1,6 @@
-use crate::http_util::{bad_request, internal_error, not_found, parse_json, read_json_or_default, save_json_atomic};
+use crate::http_util::{
+    bad_request, internal_error, not_found, parse_json, read_json_or_default, save_json_atomic,
+};
 use crate::plugin_routes::sha256_hex;
 use crate::routes::GatewayState;
 use crate::settings_routes::plobi_home_for_state;
@@ -244,11 +246,15 @@ fn constant_time_eq(a: &str, b: &str) -> bool {
 }
 
 fn pairing_path(state: &GatewayState) -> PathBuf {
-    plobi_home_for_state(state).join("pairing").join("devices.json")
+    plobi_home_for_state(state)
+        .join("pairing")
+        .join("devices.json")
 }
 
 fn peers_path(state: &GatewayState) -> PathBuf {
-    plobi_home_for_state(state).join("pairing").join("peers.json")
+    plobi_home_for_state(state)
+        .join("pairing")
+        .join("peers.json")
 }
 
 fn onboarding_profile_path(state: &GatewayState) -> PathBuf {
@@ -636,7 +642,10 @@ pub fn dispatch_system_route(
             let raw_token = generate_pairing_token();
             let fp = token_fingerprint(&raw_token);
             let device_id = if payload.device_id.trim().is_empty() {
-                format!("handset-{}", &sha256_hex(format!("{now}:{raw_token}").as_bytes())[..12])
+                format!(
+                    "handset-{}",
+                    &sha256_hex(format!("{now}:{raw_token}").as_bytes())[..12]
+                )
             } else {
                 payload.device_id.trim().to_string()
             };
@@ -813,7 +822,10 @@ mod tests {
         assert_eq!(issued_token.len(), 64);
 
         let disk_raw = std::fs::read_to_string(pairing_path(&state)).unwrap();
-        assert!(!disk_raw.contains(&issued_token), "plaintext token must never persist");
+        assert!(
+            !disk_raw.contains(&issued_token),
+            "plaintext token must never persist"
+        );
         assert!(disk_raw.contains("sha256:"));
 
         // Reusing single-use code fails
@@ -851,9 +863,13 @@ mod tests {
         let bad_body = serde_json::to_vec(&json!({ "code": bad_code })).unwrap();
         let mut last_resp = json!({});
         for _ in 0..MAX_FAILED_CLAIM_ATTEMPTS {
-            let (st, resp) =
-                dispatch_system_route(&Method::POST, "/api/pairing/device/claim", &bad_body, &state)
-                    .unwrap();
+            let (st, resp) = dispatch_system_route(
+                &Method::POST,
+                "/api/pairing/device/claim",
+                &bad_body,
+                &state,
+            )
+            .unwrap();
             assert_eq!(st, StatusCode::UNAUTHORIZED);
             last_resp = resp;
         }
@@ -892,7 +908,10 @@ mod tests {
             .starts_with("sha256:"));
 
         let peers_raw = std::fs::read_to_string(peers_path(&state)).unwrap();
-        assert!(!peers_raw.contains(&minted), "peer token plaintext must not persist");
+        assert!(
+            !peers_raw.contains(&minted),
+            "peer token plaintext must not persist"
+        );
 
         // 2. Claim peer token (no pairing_token echoed back)
         let claim_body = serde_json::to_vec(&json!({
@@ -929,10 +948,7 @@ mod tests {
             dispatch_system_route(&Method::POST, "/api/devices/sync", &sync_body, &state).unwrap();
         assert_eq!(st, StatusCode::OK);
         assert_eq!(syresp["_ok"], true);
-        assert_eq!(
-            syresp["scopes"],
-            json!(["agent_config", "memory_summary"])
-        );
+        assert_eq!(syresp["scopes"], json!(["agent_config", "memory_summary"]));
 
         let _ = std::fs::remove_dir_all(&tmp);
     }

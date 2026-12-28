@@ -24,8 +24,7 @@ pub(crate) fn parse_json<T: DeserializeOwned>(
     body: &[u8],
     label: &str,
 ) -> Result<T, (StatusCode, Value)> {
-    serde_json::from_slice::<T>(body)
-        .map_err(|_| bad_request(format!("invalid {label} json")))
+    serde_json::from_slice::<T>(body).map_err(|_| bad_request(format!("invalid {label} json")))
 }
 
 pub(crate) fn read_json_or_default<T: DeserializeOwned + Default>(path: &Path) -> T {

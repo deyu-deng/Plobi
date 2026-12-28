@@ -57,12 +57,7 @@ mod tests {
         let mut rx2 = hub.subscribe();
         assert_eq!(hub.subscriber_count(), 2);
 
-        hub.publish(
-            "sess-1",
-            RuntimeEvent::TextDelta {
-                text: "hi".into(),
-            },
-        );
+        hub.publish("sess-1", RuntimeEvent::TextDelta { text: "hi".into() });
 
         let e1 = rx1.recv().await.unwrap();
         let e2 = rx2.recv().await.unwrap();

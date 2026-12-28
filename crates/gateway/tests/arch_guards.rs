@@ -158,7 +158,10 @@ fn rust_workspace_keeps_crate_boundaries_and_single_backend_contract() {
         }
     }
 
-    assert!(!crate_names.is_empty(), "expected at least one crate under crates/");
+    assert!(
+        !crate_names.is_empty(),
+        "expected at least one crate under crates/"
+    );
 
     let sidecar_lib = crates_dir.join("sidecar/src/lib.rs");
     if sidecar_lib.is_file() {

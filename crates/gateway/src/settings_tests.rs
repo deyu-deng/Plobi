@@ -31,8 +31,7 @@ fn memory_mcp_servers_and_raw_config_roundtrip() {
 
     let reset_body = serde_json::to_vec(&json!({ "target": "user" })).unwrap();
     let (st, reset_resp) =
-        dispatch_settings_route(&Method::POST, "/api/memory/reset", &reset_body, &state)
-            .unwrap();
+        dispatch_settings_route(&Method::POST, "/api/memory/reset", &reset_body, &state).unwrap();
     assert_eq!(st, StatusCode::OK);
     assert_eq!(reset_resp["deleted"], json!(["USER.md"]));
     assert!(!tmp.join("memories").join("USER.md").exists());
@@ -73,7 +72,9 @@ fn memory_mcp_servers_and_raw_config_roundtrip() {
     );
     // Reject empty or nested DELETE MCP server paths
     assert!(dispatch_settings_route(&Method::DELETE, "/api/mcp/servers/", &[], &state).is_none());
-    assert!(dispatch_settings_route(&Method::DELETE, "/api/mcp/servers/a/b", &[], &state).is_none());
+    assert!(
+        dispatch_settings_route(&Method::DELETE, "/api/mcp/servers/a/b", &[], &state).is_none()
+    );
 
     // Toggle disabled clears cached tools
     let dis_body = serde_json::to_vec(&json!({ "enabled": false })).unwrap();
@@ -89,18 +90,15 @@ fn memory_mcp_servers_and_raw_config_roundtrip() {
     assert!(state.mcp.cached_tools_for("fs-mcp").is_none());
 
     let (st, _) =
-        dispatch_settings_route(&Method::DELETE, "/api/mcp/servers/fs-mcp", &[], &state)
-            .unwrap();
+        dispatch_settings_route(&Method::DELETE, "/api/mcp/servers/fs-mcp", &[], &state).unwrap();
     assert_eq!(st, StatusCode::OK);
 
-    let cfg_body =
-        serde_json::to_vec(&json!({ "content": "model: claude-sonnet-4\n" })).unwrap();
+    let cfg_body = serde_json::to_vec(&json!({ "content": "model: claude-sonnet-4\n" })).unwrap();
     let (st, _) =
         dispatch_settings_route(&Method::PUT, "/api/config/raw", &cfg_body, &state).unwrap();
     assert_eq!(st, StatusCode::OK);
 
-    let (st, raw) =
-        dispatch_settings_route(&Method::GET, "/api/config/raw", &[], &state).unwrap();
+    let (st, raw) = dispatch_settings_route(&Method::GET, "/api/config/raw", &[], &state).unwrap();
     assert_eq!(st, StatusCode::OK);
     assert_eq!(raw["exists"], true);
     assert_eq!(raw["content"], "model: claude-sonnet-4\n");
@@ -144,12 +142,10 @@ fn structured_config_deep_merge_and_model_info_work() {
         }
     }))
     .unwrap();
-    let (st, _) =
-        dispatch_settings_route(&Method::PUT, "/api/config", &second, &state).unwrap();
+    let (st, _) = dispatch_settings_route(&Method::PUT, "/api/config", &second, &state).unwrap();
     assert_eq!(st, StatusCode::OK);
 
-    let (st, loaded) =
-        dispatch_settings_route(&Method::GET, "/api/config", &[], &state).unwrap();
+    let (st, loaded) = dispatch_settings_route(&Method::GET, "/api/config", &[], &state).unwrap();
     assert_eq!(st, StatusCode::OK);
     assert_eq!(loaded["model"], "claude-sonnet-4");
     assert_eq!(loaded["ui"]["theme"], "light");
@@ -161,8 +157,13 @@ fn structured_config_deep_merge_and_model_info_work() {
     assert_eq!(defaults, json!({}));
 
     // /api/model/info reads from structured config.json
-    let (st, info) =
-        dispatch_route(&Method::GET, "/api/model/info", &BTreeMap::new(), &[], &state);
+    let (st, info) = dispatch_route(
+        &Method::GET,
+        "/api/model/info",
+        &BTreeMap::new(),
+        &[],
+        &state,
+    );
     assert_eq!(st, StatusCode::OK);
     assert_eq!(info["model"], "claude-sonnet-4");
     assert_eq!(info["provider"], "anthropic");
@@ -242,8 +243,7 @@ fn custom_providers_round_trip_and_validate() {
     assert_eq!(loaded["providers"][0]["id"], "ollama");
 
     // Stored under custom_providers in config.yaml without touching global openai keys
-    let (st, cfg) =
-        dispatch_settings_route(&Method::GET, "/api/config", &[], &state).unwrap();
+    let (st, cfg) = dispatch_settings_route(&Method::GET, "/api/config", &[], &state).unwrap();
     assert_eq!(st, StatusCode::OK);
     assert!(cfg["custom_providers"].is_array());
     assert!(cfg.get("OPENAI_BASE_URL").is_none());
@@ -332,8 +332,7 @@ fn put_config_hot_reloads_delegation_defaults_and_limits() {
         }
     }))
     .unwrap();
-    let (st, res) =
-        dispatch_settings_route(&Method::PUT, "/api/config", &body, &state).unwrap();
+    let (st, res) = dispatch_settings_route(&Method::PUT, "/api/config", &body, &state).unwrap();
     assert_eq!(st, StatusCode::OK);
     assert_eq!(res["ok"], true);
 

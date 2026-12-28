@@ -136,10 +136,7 @@ pub fn dispatch_ops_route(
         }
         (&Method::POST, "/api/ops/backup") => Some(match create_backup(state) {
             Ok(resp) => (StatusCode::OK, resp),
-            Err(err) => (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                json!({ "error": err }),
-            ),
+            Err(err) => (StatusCode::INTERNAL_SERVER_ERROR, json!({ "error": err })),
         }),
         (&Method::GET, "/api/network/status") => {
             let proxy_cfg = load_host_proxy_config(state);

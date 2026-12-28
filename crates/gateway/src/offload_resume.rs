@@ -203,9 +203,7 @@ fn normalize_dir_for_match(raw: &str) -> String {
 
 fn decode_file_uri_to_path(raw: &str) -> String {
     let trimmed = raw.trim();
-    let without_scheme = trimmed
-        .strip_prefix("file://")
-        .unwrap_or(trimmed);
+    let without_scheme = trimmed.strip_prefix("file://").unwrap_or(trimmed);
     crate::routes::percent_decode_segment(without_scheme)
 }
 
@@ -259,7 +257,10 @@ fn truncate_title(raw: &str, max_chars: usize) -> String {
     if collapsed.chars().count() <= max_chars {
         collapsed
     } else {
-        let head: String = collapsed.chars().take(max_chars.saturating_sub(1)).collect();
+        let head: String = collapsed
+            .chars()
+            .take(max_chars.saturating_sub(1))
+            .collect();
         format!("{head}…")
     }
 }
@@ -402,7 +403,11 @@ impl GuestLaunchSpec {
         }
         for app in &self.gui_apps {
             let trimmed = app.trim();
-            if !trimmed.is_empty() && !out.iter().any(|existing| existing.eq_ignore_ascii_case(trimmed)) {
+            if !trimmed.is_empty()
+                && !out
+                    .iter()
+                    .any(|existing| existing.eq_ignore_ascii_case(trimmed))
+            {
                 out.push(trimmed.to_string());
             }
         }
@@ -691,11 +696,15 @@ fn resolve_path_candidate(raw: &str, expect_file: bool) -> Option<PathBuf> {
 }
 
 fn resolve_root_from_candidates(candidates: &[String]) -> Option<PathBuf> {
-    candidates.iter().find_map(|c| resolve_path_candidate(c, false))
+    candidates
+        .iter()
+        .find_map(|c| resolve_path_candidate(c, false))
 }
 
 fn resolve_db_from_candidates(candidates: &[String]) -> Option<PathBuf> {
-    candidates.iter().find_map(|c| resolve_path_candidate(c, true))
+    candidates
+        .iter()
+        .find_map(|c| resolve_path_candidate(c, true))
 }
 
 fn is_vendor_disabled_in_set(vendor: &str, disabled: &BTreeSet<String>) -> bool {
@@ -785,7 +794,13 @@ fn find_binary_for_guest(binary_name: &str, cli_dirs: &[String]) -> Option<PathB
     }
     if let Some(home) = std::env::var_os("HOME") {
         let h = PathBuf::from(home);
-        for rel in [".local/bin", ".npm-global/bin", ".cargo/bin", ".volta/bin", ".bun/bin"] {
+        for rel in [
+            ".local/bin",
+            ".npm-global/bin",
+            ".cargo/bin",
+            ".volta/bin",
+            ".bun/bin",
+        ] {
             let full = h.join(rel).join(clean);
             if full.is_file() {
                 return Some(full);
@@ -1055,7 +1070,9 @@ fn discover_jsonl_dir_sessions_mode(
             if file_path.extension().and_then(|e| e.to_str()) != Some("jsonl") {
                 continue;
             }
-            if let Some(mut sess) = parse_jsonl_session_header(&file_path, vendor, &default_cwd, spec) {
+            if let Some(mut sess) =
+                parse_jsonl_session_header(&file_path, vendor, &default_cwd, spec)
+            {
                 let matched = path_matches_project(&sess.cwd, project_paths);
                 sess.matched_auto = matched;
                 if matched || include_unmatched {
@@ -1211,11 +1228,11 @@ fn discover_sqlite_rows_sessions_mode(
                     role = fu.role_column,
                     order = fu.order_column,
                 );
-                if let Ok(found) = conn.query_row(
-                    &fu_sql,
-                    rusqlite::params![sid, fu.role_value],
-                    |r| r.get::<_, String>(0),
-                ) {
+                if let Ok(found) =
+                    conn.query_row(&fu_sql, rusqlite::params![sid, fu.role_value], |r| {
+                        r.get::<_, String>(0)
+                    })
+                {
                     first_user_text = found.trim().to_string();
                     if title.is_empty() && !first_user_text.is_empty() {
                         title = first_user_text.clone();
@@ -1283,11 +1300,31 @@ fn discover_json_session_dir_mode(
     let Ok(entries) = std::fs::read_dir(root) else {
         return Vec::new();
     };
-    let id_field = if spec.meta_id_field.is_empty() { "session_id" } else { spec.meta_id_field.as_str() };
-    let title_field = if spec.meta_title_field.is_empty() { "prompt" } else { spec.meta_title_field.as_str() };
-    let project_field = if spec.meta_project_field.is_empty() { "cwd" } else { spec.meta_project_field.as_str() };
-    let updated_field = if spec.meta_updated_field.is_empty() { "ended_at" } else { spec.meta_updated_field.as_str() };
-    let fallback_field = if spec.meta_updated_fallback_field.is_empty() { "started_at" } else { spec.meta_updated_fallback_field.as_str() };
+    let id_field = if spec.meta_id_field.is_empty() {
+        "session_id"
+    } else {
+        spec.meta_id_field.as_str()
+    };
+    let title_field = if spec.meta_title_field.is_empty() {
+        "prompt"
+    } else {
+        spec.meta_title_field.as_str()
+    };
+    let project_field = if spec.meta_project_field.is_empty() {
+        "cwd"
+    } else {
+        spec.meta_project_field.as_str()
+    };
+    let updated_field = if spec.meta_updated_field.is_empty() {
+        "ended_at"
+    } else {
+        spec.meta_updated_field.as_str()
+    };
+    let fallback_field = if spec.meta_updated_fallback_field.is_empty() {
+        "started_at"
+    } else {
+        spec.meta_updated_fallback_field.as_str()
+    };
     let keywords = project_keywords_for_agent(agent_id, project_paths);
 
     let mut out = Vec::new();
@@ -1312,18 +1349,31 @@ fn discover_json_session_dir_mode(
             .map(str::trim)
             .filter(|s| !s.is_empty())
             .map(str::to_string)
-            .unwrap_or_else(|| path.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default());
+            .unwrap_or_else(|| {
+                path.file_stem()
+                    .map(|s| s.to_string_lossy().to_string())
+                    .unwrap_or_default()
+            });
         if sid.is_empty() {
             continue;
         }
-        let cwd = val.get(project_field).and_then(Value::as_str).unwrap_or("").trim().to_string();
+        let cwd = val
+            .get(project_field)
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .trim()
+            .to_string();
         let raw_title = val.get(title_field).and_then(Value::as_str).unwrap_or("");
         let title = truncate_title(&strip_wrapper_tag(raw_title, &spec.strip_wrapper), 60);
         let updated_at = val
             .get(updated_field)
             .map(epoch_ms_or_str_to_iso)
             .filter(|s| !s.is_empty())
-            .or_else(|| val.get(fallback_field).map(epoch_ms_or_str_to_iso).filter(|s| !s.is_empty()))
+            .or_else(|| {
+                val.get(fallback_field)
+                    .map(epoch_ms_or_str_to_iso)
+                    .filter(|s| !s.is_empty())
+            })
             .unwrap_or_else(|| {
                 std::fs::metadata(&path)
                     .and_then(|m| m.modified())
@@ -1369,19 +1419,42 @@ fn read_json_messages_transcript(
     };
     let raw = std::fs::read_to_string(&path).ok()?;
     let val: Value = serde_json::from_str(&raw).ok()?;
-    let msg_field = if spec.messages_field.is_empty() { "messages" } else { spec.messages_field.as_str() };
-    let role_field = if spec.message_role_field.is_empty() { "role" } else { spec.message_role_field.as_str() };
-    let content_field = if spec.message_content_field.is_empty() { "content" } else { spec.message_content_field.as_str() };
-    let ts_field = if spec.message_ts_field.is_empty() { "ts" } else { spec.message_ts_field.as_str() };
-    let arr = val.get(msg_field).and_then(Value::as_array).or_else(|| val.as_array())?;
+    let msg_field = if spec.messages_field.is_empty() {
+        "messages"
+    } else {
+        spec.messages_field.as_str()
+    };
+    let role_field = if spec.message_role_field.is_empty() {
+        "role"
+    } else {
+        spec.message_role_field.as_str()
+    };
+    let content_field = if spec.message_content_field.is_empty() {
+        "content"
+    } else {
+        spec.message_content_field.as_str()
+    };
+    let ts_field = if spec.message_ts_field.is_empty() {
+        "ts"
+    } else {
+        spec.message_ts_field.as_str()
+    };
+    let arr = val
+        .get(msg_field)
+        .and_then(Value::as_array)
+        .or_else(|| val.as_array())?;
     let mut messages = Vec::new();
     for item in arr {
-        let raw_role = item.get(role_field).and_then(Value::as_str).unwrap_or("assistant");
-        let role = if raw_role.eq_ignore_ascii_case("user") || raw_role.eq_ignore_ascii_case("human") {
-            "user"
-        } else {
-            "assistant"
-        };
+        let raw_role = item
+            .get(role_field)
+            .and_then(Value::as_str)
+            .unwrap_or("assistant");
+        let role =
+            if raw_role.eq_ignore_ascii_case("user") || raw_role.eq_ignore_ascii_case("human") {
+                "user"
+            } else {
+                "assistant"
+            };
         let raw_text = item
             .get(content_field)
             .map(|c| {
@@ -1394,16 +1467,20 @@ fn read_json_messages_transcript(
                             if let Some(s) = b.as_str() {
                                 Some(s.trim().to_string())
                             } else if b.get("type").and_then(Value::as_str) == Some("text") {
-                                b.get("text").and_then(Value::as_str).map(|s| s.trim().to_string())
+                                b.get("text")
+                                    .and_then(Value::as_str)
+                                    .map(|s| s.trim().to_string())
                             } else {
                                 None
                             }
                         })
                         .filter(|s| !s.is_empty())
                         .collect::<Vec<_>>()
-                        .join("
+                        .join(
+                            "
 
-")
+",
+                        )
                 } else {
                     String::new()
                 }
@@ -1413,7 +1490,10 @@ fn read_json_messages_transcript(
         if text.is_empty() || is_synthetic_system_prompt(&text) {
             continue;
         }
-        let ts = item.get(ts_field).map(epoch_ms_or_str_to_iso).unwrap_or_default();
+        let ts = item
+            .get(ts_field)
+            .map(epoch_ms_or_str_to_iso)
+            .unwrap_or_default();
         messages.push(json!({
             "role": role,
             "text": text,
@@ -1461,7 +1541,11 @@ fn discover_sqlite_kv_json_mode(
     let mut out = Vec::new();
     for item in iter.flatten() {
         let (key, raw_json) = item;
-        let sid = key.strip_prefix(&spec.kv_key_prefix).unwrap_or(&key).trim().to_string();
+        let sid = key
+            .strip_prefix(&spec.kv_key_prefix)
+            .unwrap_or(&key)
+            .trim()
+            .to_string();
         if sid.is_empty() || sid.starts_with("draft-") || sid == "empty-state-draft" {
             continue;
         }
@@ -1513,10 +1597,20 @@ fn read_sqlite_kv_json_transcript(
         "SELECT CAST(value AS TEXT) FROM {table} WHERE key = ?1 LIMIT 1",
         table = spec.kv_table,
     );
-    let raw_json: String = conn.query_row(&sql, rusqlite::params![full_key], |r| r.get(0)).ok()?;
+    let raw_json: String = conn
+        .query_row(&sql, rusqlite::params![full_key], |r| r.get(0))
+        .ok()?;
     let val: Value = serde_json::from_str(&raw_json).ok()?;
-    let map_key = if spec.kv_map_key.is_empty() { "conversationMap" } else { spec.kv_map_key.as_str() };
-    let order_key = if spec.kv_order_key.is_empty() { "fullConversationHeadersOnly" } else { spec.kv_order_key.as_str() };
+    let map_key = if spec.kv_map_key.is_empty() {
+        "conversationMap"
+    } else {
+        spec.kv_map_key.as_str()
+    };
+    let order_key = if spec.kv_order_key.is_empty() {
+        "fullConversationHeadersOnly"
+    } else {
+        spec.kv_order_key.as_str()
+    };
     let text_keys: Vec<&str> = if spec.kv_text_keys.is_empty() {
         vec!["text", "richText"]
     } else {
@@ -1536,8 +1630,16 @@ fn read_sqlite_kv_json_transcript(
                 _ => String::new(),
             })
             .unwrap_or_default();
-        if let Some((_, mapped)) = spec.kv_role_types.iter().find(|(k, _)| k.eq_ignore_ascii_case(&raw_t)) {
-            if mapped.eq_ignore_ascii_case("user") { "user" } else { "assistant" }
+        if let Some((_, mapped)) = spec
+            .kv_role_types
+            .iter()
+            .find(|(k, _)| k.eq_ignore_ascii_case(&raw_t))
+        {
+            if mapped.eq_ignore_ascii_case("user") {
+                "user"
+            } else {
+                "assistant"
+            }
         } else if raw_t == "1" || raw_t.eq_ignore_ascii_case("user") {
             "user"
         } else {
@@ -1694,9 +1796,12 @@ fn read_sqlite_summary_fallback(
         .ok()?;
     let project = extract_sqlite_project_cwd(&raw_project, &spec.project_mode);
     let summary_text = if !preview.trim().is_empty() {
-        format!("（未找到本机完整对话文件，以下为索引摘要）
+        format!(
+            "（未找到本机完整对话文件，以下为索引摘要）
 
-{}", preview.trim())
+{}",
+            preview.trim()
+        )
     } else if !title.trim().is_empty() {
         format!("（未找到本机完整对话文件，索引标题：{}）", title.trim())
     } else {
@@ -2005,8 +2110,16 @@ fn read_sqlite_parts_transcript(
         porder = spec.transcript_part_order_column,
     );
     let mut part_stmt = conn.prepare(&part_sql).ok()?;
-    let role_field = if spec.transcript_role_field.is_empty() { "role" } else { spec.transcript_role_field.as_str() };
-    let text_field = if spec.user_text_field.is_empty() { "text" } else { spec.user_text_field.as_str() };
+    let role_field = if spec.transcript_role_field.is_empty() {
+        "role"
+    } else {
+        spec.transcript_role_field.as_str()
+    };
+    let text_field = if spec.user_text_field.is_empty() {
+        "text"
+    } else {
+        spec.user_text_field.as_str()
+    };
 
     let mut messages = Vec::new();
     for item in msg_rows.flatten() {
@@ -2020,11 +2133,12 @@ fn read_sqlite_parts_transcript(
             .and_then(|v| v.get(role_field))
             .and_then(Value::as_str)
             .unwrap_or("assistant");
-        let role = if raw_role.eq_ignore_ascii_case("user") || raw_role.eq_ignore_ascii_case("human") {
-            "user"
-        } else {
-            "assistant"
-        };
+        let role =
+            if raw_role.eq_ignore_ascii_case("user") || raw_role.eq_ignore_ascii_case("human") {
+                "user"
+            } else {
+                "assistant"
+            };
         let ts = if let Ok(n) = ts_raw.trim().parse::<i64>() {
             epoch_ms_or_str_to_iso(&json!(n))
         } else {
@@ -2052,9 +2166,11 @@ fn read_sqlite_parts_transcript(
                 }
             }
         }
-        let text = text_parts.join("
+        let text = text_parts.join(
+            "
 
-");
+",
+        );
         if text.is_empty() || is_synthetic_system_prompt(&text) {
             continue;
         }
@@ -2072,9 +2188,7 @@ fn read_jsonl_steps_transcript(
     spec: &GuestSessionSpec,
     session_id: &str,
 ) -> Option<(String, Vec<Value>)> {
-    let rel = spec
-        .transcript_glob
-        .replace("{session_id}", session_id);
+    let rel = spec.transcript_glob.replace("{session_id}", session_id);
     let file_path = root.join(rel);
     let file = std::fs::File::open(&file_path).ok()?;
     let reader = BufReader::new(file);
@@ -2142,7 +2256,10 @@ fn guest_plugin_slug(dir_name: &str, manifest_name: &str) -> String {
         }
     }
     let ml = manifest_name.to_ascii_lowercase();
-    if let Some(rest) = ml.strip_prefix("guest-").or_else(|| ml.strip_suffix("-guest")) {
+    if let Some(rest) = ml
+        .strip_prefix("guest-")
+        .or_else(|| ml.strip_suffix("-guest"))
+    {
         if !rest.trim().is_empty() {
             return rest.trim().to_string();
         }
@@ -2189,8 +2306,7 @@ pub fn external_sources_for_state(state: &GatewayState) -> Vec<Value> {
 
     let cfg = load_structured_config(state);
     let disabled = disabled_plugins_from_config(&cfg);
-    let cua_ready = is_cua_plugin_enabled(state)
-        && find_cua_driver_binary(state).is_some();
+    let cua_ready = is_cua_plugin_enabled(state) && find_cua_driver_binary(state).is_some();
     for entry in discover_for_state(state) {
         let is_guest = entry.manifest.resolved_runtime() == PluginRuntime::AcpGuest
             || entry.manifest.kind == "guest-surface";
@@ -2206,7 +2322,8 @@ pub fn external_sources_for_state(state: &GatewayState) -> Vec<Value> {
         {
             continue;
         }
-        let enabled = !disabled.contains(&entry.manifest.name) && !disabled.contains(&entry.dir_name);
+        let enabled =
+            !disabled.contains(&entry.manifest.name) && !disabled.contains(&entry.dir_name);
         if !enabled {
             continue;
         }
@@ -2248,8 +2365,7 @@ fn find_resume_strategy(state: &GatewayState, vendor: &str) -> (&'static str, bo
             }
         }
     }
-    let cua_ready = is_cua_plugin_enabled(state)
-        && find_cua_driver_binary(state).is_some();
+    let cua_ready = is_cua_plugin_enabled(state) && find_cua_driver_binary(state).is_some();
     for entry in discover_for_state(state) {
         let is_guest = entry.manifest.resolved_runtime() == PluginRuntime::AcpGuest
             || entry.manifest.kind == "guest-surface";
@@ -2313,7 +2429,14 @@ fn parse_cli_reply(stdout: &str) -> String {
         return String::new();
     }
     if let Ok(val) = serde_json::from_str::<Value>(trimmed) {
-        for ptr in ["/result", "/response", "/text", "/message/content", "/content", "/output"] {
+        for ptr in [
+            "/result",
+            "/response",
+            "/text",
+            "/message/content",
+            "/content",
+            "/output",
+        ] {
             if let Some(s) = val.pointer(ptr).and_then(Value::as_str) {
                 if !s.trim().is_empty() {
                     return s.trim().to_string();
@@ -2527,7 +2650,11 @@ pub async fn handle_external_session_send(
         None
     };
 
-    if launch.has_cdp_leg() && launch.resume_argv.is_empty() && launch.acp_command.is_empty() && launch.acp_args.is_empty() {
+    if launch.has_cdp_leg()
+        && launch.resume_argv.is_empty()
+        && launch.acp_command.is_empty()
+        && launch.acp_args.is_empty()
+    {
         if let Some(ref bin) = cua_bin {
             return send_via_cua_driver(bin, &launch, session_id, text, started).await;
         }
@@ -2536,7 +2663,10 @@ pub async fn handle_external_session_send(
         } else {
             format!("桌面 CDP/GUI 发送需要启用 {cua_name} 插件后才能从 Plobi 内发消息")
         };
-        return (StatusCode::BAD_REQUEST, json!({ "ok": false, "error": msg }));
+        return (
+            StatusCode::BAD_REQUEST,
+            json!({ "ok": false, "error": msg }),
+        );
     }
     if launch.is_gui_only() {
         if let Some(ref bin) = cua_bin {
@@ -2547,7 +2677,10 @@ pub async fn handle_external_session_send(
         } else {
             format!("纯 GUI 客席需要启用 {cua_name} 插件后才能从 Plobi 内发消息")
         };
-        return (StatusCode::BAD_REQUEST, json!({ "ok": false, "error": msg }));
+        return (
+            StatusCode::BAD_REQUEST,
+            json!({ "ok": false, "error": msg }),
+        );
     }
 
     if !launch.resume_argv.is_empty() && !launch.binary_name.is_empty() {
@@ -2736,7 +2869,10 @@ pub fn dispatch_offload_resume_route(
                             src.title.trim()
                         };
                         if src.cwd.trim().is_empty() {
-                            format!("分叉自 {} 会话「{}」（{}）", src.vendor, label, src.native_session_id)
+                            format!(
+                                "分叉自 {} 会话「{}」（{}）",
+                                src.vendor, label, src.native_session_id
+                            )
                         } else {
                             format!(
                                 "分叉自 {} 会话「{}」（{}，目录：{}）",
@@ -2771,10 +2907,11 @@ pub fn dispatch_offload_resume_route(
                 };
                 bindings.push(created.clone());
                 created
-            } else if let Some(existing) = bindings
-                .iter_mut()
-                .find(|b| b.vendor.eq_ignore_ascii_case(&vendor) && b.native_session_id == session_id && b.mode != "fork")
-            {
+            } else if let Some(existing) = bindings.iter_mut().find(|b| {
+                b.vendor.eq_ignore_ascii_case(&vendor)
+                    && b.native_session_id == session_id
+                    && b.mode != "fork"
+            }) {
                 existing.archived = false;
                 existing.updated_at = now;
                 if !payload.cwd.trim().is_empty() {
@@ -2825,7 +2962,9 @@ pub fn dispatch_offload_resume_route(
                 }),
             ))
         }
-        (&Method::POST, p) if p.starts_with("/api/agents/") && p.ends_with("/external-sessions/mark") => {
+        (&Method::POST, p)
+            if p.starts_with("/api/agents/") && p.ends_with("/external-sessions/mark") =>
+        {
             let agent_id = extract_single_segment(p, "/api/agents/", "/external-sessions/mark")?;
             let payload: MarkBatchPayload = match parse_json(body, "mark external sessions") {
                 Ok(v) => v,
@@ -2880,7 +3019,9 @@ pub fn dispatch_offload_resume_route(
                 if b.mode != "fork" {
                     seen_vendor_session.insert(key);
                 }
-                let manual = marks.get(&mark_key(&agent_id, &b.vendor, &b.native_session_id)).copied();
+                let manual = marks
+                    .get(&mark_key(&agent_id, &b.vendor, &b.native_session_id))
+                    .copied();
                 let (related_val, related_source) = match manual {
                     Some(true) => (json!(true), "manual"),
                     Some(false) => {
@@ -2917,10 +3058,13 @@ pub fn dispatch_offload_resume_route(
             let mut discovered_counts: BTreeMap<String, usize> = BTreeMap::new();
             for d in discovered {
                 let vendor_key = d.vendor.to_ascii_lowercase();
-                if seen_vendor_session.contains(&(vendor_key.clone(), d.native_session_id.clone())) {
+                if seen_vendor_session.contains(&(vendor_key.clone(), d.native_session_id.clone()))
+                {
                     continue;
                 }
-                let manual = marks.get(&mark_key(&agent_id, &d.vendor, &d.native_session_id)).copied();
+                let manual = marks
+                    .get(&mark_key(&agent_id, &d.vendor, &d.native_session_id))
+                    .copied();
                 let (related_val, related_source) = match manual {
                     Some(true) => (json!(true), "manual"),
                     Some(false) => {
@@ -3056,7 +3200,9 @@ pub fn dispatch_offload_resume_route(
                         }
                     }
                 }
-                if spec.transcript_shape == "sqlite-dialogue" || (spec.shape == "sqlite-rows" && !spec.transcript_table.is_empty()) {
+                if spec.transcript_shape == "sqlite-dialogue"
+                    || (spec.shape == "sqlite-rows" && !spec.transcript_table.is_empty())
+                {
                     if let Some(db_path) = resolve_db_from_candidates(&spec.db_candidates) {
                         if let Some((project, messages)) =
                             read_sqlite_dialogue_transcript(&db_path, spec, &session_id)
@@ -3076,8 +3222,12 @@ pub fn dispatch_offload_resume_route(
                         }
                     }
                 }
-                if spec.transcript_shape == "jsonl-steps" && !spec.transcript_root_candidates.is_empty() {
-                    if let Some(troot) = resolve_root_from_candidates(&spec.transcript_root_candidates) {
+                if spec.transcript_shape == "jsonl-steps"
+                    && !spec.transcript_root_candidates.is_empty()
+                {
+                    if let Some(troot) =
+                        resolve_root_from_candidates(&spec.transcript_root_candidates)
+                    {
                         if let Some((project, messages)) =
                             read_jsonl_steps_transcript(&troot, spec, &session_id)
                         {
@@ -3211,7 +3361,9 @@ pub fn dispatch_offload_resume_route(
                 json!({ "ok": false, "error": "not_found" }),
             ))
         }
-        (&Method::PATCH, p) if p.starts_with("/api/agents/") && p.contains("/external-sessions/") => {
+        (&Method::PATCH, p)
+            if p.starts_with("/api/agents/") && p.contains("/external-sessions/") =>
+        {
             let (agent_id, vendor, session_id) = extract_external_patch_parts(p)?;
             let payload: PatchExternalPayload = match parse_json(body, "patch external session") {
                 Ok(v) => v,
@@ -3275,7 +3427,6 @@ pub fn dispatch_offload_resume_route(
     }
 }
 
-
 /// Agent-facing tools for reading, listing, attributing, and organizing external guest sessions
 /// with parity to the user UI. Registered uniformly under toolset `external_sessions`.
 pub struct ExternalSessionsToolSource {
@@ -3302,11 +3453,7 @@ impl ExternalSessionsToolSource {
             .filter(Value::is_object)
             .unwrap_or_else(|| json!({}));
         let disabled = disabled_plugins_from_config(&cfg);
-        let dynamic_repo = self
-            .repo_plugins_dir
-            .read()
-            .ok()
-            .and_then(|g| g.clone());
+        let dynamic_repo = self.repo_plugins_dir.read().ok().and_then(|g| g.clone());
         let default_repo = plobi_plugin::resolve_dev_plugins_dir(
             &PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../.."),
         );
@@ -3437,7 +3584,10 @@ impl ToolSource for ExternalSessionsToolSource {
                 .to_string();
             match name {
                 "external_sessions_list" => {
-                    let show_all = args.get("show_all").and_then(Value::as_bool).unwrap_or(false);
+                    let show_all = args
+                        .get("show_all")
+                        .and_then(Value::as_bool)
+                        .unwrap_or(false);
                     let vendor_filter = args
                         .get("vendor")
                         .and_then(Value::as_str)
@@ -3448,8 +3598,12 @@ impl ToolSource for ExternalSessionsToolSource {
                         .unwrap_or_default();
                     let marks = load_marks_for_home(&home);
                     let bindings = load_bindings_for_home(&home);
-                    let (discovered, _) =
-                        discover_sessions_from_specs_mode(&specs, &agent_id, &project_paths, show_all);
+                    let (discovered, _) = discover_sessions_from_specs_mode(
+                        &specs,
+                        &agent_id,
+                        &project_paths,
+                        show_all,
+                    );
                     let mut items = Vec::new();
                     let mut seen_vendor_session: BTreeSet<(String, String)> = BTreeSet::new();
                     for b in bindings
@@ -3465,7 +3619,9 @@ impl ToolSource for ExternalSessionsToolSource {
                         if b.mode != "fork" {
                             seen_vendor_session.insert(key);
                         }
-                        let manual = marks.get(&mark_key(&agent_id, &b.vendor, &b.native_session_id)).copied();
+                        let manual = marks
+                            .get(&mark_key(&agent_id, &b.vendor, &b.native_session_id))
+                            .copied();
                         let related = match manual {
                             Some(v) => Some(v),
                             None => Some(true),
@@ -3488,10 +3644,14 @@ impl ToolSource for ExternalSessionsToolSource {
                                 continue;
                             }
                         }
-                        if seen_vendor_session.contains(&(d.vendor.to_ascii_lowercase(), d.native_session_id.clone())) {
+                        if seen_vendor_session
+                            .contains(&(d.vendor.to_ascii_lowercase(), d.native_session_id.clone()))
+                        {
                             continue;
                         }
-                        let manual = marks.get(&mark_key(&agent_id, &d.vendor, &d.native_session_id)).copied();
+                        let manual = marks
+                            .get(&mark_key(&agent_id, &d.vendor, &d.native_session_id))
+                            .copied();
                         let related = match manual {
                             Some(v) => Some(v),
                             None if d.matched_auto => Some(true),
@@ -3510,82 +3670,137 @@ impl ToolSource for ExternalSessionsToolSource {
                         }));
                     }
                     Ok(ToolOutput::ok(
-                        json!({ "agent_id": agent_id, "count": items.len(), "sessions": items }).to_string(),
+                        json!({ "agent_id": agent_id, "count": items.len(), "sessions": items })
+                            .to_string(),
                     ))
                 }
                 "external_sessions_read" => {
-                    let vendor = args.get("vendor").and_then(Value::as_str).unwrap_or("").trim();
-                    let session_id = args.get("session_id").and_then(Value::as_str).unwrap_or("").trim();
+                    let vendor = args
+                        .get("vendor")
+                        .and_then(Value::as_str)
+                        .unwrap_or("")
+                        .trim();
+                    let session_id = args
+                        .get("session_id")
+                        .and_then(Value::as_str)
+                        .unwrap_or("")
+                        .trim();
                     if vendor.is_empty() || session_id.is_empty() {
-                        return Err(ToolError::InvalidArguments("vendor and session_id are required".into()));
+                        return Err(ToolError::InvalidArguments(
+                            "vendor and session_id are required".into(),
+                        ));
                     }
-                    if let Some(spec) = specs.iter().find(|s| s.vendor.eq_ignore_ascii_case(vendor)) {
+                    if let Some(spec) = specs.iter().find(|s| s.vendor.eq_ignore_ascii_case(vendor))
+                    {
                         if spec.transcript_shape == "sqlite-turn-pairs" {
                             if let Some(db_path) = resolve_db_from_candidates(&spec.db_candidates) {
-                                if let Some((project, messages)) = read_sqlite_turn_pairs_transcript(&db_path, spec, session_id) {
+                                if let Some((project, messages)) =
+                                    read_sqlite_turn_pairs_transcript(&db_path, spec, session_id)
+                                {
                                     return Ok(ToolOutput::ok(json!({ "id": session_id, "vendor": vendor, "project": project, "messages": messages }).to_string()));
                                 }
                             }
                         }
                         if spec.transcript_shape == "sqlite-parts" {
                             if let Some(db_path) = resolve_db_from_candidates(&spec.db_candidates) {
-                                if let Some((project, messages)) = read_sqlite_parts_transcript(&db_path, spec, session_id) {
+                                if let Some((project, messages)) =
+                                    read_sqlite_parts_transcript(&db_path, spec, session_id)
+                                {
                                     return Ok(ToolOutput::ok(json!({ "id": session_id, "vendor": vendor, "project": project, "messages": messages }).to_string()));
                                 }
                             }
                         }
-                        if spec.transcript_shape == "sqlite-dialogue" || (spec.shape == "sqlite-rows" && !spec.transcript_table.is_empty()) {
+                        if spec.transcript_shape == "sqlite-dialogue"
+                            || (spec.shape == "sqlite-rows" && !spec.transcript_table.is_empty())
+                        {
                             if let Some(db_path) = resolve_db_from_candidates(&spec.db_candidates) {
-                                if let Some((project, messages)) = read_sqlite_dialogue_transcript(&db_path, spec, session_id) {
+                                if let Some((project, messages)) =
+                                    read_sqlite_dialogue_transcript(&db_path, spec, session_id)
+                                {
                                     return Ok(ToolOutput::ok(json!({ "id": session_id, "vendor": vendor, "project": project, "messages": messages }).to_string()));
                                 }
                             }
                         }
-                        if spec.transcript_shape == "jsonl-steps" && !spec.transcript_root_candidates.is_empty() {
-                            if let Some(troot) = resolve_root_from_candidates(&spec.transcript_root_candidates) {
-                                if let Some((project, messages)) = read_jsonl_steps_transcript(&troot, spec, session_id) {
+                        if spec.transcript_shape == "jsonl-steps"
+                            && !spec.transcript_root_candidates.is_empty()
+                        {
+                            if let Some(troot) =
+                                resolve_root_from_candidates(&spec.transcript_root_candidates)
+                            {
+                                if let Some((project, messages)) =
+                                    read_jsonl_steps_transcript(&troot, spec, session_id)
+                                {
                                     return Ok(ToolOutput::ok(json!({ "id": session_id, "vendor": vendor, "project": project, "messages": messages }).to_string()));
                                 }
                             }
                         }
-                        if spec.transcript_shape == "json-messages" || spec.shape == "json-session-dir" {
-                            if let Some(root) = resolve_root_from_candidates(&spec.root_candidates) {
-                                if let Some((project, messages)) = read_json_messages_transcript(&root, spec, session_id) {
+                        if spec.transcript_shape == "json-messages"
+                            || spec.shape == "json-session-dir"
+                        {
+                            if let Some(root) = resolve_root_from_candidates(&spec.root_candidates)
+                            {
+                                if let Some((project, messages)) =
+                                    read_json_messages_transcript(&root, spec, session_id)
+                                {
                                     return Ok(ToolOutput::ok(json!({ "id": session_id, "vendor": vendor, "project": project, "messages": messages }).to_string()));
                                 }
                             }
                         }
-                        if spec.transcript_shape == "sqlite-kv-json" || spec.shape == "sqlite-kv-json" {
+                        if spec.transcript_shape == "sqlite-kv-json"
+                            || spec.shape == "sqlite-kv-json"
+                        {
                             if let Some(db_path) = resolve_db_from_candidates(&spec.db_candidates) {
-                                if let Some((project, messages)) = read_sqlite_kv_json_transcript(&db_path, spec, session_id) {
+                                if let Some((project, messages)) =
+                                    read_sqlite_kv_json_transcript(&db_path, spec, session_id)
+                                {
                                     return Ok(ToolOutput::ok(json!({ "id": session_id, "vendor": vendor, "project": project, "messages": messages }).to_string()));
                                 }
                             }
                         }
                         if spec.shape == "jsonl-dir" {
-                            if let Some(root) = resolve_root_from_candidates(&spec.root_candidates) {
-                                if let Some(fp) = find_jsonl_transcript_file(&root, session_id, &spec.jsonl_subdir) {
-                                    let (project, messages) = parse_jsonl_transcript_file(&fp, spec);
+                            if let Some(root) = resolve_root_from_candidates(&spec.root_candidates)
+                            {
+                                if let Some(fp) = find_jsonl_transcript_file(
+                                    &root,
+                                    session_id,
+                                    &spec.jsonl_subdir,
+                                ) {
+                                    let (project, messages) =
+                                        parse_jsonl_transcript_file(&fp, spec);
                                     return Ok(ToolOutput::ok(json!({ "id": session_id, "vendor": vendor, "project": project, "messages": messages }).to_string()));
                                 }
                             }
                         }
                         if spec.shape == "sqlite-rows" {
                             if let Some(db_path) = resolve_db_from_candidates(&spec.db_candidates) {
-                                if let Some((project, messages)) = read_sqlite_summary_fallback(&db_path, spec, session_id) {
+                                if let Some((project, messages)) =
+                                    read_sqlite_summary_fallback(&db_path, spec, session_id)
+                                {
                                     return Ok(ToolOutput::ok(json!({ "id": session_id, "vendor": vendor, "project": project, "messages": messages }).to_string()));
                                 }
                             }
                         }
                     }
-                    Err(ToolError::NotFound(format!("external session {vendor}/{session_id}")))
+                    Err(ToolError::NotFound(format!(
+                        "external session {vendor}/{session_id}"
+                    )))
                 }
                 "external_sessions_mark" => {
-                    let vendor = args.get("vendor").and_then(Value::as_str).unwrap_or("").trim();
-                    let session_id = args.get("session_id").and_then(Value::as_str).unwrap_or("").trim();
+                    let vendor = args
+                        .get("vendor")
+                        .and_then(Value::as_str)
+                        .unwrap_or("")
+                        .trim();
+                    let session_id = args
+                        .get("session_id")
+                        .and_then(Value::as_str)
+                        .unwrap_or("")
+                        .trim();
                     let related = args.get("related").and_then(Value::as_bool).unwrap_or(true);
                     if vendor.is_empty() || session_id.is_empty() {
-                        return Err(ToolError::InvalidArguments("vendor and session_id are required".into()));
+                        return Err(ToolError::InvalidArguments(
+                            "vendor and session_id are required".into(),
+                        ));
                     }
                     let mut marks = load_marks_for_home(&home);
                     marks.insert(mark_key(&agent_id, vendor, session_id), related);
@@ -3593,10 +3808,20 @@ impl ToolSource for ExternalSessionsToolSource {
                     Ok(ToolOutput::ok(json!({ "ok": true, "agent_id": agent_id, "vendor": vendor, "session_id": session_id, "related": related }).to_string()))
                 }
                 "external_sessions_patch" => {
-                    let vendor = args.get("vendor").and_then(Value::as_str).unwrap_or("").trim();
-                    let session_id = args.get("session_id").and_then(Value::as_str).unwrap_or("").trim();
+                    let vendor = args
+                        .get("vendor")
+                        .and_then(Value::as_str)
+                        .unwrap_or("")
+                        .trim();
+                    let session_id = args
+                        .get("session_id")
+                        .and_then(Value::as_str)
+                        .unwrap_or("")
+                        .trim();
                     if vendor.is_empty() || session_id.is_empty() {
-                        return Err(ToolError::InvalidArguments("vendor and session_id are required".into()));
+                        return Err(ToolError::InvalidArguments(
+                            "vendor and session_id are required".into(),
+                        ));
                     }
                     let mut bindings = load_bindings_for_home(&home);
                     let now = now_utc_iso();
@@ -3608,7 +3833,11 @@ impl ToolSource for ExternalSessionsToolSource {
                         existing
                     } else {
                         bindings.push(OffloadThreadBinding {
-                            thread_id: format!("thr_{}_{}", vendor.to_ascii_lowercase(), session_id),
+                            thread_id: format!(
+                                "thr_{}_{}",
+                                vendor.to_ascii_lowercase(),
+                                session_id
+                            ),
                             agent_id: agent_id.clone(),
                             vendor: vendor.to_string(),
                             native_session_id: session_id.to_string(),
@@ -3634,7 +3863,9 @@ impl ToolSource for ExternalSessionsToolSource {
                     entry.updated_at = now;
                     let snapshot = entry.clone();
                     save_bindings_for_home(&home, &bindings).map_err(ToolError::Execution)?;
-                    Ok(ToolOutput::ok(json!({ "ok": true, "entry": snapshot }).to_string()))
+                    Ok(ToolOutput::ok(
+                        json!({ "ok": true, "entry": snapshot }).to_string(),
+                    ))
                 }
                 _ => Err(ToolError::NotFound(name.to_string())),
             }
@@ -3754,7 +3985,9 @@ mod tests {
         assert_eq!(patched["data"]["entry"]["pinned"], true);
 
         assert_eq!(
-            extract_external_send_parts("/api/agents/Plobi-Agent/external-sessions/sample/s-1/send"),
+            extract_external_send_parts(
+                "/api/agents/Plobi-Agent/external-sessions/sample/s-1/send"
+            ),
             Some(("Plobi-Agent".into(), "sample".into(), "s-1".into()))
         );
 
@@ -3794,7 +4027,10 @@ mod tests {
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].vendor, "sample-guest");
         assert_eq!(found[0].native_session_id, "qoder-s1");
-        assert_eq!(found[0].title, "我们这个项目的完整需求文档你能全部列出来吗？");
+        assert_eq!(
+            found[0].title,
+            "我们这个项目的完整需求文档你能全部列出来吗？"
+        );
 
         let _ = std::fs::remove_dir_all(&tmp);
     }
@@ -3926,7 +4162,11 @@ mod tests {
         let _ = std::fs::remove_dir_all(&tmp);
         let chats = tmp.join("proj-hash").join("chats");
         std::fs::create_dir_all(&chats).unwrap();
-        std::fs::write(tmp.join("proj-hash").join(".project_root"), "/Users/ciel/Projects/Plobi").unwrap();
+        std::fs::write(
+            tmp.join("proj-hash").join(".project_root"),
+            "/Users/ciel/Projects/Plobi",
+        )
+        .unwrap();
         std::fs::write(
             chats.join("session-2026-abcd1234.jsonl"),
             [
@@ -4019,8 +4259,14 @@ mod tests {
         assert_eq!(res_b["data"]["written"], 1);
 
         let marks = load_marks_for_home(&tmp);
-        assert_eq!(marks.get(&mark_key("proj-a", "sample-v", "shared-1")), Some(&true));
-        assert_eq!(marks.get(&mark_key("proj-b", "sample-v", "shared-1")), Some(&true));
+        assert_eq!(
+            marks.get(&mark_key("proj-a", "sample-v", "shared-1")),
+            Some(&true)
+        );
+        assert_eq!(
+            marks.get(&mark_key("proj-b", "sample-v", "shared-1")),
+            Some(&true)
+        );
 
         // Flipping proj-a to false must not affect proj-b
         let unmark_a = serde_json::to_vec(&json!({
@@ -4036,8 +4282,14 @@ mod tests {
         )
         .unwrap();
         let marks = load_marks_for_home(&tmp);
-        assert_eq!(marks.get(&mark_key("proj-a", "sample-v", "shared-1")), Some(&false));
-        assert_eq!(marks.get(&mark_key("proj-b", "sample-v", "shared-1")), Some(&true));
+        assert_eq!(
+            marks.get(&mark_key("proj-a", "sample-v", "shared-1")),
+            Some(&false)
+        );
+        assert_eq!(
+            marks.get(&mark_key("proj-b", "sample-v", "shared-1")),
+            Some(&true)
+        );
 
         let _ = std::fs::remove_dir_all(&tmp);
     }
@@ -4072,7 +4324,10 @@ mod tests {
         let (project, msgs) = read_sqlite_summary_fallback(&db_path, &spec, "s-missing").unwrap();
         assert_eq!(project, "/Users/ciel/Projects/Plobi");
         assert_eq!(msgs.len(), 1);
-        assert!(msgs[0]["text"].as_str().unwrap_or("").contains("先确认导出帧率"));
+        assert!(msgs[0]["text"]
+            .as_str()
+            .unwrap_or("")
+            .contains("先确认导出帧率"));
 
         let _ = std::fs::remove_dir_all(&tmp);
     }
@@ -4097,7 +4352,13 @@ mod tests {
             strip_wrapper: "user_input".into(),
             ..Default::default()
         };
-        let found = discover_json_session_dir_mode(&spec, &tmp, "Plobi", &["/Users/ciel/Projects/Plobi".into()], false);
+        let found = discover_json_session_dir_mode(
+            &spec,
+            &tmp,
+            "Plobi",
+            &["/Users/ciel/Projects/Plobi".into()],
+            false,
+        );
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].title, "重构网关");
         let (_, msgs) = read_json_messages_transcript(&tmp, &spec, "s1").unwrap();
@@ -4125,11 +4386,20 @@ mod tests {
             transcript_shape: "sqlite-kv-json".into(),
             kv_table: "kvTable".into(),
             kv_key_prefix: "item:".into(),
-            kv_role_types: vec![("1".into(), "user".into()), ("2".into(), "assistant".into())],
+            kv_role_types: vec![
+                ("1".into(), "user".into()),
+                ("2".into(), "assistant".into()),
+            ],
             kv_text_keys: vec!["text".into()],
             ..Default::default()
         };
-        let found = discover_sqlite_kv_json_mode(&spec, &db_path, "Plobi", &["/Users/ciel/Projects/Plobi".into()], false);
+        let found = discover_sqlite_kv_json_mode(
+            &spec,
+            &db_path,
+            "Plobi",
+            &["/Users/ciel/Projects/Plobi".into()],
+            false,
+        );
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].native_session_id, "c1");
         let (_, msgs) = read_sqlite_kv_json_transcript(&db_path, &spec, "c1").unwrap();
@@ -4183,7 +4453,8 @@ mod tests {
              INSERT INTO message VALUES ('m2', 's2', 1766000005000, '{"role":"assistant"}');
              INSERT INTO part VALUES ('m1', 1, '{"type":"text","text":"修复构建"}');
              INSERT INTO part VALUES ('m2', 2, '{"type":"text","text":"构建已通过"}');"#,
-        ).unwrap();
+        )
+        .unwrap();
         drop(conn);
         let pt_spec = GuestSessionSpec {
             vendor: "sample-pt".into(),

@@ -1,6 +1,10 @@
-use crate::http_util::{bad_request, extract_single_segment, internal_error, not_found, parse_json};
+use crate::http_util::{
+    bad_request, extract_single_segment, internal_error, not_found, parse_json,
+};
 use crate::routes::GatewayState;
-use crate::settings_routes::{load_structured_config, plobi_home_for_state, save_structured_config};
+use crate::settings_routes::{
+    load_structured_config, plobi_home_for_state, save_structured_config,
+};
 use hyper::{Method, StatusCode};
 use plobi_acp::AcpAgentEntry;
 use plobi_mcp::{McpServerConfig, McpTransport};
@@ -10,8 +14,7 @@ use plobi_plugin::{
     MANIFEST_FILENAMES, PLUGIN_BACKEND_PREFIX,
 };
 use plobi_runtime::{
-    load_custom_virtuosos, CallVirtuosoTool, DelegateTaskTool, DelegationLimits,
-    VirtuosoRoleConfig,
+    load_custom_virtuosos, CallVirtuosoTool, DelegateTaskTool, DelegationLimits, VirtuosoRoleConfig,
 };
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -60,7 +63,10 @@ pub(crate) fn providers_oauth_json(state: &GatewayState) -> Vec<Value> {
     let cfg = load_structured_config(state);
     let disabled = disabled_plugins_from_config(&cfg);
     let env_entries = crate::env_routes::env_entries_for_state(state);
-    let env_source_label = plobi_home_for_state(state).join(".env").display().to_string();
+    let env_source_label = plobi_home_for_state(state)
+        .join(".env")
+        .display()
+        .to_string();
     let mut rows: Vec<(i32, String, Value)> = Vec::new();
 
     for entry in discover_for_state(state) {
@@ -145,18 +151,20 @@ fn is_bundled_plugin_path(state: &GatewayState, plugin_dir: &Path) -> bool {
 
 pub(crate) fn sha256_hex(data: &[u8]) -> String {
     const K: [u32; 64] = [
-        0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
-        0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
-        0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
-        0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
-        0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
-        0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
-        0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
-        0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+        0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4,
+        0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe,
+        0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f,
+        0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7,
+        0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc,
+        0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b,
+        0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070, 0x19a4c116,
+        0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+        0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7,
+        0xc67178f2,
     ];
     let mut h: [u32; 8] = [
-        0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
-        0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19,
+        0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab,
+        0x5be0cd19,
     ];
 
     let bit_len = (data.len() as u64).wrapping_mul(8);
@@ -272,7 +280,9 @@ fn compute_plugin_fingerprint(plugin_dir: &Path, ui_entry: &str) -> String {
     if !trimmed_entry.is_empty() && !trimmed_entry.contains("..") {
         let entry_path = ui_dir.join(trimmed_entry);
         if entry_path.is_file() {
-            files.entry(format!("ui/{trimmed_entry}")).or_insert(entry_path);
+            files
+                .entry(format!("ui/{trimmed_entry}"))
+                .or_insert(entry_path);
         }
     }
 
@@ -317,22 +327,30 @@ fn normalize_slot_contribution(slot: &Value, plugin_name: &str) -> Option<Value>
         })?;
     obj.insert("slotId".to_string(), Value::String(slot_id));
     if !obj.contains_key("providedBy") {
-        obj.insert("providedBy".to_string(), Value::String(plugin_name.to_string()));
+        obj.insert(
+            "providedBy".to_string(),
+            Value::String(plugin_name.to_string()),
+        );
     }
     Some(Value::Object(obj))
 }
 
-pub(crate) fn scan_plugins(state: &GatewayState, disabled: &BTreeSet<String>) -> (Vec<Value>, Vec<Value>) {
+pub(crate) fn scan_plugins(
+    state: &GatewayState,
+    disabled: &BTreeSet<String>,
+) -> (Vec<Value>, Vec<Value>) {
     let mut plugins = Vec::new();
     let mut slots = Vec::new();
     for entry in discover_for_state(state) {
-        let enabled = !disabled.contains(&entry.manifest.name) && !disabled.contains(&entry.dir_name);
+        let enabled =
+            !disabled.contains(&entry.manifest.name) && !disabled.contains(&entry.dir_name);
         let bundled = is_bundled_plugin_path(state, &entry.dir_path);
         let fingerprint = compute_plugin_fingerprint(&entry.dir_path, &entry.manifest.ui_entry);
         let mut workspace_tabs = Vec::new();
         for raw_slot in &entry.manifest.slots {
             if let Some(normalized) = normalize_slot_contribution(raw_slot, &entry.manifest.name) {
-                let is_workspace_tab = normalized.get("position").and_then(Value::as_str) == Some("workspace")
+                let is_workspace_tab = normalized.get("position").and_then(Value::as_str)
+                    == Some("workspace")
                     && normalized.get("region").and_then(Value::as_str) == Some("tabs");
                 if is_workspace_tab {
                     let tab_view = normalized.get("view").and_then(Value::as_str).unwrap_or("");
@@ -425,7 +443,8 @@ pub fn sync_plugin_backends(state: &GatewayState) -> Value {
     let mut enabled_host_tools = BTreeSet::new();
 
     for entry in &discovered {
-        let enabled = !disabled.contains(&entry.manifest.name) && !disabled.contains(&entry.dir_name);
+        let enabled =
+            !disabled.contains(&entry.manifest.name) && !disabled.contains(&entry.dir_name);
         if !enabled {
             continue;
         }
@@ -500,7 +519,8 @@ pub fn sync_plugin_backends(state: &GatewayState) -> Value {
     }
 
     for existing in state.mcp.list_servers() {
-        if existing.name.starts_with(PLUGIN_BACKEND_PREFIX) && !desired_mcp.contains(&existing.name) {
+        if existing.name.starts_with(PLUGIN_BACKEND_PREFIX) && !desired_mcp.contains(&existing.name)
+        {
             state.mcp.remove_server(&existing.name);
         }
     }
@@ -567,7 +587,8 @@ pub fn sync_plugin_backends(state: &GatewayState) -> Value {
         state.tools.unregister("delegate_task");
     }
 
-    let virtuosos_active = enabled_host_tools.contains("call_virtuoso") && !collected_roles.is_empty();
+    let virtuosos_active =
+        enabled_host_tools.contains("call_virtuoso") && !collected_roles.is_empty();
     if virtuosos_active {
         state
             .tools
@@ -592,10 +613,12 @@ pub fn sync_plugin_backends(state: &GatewayState) -> Value {
 }
 
 fn parse_agent_plugin_toggle(path: &str) -> Option<(String, bool)> {
-    if let Some(decoded) = extract_single_segment(path, "/api/dashboard/agent-plugins/", "/enable") {
+    if let Some(decoded) = extract_single_segment(path, "/api/dashboard/agent-plugins/", "/enable")
+    {
         return is_safe_plugin_name(&decoded).then_some((decoded, true));
     }
-    if let Some(decoded) = extract_single_segment(path, "/api/dashboard/agent-plugins/", "/disable") {
+    if let Some(decoded) = extract_single_segment(path, "/api/dashboard/agent-plugins/", "/disable")
+    {
         return is_safe_plugin_name(&decoded).then_some((decoded, false));
     }
     None
@@ -614,7 +637,11 @@ fn parse_agent_plugin_delete(path: &str) -> Option<String> {
     is_safe_plugin_name(&decoded).then_some(decoded)
 }
 
-pub(crate) fn set_plugin_enabled(state: &GatewayState, name: &str, enabled: bool) -> Result<(), String> {
+pub(crate) fn set_plugin_enabled(
+    state: &GatewayState,
+    name: &str,
+    enabled: bool,
+) -> Result<(), String> {
     let mut cfg = load_structured_config(state);
     let mut disabled = disabled_plugins_from_config(&cfg);
     if enabled {
@@ -663,9 +690,7 @@ pub(crate) fn is_safe_archive_entry(entry: &str) -> bool {
     if trimmed.len() >= 2 && trimmed.as_bytes()[1] == b':' {
         return false;
     }
-    !trimmed
-        .split(['/', '\\'])
-        .any(|part| part == "..")
+    !trimmed.split(['/', '\\']).any(|part| part == "..")
 }
 
 fn locate_extracted_plugin_root(extract_dir: &Path) -> Option<PathBuf> {
@@ -791,7 +816,9 @@ fn install_plugin_from_archive(
         return bad_request("invalid plugin name in manifest/archive");
     };
 
-    let dest_dir = plobi_home_for_state(state).join("plugins").join(&target_name);
+    let dest_dir = plobi_home_for_state(state)
+        .join("plugins")
+        .join(&target_name);
     if dest_dir.exists() {
         let (existing, has_manifest) = load_manifest(&dest_dir, &target_name);
         if has_manifest {
@@ -921,7 +948,9 @@ pub(crate) fn install_local_plugin(state: &GatewayState, body: &[u8]) -> (Status
         payload.identifier.trim()
     };
     if raw_src.is_empty() {
-        return bad_request("missing local plugin directory 'path', archive 'url', or 'identifier'");
+        return bad_request(
+            "missing local plugin directory 'path', archive 'url', or 'identifier'",
+        );
     }
     if let Some(target_raw) = raw_src.strip_prefix("official:") {
         let target = target_raw.trim();
@@ -968,7 +997,9 @@ pub(crate) fn install_local_plugin(state: &GatewayState, body: &[u8]) -> (Status
                 .unwrap_or_default();
                 return install_local_plugin(state, &forwarded);
             }
-            return bad_request(format!("registry plugin '{target}' is missing download_url"));
+            return bad_request(format!(
+                "registry plugin '{target}' is missing download_url"
+            ));
         }
         let sha = reg_entry
             .get("sha256")
@@ -981,9 +1012,7 @@ pub(crate) fn install_local_plugin(state: &GatewayState, body: &[u8]) -> (Status
     }
 
     let src_path = PathBuf::from(raw_src);
-    if src_path.is_file()
-        && (raw_src.ends_with(".tar.gz") || raw_src.ends_with(".tgz"))
-    {
+    if src_path.is_file() && (raw_src.ends_with(".tar.gz") || raw_src.ends_with(".tgz")) {
         return install_plugin_from_archive(
             state,
             &src_path,
@@ -1023,7 +1052,9 @@ pub(crate) fn install_local_plugin(state: &GatewayState, body: &[u8]) -> (Status
         return bad_request("invalid plugin name in manifest/directory");
     };
 
-    let dest_dir = plobi_home_for_state(state).join("plugins").join(&target_name);
+    let dest_dir = plobi_home_for_state(state)
+        .join("plugins")
+        .join(&target_name);
     if let (Ok(canon_src), Ok(canon_dst)) = (
         std::fs::canonicalize(&src_dir),
         std::fs::canonicalize(&dest_dir),
@@ -1109,16 +1140,16 @@ fn invoke_plugin_catalog(
     let Ok(parsed) = serde_json::from_slice::<Value>(&output.stdout) else {
         return (json!([]), "unavailable".to_string(), true);
     };
-    let entries = parsed
-        .get("entries")
-        .cloned()
-        .unwrap_or_else(|| json!([]));
+    let entries = parsed.get("entries").cloned().unwrap_or_else(|| json!([]));
     let source = parsed
         .get("source")
         .and_then(Value::as_str)
         .unwrap_or("plugin")
         .to_string();
-    let stale = parsed.get("stale").and_then(Value::as_bool).unwrap_or(false);
+    let stale = parsed
+        .get("stale")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
     (entries, source, stale)
 }
 
@@ -1172,9 +1203,7 @@ fn plugin_settings_map(cfg: &Value, plugin_name: &str) -> serde_json::Map<String
 /// Handles `/api/slots`, `/api/quota-relays`, `/api/plugins/:name/catalog*`,
 /// `/api/plugins/:name/settings`, `/api/dashboard/plugins*`,
 /// `/api/dashboard/agent-plugins/*`, and `/api/plugin-capabilities*`.
-const DEFAULT_PLUGIN_REGISTRY_REPOS: &[&str] = &[
-    "deyu-deng/Plobi-Plugins",
-];
+const DEFAULT_PLUGIN_REGISTRY_REPOS: &[&str] = &["deyu-deng/Plobi-Plugins"];
 
 fn default_plugin_registry_urls() -> Vec<String> {
     DEFAULT_PLUGIN_REGISTRY_REPOS
@@ -1250,7 +1279,10 @@ pub(crate) fn read_registry_cache(state: &GatewayState) -> Option<Value> {
     Some(val)
 }
 
-pub(crate) fn fetch_and_cache_registry(state: &GatewayState, cfg: &Value) -> (Vec<Value>, &'static str, Value) {
+pub(crate) fn fetch_and_cache_registry(
+    state: &GatewayState,
+    cfg: &Value,
+) -> (Vec<Value>, &'static str, Value) {
     let urls = resolve_registry_urls(cfg);
     let primary_url = urls
         .first()
@@ -1399,7 +1431,15 @@ fn scan_local_workspace_registry_fallback(state: &GatewayState) -> Vec<Value> {
                 "local_path": dir.display().to_string(),
             });
             if let Some(map) = item.as_object_mut() {
-                for opt in ["display_name", "developer", "kind", "icon", "collection", "toolsets", "skills"] {
+                for opt in [
+                    "display_name",
+                    "developer",
+                    "kind",
+                    "icon",
+                    "collection",
+                    "toolsets",
+                    "skills",
+                ] {
                     if let Some(v) = manifest.get(opt) {
                         if !v.is_null() {
                             map.insert(opt.to_string(), v.clone());
@@ -1463,7 +1503,15 @@ fn build_official_catalog(registry_plugins: &[Value], installed_plugins: &[Value
                 "installed": installed,
             });
             if let Some(map) = obj.as_object_mut() {
-                for opt_field in ["developer", "kind", "icon", "collection", "i18n", "upstream", "aliases"] {
+                for opt_field in [
+                    "developer",
+                    "kind",
+                    "icon",
+                    "collection",
+                    "i18n",
+                    "upstream",
+                    "aliases",
+                ] {
                     if let Some(v) = item.get(opt_field) {
                         if !v.is_null() {
                             map.insert(opt_field.to_string(), v.clone());
@@ -1511,18 +1559,19 @@ fn is_newer_version(current: &str, candidate: &str) -> bool {
     }
 }
 
-fn find_registry_entry<'a>(registry: &'a [Value], name: &str, dir_name: &str, aliases: &[String]) -> Option<&'a Value> {
+fn find_registry_entry<'a>(
+    registry: &'a [Value],
+    name: &str,
+    dir_name: &str,
+    aliases: &[String],
+) -> Option<&'a Value> {
     registry.iter().find(|item| {
         let item_name = item.get("name").and_then(Value::as_str).unwrap_or("");
         let item_dir = item.get("dir").and_then(Value::as_str).unwrap_or("");
         let item_aliases = item
             .get("aliases")
             .and_then(Value::as_array)
-            .map(|arr| {
-                arr.iter()
-                    .filter_map(Value::as_str)
-                    .collect::<Vec<_>>()
-            })
+            .map(|arr| arr.iter().filter_map(Value::as_str).collect::<Vec<_>>())
             .unwrap_or_default();
         let candidates = [name, dir_name];
         candidates.iter().any(|c| {
@@ -1549,7 +1598,9 @@ fn asset_matches_pattern(asset_name: &str, pattern: Option<&str>, plugin_name: &
         return lower.contains(&p);
     }
     let pname = plugin_name.to_ascii_lowercase();
-    lower.starts_with(&format!("{pname}-")) || lower.starts_with(&format!("{pname}_")) || lower == format!("{pname}.tar.gz")
+    lower.starts_with(&format!("{pname}-"))
+        || lower.starts_with(&format!("{pname}_"))
+        || lower == format!("{pname}.tar.gz")
 }
 
 fn extract_upstream_version(tag: &str, plugin_name: &str) -> String {
@@ -1569,10 +1620,17 @@ fn fetch_upstream_latest_release(
     upstream: &plobi_plugin::PluginUpstreamManifest,
     plugin_name: &str,
 ) -> Option<(String, String, String)> {
-    let api_url = if let Some(explicit) = upstream.release_api.as_deref().map(str::trim).filter(|s| s.starts_with("https://") || s.starts_with("http://")) {
+    let api_url = if let Some(explicit) = upstream
+        .release_api
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| s.starts_with("https://") || s.starts_with("http://"))
+    {
         explicit.to_string()
     } else if upstream.has_repo() {
-        let repo = upstream.repo.trim()
+        let repo = upstream
+            .repo
+            .trim()
             .trim_start_matches("https://github.com/")
             .trim_start_matches("http://github.com/")
             .trim_end_matches(".git")
@@ -1604,9 +1662,9 @@ fn fetch_upstream_latest_release(
     let version = extract_upstream_version(tag, plugin_name);
     let assets = val.get("assets").and_then(Value::as_array)?;
     let chosen = assets.iter().find(|a| {
-        a.get("name")
-            .and_then(Value::as_str)
-            .is_some_and(|n| asset_matches_pattern(n, upstream.asset_pattern.as_deref(), plugin_name))
+        a.get("name").and_then(Value::as_str).is_some_and(|n| {
+            asset_matches_pattern(n, upstream.asset_pattern.as_deref(), plugin_name)
+        })
     })?;
     let dl_url = chosen
         .get("browser_download_url")
@@ -1660,15 +1718,20 @@ fn dispatch_single_plugin_update(state: &GatewayState, name: &str) -> (StatusCod
         .to_string();
     let mut effective_source = registry_source;
 
-    let has_upstream_repo = entry
-        .manifest
-        .upstream
-        .as_ref()
-        .is_some_and(|u| u.has_repo() || u.release_api.as_deref().is_some_and(|s| !s.trim().is_empty()));
+    let has_upstream_repo = entry.manifest.upstream.as_ref().is_some_and(|u| {
+        u.has_repo()
+            || u.release_api
+                .as_deref()
+                .is_some_and(|s| !s.trim().is_empty())
+    });
 
-    if (download_url.is_empty() || !is_newer_version(&entry.manifest.version, &remote_version)) && has_upstream_repo {
+    if (download_url.is_empty() || !is_newer_version(&entry.manifest.version, &remote_version))
+        && has_upstream_repo
+    {
         if let Some(ref upstream) = entry.manifest.upstream {
-            if let Some((up_ver, up_url, up_sha)) = fetch_upstream_latest_release(upstream, &entry.manifest.name) {
+            if let Some((up_ver, up_url, up_sha)) =
+                fetch_upstream_latest_release(upstream, &entry.manifest.name)
+            {
                 if download_url.is_empty() || is_newer_version(&remote_version, &up_ver) {
                     remote_version = up_ver;
                     download_url = up_url;
@@ -1699,7 +1762,10 @@ fn dispatch_single_plugin_update(state: &GatewayState, name: &str) -> (StatusCod
         );
         if let Some(obj) = install_res.as_object_mut() {
             obj.insert("version".to_string(), json!(remote_version));
-            obj.insert("previous_version".to_string(), json!(entry.manifest.version));
+            obj.insert(
+                "previous_version".to_string(),
+                json!(entry.manifest.version),
+            );
             obj.insert("latest_version".to_string(), json!(remote_version));
             obj.insert("registry_source".to_string(), json!(effective_source));
             obj.insert("updatable".to_string(), json!(true));
@@ -1823,7 +1889,9 @@ pub fn dispatch_plugin_route(
                 .and_then(Value::as_object)
                 .or_else(|| payload.as_object())
             else {
-                return Some(bad_request("expected JSON object of plugin settings values"));
+                return Some(bad_request(
+                    "expected JSON object of plugin settings values",
+                ));
             };
             let mut cfg = load_structured_config(state);
             if let Some(root) = cfg.as_object_mut() {
@@ -1895,7 +1963,9 @@ pub fn dispatch_plugin_route(
             });
             Some((StatusCode::OK, json!({ "cards": cards })))
         }
-        (&Method::GET, p) | (&Method::POST, p) if p.starts_with("/api/plugins/") && p.contains("/catalog") => {
+        (&Method::GET, p) | (&Method::POST, p)
+            if p.starts_with("/api/plugins/") && p.contains("/catalog") =>
+        {
             if *method == Method::POST {
                 if let Some(plugin_name) = parse_plugin_catalog_toggle_route(p) {
                     let payload: ToggleCatalogCardPayload =
@@ -1917,9 +1987,8 @@ pub fn dispatch_plugin_route(
                                 .entry("catalog_cards".to_string())
                                 .or_insert_with(|| json!({}));
                             if let Some(acm) = all_cards.as_object_mut() {
-                                let plugin_cards = acm
-                                    .entry(plugin_name.clone())
-                                    .or_insert_with(|| json!({}));
+                                let plugin_cards =
+                                    acm.entry(plugin_name.clone()).or_insert_with(|| json!({}));
                                 if let Some(pcm) = plugin_cards.as_object_mut() {
                                     if payload.enabled {
                                         let name = if payload.name.trim().is_empty() {
@@ -2060,7 +2129,9 @@ pub fn dispatch_plugin_route(
         (&Method::POST, "/api/dashboard/agent-plugins/install") => {
             Some(install_local_plugin(state, body))
         }
-        (&Method::POST, p) if p.starts_with("/api/dashboard/agent-plugins/") && p.ends_with("/update") => {
+        (&Method::POST, p)
+            if p.starts_with("/api/dashboard/agent-plugins/") && p.ends_with("/update") =>
+        {
             let name = parse_agent_plugin_update(p)?;
             Some(dispatch_single_plugin_update(state, &name))
         }
@@ -2119,9 +2190,7 @@ pub fn dispatch_plugin_route(
                         .entry("capabilities".to_string())
                         .or_insert_with(|| json!({}));
                     if let Some(cm) = caps_obj.as_object_mut() {
-                        let plugin_caps = cm
-                            .entry(plugin.to_string())
-                            .or_insert_with(|| json!({}));
+                        let plugin_caps = cm.entry(plugin.to_string()).or_insert_with(|| json!({}));
                         if let Some(entry_map) = plugin_caps.as_object_mut() {
                             entry_map.insert(cap.to_string(), json!(payload.granted));
                         }
@@ -2155,8 +2224,7 @@ mod tests {
 
     #[test]
     fn derives_oauth_providers_from_plugin_manifests() {
-        let tmp =
-            std::env::temp_dir().join(format!("plobi-provider-oauth-{}", std::process::id()));
+        let tmp = std::env::temp_dir().join(format!("plobi-provider-oauth-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&tmp);
         let repo = tmp.join("repo-plugins");
 
@@ -2210,7 +2278,11 @@ mod tests {
         .with_repo_plugins_dir(repo);
 
         let rows = providers_oauth_json(&state);
-        assert_eq!(rows.len(), 1, "api-key providers stay out of the accounts list");
+        assert_eq!(
+            rows.len(),
+            1,
+            "api-key providers stay out of the accounts list"
+        );
         assert_eq!(rows[0]["id"], "nous");
         assert_eq!(rows[0]["name"], "pluginNames.model-providers-nous");
         assert_eq!(rows[0]["flow"], "device_code");
@@ -2243,7 +2315,9 @@ mod tests {
 
         let fp1 = compute_plugin_fingerprint(&pdir, "index.html");
         assert_eq!(fp1.len(), 64);
-        assert!(fp1.bytes().all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase()));
+        assert!(fp1
+            .bytes()
+            .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase()));
         assert_eq!(fp1, compute_plugin_fingerprint(&pdir, "index.html"));
 
         std::fs::write(pdir.join("ui/index.html"), "<h1>v2</h1>").unwrap();
@@ -2293,12 +2367,21 @@ mod tests {
             dispatch_plugin_route(&Method::GET, "/api/dashboard/plugins/hub", &[], &state).unwrap();
         assert_eq!(st, StatusCode::OK);
         assert_eq!(hub["plugins"][0]["name"], "office");
-        assert_eq!(hub["plugins"][0]["display_name"], "pluginNames.file-handlers-office");
+        assert_eq!(
+            hub["plugins"][0]["display_name"],
+            "pluginNames.file-handlers-office"
+        );
         assert_eq!(hub["plugins"][0]["kind"], "ui");
         assert_eq!(hub["plugins"][0]["collection"]["id"], "file-handlers");
         assert_eq!(hub["plugins"][0]["extensions"], json!([".docx", ".xlsx"]));
         assert_eq!(hub["plugins"][0]["enabled"], true);
-        assert_eq!(hub["plugins"][0]["workspace_tabs"].as_array().unwrap().len(), 1);
+        assert_eq!(
+            hub["plugins"][0]["workspace_tabs"]
+                .as_array()
+                .unwrap()
+                .len(),
+            1
+        );
         assert_eq!(hub["slots"].as_array().unwrap().len(), 1);
 
         let (st, slots_before) =
@@ -2586,7 +2669,8 @@ print(json.dumps({
         assert_eq!(refreshed["source"], "refreshed");
         assert_eq!(refreshed["entries"][0]["enabled"], true);
 
-        let toggle_off = serde_json::to_vec(&json!({ "id": "demo-app", "enabled": false })).unwrap();
+        let toggle_off =
+            serde_json::to_vec(&json!({ "id": "demo-app", "enabled": false })).unwrap();
         let (st, _) = dispatch_plugin_route(
             &Method::POST,
             "/api/plugins/custom-relay/catalog/toggle",
@@ -2694,7 +2778,10 @@ print(json.dumps({
         std::fs::create_dir_all(&office_dir).unwrap();
         std::fs::write(
             tmp.join("config.yaml"),
-            format!("plugins:\n  registry_url: {}\n", ["https", "://", "registry.invalid", "/plugins-index.json"].concat()),
+            format!(
+                "plugins:\n  registry_url: {}\n",
+                ["https", "://", "registry.invalid", "/plugins-index.json"].concat()
+            ),
         )
         .unwrap();
         std::fs::write(
@@ -2784,13 +2871,8 @@ print(json.dumps({
         assert_eq!(res_cached["updated"], false);
 
         // official_catalog shape and installed flag
-        let (st_hub, hub) = dispatch_plugin_route(
-            &Method::GET,
-            "/api/dashboard/plugins/hub",
-            &[],
-            &state,
-        )
-        .unwrap();
+        let (st_hub, hub) =
+            dispatch_plugin_route(&Method::GET, "/api/dashboard/plugins/hub", &[], &state).unwrap();
         assert_eq!(st_hub, StatusCode::OK);
         let catalog = hub["official_catalog"].as_array().unwrap();
         assert_eq!(catalog.len(), 1);
@@ -2881,10 +2963,21 @@ print(json.dumps({
 
         manifest.name = "Agenda".to_string();
         assert_eq!(extract_upstream_version("v0.2.0", "Agenda"), "0.2.0");
-        assert_eq!(extract_upstream_version("plugin-Agenda-v0.3.1", "Agenda"), "0.3.1");
+        assert_eq!(
+            extract_upstream_version("plugin-Agenda-v0.3.1", "Agenda"),
+            "0.3.1"
+        );
         assert_eq!(extract_upstream_version("Agenda-0.4.0", "Agenda"), "0.4.0");
         assert!(asset_matches_pattern("Agenda-0.2.0.tar.gz", None, "Agenda"));
-        assert!(!asset_matches_pattern("Office-0.2.0.tar.gz", None, "Agenda"));
-        assert!(asset_matches_pattern("custom-bundle.tar.gz", Some("*.tar.gz"), "Agenda"));
+        assert!(!asset_matches_pattern(
+            "Office-0.2.0.tar.gz",
+            None,
+            "Agenda"
+        ));
+        assert!(asset_matches_pattern(
+            "custom-bundle.tar.gz",
+            Some("*.tar.gz"),
+            "Agenda"
+        ));
     }
 }

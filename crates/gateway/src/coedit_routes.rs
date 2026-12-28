@@ -132,7 +132,10 @@ fn compute_simple_diff(old_bytes: &[u8], new_bytes: &[u8]) -> String {
     if old_bytes == new_bytes {
         return String::new();
     }
-    let (Ok(old_text), Ok(new_text)) = (std::str::from_utf8(old_bytes), std::str::from_utf8(new_bytes)) else {
+    let (Ok(old_text), Ok(new_text)) = (
+        std::str::from_utf8(old_bytes),
+        std::str::from_utf8(new_bytes),
+    ) else {
         return format!(
             "[binary change: {} bytes -> {} bytes]",
             old_bytes.len(),
@@ -143,7 +146,10 @@ fn compute_simple_diff(old_bytes: &[u8], new_bytes: &[u8]) -> String {
     let new_lines: Vec<&str> = new_text.lines().collect();
 
     let mut prefix = 0;
-    while prefix < old_lines.len() && prefix < new_lines.len() && old_lines[prefix] == new_lines[prefix] {
+    while prefix < old_lines.len()
+        && prefix < new_lines.len()
+        && old_lines[prefix] == new_lines[prefix]
+    {
         prefix += 1;
     }
     let mut old_end = old_lines.len();
@@ -222,8 +228,8 @@ fn build_status_value(state: &GatewayState, raw_path: &str) -> Value {
     let current_hash = sha256_hex(&current_bytes);
     let pending = current_hash != meta.last_file_hash;
     let last_diff = if pending {
-        let prev_bytes = std::fs::read(snapshot_file_for(&dir, &meta.last_snapshot_id))
-            .unwrap_or_default();
+        let prev_bytes =
+            std::fs::read(snapshot_file_for(&dir, &meta.last_snapshot_id)).unwrap_or_default();
         compute_simple_diff(&prev_bytes, &current_bytes)
     } else {
         meta.last_diff.clone()
@@ -348,10 +354,12 @@ pub fn dispatch_coedit_route(
             }
             let dir = coedit_dir_for(state, file_path);
             let Some(mut meta) = load_meta(&dir) else {
-                return Some(bad_request("coedit tracking is not initialized for this file"));
+                return Some(bad_request(
+                    "coedit tracking is not initialized for this file",
+                ));
             };
-            let prev_bytes = std::fs::read(snapshot_file_for(&dir, &meta.last_snapshot_id))
-                .unwrap_or_default();
+            let prev_bytes =
+                std::fs::read(snapshot_file_for(&dir, &meta.last_snapshot_id)).unwrap_or_default();
             let curr_bytes = match std::fs::read(file_path) {
                 Ok(b) => b,
                 Err(err) => return Some(internal_error(err.to_string())),
@@ -384,16 +392,17 @@ pub fn dispatch_coedit_route(
             }
             let dir = coedit_dir_for(state, file_path);
             let Some(mut meta) = load_meta(&dir) else {
-                return Some(bad_request("coedit tracking is not initialized for this file"));
+                return Some(bad_request(
+                    "coedit tracking is not initialized for this file",
+                ));
             };
-            let prev_bytes = std::fs::read(snapshot_file_for(&dir, &meta.last_snapshot_id))
-                .unwrap_or_default();
+            let prev_bytes =
+                std::fs::read(snapshot_file_for(&dir, &meta.last_snapshot_id)).unwrap_or_default();
             let next_bytes = if let Some(content) = payload.content {
                 let bytes = content.into_bytes();
-                if let Err(err) = plobi_fs::write_buffer_atomic(
-                    file_path.to_string_lossy().to_string(),
-                    &bytes,
-                ) {
+                if let Err(err) =
+                    plobi_fs::write_buffer_atomic(file_path.to_string_lossy().to_string(), &bytes)
+                {
                     return Some(internal_error(err));
                 }
                 bytes
@@ -432,7 +441,9 @@ pub fn dispatch_coedit_route(
             let file_path = Path::new(raw_path);
             let dir = coedit_dir_for(state, file_path);
             let Some(mut meta) = load_meta(&dir) else {
-                return Some(bad_request("coedit tracking is not initialized for this file"));
+                return Some(bad_request(
+                    "coedit tracking is not initialized for this file",
+                ));
             };
             let snap_path = snapshot_file_for(&dir, snap_id);
             if !snap_path.is_file() {
@@ -501,8 +512,7 @@ mod tests {
         assert_eq!(s0["initialized"], false);
 
         // Init
-        let init_body =
-            serde_json::to_vec(&json!({ "path": target.to_string_lossy() })).unwrap();
+        let init_body = serde_json::to_vec(&json!({ "path": target.to_string_lossy() })).unwrap();
         let (st, s1) = dispatch_coedit_route(
             &Method::POST,
             "/api/files/coedit/init",
@@ -516,7 +526,10 @@ mod tests {
         assert_eq!(s1["initialized"], true);
         assert_eq!(s1["pending_human_edits"], false);
         assert_eq!(s1["history"].as_array().unwrap().len(), 1);
-        let snap1 = s1["history"][0]["snapshot_id"].as_str().unwrap().to_string();
+        let snap1 = s1["history"][0]["snapshot_id"]
+            .as_str()
+            .unwrap()
+            .to_string();
 
         // Human edits file externally -> pending_human_edits becomes true with diff
         std::fs::write(&target, "line 1\nline 2 edited\n").unwrap();
@@ -555,7 +568,10 @@ mod tests {
         )
         .unwrap();
         assert_eq!(st, StatusCode::OK);
-        assert_eq!(std::fs::read_to_string(&target).unwrap(), "line 1\nline 2 compiled\n");
+        assert_eq!(
+            std::fs::read_to_string(&target).unwrap(),
+            "line 1\nline 2 compiled\n"
+        );
         assert_eq!(s4["history"].as_array().unwrap().len(), 3);
 
         // Rollback to snap-0001 restores original content
@@ -574,7 +590,10 @@ mod tests {
         .unwrap();
         assert_eq!(st, StatusCode::OK);
         assert_eq!(s5["pending_human_edits"], false);
-        assert_eq!(std::fs::read_to_string(&target).unwrap(), "line 1\nline 2\n");
+        assert_eq!(
+            std::fs::read_to_string(&target).unwrap(),
+            "line 1\nline 2\n"
+        );
 
         // Reject unsafe snapshot_id
         let bad_rb = serde_json::to_vec(&json!({

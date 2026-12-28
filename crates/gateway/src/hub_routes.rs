@@ -313,10 +313,9 @@ pub fn dispatch_hub_route(
                     {
                         continue;
                     }
-                    if results
-                        .iter()
-                        .any(|r| r.get("identifier").and_then(Value::as_str) == Some(ident.as_str()))
-                    {
+                    if results.iter().any(|r| {
+                        r.get("identifier").and_then(Value::as_str) == Some(ident.as_str())
+                    }) {
                         continue;
                     }
                     results.push(json!({
@@ -348,7 +347,11 @@ pub fn dispatch_hub_route(
                 }
             }
             scripts.sort();
-            if let Some(requested) = query_map.get("name").map(|s| s.trim()).filter(|s| !s.is_empty()) {
+            if let Some(requested) = query_map
+                .get("name")
+                .map(|s| s.trim())
+                .filter(|s| !s.is_empty())
+            {
                 if !is_safe_filename(requested) {
                     return Some((
                         StatusCode::BAD_REQUEST,
@@ -384,7 +387,11 @@ pub fn dispatch_hub_route(
                     json!({ "error": "key must not be empty" }),
                 ));
             }
-            Some(offline_env_probe(key, payload.value.trim(), payload.api_key.trim()))
+            Some(offline_env_probe(
+                key,
+                payload.value.trim(),
+                payload.api_key.trim(),
+            ))
         }
         (&Method::POST, "/api/ops/debug-share") => {
             let home = plobi_home_for_state(state);
@@ -592,9 +599,17 @@ mod tests {
         let tmp = std::env::temp_dir().join(format!("plobi-hub-test-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&tmp);
         std::fs::create_dir_all(tmp.join("skills").join("rust-audit")).unwrap();
-        std::fs::write(tmp.join("skills").join("rust-audit").join("SKILL.md"), "# audit").unwrap();
+        std::fs::write(
+            tmp.join("skills").join("rust-audit").join("SKILL.md"),
+            "# audit",
+        )
+        .unwrap();
         std::fs::create_dir_all(tmp.join("cron").join("scripts")).unwrap();
-        std::fs::write(tmp.join("cron").join("scripts").join("daily.sh"), "echo ok\n").unwrap();
+        std::fs::write(
+            tmp.join("cron").join("scripts").join("daily.sh"),
+            "echo ok\n",
+        )
+        .unwrap();
 
         let state = GatewayState::new(
             Arc::new(SessionDb::open_in_memory().unwrap()),
@@ -612,9 +627,14 @@ mod tests {
         assert!(cat["entries"].as_array().unwrap().len() >= 3);
 
         let inst_body = serde_json::to_vec(&json!({ "name": "fetch" })).unwrap();
-        let (st, inst) =
-            dispatch_hub_route(&Method::POST, "/api/mcp/catalog/install", &empty, &inst_body, &state)
-                .unwrap();
+        let (st, inst) = dispatch_hub_route(
+            &Method::POST,
+            "/api/mcp/catalog/install",
+            &empty,
+            &inst_body,
+            &state,
+        )
+        .unwrap();
         assert_eq!(st, StatusCode::OK);
         assert_eq!(inst["ok"], true);
         assert!(state.mcp.get_server("fetch").is_some());

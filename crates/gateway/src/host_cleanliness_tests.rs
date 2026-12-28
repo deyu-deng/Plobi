@@ -40,10 +40,7 @@ const FORBIDDEN_VENDOR_NAMES: &[&str] = &[
 ];
 
 fn production_section(source: &str) -> &str {
-    source
-        .split("#[cfg(test)]")
-        .next()
-        .unwrap_or(source)
+    source.split("#[cfg(test)]").next().unwrap_or(source)
 }
 
 #[test]
@@ -107,13 +104,23 @@ fn guest_plugins_have_valid_manifests_and_unique_orders() {
         let dir = plugins_dir.join(required);
         let json_path = dir.join("plugin.json");
         assert!(json_path.is_file(), "missing {}", json_path.display());
-        assert!(!dir.join("plugin.yaml").exists(), "legacy plugin.yaml should be removed in {}", dir.display());
+        assert!(
+            !dir.join("plugin.yaml").exists(),
+            "legacy plugin.yaml should be removed in {}",
+            dir.display()
+        );
         let raw = std::fs::read_to_string(&json_path).unwrap();
         let parsed = plobi_plugin::PluginManifest::parse_json(&raw, required).unwrap();
         assert_eq!(parsed.kind, "guest-surface");
-        let guest = parsed.guest.as_ref().expect("guest spec must be inside plugin.json");
+        let guest = parsed
+            .guest
+            .as_ref()
+            .expect("guest spec must be inside plugin.json");
         assert!(
-            guest.get("gui_app").and_then(|v| v.as_str()).is_some_and(|s| !s.is_empty()),
+            guest
+                .get("gui_app")
+                .and_then(|v| v.as_str())
+                .is_some_and(|s| !s.is_empty()),
             "missing guest.gui_app in {}",
             json_path.display()
         );

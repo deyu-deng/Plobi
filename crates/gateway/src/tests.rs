@@ -32,8 +32,7 @@ fn gateway_routes_status_sessions_cron_and_lifecycle() {
     assert_eq!(status["engine"], "rust");
 
     // Missing session returns 404
-    let (st, _) =
-        dispatch_route(&Method::GET, "/api/sessions/missing", &empty, &[], &state);
+    let (st, _) = dispatch_route(&Method::GET, "/api/sessions/missing", &empty, &[], &state);
     assert_eq!(st, StatusCode::NOT_FOUND);
 
     let create_body = serde_json::to_vec(&json!({
@@ -90,14 +89,18 @@ fn gateway_routes_status_sessions_cron_and_lifecycle() {
         "prompt": "check"
     }))
     .unwrap();
-    let (st, created_cron) =
-        dispatch_route(&Method::POST, "/api/cron", &empty, &cron_body, &state);
+    let (st, created_cron) = dispatch_route(&Method::POST, "/api/cron", &empty, &cron_body, &state);
     assert_eq!(st, StatusCode::CREATED);
     assert!(created_cron["next_run_at"].as_f64().is_some());
     assert!(tmp_cron.is_file());
 
-    let (st, _) =
-        dispatch_route(&Method::DELETE, "/api/cron/daily-check", &empty, &[], &state);
+    let (st, _) = dispatch_route(
+        &Method::DELETE,
+        "/api/cron/daily-check",
+        &empty,
+        &[],
+        &state,
+    );
     assert_eq!(st, StatusCode::OK);
 
     // Rewind, restore, end, reopen & archive
@@ -181,8 +184,8 @@ fn gateway_routes_status_sessions_cron_and_lifecycle() {
 }
 
 use plobi_providers::{
-    BoxFuture, ChatRequest, ChatResponse, FinishReason, LlmProvider, ProviderKind, ProviderRegistry,
-    ProviderResult, TokenUsage,
+    BoxFuture, ChatRequest, ChatResponse, FinishReason, LlmProvider, ProviderKind,
+    ProviderRegistry, ProviderResult, TokenUsage,
 };
 use plobi_runtime::AgentRuntime;
 use std::sync::RwLock;
@@ -367,9 +370,11 @@ async fn e2e_tcp_http_sse_chat_interrupt_reload_and_interactions() {
     let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(3);
     while tokio::time::Instant::now() < deadline && !collected.contains("\"turn_done\"") {
         line.clear();
-        if let Ok(Ok(n)) =
-            tokio::time::timeout(std::time::Duration::from_millis(500), sse_reader.read_line(&mut line))
-                .await
+        if let Ok(Ok(n)) = tokio::time::timeout(
+            std::time::Duration::from_millis(500),
+            sse_reader.read_line(&mut line),
+        )
+        .await
         {
             if n == 0 {
                 break;

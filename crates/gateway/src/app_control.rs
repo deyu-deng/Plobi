@@ -134,7 +134,9 @@ impl AppControlHandler for GatewayAppControl {
                     let proxy_val = params.get("proxy").unwrap_or(&params);
                     let mut next: plobi_proxy::HostProxyConfig =
                         serde_json::from_value(proxy_val.clone()).map_err(|e| {
-                            ToolError::InvalidArguments(format!("invalid network proxy config: {e}"))
+                            ToolError::InvalidArguments(format!(
+                                "invalid network proxy config: {e}"
+                            ))
                         })?;
                     next.url = next.url.trim().to_string();
                     next.no_proxy = next.no_proxy.trim().to_string();
@@ -281,7 +283,11 @@ impl AppControlHandler for GatewayAppControl {
                     let model = params.get("model").and_then(Value::as_str).unwrap_or("");
                     let (cleared, p, m) = set_agent_model_override(&home, id, provider, model)
                         .map_err(ToolError::Execution)?;
-                    publish_change(&state, &action, json!({ "id": id, "provider": p, "model": m }));
+                    publish_change(
+                        &state,
+                        &action,
+                        json!({ "id": id, "provider": p, "model": m }),
+                    );
                     Ok(json!({ "ok": true, "cleared": cleared, "provider": p, "model": m }))
                 }
                 "agents.set_tool_prefs" => {
@@ -306,23 +312,31 @@ impl AppControlHandler for GatewayAppControl {
                 }
                 "plugins.set_enabled" => {
                     let name = require_str(&params, "name")?;
-                    let enabled = params
-                        .get("enabled")
-                        .and_then(Value::as_bool)
-                        .ok_or_else(|| ToolError::InvalidArguments("missing bool 'enabled'".into()))?;
+                    let enabled =
+                        params
+                            .get("enabled")
+                            .and_then(Value::as_bool)
+                            .ok_or_else(|| {
+                                ToolError::InvalidArguments("missing bool 'enabled'".into())
+                            })?;
                     set_plugin_enabled(&state, name, enabled).map_err(ToolError::Execution)?;
                     let sync = sync_plugin_backends(&state);
                     publish_change(&state, &action, json!({ "name": name, "enabled": enabled }));
-                    Ok(json!({ "ok": true, "name": name, "enabled": enabled, "backend_sync": sync }))
+                    Ok(
+                        json!({ "ok": true, "name": name, "enabled": enabled, "backend_sync": sync }),
+                    )
                 }
 
                 "skills.list" => Ok(json!({ "skills": list_skills_json(&state) })),
                 "skills.set_enabled" => {
                     let name = require_str(&params, "name")?;
-                    let enabled = params
-                        .get("enabled")
-                        .and_then(Value::as_bool)
-                        .ok_or_else(|| ToolError::InvalidArguments("missing bool 'enabled'".into()))?;
+                    let enabled =
+                        params
+                            .get("enabled")
+                            .and_then(Value::as_bool)
+                            .ok_or_else(|| {
+                                ToolError::InvalidArguments("missing bool 'enabled'".into())
+                            })?;
                     set_skill_enabled(&state, name, enabled).map_err(ToolError::Execution)?;
                     publish_change(&state, &action, json!({ "name": name, "enabled": enabled }));
                     Ok(json!({ "ok": true, "name": name, "enabled": enabled }))
@@ -330,10 +344,13 @@ impl AppControlHandler for GatewayAppControl {
 
                 "toolsets.set_enabled" => {
                     let name = require_str(&params, "name")?;
-                    let enabled = params
-                        .get("enabled")
-                        .and_then(Value::as_bool)
-                        .ok_or_else(|| ToolError::InvalidArguments("missing bool 'enabled'".into()))?;
+                    let enabled =
+                        params
+                            .get("enabled")
+                            .and_then(Value::as_bool)
+                            .ok_or_else(|| {
+                                ToolError::InvalidArguments("missing bool 'enabled'".into())
+                            })?;
                     set_toolset_enabled(&state, name, enabled).map_err(ToolError::Execution)?;
                     publish_change(&state, &action, json!({ "name": name, "enabled": enabled }));
                     Ok(json!({ "ok": true, "name": name, "enabled": enabled }))
@@ -356,10 +373,14 @@ impl AppControlHandler for GatewayAppControl {
 
                 "mcp.list" => Ok(json!({ "servers": state.mcp.list_servers() })),
                 "mcp.upsert" => {
-                    let cfg: McpServerConfig = serde_json::from_value(params.clone())
-                        .map_err(|e| ToolError::InvalidArguments(format!("invalid mcp config: {e}")))?;
+                    let cfg: McpServerConfig =
+                        serde_json::from_value(params.clone()).map_err(|e| {
+                            ToolError::InvalidArguments(format!("invalid mcp config: {e}"))
+                        })?;
                     if cfg.name.trim().is_empty() {
-                        return Err(ToolError::InvalidArguments("mcp server name must not be empty".into()));
+                        return Err(ToolError::InvalidArguments(
+                            "mcp server name must not be empty".into(),
+                        ));
                     }
                     let name = cfg.name.clone();
                     state.mcp.upsert_server(cfg);
@@ -371,10 +392,13 @@ impl AppControlHandler for GatewayAppControl {
                 }
                 "mcp.set_enabled" => {
                     let name = require_str(&params, "name")?;
-                    let enabled = params
-                        .get("enabled")
-                        .and_then(Value::as_bool)
-                        .ok_or_else(|| ToolError::InvalidArguments("missing bool 'enabled'".into()))?;
+                    let enabled =
+                        params
+                            .get("enabled")
+                            .and_then(Value::as_bool)
+                            .ok_or_else(|| {
+                                ToolError::InvalidArguments("missing bool 'enabled'".into())
+                            })?;
                     if !state.mcp.set_server_enabled(name, enabled) {
                         return Err(ToolError::NotFound(format!("mcp server '{name}'")));
                     }
@@ -403,10 +427,14 @@ impl AppControlHandler for GatewayAppControl {
                     Ok(json!({ "agents": list }))
                 }
                 "acp.register" => {
-                    let entry: AcpAgentEntry = serde_json::from_value(params.clone())
-                        .map_err(|e| ToolError::InvalidArguments(format!("invalid acp entry: {e}")))?;
+                    let entry: AcpAgentEntry =
+                        serde_json::from_value(params.clone()).map_err(|e| {
+                            ToolError::InvalidArguments(format!("invalid acp entry: {e}"))
+                        })?;
                     if entry.id.trim().is_empty() || entry.command.trim().is_empty() {
-                        return Err(ToolError::InvalidArguments("acp id and command required".into()));
+                        return Err(ToolError::InvalidArguments(
+                            "acp id and command required".into(),
+                        ));
                     }
                     let id = entry.id.clone();
                     {
@@ -475,8 +503,10 @@ impl AppControlHandler for GatewayAppControl {
 pub fn attach_app_control(shared_state: &Arc<GatewayState>) {
     let handler: Arc<dyn AppControlHandler> =
         Arc::new(GatewayAppControl::new(Arc::downgrade(shared_state)));
-    let interaction =
-        make_runtime_interaction_handler(shared_state.interactions.clone(), shared_state.hub.clone());
+    let interaction = make_runtime_interaction_handler(
+        shared_state.interactions.clone(),
+        shared_state.hub.clone(),
+    );
     shared_state
         .tools
         .register(Arc::new(AppControlTool::new(handler, Some(interaction))));

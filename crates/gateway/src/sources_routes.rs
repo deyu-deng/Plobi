@@ -25,9 +25,16 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 const SUPPORTED_IMPORT_EXTS: &[&str] = &["ics", "ical", "csv", "md", "txt", "opml"];
+
+/// Upper bound for one source-plugin collection run (spawn + MCP handshake +
+/// `tools/call`). A misbehaving plugin must never pin a gateway worker forever.
+const COLLECT_TIMEOUT_SECS: u64 = 120;
+const COLLECT_TIMEOUT_POLL_MS: u64 = 100;
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 struct SourceUserConfig {
@@ -123,6 +130,51 @@ fn discover_source_plugins(
     out
 }
 
+/// Clears the "still running" flag when the enclosing collection call returns, so
+/// the watchdog thread exits instead of killing an already finished process.
+struct CollectGuard(Arc<AtomicBool>);
+
+impl Drop for CollectGuard {
+    fn drop(&mut self) {
+        self.0.store(true, Ordering::SeqCst);
+    }
+}
+
+fn terminate_process(pid: u32) {
+    #[cfg(unix)]
+    {
+        let _ = std::process::Command::new("kill")
+            .arg("-9")
+            .arg(pid.to_string())
+            .status();
+    }
+    #[cfg(windows)]
+    {
+        let _ = std::process::Command::new("taskkill")
+            .args(["/F", "/PID", &pid.to_string()])
+            .status();
+    }
+}
+
+/// Runs the blocking stdio MCP collection off the async runtime so a slow plugin
+/// cannot pin a tokio worker thread.
+async fn collect_in_background(
+    home: PathBuf,
+    plugin: plobi_plugin::DiscoveredPlugin,
+    setup_args: Value,
+) -> (bool, String, String) {
+    let handle =
+        tokio::task::spawn_blocking(move || invoke_source_mcp_collect(&home, &plugin, &setup_args));
+    match handle.await {
+        Ok(outcome) => outcome,
+        Err(err) => (
+            false,
+            "error".to_string(),
+            format!("采集任务执行失败：{err}"),
+        ),
+    }
+}
+
 /// Spawns a source plugin's stdio MCP server once, discovers its `*_collect` tool,
 /// and invokes it with the saved `setup` parameters.
 fn invoke_source_mcp_collect(
@@ -139,7 +191,10 @@ fn invoke_source_mcp_collect(
         return (
             false,
             "error".to_string(),
-            format!("信源插件 '{}' 未声明可用的本地采集后端（mcp stdio）。", plugin.manifest.name),
+            format!(
+                "信源插件 '{}' 未声明可用的本地采集后端（mcp stdio）。",
+                plugin.manifest.name
+            ),
         );
     };
 
@@ -166,15 +221,46 @@ fn invoke_source_mcp_collect(
         }
     };
 
+    let child_pid = child.id();
+    let timed_out = Arc::new(AtomicBool::new(false));
+    let finished = Arc::new(AtomicBool::new(false));
+    {
+        let timed_out = Arc::clone(&timed_out);
+        let finished = Arc::clone(&finished);
+        std::thread::spawn(move || {
+            let deadline = Instant::now() + Duration::from_secs(COLLECT_TIMEOUT_SECS);
+            while Instant::now() < deadline {
+                if finished.load(Ordering::SeqCst) {
+                    return;
+                }
+                std::thread::sleep(Duration::from_millis(COLLECT_TIMEOUT_POLL_MS));
+            }
+            if finished.load(Ordering::SeqCst) {
+                return;
+            }
+            timed_out.store(true, Ordering::SeqCst);
+            terminate_process(child_pid);
+        });
+    }
+    let _collect_guard = CollectGuard(Arc::clone(&finished));
+
     let Some(mut stdin) = child.stdin.take() else {
         let _ = child.kill();
         let _ = child.wait();
-        return (false, "error".to_string(), "无法打开插件 stdin 通道。".to_string());
+        return (
+            false,
+            "error".to_string(),
+            "无法打开插件 stdin 通道。".to_string(),
+        );
     };
     let Some(stdout) = child.stdout.take() else {
         let _ = child.kill();
         let _ = child.wait();
-        return (false, "error".to_string(), "无法打开插件 stdout 通道。".to_string());
+        return (
+            false,
+            "error".to_string(),
+            "无法打开插件 stdout 通道。".to_string(),
+        );
     };
     let mut reader = BufReader::new(stdout);
 
@@ -235,7 +321,17 @@ fn invoke_source_mcp_collect(
         return (
             false,
             "error".to_string(),
-            format!("信源插件 '{}' 未提供 *_collect 采集工具。", plugin.manifest.name),
+            if timed_out.load(Ordering::SeqCst) {
+                format!(
+                    "信源插件 '{}' 采集超时（{}s），已终止插件进程。",
+                    plugin.manifest.name, COLLECT_TIMEOUT_SECS
+                )
+            } else {
+                format!(
+                    "信源插件 '{}' 未提供 *_collect 采集工具。",
+                    plugin.manifest.name
+                )
+            },
         );
     };
 
@@ -255,7 +351,14 @@ fn invoke_source_mcp_collect(
         return (
             false,
             "error".to_string(),
-            format!("信源插件 '{}' 采集无响应。", plugin.manifest.name),
+            if timed_out.load(Ordering::SeqCst) {
+                format!(
+                    "信源插件 '{}' 采集超时（{}s），已终止插件进程。",
+                    plugin.manifest.name, COLLECT_TIMEOUT_SECS
+                )
+            } else {
+                format!("信源插件 '{}' 采集无响应。", plugin.manifest.name)
+            },
         );
     };
 
@@ -289,7 +392,11 @@ fn invoke_source_mcp_collect(
     }
 
     let detail = annotate_collect_error(
-        if text.is_empty() { "采集完成。" } else { text },
+        if text.is_empty() {
+            "采集完成。"
+        } else {
+            text
+        },
         !is_err,
     );
     (
@@ -507,7 +614,11 @@ fn update_conversation_decision(
         save_json_atomic(&conversations_allowlist_path(home, plugin_id), &allowed)?;
     }
 
-    Ok(build_conversations_payload(home, repo_plugins_dir, source_id))
+    Ok(build_conversations_payload(
+        home,
+        repo_plugins_dir,
+        source_id,
+    ))
 }
 
 fn disabled_plugins_set(state: &GatewayState) -> BTreeSet<String> {
@@ -552,17 +663,13 @@ fn build_sources_payload(state: &GatewayState) -> Value {
         let plugin_enabled =
             !disabled_plugins.contains(&id) && !disabled_plugins.contains(&plugin.dir_name);
         let user = src_cfg.sources.get(&id);
-        let enabled = user
-            .and_then(|u| u.enabled)
-            .unwrap_or(plugin_enabled);
+        let enabled = user.and_then(|u| u.enabled).unwrap_or(plugin_enabled);
         let enabled_origin = if user.and_then(|u| u.enabled).is_some() {
             "config"
         } else {
             "spec"
         };
-        let cadence = user
-            .map(|u| u.cadence.clone())
-            .unwrap_or_default();
+        let cadence = user.map(|u| u.cadence.clone()).unwrap_or_default();
         let cadence_origin = if !cadence.is_empty() {
             Some("config")
         } else {
@@ -593,7 +700,10 @@ fn build_sources_payload(state: &GatewayState) -> Value {
             "software".to_string()
         };
         let _ = plobi_plugin::provision_plugin_data_dirs(&home, &plugin);
-        category_map.entry(category.clone()).or_default().push(id.clone());
+        category_map
+            .entry(category.clone())
+            .or_default()
+            .push(id.clone());
 
         let count = pool_counts.get(&id).copied().unwrap_or(0);
         let kinds = pool_kinds.get(&id).cloned().unwrap_or_default();
@@ -697,7 +807,8 @@ fn import_file_into_pool(home: &Path, path_str: &str) -> Result<Value, (StatusCo
     let mut pool = load_pool(home);
     let id = format!("file:{path_str}");
     let now = now_secs();
-    let (created, updated, unchanged) = if let Some(existing) = pool.iter_mut().find(|i| i.id == id) {
+    let (created, updated, unchanged) = if let Some(existing) = pool.iter_mut().find(|i| i.id == id)
+    {
         if existing.content == content {
             (0usize, 0usize, 1usize)
         } else {
@@ -733,7 +844,12 @@ fn import_file_into_pool(home: &Path, path_str: &str) -> Result<Value, (StatusCo
     }))
 }
 
-fn search_pool(home: &Path, query: &str, source_filter: Option<&str>, limit: usize) -> Vec<PoolItem> {
+fn search_pool(
+    home: &Path,
+    query: &str,
+    source_filter: Option<&str>,
+    limit: usize,
+) -> Vec<PoolItem> {
     let q = query.trim().to_ascii_lowercase();
     load_pool(home)
         .into_iter()
@@ -866,6 +982,9 @@ pub fn dispatch_sources_route(
                 let plugins = discover_source_plugins(&home, state.repo_plugins_dir.as_deref());
                 let plugin = plugins.into_iter().find(|pl| pl.manifest.name == id);
                 let (ok, state_label, detail) = match plugin {
+                    // Route dispatch is a synchronous fn, so this call cannot move to
+                    // spawn_blocking; the watchdog inside the collector still caps the
+                    // run at COLLECT_TIMEOUT_SECS and reaps the plugin process.
                     Some(pl) => invoke_source_mcp_collect(&home, &pl, &setup_args),
                     None => (
                         false,
@@ -1026,17 +1145,18 @@ impl ToolSource for SourcesToolSource {
                             .map(|e| serde_json::to_value(&e.setup).unwrap_or_else(|_| json!({})))
                             .unwrap_or_else(|| json!({}));
                         let plugins = discover_source_plugins(&home, None);
-                        let (ok, state_label, detail) = match plugins
-                            .into_iter()
-                            .find(|pl| pl.manifest.name == src)
-                        {
-                            Some(pl) => invoke_source_mcp_collect(&home, &pl, &setup_args),
-                            None => (
-                                false,
-                                "error".to_string(),
-                                format!("未找到信源插件 '{src}'。"),
-                            ),
-                        };
+                        let (ok, state_label, detail) =
+                            match plugins.into_iter().find(|pl| pl.manifest.name == src) {
+                                Some(pl) => {
+                                    collect_in_background(home.clone(), pl, setup_args.clone())
+                                        .await
+                                }
+                                None => (
+                                    false,
+                                    "error".to_string(),
+                                    format!("未找到信源插件 '{src}'。"),
+                                ),
+                            };
                         let entry = cfg.sources.entry(src.to_string()).or_default();
                         entry.last_run_at = now_iso_approx();
                         entry.last_state = state_label.clone();
@@ -1051,9 +1171,7 @@ impl ToolSource for SourcesToolSource {
                             .into_iter()
                             .map(|p| p.manifest.name)
                             .collect();
-                        Ok(ToolOutput::ok(
-                            json!({ "sources": plugins }).to_string(),
-                        ))
+                        Ok(ToolOutput::ok(json!({ "sources": plugins }).to_string()))
                     }
                 }
                 "sources_search" => {
@@ -1089,7 +1207,11 @@ mod tests {
         let _ = std::fs::remove_dir_all(&tmp);
         std::fs::create_dir_all(&tmp).unwrap();
         let sample_md = tmp.join("notes.md");
-        std::fs::write(&sample_md, "# Meeting Notes\nDiscuss source pool unification.").unwrap();
+        std::fs::write(
+            &sample_md,
+            "# Meeting Notes\nDiscuss source pool unification.",
+        )
+        .unwrap();
 
         let state = GatewayState::new(
             Arc::new(SessionDb::open_in_memory().unwrap()),
@@ -1098,9 +1220,14 @@ mod tests {
         )
         .with_plobi_home(tmp.clone());
 
-        let (st, listed) =
-            dispatch_sources_route(&Method::GET, "/api/collect/sources", &BTreeMap::new(), &[], &state)
-                .unwrap();
+        let (st, listed) = dispatch_sources_route(
+            &Method::GET,
+            "/api/collect/sources",
+            &BTreeMap::new(),
+            &[],
+            &state,
+        )
+        .unwrap();
         assert_eq!(st, StatusCode::OK);
         let cats = listed["data"]["categories"].as_array().unwrap();
         assert!(cats.iter().any(|c| c["id"] == "file"));
@@ -1156,9 +1283,14 @@ mod tests {
         )
         .unwrap();
 
-        let (st, listed) =
-            dispatch_sources_route(&Method::GET, "/api/collect/sources", &BTreeMap::new(), &[], &state)
-                .unwrap();
+        let (st, listed) = dispatch_sources_route(
+            &Method::GET,
+            "/api/collect/sources",
+            &BTreeMap::new(),
+            &[],
+            &state,
+        )
+        .unwrap();
         assert_eq!(st, StatusCode::OK);
         let wechat = listed["data"]["sources"]
             .as_array()
@@ -1180,7 +1312,8 @@ mod tests {
         assert_eq!(convs["data"]["state"], "ok");
         assert_eq!(convs["data"]["conversations"].as_array().unwrap().len(), 2);
 
-        let toggle_body = serde_json::to_vec(&json!({ "id": "123@chatroom", "status": "excluded" })).unwrap();
+        let toggle_body =
+            serde_json::to_vec(&json!({ "id": "123@chatroom", "status": "excluded" })).unwrap();
         let (st, updated) = dispatch_sources_route(
             &Method::POST,
             "/api/collect/sources/Source-Wechat/conversations",
@@ -1276,7 +1409,11 @@ mod tests {
             spawn_depth: 0,
         };
         let out = src_tool
-            .execute(&ctx, "sources_collect", &json!({ "source": "Source-Missing" }))
+            .execute(
+                &ctx,
+                "sources_collect",
+                &json!({ "source": "Source-Missing" }),
+            )
             .await
             .unwrap();
         let parsed: Value = serde_json::from_str(&out.content).unwrap();

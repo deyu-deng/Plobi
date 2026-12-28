@@ -748,11 +748,10 @@ fn handle_agent_notes(agent_id: &str, state: &GatewayState) -> (StatusCode, Valu
     let mut files = Vec::new();
     scan_markdown_files(&root, &root, &mut files);
 
-    let known_agents: BTreeSet<String> =
-        plobi_runtime::load_roster(&plobi_home_for_state(state))
-            .into_iter()
-            .map(|a| a.id.to_ascii_lowercase())
-            .collect();
+    let known_agents: BTreeSet<String> = plobi_runtime::load_roster(&plobi_home_for_state(state))
+        .into_iter()
+        .map(|a| a.id.to_ascii_lowercase())
+        .collect();
 
     let target_agent = agent_id.trim().to_ascii_lowercase();
     let mut notes = Vec::new();
@@ -807,7 +806,12 @@ struct TrashIdPayload {
 
 fn validate_trash_id(raw: &str) -> Result<String, String> {
     let id = raw.trim();
-    if id.is_empty() || id.contains('/') || id.contains('\\') || id.contains("..") || id.starts_with('.') {
+    if id.is_empty()
+        || id.contains('/')
+        || id.contains('\\')
+        || id.contains("..")
+        || id.starts_with('.')
+    {
         return Err("invalid trash item id".to_string());
     }
     Ok(id.to_string())
@@ -968,10 +972,8 @@ mod tests {
     use std::sync::{Arc, Mutex};
 
     fn test_state(name: &str) -> (GatewayState, PathBuf) {
-        let tmp = std::env::temp_dir().join(format!(
-            "plobi-notes-gw-test-{}-{name}",
-            std::process::id()
-        ));
+        let tmp =
+            std::env::temp_dir().join(format!("plobi-notes-gw-test-{}-{name}", std::process::id()));
         let _ = fs::remove_dir_all(&tmp);
         let state = GatewayState::new(
             Arc::new(SessionDb::open_in_memory().unwrap()),
@@ -988,9 +990,14 @@ mod tests {
         let empty_q = BTreeMap::new();
 
         // Empty agent notes returns 200 (never 404).
-        let (st, resp) =
-            dispatch_notes_route(&Method::GET, "/api/agents/plobi-agent/notes", &empty_q, &[], &state)
-                .unwrap();
+        let (st, resp) = dispatch_notes_route(
+            &Method::GET,
+            "/api/agents/plobi-agent/notes",
+            &empty_q,
+            &[],
+            &state,
+        )
+        .unwrap();
         assert_eq!(st, StatusCode::OK);
         assert_eq!(resp["ok"], true);
         assert_eq!(resp["data"]["notes"].as_array().unwrap().len(), 0);
@@ -1046,18 +1053,28 @@ mod tests {
         assert_eq!(st, StatusCode::CONFLICT);
 
         // Agent filter returns only alpha.
-        let (st, agent_notes) =
-            dispatch_notes_route(&Method::GET, "/api/agents/plobi-agent/notes", &empty_q, &[], &state)
-                .unwrap();
+        let (st, agent_notes) = dispatch_notes_route(
+            &Method::GET,
+            "/api/agents/plobi-agent/notes",
+            &empty_q,
+            &[],
+            &state,
+        )
+        .unwrap();
         assert_eq!(st, StatusCode::OK);
         let arr = agent_notes["data"]["notes"].as_array().unwrap();
         assert_eq!(arr.len(), 1);
         assert_eq!(arr[0]["title"], "Alpha");
 
         // Wikilink graph resolves alpha -> beta backlink.
-        let (st, graph) =
-            dispatch_notes_route(&Method::GET, "/api/surface/notes/links", &empty_q, &[], &state)
-                .unwrap();
+        let (st, graph) = dispatch_notes_route(
+            &Method::GET,
+            "/api/surface/notes/links",
+            &empty_q,
+            &[],
+            &state,
+        )
+        .unwrap();
         assert_eq!(st, StatusCode::OK);
         assert_eq!(
             graph["data"]["backlinks"]["Notes/beta.md"][0],
@@ -1066,9 +1083,14 @@ mod tests {
 
         // Rename beta -> gamma rewrites link inside alpha.
         let ren = serde_json::to_vec(&json!({ "path": "Notes/beta.md", "name": "gamma" })).unwrap();
-        let (st, ren_resp) =
-            dispatch_notes_route(&Method::POST, "/api/surface/notes/rename", &empty_q, &ren, &state)
-                .unwrap();
+        let (st, ren_resp) = dispatch_notes_route(
+            &Method::POST,
+            "/api/surface/notes/rename",
+            &empty_q,
+            &ren,
+            &state,
+        )
+        .unwrap();
         assert_eq!(st, StatusCode::OK);
         assert_eq!(ren_resp["data"]["new_path"], "Notes/gamma.md");
         assert_eq!(ren_resp["data"]["changed"].as_array().unwrap().len(), 2);
@@ -1077,22 +1099,35 @@ mod tests {
             dispatch_notes_route(&Method::GET, "/api/surface/notes/content", &q1, &[], &state)
                 .unwrap();
         assert_eq!(st, StatusCode::OK);
-        assert!(alpha_after["data"]["text"].as_str().unwrap().contains("[[gamma]]"));
+        assert!(alpha_after["data"]["text"]
+            .as_str()
+            .unwrap()
+            .contains("[[gamma]]"));
 
         // Delete moves note to .trash/.
         let del = serde_json::to_vec(&json!({ "path": "Notes/gamma.md" })).unwrap();
-        let (st, del_resp) =
-            dispatch_notes_route(&Method::POST, "/api/surface/notes/delete", &empty_q, &del, &state)
-                .unwrap();
+        let (st, del_resp) = dispatch_notes_route(
+            &Method::POST,
+            "/api/surface/notes/delete",
+            &empty_q,
+            &del,
+            &state,
+        )
+        .unwrap();
         assert_eq!(st, StatusCode::OK);
         assert!(Path::new(del_resp["data"]["trash"].as_str().unwrap()).exists());
 
         // Reject traversal paths.
         let mut q_bad = BTreeMap::new();
         q_bad.insert("path".to_string(), "../secret.md".to_string());
-        let (st, _) =
-            dispatch_notes_route(&Method::GET, "/api/surface/notes/content", &q_bad, &[], &state)
-                .unwrap();
+        let (st, _) = dispatch_notes_route(
+            &Method::GET,
+            "/api/surface/notes/content",
+            &q_bad,
+            &[],
+            &state,
+        )
+        .unwrap();
         assert_eq!(st, StatusCode::BAD_REQUEST);
 
         let _ = fs::remove_dir_all(&tmp);

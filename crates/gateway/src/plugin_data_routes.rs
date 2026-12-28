@@ -212,7 +212,10 @@ pub fn dispatch_plugin_data_route(
                 }
                 target_obj.insert(k.clone(), v.clone());
             }
-            target_obj.insert("updated_at".to_string(), Value::String(now_secs().to_string()));
+            target_obj.insert(
+                "updated_at".to_string(),
+                Value::String(now_secs().to_string()),
+            );
             let updated = existing.clone();
             match save_json_atomic(&file_path, &items) {
                 Ok(()) => Some((StatusCode::OK, updated)),
@@ -230,10 +233,7 @@ pub fn dispatch_plugin_data_route(
                 )));
             }
             match save_json_atomic(&file_path, &items) {
-                Ok(()) => Some((
-                    StatusCode::OK,
-                    json!({ "ok": true, "deleted": item_id }),
-                )),
+                Ok(()) => Some((StatusCode::OK, json!({ "ok": true, "deleted": item_id }))),
                 Err(err) => Some(internal_error(err)),
             }
         }
@@ -279,13 +279,9 @@ mod tests {
         assert_eq!(st, StatusCode::BAD_REQUEST);
 
         // Empty collection defaults to []
-        let (st, initial) = dispatch_plugin_data_route(
-            &Method::GET,
-            "/api/plugins/agenda/data/items",
-            &[],
-            &state,
-        )
-        .unwrap();
+        let (st, initial) =
+            dispatch_plugin_data_route(&Method::GET, "/api/plugins/agenda/data/items", &[], &state)
+                .unwrap();
         assert_eq!(st, StatusCode::OK);
         assert_eq!(initial, json!([]));
 

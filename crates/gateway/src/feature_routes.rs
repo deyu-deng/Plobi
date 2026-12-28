@@ -128,7 +128,11 @@ pub(crate) fn build_toolsets_list(state: &GatewayState) -> Vec<Value> {
         }
         for ts in plugin.manifest.toolsets {
             let (raw_name, raw_desc, raw_tools) = if let Some(s) = ts.as_str() {
-                (s.trim().to_string(), plugin.manifest.description.clone(), Vec::new())
+                (
+                    s.trim().to_string(),
+                    plugin.manifest.description.clone(),
+                    Vec::new(),
+                )
             } else if let Some(obj) = ts.as_object() {
                 let name = obj
                     .get("name")
@@ -162,13 +166,15 @@ pub(crate) fn build_toolsets_list(state: &GatewayState) -> Vec<Value> {
             if raw_name.is_empty() {
                 continue;
             }
-            let entry = grouped.entry(raw_name.clone()).or_insert_with(|| ToolsetAcc {
-                source: format!("plugin:{}", plugin.manifest.name),
-                enabled: !disabled.contains(&raw_name),
-                configured: true,
-                description: raw_desc.clone(),
-                tools: Vec::new(),
-            });
+            let entry = grouped
+                .entry(raw_name.clone())
+                .or_insert_with(|| ToolsetAcc {
+                    source: format!("plugin:{}", plugin.manifest.name),
+                    enabled: !disabled.contains(&raw_name),
+                    configured: true,
+                    description: raw_desc.clone(),
+                    tools: Vec::new(),
+                });
             if entry.description.is_empty() && !raw_desc.is_empty() {
                 entry.description = raw_desc;
             }
@@ -182,7 +188,9 @@ pub(crate) fn build_toolsets_list(state: &GatewayState) -> Vec<Value> {
 
     grouped
         .into_iter()
-        .filter(|(name, acc)| !(acc.source == "mcp" && name.starts_with("mcp:plugin:") && acc.tools.is_empty()))
+        .filter(|(name, acc)| {
+            !(acc.source == "mcp" && name.starts_with("mcp:plugin:") && acc.tools.is_empty())
+        })
         .map(|(name, acc)| {
             json!({
                 "name": name,
@@ -197,7 +205,9 @@ pub(crate) fn build_toolsets_list(state: &GatewayState) -> Vec<Value> {
 }
 
 fn extract_toolset_name(path: &str) -> Option<String> {
-    let rest = path.strip_prefix("/api/tools/toolsets/")?.trim_end_matches('/');
+    let rest = path
+        .strip_prefix("/api/tools/toolsets/")?
+        .trim_end_matches('/');
     if rest.is_empty() || rest.contains('/') {
         return None;
     }
@@ -328,7 +338,11 @@ fn build_toolsets_catalog(state: &GatewayState) -> (Vec<Value>, &'static str) {
     let (registry_plugins, source, _) = crate::plugin_routes::fetch_and_cache_registry(state, &cfg);
     let installed_names: BTreeSet<String> = build_toolsets_list(state)
         .into_iter()
-        .filter_map(|v| v.get("name").and_then(Value::as_str).map(ToString::to_string))
+        .filter_map(|v| {
+            v.get("name")
+                .and_then(Value::as_str)
+                .map(ToString::to_string)
+        })
         .collect();
 
     let mut out = Vec::new();
@@ -483,7 +497,9 @@ pub fn dispatch_feature_route(
                         "name": plugin_name,
                     }))
                     .unwrap_or_default();
-                    return Some(crate::plugin_routes::install_local_plugin(state, &forwarded));
+                    return Some(crate::plugin_routes::install_local_plugin(
+                        state, &forwarded,
+                    ));
                 }
                 return Some(bad_request("backing plugin is missing download_url"));
             }
@@ -529,7 +545,10 @@ pub fn dispatch_feature_route(
                 ),
             })
         }
-        (m, p) if (m == &Method::POST || m == &Method::PUT) && p.starts_with("/api/tools/toolsets/") => {
+        (m, p)
+            if (m == &Method::POST || m == &Method::PUT)
+                && p.starts_with("/api/tools/toolsets/") =>
+        {
             let name = extract_toolset_name(p)?;
             let Ok(payload) = serde_json::from_slice::<ToolsetTogglePayload>(body) else {
                 return Some((
@@ -542,10 +561,7 @@ pub fn dispatch_feature_route(
                     StatusCode::OK,
                     json!({ "ok": true, "name": name, "enabled": payload.enabled }),
                 ),
-                Err(err) => (
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    json!({ "error": err }),
-                ),
+                Err(err) => (StatusCode::INTERNAL_SERVER_ERROR, json!({ "error": err })),
             })
         }
         (&Method::GET, "/api/curator") => {
@@ -572,13 +588,16 @@ pub fn dispatch_feature_route(
                 ));
             };
             let mut cfg = load_structured_config(state);
-            deep_merge_json(&mut cfg, &json!({ "curator": { "paused": payload.paused } }));
+            deep_merge_json(
+                &mut cfg,
+                &json!({ "curator": { "paused": payload.paused } }),
+            );
             Some(match save_structured_config(state, &cfg) {
-                Ok(()) => (StatusCode::OK, json!({ "ok": true, "paused": payload.paused })),
-                Err(err) => (
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    json!({ "error": err }),
+                Ok(()) => (
+                    StatusCode::OK,
+                    json!({ "ok": true, "paused": payload.paused }),
                 ),
+                Err(err) => (StatusCode::INTERNAL_SERVER_ERROR, json!({ "error": err })),
             })
         }
         (&Method::GET, "/api/learning") => {
@@ -616,7 +635,9 @@ pub fn dispatch_feature_route(
             let proxy_val = incoming.get("proxy").unwrap_or(&incoming);
             let mut next: HostProxyConfig = match serde_json::from_value(proxy_val.clone()) {
                 Ok(c) => c,
-                Err(err) => return Some(bad_request(format!("invalid network proxy config: {err}"))),
+                Err(err) => {
+                    return Some(bad_request(format!("invalid network proxy config: {err}")))
+                }
             };
             next.url = next.url.trim().to_string();
             next.no_proxy = next.no_proxy.trim().to_string();
@@ -706,7 +727,11 @@ mod tests {
         std::fs::create_dir_all(tmp.join("memories")).unwrap();
         std::fs::create_dir_all(tmp.join("skills").join("demo-skill")).unwrap();
         std::fs::write(tmp.join("memories").join("MEMORY.md"), "hello").unwrap();
-        std::fs::write(tmp.join("skills").join("demo-skill").join("SKILL.md"), "# demo").unwrap();
+        std::fs::write(
+            tmp.join("skills").join("demo-skill").join("SKILL.md"),
+            "# demo",
+        )
+        .unwrap();
 
         let state = GatewayState::new(
             Arc::new(SessionDb::open_in_memory().unwrap()),
@@ -717,9 +742,13 @@ mod tests {
 
         // Toggle filesystem toolset off & verify detail reflects it
         let off = serde_json::to_vec(&json!({ "enabled": false })).unwrap();
-        let (st, toggled) =
-            dispatch_feature_route(&Method::POST, "/api/tools/toolsets/filesystem", &off, &state)
-                .unwrap();
+        let (st, toggled) = dispatch_feature_route(
+            &Method::POST,
+            "/api/tools/toolsets/filesystem",
+            &off,
+            &state,
+        )
+        .unwrap();
         assert_eq!(st, StatusCode::OK);
         assert_eq!(toggled["enabled"], false);
 
@@ -757,8 +786,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(st, StatusCode::OK);
-        let (st, cur) =
-            dispatch_feature_route(&Method::GET, "/api/curator", &[], &state).unwrap();
+        let (st, cur) = dispatch_feature_route(&Method::GET, "/api/curator", &[], &state).unwrap();
         assert_eq!(st, StatusCode::OK);
         assert_eq!(cur["paused"], true);
 
@@ -868,7 +896,10 @@ mod tests {
         std::fs::create_dir_all(&tmp).unwrap();
         std::fs::write(
             tmp.join("config.yaml"),
-            format!("plugins:\n  registry_url: {}\n", ["https", "://", "registry.invalid", "/plugins-index.json"].concat()),
+            format!(
+                "plugins:\n  registry_url: {}\n",
+                ["https", "://", "registry.invalid", "/plugins-index.json"].concat()
+            ),
         )
         .unwrap();
         let dl_url = ["https", "://", "example.invalid", "/sample-1.0.0.tar.gz"].concat();
@@ -899,13 +930,9 @@ mod tests {
         )
         .with_plobi_home(tmp.clone());
 
-        let (st, cat) = dispatch_feature_route(
-            &Method::GET,
-            "/api/tools/toolsets/catalog",
-            &[],
-            &state,
-        )
-        .unwrap();
+        let (st, cat) =
+            dispatch_feature_route(&Method::GET, "/api/tools/toolsets/catalog", &[], &state)
+                .unwrap();
         assert_eq!(st, StatusCode::OK);
         let items = cat["toolsets"].as_array().unwrap();
         assert_eq!(items.len(), 1);
