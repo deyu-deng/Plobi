@@ -1,5 +1,7 @@
 use plobi_mcp::{extract_tool_output_text, McpManager};
-use plobi_tools::{ToolContext, ToolDescriptor, ToolFuture, ToolOrigin, ToolOutput, ToolResult, ToolSource};
+use plobi_tools::{
+    ToolContext, ToolDescriptor, ToolFuture, ToolOrigin, ToolOutput, ToolResult, ToolSource,
+};
 use serde_json::Value;
 use std::sync::Arc;
 

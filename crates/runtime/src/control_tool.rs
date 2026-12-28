@@ -1,8 +1,6 @@
 use crate::approval::parse_approval_response;
 use crate::clarify_tool::InteractionHandler;
-use plobi_tools::{
-    Tool, ToolContext, ToolError, ToolFuture, ToolOrigin, ToolOutput, ToolResult,
-};
+use plobi_tools::{Tool, ToolContext, ToolError, ToolFuture, ToolOrigin, ToolOutput, ToolResult};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::sync::Arc;
@@ -45,15 +43,8 @@ const HIGH_RISK_PLUGINS: &[&str] = &["security-guidance", "delegation-guard"];
 
 pub fn classify_app_control_risk(action: &str, params: &Value) -> AppControlRisk {
     match action.trim() {
-        "config.get"
-        | "network.proxy.get"
-        | "agents.list"
-        | "agents.get_soul"
-        | "plugins.list"
-        | "skills.list"
-        | "virtuosos.list"
-        | "mcp.list"
-        | "acp.list" => AppControlRisk::ReadOnly,
+        "config.get" | "network.proxy.get" | "agents.list" | "agents.get_soul" | "plugins.list"
+        | "skills.list" | "virtuosos.list" | "mcp.list" | "acp.list" => AppControlRisk::ReadOnly,
 
         "agents.delete" => AppControlRisk::HighMutation {
             reason: "Permanently deletes an Agent from the roster".to_string(),
@@ -65,7 +56,10 @@ pub fn classify_app_control_risk(action: &str, params: &Value) -> AppControlRisk
             reason: "Registers an external guest ACP executable agent".to_string(),
         },
         "plugins.set_enabled" => {
-            let enabled = params.get("enabled").and_then(Value::as_bool).unwrap_or(true);
+            let enabled = params
+                .get("enabled")
+                .and_then(Value::as_bool)
+                .unwrap_or(true);
             let name = params
                 .get("name")
                 .and_then(Value::as_str)
@@ -103,7 +97,8 @@ pub fn classify_app_control_risk(action: &str, params: &Value) -> AppControlRisk
 
             if approvals_off || agent_approval_off || confirm_off {
                 AppControlRisk::HighMutation {
-                    reason: "Disabling execution or app-control confirmation safeguards".to_string(),
+                    reason: "Disabling execution or app-control confirmation safeguards"
+                        .to_string(),
                 }
             } else {
                 AppControlRisk::LowMutation
@@ -149,7 +144,10 @@ pub struct AppControlTool {
 }
 
 impl AppControlTool {
-    pub fn new(handler: Arc<dyn AppControlHandler>, interaction: Option<InteractionHandler>) -> Self {
+    pub fn new(
+        handler: Arc<dyn AppControlHandler>,
+        interaction: Option<InteractionHandler>,
+    ) -> Self {
         Self {
             handler,
             interaction,
@@ -238,10 +236,7 @@ impl Tool for AppControlTool {
             .and_then(Value::as_str)
             .map(str::trim)
             .map(ToString::to_string);
-        let params = args
-            .get("params")
-            .cloned()
-            .unwrap_or_else(|| json!({}));
+        let params = args.get("params").cloned().unwrap_or_else(|| json!({}));
 
         Box::pin(async move {
             let action = action.ok_or_else(|| {

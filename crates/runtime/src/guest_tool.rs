@@ -1,7 +1,5 @@
 use plobi_acp::AcpRegistry;
-use plobi_tools::{
-    Tool, ToolContext, ToolError, ToolFuture, ToolOrigin, ToolOutput, ToolResult,
-};
+use plobi_tools::{Tool, ToolContext, ToolError, ToolFuture, ToolOrigin, ToolOutput, ToolResult};
 use serde_json::{json, Value};
 use std::sync::{Arc, Mutex};
 

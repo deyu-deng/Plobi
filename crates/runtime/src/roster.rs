@@ -95,8 +95,7 @@ pub fn sanitize_agent_id(raw: &str) -> String {
         if ch.is_ascii_alphanumeric() {
             out.push(ch);
             last_dash = false;
-        } else if (ch == '-' || ch == '_' || ch.is_whitespace()) && !last_dash && !out.is_empty()
-        {
+        } else if (ch == '-' || ch == '_' || ch.is_whitespace()) && !last_dash && !out.is_empty() {
             out.push(if ch == '_' { '_' } else { '-' });
             last_dash = true;
         }
@@ -208,7 +207,12 @@ pub fn upsert_roster_agent(
     if let Some(soul) = initial_soul {
         write_agent_soul(plobi_home, &slug, soul)?;
     }
-    if let Some(primary_dir) = agent.project_paths.first().map(|s| s.trim()).filter(|s| !s.is_empty()) {
+    if let Some(primary_dir) = agent
+        .project_paths
+        .first()
+        .map(|s| s.trim())
+        .filter(|s| !s.is_empty())
+    {
         let p = Path::new(primary_dir);
         if p.parent().is_some_and(Path::exists) {
             let _ = std::fs::create_dir_all(p);

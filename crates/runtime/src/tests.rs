@@ -109,10 +109,18 @@ async fn runtime_executes_tool_loop_streams_events_and_persists_to_sqlite() {
     assert_eq!(outcome.total_usage.input_tokens, 130);
 
     let events = captured.into_inner().unwrap();
-    assert!(events.iter().any(|e| matches!(e, RuntimeEvent::ToolStart { .. })));
-    assert!(events.iter().any(|e| matches!(e, RuntimeEvent::ToolResult { ok: true, .. })));
-    assert!(events.iter().any(|e| matches!(e, RuntimeEvent::TextDelta { .. })));
-    assert!(events.iter().any(|e| matches!(e, RuntimeEvent::TurnDone { .. })));
+    assert!(events
+        .iter()
+        .any(|e| matches!(e, RuntimeEvent::ToolStart { .. })));
+    assert!(events
+        .iter()
+        .any(|e| matches!(e, RuntimeEvent::ToolResult { ok: true, .. })));
+    assert!(events
+        .iter()
+        .any(|e| matches!(e, RuntimeEvent::TextDelta { .. })));
+    assert!(events
+        .iter()
+        .any(|e| matches!(e, RuntimeEvent::TurnDone { .. })));
 
     let msgs = db.get_messages("sess-rt", false, None, false).unwrap();
     assert_eq!(msgs.len(), 4);
@@ -311,11 +319,9 @@ async fn cancellable_turn_aborts_inflight_provider_promptly() {
 
     assert!(matches!(res, Err(RuntimeError::Cancelled)));
     assert!(started.elapsed() < std::time::Duration::from_secs(2));
-    assert!(events
-        .into_inner()
-        .unwrap()
-        .iter()
-        .any(|e| matches!(e, RuntimeEvent::TurnStart { session_id } if session_id == "sess-cancel")));
+    assert!(events.into_inner().unwrap().iter().any(
+        |e| matches!(e, RuntimeEvent::TurnStart { session_id } if session_id == "sess-cancel")
+    ));
 }
 
 struct ScriptedProvider {
@@ -338,25 +344,21 @@ impl LlmProvider for ScriptedProvider {
         request: &'a ChatRequest,
     ) -> BoxFuture<'a, ProviderResult<ChatResponse>> {
         let idx = self.calls.fetch_add(1, Ordering::SeqCst);
-        let resp = self
-            .responses
-            .get(idx)
-            .cloned()
-            .unwrap_or_else(|| {
-                let last_tool = request
-                    .messages
-                    .last()
-                    .and_then(|m| m.content.as_deref())
-                    .unwrap_or("")
-                    .to_string();
-                ChatResponse {
-                    model: "scripted".into(),
-                    content: Some(last_tool),
-                    tool_calls: Vec::new(),
-                    finish_reason: FinishReason::Stop,
-                    usage: TokenUsage::default(),
-                }
-            });
+        let resp = self.responses.get(idx).cloned().unwrap_or_else(|| {
+            let last_tool = request
+                .messages
+                .last()
+                .and_then(|m| m.content.as_deref())
+                .unwrap_or("")
+                .to_string();
+            ChatResponse {
+                model: "scripted".into(),
+                content: Some(last_tool),
+                tool_calls: Vec::new(),
+                finish_reason: FinishReason::Stop,
+                usage: TokenUsage::default(),
+            }
+        });
         Box::pin(async move { Ok(resp) })
     }
 }
@@ -379,26 +381,24 @@ async fn runtime_smart_approval_auxiliary_and_interaction_handler_work() {
     let primary = Arc::new(ScriptedProvider {
         id: "primary",
         calls: AtomicUsize::new(0),
-        responses: vec![
-            ChatResponse {
-                model: "m".into(),
-                content: None,
-                tool_calls: vec![
-                    ToolCall {
-                        id: "tc_safe".into(),
-                        name: "run_command".into(),
-                        arguments: json!({ "command": "touch ok.txt" }),
-                    },
-                    ToolCall {
-                        id: "tc_risky".into(),
-                        name: "run_command".into(),
-                        arguments: json!({ "command": "touch blocked.txt" }),
-                    },
-                ],
-                finish_reason: FinishReason::ToolCalls,
-                usage: TokenUsage::default(),
-            },
-        ],
+        responses: vec![ChatResponse {
+            model: "m".into(),
+            content: None,
+            tool_calls: vec![
+                ToolCall {
+                    id: "tc_safe".into(),
+                    name: "run_command".into(),
+                    arguments: json!({ "command": "touch ok.txt" }),
+                },
+                ToolCall {
+                    id: "tc_risky".into(),
+                    name: "run_command".into(),
+                    arguments: json!({ "command": "touch blocked.txt" }),
+                },
+            ],
+            finish_reason: FinishReason::ToolCalls,
+            usage: TokenUsage::default(),
+        }],
     });
     let aux = Arc::new(ScriptedProvider {
         id: "aux",
@@ -435,8 +435,12 @@ async fn runtime_smart_approval_auxiliary_and_interaction_handler_work() {
         })
     });
 
-    let rt = AgentRuntime::new(db, Arc::new(providers), Arc::new(ToolRegistry::with_builtins()))
-        .with_interaction_handler(handler);
+    let rt = AgentRuntime::new(
+        db,
+        Arc::new(providers),
+        Arc::new(ToolRegistry::with_builtins()),
+    )
+    .with_interaction_handler(handler);
 
     let outcome = rt
         .run_turn(
@@ -458,7 +462,9 @@ async fn runtime_smart_approval_auxiliary_and_interaction_handler_work() {
     assert_eq!(outcome.tool_calls_executed, 2);
     assert!(tmp.join("ok.txt").is_file());
     assert!(!tmp.join("blocked.txt").is_file());
-    assert!(outcome.final_text.contains("Command denied by user: modifies files"));
+    assert!(outcome
+        .final_text
+        .contains("Command denied by user: modifies files"));
     assert_eq!(prompted.lock().unwrap().len(), 1);
 
     let _ = std::fs::remove_dir_all(&tmp);
@@ -528,8 +534,12 @@ async fn runtime_manual_approval_honors_allow_session_and_clarify_returns_answer
         })
     });
 
-    let rt = AgentRuntime::new(db, Arc::new(providers), Arc::new(ToolRegistry::with_builtins()))
-        .with_interaction_handler(handler);
+    let rt = AgentRuntime::new(
+        db,
+        Arc::new(providers),
+        Arc::new(ToolRegistry::with_builtins()),
+    )
+    .with_interaction_handler(handler);
 
     let outcome = rt
         .run_turn(

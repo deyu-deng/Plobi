@@ -337,7 +337,10 @@ pub fn assemble_system_prompt_with_report(
     }
 
     // 5. Workspace instruction files (context, order 10..12)
-    for (idx, fname) in ["AGENTS.md", ".cursorrules", "CLAUDE.md"].iter().enumerate() {
+    for (idx, fname) in ["AGENTS.md", ".cursorrules", "CLAUDE.md"]
+        .iter()
+        .enumerate()
+    {
         if let Some(body) = read_capped(&ctx.workspace_root.join(fname), MAX_CONTEXT_FILE_CHARS) {
             slots.push(PipelineSlot {
                 tier: ContextTier::Context,
@@ -351,7 +354,8 @@ pub fn assemble_system_prompt_with_report(
 
     // 6. Local Mind index file (context, order 20)
     if let Some(ref home) = ctx.plobi_home {
-        if let Some(body) = read_capped(&home.join("mind").join("AGENTS.md"), MAX_CONTEXT_FILE_CHARS)
+        if let Some(body) =
+            read_capped(&home.join("mind").join("AGENTS.md"), MAX_CONTEXT_FILE_CHARS)
         {
             slots.push(PipelineSlot {
                 tier: ContextTier::Context,

@@ -26,7 +26,10 @@ pub fn estimate_history_tokens(messages: &[MessageRecord]) -> usize {
 }
 
 /// Converts stored `MessageRecord` rows into provider `ChatMessage` values.
-pub fn project_messages(system_prompt: Option<&str>, history: Vec<MessageRecord>) -> Vec<ChatMessage> {
+pub fn project_messages(
+    system_prompt: Option<&str>,
+    history: Vec<MessageRecord>,
+) -> Vec<ChatMessage> {
     let mut out = Vec::with_capacity(history.len() + usize::from(system_prompt.is_some()));
     if let Some(sys) = system_prompt {
         if !sys.trim().is_empty() {

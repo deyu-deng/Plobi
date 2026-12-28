@@ -87,7 +87,10 @@ pub fn heuristic_risk_reason(command: &str) -> Option<String> {
         ("chown -r", "Recursive ownership change (`chown -R`)"),
         ("git push --force", "Force push (`git push --force`)"),
         ("git push -f", "Force push (`git push -f`)"),
-        ("git reset --hard", "Destructive git reset (`git reset --hard`)"),
+        (
+            "git reset --hard",
+            "Destructive git reset (`git reset --hard`)",
+        ),
         ("> /etc/", "System configuration overwrite (`/etc/`)"),
         ("> /dev/", "Direct device write (`/dev/`)"),
         ("kill -9", "Force process termination (`kill -9`)"),
@@ -187,7 +190,12 @@ pub fn parse_approval_response(resp: &Value) -> (bool, bool) {
             .or_else(|| resp.get("decision"))
             .or_else(|| resp.get("choice"))
             .and_then(Value::as_str)
-            .is_some_and(|s| matches!(s.trim().to_ascii_lowercase().as_str(), "allow_session" | "session" | "always"));
+            .is_some_and(|s| {
+                matches!(
+                    s.trim().to_ascii_lowercase().as_str(),
+                    "allow_session" | "session" | "always"
+                )
+            });
         return (approved, approved && allow_session);
     }
 
@@ -250,7 +258,10 @@ mod tests {
                 ApprovalMode::Smart,
                 "git status",
                 ws,
-                Some((Arc::new(VerdictProvider("APPROVE: should not be called")), "aux-1".into()))
+                Some((
+                    Arc::new(VerdictProvider("APPROVE: should not be called")),
+                    "aux-1".into()
+                ))
             )
             .await,
             ApprovalVerdict::Allow

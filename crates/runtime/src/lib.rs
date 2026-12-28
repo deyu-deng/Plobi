@@ -28,12 +28,6 @@ pub use delegation::{
 };
 pub use guest_tool::CallGuestTool;
 pub use mcp_source::McpToolSource;
-pub use roster::{
-    delete_roster_agent, dissolve_roster_agent, find_roster_agent, load_roster, patch_roster_agent,
-    read_agent_soul, rename_roster_agent, roster_path, sanitize_agent_id, save_roster,
-    set_agent_model_override, set_agent_tool_prefs, soul_path_for, suggest_agent_name,
-    upsert_roster_agent, write_agent_soul, RosterAgent, RosterAgentPatch,
-};
 use plobi_mcp::McpManager;
 use plobi_providers::{
     ChatRequest, LlmProvider, ProviderError, ProviderRegistry, StreamEvent, TokenUsage,
@@ -43,6 +37,12 @@ use plobi_tools::{ToolContext, ToolFilter, ToolRegistry};
 pub use prompt::{
     assemble_system_prompt, assemble_system_prompt_with_report, ContextInjectionRecord,
     ContextTier, PluginContextEntry, PromptContext,
+};
+pub use roster::{
+    delete_roster_agent, dissolve_roster_agent, find_roster_agent, load_roster, patch_roster_agent,
+    read_agent_soul, rename_roster_agent, roster_path, sanitize_agent_id, save_roster,
+    set_agent_model_override, set_agent_tool_prefs, soul_path_for, suggest_agent_name,
+    upsert_roster_agent, write_agent_soul, RosterAgent, RosterAgentPatch,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -250,13 +250,15 @@ impl AgentRuntime {
 
     /// Mounts `mcp` as a unified `ToolSource` inside `ToolRegistry`.
     pub fn with_mcp(self, mcp: Arc<McpManager>) -> Self {
-        self.tools.register_source(Arc::new(McpToolSource::new(mcp)));
+        self.tools
+            .register_source(Arc::new(McpToolSource::new(mcp)));
         self
     }
 
     /// Attaches an async interactive prompt broker and registers `clarify` uniformly in `ToolRegistry`.
     pub fn with_interaction_handler(mut self, handler: InteractionHandler) -> Self {
-        self.tools.register(Arc::new(ClarifyTool::new(handler.clone())));
+        self.tools
+            .register(Arc::new(ClarifyTool::new(handler.clone())));
         self.interaction_handler = Some(handler);
         self
     }
@@ -428,7 +430,8 @@ impl AgentRuntime {
         }
 
         // Assemble system prompt ONCE before the loop to keep per-conversation prompt caching warm.
-        let effective_system_prompt: Option<String> = if let Some(ref explicit) = cfg.system_prompt {
+        let effective_system_prompt: Option<String> = if let Some(ref explicit) = cfg.system_prompt
+        {
             Some(explicit.clone())
         } else if let Some(ref home) = cfg.plobi_home {
             let roster = find_roster_agent(home, &cfg.agent_id);
