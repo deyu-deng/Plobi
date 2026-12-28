@@ -8,7 +8,7 @@ use plobi_tools::{
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
@@ -308,10 +308,11 @@ impl DelegationEngine {
 
     pub fn get_role(&self, key: &str) -> Option<VirtuosoRoleConfig> {
         let needle = key.trim().to_ascii_lowercase();
-        self.roles
-            .read()
-            .ok()
-            .and_then(|g| g.iter().find(|r| r.key.to_ascii_lowercase() == needle).cloned())
+        self.roles.read().ok().and_then(|g| {
+            g.iter()
+                .find(|r| r.key.to_ascii_lowercase() == needle)
+                .cloned()
+        })
     }
 
     pub fn set_limits(&self, limits: DelegationLimits) {
@@ -321,10 +322,7 @@ impl DelegationEngine {
     }
 
     pub fn limits(&self) -> DelegationLimits {
-        self.limits
-            .read()
-            .map(|g| g.clone())
-            .unwrap_or_default()
+        self.limits.read().map(|g| g.clone()).unwrap_or_default()
     }
 
     pub fn list_active(&self) -> Vec<ActiveChildRun> {
@@ -554,7 +552,9 @@ impl DelegateTaskTool {
 fn parse_task_list(args: &Value) -> ToolResult<Vec<DelegationRequest>> {
     if let Some(tasks) = args.get("tasks").and_then(Value::as_array) {
         if tasks.is_empty() {
-            return Err(ToolError::InvalidArguments("tasks array must not be empty".into()));
+            return Err(ToolError::InvalidArguments(
+                "tasks array must not be empty".into(),
+            ));
         }
         let mut out = Vec::with_capacity(tasks.len());
         for item in tasks {
@@ -565,7 +565,10 @@ fn parse_task_list(args: &Value) -> ToolResult<Vec<DelegationRequest>> {
             out.push(DelegationRequest {
                 virtuoso_role: None,
                 goal: goal.to_string(),
-                context: item.get("context").and_then(Value::as_str).map(ToString::to_string),
+                context: item
+                    .get("context")
+                    .and_then(Value::as_str)
+                    .map(ToString::to_string),
                 expected_output: item
                     .get("expected_output")
                     .and_then(Value::as_str)
@@ -582,7 +585,10 @@ fn parse_task_list(args: &Value) -> ToolResult<Vec<DelegationRequest>> {
     Ok(vec![DelegationRequest {
         virtuoso_role: None,
         goal: goal.to_string(),
-        context: args.get("context").and_then(Value::as_str).map(ToString::to_string),
+        context: args
+            .get("context")
+            .and_then(Value::as_str)
+            .map(ToString::to_string),
         expected_output: args
             .get("expected_output")
             .and_then(Value::as_str)
@@ -653,29 +659,49 @@ impl Tool for DelegateTaskTool {
                 let outcome = engine
                     .run_delegation(&ctx_owned, tasks.into_iter().next().unwrap())
                     .await?;
-                return Ok(ToolOutput::ok(serde_json::to_string_pretty(&outcome).unwrap_or_default()));
+                return Ok(ToolOutput::ok(
+                    serde_json::to_string_pretty(&outcome).unwrap_or_default(),
+                ));
             }
 
             let concurrency = engine.limits().max_concurrent_children.max(1);
             let sem = Arc::new(Semaphore::new(concurrency));
             let mut set = JoinSet::new();
+            let mut slots: HashMap<tokio::task::Id, usize> = HashMap::new();
             for (idx, req) in tasks.into_iter().enumerate() {
                 let permit_sem = sem.clone();
                 let eng = engine.clone();
                 let c = ctx_owned.clone();
-                set.spawn(async move {
+                let handle = set.spawn(async move {
                     let _permit = permit_sem.acquire_owned().await.ok();
                     (idx, eng.run_delegation(&c, req).await)
                 });
+                slots.insert(handle.id(), idx);
             }
             let mut results: Vec<(usize, Value)> = Vec::new();
-            while let Some(joined) = set.join_next().await {
-                if let Ok((idx, res)) = joined {
-                    let val = match res {
-                        Ok(o) => json!({ "ok": true, "result": o }),
-                        Err(err) => json!({ "ok": false, "error": err.to_string() }),
-                    };
-                    results.push((idx, val));
+            while let Some(joined) = set.join_next_with_id().await {
+                match joined {
+                    Ok((_id, (idx, res))) => {
+                        let val = match res {
+                            Ok(o) => json!({ "ok": true, "result": o }),
+                            Err(err) => json!({ "ok": false, "error": err.to_string() }),
+                        };
+                        results.push((idx, val));
+                    }
+                    Err(err) => {
+                        // A panicking or aborted child must still produce a slot, otherwise
+                        // the batch silently returns fewer tasks than the caller asked for.
+                        let idx = slots.get(&err.id()).copied().unwrap_or(usize::MAX);
+                        let reason = if err.is_panic() {
+                            "子任务 panic"
+                        } else {
+                            "子任务被中止"
+                        };
+                        results.push((
+                            idx,
+                            json!({ "ok": false, "error": format!("{reason}：{err}") }),
+                        ));
+                    }
                 }
             }
             results.sort_by_key(|(idx, _)| *idx);
@@ -775,9 +801,8 @@ impl Tool for CallVirtuosoTool {
             let role = role.ok_or_else(|| {
                 ToolError::InvalidArguments("missing string field 'virtuoso'".into())
             })?;
-            let goal = goal.ok_or_else(|| {
-                ToolError::InvalidArguments("missing string field 'goal'".into())
-            })?;
+            let goal = goal
+                .ok_or_else(|| ToolError::InvalidArguments("missing string field 'goal'".into()))?;
             let outcome = engine
                 .run_delegation(
                     &ctx_owned,
@@ -837,12 +862,7 @@ mod tests {
             let should_nest = request.model == "file-model"
                 && !is_leaf_prompt
                 && tool_names.contains(&"delegate_task".to_string())
-                && request
-                    .messages
-                    .iter()
-                    .filter(|m| m.role == "tool")
-                    .count()
-                    == 0;
+                && request.messages.iter().filter(|m| m.role == "tool").count() == 0;
             Box::pin(async move {
                 if should_nest {
                     return Ok(ChatResponse {
@@ -983,10 +1003,7 @@ mod tests {
             .await
             .unwrap();
         let v2_json: Value = serde_json::from_str(&v2_out.content).unwrap();
-        assert!(v2_json["summary"]
-            .as_str()
-            .unwrap()
-            .contains("combined:"));
+        assert!(v2_json["summary"].as_str().unwrap().contains("combined:"));
 
         let seen = provider.seen_tools_by_model.lock().unwrap().clone();
         // First call was leaf -> no memory_update, no delegate_task, no call_virtuoso
