@@ -53,6 +53,32 @@ fn cdp_origin(port: u16) -> String {
     format!("http://{}:{port}", Ipv4Addr::LOCALHOST)
 }
 
+/// Escape the few characters that would otherwise reshape the CDP request: an
+/// unescaped `&` or `#` truncates the target URL passed to `/json/new`.
+fn encode_cdp_target(url: &str) -> String {
+    let mut out = String::with_capacity(url.len());
+    for ch in url.chars() {
+        match ch {
+            '%' => out.push_str("%25"),
+            '&' => out.push_str("%26"),
+            '+' => out.push_str("%2B"),
+            '#' => out.push_str("%23"),
+            ' ' => out.push_str("%20"),
+            _ => out.push(ch),
+        }
+    }
+    out
+}
+
+/// CDP target ids are opaque alphanumeric tokens. Reject anything carrying path
+/// or query syntax so a crafted id cannot reach a different CDP endpoint.
+fn is_valid_target_id(target_id: &str) -> bool {
+    !target_id.is_empty()
+        && target_id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+}
+
 fn profile_dir_path() -> PathBuf {
     get_plobi_home().join("browser-profile")
 }
@@ -211,7 +237,11 @@ pub async fn plobi_browser_cdp_open_tab(port: Option<u16>, url: String) -> HostR
     }
     let port = port.unwrap_or(DEFAULT_CDP_PORT);
     let client = reqwest::Client::new();
-    let endpoint = format!("{}/json/new?{}", cdp_origin(port), trimmed);
+    let endpoint = format!(
+        "{}/json/new?{}",
+        cdp_origin(port),
+        encode_cdp_target(trimmed)
+    );
     let resp = client
         .put(endpoint)
         .timeout(Duration::from_millis(2500))
@@ -238,6 +268,9 @@ pub async fn plobi_browser_cdp_activate_tab(
     port: Option<u16>,
     target_id: String,
 ) -> HostResult<bool> {
+    if !is_valid_target_id(&target_id) {
+        return Err("invalid CDP target id".into());
+    }
     let port = port.unwrap_or(DEFAULT_CDP_PORT);
     let client = reqwest::Client::new();
     let endpoint = format!("{}/json/activate/{target_id}", cdp_origin(port));
@@ -252,6 +285,9 @@ pub async fn plobi_browser_cdp_activate_tab(
 
 #[tauri::command]
 pub async fn plobi_browser_cdp_close_tab(port: Option<u16>, target_id: String) -> HostResult<bool> {
+    if !is_valid_target_id(&target_id) {
+        return Err("invalid CDP target id".into());
+    }
     let port = port.unwrap_or(DEFAULT_CDP_PORT);
     let client = reqwest::Client::new();
     let endpoint = format!("{}/json/close/{target_id}", cdp_origin(port));
@@ -262,4 +298,33 @@ pub async fn plobi_browser_cdp_close_tab(port: Option<u16>, target_id: String) -
         .await
         .map_err(|e| format!("CDP close failed: {e}"))?;
     Ok(resp.status().is_success())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn encodes_characters_that_would_reshape_the_cdp_request() {
+        assert_eq!(
+            encode_cdp_target("https://a.dev/s?q=1&r=2#top"),
+            "https://a.dev/s?q=1%26r=2%23top"
+        );
+        assert_eq!(
+            encode_cdp_target("https://a.dev/100%"),
+            "https://a.dev/100%25"
+        );
+        assert_eq!(
+            encode_cdp_target("https://a.dev/a b"),
+            "https://a.dev/a%20b"
+        );
+    }
+
+    #[test]
+    fn rejects_target_ids_with_path_or_query_syntax() {
+        assert!(is_valid_target_id("A1B2-c3_d4"));
+        assert!(!is_valid_target_id(""));
+        assert!(!is_valid_target_id("../json/close/x"));
+        assert!(!is_valid_target_id("abc?x=1"));
+    }
 }
