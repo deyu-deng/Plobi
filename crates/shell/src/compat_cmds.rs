@@ -219,7 +219,7 @@ pub async fn plobi_fetch_link_title(
     if !(lower.starts_with("https://") || lower.starts_with("http://")) {
         return Ok(String::new());
     }
-    let resp = match state
+    let mut resp = match state
         .http
         .get(trimmed)
         .timeout(Duration::from_secs(LINK_TITLE_TIMEOUT_SECS))
@@ -242,12 +242,20 @@ pub async fn plobi_fetch_link_title(
     {
         return Ok(String::new());
     }
-    let bytes = match resp.bytes().await {
-        Ok(b) => b,
-        Err(_) => return Ok(String::new()),
-    };
-    let slice = &bytes[..bytes.len().min(LINK_TITLE_MAX_BYTES)];
-    let html = String::from_utf8_lossy(slice);
+    let mut buf: Vec<u8> = Vec::new();
+    // Stream the body and stop at the cap; buffering the whole response first would
+    // let a huge or hostile page exhaust desktop memory before truncation.
+    while buf.len() < LINK_TITLE_MAX_BYTES {
+        match resp.chunk().await {
+            Ok(Some(chunk)) => {
+                let remaining = LINK_TITLE_MAX_BYTES - buf.len();
+                buf.extend_from_slice(&chunk[..chunk.len().min(remaining)]);
+            }
+            Ok(None) => break,
+            Err(_) => break,
+        }
+    }
+    let html = String::from_utf8_lossy(&buf);
     Ok(extract_html_title(&html))
 }
 
