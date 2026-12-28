@@ -44,7 +44,7 @@ import {
 import { Check, Copy, MessageSquareText, Pencil, Wand, X } from '@/lib/icons'
 import { createMemoizedMathPlugin } from '@/lib/katex-memo'
 import { shikiLanguageForFilename } from '@/lib/markdown-code'
-import { mediaKind } from '@/lib/media'
+import { isRemoteGateway, mediaKind, mediaStreamUrl } from '@/lib/media'
 import { cn } from '@/lib/utils'
 import type { PreviewTarget } from '@/store/preview'
 import { setPreviewDirty } from '@/store/preview-edit'
@@ -715,53 +715,16 @@ function SourceView({ filePath, language, text }: { filePath: string; language: 
 
 type PreviewViewMode = 'diff' | 'grid' | 'rendered' | 'source'
 
-interface PreviewWebview extends HTMLElement {
-  getURL?: () => string
-}
-
 /**
- * URL 预览（`kind: 'url'`）：一条**活的**网页 —— 开发服务器、报表、文档站。
- *
- * 这条能力以前住在**对话旁那条预览轨**里（`preview-pane.tsx` 的 webview），
- * 那条轨删掉了（用户 11-09 11:47：「不要那个预览轨了。删掉它的实现逻辑。」）
- * ⇒ 现在由**工作区卡片的这条页签**来渲染，形状照抄右栏那个浏览器页签
- * （`browser-tab.tsx`）：同样的 webview、同样的隔离设置、同样的分区。
+ * URL 预览（`kind: 'url'`）：在沙盒 `<iframe>` 中渲染网页预览
+ * （Tauri 下不再使用仅 Electron 支持的 `<webview>` 标签）。
  */
 function UrlPreview({ target }: { target: PreviewTarget }) {
   const { t } = useI18n()
-  const hostRef = useRef<HTMLDivElement | null>(null)
   const [failed, setFailed] = useState(false)
 
   useEffect(() => {
-    const host = hostRef.current
-
-    if (!host) {
-      return
-    }
-
-    const webview = document.createElement('webview') as PreviewWebview
-    webview.className = 'block h-full w-full border-0 bg-background'
-    webview.setAttribute('partition', 'persist:plobi-preview')
-    webview.setAttribute('webpreferences', 'contextIsolation=yes,nodeIntegration=no,sandbox=yes')
-    webview.setAttribute('src', target.url)
-    host.replaceChildren(webview)
-
-    const onFail = (event: Event) => {
-      const detail = event as Event & { errorCode?: number; isMainFrame?: boolean }
-
-      // -3 是 ERR_ABORTED —— 一次被顶掉的导航，不是页面打不开。
-      if (detail.isMainFrame !== false && detail.errorCode !== -3) {
-        setFailed(true)
-      }
-    }
-
-    webview.addEventListener('did-fail-load', onFail)
-
-    return () => {
-      webview.removeEventListener('did-fail-load', onFail)
-      webview.remove()
-      host.replaceChildren()
-    }
+    setFailed(false)
   }, [target.url])
 
   if (failed) {
@@ -773,7 +736,17 @@ function UrlPreview({ target }: { target: PreviewTarget }) {
     )
   }
 
-  return <div className="h-full w-full" data-testid="preview-webview-host" ref={hostRef} />
+  return (
+    <div className="h-full w-full" data-testid="preview-webview-host">
+      <iframe
+        className="block h-full w-full border-0 bg-background"
+        onError={() => setFailed(true)}
+        sandbox="allow-forms allow-modals allow-popups allow-same-origin allow-scripts"
+        src={target.url}
+        title={target.label || target.url}
+      />
+    </div>
+  )
 }
 
 /**
@@ -929,7 +902,20 @@ function LocalFileTargetPreview({ reloadKey, target }: { reloadKey: number; targ
         if (isImage) {
           // Prefer bytes the caller already handed us (a pasted/dropped
           // screenshot) over re-reading a path that may be transient/unreadable.
-          const dataUrl = target.dataUrl || (await readDesktopFileDataUrl(filePath))
+          // Fall back to `plobi-media://` streaming for local images over the 16 MB data URL cap.
+          let dataUrl = target.dataUrl
+
+          if (!dataUrl) {
+            try {
+              dataUrl = await readDesktopFileDataUrl(filePath)
+            } catch (readErr) {
+              if (!isRemoteGateway()) {
+                dataUrl = mediaStreamUrl(filePath)
+              } else {
+                throw readErr
+              }
+            }
+          }
 
           if (active) {
             setState({ dataUrl, loading: false })

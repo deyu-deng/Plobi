@@ -106,6 +106,7 @@ declare global {
       requestMicrophoneAccess: () => Promise<boolean>
       readFileDataUrl: (filePath: string) => Promise<string>
       readFileBytes: (filePath: string) => Promise<ArrayBuffer>
+      readFileRange?: (filePath: string, offset: number, length: number) => Promise<ArrayBuffer>
       readFileText: (filePath: string) => Promise<PlobiReadFileTextResult>
       selectPaths: (options?: PlobiSelectPathsOptions) => Promise<string[]>
       writeClipboard: (text: string) => Promise<boolean>

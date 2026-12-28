@@ -3,10 +3,12 @@ use plobi_core::HostResult;
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::fs;
+use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-pub const BYTES_READ_MAX_BYTES: usize = 64 * 1024 * 1024;
+pub const BYTES_READ_MAX_BYTES: usize = 256 * 1024 * 1024;
+pub const RANGE_READ_MAX_BYTES: usize = 8 * 1024 * 1024;
 pub const DATA_URL_READ_MAX_BYTES: usize = 16 * 1024 * 1024;
 const MAX_SEARCH_SCANNED_FILES: usize = 15_000;
 const IGNORED_DIRS: &[&str] = &[
@@ -101,6 +103,27 @@ pub fn read_file_bytes(file_path: &str, max_bytes: usize) -> HostResult<Vec<u8>>
         return Err(format!("File exceeds maximum readable size ({cap} bytes)"));
     }
     fs::read(target).map_err(|e| e.to_string())
+}
+
+pub fn read_file_range(file_path: &str, offset: u64, length: usize) -> HostResult<Vec<u8>> {
+    let target = Path::new(file_path);
+    let mut file = fs::File::open(target).map_err(|e| e.to_string())?;
+    let meta = file.metadata().map_err(|e| e.to_string())?;
+    if !meta.is_file() {
+        return Err("Target path is not a file".into());
+    }
+    let total = meta.len();
+    if offset >= total || length == 0 {
+        return Ok(Vec::new());
+    }
+    let to_read = length
+        .min(RANGE_READ_MAX_BYTES)
+        .min((total - offset) as usize);
+    file.seek(SeekFrom::Start(offset))
+        .map_err(|e| e.to_string())?;
+    let mut buf = vec![0u8; to_read];
+    file.read_exact(&mut buf).map_err(|e| e.to_string())?;
+    Ok(buf)
 }
 
 pub fn read_file_data_url(file_path: &str, max_bytes: usize) -> HostResult<String> {
@@ -322,6 +345,23 @@ mod tests {
         assert_eq!(read_default_project_dir(&cfg).as_deref(), Some(dir.to_string_lossy().as_ref()));
         write_default_project_dir(&cfg, None).unwrap();
         assert_eq!(read_default_project_dir(&cfg), None);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn read_file_range_slices_and_clamps() {
+        let dir = std::env::temp_dir().join(format!("plobi-ws-range-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("sample.bin");
+        fs::write(&file, b"0123456789abcdef").unwrap();
+        let path = file.to_string_lossy();
+
+        assert_eq!(read_file_range(&path, 4, 5).unwrap(), b"45678");
+        assert_eq!(read_file_range(&path, 12, 100).unwrap(), b"cdef");
+        assert_eq!(read_file_range(&path, 16, 10).unwrap(), b"");
+        assert_eq!(read_file_range(&path, 99, 10).unwrap(), b"");
+        assert_eq!(read_file_range(&path, 0, 0).unwrap(), b"");
+
         let _ = fs::remove_dir_all(&dir);
     }
 }

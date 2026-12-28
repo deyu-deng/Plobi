@@ -6,19 +6,26 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { requestComposerFocus, requestComposerInsertRefs } from '@/app/chat/composer/focus'
 import { documentLocationRef } from '@/app/chat/composer/inline-refs'
 import { SelectionToolbar, type SelectionToolbarAction } from '@/components/selection-toolbar/selection-toolbar'
+import { Button } from '@/components/ui/button'
 import { Codicon } from '@/components/ui/codicon'
 import { writeClipboardText } from '@/components/ui/copy-button'
 import { useI18n } from '@/i18n'
-import { convertDesktopLegacyOffice, writeDesktopFileBufferAtomic } from '@/lib/desktop-fs'
+import { isTauriRuntime } from '@/lib/bridge/runtime'
+import {
+  convertDesktopLegacyOffice,
+  readDesktopFileRange,
+  statDesktopFile,
+  writeDesktopFileBufferAtomic
+} from '@/lib/desktop-fs'
 import { openExternalLink } from '@/lib/external-link'
 import { Copy, Search } from '@/lib/icons'
 import { legacyOfficeFormat, type LegacyOfficeFormat } from '@/lib/legacy-office'
-import { mediaExternalUrl, mediaName, mediaStreamUrl } from '@/lib/media'
+import { isRemoteGateway, mediaExternalUrl, mediaName, mediaStreamUrl } from '@/lib/media'
 import { cn } from '@/lib/utils'
 import type { PreviewTarget } from '@/store/preview'
 import { $currentCwd } from '@/store/session'
 
-import { useFileBytes } from './file-bytes'
+import { readFileBytes, useFileBytes } from './file-bytes'
 import { FileHandlerFallback } from './file-handler-fallback'
 import { resolveFileHandler, useDisabledPluginIds } from './file-handler-registry'
 import { fileKindForPath } from './file-kind'
@@ -73,15 +80,19 @@ export interface OfficePreviewLabels {
 }
 
 function PreviewStatus({
+  detail,
   error,
   labels,
   loading,
-  neutral = false
+  neutral = false,
+  onOpenExternal
 }: {
+  detail?: null | string
   error: boolean
   labels: OfficePreviewLabels
   loading: boolean
   neutral?: boolean
+  onOpenExternal?: () => void
 }) {
   if (!loading && !error) {
     return null
@@ -100,6 +111,29 @@ function PreviewStatus({
           <p className={neutral ? 'text-[0.72rem] text-[#555]' : 'text-[0.72rem] text-muted-foreground'}>
             {labels.unavailable}
           </p>
+          {detail ? (
+            <p
+              className={cn(
+                'max-w-md break-words text-[0.62rem] opacity-75',
+                neutral ? 'text-[#666]' : 'text-muted-foreground'
+              )}
+            >
+              {detail}
+            </p>
+          ) : null}
+          {onOpenExternal ? (
+            <Button
+              className="mt-1"
+              onClick={onOpenExternal}
+              size="xs"
+              title={labels.openExternal}
+              type="button"
+              variant="outline"
+            >
+              <Codicon name="link-external" size="0.72rem" />
+              <span>{labels.openExternal}</span>
+            </Button>
+          ) : null}
         </>
       ) : (
         <>
@@ -285,6 +319,45 @@ function pdfTextNodeAt(nodes: PdfTextNode[], offset: number) {
 }
 
 const PDF_SCALE = 1.2
+const PDF_DIRECT_READ_THRESHOLD = 4 * 1024 * 1024
+const PDF_INITIAL_RANGE_BYTES = 64 * 1024
+const PDF_RANGE_CHUNK_BYTES = 1024 * 1024
+
+class TauriPdfRangeTransport extends pdfjsLib.PDFDataRangeTransport {
+  private aborted = false
+  private readonly filePath: string
+
+  constructor(filePath: string, length: number, initialData: Uint8Array) {
+    super(length, initialData)
+    this.filePath = filePath
+  }
+
+  override requestDataRange(begin: number, end: number): void {
+    const length = Math.max(0, end - begin)
+
+    if (this.aborted || length <= 0) {
+      return
+    }
+
+    void readDesktopFileRange(this.filePath, begin, length)
+      .then(chunk => {
+        if (!this.aborted) {
+          this.onDataRange(begin, chunk)
+        }
+      })
+      .catch(err => {
+        if (!this.aborted) {
+          console.error('[PdfPreview] range read failed:', this.filePath, begin, end, err)
+          this.onDataRange(begin, null)
+        }
+      })
+  }
+
+  override abort(): void {
+    this.aborted = true
+    super.abort()
+  }
+}
 
 interface PdfRenderJob {
   canvas: HTMLCanvasElement
@@ -315,6 +388,7 @@ function PdfPreview({ labels, path }: { labels: OfficePreviewLabels; path: strin
   const bakedRef = useRef(false)
   const [rendering, setRendering] = useState(true)
   const [renderError, setRenderError] = useState(false)
+  const [renderErrorDetail, setRenderErrorDetail] = useState<string | null>(null)
   const [marks, setMarks] = useState<PdfMark[]>([])
   const [noteMode, setNoteMode] = useState(false)
   const [noteDraft, setNoteDraft] = useState<{ pageIndex: number; x: number; y: number } | null>(null)
@@ -359,12 +433,14 @@ function PdfPreview({ labels, path }: { labels: OfficePreviewLabels; path: strin
 
     let cancelled = false
     let pdf: pdfjsLib.PDFDocumentProxy | null = null
+    let transport: TauriPdfRangeTransport | null = null
     let detachViewport: (() => void) | null = null
     host.replaceChildren()
     pageRefs.current.clear()
     textLayersRef.current = []
     setRendering(true)
     setRenderError(false)
+    setRenderErrorDetail(null)
     setQuery('')
     setMatchCount(0)
     setActiveMatch(0)
@@ -372,19 +448,59 @@ function PdfPreview({ labels, path }: { labels: OfficePreviewLabels; path: strin
     setNoteMode(false)
     setNoteDraft(null)
 
-    const streamUrl = mediaStreamUrl(path)
-    void (async () => {
+    const openPdfDocument = async (): Promise<pdfjsLib.PDFDocumentProxy> => {
+      if (isTauriRuntime() && !isRemoteGateway()) {
+        try {
+          const stat = await statDesktopFile(path)
+
+          if (stat && stat.size > 0) {
+            if (stat.size <= PDF_DIRECT_READ_THRESHOLD) {
+              const bytes = await readDesktopFileRange(path, 0, stat.size)
+
+              return await pdfjsLib.getDocument({ data: bytes }).promise
+            }
+
+            const initialLen = Math.min(PDF_INITIAL_RANGE_BYTES, stat.size)
+            const initialData = await readDesktopFileRange(path, 0, initialLen)
+            transport = new TauriPdfRangeTransport(path, stat.size, initialData)
+
+            return await pdfjsLib.getDocument({
+              disableAutoFetch: true,
+              disableStream: true,
+              length: stat.size,
+              range: transport,
+              rangeChunkSize: PDF_RANGE_CHUNK_BYTES
+            }).promise
+          }
+        } catch (ipcErr) {
+          console.warn('[PdfPreview] Tauri range transport failed, falling back to stream URL:', path, ipcErr)
+          transport?.abort()
+          transport = null
+        }
+      }
+
+      const streamUrl = isRemoteGateway() ? mediaExternalUrl(path) : mediaStreamUrl(path)
+      const sep = streamUrl.includes('?') ? '&' : '?'
+      const url = change ? `${streamUrl}${sep}rev=${encodeURIComponent(String(change))}` : streamUrl
+
       try {
-        // Use plobi-media:// HTTP Range streaming so large PDFs (64MB+) open
-        // immediately without hitting the IPC byte-array cap.
-        const sep = streamUrl.includes('?') ? '&' : '?'
-        const url = change ? `${streamUrl}${sep}rev=${encodeURIComponent(String(change))}` : streamUrl
-        pdf = await pdfjsLib.getDocument({
+        return await pdfjsLib.getDocument({
           disableAutoFetch: true,
           disableStream: false,
-          rangeChunkSize: 1024 * 1024,
+          rangeChunkSize: PDF_RANGE_CHUNK_BYTES,
           url
         }).promise
+      } catch (urlErr) {
+        console.warn('[PdfPreview] stream URL load failed, falling back to readFileBytes:', path, urlErr)
+        const bytes = await readFileBytes(path)
+
+        return await pdfjsLib.getDocument({ data: bytes }).promise
+      }
+    }
+
+    void (async () => {
+      try {
+        pdf = await openPdfDocument()
 
         if (cancelled) {
           return
@@ -660,9 +776,12 @@ function PdfPreview({ labels, path }: { labels: OfficePreviewLabels; path: strin
         }
 
         syncViewport()
-      } catch {
+      } catch (err) {
+        console.error('[PdfPreview] failed to load PDF:', path, err)
+
         if (!cancelled) {
           setRenderError(true)
+          setRenderErrorDetail(err instanceof Error ? err.message : String(err))
         }
       } finally {
         if (!cancelled) {
@@ -673,6 +792,7 @@ function PdfPreview({ labels, path }: { labels: OfficePreviewLabels; path: strin
 
     return () => {
       cancelled = true
+      transport?.abort()
       detachViewport?.()
       host.replaceChildren()
       void pdf?.destroy()
@@ -1137,7 +1257,13 @@ function PdfPreview({ labels, path }: { labels: OfficePreviewLabels; path: strin
         containerRef={hostRef}
         testId="pdf-selection-toolbar"
       />
-      <PreviewStatus error={error || renderError} labels={labels} loading={loading || rendering} />
+      <PreviewStatus
+        detail={renderErrorDetail}
+        error={error || renderError}
+        labels={labels}
+        loading={loading || rendering}
+        onOpenExternal={() => void openExternalLink(mediaExternalUrl(path))}
+      />
       {noteDraft ? (
         <div
           className="absolute z-20"

@@ -98,6 +98,26 @@ export async function statDesktopFile(path: string): Promise<{ mtimeMs: number; 
   }
 }
 
+export async function readDesktopFileRange(
+  path: string,
+  offset: number,
+  length: number
+): Promise<Uint8Array> {
+  const reader = bridge().readFileRange
+
+  if (!reader) {
+    throw new Error('Range read is unavailable')
+  }
+
+  const raw = (await reader(path, offset, length)) as unknown
+
+  if (raw instanceof Uint8Array) {
+    return raw
+  }
+
+  return new Uint8Array(raw as ArrayBuffer)
+}
+
 export async function searchDesktopWorkspaceFiles(
   root: string,
   query: string,

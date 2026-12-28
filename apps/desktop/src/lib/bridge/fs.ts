@@ -80,9 +80,34 @@ export function createFsBridge() {
         callback(payload as { id: string; path: string; url: string })
       ),
     readFileBytes: async (filePath: string) => {
-      const bytes = await tauriInvoke<number[]>('plobi_fs_read_bytes', { filePath })
+      const raw = await tauriInvoke<ArrayBuffer | number[] | Uint8Array>('plobi_fs_read_bytes', { filePath })
 
-      return new Uint8Array(bytes).buffer
+      if (raw instanceof ArrayBuffer) {
+        return raw
+      }
+
+      if (raw instanceof Uint8Array) {
+        return raw.slice().buffer
+      }
+
+      return new Uint8Array(raw).buffer
+    },
+    readFileRange: async (filePath: string, offset: number, length: number) => {
+      const raw = await tauriInvoke<ArrayBuffer | number[] | Uint8Array>('plobi_fs_read_range', {
+        filePath,
+        length,
+        offset
+      })
+
+      if (raw instanceof ArrayBuffer) {
+        return raw
+      }
+
+      if (raw instanceof Uint8Array) {
+        return raw.slice().buffer
+      }
+
+      return new Uint8Array(raw).buffer
     },
     readFileDataUrl: (filePath: string) =>
       tauriInvoke<string>('plobi_fs_read_data_url', { filePath }),
