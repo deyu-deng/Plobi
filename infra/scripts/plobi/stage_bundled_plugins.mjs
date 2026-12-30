@@ -31,8 +31,13 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const repoRoot = path.resolve(__dirname, '..', '..', '..')
 const manifestPath = path.join(repoRoot, 'infra', 'bundled-plugins.json')
 
+// 0.5.0 起插件宿主是 Rust（crates/plugin），只认 manifest 的 `mcp` 字段，
+// 不再 import Python 包，也不会执行 0.4.x 的 `register(ctx)` 协议 —— 插件根目录的
+// `__init__.py` 因此是死代码，不打进安装包。当前 bundled 清单里没有任何插件声明
+// `command: python3`；将来若引入 Python 后端插件（args 指向包内模块），需要把它加回来。
 const EXCLUDED_NAMES = new Set([
   '.git',
+  '__init__.py',
   '__pycache__',
   'node_modules',
   '.DS_Store',
